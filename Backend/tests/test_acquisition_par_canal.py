@@ -18,6 +18,15 @@ def test_normalisation_des_canaux():
     assert normalize_channel("perplexity") == "perplexity"
 
 
+def test_annuaires_et_sites_de_lancement_distingues():
+    assert normalize_channel("alternativeto") == "alternativeto"
+    assert normalize_channel("SaaSHub") == "saashub"
+    assert normalize_channel("betalist") == "betalist"
+    assert normalize_channel("hn") == "hackernews"
+    assert normalize_channel("framalibre") == "framalibre"
+    assert normalize_channel("linuxfr") == "linuxfr"
+
+
 def test_inscription_compte_par_canal_sans_donnee_personnelle(client, db):
     for canal in ("tiktok", "tiktok", "google"):
         assert client.post("/key/register", json={**corps_d_inscription(nouvelle_cle(), code_d_acces()), "channel": canal}).status_code == 200
