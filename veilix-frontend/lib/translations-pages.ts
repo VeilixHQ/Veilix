@@ -148,8 +148,8 @@ export const PT = {
           category: 'Compte & Clé',
           items: [
             { q: 'Comment fonctionne le système sans compte ?', a: 'Une clé cryptographique BIP39 est générée localement dans votre navigateur. Elle remplace email et mot de passe.' },
-            { q: 'Que se passe-t-il si je perds ma clé ?', a: 'Avec votre seed phrase, vous pouvez restaurer votre accès depuis n\'importe quel appareil.' },
-            { q: 'Puis-je utiliser Veilix sur plusieurs appareils ?', a: 'Oui, via la restauration par seed phrase depuis /access.' },
+            { q: 'Que se passe-t-il si je perds ma clé ?', a: 'Avec votre phrase de récupération de 12 mots, vous pouvez restaurer votre accès depuis n\'importe quel appareil.' },
+            { q: 'Puis-je utiliser Veilix sur plusieurs appareils ?', a: 'Oui, avec votre phrase de récupération, depuis /access.' },
           ],
         },
         {

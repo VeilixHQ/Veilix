@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { ContentShell } from '@/components/content/ContentShell'
 import { articleJsonLd, pageMetadata } from '@/lib/seo'
-import { SIGNUP_OPEN, START_HREF } from '@/lib/launch'
+import { InlineWaitlist } from '@/components/InlineWaitlist'
 
 const PATH = '/email-jetable'
 const TITLE = 'Email jetable ou alias : lequel choisir pour protéger votre adresse ?'
@@ -51,7 +51,7 @@ export default function EmailJetable() {
         <li>Accéder à un wifi public qui demande une adresse.</li>
         <li>Tester un service que vous ne garderez pas.</li>
       </ul>
-      <p>Dans ces cas, un service gratuit d&apos;email temporaire fait très bien l&apos;affaire.</p>
+      <p>Dans ces cas, un service gratuit d&apos;email temporaire fait très bien l&apos;affaire : nous comparons les plus connus dans notre guide <Link href="/temp-mail">temp mail</Link>.</p>
 
       <h2 id="limites">Les limites de l&apos;email jetable</h2>
       <ul>
@@ -103,8 +103,7 @@ export default function EmailJetable() {
       ))}
 
       <h2 id="essayer">Essayer Veilix</h2>
-      <p>{SIGNUP_OPEN ? 'Créez votre premier alias en quelques secondes, avec 14 jours d’essai gratuit.' : 'Veilix ouvre à tous le 1er février 2027. Rejoignez la liste d’attente pour être prévenu de l’ouverture.'}</p>
-      <Link href={START_HREF} className="cta">{SIGNUP_OPEN ? 'Essayer 14 jours' : 'Être prévenu du lancement'}</Link>
+      <InlineWaitlist pitch="Une adresse jetable qui dure : un alias par site, relayé vers votre boîte, que vous coupez en un clic." />
     </ContentShell>
   )
 }

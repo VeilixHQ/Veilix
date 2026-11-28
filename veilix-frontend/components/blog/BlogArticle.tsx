@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { ContentShell } from '@/components/content/ContentShell'
+import { InlineWaitlist } from '@/components/InlineWaitlist'
 import { CATEGORY_LABELS, CATEGORY_LABELS_EN, formatDate, type BlogLang, type BlogPost } from '@/lib/blog'
 import { Markdown } from '@/lib/markdown'
 
@@ -56,7 +57,7 @@ export function BlogArticle({ post, lang, related, alternateSlug, jsonLd }: { po
 
       <h2 id="alias">{t.aliasTitle}</h2>
       <p>{t.alias} <Link href="/alias-email-anonyme">Veilix</Link>.</p>
-      <Link href="/beta" className="cta">{t.cta}</Link>
+      {lang === 'fr' ? <InlineWaitlist /> : <Link href="/beta" className="cta">{t.cta}</Link>}
 
       {post.faq.length > 0 && (
         <>

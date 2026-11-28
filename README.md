@@ -34,7 +34,7 @@
 Veilix vous donne une adresse différente pour chaque site où vous vous inscrivez, par exemple `x7k2m9pl4q@alias.veilix.fr`.
 Les e-mails reçus sur cet alias sont relayés vers votre boîte e-mail personnelle, qui n'est jamais communiquée au site. Si un alias reçoit du spam ou fuite, vous le désactivez : votre adresse e-mail personnelle reste intacte.
 
-> Veilix est actuellement en **bêta privée**.
+> Veilix est en **bêta privée** et ouvre à tous le **1er février 2027**. [Être prévenu du lancement](https://veilix.fr/beta).
 
 ## Fonctionnalités
 

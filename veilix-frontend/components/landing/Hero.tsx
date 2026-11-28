@@ -75,10 +75,12 @@ export function Hero({ t }: { t: Translations }) {
         {t.sub1}<br />{t.sub2}
       </p>
 
-      <div style={{ display: 'flex', gap: 10, position: 'relative', zIndex: 1, flexWrap: 'wrap', justifyContent: 'center', marginBottom: 64, animation: 'fadeUp 0.6s ease 0.3s both' }}>
+      <div style={{ display: 'flex', gap: 10, position: 'relative', zIndex: 1, flexWrap: 'wrap', justifyContent: 'center', marginBottom: 14, animation: 'fadeUp 0.6s ease 0.3s both' }}>
         <Link href={START_HREF} style={{ padding: '12px 24px', borderRadius: 9, fontSize: 14, fontWeight: 600, color: '#fff', background: '#7c3aed', textDecoration: 'none', boxShadow: '0 0 0 1px rgba(124,58,237,0.3)' }}>{SIGNUP_OPEN ? t.cta1 : t.waitlist.cta}</Link>
         <a href="#how" style={{ padding: '12px 24px', borderRadius: 9, fontSize: 14, fontWeight: 600, color: 'var(--c-94a3b8)', border: '1px solid rgba(var(--ink),0.07)', textDecoration: 'none' }}>{t.cta2}</a>
       </div>
+
+      <p style={{ fontSize: 12.5, color: 'var(--c-64748b)', marginBottom: 50, position: 'relative', zIndex: 1, animation: 'fadeUp 0.6s ease 0.3s both' }}>{t.proofLine}</p>
 
       <div style={{ animation: 'fadeUp 0.6s ease 0.4s both', width: '100%', display: 'flex', justifyContent: 'center', position: 'relative', zIndex: 1 }}>
         <HeroDemo t={t} />

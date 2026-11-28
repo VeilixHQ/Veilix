@@ -3,9 +3,9 @@ import { useState, useSyncExternalStore } from 'react'
 import Link from 'next/link'
 import { Button } from '@/components/Button'
 import { Input } from '@/components/Input'
-import { ApiError, joinLaunchList, leaveLaunchList } from '@/lib/api'
-import { EMAIL_PATTERN } from '@/lib/beta'
+import { leaveLaunchList } from '@/lib/api'
 import { LAUNCH_DAY } from '@/lib/launch'
+import { useLaunchSignup } from '@/components/useLaunchSignup'
 
 const CARD: React.CSSProperties = { background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink),0.07)', borderRadius: 16, padding: 28 }
 const NOTICE_TITLE: React.CSSProperties = { fontSize: 16, fontWeight: 700, marginBottom: 8 }
@@ -63,34 +63,7 @@ function LeaveCard({ token }: { token: string }) {
 
 export function LaunchWaitlist() {
   const leaveToken = useSyncExternalStore(subscribeToUrl, readLeaveToken, noTokenOnServer)
-  const [email, setEmail] = useState('')
-  const [website, setWebsite] = useState('')
-  const [accepted, setAccepted] = useState(false)
-  const [sending, setSending] = useState(false)
-  const [sent, setSent] = useState(false)
-  const [error, setError] = useState('')
-  const canSubmit = accepted && EMAIL_PATTERN.test(email.trim())
-
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault()
-    if (!canSubmit) return
-    setSending(true)
-    setError('')
-    try {
-      await joinLaunchList(email.trim(), website)
-      setSent(true)
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 429) {
-        setError('Trop de tentatives depuis votre connexion. Réessayez dans une heure.')
-      } else if (err instanceof ApiError && (err.status === 400 || err.status === 409 || err.status === 422)) {
-        setError(err.status === 422 ? 'Adresse e-mail invalide.' : err.message)
-      } else {
-        setError('Serveur inaccessible. Réessayez plus tard.')
-      }
-    } finally {
-      setSending(false)
-    }
-  }
+  const { email, setEmail, website, setWebsite, accepted, setAccepted, sending, sent, error, canSubmit, submit: handleSubmit } = useLaunchSignup()
 
   return (
     <>

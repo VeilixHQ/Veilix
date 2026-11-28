@@ -51,7 +51,7 @@ export default function EnglishBlogIndex() {
 
       <h2 id="try">Protect your address now</h2>
       <p>With a different alias for every site, a breach only exposes that alias: you switch it off and your personal address stays private.</p>
-      <Link href="/beta" className="cta">Join the beta</Link>
+      <Link href="/beta" className="cta">Get notified at launch</Link>
     </ContentShell>
   )
 }

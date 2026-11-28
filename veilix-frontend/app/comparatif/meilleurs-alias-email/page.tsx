@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { ContentShell } from '@/components/content/ContentShell'
 import { articleJsonLd, pageMetadata } from '@/lib/seo'
-import { SIGNUP_OPEN, START_HREF } from '@/lib/launch'
+import { InlineWaitlist } from '@/components/InlineWaitlist'
 
 const PATH = '/comparatif/meilleurs-alias-email'
 const TITLE = "Meilleurs services d'alias email en 2026 : Veilix face à SimpleLogin, Proton Pass, addy.io, Firefox Relay et DuckDuckGo"
@@ -123,8 +123,7 @@ export default function Comparatif() {
       ))}
 
       <h2 id="essayer">Essayer Veilix</h2>
-      <p>{SIGNUP_OPEN ? 'Créez votre premier alias en quelques secondes, avec 14 jours d’essai gratuit.' : 'Veilix ouvre à tous le 1er février 2027. Rejoignez la liste d’attente pour être prévenu de l’ouverture.'} Tarifs détaillés sur la page <Link href="/pricing">Tarifs</Link>.</p>
-      <Link href={START_HREF} className="cta">{SIGNUP_OPEN ? 'Essayer 14 jours' : 'Être prévenu du lancement'}</Link>
+      <InlineWaitlist pitch="Service français, open source et hébergé en Europe, sans e-mail ni mot de passe pour créer votre compte." />
 
       <h2 id="sources">Sources</h2>
       <p style={{ fontSize: 13 }}>Pages officielles consultées les 25 et 28 novembre 2026 :</p>
