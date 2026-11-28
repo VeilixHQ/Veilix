@@ -1,0 +1,47 @@
+'use client'
+import { useId } from 'react'
+import Link from 'next/link'
+import { useLaunchSignup } from '@/components/useLaunchSignup'
+import { LAUNCH_DAY, SIGNUP_OPEN, START_HREF } from '@/lib/launch'
+
+export function InlineWaitlist({ pitch }: { pitch?: string }) {
+  const id = useId()
+  const signup = useLaunchSignup()
+
+  if (SIGNUP_OPEN) {
+    return (
+      <div className="inline-waitlist">
+        <p>{pitch ?? 'Un alias par site : votre adresse personnelle reste privée, et vous coupez celui qui fuite.'} Essai gratuit de 14 jours, ou 10 alias à 1,99 € sans abonnement.</p>
+        <Link href={START_HREF} className="cta">Essayer 14 jours</Link>
+      </div>
+    )
+  }
+
+  if (signup.sent) {
+    return (
+      <div className="inline-waitlist" role="status">
+        <p><strong>C&apos;est noté.</strong> Un e-mail de confirmation vient de partir. Rendez-vous le {LAUNCH_DAY.fr}.</p>
+      </div>
+    )
+  }
+
+  return (
+    <form className="inline-waitlist" onSubmit={signup.submit}>
+      <p>{pitch ?? 'Un alias par site : votre adresse personnelle reste privée, et vous coupez celui qui fuite.'} Veilix ouvre à tous le {LAUNCH_DAY.fr} : laissez votre adresse pour être prévenu, une seule fois.</p>
+      <div className="inline-waitlist-row">
+        <label htmlFor={`${id}-email`} className="sr-only">Votre adresse e-mail</label>
+        <input id={`${id}-email`} type="email" required autoComplete="email" placeholder="vous@exemple.fr" value={signup.email} onChange={e => signup.setEmail(e.target.value)} />
+        <button type="submit" disabled={!signup.canSubmit || signup.sending}>{signup.sending ? 'Envoi…' : 'Être prévenu'}</button>
+      </div>
+      <div aria-hidden="true" style={{ position: 'absolute', left: '-10000px', width: 1, height: 1, overflow: 'hidden' }}>
+        <label htmlFor={`${id}-website`}>Site web</label>
+        <input id={`${id}-website`} type="text" tabIndex={-1} autoComplete="off" value={signup.website} onChange={e => signup.setWebsite(e.target.value)} />
+      </div>
+      <label htmlFor={`${id}-accept`} className="inline-waitlist-consent">
+        <input id={`${id}-accept`} type="checkbox" checked={signup.accepted} onChange={e => signup.setAccepted(e.target.checked)} />
+        <span>J&apos;accepte de recevoir un e-mail le jour de l&apos;ouverture. Mon adresse est chiffrée, puis effacée après cet envoi (<a href="/confidentialite" target="_blank" rel="noopener">confidentialité</a>).</span>
+      </label>
+      {signup.error && <p role="alert" className="inline-waitlist-error">{signup.error}</p>}
+    </form>
+  )
+}

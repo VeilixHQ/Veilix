@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { ContentShell } from '@/components/content/ContentShell'
 import { articleJsonLd, pageMetadata } from '@/lib/seo'
-import { SIGNUP_OPEN, START_HREF } from '@/lib/launch'
+import { InlineWaitlist } from '@/components/InlineWaitlist'
 
 const PATH = '/alias-email-anonyme'
 const TITLE = 'Alias email : protégez votre adresse avec un alias mail par site'
@@ -125,8 +125,7 @@ export default function AliasEmailAnonyme() {
       <p style={{ marginTop: 18 }}>D&apos;autres réponses sur la page <Link href="/faq">FAQ</Link>.</p>
 
       <h2 id="essayer">Essayer Veilix</h2>
-      <p>{SIGNUP_OPEN ? 'Créez votre premier alias en quelques secondes, avec 14 jours d’essai gratuit.' : 'Veilix ouvre à tous le 1er février 2027. Rejoignez la liste d’attente pour être prévenu de l’ouverture.'}</p>
-      <Link href={START_HREF} className="cta">{SIGNUP_OPEN ? 'Essayer 14 jours' : 'Être prévenu du lancement'}</Link>
+      <InlineWaitlist pitch="Un alias par site : votre adresse personnelle reste privée, et vous coupez celui qui reçoit du spam." />
     </ContentShell>
   )
 }

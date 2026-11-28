@@ -40,6 +40,7 @@ export const T = {
       title: 'Accédez à Veilix',
       subtitle: "Ni e-mail ni mot de passe pour vous connecter.\nUne clé générée localement dans votre navigateur, qui vous appartient entièrement.\nPendant la bêta, une adresse de contact chiffrée vous est demandée, jamais pour vous connecter.",
       generateBtn: 'Générer ma clé',
+      keyWhy: "Comme la clé d'un coffre : vous recevrez une phrase de 12 mots que personne, pas même Veilix, ne peut remplacer. Notez-la avant de continuer.",
       restoreBtn: "J'ai déjà une clé",
       bullets: [
         'Clé générée et stockée uniquement dans votre navigateur',
@@ -172,6 +173,7 @@ export const T = {
     sub2: 'Votre adresse e-mail personnelle reste privée pour toujours.',
     cta1: 'Essayer gratuitement 14 jours',
     cta2: 'Découvrir le fonctionnement',
+    proofLine: 'Open source · Hébergé en Europe · Sans e-mail ni mot de passe',
     demoLabel: 'Alias actifs',
     demoUrl: 'veilix.fr : Dashboard',
     active: 'ACTIF',
@@ -276,6 +278,7 @@ export const T = {
         links: [
           { label: 'Alias email', href: '/alias-email-anonyme' },
           { label: 'Email jetable ou alias', href: '/email-jetable' },
+          { label: 'Temp mail', href: '/temp-mail' },
           { label: 'Tarifs', href: '/pricing' },
           { label: 'Comparatif', href: '/comparatif/meilleurs-alias-email' },
           { label: 'Sécurité', href: '/securite' },
@@ -351,6 +354,7 @@ export const T = {
       title: 'Access Veilix',
       subtitle: 'No email or password to sign in.\nA locally generated key in your browser that belongs entirely to you.\nDuring the beta, an encrypted contact address is requested, never to sign in.',
       generateBtn: 'Generate my key',
+      keyWhy: 'Like the key to a safe: you will get a 12-word phrase that nobody, not even Veilix, can replace. Write it down before you continue.',
       restoreBtn: 'I already have a key',
       bullets: [
         'Key generated and stored only in your browser',
@@ -483,6 +487,7 @@ export const T = {
     sub2: 'Your personal email address stays private for good.',
     cta1: 'Start 14-day free trial',
     cta2: 'How it works',
+    proofLine: 'Open source · Hosted in Europe · No email, no password',
     demoLabel: 'Active aliases',
     demoUrl: 'veilix.fr : Dashboard',
     active: 'ACTIVE',
@@ -575,6 +580,7 @@ export const T = {
         links: [
           { label: 'Email alias', href: '/alias-email-anonyme' },
           { label: 'Disposable email or alias', href: '/email-jetable' },
+          { label: 'Temp mail', href: '/temp-mail' },
           { label: 'Pricing', href: '/pricing' },
           { label: 'Comparison', href: '/comparatif/meilleurs-alias-email' },
           { label: 'Security', href: '/securite' },

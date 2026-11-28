@@ -156,13 +156,13 @@ function AccessContent() {
     try {
       const restored = await restoreIdentityFromSeed(phrase)
       if (!restored) {
-        showToast(lang === 'fr' ? 'Seed phrase invalide' : 'Invalid seed phrase', 'error')
+        showToast(lang === 'fr' ? 'Phrase de récupération invalide' : 'Invalid seed phrase', 'error')
         setLoading(false)
         return
       }
       const check = await verifyKey(restored.keyId)
       if (!check || check.exists !== true) {
-        showToast(lang === 'fr' ? 'Aucune clé associée à cette seed phrase' : 'No key associated with this seed phrase', 'error')
+        showToast(lang === 'fr' ? 'Aucune clé associée à cette phrase de récupération' : 'No key associated with this seed phrase', 'error')
         setLoading(false)
         return
       }
@@ -253,6 +253,7 @@ function AccessContent() {
               </p>
 
               <div style={{ background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink),0.07)', borderRadius: 16, padding: 28, textAlign: 'left' }}>
+                <p style={{ fontSize: 13, color: 'var(--c-94a3b8)', lineHeight: 1.7, marginBottom: 16 }}>{t.access.keyWhy}</p>
                 <Button variant="primary" size="lg" onClick={() => setStep('code')} style={{ width: '100%', marginBottom: 12 }}>
                   {t.access.generateBtn}
                 </Button>
