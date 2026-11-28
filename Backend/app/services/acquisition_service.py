@@ -14,8 +14,9 @@ CHANNELS = {
     "google", "googleads", "bing", "duckduckgo", "qwant", "ecosia", "brave",
     "chatgpt", "perplexity", "claude", "gemini", "copilot", "mistral",
     "newsletter", "github", "producthunt", "presse", "direct", "autre",
+    "alternativeto", "saashub", "betalist", "hackernews", "indiehackers", "framalibre", "linuxfr", "uneed",
 }
-ALIASES = {"twitter": "x", "t.co": "x", "x.com": "x", "chatgpt.com": "chatgpt", "perplexity.ai": "perplexity", "reddit.com": "reddit", "tiktok.com": "tiktok", "google.com": "google", "le chat": "mistral", "lechat": "mistral", "openai": "chatgpt", "duck": "duckduckgo", "gads": "googleads"}
+ALIASES = {"twitter": "x", "t.co": "x", "x.com": "x", "chatgpt.com": "chatgpt", "perplexity.ai": "perplexity", "reddit.com": "reddit", "tiktok.com": "tiktok", "google.com": "google", "le chat": "mistral", "lechat": "mistral", "openai": "chatgpt", "duck": "duckduckgo", "gads": "googleads", "hn": "hackernews", "ycombinator": "hackernews"}
 EVENTS = {"waitlist", "register"}
 log = logging.getLogger("veilix.acquisition")
 

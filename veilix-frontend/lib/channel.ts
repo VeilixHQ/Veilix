@@ -20,6 +20,14 @@ const REFERRERS: [RegExp, string][] = [
   [/(^|\.)(youtube\.com|youtu\.be)$/, 'youtube'],
   [/(^|\.)github\.com$/, 'github'],
   [/(^|\.)producthunt\.com$/, 'producthunt'],
+  [/(^|\.)news\.ycombinator\.com$/, 'hackernews'],
+  [/(^|\.)alternativeto\.net$/, 'alternativeto'],
+  [/(^|\.)saashub\.com$/, 'saashub'],
+  [/(^|\.)betalist\.com$/, 'betalist'],
+  [/(^|\.)indiehackers\.com$/, 'indiehackers'],
+  [/(^|\.)framalibre\.org$/, 'framalibre'],
+  [/(^|\.)linuxfr\.org$/, 'linuxfr'],
+  [/(^|\.)uneed\.best$/, 'uneed'],
 ]
 
 function fromReferrer(referrer: string): string | null {
