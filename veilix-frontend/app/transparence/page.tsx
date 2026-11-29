@@ -100,7 +100,7 @@ export default function Transparence() {
         head={['Prestataire', 'Rôle', 'Localisation', 'Ce qu’il peut journaliser']}
         rows={[
           ['Railway', 'API et base de données', 'Union européenne (Amsterdam)', 'Requêtes HTTP (adresse IP, page demandée, navigateur), pour une durée fixée par Railway'],
-          ['Vercel', 'Site veilix.fr', 'Fonctions à Paris, fichiers statiques servis par son réseau mondial', 'Requêtes vers le site, pour une durée fixée par Vercel'],
+          ['Vercel', 'Site veilix.fr', 'Fonctions à Paris, fichiers statiques servis par son réseau mondial', 'Requêtes vers le site, pour une durée fixée par Vercel, et statistiques de visite des pages publiques, sans cookie'],
           ['Mailgun', 'Réception et envoi des e-mails', 'Région européenne', 'Messages le temps de leur remise, et événements (expéditeur, destinataire, statut) pour une durée fixée par son offre'],
           ['OVH', 'Nom de domaine et DNS', 'Union européenne', 'Résolution DNS'],
           ['Stripe', 'Paiements (à venir)', 'Selon Stripe', 'Données de paiement, que Veilix ne voit pas'],
