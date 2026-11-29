@@ -2,7 +2,7 @@ import logging
 from urllib.parse import quote
 
 import httpx
-from app.core.config import EMAIL_PROVIDER, MAILGUN_API_KEY, MAILGUN_API_URL, MAILGUN_DOMAIN
+from app.core.config import EMAIL_PROVIDER, MAILGUN_API_KEY, MAILGUN_API_URL, MAILGUN_DOMAIN, TRUSTPILOT_REVIEW_URL
 
 logger = logging.getLogger("veilix.mailgun")
 
@@ -194,6 +194,16 @@ def send_beta_reactivated(to_email: str) -> None:
     ))
 
 
+def _review_invitation() -> str:
+    if not TRUSTPILOT_REVIEW_URL:
+        return ""
+    return (
+        "Si vous le souhaitez, vous pouvez partager votre expérience de Veilix, positive comme négative, sur Trustpilot :\n"
+        f"{TRUSTPILOT_REVIEW_URL}\n"
+        "C'est entièrement facultatif et sans aucune incidence sur votre accès ou votre offre.\n\n"
+    )
+
+
 def send_beta_closing(to_email: str, phase: str, launch_on: str | None = None) -> None:
     launch = f"le {launch_on}" if launch_on else "prochainement"
     next_step = (
@@ -206,6 +216,7 @@ def send_beta_closing(to_email: str, phase: str, launch_on: str | None = None) -
     _send_text(to_email, f"Fin de la {PHASE_NAMES[phase]} Veilix", (
         "Bonjour,\n\n"
         f"La {PHASE_NAMES[phase]} de Veilix est terminée. Merci pour votre participation et vos retours.\n\n"
+        f"{_review_invitation()}"
         f"{next_step}\n\n"
         "Vous pouvez à tout moment quitter Veilix et supprimer vos données depuis votre tableau de bord."
     ))
