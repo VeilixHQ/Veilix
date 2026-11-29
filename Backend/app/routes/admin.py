@@ -50,6 +50,7 @@ def overview(admin: Key = Depends(require_admin), db: Session = Depends(get_db))
         }
     phases["public"]["wave2_opens_at"] = _iso(beta_service.wave2_opens_at())
     phases["public"]["wave2_hold"] = config.BETA_PUBLIC_WAVE2_HOLD
+    phases["private"]["invite_url"] = beta_service.signup_url("private") if config.BETA_PRIVATE_INVITE_TOKEN else None
 
     testers = []
     rows = db.query(AccessCode, Key).outerjoin(Key, Key.id == AccessCode.key_id).order_by(AccessCode.id).all()

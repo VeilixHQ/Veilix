@@ -5,7 +5,7 @@ import { Button } from '@/components/Button'
 import { adminBeta } from '@/lib/api'
 import { formatDate } from '@/lib/beta'
 
-type Phase = { open: boolean; capacity: number | null; seats_taken: number; waiting: number; invited: number; registered: number; ends_at: string | null; opens_at?: string | null; wave2_opens_at?: string | null; wave2_hold?: boolean }
+type Phase = { open: boolean; capacity: number | null; seats_taken: number; waiting: number; invited: number; registered: number; ends_at: string | null; opens_at?: string | null; wave2_opens_at?: string | null; wave2_hold?: boolean; invite_url?: string | null }
 type Tester = { code_id: number; phase: string; code_status: string; created_at: string; expires_at: string; used_at: string | null; contact: string | null; key_id: number | null; key_status: string | null; suspension_reason: string | null; feedback_due_at: string | null; reminded_at: string | null; feedback_count: number; aliases: number }
 type Overview = { phases: Record<'private' | 'public', Phase>; metrics: Record<string, number>; testers: Tester[] }
 type Feedback = { id: number; key_id: number; submitted_at: string; is_final: boolean; answers: Record<string, unknown> }
@@ -29,6 +29,17 @@ export default function AdminPage() {
   const [denied, setDenied] = useState(false)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
+  const [copied, setCopied] = useState(false)
+
+  async function copyInvite(url: string) {
+    try {
+      await navigator.clipboard.writeText(url)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    } catch {
+      setNotice('Copie impossible, sélectionnez le lien à la main')
+    }
+  }
 
   const load = useCallback(() => {
     return Promise.all([adminBeta.overview(), adminBeta.feedback()])
@@ -110,6 +121,19 @@ export default function AdminPage() {
                       {p.ends_at && <><br />Clôture le {formatDate(p.ends_at)}</>}
                       {phase === 'public' && p.wave2_opens_at && <><br />Vague 2 le {formatDate(p.wave2_opens_at)}{p.wave2_hold ? ' (bloquée)' : ''}</>}
                     </p>
+                    {phase === 'private' && (
+                      <div style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid rgba(var(--ink),0.06)' }}>
+                        <p style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--c-94a3b8)', marginBottom: 6 }}>Lien d&apos;invitation à envoyer aux testeurs</p>
+                        {p.invite_url ? (
+                          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                            <code style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 11.5, padding: '6px 8px', borderRadius: 6, background: 'rgba(var(--ink),0.04)', color: 'var(--c-cbd5e1)', userSelect: 'all' }}>{p.invite_url}</code>
+                            <Button variant="secondary" size="sm" onClick={() => copyInvite(p.invite_url as string)}>{copied ? 'Copié' : 'Copier'}</Button>
+                          </div>
+                        ) : (
+                          <p style={{ fontSize: 11.5, color: 'var(--c-f87171)', lineHeight: 1.5 }}>BETA_PRIVATE_INVITE_TOKEN n&apos;est pas défini côté serveur : aucune inscription privée possible.</p>
+                        )}
+                      </div>
+                    )}
                   </div>
                 )
               })}
