@@ -37,7 +37,7 @@ function AccessContent() {
   const [lang, setLang] = useState<Lang>('fr')
   const t = T[lang]
 
-  const [step, setStep] = useState<Step>(mode === 'restore' ? 'restore' : 'choice')
+  const [step, setStep] = useState<Step>(mode === 'restore' ? 'restore' : mode === 'code' ? 'code' : 'choice')
   const [identity, setIdentity] = useState<VeilixIdentity | null>(null)
   const [revealed, setRevealed] = useState(false)
   const [copiedSeed, setCopiedSeed] = useState(false)
@@ -63,6 +63,7 @@ function AccessContent() {
   if (mode !== seenMode) {
     setSeenMode(mode)
     if (mode === 'restore') setStep('restore')
+    if (mode === 'code') setStep('code')
   }
 
   async function handleGenerate() {

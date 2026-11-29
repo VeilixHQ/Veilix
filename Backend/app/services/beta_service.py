@@ -2,6 +2,7 @@ import hmac
 import json
 import logging
 from datetime import datetime, timedelta, timezone
+from urllib.parse import quote
 
 from fastapi import HTTPException
 from sqlalchemy import or_, and_, text
@@ -79,6 +80,12 @@ def _date_fr(value: datetime) -> str:
 
 def _frontend(path: str) -> str:
     return f"{config.FRONTEND_URL}{path}"
+
+
+def signup_url(phase: str) -> str:
+    if phase == "private" and config.BETA_PRIVATE_INVITE_TOKEN:
+        return _frontend(f"/beta?invitation={quote(config.BETA_PRIVATE_INVITE_TOKEN, safe='')}")
+    return _frontend("/beta")
 
 
 def phase_ends_at(phase: str) -> datetime | None:
@@ -176,7 +183,7 @@ def process_queue(db: Session, phase: str, now: datetime | None = None) -> int:
         email = decrypt(signup.email, 2)
         db.commit()
         try:
-            email_service.send_beta_code(email, phase, code, _frontend("/access"), expires_on)
+            email_service.send_beta_code(email, phase, code, _frontend("/access?mode=code"), expires_on)
         except Exception as exc:
             logger.error("Envoi du code bêta impossible : %s", type(exc).__name__)
             db.query(AccessCode).filter(AccessCode.signup_id == signup.id).delete(synchronize_session=False)
@@ -351,7 +358,7 @@ def expire_unused_codes(db: Session, now: datetime) -> int:
         address = decrypt(record.email, 2)
         db.commit()
         try:
-            email_service.send_beta_code_expired(address, _frontend("/beta"))
+            email_service.send_beta_code_expired(address, signup_url(record.phase))
         except Exception as exc:
             logger.error("Envoi de l'expiration impossible : %s", type(exc).__name__)
     return len(expired)

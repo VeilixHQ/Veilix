@@ -126,10 +126,24 @@ export function LaunchWaitlist() {
             </Button>
           </form>
 
-          <p style={{ fontSize: 12, color: 'var(--c-64748b)', textAlign: 'center', lineHeight: 1.7 }}>
-            Testeur de la bêta privée ? Ouvrez le lien de votre invitation, ou <Link href="/access" style={{ color: 'var(--c-a78bfa)', fontWeight: 600, textDecoration: 'none' }}>créez votre clé avec votre code</Link>.
-          </p>
         </>
+      )}
+
+      {!leaveToken && (
+        <div id="beta-privee" style={{ ...CARD, padding: 24, display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div style={{ display: 'inline-flex', alignSelf: 'flex-start', padding: '4px 12px', borderRadius: 100, background: 'rgba(124,58,237,0.08)', border: '1px solid rgba(124,58,237,0.2)', fontSize: 11.5, color: 'var(--c-a78bfa)', fontWeight: 600 }}>
+            Bêta privée · sur invitation
+          </div>
+          <p style={{ fontSize: 15, fontWeight: 700 }}>Vous êtes testeur de la bêta privée ?</p>
+          <ol style={{ listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13, color: 'var(--c-94a3b8)', lineHeight: 1.6 }}>
+            <li><strong style={{ color: 'var(--c-cbd5e1)' }}>1.</strong> Ouvrez le lien reçu avec votre invitation et laissez votre adresse.</li>
+            <li><strong style={{ color: 'var(--c-cbd5e1)' }}>2.</strong> Votre code personnel arrive par e-mail (VEILIX-PRIV-…).</li>
+            <li><strong style={{ color: 'var(--c-cbd5e1)' }}>3.</strong> Saisissez-le ici pour créer votre clé.</li>
+          </ol>
+          <Link href="/access?mode=code" style={{ textDecoration: 'none' }}>
+            <Button variant="secondary" size="md" style={{ width: '100%' }}>J&apos;ai mon code d&apos;accès</Button>
+          </Link>
+        </div>
       )}
     </>
   )

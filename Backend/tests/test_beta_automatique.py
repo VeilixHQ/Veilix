@@ -86,6 +86,7 @@ def test_inscription_privee_envoie_le_code_et_l_inscription_n_a_plus_besoin_d_ad
     assert postuler(client, "testeur@example.com").status_code == 202
     code = code_recu(emails, "testeur@example.com")
     assert code.startswith("VEILIX-PRIV-")
+    assert "/access?mode=code" in envoyes_a(emails, "testeur@example.com")[0]["text"]
     assert client.post("/key/check-code", json={"access_code": code}).json()["needs_contact"] is False
 
     cle = activer(client, code)
@@ -114,6 +115,7 @@ def test_code_expire_libere_la_place_pour_le_suivant(client, beta, emails, db):
     rapport = beta_service.tick(db, plus_tard)
     assert rapport["expired"] == 2
     assert "a expiré" in envoyes_a(emails, "a@example.com")[-1]["text"]
+    assert f"/beta?invitation={INVITATION}" in envoyes_a(emails, "a@example.com")[-1]["text"]
     assert "VEILIX-PRIV-" in envoyes_a(emails, "c@example.com")[-1]["text"]
 
 
@@ -249,6 +251,7 @@ def test_administration_reservee_aux_admins(client, beta, emails, db):
 
     vue = client.get("/admin/beta", headers=entetes(admin)).json()
     assert vue["phases"]["private"]["seats_taken"] == 1
+    assert vue["phases"]["private"]["invite_url"].endswith(f"/beta?invitation={INVITATION}")
     assert any(t["contact"] == "a@example.com" for t in vue["testers"])
 
     client.post("/beta/feedback", headers=entetes(testeur), json=RETOUR)

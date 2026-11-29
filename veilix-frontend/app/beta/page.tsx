@@ -127,7 +127,7 @@ export default function BetaPage() {
               <p style={{ fontSize: 13, color: 'var(--c-94a3b8)', lineHeight: 1.7, marginBottom: 20 }}>
                 Vérifiez votre boîte mail : vous y trouverez votre code, ou votre place dans la liste d&apos;attente. Dès qu&apos;une place se libère, le code vous est envoyé automatiquement.
               </p>
-              <Link href="/access" style={{ textDecoration: 'none' }}>
+              <Link href="/access?mode=code" style={{ textDecoration: 'none' }}>
                 <Button variant="primary" size="md" style={{ width: '100%' }}>J&apos;ai mon code</Button>
               </Link>
             </div>
@@ -147,7 +147,7 @@ export default function BetaPage() {
                 Les inscriptions sont réservées aux personnes invitées. Si vous avez reçu une invitation, ouvrez le lien qu&apos;elle contient pour vous inscrire.
               </p>
               <p style={{ fontSize: 12, color: 'var(--c-64748b)' }}>
-                Vous avez déjà votre code ? <Link href="/access" style={{ color: 'var(--c-a78bfa)', fontWeight: 600, textDecoration: 'none' }}>Créer ma clé</Link>
+                Vous avez déjà votre code ? <Link href="/access?mode=code" style={{ color: 'var(--c-a78bfa)', fontWeight: 600, textDecoration: 'none' }}>Créer ma clé</Link>
               </p>
             </div>
           ) : view === 'paused' ? (
@@ -214,7 +214,7 @@ export default function BetaPage() {
                 Recevoir mon code
               </Button>
               <p style={{ fontSize: 12, color: 'var(--c-64748b)', textAlign: 'center' }}>
-                Vous avez déjà votre code ? <Link href="/access" style={{ color: 'var(--c-a78bfa)', fontWeight: 600, textDecoration: 'none' }}>Créer ma clé</Link>
+                Vous avez déjà votre code ? <Link href="/access?mode=code" style={{ color: 'var(--c-a78bfa)', fontWeight: 600, textDecoration: 'none' }}>Créer ma clé</Link>
               </p>
             </form>
           )}

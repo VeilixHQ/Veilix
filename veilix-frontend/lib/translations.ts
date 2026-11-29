@@ -280,8 +280,6 @@ export const T = {
           { label: 'Email jetable ou alias', href: '/email-jetable' },
           { label: 'Temp mail', href: '/temp-mail' },
           { label: 'Tarifs', href: '/pricing' },
-          { label: 'Comparatif', href: '/comparatif/meilleurs-alias-email' },
-          { label: 'Sécurité', href: '/securite' },
         ],
       },
       {
@@ -289,16 +287,15 @@ export const T = {
         links: [
           { label: 'Blog', href: '/blog' },
           { label: 'FAQ', href: '/faq' },
-          { label: 'Transparence', href: '/transparence' },
-          { label: 'Open Source', href: 'https://github.com/VeilixHQ/Veilix' },
-          { label: 'Discord', href: 'https://discord.gg/Cfze5qmvhV' },
+          { label: 'Comparatif', href: '/comparatif/meilleurs-alias-email' },
+          { label: 'Sécurité', href: '/securite' },
         ],
       },
       {
         title: 'Entreprise',
         links: [
           { label: 'À propos', href: '/a-propos' },
-          { label: 'Statut', href: 'https://status.veilix.fr' },
+          { label: 'Transparence', href: '/transparence' },
           { label: 'Kit média', href: '/kit-media' },
           { label: 'Contact', href: '/contact' },
         ],
@@ -582,8 +579,6 @@ export const T = {
           { label: 'Disposable email or alias', href: '/email-jetable' },
           { label: 'Temp mail', href: '/temp-mail' },
           { label: 'Pricing', href: '/pricing' },
-          { label: 'Comparison', href: '/comparatif/meilleurs-alias-email' },
-          { label: 'Security', href: '/securite' },
         ],
       },
       {
@@ -591,16 +586,15 @@ export const T = {
         links: [
           { label: 'Blog', href: '/blog' },
           { label: 'FAQ', href: '/faq' },
-          { label: 'Transparency', href: '/transparence' },
-          { label: 'Open Source', href: 'https://github.com/VeilixHQ/Veilix' },
-          { label: 'Discord', href: 'https://discord.gg/Cfze5qmvhV' },
+          { label: 'Comparison', href: '/comparatif/meilleurs-alias-email' },
+          { label: 'Security', href: '/securite' },
         ],
       },
       {
         title: 'Company',
         links: [
           { label: 'About', href: '/a-propos' },
-          { label: 'Status', href: 'https://status.veilix.fr' },
+          { label: 'Transparency', href: '/transparence' },
           { label: 'Press kit', href: '/kit-media' },
           { label: 'Contact', href: '/contact' },
         ],
