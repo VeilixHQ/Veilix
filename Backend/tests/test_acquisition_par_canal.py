@@ -53,6 +53,8 @@ def test_statistiques_protegees_par_jeton(client, monkeypatch):
     client.post("/key/register", json={**corps_d_inscription(nouvelle_cle(), code_d_acces()), "channel": "x"})
     assert client.get("/stats/acquisition").status_code == 404
     assert client.get("/stats/acquisition", headers={"Authorization": "Bearer faux"}).status_code == 404
+    assert client.get("/stats/acquisition", headers={"X-Stats-Token": "faux"}).status_code == 404
+    assert client.get("/stats/acquisition", headers={"X-Stats-Token": JETON}).status_code == 200
     reponse = client.get("/stats/acquisition", headers={"Authorization": f"Bearer {JETON}"})
     assert reponse.status_code == 200
     assert reponse.json()["totals"] == {"x": {"waitlist": 0, "register": 1}}

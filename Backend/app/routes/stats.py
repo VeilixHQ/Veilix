@@ -11,9 +11,9 @@ from app.services import acquisition_service
 router = APIRouter(prefix="/stats", tags=["Statistiques"], dependencies=[Depends(ip_limit("stats", 60, 60))])
 
 
-def require_stats_token(authorization: str = Header(default="")) -> None:
+def require_stats_token(authorization: str = Header(default=""), x_stats_token: str = Header(default="")) -> None:
     expected = config.STATS_API_TOKEN
-    provided = authorization.removeprefix("Bearer ").strip()
+    provided = x_stats_token.strip() or authorization.removeprefix("Bearer ").strip()
     if not expected or not hmac.compare_digest(provided.encode(), expected.encode()):
         raise HTTPException(status_code=404, detail="Not Found")
 
