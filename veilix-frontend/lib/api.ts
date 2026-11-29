@@ -364,3 +364,9 @@ export async function getPackAvailability(): Promise<PackAvailability> {
   if (!res.ok) throw new ApiError(res.status, 'Compteur indisponible')
   return res.json()
 }
+
+export async function pwnedPasswordRange(prefix: string): Promise<string> {
+  const res = await fetch(`${API_URL}/tools/pwned-passwords/${prefix}`, { cache: 'no-store' })
+  if (!res.ok) throw new ApiError(res.status, await errorDetail(res, 'Vérification impossible'))
+  return res.text()
+}

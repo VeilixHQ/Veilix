@@ -10,6 +10,8 @@ const PAGES: { path: string; lastModified: string; priority: number; changeFrequ
   { path: '/transparence', lastModified: '2026-11-29', priority: 0.8, changeFrequency: 'monthly' },
   { path: '/email-jetable', lastModified: '2026-11-28', priority: 0.8, changeFrequency: 'monthly' },
   { path: '/temp-mail', lastModified: '2026-11-28', priority: 0.8, changeFrequency: 'monthly' },
+  { path: '/adresse-mail-piratee', lastModified: '2026-11-29', priority: 0.8, changeFrequency: 'monthly' },
+  { path: '/mot-de-passe-compromis', lastModified: '2026-11-29', priority: 0.7, changeFrequency: 'monthly' },
   { path: '/comparatif/meilleurs-alias-email', lastModified: '2026-11-28', priority: 0.8, changeFrequency: 'monthly' },
   { path: '/securite', lastModified: '2026-11-25', priority: 0.8, changeFrequency: 'monthly' },
   { path: '/blog', lastModified: '2026-11-28', priority: 0.8, changeFrequency: 'daily' },
