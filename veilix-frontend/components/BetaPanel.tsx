@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Button } from '@/components/Button'
 import { BetaFeedback, BetaKeyStatus, deleteMyAccount, getMyBetaStatus, sendBetaFeedback } from '@/lib/api'
-import { formatDate } from '@/lib/beta'
+import { TRUSTPILOT_REVIEW_URL, formatDate } from '@/lib/beta'
 import { forgetIdentity } from '@/lib/crypto'
 
 const FEATURES: { id: string; label: string }[] = [
@@ -174,6 +174,19 @@ export function BetaPanel({ onFeedbackSent }: { onFeedbackSent: () => void }) {
           <Button variant="primary" size="sm" onClick={() => setOpen(true)}>Donner mon retour</Button>
         )}
       </div>
+      {status.final_sent && (
+        <div style={{ ...PANEL, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap', marginTop: -8, marginBottom: 20 }}>
+          <div style={{ minWidth: 0, flex: '1 1 260px' }}>
+            <p style={{ fontSize: 13, fontWeight: 600, color: 'var(--c-cbd5e1)', marginBottom: 4 }}>Envie de partager votre expérience ?</p>
+            <p style={{ fontSize: 12.5, color: 'var(--c-64748b)', lineHeight: 1.6 }}>
+              Vous pouvez laisser un avis public sur Trustpilot, positif comme négatif. C&apos;est facultatif et sans aucune incidence sur votre accès ou votre offre.
+            </p>
+          </div>
+          <a href={TRUSTPILOT_REVIEW_URL} target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'none' }}>
+            <Button variant="secondary" size="sm">Laisser un avis sur Trustpilot</Button>
+          </a>
+        </div>
+      )}
       {open && (
         <FeedbackForm
           status={status}

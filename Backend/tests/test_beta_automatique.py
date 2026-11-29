@@ -218,6 +218,10 @@ def test_retour_final_et_cloture(client, beta, emails, db):
 
     assert beta_service.tick(db, fin + timedelta(minutes=1))["closing"] == 1
     assert "Fin de la bêta privée" in envoyes_a(emails, "f@example.com")[-1]["subject"]
+    cloture = envoyes_a(emails, "f@example.com")[-1]["text"]
+    assert config.TRUSTPILOT_REVIEW_URL in cloture
+    assert "positive comme négative" in cloture
+    assert "sans aucune incidence" in cloture
     assert beta_service.tick(db, fin + timedelta(minutes=2))["closing"] == 0
 
 

@@ -7,6 +7,8 @@ export function betaRhythm(phase: 'private' | 'public') {
 
 export const BETA_RIGHTS = "Vous pouvez quitter la bêta à tout moment et supprimer vos données depuis votre tableau de bord. N'utilisez pas Veilix pour des messages indispensables pendant la bêta."
 
+export const TRUSTPILOT_REVIEW_URL = 'https://fr.trustpilot.com/evaluate/veilix.fr'
+
 export const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 function toDate(value: string) {
