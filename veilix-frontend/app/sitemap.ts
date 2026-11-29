@@ -6,7 +6,7 @@ const SITE_URL = 'https://veilix.fr'
 const PAGES: { path: string; lastModified: string; priority: number; changeFrequency: MetadataRoute.Sitemap[number]['changeFrequency'] }[] = [
   { path: '', lastModified: '2026-11-29', priority: 1, changeFrequency: 'weekly' },
   { path: '/pricing', lastModified: '2026-11-28', priority: 0.9, changeFrequency: 'monthly' },
-  { path: '/alias-email-anonyme', lastModified: '2026-11-28', priority: 0.9, changeFrequency: 'monthly' },
+  { path: '/alias-email-anonyme', lastModified: '2026-11-29', priority: 0.9, changeFrequency: 'monthly' },
   { path: '/transparence', lastModified: '2026-11-29', priority: 0.8, changeFrequency: 'monthly' },
   { path: '/email-jetable', lastModified: '2026-11-28', priority: 0.8, changeFrequency: 'monthly' },
   { path: '/temp-mail', lastModified: '2026-11-28', priority: 0.8, changeFrequency: 'monthly' },
