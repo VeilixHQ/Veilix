@@ -100,13 +100,45 @@ The website only renders the interface: your browser talks to the API directly, 
 
 ## Running Veilix locally
 
-### Requirements
+### With Docker (easiest)
+
+Requirements: [Docker](https://docs.docker.com/get-docker/) with Docker Compose.
+
+```bash
+git clone https://github.com/VeilixHQ/Veilix.git && cd Veilix
+```
+
+```bash
+cp .env.example .env
+```
+
+Generate the two secrets and paste them into `.env` (`ENCRYPTION_KEY`, then `HMAC_SECRET`):
+
+```bash
+python3 -c "import base64, secrets; print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode())"
+```
+
+```bash
+python3 -c "import secrets; print(secrets.token_hex(32))"
+```
+
+```bash
+docker compose up -d --build
+```
+
+The website runs on `http://localhost:3000` and the API on `http://localhost:8000`. PostgreSQL and migrations are handled automatically.
+
+To receive and forward real emails, also fill in the Mailgun variables and your domain in `.env`. Without them, the interface and alias creation work, but no email is forwarded.
+
+### Without Docker
+
+#### Requirements
 
 - Python 3.12
 - Node.js 22
 - PostgreSQL 16 or later
 
-### API
+#### API
 
 ```bash
 cd Backend
@@ -136,7 +168,7 @@ uvicorn app.main:app --reload
 
 The API listens on `http://127.0.0.1:8000`.
 
-### Website
+#### Website
 
 ```bash
 cd veilix-frontend

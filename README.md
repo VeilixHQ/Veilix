@@ -120,13 +120,45 @@ Veilix/
 
 ## Lancer Veilix en local
 
-### Prérequis
+### Avec Docker (le plus simple)
+
+Prérequis : [Docker](https://docs.docker.com/get-docker/) avec Docker Compose.
+
+```bash
+git clone https://github.com/VeilixHQ/Veilix.git && cd Veilix
+```
+
+```bash
+cp .env.example .env
+```
+
+Générez les deux secrets et collez-les dans `.env` (`ENCRYPTION_KEY` puis `HMAC_SECRET`) :
+
+```bash
+python3 -c "import base64, secrets; print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode())"
+```
+
+```bash
+python3 -c "import secrets; print(secrets.token_hex(32))"
+```
+
+```bash
+docker compose up -d --build
+```
+
+Le site est sur `http://localhost:3000` et l'API sur `http://localhost:8000`. La base PostgreSQL et les migrations sont gérées automatiquement.
+
+Pour recevoir et relayer de vrais e-mails, renseignez aussi les variables Mailgun et votre domaine dans `.env` (voir [Configuration](#configuration)). Sans elles, l'interface et la création d'alias fonctionnent, mais aucun e-mail n'est relayé.
+
+### Sans Docker
+
+#### Prérequis
 
 - Python 3.12
 - Node.js 22
 - PostgreSQL 16 ou plus récent
 
-### API
+#### API
 
 ```bash
 cd Backend
@@ -156,7 +188,7 @@ uvicorn app.main:app --reload
 
 L'API écoute sur `http://127.0.0.1:8000`.
 
-### Site
+#### Site
 
 ```bash
 cd veilix-frontend
