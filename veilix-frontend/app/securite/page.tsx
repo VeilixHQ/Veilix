@@ -1,7 +1,7 @@
 'use client'
 import { useState } from 'react'
 import Link from 'next/link'
-import { ArrowRight, ArrowUpRight, Ban, CodeXml, KeyRound, Mail, Server, UserX, type LucideIcon } from 'lucide-react'
+import { ArrowRight, ArrowUpRight, Ban, CodeXml, KeyRound, Mail, Server, ShieldAlert, UserX, type LucideIcon } from 'lucide-react'
 import { SiteNav } from '@/components/landing/SiteNav'
 import { SiteFooter } from '@/components/landing/SiteFooter'
 import { T, Lang } from '@/lib/translations'
@@ -28,12 +28,16 @@ export default function Securite() {
   const [lang, setLang] = useState<Lang>('fr')
   const t = T[lang]
   const s = PT[lang].securite
+  const leaks = lang === 'fr'
+    ? { title: 'Vos comptes déjà exposés', body: "Veilix protège les adresses que vous donnerez demain. Pour celles déjà en circulation, vérifiez si elles figurent dans une fuite et si vos mots de passe sont connus des attaquants.", mail: 'Savoir si votre adresse mail a été piratée', password: 'Vérifier si un mot de passe est compromis' }
+    : { title: 'Accounts already exposed', body: 'Veilix protects the addresses you hand out from now on. For those already out there, check whether they appear in a breach and whether your passwords are known to attackers.', mail: 'Check if your email address was hacked (FR)', password: 'Check if a password is compromised (FR)' }
   const toc: [string, string][] = [
     ['knows', s.knows.title],
     ['does-not', s.doesNot.title],
     ['key', s.key.title],
     ['verify', s.verify.title],
     ['infra', s.infra.title],
+    ['leaks', leaks.title],
     ['report', s.report.title],
   ]
 
@@ -109,6 +113,14 @@ export default function Securite() {
                 ))}
               </dl>
               <Link href="/confidentialite" className="sec-link" style={LINK}>{s.infra.link}<ArrowRight size={14} aria-hidden /></Link>
+            </Block>
+
+            <Block id="leaks" icon={ShieldAlert} title={leaks.title}>
+              <p style={TEXT}>{leaks.body}</p>
+              <div style={{ display: 'flex', flexDirection: 'column' }}>
+                <Link href="/adresse-mail-piratee" className="sec-link" style={LINK}>{leaks.mail}<ArrowRight size={14} aria-hidden /></Link>
+                <Link href="/mot-de-passe-compromis" className="sec-link" style={{ ...LINK, marginTop: 10 }}>{leaks.password}<ArrowRight size={14} aria-hidden /></Link>
+              </div>
             </Block>
 
             <Block id="report" icon={Mail} title={s.report.title}>

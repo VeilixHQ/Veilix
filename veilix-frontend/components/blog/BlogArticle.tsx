@@ -57,6 +57,9 @@ export function BlogArticle({ post, lang, related, alternateSlug, jsonLd }: { po
 
       <h2 id="alias">{t.aliasTitle}</h2>
       <p>{t.alias} <Link href="/alias-email-anonyme">Veilix</Link>.</p>
+      {lang === 'fr' && (
+        <p>Pour savoir si vous êtes concerné : notre guide <Link href="/adresse-mail-piratee">adresse mail piratée</Link> liste les vérifications à faire, et le <Link href="/mot-de-passe-compromis">vérificateur de mot de passe compromis</Link> teste un mot de passe sans jamais l&apos;envoyer.</p>
+      )}
       {lang === 'fr' ? <InlineWaitlist /> : <Link href="/beta" className="cta">{t.cta}</Link>}
 
       {post.faq.length > 0 && (

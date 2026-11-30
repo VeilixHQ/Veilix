@@ -52,6 +52,14 @@ export default function APropos() {
             <Link href={START_HREF} style={{ padding: '11px 24px', borderRadius: 9, background: '#7c3aed', color: '#fff', textDecoration: 'none', fontSize: 14, fontWeight: 600 }}>{SIGNUP_OPEN ? pt.ctaBtn : t.waitlist.cta}</Link>
           </div>
 
+          <p style={{ fontSize: 14, color: 'var(--c-64748b)', lineHeight: 1.8, textAlign: 'center' }}>
+            {lang === 'fr' ? 'Ce que nous construisons ensuite : la ' : 'What we are building next: the '}
+            <Link href="/feuille-de-route" style={{ color: 'var(--c-a78bfa)', textDecoration: 'none', fontWeight: 600 }}>{lang === 'fr' ? 'feuille de route' : 'roadmap'}</Link>
+            {lang === 'fr' ? '. Ce que nous stockons, et ce que nous ne stockons pas : la page ' : '. What we store, and what we do not: the '}
+            <Link href="/transparence" style={{ color: 'var(--c-a78bfa)', textDecoration: 'none', fontWeight: 600 }}>{lang === 'fr' ? 'Transparence' : 'Transparency page'}</Link>
+            .
+          </p>
+
           <p style={{ fontSize: 13, color: 'var(--c-64748b)', textAlign: 'center' }}>
             {lang === 'fr' ? 'Partenariats : ' : 'Partnerships: '}
             <a href="mailto:partnership@veilix.fr" style={{ color: 'var(--c-a78bfa)', textDecoration: 'none', fontWeight: 600 }}>partnership@veilix.fr</a>

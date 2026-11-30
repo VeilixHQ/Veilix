@@ -125,7 +125,7 @@ export default function Transparence() {
       </ul>
 
       <h2 id="verifier">Vérifier par vous-même</h2>
-      <p>Tout ce qui est décrit ici se vérifie dans le <a href="https://github.com/VeilixHQ/Veilix">code source de Veilix</a> : les tables de la base de données dans <code>Backend/app/models</code>, le chiffrement dans <code>Backend/app/core/encryption.py</code> et le relais dans <code>Backend/app/services/inbound_service.py</code>. Voir aussi la page <Link href="/securite">Sécurité</Link> et la <Link href="/confidentialite">politique de confidentialité</Link>.</p>
+      <p>Tout ce qui est décrit ici se vérifie dans le <a href="https://github.com/VeilixHQ/Veilix">code source de Veilix</a> : les tables de la base de données dans <code>Backend/app/models</code>, le chiffrement dans <code>Backend/app/core/encryption.py</code> et le relais dans <code>Backend/app/services/inbound_service.py</code>. Voir aussi la page <Link href="/securite">Sécurité</Link>, la <Link href="/confidentialite">politique de confidentialité</Link> et la <Link href="/feuille-de-route">feuille de route</Link> des prochaines fonctionnalités.</p>
 
       <h2 id="faq">Questions fréquentes</h2>
       {FAQ.map(item => (
