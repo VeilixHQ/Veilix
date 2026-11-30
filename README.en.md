@@ -25,9 +25,12 @@
 <p align="center">
   <a href="LICENSE"><img alt="License AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-7c3aed"></a>
   <a href="https://github.com/VeilixHQ/Veilix/actions/workflows/tests.yml"><img alt="Tests" src="https://github.com/VeilixHQ/Veilix/actions/workflows/tests.yml/badge.svg"></a>
+  <a href="https://github.com/VeilixHQ/Veilix/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/VeilixHQ/Veilix?style=flat&color=7c3aed"></a>
 </p>
 
 ---
+
+> ⭐ **Find Veilix useful?** A [star on GitHub](https://github.com/VeilixHQ/Veilix) helps others discover an open source email alias service hosted in Europe.
 
 ## Overview
 
@@ -170,6 +173,8 @@ cd veilix-frontend && npx tsc --noEmit && npm run lint && npm run build
 API tests run automatically on GitHub Actions on every push to `main` and every pull request.
 
 ## Contributing
+
+If you like the project, the easiest way to support it is to [give it a star](https://github.com/VeilixHQ/Veilix) and tell others about it.
 
 Bug reports and suggestions are welcome in the [issues](https://github.com/VeilixHQ/Veilix/issues). For a pull request:
 

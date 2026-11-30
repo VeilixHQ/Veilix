@@ -71,6 +71,15 @@ export function SiteFooter({ t }: { t: Translations }) {
               </a>
             ))}
           </div>
+          <a
+            href="https://github.com/VeilixHQ/Veilix"
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 7, marginTop: 14, padding: '7px 12px', borderRadius: 8, fontSize: 12, fontWeight: 600, color: 'var(--c-94a3b8)', textDecoration: 'none', background: 'rgba(124,58,237,0.08)', border: '1px solid rgba(124,58,237,0.22)' }}
+          >
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="#a78bfa" aria-hidden><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" /></svg>
+            {t.footerStar}
+          </a>
         </div>
         {t.footerCols.map((col, i) => (
           <div key={i}>

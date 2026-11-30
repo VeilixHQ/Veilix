@@ -272,6 +272,7 @@ export const T = {
     ctaBtn: 'Essayer gratuitement 14 jours',
     backToTop: 'Retour en haut',
     footerDesc: 'Protégez votre identité numérique avec des alias email instantanés.',
+    footerStar: 'Mettre une étoile sur GitHub',
     footerCols: [
       {
         title: 'Produit',
@@ -571,6 +572,7 @@ export const T = {
     ctaBtn: 'Start 14-day free trial',
     backToTop: 'Back to top',
     footerDesc: 'Protect your digital identity with instant email aliases.',
+    footerStar: 'Star us on GitHub',
     footerCols: [
       {
         title: 'Product',

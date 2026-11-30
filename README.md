@@ -25,9 +25,12 @@
 <p align="center">
   <a href="LICENSE"><img alt="Licence AGPL-3.0" src="https://img.shields.io/badge/licence-AGPL--3.0-7c3aed"></a>
   <a href="https://github.com/VeilixHQ/Veilix/actions/workflows/tests.yml"><img alt="Tests" src="https://github.com/VeilixHQ/Veilix/actions/workflows/tests.yml/badge.svg"></a>
+  <a href="https://github.com/VeilixHQ/Veilix/stargazers"><img alt="Étoiles GitHub" src="https://img.shields.io/github/stars/VeilixHQ/Veilix?style=flat&color=7c3aed"></a>
 </p>
 
 ---
+
+> ⭐ **Veilix vous est utile ?** Une [étoile sur GitHub](https://github.com/VeilixHQ/Veilix) aide d'autres personnes à découvrir un service d'alias e-mail open source et hébergé en Europe.
 
 ## Présentation
 
@@ -226,6 +229,8 @@ python -c "import secrets; print(secrets.token_hex(32))"
 > Conservez `ENCRYPTION_KEY` en lieu sûr : sans elle, les adresses enregistrées deviennent illisibles.
 
 ## Contribuer
+
+Si le projet vous plaît, le plus simple pour le soutenir est de lui [donner une étoile](https://github.com/VeilixHQ/Veilix) et d'en parler autour de vous.
 
 Les signalements de bugs et les propositions sont les bienvenus dans les [issues](https://github.com/VeilixHQ/Veilix/issues). 
 Pour une pull request :
