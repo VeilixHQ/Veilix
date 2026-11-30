@@ -88,6 +88,17 @@ const STRUCTURED_DATA = {
       publisher: { '@id': `${SITE_URL}/#organization` },
     },
     {
+      '@type': 'SoftwareSourceCode',
+      '@id': `${SITE_URL}/#source`,
+      name: 'Veilix',
+      codeRepository: 'https://github.com/VeilixHQ/Veilix',
+      license: 'https://www.gnu.org/licenses/agpl-3.0.html',
+      programmingLanguage: ['Python', 'TypeScript'],
+      runtimePlatform: 'Web',
+      about: { '@id': `${SITE_URL}/#application` },
+      author: { '@id': `${SITE_URL}/#organization` },
+    },
+    {
       '@type': 'WebSite',
       '@id': `${SITE_URL}/#website`,
       name: 'Veilix',
