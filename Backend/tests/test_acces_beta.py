@@ -169,3 +169,19 @@ def test_cle_admin_s_inscrit_sans_code(client, db, monkeypatch):
 
     autre = client.post("/key/register", json={"key_id": nouvelle_cle(), "access_code": "-", "accept_terms": True})
     assert autre.status_code == 403
+
+
+def test_cle_admin_absente_de_la_base_se_restaure(client, db, monkeypatch):
+    from app import plans
+    from app.core.keys import stored_key_id
+
+    admin = nouvelle_cle()
+    monkeypatch.setattr(plans, "ADMIN_KEYS", {stored_key_id(admin)})
+    reponse = client.post("/key/verify", json={"key_id": admin})
+    assert reponse.json() == {"exists": True, "plan": "admin", "status": "active"}
+    assert db.query(Key).one().is_admin is True
+    assert client.post("/key/verify", json={"key_id": admin}).json()["exists"] is True
+    assert db.query(Key).count() == 1
+    assert client.get("/admin/beta", headers=entetes(admin)).status_code == 200
+    assert client.post("/key/verify", json={"key_id": nouvelle_cle()}).json()["exists"] is False
+    assert db.query(Key).count() == 1

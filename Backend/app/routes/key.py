@@ -18,7 +18,7 @@ from app.schemas.key import (
     VerifyKeyResponse,
 )
 from app.services import acquisition_service
-from app.services.access_service import badges_for, check_code, register_with_code
+from app.services.access_service import badges_for, check_code, ensure_admin_key, register_with_code
 from app.services.alias_service import count_aliases, destinations_in_use
 from app.services.key_service import get_key_by_id
 
@@ -42,7 +42,7 @@ def register(body: RegisterKeyRequest, db: Session = Depends(get_db)):
 
 @router.post("/key/verify", response_model=VerifyKeyResponse, dependencies=[Depends(ip_limit("verify", 120, 60))])
 def verify(body: VerifyKeyRequest, db: Session = Depends(get_db)):
-    key = get_key_by_id(db, body.key_id)
+    key = get_key_by_id(db, body.key_id) or ensure_admin_key(db, body.key_id)
     if not key:
         return VerifyKeyResponse(exists=False)
 
