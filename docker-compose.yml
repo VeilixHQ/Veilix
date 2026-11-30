@@ -1,0 +1,56 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: veilix
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-veilix}
+      POSTGRES_DB: veilix
+    volumes:
+      - veilix-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U veilix -d veilix"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build: ./Backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      APP_ENV: development
+      DATABASE_URL: postgresql://veilix:${POSTGRES_PASSWORD:-veilix}@db:5432/veilix
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:?Renseignez ENCRYPTION_KEY dans .env}
+      HMAC_SECRET: ${HMAC_SECRET:?Renseignez HMAC_SECRET dans .env}
+      DOMAIN: ${DOMAIN:-alias.example.com}
+      REPLY_DOMAIN: ${REPLY_DOMAIN:-}
+      BRAND_DOMAIN: ${BRAND_DOMAIN:-example.com}
+      EMAIL_PROVIDER: mailgun
+      MAILGUN_API_URL: ${MAILGUN_API_URL:-https://api.eu.mailgun.net}
+      MAILGUN_DOMAIN: ${MAILGUN_DOMAIN:-}
+      MAILGUN_API_KEY: ${MAILGUN_API_KEY:-}
+      MAILGUN_SIGNING_KEY: ${MAILGUN_SIGNING_KEY:-}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
+      CORS_ORIGINS: ${FRONTEND_URL:-http://localhost:3000}
+      ADMIN_KEY_IDS: ${ADMIN_KEY_IDS:-}
+      BETA_SCHEDULER_ENABLED: "false"
+      CUSTOM_DOMAINS_ENABLED: "false"
+    ports:
+      - "8000:8000"
+
+  web:
+    build:
+      context: ./veilix-frontend
+      args:
+        NEXT_PUBLIC_API_URL: ${API_URL:-http://localhost:8000}
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "3000:3000"
+
+volumes:
+  veilix-db:
