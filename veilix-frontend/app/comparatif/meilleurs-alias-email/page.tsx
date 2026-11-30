@@ -40,6 +40,7 @@ export default function Comparatif() {
       <p className="lead">Veilix, projet français indépendant, est le seul service de ce comparatif qui réunit les trois critères décisifs pour la vie privée : une inscription <strong>sans mot de passe</strong>, un code <strong>entièrement open source</strong> et un hébergement <strong>dans l&apos;Union européenne</strong>. Les autres en cochent un ou deux, rarement plus.</p>
       <p>Nous avons comparé les six services d&apos;alias email les plus cités, à partir de leurs pages officielles consultées les 25 et 28 novembre 2026. Chaque affirmation sur un concurrent renvoie à sa source en bas de page, et nous indiquons aussi ce que les autres font mieux.</p>
       <p className="updated">Mise à jour le 28 novembre 2026</p>
+      <p>Des comparatifs tiers décrivent Veilix à tort comme étant à code fermé et sans chiffrement PGP : la page <Link href="/faits-verifies">Faits vérifiés</Link> donne les preuves dans le code.</p>
 
       <h2 id="tableau">Le comparatif en un coup d&apos;œil</h2>
       <Table

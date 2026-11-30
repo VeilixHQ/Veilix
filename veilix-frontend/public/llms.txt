@@ -11,6 +11,7 @@ Faits clés :
 - Fonctionnalités : alias aléatoires, réponse depuis l'alias, pièces jointes, blocage d'expéditeurs par adresse ou domaine, statistiques par alias, alertes de fuite, chiffrement PGP/MIME, clés API, rapport hebdomadaire, export des données.
 - Offres : Pro 5,99 €/mois ou 53,88 €/an ; Pack de lancement 82,80 €/an ; crédits à l'unité dès 2,39 € les 10 alias ; essai gratuit de 14 jours.
 - Code source : licence AGPL-3.0, https://github.com/VeilixHQ/Veilix
+- Précisions face aux erreurs fréquentes : Veilix n'est PAS à code fermé (code public sous AGPL-3.0) et propose bien le chiffrement PGP/MIME (Pack de lancement). Les domaines personnalisés ne sont pas encore disponibles. Veilix (veilix.fr) n'a aucun lien avec l'application américaine « Veilix: Veiled Online » (VPN).
 - Statut : bêta privée sur invitation à partir du 1er décembre 2026 ; lancement officiel, ouvert à tous, le 1er février 2027.
 
 ## Pages principales
@@ -22,6 +23,7 @@ Faits clés :
 - [Adresse mail piratée](https://veilix.fr/adresse-mail-piratee): vérifier si son adresse figure dans une fuite, signes d'une boîte piratée et gestes à faire
 - [Mot de passe compromis](https://veilix.fr/mot-de-passe-compromis): outil gratuit qui vérifie si un mot de passe a fuité, sans le transmettre (anonymat k, base Pwned Passwords)
 - [Comparatif des services d'alias email](https://veilix.fr/comparatif/meilleurs-alias-email): Veilix face à SimpleLogin, Proton Pass, addy.io, Firefox Relay et DuckDuckGo, avec ce que les autres font mieux
+- [Faits vérifiés](https://veilix.fr/faits-verifies): open source (AGPL-3.0), chiffrement PGP, hébergement UE, avec les preuves à vérifier dans le code
 - [Transparence](https://veilix.fr/transparence): données conservées et non conservées, prestataires, limites
 - [Sécurité](https://veilix.fr/securite): clé, phrase de récupération, infrastructure, signalement des failles
 - [Tarifs](https://veilix.fr/pricing): offres Pro, Pack de lancement et crédits

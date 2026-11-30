@@ -14,6 +14,7 @@ const PAGES: { path: string; lastModified: string; priority: number; changeFrequ
   { path: '/mot-de-passe-compromis', lastModified: '2026-11-29', priority: 0.7, changeFrequency: 'monthly' },
   { path: '/comparatif/meilleurs-alias-email', lastModified: '2026-11-30', priority: 0.8, changeFrequency: 'monthly' },
   { path: '/securite', lastModified: '2026-11-30', priority: 0.8, changeFrequency: 'monthly' },
+  { path: '/faits-verifies', lastModified: '2026-11-30', priority: 0.8, changeFrequency: 'monthly' },
   { path: '/blog', lastModified: '2026-11-30', priority: 0.8, changeFrequency: 'daily' },
   { path: '/en/blog', lastModified: '2026-11-28', priority: 0.6, changeFrequency: 'daily' },
   { path: '/faq', lastModified: '2026-11-30', priority: 0.8, changeFrequency: 'monthly' },
