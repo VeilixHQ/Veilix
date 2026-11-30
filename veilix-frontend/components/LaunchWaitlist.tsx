@@ -13,8 +13,8 @@ const NOTICE_TEXT: React.CSSProperties = { fontSize: 13, color: 'var(--c-94a3b8)
 
 const OFFERS = [
   'Essai gratuit de 14 jours, moyen de paiement requis',
-  'Pro : 100 alias, dès 4,99 € par mois ou 44,90 € par an',
-  'Pack de lancement : alias illimités, 69 € par an, limité à 100 exemplaires',
+  'Pro : 100 alias, dès 5,99 € par mois ou 53,88 € par an',
+  'Pack de lancement : alias illimités, 82,80 € par an, limité à 100 exemplaires',
 ]
 
 function subscribeToUrl() {

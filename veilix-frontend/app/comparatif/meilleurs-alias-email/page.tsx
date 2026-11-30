@@ -55,7 +55,7 @@ export default function Comparatif() {
           ['Domaines personnalisés', 'Bientôt (Pack de lancement)', 'Oui, illimités (Premium)', 'Oui (offre payante)', 'Oui (dès Lite)', 'Sous-domaine Relay (Premium)', 'Non présenté'],
           ['Alertes de fuite', 'Oui, par alias : expéditeur inattendu', 'Surveillance du dark web (Premium)', 'Surveillance du dark web (Pass Plus)', 'Non présenté', 'Non présenté', 'Non présenté'],
           ['Offre gratuite', 'Essai de 14 jours', '10 alias, 1 boîte', '10 alias', '10 alias actifs, sans réponse, 10 Mo par mois', '5 masques, sans réponse', 'Gratuit'],
-          ['Prix de l’offre complète', 'Pro 4,99 €/mois · Pack 69 €/an', '4 $/mois ou 36 $/an', 'Pass Plus : 23,88 $ la 1re année, puis 35,88 $/an', '1 à 4 $/mois selon l’offre', 'Premium payant, selon le pays', 'Gratuit'],
+          ['Prix de l’offre complète', 'Pro 5,99 €/mois · Pack 82,80 €/an', '4 $/mois ou 36 $/an', 'Pass Plus : 23,88 $ la 1re année, puis 35,88 $/an', '1 à 4 $/mois selon l’offre', 'Premium payant, selon le pays', 'Gratuit'],
         ]}
       />
       <p style={{ fontSize: 13 }}>« Non présenté » : fonction absente des pages officielles consultées. Prix en dollars pour les services américains, suisses et britanniques, tels qu&apos;affichés sur leurs sites.</p>
@@ -90,7 +90,7 @@ export default function Comparatif() {
 
       <h2 id="mieux-ailleurs">Ce que les autres font mieux</h2>
       <ul>
-        <li><strong>Une offre gratuite</strong> : SimpleLogin, Proton Pass, addy.io, Firefox Relay et DuckDuckGo en proposent une. Veilix n&apos;en a pas : il offre un essai de 14 jours et des crédits sans abonnement dès 1,99 €.</li>
+        <li><strong>Une offre gratuite</strong> : SimpleLogin, Proton Pass, addy.io, Firefox Relay et DuckDuckGo en proposent une. Veilix n&apos;en a pas : il offre un essai de 14 jours et des crédits sans abonnement dès 2,39 €.</li>
         <li><strong>Les domaines personnalisés et le catch-all</strong> : disponibles aujourd&apos;hui chez SimpleLogin, Proton Pass et addy.io, seulement annoncés chez Veilix.</li>
         <li><strong>Les extensions et applications</strong> : SimpleLogin, Proton Pass et DuckDuckGo s&apos;intègrent au navigateur ou au téléphone, et Relay est intégré à Firefox. Veilix s&apos;utilise depuis son site web.</li>
         <li><strong>L&apos;ancienneté</strong> : ces services fonctionnent depuis plusieurs années. Veilix ouvre en février 2027.</li>
@@ -111,7 +111,7 @@ export default function Comparatif() {
           </tbody>
         </table>
       </div>
-      <p><strong>Et le prix ?</strong> Veilix n&apos;est pas le moins cher, et ne cherche pas à l&apos;être : il n&apos;est financé ni par la publicité, ni par la revente de vos données, seulement par ses abonnés. Le Pack de lancement, à 69 € par an, réunit alias illimités, chiffrement PGP, API, alertes de fuite en temps réel et 10 boîtes de destination, avec un <strong>prix garanti tant que votre abonnement reste actif</strong>. L&apos;offre est limitée à 100 exemplaires.</p>
+      <p><strong>Et le prix ?</strong> Veilix n&apos;est pas le moins cher, et ne cherche pas à l&apos;être : il n&apos;est financé ni par la publicité, ni par la revente de vos données, seulement par ses abonnés. Le Pack de lancement, à 82,80 € par an, réunit alias illimités, chiffrement PGP, API, alertes de fuite en temps réel et 10 boîtes de destination, avec un <strong>prix garanti tant que votre abonnement reste actif</strong>. L&apos;offre est limitée à 100 exemplaires.</p>
       <p>Choisir Veilix, c&apos;est choisir le seul service d&apos;alias email qui ne vous demande aucun mot de passe, garde vos données en Europe et vous montre exactement ce qu&apos;il en fait. <Link href="/alias-email-anonyme">Découvrir comment fonctionne Veilix</Link>.</p>
 
       <h2 id="faq">Questions fréquentes</h2>

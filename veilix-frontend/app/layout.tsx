@@ -81,9 +81,9 @@ const STRUCTURED_DATA = {
         'Hébergement dans l’Union européenne',
       ],
       offers: [
-        { '@type': 'Offer', name: 'Pro (mensuel)', price: '4.99', priceCurrency: 'EUR', url: `${SITE_URL}/pricing` },
-        { '@type': 'Offer', name: 'Pro (annuel)', price: '44.90', priceCurrency: 'EUR', url: `${SITE_URL}/pricing` },
-        { '@type': 'Offer', name: 'Pack de lancement (annuel)', price: '69.00', priceCurrency: 'EUR', url: `${SITE_URL}/pricing` },
+        { '@type': 'Offer', name: 'Pro (mensuel)', price: '5.99', priceCurrency: 'EUR', url: `${SITE_URL}/pricing` },
+        { '@type': 'Offer', name: 'Pro (annuel)', price: '53.88', priceCurrency: 'EUR', url: `${SITE_URL}/pricing` },
+        { '@type': 'Offer', name: 'Pack de lancement (annuel)', price: '82.80', priceCurrency: 'EUR', url: `${SITE_URL}/pricing` },
       ],
       publisher: { '@id': `${SITE_URL}/#organization` },
     },
