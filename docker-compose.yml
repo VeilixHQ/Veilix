@@ -15,7 +15,9 @@ services:
       retries: 10
 
   api:
-    build: ./Backend
+    build:
+      context: ./Backend
+      dockerfile: docker/Dockerfile
     restart: unless-stopped
     depends_on:
       db:
