@@ -107,6 +107,15 @@ def _register_admin(db: Session, key_id: str) -> Key:
     return key
 
 
+def ensure_admin_key(db: Session, key_id: str) -> Key | None:
+    if stored_key_id(key_id) not in plans.ADMIN_KEYS:
+        return None
+    try:
+        return _register_admin(db, key_id)
+    except HTTPException:
+        return get_key_by_id(db, key_id)
+
+
 def register_with_code(db: Session, key_id: str, code: str, contact_email: str | None, accept_terms: bool) -> Key:
     if not accept_terms:
         raise HTTPException(status_code=400, detail="Les conditions de participation doivent être acceptées.")
