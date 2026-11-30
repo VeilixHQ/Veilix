@@ -11,7 +11,7 @@ export function InlineWaitlist({ pitch }: { pitch?: string }) {
   if (SIGNUP_OPEN) {
     return (
       <div className="inline-waitlist">
-        <p>{pitch ?? 'Un alias par site : votre adresse personnelle reste privée, et vous coupez celui qui fuite.'} Essai gratuit de 14 jours, ou 10 alias à 1,99 € sans abonnement.</p>
+        <p>{pitch ?? 'Un alias par site : votre adresse personnelle reste privée, et vous coupez celui qui fuite.'} Essai gratuit de 14 jours, ou 10 alias à 2,39 € sans abonnement.</p>
         <Link href={START_HREF} className="cta">Essayer 14 jours</Link>
       </div>
     )

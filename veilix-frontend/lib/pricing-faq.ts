@@ -14,7 +14,7 @@ export const FAQS: Record<'fr' | 'en', { q: string; a: string }[]> = {
     },
     {
       q: 'Que signifie « prix garanti » ?',
-      a: "Le Pack de lancement est facturé 69 € par an, uniquement en formule annuelle.\nCe tarif ne change pas tant que votre abonnement reste actif, même si les prix augmentent ensuite.",
+      a: "Le Pack de lancement est facturé 82,80 € par an, uniquement en formule annuelle.\nCe tarif ne change pas tant que votre abonnement reste actif, même si les prix augmentent ensuite.",
     },
     {
       q: 'Combien de packs sont disponibles ?',
@@ -40,7 +40,7 @@ export const FAQS: Record<'fr' | 'en', { q: string; a: string }[]> = {
     },
     {
       q: 'What does "price locked" mean?',
-      a: 'The Launch pack costs €69 per year, yearly billing only.\nThis price does not change as long as your subscription stays active, even if prices go up later.',
+      a: 'The Launch pack costs €82.80 per year, yearly billing only.\nThis price does not change as long as your subscription stays active, even if prices go up later.',
     },
     {
       q: 'How many packs are available?',
