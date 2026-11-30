@@ -30,7 +30,8 @@
 
 ---
 
-> ⭐ **Veilix vous est utile ?** Une [étoile sur GitHub](https://github.com/VeilixHQ/Veilix) aide d'autres personnes à découvrir un service d'alias e-mail open source et hébergé en Europe.
+> ⭐ **Veilix vous est utile ?** 
+Une [étoile sur GitHub](https://github.com/VeilixHQ/Veilix) aide d'autres personnes à découvrir un service d'alias e-mail open source et hébergé en Europe.
 
 ## Présentation
 
