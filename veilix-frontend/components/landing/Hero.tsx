@@ -1,20 +1,12 @@
 'use client'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import Link from 'next/link'
-import { Particles } from './Particles'
 import { Translations } from '@/lib/translations'
 import { startHref } from '@/lib/launch'
 import { useSignupOpen } from '@/hooks/useSignupOpen'
 
 function HeroDemo({ t }: { t: Translations }) {
-  const [count, setCount] = useState(99)
   const [disabled, setDisabled] = useState(true)
-
-  useEffect(() => {
-    if (!disabled) return
-    const id = setInterval(() => setCount(c => c + 1), 1800)
-    return () => clearInterval(id)
-  }, [disabled])
 
   return (
     <div style={{ width: '100%', maxWidth: 580, position: 'relative', zIndex: 1, background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink),0.07)', borderRadius: 14, overflow: 'hidden', boxShadow: '0 32px 80px rgba(0,0,0,0.6)' }}>
@@ -40,9 +32,6 @@ function HeroDemo({ t }: { t: Translations }) {
           <div style={{ fontSize: 12, fontWeight: 500, fontFamily: 'monospace', color: disabled ? 'var(--c-94a3b8)' : 'var(--c-e2e8f0)', marginBottom: 3, transition: 'color 0.4s', textDecoration: disabled ? 'line-through' : 'none' }}>m6p1s4yz8b@alias.veilix.fr</div>
           <div style={{ fontSize: 11, color: 'var(--c-334155)' }}>
             Newsletter{' '}
-            {disabled && (
-              <span style={{ marginLeft: 8, padding: '1px 7px', borderRadius: 100, fontSize: 10, fontWeight: 700, background: 'rgba(239,68,68,0.12)', color: 'var(--c-f87171)', border: '1px solid rgba(239,68,68,0.2)' }}>{count}+</span>
-            )}
           </div>
         </div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
@@ -50,7 +39,9 @@ function HeroDemo({ t }: { t: Translations }) {
             {disabled ? t.disabled : t.active}
           </span>
           <button
-            onClick={() => { setDisabled(d => !d); if (disabled) setCount(0) }}
+            type="button"
+            aria-pressed={!disabled}
+            onClick={() => setDisabled(d => !d)}
             style={{ padding: '3px 10px', borderRadius: 6, fontSize: 10, fontWeight: 600, cursor: 'pointer', background: disabled ? 'rgba(124,58,237,0.12)' : 'rgba(239,68,68,0.1)', border: `1px solid ${disabled ? 'rgba(124,58,237,0.25)' : 'rgba(239,68,68,0.25)'}`, color: disabled ? 'var(--c-a78bfa)' : 'var(--c-f87171)', fontFamily: 'Inter, sans-serif', transition: 'all 0.2s' }}
           >
             {disabled ? t.reactivate : t.deactivate}
@@ -65,8 +56,7 @@ export function Hero({ t }: { t: Translations }) {
   const signupOpen = useSignupOpen()
   return (
     <section style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', padding: '100px 24px 80px', position: 'relative', overflow: 'hidden' }}>
-      <Particles />
-      <div style={{ position: 'absolute', top: '-80px', left: '50%', transform: 'translateX(-50%)', width: 900, height: 600, background: 'radial-gradient(ellipse at 50% 0%, rgba(124,58,237,0.13) 0%, transparent 65%)', pointerEvents: 'none' }} />
+      <div aria-hidden style={{ position: 'absolute', top: '-80px', left: '50%', transform: 'translateX(-50%)', width: 900, maxWidth: '100%', height: 600, background: 'radial-gradient(ellipse at 50% 0%, rgba(124,58,237,0.13) 0%, transparent 65%)', pointerEvents: 'none' }} />
 
       <h1 className="hero-h1" style={{ position: 'relative', zIndex: 1, maxWidth: 900, animation: 'fadeUp 0.6s ease 0.1s both' }}>
         <span style={{ display: 'block', fontSize: 'clamp(30px, 4.5vw, 56px)', fontWeight: 900, lineHeight: 1.06, letterSpacing: '-2px', marginBottom: 4 }}>{t.h1a}</span>{' '}
@@ -79,10 +69,13 @@ export function Hero({ t }: { t: Translations }) {
 
       <div style={{ display: 'flex', gap: 10, position: 'relative', zIndex: 1, flexWrap: 'wrap', justifyContent: 'center', marginBottom: 14, animation: 'fadeUp 0.6s ease 0.3s both' }}>
         <Link href={startHref(signupOpen)} style={{ padding: '12px 24px', borderRadius: 9, fontSize: 14, fontWeight: 600, color: '#fff', background: '#7c3aed', textDecoration: 'none', boxShadow: '0 0 0 1px rgba(124,58,237,0.3)' }}>{signupOpen ? t.cta1 : t.waitlist.cta}</Link>
-        <a href="#how" style={{ padding: '12px 24px', borderRadius: 9, fontSize: 14, fontWeight: 600, color: 'var(--c-94a3b8)', border: '1px solid rgba(var(--ink),0.07)', textDecoration: 'none' }}>{t.cta2}</a>
+        <a href="#fonctionnement" style={{ padding: '12px 24px', borderRadius: 9, fontSize: 14, fontWeight: 600, color: 'var(--c-94a3b8)', border: '1px solid rgba(var(--ink),0.07)', textDecoration: 'none' }}>{t.cta2}</a>
       </div>
 
-      <p style={{ fontSize: 12.5, color: 'var(--c-64748b)', marginBottom: 50, position: 'relative', zIndex: 1, animation: 'fadeUp 0.6s ease 0.3s both' }}>{t.proofLine}</p>
+      <p style={{ fontSize: 12.5, color: 'var(--c-94a3b8)', marginBottom: 50, position: 'relative', zIndex: 1, animation: 'fadeUp 0.6s ease 0.3s both', lineHeight: 1.8 }}>
+        {signupOpen && <>{t.trialNote}<br /></>}
+        {t.proofLine}
+      </p>
 
       <div style={{ animation: 'fadeUp 0.6s ease 0.4s both', width: '100%', display: 'flex', justifyContent: 'center', position: 'relative', zIndex: 1 }}>
         <HeroDemo t={t} />

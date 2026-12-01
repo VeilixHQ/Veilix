@@ -18,7 +18,7 @@ const FAQ = [
   { q: "Que faire si un alias reçoit du spam ?", a: "Désactivez-le en un clic : les messages ne vous sont plus relayés. Vous pouvez aussi bloquer un expéditeur ou un domaine entier sans désactiver l'alias." },
   { q: 'Veilix stocke-t-il mes e-mails ?', a: "Non. Les messages sont relayés sans être enregistrés. La page Transparence détaille les seules données conservées." },
   { q: 'Où sont hébergées les données ?', a: "L'API, la base de données et l'acheminement des e-mails sont hébergés dans l'Union européenne." },
-  { q: 'Combien coûte Veilix ?', a: "L'offre Pro coûte 5,99 € par mois ou 53,88 € par an, le Pack de lancement 82,80 € par an, et des crédits permettent d'acheter des alias à l'unité dès 2,39 € les 10. Un essai gratuit de 14 jours est proposé, moyen de paiement requis." },
+  { q: 'Combien coûte Veilix ?', a: "L'offre Pro coûte 5,99 € par mois ou 53,88 € par an, le Pack de lancement 82,80 € par an. Un essai gratuit de 14 jours est proposé, moyen de paiement requis." },
 ]
 
 export const metadata: Metadata = pageMetadata({ path: PATH, title: 'Alias email : créer un alias mail par site | Veilix', description: DESCRIPTION })
@@ -96,7 +96,7 @@ export default function AliasEmailAnonyme() {
           ['Adresses de destination', 'Chiffrées en AES-256-GCM dans la base de données'],
           ['Contenu des e-mails', 'Relayé sans être stocké, aucun journal d’activité'],
           ['Chiffrement des messages', 'PGP/MIME avec votre clé publique (Pack de lancement)'],
-          ['Protection', "Blocage d'expéditeurs par adresse ou par domaine, alertes de fuite, contrôles SPF, DKIM et DMARC"],
+          ['Protection', "Blocage d'expéditeurs par adresse ou par domaine, signalement des expéditeurs inhabituels, blocage en un clic depuis l'e-mail, contrôles SPF, DKIM et DMARC"],
           ['Automatisation', 'Clés API pour gérer vos alias par programme (Pack de lancement)'],
         ]}
       />
@@ -105,9 +105,8 @@ export default function AliasEmailAnonyme() {
       <Table
         head={['Offre', 'Prix', 'Points clés']}
         rows={[
-          ['Pro', '5,99 € / mois ou 53,88 € / an', "100 alias actifs, réponse depuis l'alias, pièces jointes, tags, 3 boîtes de destination, blocage d'expéditeurs"],
-          ['Pack de lancement', '82,80 € / an, limité à 100 exemplaires', 'Tout le Pro, alias illimités, 10 boîtes de destination, chiffrement PGP, API, alertes de fuite en temps réel'],
-          ['Crédits', 'Dès 2,39 € les 10 alias', 'Des alias à l’unité, sans abonnement'],
+          ['Pro', '5,99 € / mois ou 53,88 € / an', "100 alias actifs, réponse depuis l'alias, pièces jointes, notes, 3 boîtes de réception, blocage d'expéditeurs"],
+          ['Pack de lancement', '82,80 € / an, limité à 100 exemplaires', 'Tout le Pro, alias illimités, 10 boîtes de destination, chiffrement PGP, API, signalement des expéditeurs inhabituels'],
         ]}
       />
       <p>Veilix n&apos;a pas d&apos;offre gratuite : il est financé uniquement par ses abonnés, sans publicité ni revente de données. Un essai gratuit de 14 jours est proposé, moyen de paiement requis. Détail complet sur la page <Link href="/pricing">Tarifs</Link>.</p>

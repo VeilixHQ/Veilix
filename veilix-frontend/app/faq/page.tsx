@@ -3,11 +3,12 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { SiteNav } from '@/components/landing/SiteNav'
 import { SiteFooter } from '@/components/landing/SiteFooter'
-import { T, Lang } from '@/lib/translations'
+import { T } from '@/lib/translations'
 import { PT } from '@/lib/translations-pages'
+import { useLang } from '@/hooks/useLang'
 
 export default function FAQPage() {
-  const [lang, setLang] = useState<Lang>('fr')
+  const [lang, setLang] = useLang()
   const t = T[lang]
   const pt = PT[lang].faq
   const [open, setOpen] = useState<string | null>(null)

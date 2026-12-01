@@ -1,8 +1,8 @@
 'use client'
-import { useState } from 'react'
 import { SiteNav } from '@/components/landing/SiteNav'
 import { SiteFooter } from '@/components/landing/SiteFooter'
-import { T, Lang } from '@/lib/translations'
+import { T } from '@/lib/translations'
+import { useLang } from '@/hooks/useLang'
 
 const EDITOR_INFO = {
   fr: {
@@ -22,7 +22,7 @@ const EDITOR_INFO = {
 }
 
 export default function MentionsLegales() {
-  const [lang, setLang] = useState<Lang>('fr')
+  const [lang, setLang] = useLang()
   const t = T[lang]
   const editor = EDITOR_INFO[lang]
   const isFr = lang === 'fr'

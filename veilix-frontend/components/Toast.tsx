@@ -5,9 +5,9 @@ type ToastType = 'success' | 'error' | 'info'
 
 export function Toast({ message, type, onClose }: { message: string; type: ToastType; onClose: () => void }) {
   useEffect(() => {
-    const t = setTimeout(onClose, 3500)
+    const t = setTimeout(onClose, type === 'error' ? 7000 : 4000)
     return () => clearTimeout(t)
-  }, [onClose])
+  }, [onClose, type])
 
   const c = {
     success: { border: 'rgba(34,197,94,0.25)',  dot: 'var(--c-22c55e)' },
@@ -16,8 +16,8 @@ export function Toast({ message, type, onClose }: { message: string; type: Toast
   }[type]
 
   return (
-    <div style={{
-      position: 'fixed', bottom: 24, right: 24, zIndex: 999,
+    <div role={type === 'error' ? 'alert' : 'status'} aria-live={type === 'error' ? 'assertive' : 'polite'} style={{
+      position: 'fixed', bottom: 24, right: 24, left: 24, marginLeft: 'auto', zIndex: 999,
       display: 'flex', alignItems: 'center', gap: 12,
       padding: '12px 16px',
       background: 'var(--c-111213)', border: `1px solid ${c.border}`,
@@ -26,7 +26,7 @@ export function Toast({ message, type, onClose }: { message: string; type: Toast
     }}>
       <span style={{ width: 7, height: 7, borderRadius: '50%', background: c.dot, flexShrink: 0 }} />
       <span style={{ fontSize: 13, color: 'var(--c-cbd5e1)', fontWeight: 500, flex: 1 }}>{message}</span>
-      <button onClick={onClose} style={{ background: 'none', border: 'none', color: 'var(--c-475569)', cursor: 'pointer', fontSize: 15, padding: '0 2px' }}>×</button>
+      <button type="button" aria-label="Fermer la notification" onClick={onClose} style={{ background: 'none', border: 'none', color: 'var(--c-94a3b8)', cursor: 'pointer', fontSize: 18, padding: '0 6px', minHeight: 28 }}>×</button>
     </div>
   )
 }
