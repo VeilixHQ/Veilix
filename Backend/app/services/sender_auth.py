@@ -2,11 +2,15 @@ import json
 import logging
 from email.utils import parseaddr
 
+from publicsuffixlist import PublicSuffixList
+
 SPF_HEADER = "x-mailgun-spf"
 DKIM_RESULT_HEADER = "x-mailgun-dkim-check-result"
 DKIM_SIGNATURE_HEADER = "dkim-signature"
+VERDICT_HEADERS = (SPF_HEADER, DKIM_RESULT_HEADER, "x-mailgun-sflag", "x-mailgun-sscore")
 
 logger = logging.getLogger("veilix.sender_auth")
+_SUFFIXES = PublicSuffixList()
 
 
 def parse_headers(raw) -> list[tuple[str, str]]:
@@ -32,8 +36,16 @@ def _domain(address: str) -> str:
     return parseaddr(address or "")[1].strip().lower().rpartition("@")[2]
 
 
+def organizational_domain(domain: str) -> str | None:
+    domain = (domain or "").strip().lower().rstrip(".")
+    if not domain:
+        return None
+    return _SUFFIXES.privatesuffix(domain)
+
+
 def _aligned(first: str, second: str) -> bool:
-    return bool(first and second) and (first == second or first.endswith("." + second) or second.endswith("." + first))
+    organization = organizational_domain(first)
+    return organization is not None and organization == organizational_domain(second)
 
 
 def _signing_domain(signature: str) -> str:
@@ -49,6 +61,10 @@ def _single_verdict(headers: list[tuple[str, str]], name: str) -> str | None:
     if len(values) > 1:
         raise ValueError("verdict ambigu")
     return values[0].lower() if values else None
+
+
+def without_verdicts(headers: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    return [(key, value) for key, value in headers if key.strip().lower() not in VERDICT_HEADERS]
 
 
 def has_verdict(headers: list[tuple[str, str]]) -> bool:

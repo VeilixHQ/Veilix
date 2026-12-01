@@ -185,7 +185,7 @@ def test_encodages_exotiques_et_caracteres_de_controle(client_reel, mailgun, ali
     assert reponse.json() == {"status": "forwarded"}
     envoye = mailgun.messages[0]
     assert envoye.data["subject"] == "Re: facture été \U0001f4ce مرحبا fin"
-    assert envoye.data["from"].startswith("Jean Dupont via Veilix")
+    assert envoye.data["from"].startswith("\"Jean Dupont (jean.dupont@exemple.org) via Veilix\"")
 
 
 def test_corps_non_utf8_ne_fait_pas_planter_le_traitement(client_reel, mailgun, alias):

@@ -53,7 +53,7 @@ def test_transfert_complet_avec_html_et_pieces_jointes(client, emails, alias_act
     assert reponse.json() == {"status": "forwarded"}
     envoye = emails[0]
     assert envoye["to"] == "alice@example.com"
-    assert envoye["from"] == f"Jean Dupont via Veilix <{alias_actif['alias_email']}>"
+    assert envoye["from"] == f"\"Jean Dupont (jean.dupont@exemple.org) via Veilix\" <{alias_actif['alias_email']}>"
     assert envoye["subject"] == "Facture de novembre"
     assert envoye["html"] == "<p>Bonjour, voici la facture.</p>"
     assert envoye["o:tracking"] == "no"

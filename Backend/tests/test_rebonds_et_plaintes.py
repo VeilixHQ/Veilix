@@ -21,7 +21,7 @@ def alias(client_reel, mailgun):
 
 
 def transfert_de(alias):
-    return f"Jean Dupont via Veilix <{alias['alias_email']}>"
+    return f"\"Jean Dupont ({CORRESPONDANT}) via Veilix\" <{alias['alias_email']}>"
 
 
 def statut_alias(db, alias):

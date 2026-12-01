@@ -246,6 +246,9 @@ Les principales :
 | `FRONTEND_URL`, `CORS_ORIGINS` | Adresse publique du site |
 | `CLIENT_IP_HEADER` | En-tête portant l'IP réelle derrière le proxy de l'hébergeur |
 | `CUSTOM_DOMAINS_ENABLED` | Active les domaines personnalisés (désactivé par défaut) |
+| `MAILGUN_SETTINGS_CHECK` | Vérifie auprès de Mailgun que le filtre antispam marque les messages avant de croire leurs verdicts SPF/DKIM (actif par défaut en production) |
+
+> Sur Mailgun, réglez le filtre antispam du domaine des alias sur « Mark spam with MIME headers ». Sans ce réglage, aucun verdict SPF/DKIM n'arrive : les réponses via l'alias sont refusées et tous les messages transférés sont marqués « [Expéditeur non vérifié] ».
 
 Le site n'a besoin que de `NEXT_PUBLIC_API_URL`, l'adresse de l'API.
 

@@ -11,7 +11,7 @@ from app.core.config import INTERNAL_DOMAINS
 from app.core.encryption import decrypt, is_encrypted
 from app.models.alias import Alias
 from app.models.key import Key
-from app.services import alias_service, domain_service, email_service, leak_service, pgp_service, privacy, reply_service, sender_auth, sender_block_service
+from app.services import alias_service, domain_service, email_service, leak_service, mailgun_settings, pgp_service, privacy, reply_service, sender_auth, sender_block_service
 from app.services.destination_service import is_verified
 
 logger = logging.getLogger("veilix.inbound")
@@ -26,6 +26,8 @@ REFUSED_NOTICE = "[Veilix] Pièces jointes non transférées (refusées par le s
 EMPTY_BODY_NOTICE = "[Veilix] Ce message ne contient pas de texte."
 ATTACHMENT_ONLY_NOTICE = "[Veilix] Ce message ne contient pas de texte : son contenu se trouve en pièce jointe."
 NO_REPLY_NOTICE = "[Veilix] Expéditeur non authentifié : la réponse via l'alias est désactivée pour ce message."
+REMOVED_ATTACHMENT_NOTICE = "[Veilix] Une ou plusieurs pièces jointes n'ont pas été transmises."
+MAX_DISPLAY_NAME = 40
 SPAM_TAG = "[Spam ?] "
 SUSPECT_TAG = "[Expéditeur non vérifié] "
 NO_SUBJECT = "(sans objet)"
@@ -68,6 +70,15 @@ def is_internal(address: str) -> bool:
 
 def sender_of(message: InboundMessage) -> str:
     return normalize_address(message.from_header) or normalize_address(message.envelope_sender)
+
+
+def display_name(from_header: str, sender: str) -> str:
+    name = clean(parseaddr(from_header or "")[0])
+    if not name or name.lower() == sender:
+        return sender
+    if len(name) > MAX_DISPLAY_NAME:
+        name = name[:MAX_DISPLAY_NAME - 1].rstrip() + "…"
+    return f"{name} ({sender})"
 
 
 def destination_of(alias: Alias) -> str:
@@ -146,6 +157,8 @@ def process(db: Session, message: InboundMessage) -> dict:
     sender = sender_of(message)
     if not recipient or not sender:
         return dict(IGNORED)
+    if mailgun_settings.verdicts_disabled(recipient.rpartition("@")[2]):
+        message.headers = sender_auth.without_verdicts(message.headers)
     token = reply_service.reply_token(recipient)
     if token is not None:
         return _reply(db, token, sender, message)
@@ -198,12 +211,15 @@ def _forward(db: Session, recipient: str, sender: str, message: InboundMessage) 
         logger.warning("Message refusé : expéditeur usurpé (échec SPF, DKIM ou DMARC).")
         sender_block_service.count_blocked(db, alias.id)
         return dict(IGNORED)
+    if trust == sender_auth.UNKNOWN:
+        logger.error("Verdict SPF/DKIM absent : message transféré comme non vérifié, activer « Mark spam with MIME headers » dans Mailgun.")
+    authenticated = trust == sender_auth.AUTHENTICATED
     _throttle((
         ("fwd-alias-hour", str(alias.id), config.FORWARD_LIMIT_PER_ALIAS_HOUR, HOUR_SECONDS),
         ("fwd-key-day", str(alias.key_id), config.FORWARD_LIMIT_PER_KEY_DAY, DAY_SECONDS),
     ))
 
-    leaked_from = leak_service.observe(db, alias, sender)
+    leaked_from = leak_service.observe(db, alias, sender) if authenticated else None
     owner_key = db.get(Key, alias.key_id)
     leak_alert = leaked_from is not None and leak_service.alerts_enabled(owner_key)
 
@@ -212,11 +228,10 @@ def _forward(db: Session, recipient: str, sender: str, message: InboundMessage) 
         subject = leak_service.SUBJECT_TAG + subject
     if flagged:
         subject = SPAM_TAG + subject
-    elif trust == sender_auth.SUSPECT:
+    elif not authenticated:
         subject = SUSPECT_TAG + subject
-    display_name = clean(parseaddr(message.from_header or "")[0]) or sender
     data = {
-        "from": formataddr((f"{display_name} via Veilix", alias.alias_email)),
+        "from": formataddr((f"{display_name(message.from_header, sender)} via Veilix", alias.alias_email)),
         "to": destination,
         "subject": subject,
         "h:X-Veilix-Hops": str(hops + 1),
@@ -226,7 +241,7 @@ def _forward(db: Session, recipient: str, sender: str, message: InboundMessage) 
         (privacy.safe_filename(name, f"piece-{index}"), content, content_type)
         for index, (name, content, content_type) in enumerate(message.attachments[:MAX_ATTACHMENTS], start=1)
     ]
-    reply_allowed = trust == sender_auth.AUTHENTICATED or not config.REPLY_REQUIRE_AUTHENTICATED_SENDER
+    reply_allowed = authenticated or not config.REPLY_REQUIRE_AUTHENTICATED_SENDER
     if reply_allowed:
         reply_address = reply_service.reply_address(db, alias, sender)
         data["h:Reply-To"] = reply_address
@@ -282,20 +297,33 @@ def _reply(db: Session, token: str, sender: str, message: InboundMessage) -> dic
     ))
 
     reply_address = normalize_address(message.recipient)
-    scrubber = privacy.Scrubber({owner: alias.alias_email, reply_address: correspondent})
+    scrubber = privacy.Scrubber({owner: alias.alias_email, reply_address: correspondent}, protected=(owner,))
     data = {
         "from": alias.alias_email,
         "to": correspondent,
         "subject": scrubber.text(clean(message.subject)) or NO_SUBJECT,
     }
-    attachments = [
-        scrubber.attachment(item, index)
-        for index, item in enumerate(message.attachments[:MAX_ATTACHMENTS], start=1)
-    ]
+    attachments = []
+    removed = []
+    for index, item in enumerate(message.attachments[:MAX_ATTACHMENTS], start=1):
+        cleaned = scrubber.attachment(item, index)
+        if cleaned is None:
+            removed.append(privacy.safe_filename(scrubber.text(item[0]), f"piece-{index}"))
+        else:
+            attachments.append(cleaned)
     outbound_id = _outbound_id(message.dedupe_key, "reply")
     if outbound_id:
         data["h:Message-Id"] = outbound_id
-    files = _content(scrubber.text(message.text), scrubber.text(message.html), attachments, data)
+    html, fallback = scrubber.html(message.html)
+    files = _content(scrubber.text(message.text) or fallback, html, attachments, data)
+    if removed:
+        _with_notice(data, REMOVED_ATTACHMENT_NOTICE)
+        logger.warning("Réponse : %d pièce(s) jointe(s) retirée(s), elles contenaient l'adresse réelle du titulaire.", len(removed))
     sent = _send(data, files, domain_service.sending_domain_for(db, alias))
+    if removed:
+        try:
+            email_service.send_reply_attachments_removed(owner, alias.alias_email, correspondent, removed)
+        except Exception as exc:
+            logger.error("Envoi de l'avis de pièces jointes retirées impossible : %s", type(exc).__name__)
     logger.info("Réponse envoyée depuis l'alias (%d pièce(s) jointe(s)).", sent)
     return {"status": "replied"}
