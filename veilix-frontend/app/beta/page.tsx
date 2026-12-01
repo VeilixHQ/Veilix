@@ -79,11 +79,10 @@ export default function BetaPage() {
   }
 
   return (
-    <div style={{ minHeight: '100vh', background: 'var(--c-060608)', color: 'var(--c-f1f5f9)', fontFamily: 'inherit' }}>
+    <div className="content-shell">
       <SiteNav t={t} lang={lang} setLang={setLang} mode="auth" />
 
       <section style={{ display: 'flex', justifyContent: 'center', padding: '120px 24px 80px', position: 'relative', overflow: 'hidden' }}>
-        <div style={{ position: 'absolute', top: '-80px', left: '50%', transform: 'translateX(-50%)', width: 900, height: 600, background: 'radial-gradient(ellipse at 50% 0%, rgba(var(--accent-rgb),0.13) 0%, transparent 65%)', pointerEvents: 'none' }} />
 
         <div style={{ width: '100%', maxWidth: 480, position: 'relative', zIndex: 1, display: 'flex', flexDirection: 'column', gap: 24 }}>
           {isPrivate ? (<>
@@ -91,7 +90,7 @@ export default function BetaPage() {
             <div style={{ display: 'inline-flex', padding: '5px 14px', borderRadius: 100, background: 'rgba(var(--accent-rgb),0.08)', border: '1px solid rgba(var(--accent-rgb),0.2)', fontSize: 12, color: 'var(--c-a78bfa)', fontWeight: 600, marginBottom: 20 }}>
               {shown === 'private' ? 'Bêta privée · sur invitation' : shown === 'public' ? 'Bêta publique' : view === 'invitation' ? 'Bêta sur invitation' : 'Bêta Veilix'}
             </div>
-            <h1 style={{ fontSize: 'clamp(26px, 4vw, 34px)', fontWeight: 900, letterSpacing: '-1.2px', lineHeight: 1.1, marginBottom: 12 }}>
+            <h1 className="ui-h1" style={{ marginBottom: 12 }}>
               Rejoindre la bêta Veilix
             </h1>
             {view === 'form' && !sent && (
