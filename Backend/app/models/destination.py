@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, ForeignKey, DateTime, UniqueConstraint
+from sqlalchemy import Boolean, Column, Integer, String, ForeignKey, DateTime, Text, UniqueConstraint, false
 from app.db.base import Base
 
 class DestinationVerification(Base):
@@ -17,3 +17,5 @@ class DestinationVerification(Base):
     window_started_at = Column(DateTime, nullable=True)
     sent_in_window    = Column(Integer, nullable=False, default=0)
     created_at        = Column(DateTime, nullable=False)
+    email_encrypted   = Column(Text, nullable=True)
+    is_default        = Column(Boolean, nullable=False, default=False, server_default=false())

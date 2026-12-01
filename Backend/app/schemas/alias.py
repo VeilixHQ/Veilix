@@ -3,7 +3,8 @@ from typing import Optional
 from datetime import datetime
 
 class CreateAliasRequest(BaseModel):
-    destination_email: EmailStr
+    destination_email: Optional[EmailStr] = None
+    destination_id: Optional[str] = Field(default=None, max_length=128)
     label: Optional[str] = Field(default=None, max_length=64)
     domain_id: Optional[int] = None
     local_part: Optional[str] = Field(default=None, max_length=64)
