@@ -37,21 +37,14 @@ def get_beta_key(key: Key = Depends(get_existing_key)) -> Key:
 @router.get("/beta/status", response_model=BetaPublicStatus, dependencies=[Depends(ip_limit("beta-status", 120, 60))])
 def public_status():
     now = beta_service.now_utc()
-    second = beta_service.wave2_opens_at()
-    public_seats = beta_service.capacity("public", now)
-    wave = None
-    if public_seats is not None:
-        wave = 2 if public_seats > beta_service.config.BETA_PUBLIC_WAVE1_SEATS else 1
-    def dates(phase: str) -> dict:
-        return {
-            "opens_at": beta_service.phase_opens_at(phase),
-            "signups_close_at": beta_service.signups_close_at(phase),
-            "ends_at": beta_service.phase_ends_at(phase),
-        }
-
     return BetaPublicStatus(
-        private=PhaseStatus(open=beta_service.capacity("private", now) is not None, **dates("private")),
-        public=PhaseStatus(open=public_seats is not None, wave=wave, wave2_opens_at=second, **dates("public")),
+        private=PhaseStatus(
+            open=beta_service.capacity("private", now) is not None,
+            opens_at=beta_service.phase_opens_at("private"),
+            signups_close_at=beta_service.signups_close_at("private"),
+            ends_at=beta_service.phase_ends_at("private"),
+        ),
+        public=PhaseStatus(open=False),
         launch_at=beta_service.config.LAUNCH_AT,
     )
 

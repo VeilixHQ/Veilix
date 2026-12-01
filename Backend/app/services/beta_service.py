@@ -21,7 +21,7 @@ from app.services.access_service import create_code
 
 logger = logging.getLogger("veilix.beta")
 
-PHASES = ("private", "public")
+PHASES = ("private",)
 FEEDBACK_PERIOD = {"private": timedelta(days=7), "public": timedelta(days=14)}
 REMINDER_GRACE = timedelta(hours=48)
 FINAL_FEEDBACK_NOTICE = timedelta(hours=48)
@@ -89,22 +89,17 @@ def signup_url(phase: str) -> str:
 
 
 def phase_ends_at(phase: str) -> datetime | None:
-    return config.BETA_PRIVATE_ENDS_AT if phase == "private" else config.BETA_PUBLIC_ENDS_AT
+    return config.BETA_PRIVATE_ENDS_AT if phase == "private" else None
 
 
 def phase_opens_at(phase: str) -> datetime | None:
-    return config.BETA_PRIVATE_OPENS_AT if phase == "private" else config.BETA_PUBLIC_OPENS_AT
+    return config.BETA_PRIVATE_OPENS_AT if phase == "private" else None
 
 
 def signups_close_at(phase: str) -> datetime | None:
-    close = config.BETA_PRIVATE_SIGNUPS_CLOSE_AT if phase == "private" else config.BETA_PUBLIC_SIGNUPS_CLOSE_AT
-    return close or phase_ends_at(phase)
-
-
-def wave2_opens_at() -> datetime | None:
-    if not config.BETA_PUBLIC_OPENS_AT:
+    if phase != "private":
         return None
-    return config.BETA_PUBLIC_OPENS_AT + timedelta(days=config.BETA_PUBLIC_WAVE2_AFTER_DAYS)
+    return config.BETA_PRIVATE_SIGNUPS_CLOSE_AT or phase_ends_at(phase)
 
 
 def phase_running(phase: str, now: datetime) -> bool:
@@ -113,23 +108,15 @@ def phase_running(phase: str, now: datetime) -> bool:
 
 
 def capacity(phase: str, now: datetime) -> int | None:
-    if not phase_running(phase, now):
+    if phase != "private" or not phase_running(phase, now):
         return None
     opens = phase_opens_at(phase)
     close = signups_close_at(phase)
     if close and now >= close:
         return None
-    if phase == "private":
-        if not config.BETA_PRIVATE_INVITE_TOKEN or (opens and now < opens):
-            return None
-        return config.BETA_PRIVATE_SEATS
-    if not config.BETA_PUBLIC_ENABLED or not opens or now < opens:
+    if not config.BETA_PRIVATE_INVITE_TOKEN or (opens and now < opens):
         return None
-    seats = config.BETA_PUBLIC_WAVE1_SEATS
-    second = wave2_opens_at()
-    if second and now >= second and not config.BETA_PUBLIC_WAVE2_HOLD:
-        seats += config.BETA_PUBLIC_WAVE2_SEATS
-    return seats
+    return config.BETA_PRIVATE_SEATS
 
 
 def seats_taken(db: Session, phase: str, now: datetime) -> int:

@@ -24,14 +24,6 @@ def beta(monkeypatch):
         "BETA_PRIVATE_OPENS_AT": None,
         "BETA_PRIVATE_SIGNUPS_CLOSE_AT": None,
         "BETA_PRIVATE_ENDS_AT": None,
-        "BETA_PUBLIC_ENABLED": True,
-        "BETA_PUBLIC_OPENS_AT": None,
-        "BETA_PUBLIC_SIGNUPS_CLOSE_AT": None,
-        "BETA_PUBLIC_ENDS_AT": None,
-        "BETA_PUBLIC_WAVE1_SEATS": 2,
-        "BETA_PUBLIC_WAVE2_SEATS": 3,
-        "BETA_PUBLIC_WAVE2_AFTER_DAYS": 14,
-        "BETA_PUBLIC_WAVE2_HOLD": False,
         "BETA_CODE_VALID_DAYS": 7,
         "LAUNCH_AT": None,
     }
@@ -161,31 +153,21 @@ def test_code_prive_refuse_apres_la_fin_de_la_beta_privee(client, beta):
     assert inscrire_avec(client, code, "tardif@example.com")[1].status_code == 403
 
 
-def test_bascule_de_la_beta_privee_vers_l_inscription_publique(client, beta, emails, db):
+def test_fin_de_la_beta_privee_sans_beta_publique(client, beta, emails, db):
     maintenant = beta_service.now_utc()
     beta.setattr(config, "BETA_PRIVATE_ENDS_AT", maintenant + timedelta(days=1))
-    beta.setattr(config, "BETA_PUBLIC_OPENS_AT", maintenant + timedelta(days=2))
-    assert postuler(client, "public-trop-tot@example.com", invitation=None).status_code == 409
+    assert postuler(client, "public@example.com", invitation=None).status_code == 409
     assert postuler(client, "prive@example.com").status_code == 202
     code_prive = code_recu(emails, "prive@example.com")
-    assert client.get("/beta/status").json()["public"]["open"] is False
 
     beta.setattr(config, "BETA_PRIVATE_ENDS_AT", maintenant - timedelta(hours=1))
-    beta.setattr(config, "BETA_PUBLIC_OPENS_AT", maintenant - timedelta(minutes=1))
     etat = client.get("/beta/status").json()
-    assert etat["private"]["open"] is False and etat["public"]["open"] is True and etat["public"]["wave"] == 1
+    assert etat["private"]["open"] is False and etat["public"]["open"] is False
 
     assert postuler(client, "prive-trop-tard@example.com").status_code == 409
+    assert postuler(client, "public@example.com", invitation=None).status_code == 409
     assert inscrire_avec(client, code_prive)[1].status_code == 403
-
-    assert postuler(client, "public@example.com", invitation=None).status_code == 202
-    code_public = code_recu(emails, "public@example.com")
-    assert code_public.startswith("VEILIX-PUB-")
-    cle, inscription = inscrire_avec(client, code_public)
-    assert inscription.json()["plan"] == "pro" and inscription.json()["status"] == "pending_payment"
-    assert client.post("/alias", headers=entetes(cle), json={"destination_email": "public@example.com"}).status_code == 402
-    assert client.get("/key/me", headers=entetes(cle)).status_code == 402
-    assert db.query(Key).filter(Key.key_id == stored_key_id(cle)).one().contact_email.startswith("v2:")
+    assert db.query(AccessCode).filter(AccessCode.phase == "public").count() == 0
 
 
 def test_une_personne_ne_bloque_pas_plusieurs_places_par_variantes_d_adresse(client, beta, emails, db):

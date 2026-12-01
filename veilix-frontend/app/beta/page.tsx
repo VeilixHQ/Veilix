@@ -202,12 +202,6 @@ export default function BetaPage() {
                 </span>
               </label>
 
-              {!isPrivate && status?.public.wave === 1 && status.public.wave2_opens_at && (
-                <p style={{ fontSize: 12, color: 'var(--c-64748b)', lineHeight: 1.6 }}>
-                  Première vague en cours. Si elle est complète, vous rejoignez la liste d&apos;attente : la seconde vague ouvre automatiquement le {formatDate(status.public.wave2_opens_at)}.
-                </p>
-              )}
-
               {error && <p role="alert" style={{ fontSize: 13, color: 'var(--c-f87171)' }}>{error}</p>}
 
               <Button type="submit" variant="primary" size="lg" loading={sending} disabled={!canSubmit} style={{ width: '100%' }}>

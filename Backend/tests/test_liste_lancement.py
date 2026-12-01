@@ -89,11 +89,10 @@ def test_e_mail_d_ouverture_puis_effacement(client, emails, db, lancement):
     assert db.query(LaunchSignup).count() == 0
 
 
-def test_beta_publique_fermee_par_defaut(monkeypatch):
-    monkeypatch.setattr(config, "BETA_PUBLIC_ENABLED", False)
-    monkeypatch.setattr(config, "BETA_PUBLIC_OPENS_AT", beta_service.now_utc() - timedelta(days=1))
-    monkeypatch.setattr(config, "BETA_PUBLIC_ENDS_AT", None)
-    assert beta_service.capacity("public", beta_service.now_utc()) is None
+def test_beta_publique_supprimee():
+    assert beta_service.PHASES == ("private",)
+    assert beta_service.capacity("public", config.LAUNCH_AT + timedelta(days=1)) is None
+    assert not hasattr(config, "BETA_PUBLIC_ENABLED")
 
 
 def test_inscription_comptee_par_canal_une_seule_fois(client, emails, db, lancement):
