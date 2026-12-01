@@ -25,7 +25,7 @@ function Table({ head, rows }: { head: string[]; rows: string[][] }) {
     <div className="table-wrap">
       <table className="compare-table" style={{ minWidth: 860 }}>
         <thead><tr>{head.map(h => <th key={h}>{h}</th>)}</tr></thead>
-        <tbody>{rows.map(r => <tr key={r[0]}>{r.map((c, i) => <td key={i} style={i === 1 ? { color: 'var(--c-e2e8f0)', fontWeight: 600, background: 'rgba(124,58,237,0.06)' } : undefined}>{c}</td>)}</tr>)}</tbody>
+        <tbody>{rows.map(r => <tr key={r[0]}>{r.map((c, i) => <td key={i} style={i === 1 ? { color: 'var(--c-e2e8f0)', fontWeight: 600, background: 'rgba(var(--accent-rgb),0.06)' } : undefined}>{c}</td>)}</tr>)}</tbody>
       </table>
     </div>
   )

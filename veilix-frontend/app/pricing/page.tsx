@@ -229,24 +229,24 @@ export default function Pricing() {
   }, [])
 
   return (
-    <div style={{ minHeight: '100vh', background: 'var(--c-060608)', color: 'var(--c-f1f5f9)', fontFamily: 'Inter, sans-serif' }}>
+    <div style={{ minHeight: '100vh', background: 'var(--c-060608)', color: 'var(--c-f1f5f9)', fontFamily: 'inherit' }}>
       <style>{`
         .plan-card{transition:transform .25s, border-color .2s}
         .plan-card:hover{transform:translateY(-4px)}
         @media(max-width:860px){ .plans-grid{grid-template-columns:1fr!important} .credits-row{flex-direction:column!important} }
-        .credit-pack:hover, .credit-pack:focus-visible { border-color: rgba(124,58,237,0.45)!important; background: rgba(124,58,237,0.08)!important; outline: none }
+        .credit-pack:hover, .credit-pack:focus-visible { border-color: rgba(var(--accent-rgb),0.45)!important; background: rgba(var(--accent-rgb),0.08)!important; outline: none }
       `}</style>
 
       <SiteNav t={t} lang={lang} setLang={setLang} mode="public" />
 
       <section style={{ padding: '140px 24px 64px', textAlign: 'center', position: 'relative', overflow: 'hidden' }}>
-        <div style={{ position: 'absolute', top: '-100px', left: '50%', transform: 'translateX(-50%)', width: 800, height: 500, background: 'radial-gradient(ellipse at 50% 0%, rgba(124,58,237,0.12) 0%, transparent 65%)', pointerEvents: 'none' }} />
+        <div style={{ position: 'absolute', top: '-100px', left: '50%', transform: 'translateX(-50%)', width: 800, height: 500, background: 'radial-gradient(ellipse at 50% 0%, rgba(var(--accent-rgb),0.12) 0%, transparent 65%)', pointerEvents: 'none' }} />
         <div style={{ position: 'relative', zIndex: 1, animation: 'fadeUp 0.6s ease' }}>
           <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--c-a78bfa)', textTransform: 'uppercase', letterSpacing: '1.2px', marginBottom: 14 }}>{pt.kicker}</div>
           <h1 style={{ fontSize: 'clamp(28px, 4.5vw, 48px)', fontWeight: 900, letterSpacing: '-2px', lineHeight: 1.08, marginBottom: 16 }}>{pt.title}</h1>
           <p style={{ fontSize: 15, color: 'var(--c-64748b)', maxWidth: 420, margin: '0 auto', lineHeight: 1.7, whiteSpace: 'pre-line' }}>{pt.subtitle}</p>
           {paymentRequired && canPay && (
-            <p role="status" style={{ maxWidth: 520, margin: '24px auto 0', padding: '12px 16px', borderRadius: 10, background: 'rgba(124,58,237,0.08)', border: '1px solid rgba(124,58,237,0.25)', fontSize: 13.5, color: 'var(--c-cbd5e1)', lineHeight: 1.6 }}>
+            <p role="status" style={{ maxWidth: 520, margin: '24px auto 0', padding: '12px 16px', borderRadius: 10, background: 'rgba(var(--accent-rgb),0.08)', border: '1px solid rgba(var(--accent-rgb),0.25)', fontSize: 13.5, color: 'var(--c-cbd5e1)', lineHeight: 1.6 }}>
               {lang === 'fr'
                 ? "Votre clé est prête. Choisissez une offre et enregistrez votre moyen de paiement pour activer votre compte : rien n'est prélevé avant la fin de la période gratuite."
                 : 'Your key is ready. Pick a plan and add your payment method to activate your account: nothing is charged before the free period ends.'}
@@ -266,10 +266,10 @@ export default function Pricing() {
             const href = !signupOpen ? startHref(signupOpen) : hasToggle ? `${plan.href}&billing=${proYearly ? 'yearly' : 'monthly'}` : plan.href
 
             return (
-              <div key={i} className="plan-card" style={{ position: 'relative', background: highlight ? 'linear-gradient(180deg, rgba(124,58,237,0.08), rgba(124,58,237,0.02))' : 'var(--c-0d0d10)', border: highlight ? '1px solid rgba(124,58,237,0.35)' : '1px solid rgba(var(--ink),0.07)', borderRadius: 16, padding: '32px 26px', display: 'flex', flexDirection: 'column' }}>
+              <div key={i} className="plan-card" style={{ position: 'relative', background: highlight ? 'linear-gradient(180deg, rgba(var(--accent-rgb),0.08), rgba(var(--accent-rgb),0.02))' : 'var(--c-0d0d10)', border: highlight ? '1px solid rgba(var(--accent-rgb),0.35)' : '1px solid rgba(var(--ink-rgb),0.07)', borderRadius: 16, padding: '32px 26px', display: 'flex', flexDirection: 'column' }}>
 
                 {plan.badge && (
-                  <div style={{ position: 'absolute', top: -14, left: 26, padding: '5px 14px', borderRadius: 100, fontSize: 12, fontWeight: 700, color: '#fff', background: '#7c3aed', boxShadow: '0 4px 12px rgba(124,58,237,0.3)' }}>
+                  <div style={{ position: 'absolute', top: -14, left: 26, padding: '5px 14px', borderRadius: 100, fontSize: 12, fontWeight: 700, color: '#fff', background: 'var(--ink)', boxShadow: '0 4px 12px rgba(var(--accent-rgb),0.3)' }}>
                     {plan.badge}
                   </div>
                 )}
@@ -277,12 +277,12 @@ export default function Pricing() {
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, height: 32 }}>
                   <div style={{ fontSize: 18, fontWeight: 800, letterSpacing: '-0.3px' }}>{plan.name}</div>
                     {hasToggle && (
-                      <div role="group" aria-label="Facturation" style={{ display: 'flex', padding: 3, borderRadius: 100, background: 'rgba(var(--ink),0.05)', border: '1px solid rgba(var(--ink),0.08)' }}>
+                      <div role="group" aria-label="Facturation" style={{ display: 'flex', padding: 3, borderRadius: 100, background: 'rgba(var(--ink-rgb),0.05)', border: '1px solid rgba(var(--ink-rgb),0.08)' }}>
                         <button
                           type="button"
                           aria-pressed={!proYearly}
                           onClick={() => setProYearly(false)}
-                          style={{ padding: '5px 11px', borderRadius: 100, border: 'none', cursor: 'pointer', fontFamily: 'Inter, sans-serif', fontSize: 11, fontWeight: 600, whiteSpace: 'nowrap', color: !proYearly ? '#fff' : 'var(--c-64748b)', background: !proYearly ? 'rgba(124,58,237,0.35)' : 'transparent', transition: 'background .2s, color .2s' }}
+                          style={{ padding: '5px 11px', borderRadius: 100, border: 'none', cursor: 'pointer', fontFamily: 'inherit', fontSize: 11, fontWeight: 600, whiteSpace: 'nowrap', color: !proYearly ? '#fff' : 'var(--c-64748b)', background: !proYearly ? 'rgba(var(--accent-rgb),0.35)' : 'transparent', transition: 'background .2s, color .2s' }}
                         >
                           {tx.monthly}
                         </button>
@@ -290,7 +290,7 @@ export default function Pricing() {
                           type="button"
                           aria-pressed={proYearly}
                           onClick={() => setProYearly(true)}
-                          style={{ padding: '5px 11px', borderRadius: 100, border: 'none', cursor: 'pointer', fontFamily: 'Inter, sans-serif', fontSize: 11, fontWeight: 600, whiteSpace: 'nowrap', color: proYearly ? '#fff' : 'var(--c-64748b)', background: proYearly ? 'rgba(124,58,237,0.35)' : 'transparent', transition: 'background .2s, color .2s' }}
+                          style={{ padding: '5px 11px', borderRadius: 100, border: 'none', cursor: 'pointer', fontFamily: 'inherit', fontSize: 11, fontWeight: 600, whiteSpace: 'nowrap', color: proYearly ? '#fff' : 'var(--c-64748b)', background: proYearly ? 'rgba(var(--accent-rgb),0.35)' : 'transparent', transition: 'background .2s, color .2s' }}
                         >
                           {tx.yearlyLabel}
                         </button>
@@ -310,14 +310,14 @@ export default function Pricing() {
                   {isPack && (
                     <>
                       <div style={{ fontSize: 12, color: 'var(--c-94a3b8)', marginBottom: 6, minHeight: 18 }}>{pack ? (soldOut ? tx.full : tx.left(pack.remaining, pack.total)) : '\u00a0'}</div>
-                      <div role="progressbar" aria-valuemin={0} aria-valuemax={pack?.total ?? 100} aria-valuenow={pack?.taken ?? 0} aria-label={tx.reserved} style={{ height: 5, borderRadius: 100, background: 'rgba(var(--ink),0.08)', overflow: 'hidden' }}>
-                        <div style={{ height: '100%', width: pack ? `${(pack.taken / pack.total) * 100}%` : '0%', borderRadius: 100, background: '#7c3aed', transition: 'width .8s ease' }} />
+                      <div role="progressbar" aria-valuemin={0} aria-valuemax={pack?.total ?? 100} aria-valuenow={pack?.taken ?? 0} aria-label={tx.reserved} style={{ height: 5, borderRadius: 100, background: 'rgba(var(--ink-rgb),0.08)', overflow: 'hidden' }}>
+                        <div style={{ height: '100%', width: pack ? `${(pack.taken / pack.total) * 100}%` : '0%', borderRadius: 100, background: 'var(--ink)', transition: 'width .8s ease' }} />
                       </div>
                     </>
                   )}
                 </div>
 
-                <div style={{ height: 1, background: 'rgba(var(--ink),0.06)', margin: '6px 0 20px' }} />
+                <div style={{ height: 1, background: 'rgba(var(--ink-rgb),0.06)', margin: '6px 0 20px' }} />
 
                 <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--c-e2e8f0)', minHeight: 20, marginBottom: 14 }}>{plan.lead}</div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 28, flex: 1 }}>
@@ -364,7 +364,7 @@ export default function Pricing() {
       </section>
 
       <section id="credits" style={{ padding: '0 24px 96px', scrollMarginTop: 96 }}>
-        <div style={{ maxWidth: 1000, margin: '0 auto', background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink),0.06)', borderRadius: 16, padding: '36px 32px' }}>
+        <div style={{ maxWidth: 1000, margin: '0 auto', background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink-rgb),0.06)', borderRadius: 16, padding: '36px 32px' }}>
           <div className="credits-row" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 32, flexWrap: 'wrap' }}>
             <div style={{ maxWidth: 380 }}>
               <h3 style={{ fontSize: 18, fontWeight: 800, letterSpacing: '-0.4px', marginBottom: 8 }}>{pt.creditsTitle}</h3>
@@ -378,7 +378,7 @@ export default function Pricing() {
                   className="credit-pack"
                   onClick={() => setCreditPack(pack)}
                   aria-label={tx.buyCredits(pack.amount, pack.price)}
-                  style={{ textAlign: 'center', padding: '14px 18px', borderRadius: 10, background: 'rgba(var(--ink),0.02)', border: '1px solid rgba(var(--ink),0.06)', minWidth: 100, cursor: 'pointer', color: 'inherit', fontFamily: 'Inter, sans-serif', transition: 'border-color .15s, background .15s' }}
+                  style={{ textAlign: 'center', padding: '14px 18px', borderRadius: 10, background: 'rgba(var(--ink-rgb),0.02)', border: '1px solid rgba(var(--ink-rgb),0.06)', minWidth: 100, cursor: 'pointer', color: 'inherit', fontFamily: 'inherit', transition: 'border-color .15s, background .15s' }}
                 >
                   <div style={{ fontSize: 16, fontWeight: 800, marginBottom: 2 }}>{pack.price}</div>
                   <div style={{ fontSize: 11, color: 'var(--c-475569)' }}>{pack.amount}</div>
@@ -394,7 +394,7 @@ export default function Pricing() {
           <h2 style={{ fontSize: 22, fontWeight: 800, letterSpacing: '-0.6px', marginBottom: 24, textAlign: 'center' }}>{why.title}</h2>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 12 }}>
             {why.points.map(point => (
-              <div key={point.title} style={{ background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink),0.06)', borderRadius: 14, padding: '20px 22px' }}>
+              <div key={point.title} style={{ background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink-rgb),0.06)', borderRadius: 14, padding: '20px 22px' }}>
                 <h3 style={{ fontSize: 15, fontWeight: 700, marginBottom: 6 }}>{point.title}</h3>
                 <p style={{ fontSize: 13, color: 'var(--c-94a3b8)', lineHeight: 1.7 }}>{point.text}</p>
               </div>
@@ -422,7 +422,7 @@ export default function Pricing() {
         >
           <div
             onClick={e => e.stopPropagation()}
-            style={{ background: 'var(--c-0d0d10)', border: '1px solid rgba(124,58,237,0.3)', borderRadius: 16, padding: 28, width: '100%', maxWidth: 420, textAlign: 'center' }}
+            style={{ background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--accent-rgb),0.3)', borderRadius: 16, padding: 28, width: '100%', maxWidth: 420, textAlign: 'center' }}
           >
             <h3 id="credits-soon-title" style={{ fontSize: 18, fontWeight: 800, marginBottom: 10 }}>{tx.creditsSoonTitle(creditPack.amount, creditPack.price)}</h3>
             <p style={{ fontSize: 13, color: 'var(--c-94a3b8)', lineHeight: 1.7, marginBottom: 22 }}>{tx.creditsSoonText}</p>
@@ -439,8 +439,8 @@ export default function Pricing() {
 function PricingFAQItem({ q, a }: { q: string; a: string }) {
   const [open, setOpen] = useState(false)
   return (
-    <div style={{ background: 'var(--c-0d0d10)', border: `1px solid ${open ? 'rgba(124,58,237,0.3)' : 'rgba(var(--ink),0.06)'}`, borderRadius: 12, overflow: 'hidden', transition: 'border-color 0.2s' }}>
-      <button onClick={() => setOpen(o => !o)} style={{ width: '100%', padding: '16px 18px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'transparent', border: 'none', cursor: 'pointer', textAlign: 'left', fontFamily: 'Inter, sans-serif' }}>
+    <div style={{ background: 'var(--c-0d0d10)', border: `1px solid ${open ? 'rgba(var(--accent-rgb),0.3)' : 'rgba(var(--ink-rgb),0.06)'}`, borderRadius: 12, overflow: 'hidden', transition: 'border-color 0.2s' }}>
+      <button onClick={() => setOpen(o => !o)} style={{ width: '100%', padding: '16px 18px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'transparent', border: 'none', cursor: 'pointer', textAlign: 'left', fontFamily: 'inherit' }}>
         <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--c-e2e8f0)' }}>{q}</span>
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth="2" strokeLinecap="round" style={{ flexShrink: 0, marginLeft: 12, transition: 'transform 0.2s', transform: open ? 'rotate(45deg)' : 'rotate(0)' }}><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>
       </button>

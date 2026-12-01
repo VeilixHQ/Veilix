@@ -128,7 +128,7 @@ export default function SettingsPage() {
   const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:8000'
 
   return (
-    <div style={{ minHeight: '100vh', background: 'var(--c-060608)', color: 'var(--c-f1f5f9)', fontFamily: 'Inter, sans-serif' }}>
+    <div style={{ minHeight: '100vh', background: 'var(--c-060608)', color: 'var(--c-f1f5f9)', fontFamily: 'inherit' }}>
       {toast && <Toast message={toast.message} type={toast.type} onClose={hideToast} />}
       <SiteNav t={t} lang={lang} setLang={setLang} mode="app" />
 
@@ -138,7 +138,7 @@ export default function SettingsPage() {
           Gérez votre abonnement, vos accès API et vos préférences de confidentialité.
         </p>
 
-        <div style={{ display: 'flex', gap: 8, borderBottom: '1px solid rgba(var(--ink),0.08)', marginBottom: 28, overflowX: 'auto' }}>
+        <div style={{ display: 'flex', gap: 8, borderBottom: '1px solid rgba(var(--ink-rgb),0.08)', marginBottom: 28, overflowX: 'auto' }}>
           {[
             { id: 'billing', label: 'Abonnement & Facturation' },
             { id: 'recovery', label: lang === 'fr' ? 'Récupération' : 'Recovery' },
@@ -171,7 +171,7 @@ export default function SettingsPage() {
 
         {activeTab === 'billing' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-            <div style={{ background: 'linear-gradient(135deg, rgba(139,92,246,0.1) 0%, rgba(139,92,246,0.03) 100%)', border: '1px solid rgba(139,92,246,0.25)', borderRadius: 14, padding: '18px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16 }}>
+            <div style={{ background: 'linear-gradient(135deg, rgba(var(--accent-rgb),0.1) 0%, rgba(var(--accent-rgb),0.03) 100%)', border: '1px solid rgba(var(--accent-rgb),0.25)', borderRadius: 14, padding: '18px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16 }}>
               <div style={{ display: 'flex', flexDirection: 'column' }}>
                 <span style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 1, color: 'var(--c-c4b5fd)', marginBottom: 6 }}>Protection active</span>
                 <p style={{ fontSize: 14, fontWeight: 600, color: 'var(--c-f1f5f9)', margin: 0 }}>
@@ -180,11 +180,11 @@ export default function SettingsPage() {
               </div>
             </div>
 
-            <div style={{ background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink),0.06)', borderRadius: 14, padding: 24 }}>
+            <div style={{ background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink-rgb),0.06)', borderRadius: 14, padding: 24 }}>
               <h2 style={{ fontSize: 16, fontWeight: 700, marginBottom: 16 }}>Formule active</h2>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'rgba(var(--ink),0.02)', padding: 16, borderRadius: 10, border: '1px solid rgba(var(--ink),0.05)', flexWrap: 'wrap', gap: 12 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'rgba(var(--ink-rgb),0.02)', padding: 16, borderRadius: 10, border: '1px solid rgba(var(--ink-rgb),0.05)', flexWrap: 'wrap', gap: 12 }}>
                 <div>
-                  <span style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.5, color: 'var(--c-8b5cf6)', background: 'rgba(139,92,246,0.1)', padding: '4px 8px', borderRadius: 6 }}>
+                  <span style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.5, color: 'var(--c-8b5cf6)', background: 'rgba(var(--accent-rgb),0.1)', padding: '4px 8px', borderRadius: 6 }}>
                     {plan === 'pack' ? 'Pack de lancement' : 'Offre Pro'}
                   </span>
                   <p style={{ fontSize: 13, color: 'var(--c-94a3b8)', marginTop: 8 }}>
@@ -199,7 +199,7 @@ export default function SettingsPage() {
               </div>
             </div>
 
-            <div style={{ background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink),0.06)', borderRadius: 14, padding: 24 }}>
+            <div style={{ background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink-rgb),0.06)', borderRadius: 14, padding: 24 }}>
               <h2 style={{ fontSize: 16, fontWeight: 700, marginBottom: 8 }}>Abonnement et paiement</h2>
               {billingStatus?.can_manage ? (
                 <>
@@ -249,7 +249,7 @@ export default function SettingsPage() {
           <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
             <NotificationsPanel lang={lang} plan={plan} onToast={showToast} />
 
-            <div style={{ background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink),0.06)', borderRadius: 14, padding: 24 }}>
+            <div style={{ background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink-rgb),0.06)', borderRadius: 14, padding: 24 }}>
               <h2 style={{ fontSize: 16, fontWeight: 700, marginBottom: 6 }}>Portabilité des données (RGPD)</h2>
               <p style={{ fontSize: 13, color: 'var(--c-64748b)', marginBottom: 16 }}>
                 Téléchargez l intégralité de vos alias et configurations enregistrés.

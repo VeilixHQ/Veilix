@@ -161,7 +161,7 @@ export default function ConditionsUtilisation() {
   }
 
   return (
-    <div style={{ minHeight: '100vh', background: 'var(--c-060608)', color: 'var(--c-f1f5f9)', fontFamily: 'Inter, sans-serif' }}>
+    <div style={{ minHeight: '100vh', background: 'var(--c-060608)', color: 'var(--c-f1f5f9)', fontFamily: 'inherit' }}>
       <SiteNav t={t} lang={lang} setLang={setLang} mode="public" hideNavLinks />
 
       <div style={{ maxWidth: 720, margin: '0 auto', padding: '120px 24px 80px' }}>
@@ -171,7 +171,7 @@ export default function ConditionsUtilisation() {
           <p style={{ fontSize: 13, color: 'var(--c-475569)' }}>{c.updated}</p>
         </div>
 
-        <div role="tablist" style={{ display: 'flex', flexWrap: 'wrap', columnGap: 20, marginBottom: 40, borderBottom: '1px solid rgba(var(--ink),0.06)' }}>
+        <div role="tablist" style={{ display: 'flex', flexWrap: 'wrap', columnGap: 20, marginBottom: 40, borderBottom: '1px solid rgba(var(--ink-rgb),0.06)' }}>
           {TAB_IDS.map(id => (
             <button
               key={id}
@@ -181,9 +181,9 @@ export default function ConditionsUtilisation() {
               onClick={() => choose(id)}
               style={{
                 padding: '10px 4px', background: 'none', border: 'none', cursor: 'pointer',
-                fontSize: 13, fontWeight: 600, fontFamily: 'Inter, sans-serif',
+                fontSize: 13, fontWeight: 600, fontFamily: 'inherit',
                 color: active === id ? 'var(--c-a78bfa)' : 'var(--c-64748b)',
-                borderBottom: active === id ? '2px solid #7c3aed' : '2px solid transparent',
+                borderBottom: active === id ? '2px solid var(--ink)' : '2px solid transparent',
                 transition: 'color .15s, border-color .15s', marginBottom: -1,
               }}
             >

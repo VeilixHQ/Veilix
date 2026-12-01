@@ -31,7 +31,7 @@ export default function MentionsLegales() {
     : 'Information about the publisher will be published at the official launch of Veilix.'
 
   return (
-    <div style={{ minHeight: '100vh', background: 'var(--c-060608)', color: 'var(--c-f1f5f9)', fontFamily: 'Inter, sans-serif' }}>
+    <div style={{ minHeight: '100vh', background: 'var(--c-060608)', color: 'var(--c-f1f5f9)', fontFamily: 'inherit' }}>
       <SiteNav t={t} lang={lang} setLang={setLang} mode="public" hideNavLinks />
 
       <div style={{ maxWidth: 720, margin: '0 auto', padding: '120px 24px 80px' }}>

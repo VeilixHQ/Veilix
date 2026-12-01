@@ -22,7 +22,7 @@ function noInvitationOnServer() {
   return null
 }
 
-const CARD: React.CSSProperties = { background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink),0.07)', borderRadius: 16, padding: 28 }
+const CARD: React.CSSProperties = { background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink-rgb),0.07)', borderRadius: 16, padding: 28 }
 const NOTICE_TITLE: React.CSSProperties = { fontSize: 15, fontWeight: 700, marginBottom: 8 }
 const NOTICE_TEXT: React.CSSProperties = { fontSize: 13, color: 'var(--c-94a3b8)', lineHeight: 1.7 }
 
@@ -79,16 +79,16 @@ export default function BetaPage() {
   }
 
   return (
-    <div style={{ minHeight: '100vh', background: 'var(--c-060608)', color: 'var(--c-f1f5f9)', fontFamily: 'Inter, sans-serif' }}>
+    <div style={{ minHeight: '100vh', background: 'var(--c-060608)', color: 'var(--c-f1f5f9)', fontFamily: 'inherit' }}>
       <SiteNav t={t} lang={lang} setLang={setLang} mode="auth" />
 
       <section style={{ display: 'flex', justifyContent: 'center', padding: '120px 24px 80px', position: 'relative', overflow: 'hidden' }}>
-        <div style={{ position: 'absolute', top: '-80px', left: '50%', transform: 'translateX(-50%)', width: 900, height: 600, background: 'radial-gradient(ellipse at 50% 0%, rgba(124,58,237,0.13) 0%, transparent 65%)', pointerEvents: 'none' }} />
+        <div style={{ position: 'absolute', top: '-80px', left: '50%', transform: 'translateX(-50%)', width: 900, height: 600, background: 'radial-gradient(ellipse at 50% 0%, rgba(var(--accent-rgb),0.13) 0%, transparent 65%)', pointerEvents: 'none' }} />
 
         <div style={{ width: '100%', maxWidth: 480, position: 'relative', zIndex: 1, display: 'flex', flexDirection: 'column', gap: 24 }}>
           {isPrivate ? (<>
           <div style={{ textAlign: 'center' }}>
-            <div style={{ display: 'inline-flex', padding: '5px 14px', borderRadius: 100, background: 'rgba(124,58,237,0.08)', border: '1px solid rgba(124,58,237,0.2)', fontSize: 12, color: 'var(--c-a78bfa)', fontWeight: 600, marginBottom: 20 }}>
+            <div style={{ display: 'inline-flex', padding: '5px 14px', borderRadius: 100, background: 'rgba(var(--accent-rgb),0.08)', border: '1px solid rgba(var(--accent-rgb),0.2)', fontSize: 12, color: 'var(--c-a78bfa)', fontWeight: 600, marginBottom: 20 }}>
               {shown === 'private' ? 'Bêta privée · sur invitation' : shown === 'public' ? 'Bêta publique' : view === 'invitation' ? 'Bêta sur invitation' : 'Bêta Veilix'}
             </div>
             <h1 style={{ fontSize: 'clamp(26px, 4vw, 34px)', fontWeight: 900, letterSpacing: '-1.2px', lineHeight: 1.1, marginBottom: 12 }}>
@@ -114,7 +114,7 @@ export default function BetaPage() {
           </div>
 
           {shown === 'private' && (view === 'form' || view === 'upcoming') && (
-            <div style={{ padding: '16px 18px', borderRadius: 14, background: 'rgba(124,58,237,0.08)', border: '1px solid rgba(124,58,237,0.25)' }}>
+            <div style={{ padding: '16px 18px', borderRadius: 14, background: 'rgba(var(--accent-rgb),0.08)', border: '1px solid rgba(var(--accent-rgb),0.25)' }}>
               <p style={{ fontSize: 14, fontWeight: 700, color: 'var(--c-c4b5fd)', marginBottom: 6 }}>Après la bêta : 3 mois offerts</p>
               <p style={{ fontSize: 13, color: 'var(--c-a5a3c4)', lineHeight: 1.65 }}>
                 {status?.launch_at ? `Au lancement officiel de Veilix, le ${formatDate(status.launch_at)}, ` : 'Au lancement officiel de Veilix, '}
@@ -187,7 +187,7 @@ export default function BetaPage() {
 
               <div>
                 <p style={{ fontSize: 12, fontWeight: 600, color: 'var(--c-94a3b8)', marginBottom: 8 }}>Conditions de participation</p>
-                <div style={{ maxHeight: 180, overflowY: 'auto', padding: '12px 14px', borderRadius: 10, background: 'rgba(var(--ink),0.02)', border: '1px solid rgba(var(--ink),0.06)', fontSize: 12, lineHeight: 1.65, color: 'var(--c-94a3b8)', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div style={{ maxHeight: 180, overflowY: 'auto', padding: '12px 14px', borderRadius: 10, background: 'rgba(var(--ink-rgb),0.02)', border: '1px solid rgba(var(--ink-rgb),0.06)', fontSize: 12, lineHeight: 1.65, color: 'var(--c-94a3b8)', display: 'flex', flexDirection: 'column', gap: 10 }}>
                   <p>{BETA_TERMS}</p>
                   <p>{betaRhythm(isPrivate ? 'private' : 'public')}</p>
                   <p>{BETA_RIGHTS}</p>
@@ -198,7 +198,7 @@ export default function BetaPage() {
               </div>
 
               <label htmlFor="beta-accept" style={{ display: 'flex', alignItems: 'flex-start', gap: 10, cursor: 'pointer', fontSize: 13, color: 'var(--c-cbd5e1)', lineHeight: 1.5 }}>
-                <input id="beta-accept" type="checkbox" checked={accepted} onChange={e => setAccepted(e.target.checked)} style={{ marginTop: 3, accentColor: '#7c3aed', width: 16, height: 16, flexShrink: 0 }} />
+                <input id="beta-accept" type="checkbox" checked={accepted} onChange={e => setAccepted(e.target.checked)} style={{ marginTop: 3, accentColor: 'var(--ink)', width: 16, height: 16, flexShrink: 0 }} />
                 <span>
                   J&apos;accepte les <a href="/conditions-utilisation#beta" target="_blank" rel="noopener" style={{ color: 'var(--c-a78bfa)' }}>conditions de participation à la bêta</a>.
                 </span>

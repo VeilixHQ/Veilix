@@ -15,7 +15,7 @@ export default function APropos() {
   const pt = PT[lang].apropos
 
   return (
-    <div style={{ minHeight: '100vh', background: 'var(--c-060608)', color: 'var(--c-f1f5f9)', fontFamily: 'Inter, sans-serif' }}>
+    <div style={{ minHeight: '100vh', background: 'var(--c-060608)', color: 'var(--c-f1f5f9)', fontFamily: 'inherit' }}>
       <SiteNav t={t} lang={lang} setLang={setLang} mode="public" hideNavLinks />
 
       <div style={{ maxWidth: 720, margin: '0 auto', padding: '120px 24px 80px' }}>
@@ -26,12 +26,12 @@ export default function APropos() {
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 40 }}>
-          <div style={{ padding: '28px', background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink),0.06)', borderRadius: 14 }}>
+          <div style={{ padding: '28px', background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink-rgb),0.06)', borderRadius: 14 }}>
             <h2 style={{ fontSize: 17, fontWeight: 800, letterSpacing: '-0.4px', marginBottom: 14 }}>{pt.origin.title}</h2>
             <p style={{ fontSize: 14, color: 'var(--c-64748b)', lineHeight: 1.8 }}>{pt.origin.content}</p>
           </div>
 
-          <div style={{ padding: '28px', background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink),0.06)', borderRadius: 14 }}>
+          <div style={{ padding: '28px', background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink-rgb),0.06)', borderRadius: 14 }}>
             <h2 style={{ fontSize: 17, fontWeight: 800, letterSpacing: '-0.4px', marginBottom: 14 }}>{pt.philosophy.title}</h2>
             <p style={{ fontSize: 14, color: 'var(--c-64748b)', lineHeight: 1.8, marginBottom: 16 }}>{pt.philosophy.content}</p>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -48,10 +48,10 @@ export default function APropos() {
             </div>
           </div>
 
-          <div style={{ textAlign: 'center', padding: '32px', background: 'rgba(124,58,237,0.05)', border: '1px solid rgba(124,58,237,0.15)', borderRadius: 14 }}>
+          <div style={{ textAlign: 'center', padding: '32px', background: 'rgba(var(--accent-rgb),0.05)', border: '1px solid rgba(var(--accent-rgb),0.15)', borderRadius: 14 }}>
             <h2 style={{ fontSize: 18, fontWeight: 800, letterSpacing: '-0.4px', marginBottom: 10 }}>{pt.ctaTitle}</h2>
             <p style={{ fontSize: 13, color: 'var(--c-64748b)', marginBottom: 20 }}>{signupOpen ? pt.ctaSub : t.waitlist.sub}</p>
-            <Link href={startHref(signupOpen)} style={{ padding: '11px 24px', borderRadius: 9, background: '#7c3aed', color: '#fff', textDecoration: 'none', fontSize: 14, fontWeight: 600 }}>{signupOpen ? pt.ctaBtn : t.waitlist.cta}</Link>
+            <Link href={startHref(signupOpen)} style={{ padding: '11px 24px', borderRadius: 9, background: 'var(--ink)', color: '#fff', textDecoration: 'none', fontSize: 14, fontWeight: 600 }}>{signupOpen ? pt.ctaBtn : t.waitlist.cta}</Link>
           </div>
 
           <p style={{ fontSize: 14, color: 'var(--c-64748b)', lineHeight: 1.8, textAlign: 'center' }}>

@@ -36,7 +36,7 @@ export function BlogArticle({ post, lang, related, alternateSlug, jsonLd }: { po
         {alternateSlug && <> · <Link href={`${t.otherPrefix}/${alternateSlug}`} hrefLang={lang === 'fr' ? 'en' : 'fr'}>{t.other}</Link></>}
       </p>
 
-      <div style={{ border: '1px solid rgba(124,58,237,0.35)', background: 'rgba(124,58,237,0.08)', borderRadius: 14, padding: '16px 20px', margin: '18px 0 26px' }}>
+      <div style={{ border: '1px solid rgba(var(--accent-rgb),0.35)', background: 'rgba(var(--accent-rgb),0.08)', borderRadius: 14, padding: '16px 20px', margin: '18px 0 26px' }}>
         <p style={{ fontWeight: 700, margin: '0 0 6px' }}>{t.essential}</p>
         <p className="lead" style={{ margin: 0 }}>{post.summary}</p>
       </div>

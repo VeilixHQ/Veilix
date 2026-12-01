@@ -26,16 +26,16 @@ const EMPTY: BetaFeedback = {
   recommend_why: '',
 }
 
-const PANEL: React.CSSProperties = { background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink),0.06)', borderRadius: 12, padding: '16px 20px' }
+const PANEL: React.CSSProperties = { background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink-rgb),0.06)', borderRadius: 12, padding: '16px 20px' }
 const FIELD_LABEL: React.CSSProperties = { display: 'block', fontSize: 13, fontWeight: 600, color: 'var(--c-cbd5e1)', marginBottom: 8 }
-const TEXTAREA: React.CSSProperties = { width: '100%', minHeight: 72, padding: '10px 12px', background: 'var(--c-0a0a0c)', border: '1px solid rgba(var(--ink),0.08)', borderRadius: 8, color: 'var(--c-f1f5f9)', fontSize: 13, fontFamily: 'Inter, sans-serif', resize: 'vertical', boxSizing: 'border-box' }
+const TEXTAREA: React.CSSProperties = { width: '100%', minHeight: 72, padding: '10px 12px', background: 'var(--c-0a0a0c)', border: '1px solid rgba(var(--ink-rgb),0.08)', borderRadius: 8, color: 'var(--c-f1f5f9)', fontSize: 13, fontFamily: 'inherit', resize: 'vertical', boxSizing: 'border-box' }
 
 function Choice({ name, value, options, onChange }: { name: string; value: string; options: [string, string][]; onChange: (v: string) => void }) {
   return (
     <div role="radiogroup" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
       {options.map(([id, label]) => (
-        <label key={id} htmlFor={`${name}-${id}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '6px 12px', borderRadius: 8, fontSize: 12.5, cursor: 'pointer', border: `1px solid ${value === id ? 'rgba(124,58,237,0.5)' : 'rgba(var(--ink),0.08)'}`, background: value === id ? 'rgba(124,58,237,0.12)' : 'transparent', color: value === id ? 'var(--c-c4b5fd)' : 'var(--c-94a3b8)' }}>
-          <input id={`${name}-${id}`} type="radio" name={name} value={id} checked={value === id} onChange={() => onChange(id)} style={{ accentColor: '#7c3aed' }} />
+        <label key={id} htmlFor={`${name}-${id}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '6px 12px', borderRadius: 8, fontSize: 12.5, cursor: 'pointer', border: `1px solid ${value === id ? 'rgba(var(--accent-rgb),0.5)' : 'rgba(var(--ink-rgb),0.08)'}`, background: value === id ? 'rgba(var(--accent-rgb),0.12)' : 'transparent', color: value === id ? 'var(--c-c4b5fd)' : 'var(--c-94a3b8)' }}>
+          <input id={`${name}-${id}`} type="radio" name={name} value={id} checked={value === id} onChange={() => onChange(id)} style={{ accentColor: 'var(--ink)' }} />
           {label}
         </label>
       ))}
@@ -67,7 +67,7 @@ function FeedbackForm({ status, onClose, onSent }: { status: BetaKeyStatus; onCl
 
   return (
     <div role="dialog" aria-modal="true" aria-labelledby="feedback-title" style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.75)', zIndex: 220, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }} onClick={onClose}>
-      <form onSubmit={submit} onClick={e => e.stopPropagation()} style={{ background: 'var(--c-0e0e0e)', border: '1px solid rgba(var(--ink),0.08)', borderRadius: 16, padding: 24, width: '100%', maxWidth: 520, maxHeight: '90vh', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 18 }}>
+      <form onSubmit={submit} onClick={e => e.stopPropagation()} style={{ background: 'var(--c-0e0e0e)', border: '1px solid rgba(var(--ink-rgb),0.08)', borderRadius: 16, padding: 24, width: '100%', maxWidth: 520, maxHeight: '90vh', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 18 }}>
         <div>
           <h2 id="feedback-title" style={{ fontSize: 17, fontWeight: 700, marginBottom: 4 }}>{status.final_window ? 'Mon retour final' : 'Mon retour sur la bêta'}</h2>
           <p style={{ fontSize: 12.5, color: 'var(--c-64748b)' }}>Quelques minutes suffisent. Ne mettez aucune donnée personnelle ni contenu d&apos;e-mail.</p>
@@ -77,8 +77,8 @@ function FeedbackForm({ status, onClose, onSent }: { status: BetaKeyStatus; onCl
           <legend style={FIELD_LABEL}>Qu&apos;avez-vous essayé ?</legend>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             {FEATURES.map(f => (
-              <label key={f.id} htmlFor={`feature-${f.id}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '6px 12px', borderRadius: 8, fontSize: 12.5, cursor: 'pointer', border: '1px solid rgba(var(--ink),0.08)', color: form.features_tried.includes(f.id) ? 'var(--c-c4b5fd)' : 'var(--c-94a3b8)' }}>
-                <input id={`feature-${f.id}`} type="checkbox" checked={form.features_tried.includes(f.id)} onChange={() => toggleFeature(f.id)} style={{ accentColor: '#7c3aed' }} />
+              <label key={f.id} htmlFor={`feature-${f.id}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '6px 12px', borderRadius: 8, fontSize: 12.5, cursor: 'pointer', border: '1px solid rgba(var(--ink-rgb),0.08)', color: form.features_tried.includes(f.id) ? 'var(--c-c4b5fd)' : 'var(--c-94a3b8)' }}>
+                <input id={`feature-${f.id}`} type="checkbox" checked={form.features_tried.includes(f.id)} onChange={() => toggleFeature(f.id)} style={{ accentColor: 'var(--ink)' }} />
                 {f.label}
               </label>
             ))}
@@ -107,7 +107,7 @@ function FeedbackForm({ status, onClose, onSent }: { status: BetaKeyStatus; onCl
 
         <div>
           <label htmlFor="feedback-recommend" style={FIELD_LABEL}>Recommanderiez-vous Veilix ? <span style={{ color: 'var(--c-a78bfa)' }}>{form.recommend} / 10</span></label>
-          <input id="feedback-recommend" type="range" min={0} max={10} value={form.recommend} onChange={e => setForm(f => ({ ...f, recommend: Number(e.target.value) }))} style={{ width: '100%', accentColor: '#7c3aed' }} />
+          <input id="feedback-recommend" type="range" min={0} max={10} value={form.recommend} onChange={e => setForm(f => ({ ...f, recommend: Number(e.target.value) }))} style={{ width: '100%', accentColor: 'var(--ink)' }} />
           <textarea aria-label="Pourquoi ?" placeholder="Pourquoi ?" maxLength={1000} value={form.recommend_why} onChange={e => setForm(f => ({ ...f, recommend_why: e.target.value }))} style={{ ...TEXTAREA, minHeight: 56, marginTop: 8 }} />
         </div>
 
@@ -149,7 +149,7 @@ export function BetaPanel({ onFeedbackSent }: { onFeedbackSent: () => void }) {
   if (!status || !status.phase) return null
 
   const phaseLabel = status.phase === 'private' ? 'Bêta privée' : 'Bêta publique'
-  let tone = { color: 'var(--c-a78bfa)', border: 'rgba(124,58,237,0.25)', bg: 'rgba(124,58,237,0.06)' }
+  let tone = { color: 'var(--c-a78bfa)', border: 'rgba(var(--accent-rgb),0.25)', bg: 'rgba(var(--accent-rgb),0.06)' }
   let message = status.feedback_due_at ? `Prochain retour attendu le ${formatDate(status.feedback_due_at)}.` : 'Merci pour vos retours.'
   if (status.final_sent) {
     message = 'Retour final reçu. Merci pour votre participation.'

@@ -59,7 +59,7 @@ export function Markdown({ source }: { source: string }) {
         const key = `b${i}`
         if (block.type === 'ul') return <ul key={key}>{block.lines.map((l, j) => <li key={j}>{inline(l.slice(2), `${key}-${j}`)}</li>)}</ul>
         if (block.type === 'ol') return <ol key={key}>{block.lines.map((l, j) => <li key={j}>{inline(l.replace(/^\d+\. /, ''), `${key}-${j}`)}</li>)}</ol>
-        if (block.type === 'quote') return <blockquote key={key} style={{ borderLeft: '3px solid #7c3aed', margin: '18px 0', padding: '4px 0 4px 16px', color: 'var(--c-cbd5e1, #cbd5e1)' }}>{inline(block.lines.map(l => l.slice(2)).join(' '), key)}</blockquote>
+        if (block.type === 'quote') return <blockquote key={key} style={{ borderLeft: '3px solid var(--ink)', margin: '18px 0', padding: '4px 0 4px 16px', color: 'var(--c-cbd5e1, #cbd5e1)' }}>{inline(block.lines.map(l => l.slice(2)).join(' '), key)}</blockquote>
         if (block.type === 'h3') return <h3 key={key}>{inline(block.lines[0].slice(4), key)}</h3>
         return <p key={key}>{inline(block.lines.join(' '), key)}</p>
       })}

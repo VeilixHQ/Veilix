@@ -54,7 +54,7 @@ export function BlockedSendersModal({ lang, aliasId, aliasEmail, onClose, onToas
 
   return (
     <div role="dialog" aria-modal="true" aria-labelledby="blocked-title" onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.75)', zIndex: 260, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
-      <div onClick={e => e.stopPropagation()} style={{ background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink),0.08)', borderRadius: 16, padding: 28, width: '100%', maxWidth: 480, maxHeight: '85vh', overflowY: 'auto' }}>
+      <div onClick={e => e.stopPropagation()} style={{ background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink-rgb),0.08)', borderRadius: 16, padding: 28, width: '100%', maxWidth: 480, maxHeight: '85vh', overflowY: 'auto' }}>
         <h2 id="blocked-title" style={{ fontSize: 17, fontWeight: 700, marginBottom: 6, color: 'var(--c-f1f5f9)' }}>{t.title}</h2>
         <p style={{ fontSize: 13, color: 'var(--c-64748b)', lineHeight: 1.6, marginBottom: 18, wordBreak: 'break-word' }}>{t.sub(aliasEmail)}</p>
         <form onSubmit={add} style={{ display: 'flex', gap: 8, marginBottom: 18 }}>
@@ -65,9 +65,9 @@ export function BlockedSendersModal({ lang, aliasId, aliasEmail, onClose, onToas
             aria-label={t.placeholder}
             autoComplete="off"
             spellCheck={false}
-            style={{ flex: 1, minWidth: 0, padding: '10px 12px', background: 'var(--c-060608)', border: '1px solid rgba(var(--ink),0.08)', borderRadius: 8, fontSize: 13, color: 'var(--c-f1f5f9)', fontFamily: 'ui-monospace, Menlo, Consolas, monospace', outline: 'none' }}
+            style={{ flex: 1, minWidth: 0, padding: '10px 12px', background: 'var(--c-060608)', border: '1px solid rgba(var(--ink-rgb),0.08)', borderRadius: 8, fontSize: 13, color: 'var(--c-f1f5f9)', fontFamily: 'ui-monospace, Menlo, Consolas, monospace', outline: 'none' }}
           />
-          <button type="submit" disabled={busy || !value.trim()} style={{ padding: '0 16px', borderRadius: 8, border: '1px solid rgba(239,68,68,0.3)', background: 'rgba(239,68,68,0.08)', color: 'var(--c-f87171)', fontSize: 13, fontWeight: 600, cursor: busy ? 'wait' : 'pointer', fontFamily: 'Inter, sans-serif', opacity: !value.trim() ? 0.5 : 1 }}>
+          <button type="submit" disabled={busy || !value.trim()} style={{ padding: '0 16px', borderRadius: 8, border: '1px solid rgba(239,68,68,0.3)', background: 'rgba(239,68,68,0.08)', color: 'var(--c-f87171)', fontSize: 13, fontWeight: 600, cursor: busy ? 'wait' : 'pointer', fontFamily: 'inherit', opacity: !value.trim() ? 0.5 : 1 }}>
             {t.add}
           </button>
         </form>
@@ -76,19 +76,19 @@ export function BlockedSendersModal({ lang, aliasId, aliasEmail, onClose, onToas
         ) : items.length === 0 ? (
           <p style={{ fontSize: 13, color: 'var(--c-64748b)', padding: '14px 0', textAlign: 'center' }}>{t.empty}</p>
         ) : (
-          <ul style={{ listStyle: 'none', border: '1px solid rgba(var(--ink),0.06)', borderRadius: 10, overflow: 'hidden' }}>
+          <ul style={{ listStyle: 'none', border: '1px solid rgba(var(--ink-rgb),0.06)', borderRadius: 10, overflow: 'hidden' }}>
             {items.map((item, i) => (
-              <li key={item.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: '10px 14px', borderTop: i === 0 ? 'none' : '1px solid rgba(var(--ink),0.05)' }}>
+              <li key={item.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: '10px 14px', borderTop: i === 0 ? 'none' : '1px solid rgba(var(--ink-rgb),0.05)' }}>
                 <div style={{ minWidth: 0 }}>
                   <div style={{ fontSize: 13, color: 'var(--c-e2e8f0)', fontFamily: 'ui-monospace, Menlo, Consolas, monospace', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.sender}</div>
                   <div style={{ fontSize: 11, color: 'var(--c-64748b)' }}>{t.count(item.blocked_count)}</div>
                 </div>
-                <button type="button" onClick={() => remove(item.id)} style={{ background: 'none', border: '1px solid rgba(var(--ink),0.1)', borderRadius: 7, padding: '5px 10px', fontSize: 12, color: 'var(--c-94a3b8)', cursor: 'pointer', fontFamily: 'Inter, sans-serif', flexShrink: 0 }}>{t.remove}</button>
+                <button type="button" onClick={() => remove(item.id)} style={{ background: 'none', border: '1px solid rgba(var(--ink-rgb),0.1)', borderRadius: 7, padding: '5px 10px', fontSize: 12, color: 'var(--c-94a3b8)', cursor: 'pointer', fontFamily: 'inherit', flexShrink: 0 }}>{t.remove}</button>
               </li>
             ))}
           </ul>
         )}
-        <button type="button" onClick={onClose} style={{ marginTop: 20, width: '100%', padding: '10px', borderRadius: 8, border: '1px solid rgba(var(--ink),0.08)', background: 'transparent', color: 'var(--c-94a3b8)', fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'Inter, sans-serif' }}>{t.close}</button>
+        <button type="button" onClick={onClose} style={{ marginTop: 20, width: '100%', padding: '10px', borderRadius: 8, border: '1px solid rgba(var(--ink-rgb),0.08)', background: 'transparent', color: 'var(--c-94a3b8)', fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>{t.close}</button>
       </div>
     </div>
   )

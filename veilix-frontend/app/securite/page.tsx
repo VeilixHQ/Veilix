@@ -12,9 +12,9 @@ const TEXT: React.CSSProperties = { fontSize: 14, color: 'var(--c-94a3b8)', line
 
 function Block({ id, icon: Icon, title, children }: { id: string; icon: LucideIcon; title: string; children: React.ReactNode }) {
   return (
-    <section id={id} aria-labelledby={`${id}-title`} style={{ scrollMarginTop: 96, background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink),0.06)', borderRadius: 14, padding: 28 }}>
+    <section id={id} aria-labelledby={`${id}-title`} style={{ scrollMarginTop: 96, background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink-rgb),0.06)', borderRadius: 14, padding: 28 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 18 }}>
-        <span style={{ width: 36, height: 36, borderRadius: 9, flexShrink: 0, background: 'rgba(124,58,237,0.1)', border: '1px solid rgba(124,58,237,0.25)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--c-a78bfa)' }}>
+        <span style={{ width: 36, height: 36, borderRadius: 9, flexShrink: 0, background: 'rgba(var(--accent-rgb),0.1)', border: '1px solid rgba(var(--accent-rgb),0.25)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--c-a78bfa)' }}>
           <Icon size={18} strokeWidth={2} aria-hidden />
         </span>
         <h2 id={`${id}-title`} style={{ fontSize: 17, fontWeight: 700, letterSpacing: '-0.3px', color: 'var(--c-f1f5f9)' }}>{title}</h2>
@@ -42,11 +42,11 @@ export default function Securite() {
   ]
 
   return (
-    <div style={{ minHeight: '100vh', background: 'var(--c-060608)', color: 'var(--c-f1f5f9)', fontFamily: 'Inter, sans-serif' }}>
+    <div style={{ minHeight: '100vh', background: 'var(--c-060608)', color: 'var(--c-f1f5f9)', fontFamily: 'inherit' }}>
       <style>{`
         .sec-grid{display:grid;grid-template-columns:200px minmax(0,1fr);gap:40px;align-items:start}
         .sec-toc a{display:block;padding:6px 8px;border-radius:7px;font-size:13px;color:var(--c-64748b);text-decoration:none;transition:color .15s,background .15s}
-        .sec-toc a:hover{color:var(--c-f1f5f9);background:rgba(var(--ink),0.03)}
+        .sec-toc a:hover{color:var(--c-f1f5f9);background:rgba(var(--ink-rgb),0.03)}
         .sec-link:hover{opacity:.85}
         @media(max-width:860px){.sec-grid{grid-template-columns:1fr}.sec-toc{display:none}}
       `}</style>
@@ -75,7 +75,7 @@ export default function Securite() {
             <Block id="does-not" icon={Ban} title={s.doesNot.title}>
               <ul style={{ listStyle: 'none', display: 'flex', flexDirection: 'column' }}>
                 {s.doesNot.items.map((item, i) => (
-                  <li key={item} style={{ display: 'flex', alignItems: 'flex-start', gap: 10, padding: '11px 0', borderTop: i === 0 ? 'none' : '1px solid rgba(var(--ink),0.05)', ...TEXT }}>
+                  <li key={item} style={{ display: 'flex', alignItems: 'flex-start', gap: 10, padding: '11px 0', borderTop: i === 0 ? 'none' : '1px solid rgba(var(--ink-rgb),0.05)', ...TEXT }}>
                     <span aria-hidden style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--c-f87171)', flexShrink: 0, marginTop: 9 }} />
                     {item}
                   </li>
@@ -87,7 +87,7 @@ export default function Securite() {
               <ol style={{ listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 12 }}>
                 {s.key.steps.map((step, i) => (
                   <li key={step} style={{ display: 'flex', alignItems: 'flex-start', gap: 12, ...TEXT, color: i === s.key.steps.length - 1 ? 'var(--c-e2e8f0)' : 'var(--c-94a3b8)', fontWeight: i === s.key.steps.length - 1 ? 600 : 400 }}>
-                    <span style={{ width: 24, height: 24, borderRadius: '50%', flexShrink: 0, background: 'rgba(124,58,237,0.1)', border: '1px solid rgba(124,58,237,0.25)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 700, color: 'var(--c-a78bfa)' }}>{i + 1}</span>
+                    <span style={{ width: 24, height: 24, borderRadius: '50%', flexShrink: 0, background: 'rgba(var(--accent-rgb),0.1)', border: '1px solid rgba(var(--accent-rgb),0.25)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 700, color: 'var(--c-a78bfa)' }}>{i + 1}</span>
                     {step}
                   </li>
                 ))}
@@ -104,9 +104,9 @@ export default function Securite() {
 
             <Block id="infra" icon={Server} title={s.infra.title}>
               <p style={{ fontSize: 14, fontWeight: 600, color: 'var(--c-e2e8f0)', marginBottom: 14 }}>{s.infra.lead}</p>
-              <dl style={{ border: '1px solid rgba(var(--ink),0.06)', borderRadius: 10, overflow: 'hidden' }}>
+              <dl style={{ border: '1px solid rgba(var(--ink-rgb),0.06)', borderRadius: 10, overflow: 'hidden' }}>
                 {s.infra.rows.map((row, i) => (
-                  <div key={row.name} style={{ display: 'grid', gridTemplateColumns: '110px 1fr', gap: 12, padding: '12px 16px', borderTop: i === 0 ? 'none' : '1px solid rgba(var(--ink),0.05)', fontSize: 13 }}>
+                  <div key={row.name} style={{ display: 'grid', gridTemplateColumns: '110px 1fr', gap: 12, padding: '12px 16px', borderTop: i === 0 ? 'none' : '1px solid rgba(var(--ink-rgb),0.05)', fontSize: 13 }}>
                     <dt style={{ fontWeight: 700, color: 'var(--c-e2e8f0)' }}>{row.name}</dt>
                     <dd style={{ color: 'var(--c-94a3b8)' }}>{row.role}</dd>
                   </div>
@@ -129,7 +129,7 @@ export default function Securite() {
                 <span aria-hidden style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--c-4ade80)', flexShrink: 0, marginTop: 7 }} />
                 {s.report.pending}
               </p>
-              <a href="mailto:security@veilix.fr" style={{ display: 'inline-block', marginTop: 18, padding: '9px 18px', borderRadius: 8, fontSize: 13, fontWeight: 600, color: 'var(--c-e2e8f0)', border: '1px solid rgba(var(--ink),0.1)', textDecoration: 'none' }}>{s.report.cta}</a>
+              <a href="mailto:security@veilix.fr" style={{ display: 'inline-block', marginTop: 18, padding: '9px 18px', borderRadius: 8, fontSize: 13, fontWeight: 600, color: 'var(--c-e2e8f0)', border: '1px solid rgba(var(--ink-rgb),0.1)', textDecoration: 'none' }}>{s.report.cta}</a>
             </Block>
           </div>
         </div>

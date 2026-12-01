@@ -1,13 +1,10 @@
 import type { Metadata } from 'next'
 import { connection } from 'next/server'
-import '@fontsource/inter/300.css'
-import '@fontsource/inter/400.css'
-import '@fontsource/inter/500.css'
-import '@fontsource/inter/600.css'
-import '@fontsource/inter/700.css'
-import '@fontsource/inter/800.css'
-import '@fontsource/inter/900.css'
+import '@fontsource-variable/instrument-sans'
+import '@fontsource/ibm-plex-mono/400.css'
+import '@fontsource/ibm-plex-mono/500.css'
 import './globals.css'
+import '@/components/ui/ui.css'
 import { ChannelCapture } from '@/components/ChannelCapture'
 import { SiteAnalytics } from '@/components/SiteAnalytics'
 
@@ -115,6 +112,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang="fr" data-scroll-behavior="smooth">
       <body>
+        <a href="#contenu" className="skip-link">Aller au contenu</a>
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(STRUCTURED_DATA) }} />
         <ChannelCapture />
         {children}

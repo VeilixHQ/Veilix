@@ -12,7 +12,7 @@ export function FAQ({ t }: { t: Translations }) {
   }
 
   return (
-    <section style={{ padding: '96px 24px', background: 'var(--c-0d0d10)', borderTop: '1px solid rgba(var(--ink),0.06)' }}>
+    <section style={{ padding: '96px 24px', background: 'var(--c-0d0d10)', borderTop: '1px solid rgba(var(--ink-rgb),0.06)' }}>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }} />
       <div style={{ maxWidth: 720, margin: '0 auto' }}>
         <FadeInSection>
@@ -22,10 +22,10 @@ export function FAQ({ t }: { t: Translations }) {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           {t.faqs.map((faq, i) => (
             <FadeInSection key={i} delay={i * 60}>
-              <div style={{ background: 'var(--c-060608)', border: `1px solid ${open === i ? 'rgba(124,58,237,0.3)' : 'rgba(var(--ink),0.06)'}`, borderRadius: 12, overflow: 'hidden', transition: 'border-color 0.2s' }}>
+              <div style={{ background: 'var(--c-060608)', border: `1px solid ${open === i ? 'rgba(var(--accent-rgb),0.3)' : 'rgba(var(--ink-rgb),0.06)'}`, borderRadius: 12, overflow: 'hidden', transition: 'border-color 0.2s' }}>
                 <button
                   onClick={() => setOpen(open === i ? null : i)}
-                  style={{ width: '100%', padding: '18px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'transparent', border: 'none', cursor: 'pointer', textAlign: 'left', fontFamily: 'Inter, sans-serif' }}
+                  style={{ width: '100%', padding: '18px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'transparent', border: 'none', cursor: 'pointer', textAlign: 'left', fontFamily: 'inherit' }}
                 >
                   <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--c-e2e8f0)' }}>{faq.q}</span>
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth="2" strokeLinecap="round" style={{ flexShrink: 0, marginLeft: 12, transition: 'transform 0.2s', transform: open === i ? 'rotate(45deg)' : 'rotate(0)' }}>

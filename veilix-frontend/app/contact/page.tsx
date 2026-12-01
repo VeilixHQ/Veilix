@@ -21,10 +21,10 @@ export default function Contact() {
   }
 
   return (
-    <div style={{ minHeight: '100vh', background: 'var(--c-060608)', color: 'var(--c-f1f5f9)', fontFamily: 'Inter, sans-serif' }}>
+    <div style={{ minHeight: '100vh', background: 'var(--c-060608)', color: 'var(--c-f1f5f9)', fontFamily: 'inherit' }}>
       <style>{`
-        input,textarea{width:100%;padding:11px 14px;background:var(--c-0d0d10);border:1px solid rgba(var(--ink),0.08);border-radius:8px;font-size:13px;color:var(--c-f1f5f9);outline:none;font-family:Inter,sans-serif;transition:border-color .2s;resize:none}
-        input:focus,textarea:focus{border-color:rgba(124,58,237,0.4)}
+        input,textarea{width:100%;padding:11px 14px;background:var(--c-0d0d10);border:1px solid rgba(var(--ink-rgb),0.08);border-radius:8px;font-size:13px;color:var(--c-f1f5f9);outline:none;font-family:Inter,sans-serif;transition:border-color .2s;resize:none}
+        input:focus,textarea:focus{border-color:rgba(var(--accent-rgb),0.4)}
       `}</style>
 
       <SiteNav t={t} lang={lang} setLang={setLang} mode="public" hideNavLinks />
@@ -38,12 +38,12 @@ export default function Contact() {
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12, marginBottom: 40 }}>
           {[
-            { icon: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#a78bfa" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2" /><path d="m22 7-10 6L2 7" /></svg>, label: pt.email, value: 'contact@veilix.fr', href: 'mailto:contact@veilix.fr', external: false },
-            { icon: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#a78bfa" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></svg>, label: pt.discord, value: pt.discordValue, href: 'https://discord.gg/Cfze5qmvhV', external: true },
+            { icon: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#2348c9" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2" /><path d="m22 7-10 6L2 7" /></svg>, label: pt.email, value: 'contact@veilix.fr', href: 'mailto:contact@veilix.fr', external: false },
+            { icon: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#2348c9" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></svg>, label: pt.discord, value: pt.discordValue, href: 'https://discord.gg/Cfze5qmvhV', external: true },
           ].map((c, i) => (
-            <a key={i} href={c.href} {...(c.external ? { target: '_blank', rel: 'noopener noreferrer' } : {})} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '16px 18px', background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink),0.07)', borderRadius: 12, textDecoration: 'none', transition: 'border-color .2s' }}
-              onMouseEnter={e => (e.currentTarget.style.borderColor = 'rgba(124,58,237,0.3)')}
-              onMouseLeave={e => (e.currentTarget.style.borderColor = 'rgba(var(--ink),0.07)')}>
+            <a key={i} href={c.href} {...(c.external ? { target: '_blank', rel: 'noopener noreferrer' } : {})} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '16px 18px', background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink-rgb),0.07)', borderRadius: 12, textDecoration: 'none', transition: 'border-color .2s' }}
+              onMouseEnter={e => (e.currentTarget.style.borderColor = 'rgba(var(--accent-rgb),0.3)')}
+              onMouseLeave={e => (e.currentTarget.style.borderColor = 'rgba(var(--ink-rgb),0.07)')}>
               <span style={{ display: 'flex', flexShrink: 0 }}>{c.icon}</span>
               <div>
                 <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--c-e2e8f0)' }}>{c.label}</div>
@@ -53,11 +53,11 @@ export default function Contact() {
           ))}
         </div>
 
-        <div style={{ background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink),0.07)', borderRadius: 14, overflow: 'hidden', marginBottom: 40 }}>
-          <h2 style={{ fontSize: 14, fontWeight: 700, color: 'var(--c-e2e8f0)', padding: '16px 20px', borderBottom: '1px solid rgba(var(--ink),0.06)' }}>{pt.addressesTitle}</h2>
+        <div style={{ background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink-rgb),0.07)', borderRadius: 14, overflow: 'hidden', marginBottom: 40 }}>
+          <h2 style={{ fontSize: 14, fontWeight: 700, color: 'var(--c-e2e8f0)', padding: '16px 20px', borderBottom: '1px solid rgba(var(--ink-rgb),0.06)' }}>{pt.addressesTitle}</h2>
           <dl>
             {pt.addresses.map((item, i) => (
-              <div key={item.email} style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '4px 16px', padding: '12px 20px', borderTop: i === 0 ? 'none' : '1px solid rgba(var(--ink),0.05)' }}>
+              <div key={item.email} style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '4px 16px', padding: '12px 20px', borderTop: i === 0 ? 'none' : '1px solid rgba(var(--ink-rgb),0.05)' }}>
                 <dt style={{ fontSize: 13, color: 'var(--c-94a3b8)' }}>{item.role}</dt>
                 <dd><a href={`mailto:${item.email}`} style={{ fontSize: 13, fontWeight: 600, color: 'var(--c-a78bfa)', textDecoration: 'none', fontFamily: 'ui-monospace, Menlo, Consolas, monospace' }}>{item.email}</a></dd>
               </div>
@@ -66,7 +66,7 @@ export default function Contact() {
         </div>
 
         {!sent ? (
-          <div style={{ background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink),0.07)', borderRadius: 14, padding: 28 }}>
+          <div style={{ background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink-rgb),0.07)', borderRadius: 14, padding: 28 }}>
             <h2 style={{ fontSize: 16, fontWeight: 700, marginBottom: 24, letterSpacing: '-0.3px' }}>{pt.formTitle}</h2>
             <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
               <div>
@@ -77,7 +77,7 @@ export default function Contact() {
                 <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--c-94a3b8)', marginBottom: 6 }}>{pt.messageLabel}</label>
                 <textarea value={message} onChange={e => setMessage(e.target.value)} placeholder={pt.messagePlaceholder} rows={5} required />
               </div>
-              <button type="submit" style={{ padding: '11px', borderRadius: 9, background: '#7c3aed', border: 'none', color: '#fff', fontSize: 14, fontWeight: 600, cursor: 'pointer', fontFamily: 'Inter, sans-serif', marginTop: 4 }}>{pt.send}</button>
+              <button type="submit" style={{ padding: '11px', borderRadius: 9, background: 'var(--ink)', border: 'none', color: '#fff', fontSize: 14, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', marginTop: 4 }}>{pt.send}</button>
             </form>
           </div>
         ) : (

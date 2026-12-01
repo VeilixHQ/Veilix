@@ -13,7 +13,7 @@ export default function FAQPage() {
   const [open, setOpen] = useState<string | null>(null)
 
   return (
-    <div style={{ minHeight: '100vh', background: 'var(--c-060608)', color: 'var(--c-f1f5f9)', fontFamily: 'Inter, sans-serif' }}>
+    <div style={{ minHeight: '100vh', background: 'var(--c-060608)', color: 'var(--c-f1f5f9)', fontFamily: 'inherit' }}>
       <SiteNav t={t} lang={lang} setLang={setLang} mode="public" hideNavLinks />
 
       <div style={{ maxWidth: 720, margin: '0 auto', padding: '120px 24px 80px' }}>
@@ -31,8 +31,8 @@ export default function FAQPage() {
                 {cat.items.map((faq, fi) => {
                   const key = `${ci}-${fi}`
                   return (
-                    <div key={fi} style={{ background: 'var(--c-0d0d10)', border: `1px solid ${open === key ? 'rgba(124,58,237,0.3)' : 'rgba(var(--ink),0.06)'}`, borderRadius: 12, overflow: 'hidden', transition: 'border-color 0.2s' }}>
-                      <button onClick={() => setOpen(open === key ? null : key)} style={{ width: '100%', padding: '16px 18px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'transparent', border: 'none', cursor: 'pointer', textAlign: 'left', fontFamily: 'Inter, sans-serif' }}>
+                    <div key={fi} style={{ background: 'var(--c-0d0d10)', border: `1px solid ${open === key ? 'rgba(var(--accent-rgb),0.3)' : 'rgba(var(--ink-rgb),0.06)'}`, borderRadius: 12, overflow: 'hidden', transition: 'border-color 0.2s' }}>
+                      <button onClick={() => setOpen(open === key ? null : key)} style={{ width: '100%', padding: '16px 18px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'transparent', border: 'none', cursor: 'pointer', textAlign: 'left', fontFamily: 'inherit' }}>
                         <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--c-e2e8f0)' }}>{faq.q}</span>
                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth="2" strokeLinecap="round" style={{ flexShrink: 0, marginLeft: 12, transition: 'transform 0.2s', transform: open === key ? 'rotate(45deg)' : 'rotate(0)' }}><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>
                       </button>
@@ -45,9 +45,9 @@ export default function FAQPage() {
           ))}
         </div>
 
-        <div style={{ marginTop: 56, padding: '24px', background: 'rgba(124,58,237,0.05)', border: '1px solid rgba(124,58,237,0.15)', borderRadius: 12, textAlign: 'center' }}>
+        <div style={{ marginTop: 56, padding: '24px', background: 'rgba(var(--accent-rgb),0.05)', border: '1px solid rgba(var(--accent-rgb),0.15)', borderRadius: 12, textAlign: 'center' }}>
           <p style={{ fontSize: 14, color: 'var(--c-94a3b8)', marginBottom: 12 }}>{pt.notFound}</p>
-          <Link href="/contact" style={{ padding: '9px 20px', borderRadius: 8, background: '#7c3aed', color: '#fff', textDecoration: 'none', fontSize: 13, fontWeight: 600 }}>{pt.contactUs}</Link>
+          <Link href="/contact" style={{ padding: '9px 20px', borderRadius: 8, background: 'var(--ink)', color: '#fff', textDecoration: 'none', fontSize: 13, fontWeight: 600 }}>{pt.contactUs}</Link>
         </div>
       </div>
 
