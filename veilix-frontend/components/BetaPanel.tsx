@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation'
 import { ArrowUpRight, Send, Trash2 } from 'lucide-react'
 import { Button, ButtonLink, Dialog, Notice, Panel, Textarea } from '@/components/ui'
 import { BetaFeedback, BetaKeyStatus, deleteMyAccount, getMyBetaStatus, sendBetaFeedback } from '@/lib/api'
-import { TRUSTPILOT_REVIEW_URL, formatDate } from '@/lib/beta'
+import { TRUSTPILOT_REVIEW_URL, formatDate, isPast } from '@/lib/beta'
 import { forgetIdentity } from '@/lib/crypto'
 
 const FEATURES: { id: string; label: string }[] = [
@@ -129,6 +129,7 @@ export function BetaPanel({ onFeedbackSent }: { onFeedbackSent: () => void }) {
   }, [])
 
   if (!status || !status.phase) return null
+  if (status.ends_at && isPast(status.ends_at) && !status.suspended_for_feedback) return null
 
   const phaseLabel = status.phase === 'private' ? 'Bêta privée' : 'Bêta publique'
   let tone: 'info' | 'ok' | 'warn' | 'err' = 'info'

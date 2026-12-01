@@ -37,9 +37,12 @@ function Meta({ id, label, optional, help, error, children }: FieldMeta & { id: 
   )
 }
 
-export interface InputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'children'>, FieldMeta {}
+export interface InputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'children'>, FieldMeta {
+  hint?: ReactNode
+}
 
-export const Input = forwardRef<HTMLInputElement, InputProps>(function Input({ label, optional, help, error, mono, leading, id, className, ...rest }, ref) {
+export const Input = forwardRef<HTMLInputElement, InputProps>(function Input({ label, optional, help: helpProp, hint, error, mono, leading, id, className, ...rest }, ref) {
+  const help = helpProp ?? hint
   const auto = useId()
   const fieldId = id ?? auto
   const input = (

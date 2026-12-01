@@ -1,6 +1,7 @@
 'use client'
 import { useRouter } from 'next/navigation'
-import { Button, Dialog } from '@/components/ui'
+import { Modal } from '@/components/Modal'
+import { Button } from '@/components/Button'
 
 interface Props {
   onClose: () => void
@@ -8,19 +9,18 @@ interface Props {
 
 export function SessionExpiredModal({ onClose }: Props) {
   const router = useRouter()
-
   function handleClose() {
     onClose()
-    router.push('/access')
+    router.push('/access?mode=restore')
   }
-
   return (
-    <Dialog
-      open
-      onClose={handleClose}
+    <Modal
       title="Session expirée"
-      description="Vous avez été déconnecté après une période d’inactivité, pour protéger votre identité. Restaurez votre clé pour continuer."
-      footer={<Button onClick={handleClose} autoFocus>Restaurer ma clé</Button>}
-    />
+      onClose={handleClose}
+      maxWidth={380}
+      description="Cet appareil est déclaré comme partagé : vous avez été déconnecté après 15 minutes d'inactivité. Reconnectez-vous avec votre passkey, votre fichier ou votre phrase."
+    >
+      <Button variant="primary" size="lg" onClick={handleClose} style={{ width: '100%' }}>Me reconnecter</Button>
+    </Modal>
   )
 }

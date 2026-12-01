@@ -1,5 +1,4 @@
 'use client'
-import { useState } from 'react'
 import Link from 'next/link'
 import { ChevronRight } from 'lucide-react'
 import { SiteNav } from '@/components/landing/SiteNav'
@@ -8,12 +7,11 @@ import { T, Lang } from '@/lib/translations'
 import { Container } from '@/components/ui'
 
 export function ContentShell({ breadcrumb, children, lang: initialLang = 'fr' }: { breadcrumb: string; children: React.ReactNode; lang?: Lang }) {
-  const [lang, setLang] = useState<Lang>(initialLang)
-  const t = T[lang]
+  const t = T[initialLang]
 
   return (
     <div className="content-shell">
-      <SiteNav t={t} lang={lang} setLang={setLang} mode="public" />
+      <SiteNav t={t} lang={initialLang} setLang={() => {}} showLang={false} mode="public" />
       <main id="contenu">
         <Container size="text">
           <nav aria-label={initialLang === 'en' ? 'Breadcrumb' : 'Fil d’Ariane'} className="content-crumbs">

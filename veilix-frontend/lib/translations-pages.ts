@@ -4,14 +4,7 @@ export const PT = {
     pricing: {
       kicker: 'Tarifs',
       title: 'Tarifs simples et transparents',
-      subtitle: 'Testez gratuitement pendant 14 jours,\nNe payez que si Veilix vous convainc.',
-      creditsTitle: "Besoin d'alias ponctuels ?",
-      creditsDesc: "Achetez des alias à l'unité avec le système de crédits, sans vous engager dans un abonnement. Idéal pour un usage occasionnel.",
-      creditsPacks: [
-        { amount: '10 alias', price: '2,39€' },
-        { amount: '25 alias', price: '4,79€' },
-        { amount: '50 alias', price: '8,39€' },
-      ],
+      subtitle: '14 jours offerts, carte requise, aucun prélèvement avant la fin de l’essai.\nRésiliable en ligne à tout moment.',
       faqTitle: 'Questions sur les tarifs',
     },
     securite: {
@@ -32,7 +25,7 @@ export const PT = {
         items: [
           'Il ne lit pas et ne stocke pas le contenu de vos e-mails : il les relaie.',
           "Il ne vous demande ni e-mail ni mot de passe pour accéder au service.",
-          'Il ne dépose aucun cookie de suivi et n’utilise aucun traceur.',
+          'Il ne dépose aucun cookie de suivi. La mesure d’audience des pages publiques est anonyme et exclut votre espace personnel.',
           "Il ne tient pas de journal de votre activité.",
           "Il ne fait pas de vous le produit.",
         ],
@@ -155,8 +148,8 @@ export const PT = {
         {
           category: 'Alias & Emails',
           items: [
-            { q: "Combien d'alias puis-je créer ?", a: '100 alias avec le plan Pro, illimités avec le Pack de lancement.' },
-            { q: 'Mes emails sont-ils lus ou stockés ?', a: 'Non, jamais. Nous redirigeons le flux en temps réel.' },
+            { q: "Combien d'alias puis-je créer ?", a: "100 alias actifs avec le plan Pro (les alias désactivés ne comptent pas), illimités avec le Pack de lancement." },
+            { q: 'Mes emails sont-ils lus ou stockés ?', a: "Non. Les messages sont traités en mémoire le temps du relais, puis transmis à votre boîte, sans que leur contenu soit conservé." },
             { q: 'Puis-je répondre depuis un alias ?', a: 'Oui, la réponse est envoyée depuis l\'alias, sans révéler votre adresse e-mail personnelle.' },
             { q: 'Que se passe-t-il si je désactive un alias ?', a: 'Les emails sont ignorés. Réactivable à tout moment.' },
             { q: 'Puis-je choisir mon alias ?', a: "Sur alias.veilix.fr, chaque adresse est générée aléatoirement pour garantir son unicité et votre anonymat. Choisir le nom de vos adresses sera possible avec les domaines personnalisés du Pack de lancement, bientôt disponibles." },
@@ -166,8 +159,8 @@ export const PT = {
           category: 'Sécurité & Vie privée',
           items: [
             { q: 'Veilix vend-il mes données ?', a: 'Non, jamais.' },
-            { q: 'Comment Veilix respecte-t-il le RGPD ?', a: "Veilix est conçu pour collecter le strict minimum : adresses de destination chiffrées, aucun cookie de suivi, aucun journal d'activité. L'API, la base de données et l'acheminement des e-mails sont hébergés dans l'Union européenne. Vous pouvez exporter ou supprimer vos données à tout moment depuis les paramètres, et la politique de confidentialité détaille chaque traitement." },
-            { q: 'Que contient la base de données de Veilix ?', a: "key_id anonyme, alias, emails de destination chiffrés AES-256, email de récupération optionnel, identifiant client du prestataire de paiement et statut de l'abonnement." },
+            { q: 'Comment Veilix respecte-t-il le RGPD ?', a: "Veilix est conçu pour collecter le strict minimum : adresses de destination chiffrées, aucun cookie de suivi, aucun journal d'activité, une mesure d'audience anonyme limitée aux pages publiques. L'API, la base de données et l'acheminement des e-mails sont hébergés dans l'Union européenne. Vous pouvez exporter ou supprimer vos données à tout moment depuis les paramètres, et la politique de confidentialité détaille chaque traitement." },
+            { q: 'Que contient la base de données de Veilix ?', a: "key_id anonyme, alias, emails de destination chiffrés AES-256, notes et compteurs des alias, expéditeurs bloqués chiffrés, identifiant client du prestataire de paiement et statut de l'abonnement. Le détail est sur la page Transparence." },
             { q: 'Que sait Stripe de moi ?', a: "Le paiement est traité par Stripe, notre prestataire de paiement, qui reçoit votre moyen de paiement et l'email associé au paiement. Veilix ne conserve pas votre numéro de carte." },
           ],
         },
@@ -181,12 +174,7 @@ export const PT = {
       intro: "Veilix (veilix.fr) est un service d'alias email anonymes, open source et hébergé en Europe. Il est né d'un constat simple : protéger son identité numérique ne devrait pas être réservé aux experts en sécurité.",
       origin: { title: "L'origine du projet", content: "Veilix a été créé en 2026 par un développeur passionné de cybersécurité et de privacy. Fatigué de voir son email envahi de spam après chaque inscription en ligne, il a voulu construire une solution simple, radicalement privée, et sans compromis." },
       philosophy: { title: 'Notre philosophie', content: "Veilix ne vend pas des alias email. Veilix vend du contrôle, de la séparation d'identité, et de la protection numérique.", points: ['No Account : Aucun email ni mot de passe requis', 'No Logs : Vos emails ne sont jamais lus ni stockés', "No Tracking : Vous n'êtes pas le produit", 'Open Source : Code frontend auditable publiquement'] },
-      architecture: { title: 'Architecture No Account', content: "Veilix a été l'un des premiers services SaaS à implémenter une architecture \"No Account\" basée sur la cryptographie BIP39 : le même standard utilisé par les wallets crypto." },
-      stats: [
-        { value: '2026', label: 'Année de création' },
-        { value: '100%', label: 'Privacy by design' },
-        { value: '0', label: 'Données vendues' },
-      ],
+      architecture: { title: 'Architecture No Account', content: "Votre accès repose sur une clé générée dans votre navigateur, avec la norme BIP39 utilisée par les portefeuilles crypto. Vous la retrouvez avec une passkey, un fichier de récupération ou une phrase de 12 mots." },
       ctaTitle: 'Prêt à reprendre le contrôle ?',
       ctaSub: 'Essayez Veilix pendant 14 jours, annulable à tout moment.',
       ctaBtn: 'Essayer 14 jours',
@@ -194,7 +182,7 @@ export const PT = {
     access: {
       badge: 'No Account · No Logs',
       choiceTitle: 'Accédez à Veilix',
-      choiceSub: "Ni e-mail ni mot de passe pour vous connecter. Une clé générée localement dans votre navigateur, qui vous appartient entièrement. Pendant la bêta, une adresse de contact chiffrée vous est demandée, jamais pour vous connecter.",
+      choiceSub: "Ni e-mail ni mot de passe pour vous connecter. Une clé générée localement dans votre navigateur, qui vous appartient entièrement.",
       generateBtn: 'Générer ma clé',
       restoreBtn: "J'ai déjà une clé",
       reassurance: [
@@ -233,14 +221,7 @@ export const PT = {
     pricing: {
       kicker: 'Pricing',
       title: 'Simple, transparent pricing',
-      subtitle: 'Try free for 14 days,\nOnly pay if Veilix works for you.',
-      creditsTitle: 'Need aliases occasionally?',
-      creditsDesc: 'Buy aliases one by one with the credit system, no subscription required. Perfect for occasional use.',
-      creditsPacks: [
-        { amount: '10 aliases', price: '€2.39' },
-        { amount: '25 aliases', price: '€4.79' },
-        { amount: '50 aliases', price: '€8.39' },
-      ],
+      subtitle: '14 days free, card required, nothing charged before the trial ends.\nCancel online at any time.',
       faqTitle: 'Pricing questions',
     },
     securite: {
@@ -261,7 +242,7 @@ export const PT = {
         items: [
           'It does not read or store the content of your emails: it relays them.',
           'It does not ask for an email or a password to access the service.',
-          'It sets no tracking cookies and uses no trackers.',
+          'It sets no tracking cookies. Audience measurement on public pages is anonymous and excludes your personal space.',
           'It keeps no log of your activity.',
           'It does not make you the product.',
         ],
@@ -384,8 +365,8 @@ export const PT = {
         {
           category: 'Aliases & Emails',
           items: [
-            { q: 'How many aliases can I create?', a: '100 with the Pro plan, unlimited with the Launch pack.' },
-            { q: 'Are my emails read or stored?', a: 'No, never. We redirect the flow in real time.' },
+            { q: 'How many aliases can I create?', a: '100 active aliases with the Pro plan (disabled aliases do not count), unlimited with the Launch pack.' },
+            { q: 'Are my emails read or stored?', a: 'No. Messages are processed in memory while they are forwarded, then delivered to your inbox, without their content being kept.' },
             { q: 'Can I reply from an alias?', a: 'Yes, your reply is sent from the alias, without revealing your personal email address.' },
             { q: 'What happens if I disable an alias?', a: 'Emails are ignored. Reactivatable anytime.' },
             { q: 'Can I choose my alias?', a: 'On alias.veilix.fr, each address is randomly generated to guarantee uniqueness and anonymity. Choosing your own address names will be possible with custom domains in the Launch pack, coming soon.' },
@@ -395,8 +376,8 @@ export const PT = {
           category: 'Security & Privacy',
           items: [
             { q: 'Does Veilix sell my data?', a: 'No, never.' },
-            { q: 'How does Veilix handle GDPR?', a: 'Veilix is designed to collect the bare minimum: encrypted destination addresses, no tracking cookies, no activity logs. The API, the database and email routing are hosted in the European Union. You can export or delete your data at any time from the settings, and the privacy policy details every processing operation.' },
-            { q: "What does Veilix's database contain?", a: 'Anonymous key_id, aliases, AES-256 encrypted destination emails, optional recovery email, payment provider customer identifier and subscription status.' },
+            { q: 'How does Veilix handle GDPR?', a: 'Veilix is designed to collect the bare minimum: encrypted destination addresses, no tracking cookies, no activity logs, anonymous audience measurement on public pages only. The API, the database and email routing are hosted in the European Union. You can export or delete your data at any time from the settings, and the privacy policy details every processing operation.' },
+            { q: "What does Veilix's database contain?", a: 'Anonymous key_id, aliases, AES-256 encrypted destination emails, alias notes and counters, encrypted blocked senders, payment provider customer identifier and subscription status. Details are on the Transparency page.' },
             { q: 'What does Stripe know about me?', a: 'Payments are processed by Stripe, our payment provider, which receives your payment method and the email linked to the payment. Veilix does not store your card number.' },
           ],
         },
@@ -410,12 +391,7 @@ export const PT = {
       intro: 'Veilix (veilix.fr) is an anonymous email alias service, open source and hosted in Europe. It was born from a simple observation: protecting your digital identity should not be reserved for security experts.',
       origin: { title: 'The origin of the project', content: 'Veilix was created in 2026 by a developer passionate about cybersecurity and privacy. Tired of seeing his email flooded with spam after every online sign-up, he wanted to build a simple, radically private, uncompromising solution.' },
       philosophy: { title: 'Our philosophy', content: 'Veilix does not sell email aliases. Veilix sells control, identity separation, and digital protection.', points: ['No Account: No email or password required', 'No Logs: Your emails are never read or stored', 'No Tracking: You are not the product', 'Open Source: Frontend code publicly auditable'] },
-      architecture: { title: 'No Account Architecture', content: 'Veilix was one of the first SaaS services to implement a "No Account" architecture based on BIP39 cryptography: the same standard used by crypto wallets.' },
-      stats: [
-        { value: '2026', label: 'Year founded' },
-        { value: '100%', label: 'Privacy by design' },
-        { value: '0', label: 'Data sold' },
-      ],
+      architecture: { title: 'No Account Architecture', content: 'Your access relies on a key generated in your browser, with the BIP39 standard used by crypto wallets. You get it back with a passkey, a recovery file or a 12-word phrase.' },
       ctaTitle: 'Ready to take back control?',
       ctaSub: 'Try Veilix for 14 days, cancel anytime.',
       ctaBtn: 'Try 14 days',
@@ -423,7 +399,7 @@ export const PT = {
     access: {
       badge: 'No Account · No Logs',
       choiceTitle: 'Access Veilix',
-      choiceSub: 'No email or password to sign in. A key generated locally in your browser, that belongs entirely to you. During the beta, an encrypted contact address is requested, never to sign in.',
+      choiceSub: 'No email or password to sign in. A key generated locally in your browser, that belongs entirely to you.',
       generateBtn: 'Generate my key',
       restoreBtn: 'I already have a key',
       reassurance: [

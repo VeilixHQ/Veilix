@@ -4,11 +4,13 @@ import Link from 'next/link'
 import { SiteNav } from '@/components/landing/SiteNav'
 import { SiteFooter } from '@/components/landing/SiteFooter'
 import { LaunchWaitlist } from '@/components/LaunchWaitlist'
-import { Button } from '@/components/Button'
+import { Button, ButtonLink } from '@/components/Button'
+import { useSignupOpen } from '@/hooks/useSignupOpen'
 import { Input } from '@/components/Input'
 import { ApiError, BetaPublicStatus, getBetaStatus, joinBeta } from '@/lib/api'
 import { BETA_RIGHTS, BETA_TERMS, EMAIL_PATTERN, betaRhythm, betaView, formatDate, formatLastDay, isPast } from '@/lib/beta'
-import { T, Lang } from '@/lib/translations'
+import { T } from '@/lib/translations'
+import { useLang } from '@/hooks/useLang'
 
 function subscribeToUrl() {
   return () => {}
@@ -29,7 +31,8 @@ const NOTICE_TEXT: React.CSSProperties = { fontSize: 13, color: 'var(--c-94a3b8)
 export default function BetaPage() {
   const invitation = useSyncExternalStore(subscribeToUrl, readInvitation, noInvitationOnServer)
   const isPrivate = Boolean(invitation)
-  const [lang, setLang] = useState<Lang>('fr')
+  const signupOpen = useSignupOpen()
+  const [lang, setLang] = useLang()
   const t = T[lang]
 
   const [status, setStatus] = useState<BetaPublicStatus | null>(null)
@@ -128,9 +131,7 @@ export default function BetaPage() {
               <p style={{ fontSize: 13, color: 'var(--c-94a3b8)', lineHeight: 1.7, marginBottom: 20 }}>
                 Vérifiez votre boîte mail : vous y trouverez votre code, ou votre place dans la liste d&apos;attente. Dès qu&apos;une place se libère, le code vous est envoyé automatiquement.
               </p>
-              <Link href="/access?mode=code" style={{ textDecoration: 'none' }}>
-                <Button variant="primary" size="md" style={{ width: '100%' }}>J&apos;ai mon code</Button>
-              </Link>
+              <ButtonLink href="/access?mode=code" size="md" style={{ width: '100%' }}>J&apos;ai mon code</ButtonLink>
             </div>
           ) : view === 'loading' ? (
             <div style={{ ...CARD, textAlign: 'center' }} role="status">
@@ -213,7 +214,13 @@ export default function BetaPage() {
               </p>
             </form>
           )}
-          </>) : <LaunchWaitlist />}
+          </>) : signupOpen ? (
+            <div style={{ ...CARD, textAlign: 'center' }} role="status">
+              <h1 style={{ fontSize: 26, fontWeight: 900, letterSpacing: '-1px', marginBottom: 10 }}>Veilix est ouvert à tous</h1>
+              <p style={{ ...NOTICE_TEXT, marginBottom: 20 }}>Plus besoin d&apos;invitation : créez votre clé et profitez de 14 jours d&apos;essai.</p>
+              <ButtonLink href="/access?mode=new" size="lg">Essayer 14 jours</ButtonLink>
+            </div>
+          ) : <LaunchWaitlist />}
         </div>
       </section>
 

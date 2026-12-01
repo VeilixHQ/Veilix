@@ -366,6 +366,25 @@ def release_unpaid(db: Session, now: datetime) -> int:
     return len(stale)
 
 
+def release_abandoned_signups(db: Session, now: datetime) -> int:
+    limit = now - timedelta(days=config.BETA_CODE_VALID_DAYS)
+    with_code = db.query(AccessCode.key_id).filter(AccessCode.key_id.isnot(None))
+    stale = (
+        db.query(Key)
+        .filter(
+            Key.status == "pending_payment",
+            Key.stripe_subscription_id.is_(None),
+            Key.is_admin.is_(False),
+            Key.terms_accepted_at <= limit,
+            Key.id.notin_(with_code),
+        )
+        .all()
+    )
+    for key in stale:
+        delete_account(db, key)
+    return len(stale)
+
+
 def notify_due(db: Session, now: datetime) -> int:
     upcoming = (
         _beta_keys(db)
@@ -486,6 +505,7 @@ def tick(db: Session, now: datetime | None = None) -> dict:
     report = {
         "expired": expire_unused_codes(db, now),
         "released_unpaid": release_unpaid(db, now),
+        "abandoned_signups": release_abandoned_signups(db, now),
         "due_notices": notify_due(db, now),
         "reminders": send_reminders(db, now),
         "suspended": suspend_overdue(db, now),

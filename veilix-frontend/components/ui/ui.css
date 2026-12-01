@@ -280,3 +280,7 @@ button.ui-tag:hover { background: var(--veil-4); }
 .user-menu__trigger svg { width: 15px; height: 15px; color: var(--ink-2); }
 .user-menu__head { padding: 10px 12px 12px; margin-bottom: 6px; border-bottom: 1px solid rgba(var(--ink-rgb), 0.08); }
 @media (max-width: 480px) { .user-menu__trigger .mono { display: none; } .user-menu__trigger { width: 36px; padding: 0; justify-content: center; } }
+.ui-dialog--danger { border-color: var(--err-line); }
+.site-footer--compact { padding-top: 0; }
+.site-footer__inline { flex-direction: row !important; flex-wrap: wrap; gap: 8px 18px !important; }
+.site-footer__inline .site-footer__link { font-size: var(--t-xs); }

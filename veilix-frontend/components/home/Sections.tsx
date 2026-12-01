@@ -1,8 +1,8 @@
 'use client'
-import Image from 'next/image'
 import Link from 'next/link'
 import { ArrowRight, CircleCheck, CircleSlash } from 'lucide-react'
 import type { HomeText } from '@/lib/translations-home'
+import type { Translations } from '@/lib/translations'
 import { Accordion, ButtonLink, Container, Tag } from '@/components/ui'
 
 export function Features({ text }: { text: HomeText['features'] }) {
@@ -72,14 +72,11 @@ export function Privacy({ text }: { text: HomeText['privacy'] }) {
 
 export function Story({ text }: { text: HomeText['story'] }) {
   return (
-    <section className="home-section" aria-labelledby="home-story">
+    <section className="home-section story-band" aria-labelledby="home-story">
       <Container>
         <div className="story">
-          <div className="story__photo">
-            <Image src="/story-photo.jpg" alt={text.alt} fill sizes="(max-width: 900px) 100vw, 40vw" style={{ objectFit: 'cover' }} />
-          </div>
+          <h2 id="home-story" className="ui-h1 story__title">{text.title}</h2>
           <div className="story__text">
-            <h2 id="home-story" className="ui-h1">{text.title}</h2>
             {text.paragraphs.map(p => <p key={p}>{p}</p>)}
             <Link href="/a-propos" className="ui-link">{text.more}</Link>
           </div>
@@ -109,7 +106,33 @@ export function Figures({ text }: { text: HomeText['figures'] }) {
   )
 }
 
-export function Questions({ text, faqs }: { text: HomeText['questions']; faqs: { q: string; a: string }[] }) {
+export function PricingTeaser({ t }: { t: Translations }) {
+  return (
+    <section className="home-section" aria-labelledby="home-pricing">
+      <Container>
+        <div className="home-head">
+          <h2 id="home-pricing" className="ui-h1">{t.pricingTitle}</h2>
+          <p>{t.trialNote}</p>
+        </div>
+        <div className="teaser">
+          {t.pricingPlans.map((plan, i) => (
+            <article key={plan.name} className="teaser__plan" data-highlight={i === 1 || undefined}>
+              <h3 className="ui-h3">{plan.name}</h3>
+              <div className="teaser__price"><span>{plan.price}</span><span className="ui-muted">{plan.period}</span></div>
+              <p className="ui-muted">{plan.detail}</p>
+              <p className="teaser__points">{plan.points}</p>
+            </article>
+          ))}
+        </div>
+        <div style={{ marginTop: 24 }}>
+          <ButtonLink href="/pricing" variant="secondary" iconEnd={<ArrowRight />}>{t.pricingLink}</ButtonLink>
+        </div>
+      </Container>
+    </section>
+  )
+}
+
+export function Questions({ text, faqs }: { text: HomeText['questions']; faqs: readonly { readonly q: string; readonly a: string }[] }) {
   const structuredData = {
     '@context': 'https://schema.org',
     '@type': 'FAQPage',

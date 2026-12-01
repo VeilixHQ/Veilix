@@ -1,8 +1,9 @@
 'use client'
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { checkAuth } from '@/lib/api'
-import { T, Lang } from '@/lib/translations'
+import { T } from '@/lib/translations'
+import { useLang } from '@/hooks/useLang'
 import { HOME } from '@/lib/translations-home'
 import { startHref } from '@/lib/launch'
 import { useSignupOpen } from '@/hooks/useSignupOpen'
@@ -10,20 +11,18 @@ import { SiteNav } from '@/components/landing/SiteNav'
 import { SiteFooter } from '@/components/landing/SiteFooter'
 import { Hero } from '@/components/home/Hero'
 import { HowItWorks } from '@/components/home/HowItWorks'
-import { Features, Privacy, Story, Figures, Questions, FinalCta } from '@/components/home/Sections'
+import { Features, Privacy, Story, Figures, PricingTeaser, Questions, FinalCta } from '@/components/home/Sections'
 import '@/components/home/home.css'
-
-const FAQ_TEASER = [0, 2, 4, 7]
 
 export default function Home() {
   const router = useRouter()
   const signupOpen = useSignupOpen()
-  const [lang, setLang] = useState<Lang>('fr')
+  const [lang, setLang] = useLang()
   const t = T[lang]
   const h = HOME[lang]
   const href = startHref(signupOpen)
   const startLabel = signupOpen ? t.cta1 : t.waitlist.cta
-  const faqs = FAQ_TEASER.map(i => t.faqs[i]).filter(Boolean)
+  const faqs = t.faqs
 
   useEffect(() => {
     checkAuth().then(authed => {
@@ -41,8 +40,9 @@ export default function Home() {
         <Privacy text={h.privacy} />
         <Story text={h.story} />
         <Figures text={h.figures} />
+        <PricingTeaser t={t} />
         <Questions text={h.questions} faqs={faqs} />
-        <FinalCta text={h.final} startHref={href} startLabel={startLabel} sub={signupOpen ? h.final.sub : t.waitlist.sub} />
+        <FinalCta text={h.final} startHref={href} startLabel={startLabel} sub={signupOpen ? t.trialNote : t.waitlist.sub} />
       </main>
       <SiteFooter t={t} />
     </div>

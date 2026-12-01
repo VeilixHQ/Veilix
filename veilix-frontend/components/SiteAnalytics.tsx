@@ -1,7 +1,7 @@
 'use client'
 import { Analytics, type BeforeSendEvent } from '@vercel/analytics/next'
 
-const PRIVATE_PATHS = ['/access', '/dashboard', '/settings', '/admin', '/confirm']
+const PRIVATE_PATHS = ['/access', '/dashboard', '/settings', '/admin', '/confirm', '/action']
 
 function isPrivate(pathname: string) {
   return PRIVATE_PATHS.some(path => pathname === path || pathname.startsWith(`${path}/`))

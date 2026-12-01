@@ -1,9 +1,9 @@
-.pricing-hero { padding-top: calc(var(--nav-h) + clamp(56px, 8vw, 104px)); padding-bottom: clamp(32px, 4vw, 48px); background: linear-gradient(var(--veil-1), var(--bg)); }
+.pricing-hero { padding-top: calc(var(--nav-h) + clamp(56px, 8vw, 104px)); padding-bottom: clamp(32px, 4vw, 48px); background: var(--grad-veil-wash); }
 .pricing-hero .ui-lead { margin-top: var(--s-4); max-width: 52ch; }
 .pricing-section { padding-top: clamp(56px, 8vw, 96px); }
 .plans { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-5); align-items: stretch; }
 .plan { display: flex; flex-direction: column; gap: var(--s-5); padding: clamp(24px, 3vw, 36px); border-radius: 24px; border: 1px solid var(--line); background: var(--surface); }
-.plan[data-highlight] { background: linear-gradient(180deg, var(--veil-2), var(--veil-1) 55%, var(--surface)); border-color: var(--veil-4); }
+.plan[data-highlight] { background: linear-gradient(180deg, var(--veil-3) 0%, var(--veil-2) 22%, var(--veil-1) 55%, var(--surface) 100%); border-color: var(--veil-4); }
 .plan__head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--s-4); }
 .plan__head p { margin-top: 6px; font-size: var(--t-sm); }
 .plan__price { display: flex; align-items: baseline; gap: 6px; }
@@ -31,3 +31,6 @@
 @media (max-width: 860px) {
   .plans, .why, .pricing-faq, .credits { grid-template-columns: minmax(0, 1fr); }
 }
+.pricing-hero__notes { display: flex; flex-direction: column; gap: 10px; margin-top: 24px; max-width: 640px; }
+.pricing-hero__notes:empty { display: none; }
+.plan__planned { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--line-strong); font-size: var(--t-xs); color: var(--ink-2); line-height: 1.6; }
