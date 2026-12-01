@@ -4,11 +4,12 @@ import logging
 from dataclasses import dataclass, field
 from email.utils import formataddr, parseaddr
 
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
 from app.core import config, dmarc, rate_limit
 from app.core.config import INTERNAL_DOMAINS
-from app.core.encryption import decrypt, is_encrypted
+from app.core.encryption import is_encrypted
+from app.core.envelope import unseal
 from app.models.alias import Alias
 from app.models.key import Key
 from app.services import alias_service, domain_service, email_service, leak_service, mailgun_settings, pgp_service, privacy, reply_service, sender_auth, sender_block_service
@@ -84,7 +85,7 @@ def display_name(from_header: str, sender: str) -> str:
 
 def destination_of(alias: Alias) -> str:
     stored = alias.destination_email
-    return (decrypt(stored, alias.key_version) if is_encrypted(stored) else stored).strip().lower()
+    return (unseal(object_session(alias), alias.key_id, stored, alias.key_version) if is_encrypted(stored) else stored).strip().lower()
 
 
 def _deliverable(db: Session, alias: Alias | None) -> str | None:

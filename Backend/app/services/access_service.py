@@ -9,7 +9,8 @@ from sqlalchemy.orm import Session
 
 from app import plans
 from app.core.config import HMAC_SECRET
-from app.core.encryption import decrypt, encrypt, hash_email
+from app.core.encryption import decrypt, hash_email
+from app.core.envelope import seal
 from app.core.keys import stored_key_id
 from app.models.access_code import AccessCode
 from app.models.beta import BetaSignup
@@ -152,7 +153,7 @@ def register_with_code(db: Session, key_id: str, code: str, contact_email: str |
     now = _now()
     key = Key(
         key_id=stored_key_id(key_id),
-        contact_email=encrypt(contact)[0],
+        contact_email=None,
         contact_email_hmac=contact_hmac,
         terms_version=BETA_TERMS_VERSION,
         terms_accepted_at=now,
@@ -165,6 +166,7 @@ def register_with_code(db: Session, key_id: str, code: str, contact_email: str |
     db.add(key)
     try:
         db.flush()
+        key.contact_email = seal(db, key.id, contact)[0]
         if key.plan == "pack" and pack_service.assign_founder_number(db, key) is None:
             key.plan = "pro"
         access.status = "used"
@@ -193,7 +195,7 @@ def register_open(db: Session, key_id: str, contact_email: str | None, accept_te
         raise HTTPException(status_code=409, detail="Cette adresse de contact est déjà utilisée par une autre clé.")
     key = Key(
         key_id=stored_key_id(key_id),
-        contact_email=encrypt(contact)[0] if contact else None,
+        contact_email=None,
         contact_email_hmac=contact_hmac,
         terms_version=OPEN_TERMS_VERSION,
         terms_accepted_at=_now(),
@@ -204,6 +206,9 @@ def register_open(db: Session, key_id: str, contact_email: str | None, accept_te
     )
     db.add(key)
     try:
+        db.flush()
+        if contact:
+            key.contact_email = seal(db, key.id, contact)[0]
         db.commit()
     except IntegrityError:
         db.rollback()

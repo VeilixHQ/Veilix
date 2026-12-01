@@ -27,6 +27,11 @@ services:
       DATABASE_URL: postgresql://veilix:${POSTGRES_PASSWORD:-veilix}@db:5432/veilix
       ENCRYPTION_KEY: ${ENCRYPTION_KEY:?Renseignez ENCRYPTION_KEY dans .env}
       HMAC_SECRET: ${HMAC_SECRET:?Renseignez HMAC_SECRET dans .env}
+      KEK_PROVIDER: ${KEK_PROVIDER:-local}
+      KEK_TRANSIT_ADDR: ${KEK_TRANSIT_ADDR:-}
+      KEK_TRANSIT_TOKEN: ${KEK_TRANSIT_TOKEN:-}
+      KEK_SCALEWAY_KEY_ID: ${KEK_SCALEWAY_KEY_ID:-}
+      KEK_SCALEWAY_SECRET_KEY: ${KEK_SCALEWAY_SECRET_KEY:-}
       DOMAIN: ${DOMAIN:-alias.example.com}
       REPLY_DOMAIN: ${REPLY_DOMAIN:-}
       BRAND_DOMAIN: ${BRAND_DOMAIN:-example.com}

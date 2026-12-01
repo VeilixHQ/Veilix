@@ -1,9 +1,10 @@
 from email_validator import EmailNotValidError, validate_email
 from fastapi import HTTPException
 from sqlalchemy import update
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
-from app.core.encryption import decrypt, encrypt, hash_email
+from app.core.encryption import hash_email
+from app.core.envelope import seal, unseal
 from app.models.alias import Alias
 from app.models.blocked_sender import BlockedSender
 
@@ -55,7 +56,9 @@ def matching_block(db: Session, alias_id: int, sender: str) -> BlockedSender | N
 
 
 def pattern_of(block: BlockedSender) -> str:
-    return decrypt(block.pattern_encrypted, block.key_version)
+    db = object_session(block)
+    owner = db.query(Alias.key_id).filter(Alias.id == block.alias_id).scalar()
+    return unseal(db, owner, block.pattern_encrypted, block.key_version)
 
 
 def list_blocks(db: Session, alias: Alias) -> list[BlockedSender]:
@@ -70,7 +73,7 @@ def add_block(db: Session, alias: Alias, raw: str) -> BlockedSender:
         return existing
     if db.query(BlockedSender).filter(BlockedSender.alias_id == alias.id).count() >= MAX_BLOCKED_PER_ALIAS:
         raise HTTPException(status_code=403, detail="BLOCK_LIMIT")
-    encrypted, version = encrypt(pattern)
+    encrypted, version = seal(db, alias.key_id, pattern)
     block = BlockedSender(alias_id=alias.id, pattern_hmac=pattern_hmac, pattern_encrypted=encrypted, key_version=version)
     db.add(block)
     db.commit()
