@@ -10,7 +10,7 @@ from app.core.encryption import encrypt
 from app.core.keys import stored_key_id
 from app.models.alias import Alias
 from app.models.key import Key
-from scripts.chiffrement_par_compte import migrate_key
+from app.services.reencryption_service import convert, remaining
 from tests.conftest import entetes, inscrire
 
 
@@ -54,14 +54,15 @@ def test_anciennes_donnees_v2_restent_lisibles_et_sont_converties(client, db):
     db.commit()
     assert client.get("/alias", headers=entetes(cle)).json()[0]["destination_email"] == "alice@example.com"
 
-    proprietaire = cle_en_base(db, cle)
-    assert migrate_key(db, proprietaire) >= 1
+    assert remaining(db) >= 1
+    assert convert(db) >= 1
     db.commit()
     db.refresh(alias)
     assert alias.destination_email.startswith("v3:")
     assert alias.key_version == 3
     assert client.get("/alias", headers=entetes(cle)).json()[0]["destination_email"] == "alice@example.com"
-    assert migrate_key(db, proprietaire) == 0
+    assert remaining(db) == 0
+    assert convert(db) == 0
 
 
 def test_cle_creee_puis_annulee_n_est_jamais_reutilisee(client, db):
@@ -146,3 +147,35 @@ def test_suppression_du_compte_efface_la_cle(client, db):
     assert client.delete("/key/me", headers=entetes(cle)).status_code == 204
     db.expire_all()
     assert db.query(Key.dek_wrapped).filter(Key.id == identifiant).scalar() is None
+
+
+def test_migration_0018_convertit_les_anciennes_donnees_au_deploiement(client, db):
+    from alembic import command
+    from alembic.config import Config
+
+    from tests.conftest import BACKEND
+
+    cle = inscrire(client)
+    client.post("/alias", headers=entetes(cle), json={"destination_email": "alice@example.com"})
+    proprietaire = cle_en_base(db, cle)
+    alias = db.query(Alias).one()
+    alias.destination_email, alias.key_version = encrypt("alice@example.com")
+    proprietaire.contact_email = encrypt("contact@example.com")[0]
+    db.commit()
+    assert remaining(db) == 2
+
+    import logging
+
+    etats = {nom: journal.disabled for nom, journal in logging.root.manager.loggerDict.items() if isinstance(journal, logging.Logger)}
+    configuration = Config(str(BACKEND / "alembic.ini"))
+    command.downgrade(configuration, "0017_cles_et_recuperation")
+    command.upgrade(configuration, "head")
+    for nom, desactive in etats.items():
+        logging.getLogger(nom).disabled = desactive
+
+    db.expire_all()
+    envelope.forget()
+    assert remaining(db) == 0
+    assert db.query(Alias).one().destination_email.startswith("v3:")
+    assert envelope.contact_of(cle_en_base(db, cle)) == "contact@example.com"
+    assert client.get("/alias", headers=entetes(cle)).json()[0]["destination_email"] == "alice@example.com"
