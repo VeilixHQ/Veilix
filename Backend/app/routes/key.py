@@ -17,7 +17,7 @@ from app.schemas.key import (
     VerifyKeyRequest,
     VerifyKeyResponse,
 )
-from app.services import acquisition_service, launch_service
+from app.services import acquisition_service, launch_service, recovery_service
 from app.services.access_service import badges_for, check_code, ensure_admin_key, register_open, register_with_code
 from app.services.beta_service import now_utc
 from app.services.alias_service import count_aliases, destinations_in_use
@@ -44,7 +44,14 @@ def register(body: RegisterKeyRequest, db: Session = Depends(get_db)):
     else:
         raise HTTPException(status_code=403, detail="Un code d'accès est nécessaire jusqu'au lancement officiel.")
     acquisition_service.record_safely(db, "register", body.channel)
-    return KeyResponse(key_id=body.key_id, plan=key.plan, status=key.status, credits=key.credits, created_at=key.created_at)
+    recovery_saved = None
+    if body.recovery:
+        try:
+            recovery_service.add_method(db, key, body.recovery)
+            recovery_saved = True
+        except HTTPException:
+            recovery_saved = False
+    return KeyResponse(key_id=body.key_id, plan=key.plan, status=key.status, credits=key.credits, created_at=key.created_at, recovery_saved=recovery_saved)
 
 
 @router.post("/key/verify", response_model=VerifyKeyResponse, dependencies=[Depends(ip_limit("verify", 120, 60))])
