@@ -34,23 +34,24 @@ def _iso(value):
 @router.get("")
 def overview(admin: Key = Depends(require_admin), db: Session = Depends(get_db)):
     now = beta_service.now_utc()
-    phases = {}
-    for phase in beta_service.PHASES:
-        signups = db.query(BetaSignup).filter(BetaSignup.phase == phase)
-        phases[phase] = {
-            "open": beta_service.capacity(phase, now) is not None,
-            "capacity": beta_service.capacity(phase, now),
-            "seats_taken": beta_service.seats_taken(db, phase, now),
-            "waiting": signups.filter(BetaSignup.status == "waiting").count(),
-            "invited": signups.filter(BetaSignup.status == "invited").count(),
-            "registered": signups.filter(BetaSignup.status == "registered").count(),
-            "opens_at": _iso(beta_service.phase_opens_at(phase)),
-            "signups_close_at": _iso(beta_service.signups_close_at(phase)),
-            "ends_at": _iso(beta_service.phase_ends_at(phase)),
-        }
-    phases["public"]["wave2_opens_at"] = _iso(beta_service.wave2_opens_at())
-    phases["public"]["wave2_hold"] = config.BETA_PUBLIC_WAVE2_HOLD
-    phases["private"]["invite_url"] = beta_service.signup_url("private") if config.BETA_PRIVATE_INVITE_TOKEN else None
+    signups = db.query(BetaSignup).filter(BetaSignup.phase == "private")
+    private = {
+        "open": beta_service.capacity("private", now) is not None,
+        "capacity": beta_service.capacity("private", now),
+        "seats_taken": beta_service.seats_taken(db, "private", now),
+        "waiting": signups.filter(BetaSignup.status == "waiting").count(),
+        "invited": signups.filter(BetaSignup.status == "invited").count(),
+        "registered": signups.filter(BetaSignup.status == "registered").count(),
+        "opens_at": _iso(beta_service.phase_opens_at("private")),
+        "signups_close_at": _iso(beta_service.signups_close_at("private")),
+        "ends_at": _iso(beta_service.phase_ends_at("private")),
+        "invite_url": beta_service.signup_url("private") if config.BETA_PRIVATE_INVITE_TOKEN else None,
+    }
+    launch = {
+        "at": _iso(config.LAUNCH_AT),
+        "waitlist": launch_service.count(db),
+        "notify_enabled": config.LAUNCH_NOTIFY_ENABLED,
+    }
 
     testers = []
     rows = db.query(AccessCode, Key).outerjoin(Key, Key.id == AccessCode.key_id).order_by(AccessCode.id).all()
@@ -80,14 +81,13 @@ def overview(admin: Key = Depends(require_admin), db: Session = Depends(get_db))
 
     registered = [t for t in testers if t["key_id"]]
     metrics = {
-        "launch_waitlist": launch_service.count(db),
         "testers": len(registered),
         "with_alias": sum(1 for t in registered if t["aliases"] > 0),
         "aliases": sum(t["aliases"] for t in registered),
         "feedback": db.query(BetaFeedback).count(),
         "suspended": sum(1 for t in registered if t["key_status"] == "suspended"),
     }
-    return {"phases": phases, "metrics": metrics, "testers": testers}
+    return {"phases": {"private": private}, "launch": launch, "metrics": metrics, "testers": testers}
 
 
 @router.get("/feedback")

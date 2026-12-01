@@ -10,7 +10,7 @@ from app.models.alias import Alias
 from app.models.beta import BetaFeedback, BetaSignup
 from app.models.key import Key
 from app.services import beta_service, email_service
-from tests.conftest import corps_d_inscription, entetes, nouvelle_cle
+from tests.conftest import code_d_acces, corps_d_inscription, entetes, nouvelle_cle
 
 INVITATION = "lien-secret-de-test"
 RETOUR = {
@@ -29,17 +29,9 @@ def beta(monkeypatch):
     monkeypatch.setattr(config, "BETA_PRIVATE_INVITE_TOKEN", INVITATION)
     monkeypatch.setattr(config, "BETA_PRIVATE_SEATS", 2)
     monkeypatch.setattr(config, "BETA_PRIVATE_ENDS_AT", None)
-    monkeypatch.setattr(config, "BETA_PUBLIC_ENABLED", True)
-    monkeypatch.setattr(config, "BETA_PUBLIC_OPENS_AT", None)
-    monkeypatch.setattr(config, "BETA_PUBLIC_ENDS_AT", None)
-    monkeypatch.setattr(config, "BETA_PUBLIC_WAVE1_SEATS", 2)
-    monkeypatch.setattr(config, "BETA_PUBLIC_WAVE2_SEATS", 3)
-    monkeypatch.setattr(config, "BETA_PUBLIC_WAVE2_AFTER_DAYS", 14)
-    monkeypatch.setattr(config, "BETA_PUBLIC_WAVE2_HOLD", False)
     monkeypatch.setattr(config, "BETA_CODE_VALID_DAYS", 7)
     monkeypatch.setattr(config, "BETA_PRIVATE_OPENS_AT", None)
     monkeypatch.setattr(config, "BETA_PRIVATE_SIGNUPS_CLOSE_AT", None)
-    monkeypatch.setattr(config, "BETA_PUBLIC_SIGNUPS_CLOSE_AT", None)
     monkeypatch.setattr(config, "LAUNCH_AT", None)
     return monkeypatch
 
@@ -142,30 +134,18 @@ def test_echec_d_envoi_laisse_le_candidat_en_attente(client, beta, db, monkeypat
     assert db.query(BetaSignup).one().status == "waiting"
 
 
-def test_beta_publique_par_vagues_automatiques(client, beta, emails, db):
-    beta.setattr(config, "BETA_CODE_VALID_DAYS", 30)
+def test_aucune_beta_publique(client, beta, emails, db):
     assert postuler(client, "x@example.com", invitation=None).status_code == 409
-    debut = beta_service.now_utc() - timedelta(hours=1)
-    beta.setattr(config, "BETA_PUBLIC_OPENS_AT", debut)
-    assert client.get("/beta/status").json()["public"]["wave"] == 1
-
-    for i in range(4):
-        assert postuler(client, f"p{i}@example.com", invitation=None).status_code == 202
-    assert db.query(AccessCode).filter(AccessCode.phase == "public").count() == 2
-
-    beta.setattr(config, "BETA_PUBLIC_WAVE2_HOLD", True)
-    assert beta_service.tick(db, debut + timedelta(days=15))["invited"] == 0
-
-    beta.setattr(config, "BETA_PUBLIC_WAVE2_HOLD", False)
-    assert beta_service.tick(db, debut + timedelta(days=13))["invited"] == 0
-    assert beta_service.tick(db, debut + timedelta(days=14, minutes=1))["invited"] == 2
-    assert "VEILIX-PUB-" in envoyes_a(emails, "p3@example.com")[-1]["text"]
+    assert client.get("/beta/status").json()["public"] == {"open": False, "opens_at": None, "signups_close_at": None, "ends_at": None}
+    assert beta_service.capacity("public", beta_service.now_utc() + timedelta(days=90)) is None
+    assert beta_service.tick(db, beta_service.now_utc() + timedelta(days=90))["invited"] == 0
+    assert db.query(AccessCode).filter(AccessCode.phase == "public").count() == 0
+    assert envoyes_a(emails, "x@example.com") == []
 
 
-def test_place_publique_liberee_si_pas_de_paiement(client, beta, emails, db):
-    beta.setattr(config, "BETA_PUBLIC_OPENS_AT", beta_service.now_utc() - timedelta(hours=1))
-    postuler(client, "p@example.com", invitation=None)
-    cle = activer(client, code_recu(emails, "p@example.com"))
+def test_ancien_code_public_libere_si_pas_de_paiement(client, beta, db):
+    cle = nouvelle_cle()
+    assert client.post("/key/register", json=corps_d_inscription(cle, code_d_acces("public"))).status_code == 200
     assert cle_en_base(db, cle).status == "pending_payment"
     assert beta_service.tick(db, beta_service.now_utc() + timedelta(days=8))["released_unpaid"] == 1
     db.expire_all()
@@ -256,6 +236,8 @@ def test_administration_reservee_aux_admins(client, beta, emails, db):
     vue = client.get("/admin/beta", headers=entetes(admin)).json()
     assert vue["phases"]["private"]["seats_taken"] == 1
     assert vue["phases"]["private"]["invite_url"].endswith(f"/beta?invitation={INVITATION}")
+    assert list(vue["phases"]) == ["private"]
+    assert vue["launch"] == {"at": None, "waitlist": 0, "notify_enabled": False}
     assert any(t["contact"] == "a@example.com" for t in vue["testers"])
 
     client.post("/beta/feedback", headers=entetes(testeur), json=RETOUR)

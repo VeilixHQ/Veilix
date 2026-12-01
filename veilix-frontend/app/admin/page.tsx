@@ -3,11 +3,12 @@ import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { Button } from '@/components/Button'
 import { adminBeta } from '@/lib/api'
-import { formatDate } from '@/lib/beta'
+import { formatDate, isPast } from '@/lib/beta'
 
-type Phase = { open: boolean; capacity: number | null; seats_taken: number; waiting: number; invited: number; registered: number; ends_at: string | null; opens_at?: string | null; wave2_opens_at?: string | null; wave2_hold?: boolean; invite_url?: string | null }
+type Phase = { open: boolean; capacity: number | null; seats_taken: number; waiting: number; invited: number; registered: number; ends_at: string | null; opens_at: string | null; invite_url: string | null }
+type Launch = { at: string | null; waitlist: number; notify_enabled: boolean }
 type Tester = { code_id: number; phase: string; code_status: string; created_at: string; expires_at: string; used_at: string | null; contact: string | null; key_id: number | null; key_status: string | null; suspension_reason: string | null; feedback_due_at: string | null; reminded_at: string | null; feedback_count: number; aliases: number }
-type Overview = { phases: Record<'private' | 'public', Phase>; metrics: Record<string, number>; testers: Tester[] }
+type Overview = { phases: { private: Phase }; launch: Launch; metrics: Record<string, number>; testers: Tester[] }
 type Feedback = { id: number; key_id: number; submitted_at: string; is_final: boolean; answers: Record<string, unknown> }
 
 const CARD: React.CSSProperties = { background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink),0.06)', borderRadius: 12, padding: '16px 18px', minWidth: 0 }
@@ -75,6 +76,9 @@ export default function AdminPage() {
     }
   }
 
+  const privateBeta = data?.phases.private
+  const launched = isPast(data?.launch.at ?? null)
+
   if (denied) {
     return (
       <main style={{ minHeight: '100vh', background: 'var(--c-060608)', color: 'var(--c-f1f5f9)', fontFamily: 'Inter, sans-serif', display: 'grid', placeItems: 'center', padding: 24 }}>
@@ -100,43 +104,47 @@ export default function AdminPage() {
           </div>
         </header>
 
-        {!data ? (
+        {!data || !privateBeta ? (
           <p style={{ color: 'var(--c-64748b)', fontSize: 13 }}>Chargement...</p>
         ) : (
           <>
             <section style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 12 }}>
-              {(['private', 'public'] as const).map(phase => {
-                const p = data.phases[phase]
-                return (
-                  <div key={phase} style={CARD}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10 }}>
-                      <strong style={{ fontSize: 14 }}>{phase === 'private' ? 'Bêta privée' : 'Bêta publique'}</strong>
-                      <span style={{ fontSize: 11.5, fontWeight: 600, color: p.open ? 'var(--c-4ade80)' : 'var(--c-64748b)' }}>{p.open ? 'Ouverte' : 'Fermée'}</span>
+              <div style={CARD}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10 }}>
+                  <strong style={{ fontSize: 14 }}>Bêta privée</strong>
+                  <span style={{ fontSize: 11.5, fontWeight: 600, color: privateBeta.open ? 'var(--c-4ade80)' : 'var(--c-64748b)' }}>{privateBeta.open ? 'Ouverte' : 'Fermée'}</span>
+                </div>
+                <div style={{ fontSize: 26, fontWeight: 800, fontVariantNumeric: 'tabular-nums' }}>
+                  {privateBeta.seats_taken}<span style={{ fontSize: 14, color: 'var(--c-475569)' }}> / {privateBeta.capacity ?? '-'} places</span>
+                </div>
+                <p style={{ fontSize: 12, color: 'var(--c-64748b)', marginTop: 6, lineHeight: 1.6 }}>
+                  {privateBeta.waiting} en attente · {privateBeta.invited} invités · {privateBeta.registered} inscrits
+                  {privateBeta.ends_at && <><br />Clôture le {formatDate(privateBeta.ends_at)}</>}
+                </p>
+                <div style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid rgba(var(--ink),0.06)' }}>
+                  <p style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--c-94a3b8)', marginBottom: 6 }}>Lien d&apos;invitation à envoyer aux testeurs</p>
+                  {privateBeta.invite_url ? (
+                    <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                      <code style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 11.5, padding: '6px 8px', borderRadius: 6, background: 'rgba(var(--ink),0.04)', color: 'var(--c-cbd5e1)', userSelect: 'all' }}>{privateBeta.invite_url}</code>
+                      <Button variant="secondary" size="sm" onClick={() => copyInvite(privateBeta.invite_url as string)}>{copied ? 'Copié' : 'Copier'}</Button>
                     </div>
-                    <div style={{ fontSize: 26, fontWeight: 800, fontVariantNumeric: 'tabular-nums' }}>
-                      {p.seats_taken}<span style={{ fontSize: 14, color: 'var(--c-475569)' }}> / {p.capacity ?? '-'} places</span>
-                    </div>
-                    <p style={{ fontSize: 12, color: 'var(--c-64748b)', marginTop: 6, lineHeight: 1.6 }}>
-                      {p.waiting} en attente · {p.invited} invités · {p.registered} inscrits
-                      {p.ends_at && <><br />Clôture le {formatDate(p.ends_at)}</>}
-                      {phase === 'public' && p.wave2_opens_at && <><br />Vague 2 le {formatDate(p.wave2_opens_at)}{p.wave2_hold ? ' (bloquée)' : ''}</>}
-                    </p>
-                    {phase === 'private' && (
-                      <div style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid rgba(var(--ink),0.06)' }}>
-                        <p style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--c-94a3b8)', marginBottom: 6 }}>Lien d&apos;invitation à envoyer aux testeurs</p>
-                        {p.invite_url ? (
-                          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                            <code style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 11.5, padding: '6px 8px', borderRadius: 6, background: 'rgba(var(--ink),0.04)', color: 'var(--c-cbd5e1)', userSelect: 'all' }}>{p.invite_url}</code>
-                            <Button variant="secondary" size="sm" onClick={() => copyInvite(p.invite_url as string)}>{copied ? 'Copié' : 'Copier'}</Button>
-                          </div>
-                        ) : (
-                          <p style={{ fontSize: 11.5, color: 'var(--c-f87171)', lineHeight: 1.5 }}>BETA_PRIVATE_INVITE_TOKEN n&apos;est pas défini côté serveur : aucune inscription privée possible.</p>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                )
-              })}
+                  ) : (
+                    <p style={{ fontSize: 11.5, color: 'var(--c-f87171)', lineHeight: 1.5 }}>BETA_PRIVATE_INVITE_TOKEN n&apos;est pas défini côté serveur : aucune inscription privée possible.</p>
+                  )}
+                </div>
+              </div>
+              <div style={CARD}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10 }}>
+                  <strong style={{ fontSize: 14 }}>Lancement officiel</strong>
+                  <span style={{ fontSize: 11.5, fontWeight: 600, color: launched ? 'var(--c-4ade80)' : 'var(--c-a78bfa)' }}>{launched ? 'Lancé' : 'À venir'}</span>
+                </div>
+                <div style={{ fontSize: 22, fontWeight: 800 }}>{data.launch.at ? formatDate(data.launch.at) : 'Date non définie'}</div>
+                <p style={{ fontSize: 12, color: 'var(--c-64748b)', marginTop: 6, lineHeight: 1.6 }}>
+                  {`${data.launch.waitlist} inscrit${data.launch.waitlist > 1 ? 's' : ''} sur la liste d'attente`}
+                  <br />
+                  {data.launch.notify_enabled ? 'Prévenus automatiquement le jour du lancement' : 'Envoi automatique désactivé (LAUNCH_NOTIFY_ENABLED)'}
+                </p>
+              </div>
               <div style={CARD}>
                 <strong style={{ fontSize: 14 }}>Indicateurs</strong>
                 <dl style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '6px 12px', marginTop: 10, fontSize: 12.5 }}>
@@ -156,14 +164,13 @@ export default function AdminPage() {
                 <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                   <thead>
                     <tr style={{ color: 'var(--c-64748b)' }}>
-                      {['Code', 'Phase', 'Contact', 'État', 'Invité le', 'Activé le', 'Prochain retour', 'Retours', 'Alias', ''].map(h => <th key={h} style={{ ...CELL, fontWeight: 600, fontSize: 11.5 }}>{h}</th>)}
+                      {['Code', 'Contact', 'État', 'Invité le', 'Activé le', 'Prochain retour', 'Retours', 'Alias', ''].map(h => <th key={h} style={{ ...CELL, fontWeight: 600, fontSize: 11.5 }}>{h}</th>)}
                     </tr>
                   </thead>
                   <tbody>
                     {data.testers.map(t => (
                       <tr key={t.code_id}>
                         <td style={CELL}>#{t.code_id}</td>
-                        <td style={CELL}>{t.phase === 'private' ? 'Privée' : 'Publique'}</td>
                         <td style={CELL}>{t.contact || '-'}</td>
                         <td style={CELL}>{stateOf(t)}</td>
                         <td style={CELL}>{formatDate(t.created_at)}</td>

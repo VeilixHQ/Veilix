@@ -161,7 +161,7 @@ type PhaseDates = { open: boolean; opens_at: string | null; signups_close_at: st
 
 export type BetaPublicStatus = {
   private: PhaseDates
-  public: PhaseDates & { wave: number | null; wave2_opens_at: string | null }
+  public: PhaseDates
   launch_at: string | null
 }
 

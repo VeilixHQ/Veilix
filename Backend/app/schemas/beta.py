@@ -19,8 +19,6 @@ class PhaseStatus(BaseModel):
     opens_at: Optional[datetime] = None
     signups_close_at: Optional[datetime] = None
     ends_at: Optional[datetime] = None
-    wave: Optional[int] = None
-    wave2_opens_at: Optional[datetime] = None
 
 
 class BetaPublicStatus(BaseModel):
