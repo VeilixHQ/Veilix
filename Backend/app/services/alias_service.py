@@ -1,4 +1,4 @@
-﻿import secrets
+import secrets
 from sqlalchemy.orm import Session
 from fastapi import HTTPException
 from app.models.alias import Alias
@@ -6,7 +6,7 @@ from app.models.key import Key
 from app.core.config import DOMAIN, INTERNAL_DOMAINS
 from app.core.encryption import hash_email
 from app.core.envelope import seal
-from app.plans import get_effective_plan, check_alias_allowance, destination_limit, limit_detail
+from app.plans import alias_quota, get_effective_plan, check_alias_allowance, destination_limit, limit_detail
 from app.services.key_service import get_key_by_id
 from app.services.destination_service import is_verified
 from app.services import domain_service
@@ -29,7 +29,7 @@ def _resolve_key(db: Session, key_arg) -> Key:
     return key_obj
 
 def count_aliases(db: Session, key_obj: Key) -> int:
-    return db.query(Alias).filter(Alias.key_id == key_obj.id).count()
+    return db.query(Alias).filter(Alias.key_id == key_obj.id, Alias.status != "disabled").count()
 
 def destinations_in_use(db: Session, key_obj: Key) -> set[str]:
     return {row[0] for row in db.query(Alias.email_hmac).filter(Alias.key_id == key_obj.id).distinct().all()}
@@ -131,11 +131,21 @@ def disable_alias(db: Session, key_arg, alias_id: int):
     db.commit()
     return alias
 
+def _check_reactivation(db: Session, key_obj: Key) -> None:
+    plan = get_effective_plan(key_obj.key_id, key_obj.plan, key_obj.is_admin)
+    limit = alias_quota(plan)
+    if limit and count_aliases(db, key_obj) >= limit:
+        db.rollback()
+        raise HTTPException(status_code=403, detail=limit_detail(plan))
+
 def enable_alias(db: Session, key_arg, alias_id: int):
     key_obj = _resolve_key(db, key_arg)
     alias = db.query(Alias).filter(Alias.id == alias_id, Alias.key_id == key_obj.id).first()
     if not alias:
         raise HTTPException(status_code=404, detail="Alias introuvable")
+    if alias.status == "disabled":
+        key_obj = _lock_key(db, key_obj)
+        _check_reactivation(db, key_obj)
     alias.status = "active" if is_verified(db, key_obj.id, alias.email_hmac) else "pending"
     db.commit()
     return alias

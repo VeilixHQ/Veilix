@@ -46,10 +46,11 @@ interface SiteNavProps {
   setLang: (l: Lang) => void
   mode?: 'public' | 'auth' | 'app'
   hideNavLinks?: boolean
+  showLang?: boolean
   rightSlot?: React.ReactNode
 }
 
-export function SiteNav({ t, lang, setLang, mode = 'public', hideNavLinks = false, rightSlot }: SiteNavProps) {
+export function SiteNav({ t, lang, setLang, mode = 'public', hideNavLinks = false, showLang = true, rightSlot }: SiteNavProps) {
   const signupOpen = useSignupOpen()
   const pathname = usePathname()
   const [scrolled, setScrolled] = useState(false)
@@ -72,8 +73,8 @@ export function SiteNav({ t, lang, setLang, mode = 'public', hideNavLinks = fals
 
   const publicLinks = [
     { href: '/#fonctionnement', label: t.nav.how },
-    { href: '/securite', label: t.nav.security },
     { href: '/pricing', label: t.nav.pricing },
+    { href: '/securite', label: t.nav.security },
     { href: '/faq', label: t.nav.faq },
   ]
   const appLinks = [
@@ -98,7 +99,7 @@ export function SiteNav({ t, lang, setLang, mode = 'public', hideNavLinks = fals
           </ul>
         )}
         <div className="site-nav__right">
-          <LangSwitcher lang={lang} setLang={setLang} label={t.nav.language} />
+          {showLang && mode !== 'app' && <LangSwitcher lang={lang} setLang={setLang} label={t.nav.language} />}
           {mode === 'public' && (
             <>
               <Link href="/access?mode=restore" className="site-nav__link site-nav__login">{t.nav.login}</Link>
@@ -115,7 +116,7 @@ export function SiteNav({ t, lang, setLang, mode = 'public', hideNavLinks = fals
               className="site-nav__burger"
               aria-expanded={menuOpen}
               aria-controls={sheetId}
-              aria-label={menuOpen ? t.nav.closeMenu : t.nav.menu}
+              aria-label={menuOpen ? t.nav.closeMenu : t.nav.openMenu}
               onClick={() => setMenuOpen(o => !o)}
             >
               {menuOpen ? <X aria-hidden /> : <Menu aria-hidden />}

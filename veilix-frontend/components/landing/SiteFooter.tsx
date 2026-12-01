@@ -21,7 +21,24 @@ const SOCIAL_LINKS = [
   },
 ]
 
-export function SiteFooter({ t }: { t: Translations }) {
+export function SiteFooter({ t, compact = false }: { t: Translations; compact?: boolean }) {
+  if (compact) {
+    const legal = t.footerCols[t.footerCols.length - 1]
+    return (
+      <footer className="site-footer site-footer--compact">
+        <Container>
+          <div className="site-footer__base" style={{ marginTop: 0, borderTop: 0 }}>
+            <span>{t.footerCopy}</span>
+            <ul className="site-footer__inline">
+              {[{ label: 'Aide', href: '/faq' }, { label: 'Contact', href: '/contact' }, ...legal.links].map(link => (
+                <li key={link.href}><Link href={link.href} className="site-footer__link">{link.label}</Link></li>
+              ))}
+            </ul>
+          </div>
+        </Container>
+      </footer>
+    )
+  }
   return (
     <footer className="site-footer">
       <Container>

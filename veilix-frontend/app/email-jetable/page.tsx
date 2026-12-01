@@ -14,7 +14,7 @@ const FAQ = [
   { q: 'Comment créer une adresse mail jetable ?', a: "Il suffit d'ouvrir un service d'email temporaire : une adresse est générée immédiatement, sans inscription. Elle expire ensuite, ou reste accessible à quiconque connaît son nom selon le service. Pour un compte que vous comptez garder, préférez un alias." },
   { q: 'Une adresse mail jetable est-elle sécurisée ?', a: "Elle protège votre adresse personnelle, mais pas vos messages : sur de nombreux services, la boîte n'a pas de mot de passe et toute personne qui connaît l'adresse peut la lire. N'y recevez jamais de code de connexion, de facture ou de document personnel." },
   { q: 'Peut-on transformer une adresse jetable en vraie adresse ?', a: "Non. Une adresse jetable dépend du service qui l'a créée et de sa durée de vie. Si un compte important y est rattaché, changez l'adresse du compte dès que possible pour un alias ou votre adresse habituelle." },
-  { q: 'Un alias est-il gratuit ?', a: "Certains services proposent quelques alias gratuits. Veilix est payant : 5,99 € par mois pour 100 alias, ou des crédits sans abonnement dès 2,39 € les 10 alias, avec un essai gratuit de 14 jours." },
+  { q: 'Un alias est-il gratuit ?', a: "Certains services proposent quelques alias gratuits. Veilix est payant : 5,99 € par mois pour 100 alias actifs, avec un essai gratuit de 14 jours." },
   { q: 'Un site peut-il refuser un alias ?', a: "C'est possible : certains sites refusent les domaines d'alias ou d'adresses jetables qu'ils connaissent. Dans ce cas, utilisez votre adresse habituelle. Les domaines personnalisés, qui contournent ce problème, sont bientôt disponibles avec le Pack de lancement de Veilix." },
 ]
 

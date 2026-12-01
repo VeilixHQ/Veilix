@@ -13,9 +13,10 @@ type DialogProps = {
   wide?: boolean
   dismissible?: boolean
   closeLabel?: string
+  tone?: 'default' | 'danger'
 }
 
-export function Dialog({ open, onClose, title, description, children, footer, wide, dismissible = true, closeLabel = 'Fermer' }: DialogProps) {
+export function Dialog({ open, onClose, title, description, children, footer, wide, dismissible = true, closeLabel = 'Fermer', tone = 'default' }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null)
   const titleId = useId()
   const descId = useId()
@@ -51,7 +52,8 @@ export function Dialog({ open, onClose, title, description, children, footer, wi
   return (
     <dialog
       ref={ref}
-      className={`ui-dialog${wide ? ' ui-dialog--wide' : ''}`}
+      className={`ui-dialog${wide ? ' ui-dialog--wide' : ''}${tone === 'danger' ? ' ui-dialog--danger' : ''}`}
+      role={tone === 'danger' ? 'alertdialog' : undefined}
       aria-labelledby={titleId}
       aria-describedby={description ? descId : undefined}
       onClick={e => { if (dismissible && e.target === e.currentTarget) onClose() }}

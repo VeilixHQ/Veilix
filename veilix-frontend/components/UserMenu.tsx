@@ -2,72 +2,79 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { KeyRound, LogOut, Settings } from 'lucide-react'
+import { CircleHelp, Inbox, LogOut, Settings, UserRound } from 'lucide-react'
 import { forgetIdentity } from '@/lib/crypto'
-import { AccountBadge, BadgeDefs, BadgeRow } from '@/components/Badges'
-import { CopyButton, Dialog, Popover } from '@/components/ui'
+import { getRecoveryMethods } from '@/lib/api'
+import { Modal } from '@/components/Modal'
+import { Button, ButtonLink, Popover } from '@/components/ui'
 
 interface Props {
   plan: string
-  keyIdShort: string
-  fullKeyId: string
-  badges?: AccountBadge[]
 }
 
-export function UserMenu({ plan, keyIdShort, fullKeyId, badges = [] }: Props) {
+export function UserMenu({ plan }: Props) {
   const router = useRouter()
-  const [showKey, setShowKey] = useState(false)
+  const [warnRecovery, setWarnRecovery] = useState(false)
+  const [checking, setChecking] = useState(false)
 
-  async function handleLogout() {
+  async function logout() {
     await forgetIdentity()
-    router.push('/access')
+    router.push('/')
+  }
+
+  async function requestLogout() {
+    setChecking(true)
+    try {
+      const methods = await getRecoveryMethods()
+      if (methods.length === 0) {
+        setWarnRecovery(true)
+        return
+      }
+      await logout()
+    } catch {
+      setWarnRecovery(true)
+    } finally {
+      setChecking(false)
+    }
   }
 
   return (
     <>
-      <BadgeDefs />
       <Popover
-        label="Menu du compte"
-        width={288}
+        label="Mon compte"
+        width={240}
         trigger={props => (
-          <button type="button" className="user-menu__trigger" aria-label="Menu du compte" {...props}>
-            <KeyRound aria-hidden />
-            <span className="mono">{keyIdShort}</span>
+          <button type="button" className="user-menu__trigger" aria-label="Mon compte" {...props}>
+            <UserRound aria-hidden />
+            <span>{plan}</span>
           </button>
         )}
       >
         {close => (
           <>
-            <div className="user-menu__head">
-              <div className="mono" style={{ fontSize: 13 }}>{keyIdShort}</div>
-              <div className="ui-faint" style={{ fontSize: 13, marginTop: 2 }}>Plan {plan}</div>
-              <BadgeRow badges={badges} />
-            </div>
-            <Link href="/settings" role="menuitem" className="ui-menu-item" onClick={close}>
-              <Settings aria-hidden />Paramètres
-            </Link>
-            <button type="button" role="menuitem" className="ui-menu-item" onClick={() => { close(); setShowKey(true) }}>
-              <KeyRound aria-hidden />Voir ma clé
-            </button>
+            <Link href="/dashboard" role="menuitem" className="ui-menu-item" onClick={close}><Inbox aria-hidden />Mes alias</Link>
+            <Link href="/settings" role="menuitem" className="ui-menu-item" onClick={close}><Settings aria-hidden />Paramètres</Link>
+            <Link href="/faq" role="menuitem" className="ui-menu-item" onClick={close}><CircleHelp aria-hidden />Aide</Link>
             <div className="ui-menu-sep" />
-            <button type="button" role="menuitem" className="ui-menu-item ui-menu-item--danger" onClick={() => { close(); handleLogout() }}>
+            <button type="button" role="menuitem" className="ui-menu-item ui-menu-item--danger" disabled={checking} onClick={() => { close(); requestLogout() }}>
               <LogOut aria-hidden />Se déconnecter
             </button>
           </>
         )}
       </Popover>
-
-      <Dialog
-        open={showKey}
-        onClose={() => setShowKey(false)}
-        title="Votre clé"
-        description="Elle identifie votre compte. Ne la partagez avec personne."
-        footer={<CopyButton value={fullKeyId} appearance="button" variant="primary" size="md" label="Copier la clé" copiedLabel="Clé copiée" />}
-      >
-        <div className="mono" style={{ padding: '12px 14px', background: 'var(--surface-sunken)', border: '1px solid var(--line)', borderRadius: 'var(--r-md)', fontSize: 13, wordBreak: 'break-all', lineHeight: 1.6 }}>
-          {fullKeyId}
-        </div>
-      </Dialog>
+      {warnRecovery && (
+        <Modal
+          title="Aucun moyen de récupération enregistré"
+          tone="danger"
+          onClose={() => setWarnRecovery(false)}
+          description="Aucune passkey ni aucun fichier de récupération n'est enregistré pour cette clé. Après la déconnexion, seule votre phrase de 12 mots vous permettra de revenir. Sans elle, l'accès sera définitivement perdu."
+        >
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <ButtonLink href="/settings?onglet=securite" block>Ajouter un moyen de récupération</ButtonLink>
+            <Button variant="danger" block onClick={logout}>J’ai ma phrase, me déconnecter</Button>
+          </div>
+        </Modal>
+      )}
     </>
   )
 }

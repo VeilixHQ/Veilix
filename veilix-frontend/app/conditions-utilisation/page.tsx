@@ -3,6 +3,7 @@ import { useState, useSyncExternalStore } from 'react'
 import { SiteNav } from '@/components/landing/SiteNav'
 import { SiteFooter } from '@/components/landing/SiteFooter'
 import { T, Lang } from '@/lib/translations'
+import { useLang } from '@/hooks/useLang'
 
 type Tab = 'cgu' | 'cgv' | 'beta' | 'abus'
 type Section = { title: string; content: string }
@@ -148,7 +149,7 @@ function noHashOnServer() {
 }
 
 export default function ConditionsUtilisation() {
-  const [lang, setLang] = useState<Lang>('fr')
+  const [lang, setLang] = useLang()
   const t = T[lang]
   const c = CONTENT[lang]
   const hash = useSyncExternalStore(subscribeToHash, readHash, noHashOnServer)
