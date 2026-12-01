@@ -1,16 +1,16 @@
 'use client'
-import { useState } from 'react'
 import Link from 'next/link'
 import { SiteNav } from '@/components/landing/SiteNav'
 import { SiteFooter } from '@/components/landing/SiteFooter'
-import { T, Lang } from '@/lib/translations'
+import { T } from '@/lib/translations'
 import { PT } from '@/lib/translations-pages'
 import { startHref } from '@/lib/launch'
 import { useSignupOpen } from '@/hooks/useSignupOpen'
+import { useLang } from '@/hooks/useLang'
 
 export default function APropos() {
   const signupOpen = useSignupOpen()
-  const [lang, setLang] = useState<Lang>('fr')
+  const [lang, setLang] = useLang()
   const t = T[lang]
   const pt = PT[lang].apropos
 

@@ -1,7 +1,6 @@
 'use client'
 import { useState, useSyncExternalStore } from 'react'
-import Link from 'next/link'
-import { Button } from '@/components/Button'
+import { Button, ButtonLink } from '@/components/Button'
 import { Input } from '@/components/Input'
 import { leaveLaunchList } from '@/lib/api'
 import { OPEN_DAY } from '@/lib/launch'
@@ -140,9 +139,7 @@ export function LaunchWaitlist() {
             <li><strong style={{ color: 'var(--c-cbd5e1)' }}>2.</strong> Votre code personnel arrive par e-mail (VEILIX-PRIV-…).</li>
             <li><strong style={{ color: 'var(--c-cbd5e1)' }}>3.</strong> Saisissez-le ici pour créer votre clé.</li>
           </ol>
-          <Link href="/access?mode=code" style={{ textDecoration: 'none' }}>
-            <Button variant="secondary" size="md" style={{ width: '100%' }}>J&apos;ai mon code d&apos;accès</Button>
-          </Link>
+          <ButtonLink href="/access?mode=code" variant="secondary" size="md" style={{ width: '100%' }}>J&apos;ai mon code d&apos;accès</ButtonLink>
         </div>
       )}
     </>

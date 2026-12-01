@@ -35,26 +35,33 @@ const SOCIAL_LINKS = [
   },
 ] as const
 
-export function SiteFooter({ t }: { t: Translations }) {
+export function SiteFooter({ t, compact = false }: { t: Translations; compact?: boolean }) {
+  if (compact) {
+    const legal = t.footerCols[t.footerCols.length - 1]
+    return (
+      <footer style={{ borderTop: '1px solid rgba(var(--ink),0.06)', background: 'var(--c-0a0a0c)' }}>
+        <div className="footer-inner" style={{ paddingTop: 20, paddingBottom: 20, display: 'flex', flexWrap: 'wrap', gap: '8px 20px', justifyContent: 'space-between', alignItems: 'center' }}>
+          <span style={{ fontSize: 12, color: 'var(--c-94a3b8)' }}>{t.footerCopy}</span>
+          <ul style={{ listStyle: 'none', display: 'flex', flexWrap: 'wrap', gap: '8px 18px' }}>
+            {[{ label: 'Aide', href: '/faq' }, { label: 'Contact', href: '/contact' }, ...legal.links].map(link => (
+              <li key={link.href}><Link href={link.href} className="footer-link">{link.label}</Link></li>
+            ))}
+          </ul>
+        </div>
+      </footer>
+    )
+  }
   return (
     <footer style={{ borderTop: '1px solid rgba(var(--ink),0.06)', background: 'var(--c-0a0a0c)' }}>
       <div className="footer-inner footer-grid" style={{ paddingTop: 48, paddingBottom: 40 }}>
         <div className="footer-brand">
           <Link href="/" aria-label="Veilix" style={{ display: 'flex', alignItems: 'center', gap: 9, height: 24, marginBottom: 16, textDecoration: 'none', width: 'fit-content' }}>
             <span aria-hidden style={{ width: 23, height: 21, flexShrink: 0, position: 'relative', overflow: 'hidden' }}>
-              <Image src="/vlx-white.svg" alt="Logo Veilix" width={LOGO_SCALE} height={LOGO_SCALE} style={{ position: 'absolute', left: -16, top: -16, width: LOGO_SCALE, height: LOGO_SCALE, maxWidth: 'none' }} />
+              <Image src="/vlx-white.svg" alt="" width={LOGO_SCALE} height={LOGO_SCALE} style={{ position: 'absolute', left: -16, top: -16, width: LOGO_SCALE, height: LOGO_SCALE, maxWidth: 'none' }} />
             </span>
             <span style={{ fontSize: 20, lineHeight: '24px', fontWeight: 800, letterSpacing: '-0.3px', color: 'var(--c-heading)' }}>Veilix</span>
           </Link>
           <p style={{ fontSize: 13, color: 'var(--c-475569)', lineHeight: 1.75, marginBottom: 18, maxWidth: 220 }}>{t.footerDesc}</p>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 18 }}>
-            {['No Account', 'No Logs', 'Open Source'].map((pill, i) => (
-              <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, color: 'var(--c-334155)', fontWeight: 500 }}>
-                <span style={{ width: 4, height: 4, borderRadius: '50%', background: '#7c3aed', display: 'inline-block', flexShrink: 0 }} />
-                {pill}
-              </div>
-            ))}
-          </div>
           <div style={{ display: 'flex', gap: 10 }}>
             {SOCIAL_LINKS.map(social => (
               <a
@@ -63,6 +70,7 @@ export function SiteFooter({ t }: { t: Translations }) {
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label={social.name}
+                title={social.name}
                 style={{ width: 32, height: 32, borderRadius: 8, background: 'rgba(var(--ink),0.04)', border: '1px solid rgba(var(--ink),0.06)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, transition: 'background .15s, border-color .15s' }}
                 onMouseEnter={e => { e.currentTarget.style.background = 'rgba(124,58,237,0.1)'; e.currentTarget.style.borderColor = 'rgba(124,58,237,0.25)' }}
                 onMouseLeave={e => { e.currentTarget.style.background = 'rgba(var(--ink),0.04)'; e.currentTarget.style.borderColor = 'rgba(var(--ink),0.06)' }}
@@ -98,7 +106,7 @@ export function SiteFooter({ t }: { t: Translations }) {
       </div>
       <div style={{ borderTop: '1px solid rgba(var(--ink),0.04)' }}>
         <div className="footer-inner" style={{ paddingTop: 20, paddingBottom: 20, textAlign: 'center' }}>
-          <span style={{ fontSize: 12, color: 'var(--c-1e293b)' }}>{t.footerCopy}</span>
+          <span style={{ fontSize: 12, color: 'var(--c-94a3b8)' }}>{t.footerCopy}</span>
         </div>
       </div>
     </footer>

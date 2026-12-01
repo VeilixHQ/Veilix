@@ -1,11 +1,11 @@
 'use client'
-import { useState } from 'react'
 import Link from 'next/link'
 import { ArrowRight, ArrowUpRight, Ban, CodeXml, KeyRound, Mail, Server, ShieldAlert, UserX, type LucideIcon } from 'lucide-react'
 import { SiteNav } from '@/components/landing/SiteNav'
 import { SiteFooter } from '@/components/landing/SiteFooter'
-import { T, Lang } from '@/lib/translations'
+import { T } from '@/lib/translations'
 import { PT } from '@/lib/translations-pages'
+import { useLang } from '@/hooks/useLang'
 
 const LINK: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 5, marginTop: 16, fontSize: 13, fontWeight: 600, color: 'var(--c-a78bfa)', textDecoration: 'none' }
 const TEXT: React.CSSProperties = { fontSize: 14, color: 'var(--c-94a3b8)', lineHeight: 1.8 }
@@ -25,7 +25,7 @@ function Block({ id, icon: Icon, title, children }: { id: string; icon: LucideIc
 }
 
 export default function Securite() {
-  const [lang, setLang] = useState<Lang>('fr')
+  const [lang, setLang] = useLang()
   const t = T[lang]
   const s = PT[lang].securite
   const leaks = lang === 'fr'
@@ -56,7 +56,11 @@ export default function Securite() {
         <div style={{ marginBottom: 48 }}>
           <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--c-a78bfa)', textTransform: 'uppercase', letterSpacing: '1.2px', marginBottom: 12 }}>{s.kicker}</div>
           <h1 style={{ fontSize: 'clamp(28px, 4vw, 40px)', fontWeight: 900, letterSpacing: '-1.5px', lineHeight: 1.1, marginBottom: 16 }}>{s.title}</h1>
-          <p style={{ fontSize: 15, color: 'var(--c-64748b)', lineHeight: 1.7, maxWidth: 560 }}>{s.sub}</p>
+          <p style={{ fontSize: 15, color: 'var(--c-94a3b8)', lineHeight: 1.7, maxWidth: 560 }}>{s.sub}</p>
+          <p style={{ fontSize: 14, color: 'var(--c-94a3b8)', lineHeight: 1.7, maxWidth: 560, marginTop: 12 }}>
+            {lang === 'fr' ? 'Le détail, donnée par donnée, avec les prestataires et les limites : ' : 'Every piece of data in detail, with providers and limits: '}
+            <Link href="/transparence" style={{ color: 'var(--c-a78bfa)', fontWeight: 600 }}>{lang === 'fr' ? 'page Transparence' : 'Transparency page (FR)'}</Link>.
+          </p>
         </div>
 
         <div className="sec-grid">

@@ -9,14 +9,17 @@ const DESCRIPTION = 'Ce qui est disponible sur Veilix, ce qui arrive bientôt et
 const UPDATED = '2026-12-01'
 
 const AVAILABLE = [
-  ['Alias à la demande', 'Une adresse aléatoire par site, avec libellé et tags.'],
+  ['Alias en un clic', 'Une adresse aléatoire par site, vers votre boîte par défaut, avec une note pour savoir qui l’utilise.'],
+  ['Boîtes de réception', 'Vos adresses de réception confirmées une fois, avec une boîte par défaut.'],
   ['Relais des e-mails', 'Pièces jointes incluses, vers une ou plusieurs boîtes de destination.'],
   ["Réponse depuis l'alias", 'Vous répondez sans dévoiler votre adresse personnelle.'],
-  ["Blocage d'expéditeurs", 'Par adresse ou par domaine entier, sous-domaines inclus.'],
-  ['Statistiques et alertes de fuite', 'Messages transférés et bloqués par alias, alerte quand un alias fuite.'],
+  ["Blocage d'expéditeurs", 'Par adresse ou par domaine entier, sous-domaines inclus, et en un clic depuis chaque e-mail transféré.'],
+  ["Désactivation depuis l'e-mail", 'Un lien en bas de chaque message transféré coupe l’alias, après confirmation.'],
+  ['Statistiques et expéditeurs inhabituels', "Messages transférés et bloqués par alias, signalement d'un nouvel expéditeur sur un alias de plus de 7 jours."],
   ['Chiffrement PGP', 'Les e-mails relayés peuvent être chiffrés avec votre clé publique (PGP/MIME).'],
   ['Clés API', 'Créez et gérez vos alias par programme.'],
-  ['Rapport hebdomadaire et export', "Résumé de l'activité de vos alias et export de vos données."],
+  ['Rapport hebdomadaire et export', "Résumé de l'activité de vos alias et export complet de vos données au format JSON."],
+  ['Paiement en ligne', 'Abonnements par carte via Stripe, avec 14 jours d’essai et résiliation en ligne.'],
   ['Récupération par passkey ou fichier', 'En plus de la phrase de 12 mots : passkey (Face ID, empreinte, Windows Hello) ou fichier de récupération, révocables à tout moment.'],
   ['Une clé de chiffrement par compte', 'Vos adresses sont chiffrées avec une clé propre à votre compte, elle-même protégée par une clé maîtresse hors de la base.'],
 ]
@@ -26,7 +29,6 @@ const NEXT = [
   ['Prestataires européens', "Remplacer progressivement les prestataires américains (hébergement, envoi des e-mails) par des sociétés européennes, non soumises au CLOUD Act."],
   ['Domaines personnalisés', "Jusqu'à 3 domaines avec le Pack de lancement, pour choisir le nom de vos adresses."],
   ['Catch-all', "Toute adresse de votre domaine personnalisé devient un alias, sans la créer à l'avance."],
-  ['Paiements en ligne', 'Abonnements et crédits réglés par carte, Google Pay ou Apple Pay, via Stripe.'],
   ['Bêta publique le 5 janvier 2027', 'Inscriptions ouvertes à tous, sans code, avec un essai gratuit de 14 jours.'],
   ['Lancement officiel le 1er février 2027', 'Fin de la bêta publique : les abonnements continuent normalement.'],
 ]

@@ -1,15 +1,15 @@
 'use client'
-import { useEffect, useState } from 'react'
-import Link from 'next/link'
+import { useEffect, useId, useState } from 'react'
 import { SiteNav } from '@/components/landing/SiteNav'
 import { SiteFooter } from '@/components/landing/SiteFooter'
-import { Button } from '@/components/Button'
-import { T, Lang } from '@/lib/translations'
+import { Button, ButtonLink } from '@/components/Button'
+import { T } from '@/lib/translations'
 import { PT } from '@/lib/translations-pages'
 import { ApiError, BillingInterval, BillingPlan, PackAvailability, billing, checkAuth, getPackAvailability } from '@/lib/api'
 import { startHref } from '@/lib/launch'
 import { useSignupOpen } from '@/hooks/useSignupOpen'
 import { FAQS } from '@/lib/pricing-faq'
+import { useLang } from '@/hooks/useLang'
 
 const PACK_REFRESH_MS = 60_000
 
@@ -27,6 +27,34 @@ type PlanData = {
   href: string
   reassure: string
   highlight?: boolean
+  planned?: string
+}
+
+const PLUS: Record<'fr' | 'en', PlanData> = {
+  fr: {
+    name: 'Plus',
+    desc: 'Toutes les fonctions avancées, au prix public.',
+    lead: 'Tout le plan Pro, plus :',
+    yearly: { price: '99 €', period: '/ an', sub: 'soit 8,25 € / mois' },
+    features: ['Alias illimités', '10 boîtes de réception', 'Chiffrement PGP des e-mails transférés', "API et clés d'accès", 'Signalement des expéditeurs inhabituels'],
+    planned: "Prévu, inclus sans supplément : domaines personnalisés (jusqu'à 3) et catch-all.",
+    cta: 'Essayer 14 jours',
+    href: '/access?mode=new&plan=plus',
+    reassure: "Période d'essai gratuite, annulable à tout moment",
+    highlight: true,
+  },
+  en: {
+    name: 'Plus',
+    desc: 'Every advanced feature, at the public price.',
+    lead: 'Everything in Pro, plus:',
+    yearly: { price: '€99', period: '/ year', sub: 'that is €8.25 / month' },
+    features: ['Unlimited aliases', '10 inboxes', 'PGP encryption of forwarded emails', 'API and access keys', 'Unusual sender flags'],
+    planned: 'Planned, included at no extra cost: custom domains (up to 3) and catch-all.',
+    cta: 'Try 14 days',
+    href: '/access?mode=new&plan=plus',
+    reassure: 'Free trial period, cancel anytime',
+    highlight: true,
+  },
 }
 
 const PLANS: Record<'fr' | 'en', PlanData[]> = {
@@ -38,16 +66,13 @@ const PLANS: Record<'fr' | 'en', PlanData[]> = {
       monthly: { price: '5,99 €', period: '/ mois', sub: 'ou 53,88 € / an, dont 3 mois offerts' },
       yearly: { price: '53,88 €', period: '/ an', sub: 'soit 4,49 € / mois, dont 3 mois offerts' },
       features: [
-        '100 alias actifs',
-        `Réponse depuis l'alias`,
-        'Pièces jointes',
-        'Tags personnalisés',
-        '3 boîtes de destination',
-        `Blocage d'expéditeurs`,
-        'Statistiques de spam bloqué',
+        '100 alias actifs (les alias désactivés ne comptent pas)',
+        '3 boîtes de réception',
+        "Réponse depuis l'alias, pièces jointes incluses",
+        "Blocage et désactivation en un clic depuis l'e-mail",
       ],
       cta: 'Essayer 14 jours',
-      href: '/access?plan=pro',
+      href: '/access?mode=new&plan=pro',
       reassure: `Période d'essai gratuite, annulable à tout moment`,
     },
     {
@@ -58,18 +83,16 @@ const PLANS: Record<'fr' | 'en', PlanData[]> = {
       yearly: { price: '82,80 €', period: '/ an', sub: 'soit 6,90 € / mois' },
       features: [
         'Alias illimités',
-        `Domaines personnalisés (jusqu'à 3) : bientôt disponibles`,
-        'Alerte de fuite en temps réel',
-        `API et clés d'accès`,
-        'Chiffrement PGP',
-        '10 boîtes de destination',
-        'Catch-all : bientôt disponible',
-        'Support prioritaire sous 24 h',
-        'Accès anticipé aux nouveautés',
+        '10 boîtes de réception',
+        'Chiffrement PGP des e-mails transférés',
+        "API et clés d'accès",
+        'Signalement des expéditeurs inhabituels',
+        'Réponse prioritaire au support',
         "Prix garanti tant que l'abonnement est actif",
       ],
-      cta: 'Réserver mon pack dès maintenant',
-      href: '/access?plan=pack',
+      planned: "Prévu, inclus sans supplément : domaines personnalisés (jusqu'à 3) et catch-all.",
+      cta: 'Réserver mon pack',
+      href: '/access?mode=new&plan=pack',
       reassure: `14 jours offerts • Prix garanti`,
       highlight: true,
     },
@@ -82,16 +105,13 @@ const PLANS: Record<'fr' | 'en', PlanData[]> = {
       monthly: { price: '€5.99', period: '/ month', sub: 'or €53.88 / year, 3 months free' },
       yearly: { price: '€53.88', period: '/ year', sub: 'that is €4.49 / month, 3 months free' },
       features: [
-        '100 active aliases',
-        'Reply from the alias',
-        'Attachments',
-        'Custom tags',
-        '3 destination mailboxes',
-        'Sender blocking',
-        'Blocked spam statistics',
+        '100 active aliases (disabled aliases do not count)',
+        '3 inboxes',
+        'Reply from the alias, attachments included',
+        'One-click blocking and switch-off from the email',
       ],
       cta: 'Try 14 days',
-      href: '/access?plan=pro',
+      href: '/access?mode=new&plan=pro',
       reassure: `Free trial period, cancel anytime`,
     },
     {
@@ -102,18 +122,16 @@ const PLANS: Record<'fr' | 'en', PlanData[]> = {
       yearly: { price: '€82.80', period: '/ year', sub: 'that is €6.90 / month' },
       features: [
         'Unlimited aliases',
-        'Custom domains (up to 3): coming soon',
-        'Real-time breach alerts',
+        '10 inboxes',
+        'PGP encryption of forwarded emails',
         'API and access keys',
-        'PGP encryption',
-        '10 destination mailboxes',
-        'Catch-all: coming soon',
-        'Priority support within 24 h',
-        'Early access to new features',
+        'Unusual sender flags',
+        'Priority support replies',
         'Price locked while subscribed',
       ],
-      cta: 'Reserve my pack now',
-      href: '/access?plan=pack',
+      planned: 'Planned, included at no extra cost: custom domains (up to 3) and catch-all.',
+      cta: 'Reserve my pack',
+      href: '/access?mode=new&plan=pack',
       reassure: `14 days free • Price locked`,
       highlight: true,
     },
@@ -128,10 +146,8 @@ const TEXT = {
     monthly: 'Mensuel',
     yearlyLabel: 'Annuel',
     payment: 'Prix TTC • Moyen de paiement requis',
-    buyCredits: (amount: string, price: string) => `Acheter ${amount} pour ${price}`,
-    creditsSoonTitle: (amount: string, price: string) => `${amount} pour ${price}`,
-    creditsSoonText: "L'achat de crédits à l'unité n'est pas encore disponible : il ouvrira après le lancement, et nous l'annoncerons. En attendant, les offres Pro et Pack de lancement couvrent tous les usages, avec 14 jours d'essai gratuit.",
-    close: 'Compris',
+    subscribed: 'Vous avez déjà un abonnement. Changement d’offre, factures et résiliation se font depuis votre espace Stripe.',
+    manage: 'Gérer mon abonnement',
   },
   en: {
     left: (n: number, total: number) => `${n} of ${total} packs left`,
@@ -140,10 +156,8 @@ const TEXT = {
     monthly: 'Monthly',
     yearlyLabel: 'Yearly',
     payment: 'VAT included • Payment method required',
-    buyCredits: (amount: string, price: string) => `Buy ${amount} for ${price}`,
-    creditsSoonTitle: (amount: string, price: string) => `${amount} for ${price}`,
-    creditsSoonText: 'Buying single credits is not available yet: it will open after launch, and we will announce it. Until then, the Pro and Launch Pack plans cover every use, with a 14-day free trial.',
-    close: 'Got it',
+    subscribed: 'You already have a subscription. Plan changes, invoices and cancellation are handled in your Stripe space.',
+    manage: 'Manage my subscription',
   },
 }
 
@@ -169,18 +183,18 @@ const WHY: Record<'fr' | 'en', { title: string; points: { title: string; text: s
 
 export default function Pricing() {
   const signupOpen = useSignupOpen()
-  const [lang, setLang] = useState<Lang>('fr')
+  const [lang, setLang] = useLang()
   const [proYearly, setProYearly] = useState(true)
-  const [creditPack, setCreditPack] = useState<{ amount: string; price: string } | null>(null)
   const t = T[lang]
   const pt = PT[lang].pricing
-  const plans = (PLANS as Record<string, PlanData[]>)[lang] ?? PLANS.fr
+  const basePlans = (PLANS as Record<string, PlanData[]>)[lang] ?? PLANS.fr
   const tx = (TEXT as Record<string, typeof TEXT.fr>)[lang] ?? TEXT.fr
   const faqs = (FAQS as Record<string, { q: string; a: string }[]>)[lang] ?? FAQS.fr
   const why = (WHY as Record<string, typeof WHY.fr>)[lang] ?? WHY.fr
   const [pack, setPack] = useState<PackAvailability | null>(null)
   const [canPay, setCanPay] = useState(false)
   const [paymentRequired, setPaymentRequired] = useState(false)
+  const [subscribed, setSubscribed] = useState(false)
   const [paying, setPaying] = useState<string | null>(null)
   const [payError, setPayError] = useState('')
 
@@ -191,6 +205,7 @@ export default function Pricing() {
       .then(status => {
         if (!active || !status) return
         setCanPay(status.open)
+        setSubscribed(['trialing', 'active', 'past_due'].includes(status.subscription_status ?? ''))
         setPaymentRequired(new URLSearchParams(window.location.search).get('paiement') === 'requis')
       })
       .catch(() => {})
@@ -209,6 +224,20 @@ export default function Pricing() {
     }
   }
   const soldOut = pack !== null && pack.remaining <= 0
+  const showPlus = soldOut && !!pack?.plus_available
+  const plans = showPlus ? [basePlans[0], PLUS[lang]] : basePlans
+
+  async function openPortal() {
+    setPaying('portal')
+    setPayError('')
+    try {
+      const { url } = await billing.portal()
+      window.location.assign(url)
+    } catch (error) {
+      setPayError(error instanceof ApiError ? error.message : 'Espace de paiement indisponible pour le moment.')
+      setPaying(null)
+    }
+  }
 
   useEffect(() => {
     let active = true
@@ -233,8 +262,7 @@ export default function Pricing() {
       <style>{`
         .plan-card{transition:transform .25s, border-color .2s}
         .plan-card:hover{transform:translateY(-4px)}
-        @media(max-width:860px){ .plans-grid{grid-template-columns:1fr!important} .credits-row{flex-direction:column!important} }
-        .credit-pack:hover, .credit-pack:focus-visible { border-color: rgba(124,58,237,0.45)!important; background: rgba(124,58,237,0.08)!important; outline: none }
+        @media(max-width:860px){ .plans-grid{grid-template-columns:1fr!important} }
       `}</style>
 
       <SiteNav t={t} lang={lang} setLang={setLang} mode="public" />
@@ -252,6 +280,12 @@ export default function Pricing() {
                 : 'Your key is ready. Pick a plan and add your payment method to activate your account: nothing is charged before the free period ends.'}
             </p>
           )}
+          {subscribed && (
+            <div role="status" style={{ maxWidth: 520, margin: '24px auto 0', padding: '12px 16px', borderRadius: 10, background: 'rgba(124,58,237,0.08)', border: '1px solid rgba(124,58,237,0.25)', fontSize: 13.5, color: 'var(--c-cbd5e1)', lineHeight: 1.6 }}>
+              <p style={{ marginBottom: 10 }}>{tx.subscribed}</p>
+              <Button variant="primary" size="sm" loading={paying === 'portal'} onClick={openPortal}>{tx.manage}</Button>
+            </div>
+          )}
           {payError && <p role="alert" style={{ marginTop: 16, fontSize: 13, color: 'var(--c-f87171)' }}>{payError}</p>}
         </div>
       </section>
@@ -260,7 +294,8 @@ export default function Pricing() {
         <div className="plans-grid" style={{ maxWidth: 760, margin: '0 auto', display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 20 }}>
           {plans.map((plan, i) => {
             const highlight = !!plan.highlight
-            const isPack = highlight
+            const isPack = highlight && !showPlus
+            const planId = showPlus && highlight ? 'plus' : isPack ? 'pack' : 'pro'
             const hasToggle = !!plan.monthly
             const cur = hasToggle && !proYearly ? plan.monthly! : plan.yearly
             const href = !signupOpen ? startHref(signupOpen) : hasToggle ? `${plan.href}&billing=${proYearly ? 'yearly' : 'monthly'}` : plan.href
@@ -277,7 +312,7 @@ export default function Pricing() {
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, height: 32 }}>
                   <div style={{ fontSize: 18, fontWeight: 800, letterSpacing: '-0.3px' }}>{plan.name}</div>
                     {hasToggle && (
-                      <div role="group" aria-label="Facturation" style={{ display: 'flex', padding: 3, borderRadius: 100, background: 'rgba(var(--ink),0.05)', border: '1px solid rgba(var(--ink),0.08)' }}>
+                      <div role="group" aria-label={lang === 'fr' ? 'Facturation' : 'Billing'} style={{ display: 'flex', padding: 3, borderRadius: 100, background: 'rgba(var(--ink),0.05)', border: '1px solid rgba(var(--ink),0.08)' }}>
                         <button
                           type="button"
                           aria-pressed={!proYearly}
@@ -327,10 +362,13 @@ export default function Pricing() {
                       <span style={{ fontSize: 13, color: 'var(--c-94a3b8)', lineHeight: 1.5 }}>{f}</span>
                     </div>
                   ))}
+                  {plan.planned && (
+                    <p style={{ fontSize: 12, color: 'var(--c-94a3b8)', lineHeight: 1.6, paddingTop: 10, borderTop: '1px dashed rgba(var(--ink),0.1)' }}>{plan.planned}</p>
+                  )}
                 </div>
 
                 <div style={{ marginTop: 'auto' }}>
-                  {isPack && soldOut ? (
+                  {subscribed ? null : isPack && soldOut ? (
                     <Button variant="secondary" size="md" disabled style={{ width: '100%', cursor: 'not-allowed' }}>{tx.full}</Button>
                   ) : (
                     canPay ? (
@@ -338,20 +376,18 @@ export default function Pricing() {
                         variant={highlight ? 'primary' : 'secondary'}
                         size="md"
                         style={{ width: '100%' }}
-                        loading={paying === `${isPack ? 'pack' : 'pro'}-${isPack || proYearly ? 'yearly' : 'monthly'}`}
+                        loading={paying === `${planId}-${planId !== 'pro' || proYearly ? 'yearly' : 'monthly'}`}
                         disabled={paying !== null}
-                        onClick={() => startCheckout(isPack ? 'pack' : 'pro', isPack || proYearly ? 'yearly' : 'monthly')}
+                        onClick={() => startCheckout(planId, planId !== 'pro' || proYearly ? 'yearly' : 'monthly')}
                       >
                         {plan.cta}
                       </Button>
                     ) : (
-                      <Link href={href} style={{ textDecoration: 'none' }}>
-                        <Button variant={highlight ? 'primary' : 'secondary'} size="md" style={{ width: '100%' }}>{signupOpen ? plan.cta : t.waitlist.cta}</Button>
-                      </Link>
+                      <ButtonLink href={href} variant={highlight ? 'primary' : 'secondary'} size="md" style={{ width: '100%' }}>{signupOpen ? plan.cta : t.waitlist.cta}</ButtonLink>
                     )
                   )}
 
-                  <div style={{ marginTop: 14, textAlign: 'center', fontSize: 12, lineHeight: 1.6, color: 'var(--c-64748b)' }}>
+                  <div style={{ marginTop: 14, textAlign: 'center', fontSize: 12, lineHeight: 1.6, color: 'var(--c-64748b)' }} hidden={subscribed}>
                     <div>{plan.reassure}</div>
                     <div style={{ fontSize: 11, opacity: 0.8 }}>{tx.payment}</div>
                   </div>
@@ -360,32 +396,6 @@ export default function Pricing() {
               </div>
             )
           })}
-        </div>
-      </section>
-
-      <section id="credits" style={{ padding: '0 24px 96px', scrollMarginTop: 96 }}>
-        <div style={{ maxWidth: 1000, margin: '0 auto', background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink),0.06)', borderRadius: 16, padding: '36px 32px' }}>
-          <div className="credits-row" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 32, flexWrap: 'wrap' }}>
-            <div style={{ maxWidth: 380 }}>
-              <h3 style={{ fontSize: 18, fontWeight: 800, letterSpacing: '-0.4px', marginBottom: 8 }}>{pt.creditsTitle}</h3>
-              <p style={{ fontSize: 13, color: 'var(--c-64748b)', lineHeight: 1.7 }}>{pt.creditsDesc}</p>
-            </div>
-            <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-              {pt.creditsPacks.map((pack, i) => (
-                <button
-                  key={i}
-                  type="button"
-                  className="credit-pack"
-                  onClick={() => setCreditPack(pack)}
-                  aria-label={tx.buyCredits(pack.amount, pack.price)}
-                  style={{ textAlign: 'center', padding: '14px 18px', borderRadius: 10, background: 'rgba(var(--ink),0.02)', border: '1px solid rgba(var(--ink),0.06)', minWidth: 100, cursor: 'pointer', color: 'inherit', fontFamily: 'Inter, sans-serif', transition: 'border-color .15s, background .15s' }}
-                >
-                  <div style={{ fontSize: 16, fontWeight: 800, marginBottom: 2 }}>{pack.price}</div>
-                  <div style={{ fontSize: 11, color: 'var(--c-475569)' }}>{pack.amount}</div>
-                </button>
-              ))}
-            </div>
-          </div>
         </div>
       </section>
 
@@ -412,25 +422,6 @@ export default function Pricing() {
         </div>
       </section>
 
-      {creditPack && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="credits-soon-title"
-          onClick={() => setCreditPack(null)}
-          style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.8)', zIndex: 250, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24 }}
-        >
-          <div
-            onClick={e => e.stopPropagation()}
-            style={{ background: 'var(--c-0d0d10)', border: '1px solid rgba(124,58,237,0.3)', borderRadius: 16, padding: 28, width: '100%', maxWidth: 420, textAlign: 'center' }}
-          >
-            <h3 id="credits-soon-title" style={{ fontSize: 18, fontWeight: 800, marginBottom: 10 }}>{tx.creditsSoonTitle(creditPack.amount, creditPack.price)}</h3>
-            <p style={{ fontSize: 13, color: 'var(--c-94a3b8)', lineHeight: 1.7, marginBottom: 22 }}>{tx.creditsSoonText}</p>
-            <Button variant="primary" size="md" onClick={() => setCreditPack(null)} style={{ width: '100%' }} autoFocus>{tx.close}</Button>
-          </div>
-        </div>
-      )}
-
       <SiteFooter t={t} />
     </div>
   )
@@ -438,13 +429,14 @@ export default function Pricing() {
 
 function PricingFAQItem({ q, a }: { q: string; a: string }) {
   const [open, setOpen] = useState(false)
+  const id = useId()
   return (
     <div style={{ background: 'var(--c-0d0d10)', border: `1px solid ${open ? 'rgba(124,58,237,0.3)' : 'rgba(var(--ink),0.06)'}`, borderRadius: 12, overflow: 'hidden', transition: 'border-color 0.2s' }}>
-      <button onClick={() => setOpen(o => !o)} style={{ width: '100%', padding: '16px 18px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'transparent', border: 'none', cursor: 'pointer', textAlign: 'left', fontFamily: 'Inter, sans-serif' }}>
+      <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen(o => !o)} style={{ width: '100%', padding: '16px 18px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'transparent', border: 'none', cursor: 'pointer', textAlign: 'left', fontFamily: 'Inter, sans-serif' }}>
         <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--c-e2e8f0)' }}>{q}</span>
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth="2" strokeLinecap="round" style={{ flexShrink: 0, marginLeft: 12, transition: 'transform 0.2s', transform: open ? 'rotate(45deg)' : 'rotate(0)' }}><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>
       </button>
-      <div hidden={!open} style={{ padding: '0 18px 16px', fontSize: 13, color: 'var(--c-64748b)', lineHeight: 1.7, whiteSpace: 'pre-line' }}>{a}</div>
+      <div id={id} hidden={!open} style={{ padding: '0 18px 16px', fontSize: 13, color: 'var(--c-64748b)', lineHeight: 1.7, whiteSpace: 'pre-line' }}>{a}</div>
     </div>
   )
 }

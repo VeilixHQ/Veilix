@@ -5,7 +5,7 @@ import { Translations } from '@/lib/translations'
 
 export function HowItWorks({ t }: { t: Translations }) {
   return (
-    <section id="how" style={{ padding: '96px 24px', background: 'var(--c-060608)' }}>
+    <section id="fonctionnement" style={{ scrollMarginTop: 64, padding: '96px 24px', background: 'var(--c-060608)' }}>
       <div style={{ maxWidth: 1060, margin: '0 auto' }}>
         <FadeInSection>
           <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--c-a78bfa)', textTransform: 'uppercase', letterSpacing: '1.2px', marginBottom: 12 }}>

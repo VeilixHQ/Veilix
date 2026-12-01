@@ -38,7 +38,7 @@ Une [étoile sur GitHub](https://github.com/VeilixHQ/Veilix) aide d'autres perso
 Veilix vous donne une adresse différente pour chaque site où vous vous inscrivez, par exemple `x7k2m9pl4q@alias.veilix.fr`.
 Les e-mails reçus sur cet alias sont relayés vers votre boîte e-mail personnelle, qui n'est jamais communiquée au site. Si un alias reçoit du spam ou fuite, vous le désactivez : votre adresse e-mail personnelle reste intacte.
 
-> Veilix est en **bêta privée** et ouvre à tous le **1er février 2027**. [Être prévenu du lancement](https://veilix.fr/beta).
+> Veilix est en **bêta privée**. Il ouvre à tous le **5 janvier 2027** en bêta publique, avec 14 jours d'essai, puis sort officiellement le **1er février 2027**. [Être prévenu de l'ouverture](https://veilix.fr/beta).
 
 ## Fonctionnalités
 
@@ -48,9 +48,11 @@ Les e-mails reçus sur cet alias sont relayés vers votre boîte e-mail personne
 | **Relais des e-mails** | Pièces jointes incluses, vers une ou plusieurs boîtes de destination |
 | **Réponse depuis l'alias** | Vous répondez aux mails sans dévoiler votre adresse personnelle |
 | **Activation et désactivation** | Un alias désactivé ne relaie plus aucun mail |
-| **Blocage d'expéditeurs** | Par adresse ou par domaine entier, sous-domaines inclus |
+| **Boîtes de réception** | Adresses confirmées une fois, boîte par défaut, création d'un alias en un clic |
+| **Blocage d'expéditeurs** | Par adresse ou par domaine entier, sous-domaines inclus, et en un clic depuis chaque e-mail transféré |
+| **Désactivation depuis l'e-mail** | Chaque message transféré contient un lien signé pour couper l'alias, avec confirmation |
 | **Statistiques par alias** | Messages transférés et messages bloqués |
-| **Alertes de fuite** | Après 7 jours, une alerte de fuite est fournie à l'utilisateur s'il y en a eu. |
+| **Expéditeur inhabituel** | Après 7 jours, un nouvel expéditeur sur un alias est signalé dans l'objet du message et dans le tableau de bord |
 | **Chiffrement PGP** | Les e-mails relayés peuvent être chiffrés avec votre clé publique (PGP/MIME) |
 | **Clés API** | Jetons `vlx_…` pour créer et gérer vos alias par programme |
 | **Rapport hebdomadaire** | Résumé de l'activité de vos alias, option désactivable |
@@ -63,7 +65,7 @@ Les e-mails reçus sur cet alias sont relayés vers votre boîte e-mail personne
 - **Une clé de chiffrement par compte.** Adresses de destination, adresse de contact, expéditeurs bloqués et correspondants sont chiffrés en AES-256-GCM avec une clé propre à chaque compte, elle-même chiffrée par une clé maîtresse gardée hors de la base (variable d'environnement, ou service de gestion de clés : OpenBao/Vault Transit ou Scaleway Key Manager via `KEK_PROVIDER`).
 - **Chiffré au repos, pas « zéro connaissance ».** Pour relayer vos e-mails quand vous êtes déconnecté, le serveur doit pouvoir lire votre adresse de destination. Une copie volée de la base ne suffit pas à lire les adresses, mais un serveur compromis en fonctionnement le pourrait.
 - **Contenu non conservé.** Les e-mails sont relayés, pas stockés.
-- **Aucun cookie de suivi**, aucun tracking.
+- **Aucun cookie de suivi.** La mesure d'audience (Vercel Analytics, sans cookie) ne concerne que les pages publiques ; le tableau de bord, les paramètres et l'inscription en sont exclus.
 - **Serveurs en Europe, souveraineté partielle** : API et base de données chez Railway (Amsterdam), site chez Vercel (servi depuis Paris), e-mails par Mailgun (région européenne). Ces trois prestataires sont des sociétés américaines soumises au CLOUD Act : la localisation des serveurs ne suffit pas à garantir une souveraineté européenne. Le passage à des prestataires européens est sur la [feuille de route](https://veilix.fr/feuille-de-route), et vous pouvez héberger Veilix vous-même.
 - **Code public** : tout ce qui tourne en production est dans ce dépôt.
 
