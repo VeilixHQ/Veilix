@@ -364,3 +364,5 @@ samp,
   .faq-page__nav { position: static; flex-direction: row; flex-wrap: wrap; gap: 6px; }
   .faq-page__nav a { border: 1px solid var(--line-strong); border-radius: var(--r-pill); }
 }
+
+.page-wrap { margin: 0 auto; padding: calc(var(--nav-h) + 56px) max(var(--gutter), env(safe-area-inset-left, 0px)) var(--s-20); }

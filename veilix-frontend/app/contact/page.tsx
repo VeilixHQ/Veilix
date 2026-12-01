@@ -21,7 +21,7 @@ export default function Contact() {
   }
 
   return (
-    <div style={{ minHeight: '100vh', background: 'var(--c-060608)', color: 'var(--c-f1f5f9)', fontFamily: 'inherit' }}>
+    <div className="content-shell">
       <style>{`
         input,textarea{width:100%;padding:11px 14px;background:var(--c-0d0d10);border:1px solid rgba(var(--ink-rgb),0.08);border-radius:8px;font-size:13px;color:var(--c-f1f5f9);outline:none;font-family:Inter,sans-serif;transition:border-color .2s;resize:none}
         input:focus,textarea:focus{border-color:rgba(var(--accent-rgb),0.4)}
@@ -29,10 +29,10 @@ export default function Contact() {
 
       <SiteNav t={t} lang={lang} setLang={setLang} mode="public" hideNavLinks />
 
-      <div style={{ maxWidth: 600, margin: '0 auto', padding: '120px 24px 80px' }}>
+      <div id="contenu" className="page-wrap" style={{ maxWidth: 600 }}>
         <div style={{ marginBottom: 48 }}>
-          <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--c-a78bfa)', textTransform: 'uppercase', letterSpacing: '1.2px', marginBottom: 12 }}>{pt.kicker}</div>
-          <h1 style={{ fontSize: 'clamp(28px, 4vw, 40px)', fontWeight: 900, letterSpacing: '-1.5px', lineHeight: 1.1, marginBottom: 16 }}>{pt.title}</h1>
+          <div style={{ fontSize: 13, fontWeight: 500, color: 'var(--ink-2)', marginBottom: 12 }}>{pt.kicker}</div>
+          <h1 className="ui-h1" style={{ marginBottom: 16 }}>{pt.title}</h1>
           <p style={{ fontSize: 14, color: 'var(--c-64748b)', lineHeight: 1.7 }}>{pt.sub}</p>
         </div>
 

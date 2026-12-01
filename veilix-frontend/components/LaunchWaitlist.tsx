@@ -71,7 +71,7 @@ export function LaunchWaitlist() {
         <div style={{ display: 'inline-flex', padding: '5px 14px', borderRadius: 100, background: 'rgba(var(--accent-rgb),0.08)', border: '1px solid rgba(var(--accent-rgb),0.2)', fontSize: 12, color: 'var(--c-a78bfa)', fontWeight: 600, marginBottom: 20 }}>
           Bêta publique le {OPEN_DAY.fr}
         </div>
-        <h1 style={{ fontSize: 'clamp(26px, 4vw, 34px)', fontWeight: 900, letterSpacing: '-1.2px', lineHeight: 1.1, marginBottom: 12 }}>
+        <h1 className="ui-h1" style={{ marginBottom: 12 }}>
           Être prévenu de l&apos;ouverture de Veilix
         </h1>
         <p style={{ fontSize: 14, color: 'var(--c-64748b)', lineHeight: 1.7, maxWidth: 420, margin: '0 auto' }}>

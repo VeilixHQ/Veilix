@@ -42,7 +42,7 @@ export default function Securite() {
   ]
 
   return (
-    <div style={{ minHeight: '100vh', background: 'var(--c-060608)', color: 'var(--c-f1f5f9)', fontFamily: 'inherit' }}>
+    <div className="content-shell">
       <style>{`
         .sec-grid{display:grid;grid-template-columns:200px minmax(0,1fr);gap:40px;align-items:start}
         .sec-toc a{display:block;padding:6px 8px;border-radius:7px;font-size:13px;color:var(--c-64748b);text-decoration:none;transition:color .15s,background .15s}
@@ -52,16 +52,16 @@ export default function Securite() {
       `}</style>
       <SiteNav t={t} lang={lang} setLang={setLang} mode="public" />
 
-      <main style={{ maxWidth: 960, margin: '0 auto', padding: '120px 24px 80px' }}>
+      <main id="contenu" className="page-wrap" style={{ maxWidth: 960 }}>
         <div style={{ marginBottom: 48 }}>
-          <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--c-a78bfa)', textTransform: 'uppercase', letterSpacing: '1.2px', marginBottom: 12 }}>{s.kicker}</div>
-          <h1 style={{ fontSize: 'clamp(28px, 4vw, 40px)', fontWeight: 900, letterSpacing: '-1.5px', lineHeight: 1.1, marginBottom: 16 }}>{s.title}</h1>
+          <div style={{ fontSize: 13, fontWeight: 500, color: 'var(--ink-2)', marginBottom: 12 }}>{s.kicker}</div>
+          <h1 className="ui-h1" style={{ marginBottom: 16 }}>{s.title}</h1>
           <p style={{ fontSize: 15, color: 'var(--c-64748b)', lineHeight: 1.7, maxWidth: 560 }}>{s.sub}</p>
         </div>
 
         <div className="sec-grid">
           <nav aria-label={s.nav} className="sec-toc" style={{ position: 'sticky', top: 96 }}>
-            <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--c-94a3b8)', textTransform: 'uppercase', letterSpacing: '0.8px', marginBottom: 10, padding: '0 8px' }}>{s.nav}</div>
+            <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink)', marginBottom: 10, padding: '0 8px' }}>{s.nav}</div>
             {toc.map(([id, label]) => <a key={id} href={`#${id}`}>{label}</a>)}
           </nav>
 
