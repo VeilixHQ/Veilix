@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from app.routes import admin, alias, beta, billing, destination, domain, email, key, launch, pack, pgp, preferences, stats, tools
+from app.routes import admin, alias, beta, billing, destination, domain, email, key, launch, pack, pgp, preferences, recovery, stats, tools
 from app.core import scheduler
 from app.core.config import BETA_SCHEDULER_ENABLED, CORS_ORIGINS, IS_PRODUCTION
 
@@ -55,6 +55,7 @@ app.add_middleware(
 )
 
 app.include_router(key.router)
+app.include_router(recovery.router)
 app.include_router(alias.router)
 app.include_router(email.router)
 app.include_router(destination.router)

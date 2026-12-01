@@ -69,11 +69,15 @@ export async function checkAccessCode(accessCode: string): Promise<{ valid: bool
   return res.json()
 }
 
-export async function registerKey(keyId: string, accessCode: string | null, contactEmail?: string) {
+export type RecoveryKind = 'passkey' | 'file'
+export type RecoveryPayload = { kind: RecoveryKind; lookup_id: string; sealed_secret: string; label?: string | null }
+export type RecoveryMethod = { id: number; kind: RecoveryKind; label: string | null; created_at: string; last_used_at: string | null }
+
+export async function registerKey(keyId: string, accessCode: string | null, contactEmail?: string, recovery?: RecoveryPayload | null): Promise<{ recovery_saved?: boolean | null }> {
   const res = await fetch(`${API_URL}/key/register`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ key_id: keyId, access_code: accessCode || null, contact_email: contactEmail || null, accept_terms: true, channel: getChannel() }),
+    body: JSON.stringify({ key_id: keyId, access_code: accessCode || null, contact_email: contactEmail || null, accept_terms: true, channel: getChannel(), recovery: recovery || null }),
   })
   if (!res.ok) {
     throw new ApiError(res.status, await errorDetail(res, 'Enregistrement de la clé impossible'))
@@ -386,4 +390,27 @@ export async function pwnedPasswordRange(prefix: string): Promise<string> {
   const res = await fetch(`${API_URL}/tools/pwned-passwords/${prefix}`, { cache: 'no-store' })
   if (!res.ok) throw new ApiError(res.status, await errorDetail(res, 'Vérification impossible'))
   return res.text()
+}
+
+
+export async function unlockRecovery(lookupId: string): Promise<{ kind: RecoveryKind; sealed_secret: string }> {
+  const res = await fetch(`${API_URL}/recovery/unlock`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ lookup_id: lookupId }),
+  })
+  return jsonOrThrow(res, 'Moyen de récupération inconnu')
+}
+
+export async function getRecoveryMethods(): Promise<RecoveryMethod[]> {
+  return jsonOrThrow(await fetchWithAuth('/recovery'), 'Liste indisponible')
+}
+
+export async function addRecoveryMethod(payload: RecoveryPayload): Promise<RecoveryMethod> {
+  return jsonOrThrow(await fetchWithAuth('/recovery', { method: 'POST', body: JSON.stringify(payload) }), 'Ajout impossible')
+}
+
+export async function deleteRecoveryMethod(id: number): Promise<void> {
+  const res = await fetchWithAuth(`/recovery/${id}`, { method: 'DELETE' })
+  if (!res.ok) throw new ApiError(res.status, await errorDetail(res, 'Révocation impossible'))
 }
