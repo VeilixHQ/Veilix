@@ -6,7 +6,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import HMAC_SECRET, REPLY_DOMAIN
-from app.core.encryption import decrypt, encrypt
+from app.core.envelope import seal, unseal
 from app.models.alias import Alias
 from app.models.reply_route import ReplyRoute
 
@@ -37,7 +37,7 @@ def reply_address(db: Session, alias: Alias, sender: str) -> str:
     token = _token(alias.id, sender)
     token_hash = _token_hash(token)
     if not db.query(ReplyRoute.id).filter(ReplyRoute.token_hash == token_hash).first():
-        db.add(ReplyRoute(alias_id=alias.id, token_hash=token_hash, sender_email=encrypt(sender)[0]))
+        db.add(ReplyRoute(alias_id=alias.id, token_hash=token_hash, sender_email=seal(db, alias.key_id, sender)[0]))
         try:
             db.commit()
         except IntegrityError:
@@ -61,4 +61,4 @@ def find_route(db: Session, token: str) -> tuple[Alias, str] | None:
     alias = db.get(Alias, route.alias_id)
     if not alias:
         return None
-    return alias, decrypt(route.sender_email)
+    return alias, unseal(db, alias.key_id, route.sender_email)

@@ -70,7 +70,7 @@ def test_cycle_complet_creation_reception_reponse_sans_fuite(client_reel, mailgu
     alias = creation.json()
     assert alias["status"] == "pending" and alias["confirmation_sent"] is True
     assert alias["alias_email"].endswith("@alias.veilix-tests.fr")
-    assert db.query(Alias).one().destination_email.startswith("v2:")
+    assert db.query(Alias).one().destination_email.startswith("v3:")
     assert ADRESSE_REELLE not in db.query(Alias).one().destination_email
 
     assert recevoir(client_reel, alias["alias_email"]).json() == {"status": "ignored"}

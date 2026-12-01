@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.core import config
 from app.core.encryption import decrypt
+from app.core.envelope import contact_of
 from app.core.limiter import client_ip
 from app.core.rate_limit import ip_limit
 from app.db.session import get_db
@@ -61,7 +62,7 @@ def overview(admin: Key = Depends(require_admin), db: Session = Depends(get_db))
         signup = db.query(BetaSignup).filter(BetaSignup.id == access.signup_id).first() if access.signup_id else None
         contact = None
         if key and key.contact_email:
-            contact = decrypt(key.contact_email, 2)
+            contact = contact_of(key)
         elif signup:
             contact = decrypt(signup.email, 2)
         testers.append({
