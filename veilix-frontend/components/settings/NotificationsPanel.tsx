@@ -4,7 +4,8 @@ import Link from 'next/link'
 import { Preferences, getPreferences, savePreferences } from '@/lib/api'
 import { FT } from '@/lib/translations-features'
 import type { Lang } from '@/lib/translations'
-import { CARD, buttonStyle, isPack } from './shared'
+import { isPack } from './shared'
+import { buttonClass } from '@/components/ui'
 
 export function NotificationsPanel({ lang, plan, onToast }: { lang: Lang; plan: string; onToast: (message: string, type: 'success' | 'error' | 'info') => void }) {
   const t = FT[lang].settings
@@ -33,7 +34,7 @@ export function NotificationsPanel({ lang, plan, onToast }: { lang: Lang; plan: 
 
   const pack = isPack(plan)
   return (
-    <form onSubmit={save} style={CARD}>
+    <form onSubmit={save} className="ui-panel">
       <h2 style={{ fontSize: 16, fontWeight: 700, marginBottom: 16 }}>{t.notifTitle}</h2>
       {prefs === null ? (
         <p style={{ fontSize: 13, color: 'var(--c-64748b)' }}>{t.loading}</p>
@@ -44,7 +45,7 @@ export function NotificationsPanel({ lang, plan, onToast }: { lang: Lang; plan: 
               <input type="checkbox" checked={pack && prefs.leak_alerts} disabled={!pack} onChange={e => setPrefs({ ...prefs, leak_alerts: e.target.checked })} />
               <span>{t.leakAlerts}</span>
             </span>
-            {!pack && <Link href="/pricing" style={{ fontSize: 11, fontWeight: 700, color: '#fff', background: 'var(--ink)', padding: '5px 12px', borderRadius: 6, textDecoration: 'none', whiteSpace: 'nowrap' }}>{t.packBadge}</Link>}
+            {!pack && <Link href="/pricing" className="ui-tag ui-tag--outline" style={{ textDecoration: 'none' }}>{t.packBadge}</Link>}
           </label>
           <label style={{ display: 'flex', alignItems: 'center', gap: 12, fontSize: 13, cursor: 'pointer' }}>
             <input type="checkbox" checked={prefs.weekly_digest} onChange={e => setPrefs({ ...prefs, weekly_digest: e.target.checked })} />
@@ -52,7 +53,7 @@ export function NotificationsPanel({ lang, plan, onToast }: { lang: Lang; plan: 
           </label>
         </div>
       )}
-      <button type="submit" disabled={busy || prefs === null} style={buttonStyle('secondary')}>{t.save}</button>
+      <button type="submit" disabled={busy || prefs === null} className={buttonClass({ variant: 'secondary', size: 'sm' })}>{t.save}</button>
     </form>
   )
 }
