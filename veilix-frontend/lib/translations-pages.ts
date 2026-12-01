@@ -43,23 +43,23 @@ export const PT = {
         link: 'Voir le code sur GitHub',
       },
       key: {
-        title: 'Votre clé et votre phrase de récupération',
+        title: 'Votre clé et sa récupération',
         steps: [
-          'Votre navigateur génère une clé cryptographique et une phrase de récupération de 12 mots, selon la norme bip39.',
-          'La phrase reste chez vous : notez-la sur papier ou dans un gestionnaire de mots de passe.',
-          'Pour retrouver votre accès sur un autre appareil, vous saisissez ces 12 mots.',
-          "Sans cette phrase, aucune récupération n'est possible : Veilix ne la connaît pas.",
+          'Votre navigateur génère une clé cryptographique. Le serveur n’en garde qu’une empreinte SHA-256.',
+          'Vous choisissez comment la retrouver : une passkey (Face ID, empreinte, Windows Hello), un fichier de récupération ou une phrase de 12 mots (norme bip39). Vous pouvez en cumuler plusieurs.',
+          'Passkey et fichier chiffrent votre clé sur votre appareil : le serveur ne garde qu’un bloc chiffré qu’il ne peut pas ouvrir, et vous pouvez les révoquer à tout moment.',
+          "Si vous perdez tous vos moyens de récupération, aucune récupération n'est possible : Veilix ne peut pas les remplacer.",
         ],
       },
       infra: {
         title: 'Infrastructure',
-        lead: 'Serveurs situés en Europe.',
+        lead: "Serveurs situés dans l'Union européenne, mais plusieurs prestataires sont des sociétés américaines, soumises au CLOUD Act. Nous le disons plutôt que de promettre une souveraineté que nous n'avons pas encore.",
         rows: [
-          { name: 'Vercel', role: 'Héberge le site web' },
-          { name: 'Railway', role: "Héberge l'API et la base de données" },
-          { name: 'OVH', role: 'Nom de domaine et DNS' },
-          { name: 'Stripe', role: 'Traite les paiements, Veilix ne voit pas votre numéro de carte' },
-          { name: 'Mailgun', role: 'Achemine les e-mails, depuis sa région européenne' },
+          { name: 'Vercel', role: 'Héberge le site web. Société américaine.' },
+          { name: 'Railway', role: "Héberge l'API et la base de données, à Amsterdam. Société américaine." },
+          { name: 'Mailgun', role: 'Achemine les e-mails, depuis sa région européenne. Société américaine.' },
+          { name: 'Stripe', role: 'Traite les paiements, Veilix ne voit pas votre numéro de carte. Société américaine.' },
+          { name: 'OVH', role: 'Nom de domaine et DNS. Société française.' },
         ],
         link: 'Détail des prestataires',
       },
@@ -76,7 +76,7 @@ export const PT = {
       updated: 'Dernière mise à jour : 29 novembre 2026',
       sections: [
         { title: "1. Responsable du traitement", content: "Le responsable du traitement est l'éditeur de Veilix, identifié dans les mentions légales. Pour toute question sur vos données : legal@veilix.fr." },
-        { title: "2. Un service sans compte", content: "Veilix ne vous demande ni nom ni mot de passe. Votre clé et sa phrase de récupération de 12 mots sont générées dans votre navigateur et ne nous sont jamais transmises. Nos serveurs reçoivent seulement un identifiant dérivé de votre clé, qu'ils enregistrent sous forme d'empreinte SHA-256." },
+        { title: "2. Un service sans compte", content: "Veilix ne vous demande ni nom ni mot de passe. Votre clé est générée dans votre navigateur. Nos serveurs reçoivent seulement un identifiant dérivé de votre clé, qu'ils enregistrent sous forme d'empreinte SHA-256. Si vous choisissez une passkey ou un fichier de récupération, nous conservons un bloc chiffré sur votre appareil que nous ne pouvons pas ouvrir ; la phrase de 12 mots, elle, ne nous est jamais transmise." },
         { title: "3. Données traitées et finalités", content: "Pour faire fonctionner le service : l'empreinte de votre clé, votre plan, vos crédits, vos alias et leurs étiquettes, la date de création de la clé et celle de sa dernière utilisation. Pour transférer vos e-mails : vos adresses de destination, chiffrées en AES-256-GCM avec une clé conservée hors de la base, accompagnées d'une empreinte HMAC-SHA256 qui permet de les retrouver sans les lire. Pour répondre depuis un alias : l'adresse de chaque correspondant à qui vous répondez, chiffrée de la même façon. Pour la bêta : votre adresse de contact, chiffrée, et vos réponses aux formulaires de retour, chiffrées. Pour la liste d'attente du lancement : votre adresse e-mail, chiffrée, uniquement pour vous prévenir de l'ouverture. Pour l'outil de vérification de mot de passe : votre mot de passe ne quitte jamais votre navigateur ; seuls les 5 premiers caractères de son empreinte SHA-1 sont transmis à Veilix, qui interroge la base Pwned Passwords de Have I Been Pwned sans lui transmettre votre adresse IP, puis renvoie la réponse sans rien conserver. Pour protéger le service : des empreintes de vos adresses IP pour limiter les abus, des empreintes techniques des messages reçus pour éviter les doublons, et l'état de délivrabilité de chaque destination (rebonds et plaintes), enregistré sous forme d'empreinte." },
         { title: "4. Le contenu de vos e-mails", content: "Les e-mails reçus sur vos alias transitent par notre prestataire d'envoi et par nos serveurs le temps de leur transfert vers votre adresse de destination. Veilix ne les lit pas, ne les analyse pas à des fins commerciales et ne conserve pas leur contenu. Lorsque vous répondez depuis un alias, votre adresse e-mail personnelle est retirée du message avant son envoi." },
         { title: "5. Bases légales", content: "L'exécution du service que vous demandez pour la gestion de vos alias, de vos transferts et de vos réponses. Votre consentement pour la participation à la bêta et l'envoi des e-mails qui l'accompagnent, ainsi que pour l'inscription à la liste d'attente du lancement. Notre intérêt légitime pour la sécurité du service et la lutte contre les abus. Nos obligations légales pour la facturation, lorsque le paiement en ligne sera ouvert." },
@@ -147,9 +147,9 @@ export const PT = {
         {
           category: 'Compte & Clé',
           items: [
-            { q: 'Comment fonctionne le système sans compte ?', a: 'Une clé cryptographique BIP39 est générée localement dans votre navigateur. Elle remplace email et mot de passe.' },
-            { q: 'Que se passe-t-il si je perds ma clé ?', a: 'Avec votre phrase de récupération de 12 mots, vous pouvez restaurer votre accès depuis n\'importe quel appareil.' },
-            { q: 'Puis-je utiliser Veilix sur plusieurs appareils ?', a: 'Oui, avec votre phrase de récupération, depuis /access.' },
+            { q: 'Comment fonctionne le système sans compte ?', a: 'Une clé cryptographique est générée localement dans votre navigateur. Elle remplace email et mot de passe.' },
+            { q: 'Que se passe-t-il si je perds ma clé ?', a: "Vous la retrouvez avec le moyen choisi à l'inscription : une passkey, un fichier de récupération ou une phrase de 12 mots. Vous pouvez en ajouter d'autres dans Paramètres, Récupération." },
+            { q: 'Puis-je utiliser Veilix sur plusieurs appareils ?', a: 'Oui : depuis /access, avec votre passkey, votre fichier de récupération ou votre phrase de 12 mots.' },
           ],
         },
         {
@@ -272,23 +272,23 @@ export const PT = {
         link: 'View the code on GitHub',
       },
       key: {
-        title: 'Your key and recovery phrase',
+        title: 'Your key and how to recover it',
         steps: [
-          'Your browser generates a cryptographic key and a 12-word recovery phrase, following the bip39 standard.',
-          'The phrase stays with you: write it on paper or in a password manager.',
-          'To get back in on another device, you enter those 12 words.',
-          'Without this phrase, no recovery is possible: Veilix does not know it.',
+          'Your browser generates a cryptographic key. The server only keeps a SHA-256 fingerprint of it.',
+          'You choose how to get it back: a passkey (Face ID, fingerprint, Windows Hello), a recovery file or a 12-word phrase (bip39 standard). You can combine several.',
+          'Passkeys and files encrypt your key on your device: the server only keeps an encrypted blob it cannot open, and you can revoke them at any time.',
+          'If you lose all your recovery methods, no recovery is possible: Veilix cannot replace them.',
         ],
       },
       infra: {
         title: 'Infrastructure',
-        lead: 'Servers located in Europe.',
+        lead: 'Servers located in the European Union, but several providers are US companies, subject to the CLOUD Act. We say so rather than promise a sovereignty we do not have yet.',
         rows: [
-          { name: 'Vercel', role: 'Hosts the website' },
-          { name: 'Railway', role: 'Hosts the API and database' },
-          { name: 'OVH', role: 'Domain name and DNS' },
-          { name: 'Stripe', role: 'Processes payments, Veilix never sees your card number' },
-          { name: 'Mailgun', role: 'Routes the emails, from its European region' },
+          { name: 'Vercel', role: 'Hosts the website. US company.' },
+          { name: 'Railway', role: 'Hosts the API and database, in Amsterdam. US company.' },
+          { name: 'Mailgun', role: 'Routes the emails, from its European region. US company.' },
+          { name: 'Stripe', role: 'Processes payments, Veilix never sees your card number. US company.' },
+          { name: 'OVH', role: 'Domain name and DNS. French company.' },
         ],
         link: 'Provider details',
       },
@@ -305,7 +305,7 @@ export const PT = {
       updated: 'Last updated: November 29, 2026',
       sections: [
         { title: "1. Data controller", content: "The data controller is the publisher of Veilix, identified in the legal notice. For any question about your data: legal@veilix.fr." },
-        { title: "2. A service without accounts", content: "Veilix never asks for your name or a password. Your key and its 12-word recovery phrase are generated in your browser and are never sent to us. Our servers only receive an identifier derived from your key, which they store as a SHA-256 hash." },
+        { title: "2. A service without accounts", content: "Veilix never asks for your name or a password. Your key is generated in your browser. Our servers only receive an identifier derived from your key, which they store as a SHA-256 hash. If you choose a passkey or a recovery file, we keep a blob encrypted on your device that we cannot open; the 12-word phrase is never sent to us." },
         { title: "3. Data processed and purposes", content: "To run the service: the hash of your key, your plan, your credits, your aliases and their labels, the date your key was created and last used. To forward your emails: your destination addresses, encrypted with AES-256-GCM using a key kept outside the database, with an HMAC-SHA256 fingerprint that lets us find them without reading them. To reply from an alias: the address of each correspondent you reply to, encrypted the same way. For the beta: your contact address, encrypted, and your answers to feedback forms, encrypted. For the launch waitlist: your email address, encrypted, only to notify you when Veilix opens. For the password check tool: your password never leaves your browser; only the first 5 characters of its SHA-1 hash are sent to Veilix, which queries the Have I Been Pwned Pwned Passwords database without passing on your IP address, then returns the answer without storing anything. To protect the service: hashes of your IP addresses to limit abuse, technical fingerprints of incoming messages to avoid duplicates, and the deliverability state of each destination (bounces and complaints), stored as a fingerprint." },
         { title: "4. The content of your emails", content: "Emails received on your aliases pass through our sending provider and our servers only while they are forwarded to your destination address. Veilix does not read them, does not analyze them for commercial purposes and does not keep their content. When you reply from an alias, your personal email address is removed from the message before it is sent." },
         { title: "5. Legal bases", content: "Performance of the service you request, to manage your aliases, forwarding and replies. Your consent, for taking part in the beta and receiving the related emails, and for joining the launch waitlist. Our legitimate interest in securing the service and fighting abuse. Our legal obligations for invoicing, once online payment opens." },
@@ -376,9 +376,9 @@ export const PT = {
         {
           category: 'Account & Key',
           items: [
-            { q: 'How does the no-account system work?', a: 'A BIP39 cryptographic key is generated locally in your browser. It replaces email and password.' },
-            { q: 'What happens if I lose my key?', a: 'With your seed phrase, you can restore access from any device.' },
-            { q: 'Can I use Veilix on multiple devices?', a: 'Yes, via seed phrase restoration from /access.' },
+            { q: 'How does the no-account system work?', a: 'A cryptographic key is generated locally in your browser. It replaces email and password.' },
+            { q: 'What happens if I lose my key?', a: 'You get it back with the method chosen at signup: a passkey, a recovery file or a 12-word phrase. You can add more in Settings, Recovery.' },
+            { q: 'Can I use Veilix on multiple devices?', a: 'Yes: from /access, with your passkey, your recovery file or your 12-word phrase.' },
           ],
         },
         {

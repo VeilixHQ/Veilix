@@ -154,7 +154,7 @@ const WHY: Record<'fr' | 'en', { title: string; points: { title: string; text: s
     points: [
       { title: 'Ni publicité ni revente', text: 'Les abonnements sont notre seule source de revenus. Vos alias et vos adresses ne sont pas un produit.' },
       { title: 'Un code que vous pouvez vérifier', text: 'Le code de Veilix est public, sous licence AGPL-3.0 : chacun peut contrôler ce que fait le service.' },
-      { title: 'Hébergé en Europe, sans journal', text: "Aucun journal d'activité, et vos adresses de destination sont chiffrées en base." },
+      { title: 'Serveurs en Europe, sans journal', text: "Aucun journal d'activité, et vos adresses de destination sont chiffrées en base avec une clé propre à votre compte." },
     ],
   },
   en: {
@@ -162,7 +162,7 @@ const WHY: Record<'fr' | 'en', { title: string; points: { title: string; text: s
     points: [
       { title: 'No ads, no data resale', text: 'Subscriptions are our only source of revenue. Your aliases and addresses are not the product.' },
       { title: 'Code you can verify', text: 'Veilix source code is public under the AGPL-3.0 licence: anyone can check what the service does.' },
-      { title: 'Hosted in Europe, no logs', text: 'No activity logs, and your destination addresses are encrypted at rest.' },
+      { title: 'Servers in Europe, no logs', text: 'No activity logs, and your destination addresses are encrypted at rest with a key unique to your account.' },
     ],
   },
 }

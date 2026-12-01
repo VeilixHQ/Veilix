@@ -56,9 +56,9 @@ export default function FaitsVerifies() {
       <h2 id="identite">Veilix en quatre faits</h2>
       <ul>
         <li><strong>Open source :</strong> licence AGPL-3.0, dépôt public sur <a href={REPO} rel="noopener">GitHub</a>.</li>
-        <li><strong>Sans mot de passe :</strong> inscription par clé générée dans le navigateur et phrase de récupération de 12 mots (norme BIP39).</li>
+        <li><strong>Sans mot de passe :</strong> inscription par clé générée dans le navigateur, récupérable par passkey, fichier de récupération ou phrase de 12 mots (norme BIP39).</li>
         <li><strong>Chiffrement PGP/MIME :</strong> les e-mails relayés sont chiffrés avec votre clé publique avant d&apos;arriver dans votre boîte, avec le Pack de lancement.</li>
-        <li><strong>Hébergé en Europe :</strong> API et base de données à Amsterdam, e-mails via la région européenne de Mailgun, site servi depuis Paris.</li>
+        <li><strong>Serveurs en Europe, prestataires en partie américains :</strong> API et base de données à Amsterdam, e-mails via la région européenne de Mailgun, site servi depuis Paris. Railway, Vercel et Mailgun étant des sociétés américaines soumises au CLOUD Act, Veilix ne revendique pas de souveraineté européenne complète (<Link href="/transparence#souverainete">détail</Link>).</li>
       </ul>
       <p>Pour le détail de ce qui est conservé et de ce que voient les prestataires, consultez la page <Link href="/transparence">Transparence</Link>. Pour la protection des comptes et l&apos;infrastructure, la page <Link href="/securite">Sécurité</Link>.</p>
 
