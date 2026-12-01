@@ -69,11 +69,11 @@ export async function checkAccessCode(accessCode: string): Promise<{ valid: bool
   return res.json()
 }
 
-export async function registerKey(keyId: string, accessCode: string, contactEmail?: string) {
+export async function registerKey(keyId: string, accessCode: string | null, contactEmail?: string) {
   const res = await fetch(`${API_URL}/key/register`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ key_id: keyId, access_code: accessCode, contact_email: contactEmail || null, accept_terms: true, channel: getChannel() }),
+    body: JSON.stringify({ key_id: keyId, access_code: accessCode || null, contact_email: contactEmail || null, accept_terms: true, channel: getChannel() }),
   })
   if (!res.ok) {
     throw new ApiError(res.status, await errorDetail(res, 'Enregistrement de la clé impossible'))
@@ -163,6 +163,7 @@ export type BetaPublicStatus = {
   private: PhaseDates
   public: PhaseDates
   launch_at: string | null
+  signup_open: boolean
 }
 
 export async function getBetaStatus(): Promise<BetaPublicStatus> {
@@ -244,6 +245,22 @@ async function adminRequest(path: string, method: 'GET' | 'POST' = 'GET') {
   const res = await fetchWithAuth(`/admin/beta${path}`, { method })
   if (!res.ok) throw new ApiError(res.status, await errorDetail(res, 'Action refusée'))
   return res.json()
+}
+
+export type BillingPlan = 'pro' | 'pack'
+export type BillingInterval = 'monthly' | 'yearly'
+export type BillingStatus = { open: boolean; subscription_status: string | null; period_end: string | null; can_manage: boolean }
+
+async function billingRequest<T>(path: string, method: 'GET' | 'POST', body?: unknown): Promise<T> {
+  const res = await fetchWithAuth(`/billing${path}`, { method, body: body === undefined ? undefined : JSON.stringify(body) })
+  if (!res.ok) throw new ApiError(res.status, await errorDetail(res, 'Paiement indisponible pour le moment'))
+  return res.json()
+}
+
+export const billing = {
+  status: () => billingRequest<BillingStatus>('/status', 'GET'),
+  checkout: (plan: BillingPlan, interval: BillingInterval) => billingRequest<{ url: string }>('/checkout', 'POST', { plan, interval }),
+  portal: () => billingRequest<{ url: string }>('/portal', 'POST'),
 }
 
 export const adminBeta = {

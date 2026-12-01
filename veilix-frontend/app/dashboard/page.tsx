@@ -189,6 +189,9 @@ function StatusBadge({ status }: { status: string }) {
   )
 }
 
+const PAYMENT_CONFIRM_ATTEMPTS = 10
+const PAYMENT_CONFIRM_DELAY_MS = 2000
+
 export default function Dashboard() {
   const { showWarning, countdown, stayConnected, sessionExpired, setSessionExpired } = useInactivityTimeout()
 
@@ -228,12 +231,20 @@ export default function Dashboard() {
     }
   }, [authLoading, user])
 
-  const fetchAccount = useCallback(() => getAccount()
-    .then(setAccount)
-    .catch(error => {
-      setAccount(null)
-      if (error instanceof ApiError && error.status === 402) router.push('/pricing?paiement=requis')
-    }), [router])
+  const fetchAccount = useCallback(() => {
+    const load = (attempt: number): Promise<void> => getAccount()
+      .then(setAccount)
+      .catch(error => {
+        setAccount(null)
+        if (!(error instanceof ApiError && error.status === 402)) return
+        const justPaid = new URLSearchParams(window.location.search).get('paiement') === 'ok'
+        if (justPaid && attempt < PAYMENT_CONFIRM_ATTEMPTS) {
+          return new Promise<void>(resolve => window.setTimeout(resolve, PAYMENT_CONFIRM_DELAY_MS)).then(() => load(attempt + 1))
+        }
+        router.push('/pricing?paiement=requis')
+      })
+    return load(0)
+  }, [router])
 
   const fetchAliases = useCallback(() => getAliases()
     .then(data => { if (Array.isArray(data)) setAliases(data) })

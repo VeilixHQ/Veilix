@@ -237,7 +237,7 @@ def test_administration_reservee_aux_admins(client, beta, emails, db):
     assert vue["phases"]["private"]["seats_taken"] == 1
     assert vue["phases"]["private"]["invite_url"].endswith(f"/beta?invitation={INVITATION}")
     assert list(vue["phases"]) == ["private"]
-    assert vue["launch"] == {"at": None, "waitlist": 0, "notify_enabled": False}
+    assert vue["launch"] == {"at": None, "waitlist": 0, "notify_enabled": True, "billing_ready": False, "signup_open": False}
     assert any(t["contact"] == "a@example.com" for t in vue["testers"])
 
     client.post("/beta/feedback", headers=entetes(testeur), json=RETOUR)

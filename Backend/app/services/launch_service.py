@@ -18,8 +18,14 @@ logger = logging.getLogger("veilix.launch")
 BATCH_SIZE = 300
 
 
+def signup_open(now: datetime) -> bool:
+    from app.services import billing_service
+
+    return config.LAUNCH_AT is not None and now >= config.LAUNCH_AT and billing_service.configured()
+
+
 def is_open(now: datetime) -> bool:
-    return config.LAUNCH_AT is None or now < config.LAUNCH_AT
+    return not signup_open(now)
 
 
 def launch_day() -> str | None:
@@ -77,7 +83,7 @@ def leave(db: Session, token: str) -> bool:
 
 
 def notify_launch(db: Session, now: datetime) -> int:
-    if not config.LAUNCH_NOTIFY_ENABLED or not config.LAUNCH_AT or now < config.LAUNCH_AT:
+    if not config.LAUNCH_NOTIFY_ENABLED or not signup_open(now):
         return 0
     sent = 0
     for record in db.query(LaunchSignup).order_by(LaunchSignup.id).limit(BATCH_SIZE).all():

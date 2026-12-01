@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.core import config
@@ -17,8 +17,9 @@ from app.schemas.key import (
     VerifyKeyRequest,
     VerifyKeyResponse,
 )
-from app.services import acquisition_service
-from app.services.access_service import badges_for, check_code, ensure_admin_key, register_with_code
+from app.services import acquisition_service, launch_service
+from app.services.access_service import badges_for, check_code, ensure_admin_key, register_open, register_with_code
+from app.services.beta_service import now_utc
 from app.services.alias_service import count_aliases, destinations_in_use
 from app.services.key_service import get_key_by_id
 
@@ -35,7 +36,13 @@ def check(body: CheckCodeRequest, db: Session = Depends(get_db)):
 
 @router.post("/key/register", response_model=KeyResponse, dependencies=[Depends(ip_limit("register", 20, 3600))])
 def register(body: RegisterKeyRequest, db: Session = Depends(get_db)):
-    key = register_with_code(db, body.key_id, body.access_code, body.contact_email, body.accept_terms)
+    code = (body.access_code or "").strip()
+    if code:
+        key = register_with_code(db, body.key_id, code, body.contact_email, body.accept_terms)
+    elif launch_service.signup_open(now_utc()):
+        key = register_open(db, body.key_id, body.contact_email, body.accept_terms)
+    else:
+        raise HTTPException(status_code=403, detail="Un code d'accès est nécessaire jusqu'au lancement officiel.")
     acquisition_service.record_safely(db, "register", body.channel)
     return KeyResponse(key_id=body.key_id, plan=key.plan, status=key.status, credits=key.credits, created_at=key.created_at)
 

@@ -46,3 +46,8 @@ class Key(Base):
     digest_sent_at = Column(DateTime, nullable=True)
     digest_forwarded_base = Column(Integer, default=0, server_default="0", nullable=False)
     digest_blocked_base = Column(Integer, default=0, server_default="0", nullable=False)
+    stripe_customer_id = Column(String(64), unique=True, nullable=True)
+    stripe_subscription_id = Column(String(64), unique=True, nullable=True)
+    subscription_status = Column(String(32), nullable=True)
+    billing_period_end = Column(DateTime, nullable=True)
+    payment_requested_at = Column(DateTime, nullable=True)

@@ -204,3 +204,23 @@ def client_reel(mailgun):
     from app.main import app
 
     return TestClient(app)
+
+
+@pytest.fixture
+def stripe(monkeypatch):
+    from app.core import config
+    from app.services import billing_service
+    from tests.outils_paiement import PRIX, SECRET_WEBHOOK, FauxStripe
+
+    faux = FauxStripe()
+    reglages = {
+        "STRIPE_SECRET_KEY": "sk_test_veilix",
+        "STRIPE_WEBHOOK_SECRET": SECRET_WEBHOOK,
+        "STRIPE_PRICE_PRO_MONTHLY": PRIX["pro_mensuel"],
+        "STRIPE_PRICE_PRO_YEARLY": PRIX["pro_annuel"],
+        "STRIPE_PRICE_PACK_YEARLY": PRIX["pack"],
+    }
+    for nom, valeur in reglages.items():
+        monkeypatch.setattr(config, nom, valeur)
+    monkeypatch.setattr(billing_service.httpx, "request", faux.request)
+    return faux

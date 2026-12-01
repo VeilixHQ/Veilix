@@ -6,7 +6,7 @@ KEY_ID_PATTERN = r"^[0-9a-f]{64}$"
 
 class RegisterKeyRequest(BaseModel):
     key_id: str = Field(pattern=KEY_ID_PATTERN)
-    access_code: str = Field(min_length=1, max_length=40)
+    access_code: Optional[str] = Field(default=None, max_length=40)
     contact_email: Optional[EmailStr] = None
     accept_terms: bool
     channel: Optional[str] = Field(default=None, max_length=40)

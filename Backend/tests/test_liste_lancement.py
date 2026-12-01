@@ -48,10 +48,17 @@ def test_consentement_obligatoire_et_champ_piege(client, emails, db, lancement):
     assert emails == []
 
 
-def test_liste_close_apres_le_lancement(client, emails, db, lancement):
+def test_liste_close_des_que_l_inscription_est_ouverte(client, emails, db, lancement, stripe):
     lancement.setattr(config, "LAUNCH_AT", beta_service.now_utc() - timedelta(minutes=1))
     assert inscrire_liste(client, "tard@example.com").status_code == 409
     assert db.query(LaunchSignup).count() == 0
+
+
+def test_liste_reste_ouverte_tant_que_le_paiement_n_est_pas_pret(client, emails, db, lancement):
+    lancement.setattr(config, "LAUNCH_AT", beta_service.now_utc() - timedelta(minutes=1))
+    assert inscrire_liste(client, "patient@example.com").status_code == 202
+    assert launch_service.notify_launch(db, beta_service.now_utc()) == 0
+    assert db.query(LaunchSignup).count() == 1
 
 
 def test_retrait_par_le_lien_de_l_e_mail(client, emails, db, lancement):
@@ -70,14 +77,14 @@ def test_retrait_refuse_un_jeton_falsifie(client, emails, db, lancement):
     assert db.query(LaunchSignup).count() == 1
 
 
-def test_e_mail_d_ouverture_desactive_par_defaut(client, emails, db, lancement):
+def test_e_mail_d_ouverture_desactivable(client, emails, db, lancement, stripe):
     inscrire_liste(client, "attente@example.com")
     apres = config.LAUNCH_AT + timedelta(minutes=1)
     assert launch_service.notify_launch(db, apres) == 0
     assert db.query(LaunchSignup).count() == 1
 
 
-def test_e_mail_d_ouverture_puis_effacement(client, emails, db, lancement):
+def test_e_mail_d_ouverture_puis_effacement(client, emails, db, lancement, stripe):
     inscrire_liste(client, "un@example.com")
     inscrire_liste(client, "deux@example.com")
     lancement.setattr(config, "LAUNCH_NOTIFY_ENABLED", True)

@@ -6,7 +6,7 @@ import { adminBeta } from '@/lib/api'
 import { formatDate, isPast } from '@/lib/beta'
 
 type Phase = { open: boolean; capacity: number | null; seats_taken: number; waiting: number; invited: number; registered: number; ends_at: string | null; opens_at: string | null; invite_url: string | null }
-type Launch = { at: string | null; waitlist: number; notify_enabled: boolean }
+type Launch = { at: string | null; waitlist: number; notify_enabled: boolean; billing_ready: boolean; signup_open: boolean }
 type Tester = { code_id: number; phase: string; code_status: string; created_at: string; expires_at: string; used_at: string | null; contact: string | null; key_id: number | null; key_status: string | null; suspension_reason: string | null; feedback_due_at: string | null; reminded_at: string | null; feedback_count: number; aliases: number }
 type Overview = { phases: { private: Phase }; launch: Launch; metrics: Record<string, number>; testers: Tester[] }
 type Feedback = { id: number; key_id: number; submitted_at: string; is_final: boolean; answers: Record<string, unknown> }
@@ -77,7 +77,7 @@ export default function AdminPage() {
   }
 
   const privateBeta = data?.phases.private
-  const launched = isPast(data?.launch.at ?? null)
+  const launched = Boolean(data?.launch.signup_open)
 
   if (denied) {
     return (
@@ -136,13 +136,18 @@ export default function AdminPage() {
               <div style={CARD}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10 }}>
                   <strong style={{ fontSize: 14 }}>Lancement officiel</strong>
-                  <span style={{ fontSize: 11.5, fontWeight: 600, color: launched ? 'var(--c-4ade80)' : 'var(--c-a78bfa)' }}>{launched ? 'Lancé' : 'À venir'}</span>
+                  <span style={{ fontSize: 11.5, fontWeight: 600, color: launched ? 'var(--c-4ade80)' : 'var(--c-a78bfa)' }}>{launched ? 'Ouvert' : isPast(data.launch.at) ? 'En attente du paiement' : 'À venir'}</span>
                 </div>
                 <div style={{ fontSize: 22, fontWeight: 800 }}>{data.launch.at ? formatDate(data.launch.at) : 'Date non définie'}</div>
                 <p style={{ fontSize: 12, color: 'var(--c-64748b)', marginTop: 6, lineHeight: 1.6 }}>
                   {`${data.launch.waitlist} inscrit${data.launch.waitlist > 1 ? 's' : ''} sur la liste d'attente`}
                   <br />
                   {data.launch.notify_enabled ? 'Prévenus automatiquement le jour du lancement' : 'Envoi automatique désactivé (LAUNCH_NOTIFY_ENABLED)'}
+                </p>
+                <p style={{ fontSize: 12, marginTop: 8, lineHeight: 1.6, color: data.launch.billing_ready ? 'var(--c-4ade80)' : 'var(--c-f87171)' }}>
+                  {data.launch.billing_ready
+                    ? 'Paiement Stripe prêt : ouverture automatique à la date prévue'
+                    : "Paiement Stripe non configuré : l'inscription ne s'ouvrira pas tant que les variables STRIPE_* manquent"}
                 </p>
               </div>
               <div style={CARD}>

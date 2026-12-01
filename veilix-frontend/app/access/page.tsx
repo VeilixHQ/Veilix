@@ -13,17 +13,23 @@ import {
   saveIdentity,
   type VeilixIdentity,
 } from '@/lib/crypto'
-import { ApiError, BetaPhase, checkAccessCode, getBetaStatus, registerKey, verifyKey } from '@/lib/api'
+import { ApiError, BetaPhase, BillingInterval, BillingPlan, billing, checkAccessCode, getBetaStatus, registerKey, verifyKey } from '@/lib/api'
+import { useSignupOpen } from '@/hooks/useSignupOpen'
 import { T, Lang } from '@/lib/translations'
 import { BETA_RIGHTS, BETA_TERMS, EMAIL_PATTERN, betaRhythm } from '@/lib/beta'
 
-type Step = 'choice' | 'code' | 'generating' | 'reveal' | 'confirm' | 'contact' | 'restore'
+type Step = 'choice' | 'open' | 'code' | 'generating' | 'reveal' | 'confirm' | 'contact' | 'restore'
 
 
 function AccessContent() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const mode = searchParams.get('mode')
+  const wantedPlan: BillingPlan = searchParams.get('plan') === 'pack' ? 'pack' : 'pro'
+  const wantedInterval: BillingInterval = wantedPlan === 'pro' && searchParams.get('billing') === 'monthly' ? 'monthly' : 'yearly'
+  const signupOpen = useSignupOpen()
+  const [openSignup, setOpenSignup] = useState(false)
+  const [cguAccepted, setCguAccepted] = useState(false)
 
   const { user, loading: authLoading } = useAuth()
 
@@ -122,13 +128,34 @@ function AccessContent() {
     }
   }
 
+  async function handleOpenStart() {
+    if (!cguAccepted) return
+    setOpenSignup(true)
+    setNeedsContact(false)
+    await handleGenerate()
+  }
+
+  async function goToCheckout() {
+    try {
+      const { url } = await billing.checkout(wantedPlan, wantedInterval)
+      window.location.assign(url)
+    } catch (error) {
+      showToast(error instanceof ApiError ? error.message : (lang === 'fr' ? 'Paiement indisponible, réessayez depuis la page Tarifs.' : 'Payment unavailable, try again from the Pricing page.'), 'error')
+      router.push('/pricing?paiement=requis')
+    }
+  }
+
   async function handleFinalize() {
     if (!identity || (needsContact && !EMAIL_PATTERN.test(contactEmail.trim()))) return
     setLoading(true)
     try {
-      await registerKey(identity.keyId, accessCode.trim(), needsContact ? contactEmail.trim() : undefined)
+      await registerKey(identity.keyId, openSignup ? null : accessCode.trim(), needsContact ? contactEmail.trim() : undefined)
       await saveIdentity({ keyId: identity.keyId, createdAt: identity.createdAt })
       showToast(lang === 'fr' ? 'Clé créée avec succès' : 'Key created successfully', 'success')
+      if (openSignup) {
+        await goToCheckout()
+        return
+      }
       router.push(codePhase === 'public' ? '/pricing?paiement=requis' : '/dashboard')
     } catch (error) {
       if (error instanceof ApiError && error.status === 403) {
@@ -255,12 +282,17 @@ function AccessContent() {
 
               <div style={{ background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink),0.07)', borderRadius: 16, padding: 28, textAlign: 'left' }}>
                 <p style={{ fontSize: 13, color: 'var(--c-94a3b8)', lineHeight: 1.7, marginBottom: 16 }}>{t.access.keyWhy}</p>
-                <Button variant="primary" size="lg" onClick={() => setStep('code')} style={{ width: '100%', marginBottom: 12 }}>
+                <Button variant="primary" size="lg" onClick={() => setStep(signupOpen ? 'open' : 'code')} style={{ width: '100%', marginBottom: 12 }}>
                   {t.access.generateBtn}
                 </Button>
                 <Button variant="secondary" size="lg" onClick={() => setStep('restore')} style={{ width: '100%' }}>
                   {t.access.restoreBtn}
                 </Button>
+                {signupOpen && (
+                  <button type="button" onClick={() => setStep('code')} style={{ display: 'block', margin: '14px auto 0', background: 'none', border: 'none', color: 'var(--c-a78bfa)', fontSize: 12.5, fontWeight: 600, cursor: 'pointer' }}>
+                    {lang === 'fr' ? "J'ai un code d'accès bêta" : 'I have a beta access code'}
+                  </button>
+                )}
 
                 <div style={{ marginTop: 20, paddingTop: 20, borderTop: '1px solid rgba(var(--ink),0.06)', display: 'flex', flexDirection: 'column', gap: 10 }}>
                   {t.access.bullets.map((txt, i) => (
@@ -269,6 +301,52 @@ function AccessContent() {
                       <span style={{ fontSize: 12, color: 'var(--c-64748b)', lineHeight: 1.6 }}>{txt}</span>
                     </div>
                   ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {step === 'open' && (
+            <div className="step-enter">
+              <div style={{ textAlign: 'center', marginBottom: 28 }}>
+                <h1 style={{ fontSize: 'clamp(22px, 3.5vw, 28px)', fontWeight: 800, letterSpacing: '-0.8px', marginBottom: 10 }}>
+                  {lang === 'fr' ? 'Créer votre clé' : 'Create your key'}
+                </h1>
+                <p style={{ fontSize: 13, color: 'var(--c-64748b)', lineHeight: 1.7, maxWidth: 380, margin: '0 auto' }}>
+                  {lang === 'fr'
+                    ? "Votre clé est générée dans votre navigateur. Vous enregistrerez ensuite votre moyen de paiement chez Stripe : aucun prélèvement avant la fin de l'essai gratuit."
+                    : 'Your key is generated in your browser. You will then add your payment method with Stripe: nothing is charged before the free trial ends.'}
+                </p>
+              </div>
+              <div style={{ background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink),0.07)', borderRadius: 14, padding: 24, display: 'flex', flexDirection: 'column', gap: 18 }}>
+                <p style={{ fontSize: 13, color: 'var(--c-cbd5e1)' }}>
+                  {lang === 'fr' ? 'Offre choisie : ' : 'Selected plan: '}
+                  <strong>
+                    {wantedPlan === 'pack'
+                      ? (lang === 'fr' ? 'Pack de lancement, annuel' : 'Launch Pack, yearly')
+                      : wantedInterval === 'monthly' ? (lang === 'fr' ? 'Pro, mensuel' : 'Pro, monthly') : (lang === 'fr' ? 'Pro, annuel' : 'Pro, yearly')}
+                  </strong>
+                  {' · '}
+                  <a href="/pricing" style={{ color: 'var(--c-a78bfa)', textDecoration: 'none' }}>{lang === 'fr' ? 'changer' : 'change'}</a>
+                </p>
+                <label htmlFor="accept-cgu" style={{ display: 'flex', alignItems: 'flex-start', gap: 10, cursor: 'pointer', fontSize: 13, color: 'var(--c-cbd5e1)', lineHeight: 1.5 }}>
+                  <input
+                    id="accept-cgu"
+                    type="checkbox"
+                    checked={cguAccepted}
+                    onChange={e => setCguAccepted(e.target.checked)}
+                    style={{ marginTop: 3, accentColor: '#7c3aed', width: 16, height: 16, flexShrink: 0 }}
+                  />
+                  <span>
+                    {lang === 'fr' ? "J'accepte les " : 'I accept the '}
+                    <a href="/conditions-utilisation" target="_blank" rel="noopener" style={{ color: 'var(--c-a78bfa)' }}>{lang === 'fr' ? "conditions d'utilisation" : 'terms of use'}</a>.
+                  </span>
+                </label>
+                <div style={{ display: 'flex', gap: 10 }}>
+                  <Button variant="secondary" size="md" onClick={() => setStep('choice')} style={{ flex: 1 }}>{t.access.back}</Button>
+                  <Button variant="primary" size="md" onClick={handleOpenStart} disabled={!cguAccepted} style={{ flex: 1 }}>
+                    {lang === 'fr' ? 'Continuer' : 'Continue'}
+                  </Button>
                 </div>
               </div>
             </div>
