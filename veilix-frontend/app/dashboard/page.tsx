@@ -34,7 +34,7 @@ type Alias = {
 
 const LABELS = ['shopping', 'gaming', 'travail', 'newsletter', 'social', 'autre']
 const TAG_MAX_LENGTH = 24
-const TAG_STYLE = { color: 'var(--c-a78bfa)', bg: 'rgba(124,58,237,0.1)', border: 'rgba(124,58,237,0.28)' }
+const TAG_STYLE = { color: 'var(--c-a78bfa)', bg: 'rgba(var(--accent-rgb),0.1)', border: 'rgba(var(--accent-rgb),0.28)' }
 
 const PLAN_LABELS: Record<string, string> = {
   credits: 'Sans abonnement',
@@ -52,7 +52,7 @@ const UPGRADE_REASONS: Record<string, UpgradeReason> = {
 
 const CARD_STYLE: React.CSSProperties = {
   background: 'var(--c-0d0d10)',
-  border: '1px solid rgba(var(--ink),0.06)',
+  border: '1px solid rgba(var(--ink-rgb),0.06)',
   borderRadius: 12,
   padding: '18px 20px',
   minWidth: 0,
@@ -66,7 +66,7 @@ function AccountCards({ account, active, inactive, destinationsLabel }: { accoun
   const used = account?.aliases_used ?? active + inactive
   const quota = account?.alias_quota ?? null
   const ratio = quota ? Math.min(used / quota, 1) : 0
-  const barColor = ratio >= 1 ? 'var(--c-f87171)' : ratio >= 0.9 ? 'var(--c-fbbf24)' : '#7c3aed'
+  const barColor = ratio >= 1 ? 'var(--c-f87171)' : ratio >= 0.9 ? 'var(--c-fbbf24)' : 'var(--ink)'
 
   return (
     <div className="account-cards">
@@ -87,7 +87,7 @@ function AccountCards({ account, active, inactive, destinationsLabel }: { accoun
             aria-valuemax={quota}
             aria-valuenow={used}
             aria-label="Alias utilisés sur le quota du plan"
-            style={{ height: 4, borderRadius: 4, background: 'rgba(var(--ink),0.06)', margin: '12px 0 10px', overflow: 'hidden' }}
+            style={{ height: 4, borderRadius: 4, background: 'rgba(var(--ink-rgb),0.06)', margin: '12px 0 10px', overflow: 'hidden' }}
           >
             <div style={{ width: `${ratio * 100}%`, height: '100%', background: barColor, borderRadius: 4, transition: 'width .3s' }} />
           </div>
@@ -138,11 +138,11 @@ function TagChip({ name, count, active, onClick, size = 'sm' }: {
     borderRadius: 6,
     fontSize: 11,
     fontWeight: 500,
-    fontFamily: 'Inter, sans-serif',
+    fontFamily: 'inherit',
     whiteSpace: 'nowrap',
     color: c.color,
     background: active ? c.bg : size === 'md' ? 'transparent' : c.bg,
-    border: `1px solid ${active || size === 'sm' ? c.border : 'rgba(var(--ink),0.08)'}`,
+    border: `1px solid ${active || size === 'sm' ? c.border : 'rgba(var(--ink-rgb),0.08)'}`,
     cursor: onClick ? 'pointer' : 'default',
   }
   const content = (
@@ -160,7 +160,7 @@ function TagChip({ name, count, active, onClick, size = 'sm' }: {
 
 const STATUS_STYLES: Record<string, { label: string; color: string; bg: string; border: string }> = {
   active: { label: 'Actif', color: 'var(--c-4ade80)', bg: 'rgba(74,222,128,0.1)', border: 'rgba(74,222,128,0.25)' },
-  pending: { label: 'À confirmer', color: 'var(--c-a78bfa)', bg: 'rgba(124,58,237,0.1)', border: 'rgba(124,58,237,0.28)' },
+  pending: { label: 'À confirmer', color: 'var(--c-a78bfa)', bg: 'rgba(var(--accent-rgb),0.1)', border: 'rgba(var(--accent-rgb),0.28)' },
   disabled: { label: 'Désactivé', color: 'var(--c-fbbf24)', bg: 'rgba(251,191,36,0.1)', border: 'rgba(251,191,36,0.28)' },
 }
 
@@ -372,7 +372,7 @@ export default function Dashboard() {
   if (authLoading) {
     return (
       <div style={{ minHeight: '100vh', background: 'var(--c-060608)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <div style={{ width: 32, height: 32, borderRadius: '50%', border: '3px solid rgba(124,58,237,0.15)', borderTopColor: '#7c3aed', animation: 'spin 0.8s linear infinite' }} />
+        <div style={{ width: 32, height: 32, borderRadius: '50%', border: '3px solid rgba(var(--accent-rgb),0.15)', borderTopColor: 'var(--ink)', animation: 'spin 0.8s linear infinite' }} />
         <style>{`@keyframes spin{to{transform:rotate(360deg)}}`}</style>
       </div>
     )
@@ -400,14 +400,14 @@ export default function Dashboard() {
   })
 
   return (
-    <div style={{ minHeight: '100vh', background: 'var(--c-060608)', color: 'var(--c-f1f5f9)', fontFamily: 'Inter, sans-serif' }}>
+    <div style={{ minHeight: '100vh', background: 'var(--c-060608)', color: 'var(--c-f1f5f9)', fontFamily: 'inherit' }}>
       <style>{`
         @keyframes fadeUp{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}
         .account-cards{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:12px;margin-bottom:28px}
         .account-card-link{transition:border-color .15s}
-        .account-card-link:hover{border-color:rgba(124,58,237,0.3)!important}
-        .alias-row{display:grid;grid-template-columns:minmax(0,1fr) 170px 100px 306px;gap:20px;align-items:center;min-height:68px;padding:12px 18px;background:var(--c-0d0d10);border:1px solid rgba(var(--ink),0.06);border-radius:12px;transition:border-color .15s}
-        .alias-row:hover{border-color:rgba(124,58,237,0.2)}
+        .account-card-link:hover{border-color:rgba(var(--accent-rgb),0.3)!important}
+        .alias-row{display:grid;grid-template-columns:minmax(0,1fr) 170px 100px 306px;gap:20px;align-items:center;min-height:68px;padding:12px 18px;background:var(--c-0d0d10);border:1px solid rgba(var(--ink-rgb),0.06);border-radius:12px;transition:border-color .15s}
+        .alias-row:hover{border-color:rgba(var(--accent-rgb),0.2)}
         .alias-dest{font-size:12px;color:var(--c-64748b);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
         .alias-status{display:flex;align-items:center;justify-content:center;min-width:0}
         .alias-row-actions{display:grid;grid-template-columns:100px 96px 94px;gap:8px;justify-content:center}
@@ -482,7 +482,7 @@ export default function Dashboard() {
               type="button"
               onClick={() => setActiveTag(null)}
               aria-pressed={!effectiveTag}
-              style={{ padding: '4px 11px', borderRadius: 6, fontSize: 11, fontWeight: 500, cursor: 'pointer', fontFamily: 'Inter, sans-serif', background: !effectiveTag ? 'rgba(var(--ink),0.08)' : 'transparent', border: `1px solid ${!effectiveTag ? 'rgba(var(--ink),0.18)' : 'rgba(var(--ink),0.08)'}`, color: !effectiveTag ? 'var(--c-f1f5f9)' : 'var(--c-64748b)' }}
+              style={{ padding: '4px 11px', borderRadius: 6, fontSize: 11, fontWeight: 500, cursor: 'pointer', fontFamily: 'inherit', background: !effectiveTag ? 'rgba(var(--ink-rgb),0.08)' : 'transparent', border: `1px solid ${!effectiveTag ? 'rgba(var(--ink-rgb),0.18)' : 'rgba(var(--ink-rgb),0.08)'}`, color: !effectiveTag ? 'var(--c-f1f5f9)' : 'var(--c-64748b)' }}
             >
               Tous <span style={{ opacity: 0.6, fontWeight: 600 }}>{aliases.length}</span>
             </button>
@@ -502,9 +502,9 @@ export default function Dashboard() {
         {loading ? (
           <div style={{ textAlign: 'center', padding: 60, color: 'var(--c-334155)', fontSize: 13 }}>Chargement...</div>
         ) : aliases.length === 0 ? (
-          <div style={{ textAlign: 'center', padding: '64px 24px', background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink),0.06)', borderRadius: 14 }}>
-            <div style={{ width: 44, height: 44, borderRadius: 12, background: 'rgba(124,58,237,0.08)', border: '1px solid rgba(124,58,237,0.18)', margin: '0 auto 16px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#a78bfa" strokeWidth="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2" /></svg>
+          <div style={{ textAlign: 'center', padding: '64px 24px', background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink-rgb),0.06)', borderRadius: 14 }}>
+            <div style={{ width: 44, height: 44, borderRadius: 12, background: 'rgba(var(--accent-rgb),0.08)', border: '1px solid rgba(var(--accent-rgb),0.18)', margin: '0 auto 16px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#2348c9" strokeWidth="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2" /></svg>
             </div>
             <p style={{ fontSize: 15, fontWeight: 600, marginBottom: 6 }}>Aucun alias</p>
             <p style={{ fontSize: 13, color: 'var(--c-64748b)', marginBottom: 24 }}>Créez votre premier alias pour protéger votre adresse email.</p>
@@ -524,7 +524,7 @@ export default function Dashboard() {
                     <span style={{ fontSize: 13, fontWeight: 500, fontFamily: 'monospace', color: 'var(--c-e2e8f0)' }}>{alias.alias_email}</span>
                     <button
                       onClick={() => handleCopy(alias)}
-                      style={{ background: 'none', border: 'none', cursor: 'pointer', color: copied === alias.id ? 'var(--c-4ade80)' : 'var(--c-475569)', fontSize: 11, fontWeight: 600, padding: 0, fontFamily: 'Inter, sans-serif' }}
+                      style={{ background: 'none', border: 'none', cursor: 'pointer', color: copied === alias.id ? 'var(--c-4ade80)' : 'var(--c-475569)', fontSize: 11, fontWeight: 600, padding: 0, fontFamily: 'inherit' }}
                     >
                       {copied === alias.id ? '✓ Copié' : 'Copier'}
                     </button>
@@ -538,7 +538,7 @@ export default function Dashboard() {
                   {alias.leak_detected_at && (
                     <div title={ft.dashboard.leakTitle} style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 6, flexWrap: 'wrap' }}>
                       <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--c-f87171)', background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.25)', borderRadius: 6, padding: '2px 8px' }}>{ft.dashboard.leak}</span>
-                      <button type="button" onClick={() => handleDismissLeak(alias)} style={{ background: 'none', border: 'none', color: 'var(--c-64748b)', fontSize: 11, fontWeight: 600, cursor: 'pointer', padding: 0, fontFamily: 'Inter, sans-serif', textDecoration: 'underline' }}>{ft.dashboard.dismiss}</button>
+                      <button type="button" onClick={() => handleDismissLeak(alias)} style={{ background: 'none', border: 'none', color: 'var(--c-64748b)', fontSize: 11, fontWeight: 600, cursor: 'pointer', padding: 0, fontFamily: 'inherit', textDecoration: 'underline' }}>{ft.dashboard.dismiss}</button>
                     </div>
                   )}
                 </div>
@@ -555,7 +555,7 @@ export default function Dashboard() {
                       variant="secondary"
                       size="sm"
                       onClick={() => handleResend(alias)}
-                      style={{ color: 'var(--c-a78bfa)', borderColor: 'rgba(124,58,237,0.35)', background: 'rgba(124,58,237,0.08)' }}
+                      style={{ color: 'var(--c-a78bfa)', borderColor: 'rgba(var(--accent-rgb),0.35)', background: 'rgba(var(--accent-rgb),0.08)' }}
                     >
                       Renvoyer
                     </Button>
@@ -590,7 +590,7 @@ export default function Dashboard() {
 
       {showModal && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.75)', zIndex: 200, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24 }} onClick={() => setShowModal(false)}>
-          <div style={{ position: 'relative', background: 'var(--c-0e0e0e)', border: '1px solid rgba(var(--ink),0.08)', borderRadius: 16, padding: 28, width: '100%', maxWidth: 420, animation: 'fadeUp 0.2s ease' }} onClick={e => e.stopPropagation()}>
+          <div style={{ position: 'relative', background: 'var(--c-0e0e0e)', border: '1px solid rgba(var(--ink-rgb),0.08)', borderRadius: 16, padding: 28, width: '100%', maxWidth: 420, animation: 'fadeUp 0.2s ease' }} onClick={e => e.stopPropagation()}>
             
             <button
               onClick={() => setShowModal(false)}
@@ -614,7 +614,7 @@ export default function Dashboard() {
                     id="new-alias-domain"
                     value={newDomainId ?? ''}
                     onChange={e => setNewDomainId(e.target.value ? Number(e.target.value) : null)}
-                    style={{ width: '100%', padding: '10px 14px', background: 'var(--c-0d0d0d)', border: '1px solid rgba(var(--ink),0.08)', borderRadius: 8, fontSize: 14, color: 'var(--c-f1f5f9)', fontFamily: 'Inter, sans-serif' }}
+                    style={{ width: '100%', padding: '10px 14px', background: 'var(--c-0d0d0d)', border: '1px solid rgba(var(--ink-rgb),0.08)', borderRadius: 8, fontSize: 14, color: 'var(--c-f1f5f9)', fontFamily: 'inherit' }}
                   >
                     <option value="">{ft.dashboard.defaultDomain}</option>
                     {domains.filter(d => d.verified).map(d => <option key={d.id} value={d.id}>@{d.domain}</option>)}

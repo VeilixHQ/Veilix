@@ -7,7 +7,7 @@ import { leaveLaunchList } from '@/lib/api'
 import { OPEN_DAY } from '@/lib/launch'
 import { useLaunchSignup } from '@/components/useLaunchSignup'
 
-const CARD: React.CSSProperties = { background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink),0.07)', borderRadius: 16, padding: 28 }
+const CARD: React.CSSProperties = { background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink-rgb),0.07)', borderRadius: 16, padding: 28 }
 const NOTICE_TITLE: React.CSSProperties = { fontSize: 16, fontWeight: 700, marginBottom: 8 }
 const NOTICE_TEXT: React.CSSProperties = { fontSize: 13, color: 'var(--c-94a3b8)', lineHeight: 1.7 }
 
@@ -68,7 +68,7 @@ export function LaunchWaitlist() {
   return (
     <>
       <div style={{ textAlign: 'center' }}>
-        <div style={{ display: 'inline-flex', padding: '5px 14px', borderRadius: 100, background: 'rgba(124,58,237,0.08)', border: '1px solid rgba(124,58,237,0.2)', fontSize: 12, color: 'var(--c-a78bfa)', fontWeight: 600, marginBottom: 20 }}>
+        <div style={{ display: 'inline-flex', padding: '5px 14px', borderRadius: 100, background: 'rgba(var(--accent-rgb),0.08)', border: '1px solid rgba(var(--accent-rgb),0.2)', fontSize: 12, color: 'var(--c-a78bfa)', fontWeight: 600, marginBottom: 20 }}>
           Bêta publique le {OPEN_DAY.fr}
         </div>
         <h1 style={{ fontSize: 'clamp(26px, 4vw, 34px)', fontWeight: 900, letterSpacing: '-1.2px', lineHeight: 1.1, marginBottom: 12 }}>
@@ -88,7 +88,7 @@ export function LaunchWaitlist() {
         </div>
       ) : (
         <>
-          <div style={{ padding: '16px 18px', borderRadius: 14, background: 'rgba(124,58,237,0.08)', border: '1px solid rgba(124,58,237,0.25)' }}>
+          <div style={{ padding: '16px 18px', borderRadius: 14, background: 'rgba(var(--accent-rgb),0.08)', border: '1px solid rgba(var(--accent-rgb),0.25)' }}>
             <p style={{ fontSize: 14, fontWeight: 700, color: 'var(--c-c4b5fd)', marginBottom: 8 }}>Ce qui vous attend à l&apos;ouverture</p>
             <ul style={{ listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, color: 'var(--c-a5a3c4)', lineHeight: 1.6 }}>
               {OFFERS.map(offer => <li key={offer}>{offer}</li>)}
@@ -113,7 +113,7 @@ export function LaunchWaitlist() {
             </div>
 
             <label htmlFor="launch-accept" style={{ display: 'flex', alignItems: 'flex-start', gap: 10, cursor: 'pointer', fontSize: 13, color: 'var(--c-cbd5e1)', lineHeight: 1.5 }}>
-              <input id="launch-accept" type="checkbox" checked={accepted} onChange={e => setAccepted(e.target.checked)} style={{ marginTop: 3, accentColor: '#7c3aed', width: 16, height: 16, flexShrink: 0 }} />
+              <input id="launch-accept" type="checkbox" checked={accepted} onChange={e => setAccepted(e.target.checked)} style={{ marginTop: 3, accentColor: 'var(--ink)', width: 16, height: 16, flexShrink: 0 }} />
               <span>
                 J&apos;accepte de recevoir un e-mail le jour de l&apos;ouverture de Veilix. Mon adresse est chiffrée et effacée après cet envoi (<a href="/confidentialite" target="_blank" rel="noopener" style={{ color: 'var(--c-a78bfa)' }}>confidentialité</a>).
               </span>
@@ -131,7 +131,7 @@ export function LaunchWaitlist() {
 
       {!leaveToken && (
         <div id="beta-privee" style={{ ...CARD, padding: 24, display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div style={{ display: 'inline-flex', alignSelf: 'flex-start', padding: '4px 12px', borderRadius: 100, background: 'rgba(124,58,237,0.08)', border: '1px solid rgba(124,58,237,0.2)', fontSize: 11.5, color: 'var(--c-a78bfa)', fontWeight: 600 }}>
+          <div style={{ display: 'inline-flex', alignSelf: 'flex-start', padding: '4px 12px', borderRadius: 100, background: 'rgba(var(--accent-rgb),0.08)', border: '1px solid rgba(var(--accent-rgb),0.2)', fontSize: 11.5, color: 'var(--c-a78bfa)', fontWeight: 600 }}>
             Bêta privée · sur invitation
           </div>
           <p style={{ fontSize: 15, fontWeight: 700 }}>Vous êtes testeur de la bêta privée ?</p>

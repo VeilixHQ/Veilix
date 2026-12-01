@@ -38,7 +38,7 @@ export default function EnglishBlogIndex() {
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 18, marginTop: 28 }}>
           {posts.map(post => (
-            <article key={post.slug} style={{ border: '1px solid rgba(var(--ink),0.08)', borderRadius: 14, padding: '20px 22px' }}>
+            <article key={post.slug} style={{ border: '1px solid rgba(var(--ink-rgb),0.08)', borderRadius: 14, padding: '20px 22px' }}>
               <p style={{ fontSize: 12, color: 'var(--c-a78bfa)', textTransform: 'uppercase', letterSpacing: '0.8px', fontWeight: 700, margin: '0 0 8px' }}>
                 {CATEGORY_LABELS_EN[post.category]} · <time dateTime={post.published}>{formatDate(post.published, 'en')}</time>
               </p>

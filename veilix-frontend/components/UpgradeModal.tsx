@@ -54,7 +54,7 @@ export function UpgradeModal({ reason, onClose }: UpgradeModalProps) {
         style={{
           position: 'relative',
           background: 'var(--c-0d0d10)',
-          border: '1px solid rgba(124,58,237,0.3)',
+          border: '1px solid rgba(var(--accent-rgb),0.3)',
           borderRadius: 16,
           padding: 32,
           width: '100%',
@@ -89,15 +89,15 @@ export function UpgradeModal({ reason, onClose }: UpgradeModalProps) {
             width: 48,
             height: 48,
             borderRadius: 12,
-            background: 'rgba(124,58,237,0.12)',
-            border: '1px solid rgba(124,58,237,0.3)',
+            background: 'rgba(var(--accent-rgb),0.12)',
+            border: '1px solid rgba(var(--accent-rgb),0.3)',
             margin: '0 auto 16px',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
           }}
         >
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#a78bfa" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#2348c9" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
           </svg>
         </div>

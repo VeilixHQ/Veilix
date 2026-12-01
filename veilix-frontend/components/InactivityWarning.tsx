@@ -13,7 +13,7 @@ export function InactivityWarning({ countdown, onStay }: Props) {
       display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24,
     }}>
       <div style={{
-        background: 'var(--c-0e0e0e)', border: '1px solid rgba(var(--ink),0.08)',
+        background: 'var(--c-0e0e0e)', border: '1px solid rgba(var(--ink-rgb),0.08)',
         borderRadius: 16, padding: '32px 28px', width: '100%', maxWidth: 380,
         textAlign: 'center', animation: 'fadeUp 0.3s ease',
       }}>
@@ -21,10 +21,10 @@ export function InactivityWarning({ countdown, onStay }: Props) {
 
         <div style={{
           width: 48, height: 48, borderRadius: '50%', margin: '0 auto 20px',
-          background: 'rgba(124,58,237,0.1)', border: '1px solid rgba(124,58,237,0.25)',
+          background: 'rgba(var(--accent-rgb),0.1)', border: '1px solid rgba(var(--accent-rgb),0.25)',
           display: 'flex', alignItems: 'center', justifyContent: 'center',
         }}>
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#a78bfa" strokeWidth="2" strokeLinecap="round">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#2348c9" strokeWidth="2" strokeLinecap="round">
             <circle cx="12" cy="12" r="10" />
             <polyline points="12 6 12 12 16 14" />
           </svg>
@@ -52,9 +52,9 @@ export function InactivityWarning({ countdown, onStay }: Props) {
             onClick={onStay}
             style={{
               width: '100%', padding: '11px', borderRadius: 9,
-              background: '#7c3aed',
+              background: 'var(--ink)',
               border: 'none', color: '#fff', fontSize: 14, fontWeight: 600,
-              cursor: 'pointer', fontFamily: 'Inter, sans-serif',
+              cursor: 'pointer', fontFamily: 'inherit',
             }}
           >
             Rester connecté

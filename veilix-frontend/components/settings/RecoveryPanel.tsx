@@ -132,9 +132,9 @@ export function RecoveryPanel({ lang, onToast }: { lang: Lang; onToast: (message
       ) : methods.length === 0 ? (
         <p role="status" style={{ fontSize: 13, color: 'var(--c-fbbf24)', marginBottom: 16, lineHeight: 1.6 }}>{t.empty}</p>
       ) : (
-        <ul style={{ listStyle: 'none', border: '1px solid rgba(var(--ink),0.06)', borderRadius: 10, overflow: 'hidden', marginBottom: 16 }}>
+        <ul style={{ listStyle: 'none', border: '1px solid rgba(var(--ink-rgb),0.06)', borderRadius: 10, overflow: 'hidden', marginBottom: 16 }}>
           {methods.map((method, i) => (
-            <li key={method.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, padding: '10px 14px', borderTop: i === 0 ? 'none' : '1px solid rgba(var(--ink),0.05)' }}>
+            <li key={method.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, padding: '10px 14px', borderTop: i === 0 ? 'none' : '1px solid rgba(var(--ink-rgb),0.05)' }}>
               <div style={{ minWidth: 0 }}>
                 <div style={{ fontSize: 13, color: 'var(--c-e2e8f0)' }}>{method.kind === 'passkey' ? t.passkey : t.file}{method.label ? ` · ${method.label}` : ''}</div>
                 <div style={{ fontSize: 11, color: 'var(--c-64748b)' }}>

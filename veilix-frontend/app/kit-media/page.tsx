@@ -22,7 +22,7 @@ const COLORS = [
   { name: 'Gris ardoise', hex: '#94A3B8' },
 ]
 
-const CARD: React.CSSProperties = { border: '1px solid rgba(var(--ink),0.07)', borderRadius: 12, overflow: 'hidden', background: 'var(--c-0d0d10)' }
+const CARD: React.CSSProperties = { border: '1px solid rgba(var(--ink-rgb),0.07)', borderRadius: 12, overflow: 'hidden', background: 'var(--c-0d0d10)' }
 const GRID: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 12, margin: '8px 0 22px' }
 const COLOR_GRID: React.CSSProperties = { ...GRID, gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))' }
 
@@ -84,7 +84,7 @@ export default function KitMedia() {
       <div style={COLOR_GRID}>
         {COLORS.map(color => (
           <div key={color.hex} style={CARD}>
-            <div style={{ height: 64, background: color.hex, borderBottom: '1px solid rgba(var(--ink),0.07)' }} />
+            <div style={{ height: 64, background: color.hex, borderBottom: '1px solid rgba(var(--ink-rgb),0.07)' }} />
             <div style={{ padding: '12px 16px' }}>
               <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--c-e2e8f0)' }}>{color.name}</div>
               <code>{color.hex}</code>

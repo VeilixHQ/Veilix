@@ -333,7 +333,7 @@ function AccessContent() {
   }
 
   return (
-    <div style={{ minHeight: '100vh', background: 'var(--c-060608)', color: 'var(--c-f1f5f9)', fontFamily: 'Inter, sans-serif' }}>
+    <div style={{ minHeight: '100vh', background: 'var(--c-060608)', color: 'var(--c-f1f5f9)', fontFamily: 'inherit' }}>
       <style>{`
         @keyframes spin{to{transform:rotate(360deg)}}
         @keyframes pulse{0%,100%{opacity:1}50%{opacity:.5}}
@@ -344,13 +344,13 @@ function AccessContent() {
       <SiteNav t={t} lang={lang} setLang={setLang} mode="auth" />
 
       <section style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '120px 24px 80px', position: 'relative', overflow: 'hidden' }}>
-        <div style={{ position: 'absolute', top: '-80px', left: '50%', transform: 'translateX(-50%)', width: 900, height: 600, background: 'radial-gradient(ellipse at 50% 0%, rgba(124,58,237,0.13) 0%, transparent 65%)', pointerEvents: 'none' }} />
+        <div style={{ position: 'absolute', top: '-80px', left: '50%', transform: 'translateX(-50%)', width: 900, height: 600, background: 'radial-gradient(ellipse at 50% 0%, rgba(var(--accent-rgb),0.13) 0%, transparent 65%)', pointerEvents: 'none' }} />
 
         <div style={{ width: '100%', maxWidth: 460, position: 'relative', zIndex: 1 }}>
 
           {step === 'choice' && (
             <div className="step-enter" style={{ textAlign: 'center' }}>
-              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 7, padding: '5px 14px', borderRadius: 100, background: 'rgba(124,58,237,0.08)', border: '1px solid rgba(124,58,237,0.2)', fontSize: 12, color: 'var(--c-a78bfa)', fontWeight: 600, marginBottom: 24 }}>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 7, padding: '5px 14px', borderRadius: 100, background: 'rgba(var(--accent-rgb),0.08)', border: '1px solid rgba(var(--accent-rgb),0.2)', fontSize: 12, color: 'var(--c-a78bfa)', fontWeight: 600, marginBottom: 24 }}>
                 {t.access.badge}
               </div>
 
@@ -361,7 +361,7 @@ function AccessContent() {
                 {t.access.subtitle}
               </p>
 
-              <div style={{ background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink),0.07)', borderRadius: 16, padding: 28, textAlign: 'left' }}>
+              <div style={{ background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink-rgb),0.07)', borderRadius: 16, padding: 28, textAlign: 'left' }}>
                 <p style={{ fontSize: 13, color: 'var(--c-94a3b8)', lineHeight: 1.7, marginBottom: 16 }}>{t.access.keyWhy}</p>
                 <Button variant="primary" size="lg" onClick={() => setStep(signupOpen ? 'open' : 'code')} style={{ width: '100%', marginBottom: 12 }}>
                   {t.access.generateBtn}
@@ -375,10 +375,10 @@ function AccessContent() {
                   </button>
                 )}
 
-                <div style={{ marginTop: 20, paddingTop: 20, borderTop: '1px solid rgba(var(--ink),0.06)', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div style={{ marginTop: 20, paddingTop: 20, borderTop: '1px solid rgba(var(--ink-rgb),0.06)', display: 'flex', flexDirection: 'column', gap: 10 }}>
                   {t.access.bullets.map((txt, i) => (
                     <div key={i} style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
-                      <span style={{ width: 4, height: 4, borderRadius: '50%', background: '#7c3aed', flexShrink: 0, marginTop: 6 }} />
+                      <span style={{ width: 4, height: 4, borderRadius: '50%', background: 'var(--ink)', flexShrink: 0, marginTop: 6 }} />
                       <span style={{ fontSize: 12, color: 'var(--c-64748b)', lineHeight: 1.6 }}>{txt}</span>
                     </div>
                   ))}
@@ -399,7 +399,7 @@ function AccessContent() {
                     : 'Your key is generated in your browser. You will then add your payment method with Stripe: nothing is charged before the free trial ends.'}
                 </p>
               </div>
-              <div style={{ background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink),0.07)', borderRadius: 14, padding: 24, display: 'flex', flexDirection: 'column', gap: 18 }}>
+              <div style={{ background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink-rgb),0.07)', borderRadius: 14, padding: 24, display: 'flex', flexDirection: 'column', gap: 18 }}>
                 <p style={{ fontSize: 13, color: 'var(--c-cbd5e1)' }}>
                   {lang === 'fr' ? 'Offre choisie : ' : 'Selected plan: '}
                   <strong>
@@ -416,7 +416,7 @@ function AccessContent() {
                     type="checkbox"
                     checked={cguAccepted}
                     onChange={e => setCguAccepted(e.target.checked)}
-                    style={{ marginTop: 3, accentColor: '#7c3aed', width: 16, height: 16, flexShrink: 0 }}
+                    style={{ marginTop: 3, accentColor: 'var(--ink)', width: 16, height: 16, flexShrink: 0 }}
                   />
                   <span>
                     {lang === 'fr' ? "J'accepte les " : 'I accept the '}
@@ -446,7 +446,7 @@ function AccessContent() {
                 </p>
               </div>
 
-              <div style={{ background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink),0.07)', borderRadius: 14, padding: 24, display: 'flex', flexDirection: 'column', gap: 18 }}>
+              <div style={{ background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink-rgb),0.07)', borderRadius: 14, padding: 24, display: 'flex', flexDirection: 'column', gap: 18 }}>
                 <Input
                   id="access-code"
                   label={lang === 'fr' ? 'Code personnel' : 'Personal code'}
@@ -462,7 +462,7 @@ function AccessContent() {
                   <p style={{ fontSize: 12, fontWeight: 600, color: 'var(--c-94a3b8)', marginBottom: 8 }}>
                     {lang === 'fr' ? 'Conditions de participation à la bêta' : 'Beta participation terms'}
                   </p>
-                  <div style={{ maxHeight: 168, overflowY: 'auto', padding: '12px 14px', borderRadius: 10, background: 'rgba(var(--ink),0.02)', border: '1px solid rgba(var(--ink),0.06)', fontSize: 12, lineHeight: 1.65, color: 'var(--c-94a3b8)' }}>
+                  <div style={{ maxHeight: 168, overflowY: 'auto', padding: '12px 14px', borderRadius: 10, background: 'rgba(var(--ink-rgb),0.02)', border: '1px solid rgba(var(--ink-rgb),0.06)', fontSize: 12, lineHeight: 1.65, color: 'var(--c-94a3b8)' }}>
                     <p style={{ marginBottom: 10 }}>{BETA_TERMS}</p>
                     <p style={{ marginBottom: 10 }}>{betaRhythm(termsPhase)}</p>
                     <p>{BETA_RIGHTS}</p>
@@ -475,7 +475,7 @@ function AccessContent() {
                     type="checkbox"
                     checked={termsAccepted}
                     onChange={e => setTermsAccepted(e.target.checked)}
-                    style={{ marginTop: 3, accentColor: '#7c3aed', width: 16, height: 16, flexShrink: 0 }}
+                    style={{ marginTop: 3, accentColor: 'var(--ink)', width: 16, height: 16, flexShrink: 0 }}
                   />
                   <span>
                     {lang === 'fr' ? "J'accepte les " : 'I accept the '}
@@ -502,7 +502,7 @@ function AccessContent() {
 
           {step === 'generating' && (
             <div className="step-enter" style={{ textAlign: 'center', padding: '60px 0' }}>
-              <div style={{ width: 48, height: 48, margin: '0 auto 24px', borderRadius: '50%', border: '3px solid rgba(124,58,237,0.15)', borderTopColor: '#7c3aed', animation: 'spin 0.8s linear infinite' }} />
+              <div style={{ width: 48, height: 48, margin: '0 auto 24px', borderRadius: '50%', border: '3px solid rgba(var(--accent-rgb),0.15)', borderTopColor: 'var(--ink)', animation: 'spin 0.8s linear infinite' }} />
               <p style={{ fontSize: 14, color: 'var(--c-94a3b8)', fontWeight: 500, animation: 'pulse 1.5s ease infinite' }}>{lang === 'fr' ? 'Génération de votre clé...' : 'Generating your key...'}</p>
               <p style={{ fontSize: 12, color: 'var(--c-334155)', marginTop: 8 }}>{lang === 'fr' ? 'Chiffrement local en cours' : 'Local encryption in progress'}</p>
             </div>
@@ -556,12 +556,12 @@ function AccessContent() {
                     type="button"
                     disabled={option.disabled}
                     onClick={() => setStep(option.id)}
-                    style={{ textAlign: 'left', padding: '16px 18px', background: 'var(--c-0d0d10)', border: `1px solid ${option.id === 'passkey' && !option.disabled ? 'rgba(124,58,237,0.35)' : 'rgba(var(--ink),0.07)'}`, borderRadius: 14, cursor: option.disabled ? 'not-allowed' : 'pointer', opacity: option.disabled ? 0.5 : 1, fontFamily: 'Inter, sans-serif', color: 'var(--c-f1f5f9)' }}
+                    style={{ textAlign: 'left', padding: '16px 18px', background: 'var(--c-0d0d10)', border: `1px solid ${option.id === 'passkey' && !option.disabled ? 'rgba(var(--accent-rgb),0.35)' : 'rgba(var(--ink-rgb),0.07)'}`, borderRadius: 14, cursor: option.disabled ? 'not-allowed' : 'pointer', opacity: option.disabled ? 0.5 : 1, fontFamily: 'inherit', color: 'var(--c-f1f5f9)' }}
                   >
                     <span style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
                       <span style={{ fontSize: 14, fontWeight: 700 }}>{option.title}</span>
                       {option.badge && (
-                        <span style={{ fontSize: 10, fontWeight: 700, color: 'var(--c-a78bfa)', background: 'rgba(124,58,237,0.12)', padding: '2px 8px', borderRadius: 6 }}>{option.badge}</span>
+                        <span style={{ fontSize: 10, fontWeight: 700, color: 'var(--c-a78bfa)', background: 'rgba(var(--accent-rgb),0.12)', padding: '2px 8px', borderRadius: 6 }}>{option.badge}</span>
                       )}
                     </span>
                     <span style={{ display: 'block', fontSize: 12.5, color: 'var(--c-94a3b8)', lineHeight: 1.6 }}>
@@ -591,7 +591,7 @@ function AccessContent() {
                     : 'Your device will ask for Face ID, your fingerprint or your PIN. The passkey encrypts your Veilix key on your device: the server only receives an encrypted blob.'}
                 </p>
               </div>
-              <div style={{ background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink),0.07)', borderRadius: 14, padding: 24, display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div style={{ background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink-rgb),0.07)', borderRadius: 14, padding: 24, display: 'flex', flexDirection: 'column', gap: 14 }}>
                 <p style={{ fontSize: 12, color: 'var(--c-94a3b8)', lineHeight: 1.65 }}>
                   {lang === 'fr'
                     ? 'Conseil : ajoutez ensuite un fichier de récupération dans les paramètres, au cas où vous perdriez l’accès à votre gestionnaire de passkeys.'
@@ -619,7 +619,7 @@ function AccessContent() {
                     : 'The file holds a decryption key, the server keeps your Veilix key encrypted. One is useless without the other, and you can revoke the file at any time.'}
                 </p>
               </div>
-              <div style={{ background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink),0.07)', borderRadius: 14, padding: 24, display: 'flex', flexDirection: 'column', gap: 16 }}>
+              <div style={{ background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink-rgb),0.07)', borderRadius: 14, padding: 24, display: 'flex', flexDirection: 'column', gap: 16 }}>
                 <Button variant={fileDownloaded ? 'secondary' : 'primary'} size="md" onClick={handleFileDownload} style={{ width: '100%' }}>
                   {fileDownloaded
                     ? (lang === 'fr' ? 'Télécharger à nouveau' : 'Download again')
@@ -632,7 +632,7 @@ function AccessContent() {
                     disabled={!fileDownloaded}
                     checked={fileStored}
                     onChange={e => setFileStored(e.target.checked)}
-                    style={{ marginTop: 3, accentColor: '#7c3aed', width: 16, height: 16, flexShrink: 0 }}
+                    style={{ marginTop: 3, accentColor: 'var(--ink)', width: 16, height: 16, flexShrink: 0 }}
                   />
                   <span>
                     {lang === 'fr'
@@ -662,9 +662,9 @@ function AccessContent() {
               </div>
 
               <div style={{ position: 'relative', marginBottom: 12 }}>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8, padding: 20, background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink),0.07)', borderRadius: 14, filter: revealed ? 'none' : 'blur(8px)', userSelect: revealed ? 'text' : 'none', transition: 'filter 0.3s' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8, padding: 20, background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink-rgb),0.07)', borderRadius: 14, filter: revealed ? 'none' : 'blur(8px)', userSelect: revealed ? 'text' : 'none', transition: 'filter 0.3s' }}>
                   {identity.seedPhrase.split(' ').map((word, i) => (
-                    <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 10px', background: 'rgba(var(--ink),0.02)', border: '1px solid rgba(var(--ink),0.04)', borderRadius: 8 }}>
+                    <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 10px', background: 'rgba(var(--ink-rgb),0.02)', border: '1px solid rgba(var(--ink-rgb),0.04)', borderRadius: 8 }}>
                       <span style={{ fontSize: 10, color: 'var(--c-475569)', fontWeight: 600, minWidth: 14 }}>{i + 1}</span>
                       <span style={{ fontSize: 13, fontFamily: 'monospace', color: 'var(--c-e2e8f0)' }}>{word}</span>
                     </div>
@@ -672,8 +672,8 @@ function AccessContent() {
                 </div>
                 {!revealed && (
                   <button onClick={() => setRevealed(true)} style={{ position: 'absolute', inset: 0, background: 'rgba(var(--bg-rgb),0.5)', border: 'none', borderRadius: 14, cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 10 }}>
-                    <div style={{ width: 40, height: 40, borderRadius: 10, background: 'rgba(124,58,237,0.15)', border: '1px solid rgba(124,58,237,0.3)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#a78bfa" strokeWidth="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><circle cx="12" cy="12" r="3" /></svg>
+                    <div style={{ width: 40, height: 40, borderRadius: 10, background: 'rgba(var(--accent-rgb),0.15)', border: '1px solid rgba(var(--accent-rgb),0.3)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2348c9" strokeWidth="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><circle cx="12" cy="12" r="3" /></svg>
                     </div>
                     <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--c-a78bfa)' }}>{t.access.clickToReveal}</span>
                   </button>
@@ -688,7 +688,7 @@ function AccessContent() {
                     showToast(lang === 'fr' ? 'Phrase copiée' : 'Phrase copied', 'success')
                     setTimeout(() => setCopiedSeed(false), 2000)
                   }}
-                  style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 7, width: '100%', padding: '10px', marginBottom: 20, background: copiedSeed ? 'rgba(34,197,94,0.08)' : 'rgba(var(--ink),0.02)', border: `1px solid ${copiedSeed ? 'rgba(34,197,94,0.25)' : 'rgba(var(--ink),0.07)'}`, borderRadius: 10, cursor: 'pointer', transition: 'all .15s', fontFamily: 'Inter, sans-serif', fontSize: 12, fontWeight: 600, color: copiedSeed ? 'var(--c-4ade80)' : 'var(--c-94a3b8)' }}
+                  style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 7, width: '100%', padding: '10px', marginBottom: 20, background: copiedSeed ? 'rgba(34,197,94,0.08)' : 'rgba(var(--ink-rgb),0.02)', border: `1px solid ${copiedSeed ? 'rgba(34,197,94,0.25)' : 'rgba(var(--ink-rgb),0.07)'}`, borderRadius: 10, cursor: 'pointer', transition: 'all .15s', fontFamily: 'inherit', fontSize: 12, fontWeight: 600, color: copiedSeed ? 'var(--c-4ade80)' : 'var(--c-94a3b8)' }}
                 >
                   {copiedSeed ? (
                     <>
@@ -735,7 +735,7 @@ function AccessContent() {
                 </p>
               </div>
 
-              <div style={{ background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink),0.07)', borderRadius: 14, padding: 24 }}>
+              <div style={{ background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink-rgb),0.07)', borderRadius: 14, padding: 24 }}>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 16, marginBottom: 24 }}>
                   {checkIndices.map(i => (
                     <Input key={i} label={`${lang === 'fr' ? 'Mot' : 'Word'} n°${i + 1}`} value={confirmWords[i] || ''} onChange={e => setConfirmWords(prev => ({ ...prev, [i]: e.target.value }))} placeholder="..." />
@@ -763,7 +763,7 @@ function AccessContent() {
                 </p>
               </div>
 
-              <div style={{ background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink),0.07)', borderRadius: 14, padding: 24, display: 'flex', flexDirection: 'column', gap: 18 }}>
+              <div style={{ background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink-rgb),0.07)', borderRadius: 14, padding: 24, display: 'flex', flexDirection: 'column', gap: 18 }}>
                 <Input
                   id="contact-email"
                   type="email"
@@ -774,7 +774,7 @@ function AccessContent() {
                   autoComplete="email"
                 />
 
-                <div style={{ padding: '12px 14px', borderRadius: 10, background: 'rgba(124,58,237,0.06)', border: '1px solid rgba(124,58,237,0.18)', fontSize: 12, lineHeight: 1.65, color: 'var(--c-a5a3c4)' }}>
+                <div style={{ padding: '12px 14px', borderRadius: 10, background: 'rgba(var(--accent-rgb),0.06)', border: '1px solid rgba(var(--accent-rgb),0.18)', fontSize: 12, lineHeight: 1.65, color: 'var(--c-a5a3c4)' }}>
                   <p style={{ fontWeight: 600, color: 'var(--c-c4b5fd)', marginBottom: 6 }}>
                     {lang === 'fr' ? 'Comment elle est protégée' : 'How it is protected'}
                   </p>
@@ -816,15 +816,15 @@ function AccessContent() {
               </div>
 
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 18 }}>
-                <div style={{ flex: 1, height: 1, background: 'rgba(var(--ink),0.06)' }} />
+                <div style={{ flex: 1, height: 1, background: 'rgba(var(--ink-rgb),0.06)' }} />
                 <span style={{ fontSize: 11, color: 'var(--c-334155)', fontWeight: 600 }}>{lang === 'fr' ? 'OU AVEC VOS 12 MOTS' : 'OR WITH YOUR 12 WORDS'}</span>
-                <div style={{ flex: 1, height: 1, background: 'rgba(var(--ink),0.06)' }} />
+                <div style={{ flex: 1, height: 1, background: 'rgba(var(--ink-rgb),0.06)' }} />
               </div>
 
-              <div style={{ background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink),0.07)', borderRadius: 14, padding: 24 }}>
+              <div style={{ background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink-rgb),0.07)', borderRadius: 14, padding: 24 }}>
                 <div style={{ display: 'flex', gap: 8, marginBottom: 18 }}>
                   <div style={{ position: 'relative', flex: 1 }}>
-                    <input type="text" placeholder={t.access.pastePlaceholder} onPaste={e => handleWordPaste(0, e)} onChange={() => {}} value="" style={{ width: '100%', padding: '12px 14px', background: 'var(--c-0a0a0c)', border: '1px dashed rgba(124,58,237,0.3)', borderRadius: 10, fontSize: 13, color: 'var(--c-94a3b8)', outline: 'none', fontFamily: 'Inter, sans-serif' }} />
+                    <input type="text" placeholder={t.access.pastePlaceholder} onPaste={e => handleWordPaste(0, e)} onChange={() => {}} value="" style={{ width: '100%', padding: '12px 14px', background: 'var(--c-0a0a0c)', border: '1px dashed rgba(var(--accent-rgb),0.3)', borderRadius: 10, fontSize: 13, color: 'var(--c-94a3b8)', outline: 'none', fontFamily: 'inherit' }} />
                   </div>
                   <button
                     type="button"
@@ -842,24 +842,24 @@ function AccessContent() {
                         showToast(lang === 'fr' ? 'Collage indisponible, utilisez Ctrl+V dans le champ' : 'Paste unavailable, use Ctrl+V in the field', 'error')
                       }
                     }}
-                    style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '0 14px', background: 'rgba(124,58,237,0.1)', border: '1px solid rgba(124,58,237,0.25)', borderRadius: 10, cursor: 'pointer', fontFamily: 'Inter, sans-serif', fontSize: 12, fontWeight: 600, color: 'var(--c-a78bfa)', whiteSpace: 'nowrap', transition: 'background .15s' }}
-                    onMouseEnter={e => (e.currentTarget.style.background = 'rgba(124,58,237,0.18)')}
-                    onMouseLeave={e => (e.currentTarget.style.background = 'rgba(124,58,237,0.1)')}
+                    style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '0 14px', background: 'rgba(var(--accent-rgb),0.1)', border: '1px solid rgba(var(--accent-rgb),0.25)', borderRadius: 10, cursor: 'pointer', fontFamily: 'inherit', fontSize: 12, fontWeight: 600, color: 'var(--c-a78bfa)', whiteSpace: 'nowrap', transition: 'background .15s' }}
+                    onMouseEnter={e => (e.currentTarget.style.background = 'rgba(var(--accent-rgb),0.18)')}
+                    onMouseLeave={e => (e.currentTarget.style.background = 'rgba(var(--accent-rgb),0.1)')}
                   >
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#a78bfa" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="8" y="2" width="8" height="4" rx="1" /><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" /></svg>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#2348c9" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="8" y="2" width="8" height="4" rx="1" /><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" /></svg>
                     {t.access.pasteBtn}
                   </button>
                 </div>
 
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 18 }}>
-                  <div style={{ flex: 1, height: 1, background: 'rgba(var(--ink),0.06)' }} />
+                  <div style={{ flex: 1, height: 1, background: 'rgba(var(--ink-rgb),0.06)' }} />
                   <span style={{ fontSize: 11, color: 'var(--c-334155)', fontWeight: 600 }}>{t.access.manualSeparator}</span>
-                  <div style={{ flex: 1, height: 1, background: 'rgba(var(--ink),0.06)' }} />
+                  <div style={{ flex: 1, height: 1, background: 'rgba(var(--ink-rgb),0.06)' }} />
                 </div>
 
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8, marginBottom: 20 }}>
                   {restoreWords.map((word, i) => (
-                    <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '0 10px', background: 'var(--c-0a0a0c)', border: '1px solid rgba(var(--ink),0.07)', borderRadius: 8, transition: 'border-color .15s' }}>
+                    <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '0 10px', background: 'var(--c-0a0a0c)', border: '1px solid rgba(var(--ink-rgb),0.07)', borderRadius: 8, transition: 'border-color .15s' }}>
                       <span style={{ fontSize: 10, color: 'var(--c-475569)', fontWeight: 600, minWidth: 14, flexShrink: 0 }}>{i + 1}</span>
                       <input
                         ref={el => { restoreInputRefs.current[i] = el }}

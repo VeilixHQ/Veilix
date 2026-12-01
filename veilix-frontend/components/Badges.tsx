@@ -23,12 +23,12 @@ export function BadgeDefs() {
     <svg width="0" height="0" style={{ position: 'absolute' }} aria-hidden="true" focusable="false">
       <defs>
         <linearGradient id="vx-c-light" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#f5f3ff" /><stop offset="1" stopColor="#c4b5fd" /></linearGradient>
-        <linearGradient id="vx-c-light2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#ddd6fe" /><stop offset="1" stopColor="#a78bfa" /></linearGradient>
-        <linearGradient id="vx-c-mid" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#a5b4fc" /><stop offset="1" stopColor="#6d28d9" /></linearGradient>
-        <linearGradient id="vx-c-mid2" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor="#8b5cf6" /><stop offset="1" stopColor="#7c3aed" /></linearGradient>
+        <linearGradient id="vx-c-light2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#ddd6fe" /><stop offset="1" stopColor="#2348c9" /></linearGradient>
+        <linearGradient id="vx-c-mid" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#a5b4fc" /><stop offset="1" stopColor="var(--ink-hover)" /></linearGradient>
+        <linearGradient id="vx-c-mid2" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor="var(--ink)" /><stop offset="1" stopColor="var(--ink)" /></linearGradient>
         <linearGradient id="vx-c-dark" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#5b21b6" /><stop offset="1" stopColor="#2e1065" /></linearGradient>
-        <linearGradient id="vx-c-dark2" x1="1" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#6d28d9" /><stop offset="1" stopColor="#3b0764" /></linearGradient>
-        <radialGradient id="vx-c-table" cx="0.4" cy="0.35" r="0.75"><stop offset="0" stopColor="#ede9fe" /><stop offset="0.35" stopColor="#a78bfa" /><stop offset="0.8" stopColor="#6d28d9" /><stop offset="1" stopColor="#4c1d95" /></radialGradient>
+        <linearGradient id="vx-c-dark2" x1="1" y1="0" x2="0" y2="1"><stop offset="0" stopColor="var(--ink-hover)" /><stop offset="1" stopColor="#3b0764" /></linearGradient>
+        <radialGradient id="vx-c-table" cx="0.4" cy="0.35" r="0.75"><stop offset="0" stopColor="#ede9fe" /><stop offset="0.35" stopColor="#2348c9" /><stop offset="0.8" stopColor="var(--ink-hover)" /><stop offset="1" stopColor="#4c1d95" /></radialGradient>
 
         <linearGradient id="vx-s-body" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#bae6fd" /><stop offset="0.35" stopColor="#38bdf8" /><stop offset="0.75" stopColor="#0369a1" /><stop offset="1" stopColor="#0c4a6e" /></linearGradient>
         <linearGradient id="vx-s-inner" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#0c4a6e" /><stop offset="1" stopColor="#082f49" /></linearGradient>
@@ -116,7 +116,7 @@ export function BadgeRow({ badges }: { badges: AccountBadge[] }) {
         .vx-badge svg{filter:drop-shadow(0 3px 4px rgba(0,0,0,.5));transition:transform .2s ease}
         .vx-badge:hover svg,.vx-badge:focus-visible svg{transform:translateY(-2px) scale(1.08)}
         .vx-badge:focus-visible{outline:2px solid var(--c-a78bfa);outline-offset:3px}
-        .vx-badge-tip{position:absolute;bottom:calc(100% + 10px);left:50%;transform:translate(-50%,4px);width:max-content;max-width:200px;padding:7px 10px;border-radius:8px;background:var(--c-1a1a24);border:1px solid rgba(var(--ink),.1);font-size:11.5px;line-height:1.4;color:var(--c-f1f5f9);text-align:left;opacity:0;pointer-events:none;transition:opacity .15s,transform .15s;z-index:5}
+        .vx-badge-tip{position:absolute;bottom:calc(100% + 10px);left:50%;transform:translate(-50%,4px);width:max-content;max-width:200px;padding:7px 10px;border-radius:8px;background:var(--c-1a1a24);border:1px solid rgba(var(--ink-rgb),.1);font-size:11.5px;line-height:1.4;color:var(--c-f1f5f9);text-align:left;opacity:0;pointer-events:none;transition:opacity .15s,transform .15s;z-index:5}
         .vx-badge-tip span{display:block;color:var(--c-94a3b8);font-size:11px}
         .vx-badge:hover .vx-badge-tip,.vx-badge:focus-visible .vx-badge-tip{opacity:1;transform:translate(-50%,0)}
         @media (prefers-reduced-motion: reduce){.vx-badge svg,.vx-badge-tip{transition:none}}

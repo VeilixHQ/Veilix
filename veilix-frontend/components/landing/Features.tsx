@@ -10,8 +10,8 @@ export function Features({ t }: { t: Translations }) {
       style={{
         padding: '96px 24px',
         background: 'var(--c-0d0d10)',
-        borderTop: '1px solid rgba(var(--ink),0.06)',
-        borderBottom: '1px solid rgba(var(--ink),0.06)',
+        borderTop: '1px solid rgba(var(--ink-rgb),0.06)',
+        borderBottom: '1px solid rgba(var(--ink-rgb),0.06)',
       }}
     >
       <div style={{ maxWidth: 1060, margin: '0 auto' }}>
@@ -56,8 +56,8 @@ export function Features({ t }: { t: Translations }) {
               display: 'grid',
               gridTemplateColumns: 'repeat(3, 1fr)',
               gap: '1px',
-              background: 'rgba(var(--ink),0.05)',
-              border: '1px solid rgba(var(--ink),0.05)',
+              background: 'rgba(var(--ink-rgb),0.05)',
+              border: '1px solid rgba(var(--ink-rgb),0.05)',
               borderRadius: 14,
               overflow: 'hidden',
             }}

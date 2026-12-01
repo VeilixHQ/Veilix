@@ -44,7 +44,7 @@ export function NotificationsPanel({ lang, plan, onToast }: { lang: Lang; plan: 
               <input type="checkbox" checked={pack && prefs.leak_alerts} disabled={!pack} onChange={e => setPrefs({ ...prefs, leak_alerts: e.target.checked })} />
               <span>{t.leakAlerts}</span>
             </span>
-            {!pack && <Link href="/pricing" style={{ fontSize: 11, fontWeight: 700, color: '#fff', background: '#7c3aed', padding: '5px 12px', borderRadius: 6, textDecoration: 'none', whiteSpace: 'nowrap' }}>{t.packBadge}</Link>}
+            {!pack && <Link href="/pricing" style={{ fontSize: 11, fontWeight: 700, color: '#fff', background: 'var(--ink)', padding: '5px 12px', borderRadius: 6, textDecoration: 'none', whiteSpace: 'nowrap' }}>{t.packBadge}</Link>}
           </label>
           <label style={{ display: 'flex', alignItems: 'center', gap: 12, fontSize: 13, cursor: 'pointer' }}>
             <input type="checkbox" checked={prefs.weekly_digest} onChange={e => setPrefs({ ...prefs, weekly_digest: e.target.checked })} />

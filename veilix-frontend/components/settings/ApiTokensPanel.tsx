@@ -71,9 +71,9 @@ export function ApiTokensPanel({ lang, plan, apiUrl, onToast }: { lang: Lang; pl
       ) : tokens.length === 0 ? (
         <p style={{ fontSize: 13, color: 'var(--c-64748b)', marginBottom: 16 }}>{t.apiEmpty}</p>
       ) : (
-        <ul style={{ listStyle: 'none', border: '1px solid rgba(var(--ink),0.06)', borderRadius: 10, overflow: 'hidden', marginBottom: 16 }}>
+        <ul style={{ listStyle: 'none', border: '1px solid rgba(var(--ink-rgb),0.06)', borderRadius: 10, overflow: 'hidden', marginBottom: 16 }}>
           {tokens.map((token, i) => (
-            <li key={token.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, padding: '10px 14px', borderTop: i === 0 ? 'none' : '1px solid rgba(var(--ink),0.05)' }}>
+            <li key={token.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, padding: '10px 14px', borderTop: i === 0 ? 'none' : '1px solid rgba(var(--ink-rgb),0.05)' }}>
               <div style={{ minWidth: 0 }}>
                 <div style={{ fontSize: 13, color: 'var(--c-e2e8f0)' }}>{token.name}</div>
                 <div style={{ fontSize: 11, color: 'var(--c-64748b)', fontFamily: MONO }}>{token.prefix}… · {new Date(token.created_at).toLocaleDateString(lang === 'fr' ? 'fr-FR' : 'en-GB')}</div>
@@ -84,7 +84,7 @@ export function ApiTokensPanel({ lang, plan, apiUrl, onToast }: { lang: Lang; pl
         </ul>
       )}
       <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--c-94a3b8)', marginBottom: 8 }}>{t.apiExample}</div>
-      <pre style={{ background: '#070709', padding: 14, borderRadius: 10, border: '1px solid rgba(139,92,246,0.2)', fontSize: 12, fontFamily: MONO, color: 'var(--c-e2e8f0)', overflowX: 'auto', margin: 0 }}>{example}</pre>
+      <pre style={{ background: '#070709', padding: 14, borderRadius: 10, border: '1px solid rgba(var(--accent-rgb),0.2)', fontSize: 12, fontFamily: MONO, color: 'var(--c-e2e8f0)', overflowX: 'auto', margin: 0 }}>{example}</pre>
     </div>
   )
 }

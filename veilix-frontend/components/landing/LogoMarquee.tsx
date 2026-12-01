@@ -13,7 +13,7 @@ const LOGOS = [
 export function LogoMarquee({ label }: { label: string }) {
   const tripled = [...LOGOS, ...LOGOS, ...LOGOS]
   return (
-    <div style={{ padding: '52px 0', borderTop: '1px solid rgba(var(--ink),0.06)', borderBottom: '1px solid rgba(var(--ink),0.06)', background: 'var(--c-0d0d10)', overflow: 'hidden' }}>
+    <div style={{ padding: '52px 0', borderTop: '1px solid rgba(var(--ink-rgb),0.06)', borderBottom: '1px solid rgba(var(--ink-rgb),0.06)', background: 'var(--c-0d0d10)', overflow: 'hidden' }}>
       <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--c-334155)', textTransform: 'uppercase', letterSpacing: '0.8px', textAlign: 'center', marginBottom: 28 }}>{label}</div>
       <div style={{ position: 'relative', overflow: 'hidden' }}>
         <div className="marquee-track">

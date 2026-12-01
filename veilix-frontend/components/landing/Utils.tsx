@@ -14,9 +14,9 @@ export function BackToTop({ label }: { label: string }) {
     <button
       onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
       title={label}
-      style={{ position: 'fixed', bottom: 28, right: 28, zIndex: 300, width: 44, height: 44, borderRadius: '50%', background: 'rgba(124,58,237,0.15)', border: '1px solid rgba(124,58,237,0.3)', color: 'var(--c-a78bfa)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', backdropFilter: 'blur(8px)', transition: 'all 0.2s', fontSize: 18 }}
-      onMouseEnter={e => { e.currentTarget.style.background = 'rgba(124,58,237,0.3)' }}
-      onMouseLeave={e => { e.currentTarget.style.background = 'rgba(124,58,237,0.15)' }}
+      style={{ position: 'fixed', bottom: 28, right: 28, zIndex: 300, width: 44, height: 44, borderRadius: '50%', background: 'rgba(var(--accent-rgb),0.15)', border: '1px solid rgba(var(--accent-rgb),0.3)', color: 'var(--c-a78bfa)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', backdropFilter: 'blur(8px)', transition: 'all 0.2s', fontSize: 18 }}
+      onMouseEnter={e => { e.currentTarget.style.background = 'rgba(var(--accent-rgb),0.3)' }}
+      onMouseLeave={e => { e.currentTarget.style.background = 'rgba(var(--accent-rgb),0.15)' }}
     >
       ↑
     </button>

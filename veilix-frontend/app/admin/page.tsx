@@ -12,8 +12,8 @@ type Tester = { code_id: number; phase: string; code_status: string; created_at:
 type Overview = { phases: { private: Phase }; public_beta: PublicBeta; launch: Launch; metrics: Record<string, number>; testers: Tester[] }
 type Feedback = { id: number; key_id: number; submitted_at: string; is_final: boolean; answers: Record<string, unknown> }
 
-const CARD: React.CSSProperties = { background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink),0.06)', borderRadius: 12, padding: '16px 18px', minWidth: 0 }
-const CELL: React.CSSProperties = { padding: '9px 10px', borderBottom: '1px solid rgba(var(--ink),0.05)', textAlign: 'left', whiteSpace: 'nowrap', fontSize: 12.5 }
+const CARD: React.CSSProperties = { background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink-rgb),0.06)', borderRadius: 12, padding: '16px 18px', minWidth: 0 }
+const CELL: React.CSSProperties = { padding: '9px 10px', borderBottom: '1px solid rgba(var(--ink-rgb),0.05)', textAlign: 'left', whiteSpace: 'nowrap', fontSize: 12.5 }
 const METRIC_LABELS: Record<string, string> = { testers: 'Testeurs inscrits', with_alias: 'Ont créé un alias', aliases: 'Alias créés', feedback: 'Retours reçus', suspended: 'Suspendus' }
 
 function stateOf(t: Tester) {
@@ -84,7 +84,7 @@ export default function AdminPage() {
 
   if (denied) {
     return (
-      <main style={{ minHeight: '100vh', background: 'var(--c-060608)', color: 'var(--c-f1f5f9)', fontFamily: 'Inter, sans-serif', display: 'grid', placeItems: 'center', padding: 24 }}>
+      <main style={{ minHeight: '100vh', background: 'var(--c-060608)', color: 'var(--c-f1f5f9)', fontFamily: 'inherit', display: 'grid', placeItems: 'center', padding: 24 }}>
         <div style={{ textAlign: 'center' }}>
           <p style={{ fontSize: 15, fontWeight: 700, marginBottom: 8 }}>Page introuvable</p>
           <Link href="/" style={{ color: 'var(--c-a78bfa)', fontSize: 13 }}>Retour à l&apos;accueil</Link>
@@ -94,7 +94,7 @@ export default function AdminPage() {
   }
 
   return (
-    <main style={{ minHeight: '100vh', background: 'var(--c-060608)', color: 'var(--c-f1f5f9)', fontFamily: 'Inter, sans-serif', padding: '40px max(16px, 3vw) 64px' }}>
+    <main style={{ minHeight: '100vh', background: 'var(--c-060608)', color: 'var(--c-f1f5f9)', fontFamily: 'inherit', padding: '40px max(16px, 3vw) 64px' }}>
       <div style={{ maxWidth: 1100, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 28 }}>
         <header style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
           <div>
@@ -124,11 +124,11 @@ export default function AdminPage() {
                   {privateBeta.waiting} en attente · {privateBeta.invited} invités · {privateBeta.registered} inscrits
                   {privateBeta.ends_at && <><br />Clôture le {formatDate(privateBeta.ends_at)}</>}
                 </p>
-                <div style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid rgba(var(--ink),0.06)' }}>
+                <div style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid rgba(var(--ink-rgb),0.06)' }}>
                   <p style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--c-94a3b8)', marginBottom: 6 }}>Lien d&apos;invitation à envoyer aux testeurs</p>
                   {privateBeta.invite_url ? (
                     <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                      <code style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 11.5, padding: '6px 8px', borderRadius: 6, background: 'rgba(var(--ink),0.04)', color: 'var(--c-cbd5e1)', userSelect: 'all' }}>{privateBeta.invite_url}</code>
+                      <code style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 11.5, padding: '6px 8px', borderRadius: 6, background: 'rgba(var(--ink-rgb),0.04)', color: 'var(--c-cbd5e1)', userSelect: 'all' }}>{privateBeta.invite_url}</code>
                       <Button variant="secondary" size="sm" onClick={() => copyInvite(privateBeta.invite_url as string)}>{copied ? 'Copié' : 'Copier'}</Button>
                     </div>
                   ) : (

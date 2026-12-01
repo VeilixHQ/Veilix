@@ -39,7 +39,7 @@ export function TypewriterCTA({ t }: { t: Translations }) {
 
   return (
     <section ref={ref} style={{ padding: '100px 24px', textAlign: 'center', position: 'relative', overflow: 'hidden', background: 'var(--c-060608)' }}>
-      <div style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%,-50%)', width: 700, height: 400, background: 'radial-gradient(ellipse, rgba(124,58,237,0.09) 0%, transparent 70%)', pointerEvents: 'none' }} />
+      <div style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%,-50%)', width: 700, height: 400, background: 'radial-gradient(ellipse, rgba(var(--accent-rgb),0.09) 0%, transparent 70%)', pointerEvents: 'none' }} />
       <div style={{ maxWidth: 580, margin: '0 auto', position: 'relative', zIndex: 1 }}>
         <h2 style={{ fontSize: 'clamp(22px, 3.2vw, 40px)', fontWeight: 800, letterSpacing: '-1.5px', marginBottom: 16, lineHeight: 1.2 }}>
           <span>{displayed.slice(0, split)}{!done && displayed.length <= split && cursor}</span>
@@ -47,7 +47,7 @@ export function TypewriterCTA({ t }: { t: Translations }) {
         </h2>
         <p style={{ fontSize: 15, color: 'var(--c-64748b)', marginBottom: 28, lineHeight: 1.7, opacity: done ? 1 : 0, transition: 'opacity 0.6s ease 0.3s' }}>{signupOpen ? t.ctaSub : t.waitlist.sub}</p>
         <div style={{ opacity: done ? 1 : 0, transition: 'opacity 0.6s ease 0.6s, transform 0.6s ease 0.6s', transform: done ? 'translateY(0)' : 'translateY(8px)' }}>
-          <Link href={startHref(signupOpen)} style={{ padding: '13px 28px', borderRadius: 9, fontSize: 14, fontWeight: 600, color: '#fff', background: '#7c3aed', textDecoration: 'none', display: 'inline-block' }}>{signupOpen ? t.ctaBtn : t.waitlist.cta}</Link>
+          <Link href={startHref(signupOpen)} style={{ padding: '13px 28px', borderRadius: 9, fontSize: 14, fontWeight: 600, color: '#fff', background: 'var(--ink)', textDecoration: 'none', display: 'inline-block' }}>{signupOpen ? t.ctaBtn : t.waitlist.cta}</Link>
         </div>
       </div>
     </section>

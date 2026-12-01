@@ -10,7 +10,7 @@ export function ContentShell({ breadcrumb, children, lang: initialLang = 'fr' }:
   const t = T[lang]
 
   return (
-    <div style={{ minHeight: '100vh', background: 'var(--c-060608)', color: 'var(--c-f1f5f9)', fontFamily: 'Inter, sans-serif' }}>
+    <div style={{ minHeight: '100vh', background: 'var(--c-060608)', color: 'var(--c-f1f5f9)', fontFamily: 'inherit' }}>
       <SiteNav t={t} lang={lang} setLang={setLang} mode="public" />
       <main style={{ maxWidth: 780, margin: '0 auto', padding: '112px 24px 80px' }}>
         <nav aria-label="Fil d'Ariane" style={{ fontSize: 13, color: 'var(--c-64748b)', marginBottom: 28 }}>

@@ -42,7 +42,7 @@ export function SocialProof({ lang }: Props) {
       style={{
         padding: '96px 24px',
         background: 'var(--c-0d0d10)',
-        borderTop: '1px solid rgba(var(--ink),0.06)',
+        borderTop: '1px solid rgba(var(--ink-rgb),0.06)',
       }}
     >
       <div
@@ -67,7 +67,7 @@ export function SocialProof({ lang }: Props) {
                 aspectRatio: '4 / 5',
                 borderRadius: 20,
                 overflow: 'hidden',
-                border: '1px solid rgba(var(--ink),0.07)',
+                border: '1px solid rgba(var(--ink-rgb),0.07)',
                 background: 'var(--c-0a0a0c)',
                 boxShadow: '0 32px 80px rgba(0,0,0,0.5)',
               }}
@@ -151,8 +151,8 @@ export function SocialProof({ lang }: Props) {
                       gap: 6,
                       padding: '6px 12px',
                       borderRadius: 8,
-                      background: 'rgba(124,58,237,0.07)',
-                      border: '1px solid rgba(124,58,237,0.18)',
+                      background: 'rgba(var(--accent-rgb),0.07)',
+                      border: '1px solid rgba(var(--accent-rgb),0.18)',
                     }}
                   >
                     <span
@@ -160,7 +160,7 @@ export function SocialProof({ lang }: Props) {
                         width: 5,
                         height: 5,
                         borderRadius: '50%',
-                        background: '#7c3aed',
+                        background: 'var(--ink)',
                         flexShrink: 0,
                       }}
                     />

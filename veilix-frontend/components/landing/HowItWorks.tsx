@@ -21,7 +21,7 @@ export function HowItWorks({ t }: { t: Translations }) {
             <div style={{ display: 'flex', flexDirection: 'column', gap: 28 }}>
               {t.howSteps.map((s) => (
                 <div key={s.n} style={{ display: 'flex', gap: 16, alignItems: 'flex-start' }}>
-                  <div style={{ width: 28, height: 28, borderRadius: 8, flexShrink: 0, background: 'rgba(124,58,237,0.1)', border: '1px solid rgba(124,58,237,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 700, color: 'var(--c-a78bfa)' }}>
+                  <div style={{ width: 28, height: 28, borderRadius: 8, flexShrink: 0, background: 'rgba(var(--accent-rgb),0.1)', border: '1px solid rgba(var(--accent-rgb),0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 700, color: 'var(--c-a78bfa)' }}>
                     {s.n}
                   </div>
                   <div>
@@ -38,19 +38,19 @@ export function HowItWorks({ t }: { t: Translations }) {
           </FadeInSection>
 
           <FadeInSection delay={100}>
-            <div style={{ background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink),0.06)', borderRadius: 14, overflow: 'hidden' }}>
+            <div style={{ background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink-rgb),0.06)', borderRadius: 14, overflow: 'hidden' }}>
               
-              <div style={{ padding: '14px 18px', borderBottom: '1px solid rgba(var(--ink),0.06)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div style={{ padding: '14px 18px', borderBottom: '1px solid rgba(var(--ink-rgb),0.06)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--c-94a3b8)' }}>
                   {t.howVisualTitle}
                 </span>
-                <span style={{ padding: '5px 12px', borderRadius: 6, fontSize: 11, fontWeight: 600, background: 'rgba(124,58,237,0.1)', border: '1px solid rgba(124,58,237,0.2)', color: 'var(--c-a78bfa)' }}>
+                <span style={{ padding: '5px 12px', borderRadius: 6, fontSize: 11, fontWeight: 600, background: 'rgba(var(--accent-rgb),0.1)', border: '1px solid rgba(var(--accent-rgb),0.2)', color: 'var(--c-a78bfa)' }}>
                   {t.howVisualBtn}
                 </span>
               </div>
 
               {t.howVisualLast && (
-                <div style={{ padding: '14px 18px', background: 'rgba(124,58,237,0.04)', borderBottom: '1px solid rgba(var(--ink),0.06)' }}>
+                <div style={{ padding: '14px 18px', background: 'rgba(var(--accent-rgb),0.04)', borderBottom: '1px solid rgba(var(--ink-rgb),0.06)' }}>
                   <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--c-a78bfa)', marginBottom: 4 }}>
                     {t.howVisualLast.label}
                   </div>
@@ -70,7 +70,7 @@ export function HowItWorks({ t }: { t: Translations }) {
                     key={i}
                     style={{
                       padding: '13px 18px',
-                      borderBottom: i < t.howVisualRows.length - 1 ? '1px solid rgba(var(--ink),0.03)' : 'none',
+                      borderBottom: i < t.howVisualRows.length - 1 ? '1px solid rgba(var(--ink-rgb),0.03)' : 'none',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'space-between',
@@ -89,8 +89,8 @@ export function HowItWorks({ t }: { t: Translations }) {
                         fontSize: 11,
                         fontWeight: 500,
                         color: isBlocked ? '#f43f5e' : 'var(--c-94a3b8)',
-                        background: isBlocked ? 'rgba(244,63,94,0.1)' : 'rgba(var(--ink),0.03)',
-                        border: isBlocked ? '1px solid rgba(244,63,94,0.2)' : '1px solid rgba(var(--ink),0.05)',
+                        background: isBlocked ? 'rgba(244,63,94,0.1)' : 'rgba(var(--ink-rgb),0.03)',
+                        border: isBlocked ? '1px solid rgba(244,63,94,0.2)' : '1px solid rgba(var(--ink-rgb),0.05)',
                         padding: '2px 8px',
                         borderRadius: 6,
                       }}

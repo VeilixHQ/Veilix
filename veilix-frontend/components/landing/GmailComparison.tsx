@@ -31,8 +31,8 @@ function GmailCard({ t }: { t: Translations }) {
       desc: t.gmailBeforeDesc,
     },
     {
-      border: 'rgba(124,58,237,0.2)', bg: 'rgba(124,58,237,0.04)', dot: 'var(--c-a78bfa)',
-      label: t.gmailAfter, labelColor: 'var(--c-a78bfa)', borderInner: 'rgba(124,58,237,0.1)',
+      border: 'rgba(var(--accent-rgb),0.2)', bg: 'rgba(var(--accent-rgb),0.04)', dot: 'var(--c-a78bfa)',
+      label: t.gmailAfter, labelColor: 'var(--c-a78bfa)', borderInner: 'rgba(var(--accent-rgb),0.1)',
       count: visible ? cleanCount : '0',
       countBg: 'var(--c-4ade80)', countColor: '#052e16',
       rows: t.gmailRowsAfter, msg: t.gmailMsgAfter, times: timesAfter,

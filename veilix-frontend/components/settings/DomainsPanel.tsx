@@ -42,7 +42,7 @@ export function DomainsPanel({ lang, plan, onToast }: { lang: Lang; plan: string
   if (!available) {
     return (
       <div style={{ ...CARD, textAlign: 'center', padding: 28 }}>
-        <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--c-a78bfa)', background: 'rgba(124,58,237,0.12)', padding: '4px 10px', borderRadius: 6 }}>{t.soonBadge}</span>
+        <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--c-a78bfa)', background: 'rgba(var(--accent-rgb),0.12)', padding: '4px 10px', borderRadius: 6 }}>{t.soonBadge}</span>
         <h2 style={{ fontSize: 18, fontWeight: 700, marginTop: 14, marginBottom: 8, color: 'var(--c-f1f5f9)' }}>{t.domainsTitle}</h2>
         <p style={{ fontSize: 13, color: 'var(--c-94a3b8)', maxWidth: 480, margin: '0 auto', lineHeight: 1.6 }}>{t.soonDesc}</p>
       </div>
@@ -131,9 +131,9 @@ export function DomainsPanel({ lang, plan, onToast }: { lang: Lang; plan: string
           </div>
 
           <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--c-94a3b8)', marginBottom: 8 }}>{t.records}</div>
-          <div style={{ border: '1px solid rgba(var(--ink),0.06)', borderRadius: 10, overflow: 'hidden', marginBottom: 14 }}>
+          <div style={{ border: '1px solid rgba(var(--ink-rgb),0.06)', borderRadius: 10, overflow: 'hidden', marginBottom: 14 }}>
             {domain.records.map((record, i) => (
-              <div key={`${record.type}-${record.name}-${i}`} style={{ display: 'grid', gridTemplateColumns: '90px 56px minmax(0,1fr)', gap: 10, padding: '10px 12px', borderTop: i === 0 ? 'none' : '1px solid rgba(var(--ink),0.05)', fontSize: 12, alignItems: 'start' }}>
+              <div key={`${record.type}-${record.name}-${i}`} style={{ display: 'grid', gridTemplateColumns: '90px 56px minmax(0,1fr)', gap: 10, padding: '10px 12px', borderTop: i === 0 ? 'none' : '1px solid rgba(var(--ink-rgb),0.05)', fontSize: 12, alignItems: 'start' }}>
                 <span style={{ color: 'var(--c-64748b)' }}>{t.purpose[record.purpose] ?? record.purpose}</span>
                 <span style={{ fontFamily: MONO, color: 'var(--c-a78bfa)' }}>{record.type}{record.priority ? ` ${record.priority}` : ''}</span>
                 <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
@@ -156,7 +156,7 @@ export function DomainsPanel({ lang, plan, onToast }: { lang: Lang; plan: string
           </div>
 
           {domain.verified && (
-            <div style={{ borderTop: '1px solid rgba(var(--ink),0.06)', paddingTop: 16 }}>
+            <div style={{ borderTop: '1px solid rgba(var(--ink-rgb),0.06)', paddingTop: 16 }}>
               <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 4 }}>{t.catchAll}</div>
               <p style={{ fontSize: 12, color: 'var(--c-64748b)', marginBottom: 12, lineHeight: 1.6 }}>{t.catchAllDesc}</p>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
