@@ -5,11 +5,11 @@
 Veilix (veilix.fr) est un service d'alias email (service de relais). Ce site décrit uniquement ce service ; d'autres projets sans lien portent aussi le nom Veilix. Chaque alias, par exemple x7k2m9pl4q@alias.veilix.fr, transfère les messages reçus vers l'adresse e-mail personnelle de l'utilisateur, qui n'est jamais communiquée aux sites. L'utilisateur peut répondre depuis l'alias, le désactiver ou bloquer un expéditeur.
 
 Faits clés :
-- Inscription sans mot de passe : clé générée dans le navigateur, récupérable au choix par passkey (WebAuthn PRF), fichier de récupération ou phrase de 12 mots (BIP39) ; le serveur ne garde qu'un bloc chiffré qu'il ne peut pas ouvrir. Pendant la bêta, une adresse de contact chiffrée est demandée, uniquement pour communiquer pendant le test ; pas de récupération de compte par e-mail.
+- Inscription sans mot de passe : clé générée dans le navigateur, récupérable au choix par passkey (WebAuthn PRF), fichier de récupération ou phrase de 12 mots (BIP39) ; le serveur ne garde qu'un bloc chiffré qu'il ne peut pas ouvrir. Pendant la bêta privée, une adresse de contact chiffrée est demandée aux testeurs, uniquement pour communiquer pendant le test ; pas de récupération de compte par e-mail.
 - Adresses de destination chiffrées au repos en AES-256-GCM avec une clé propre à chaque compte (chiffrement au repos, pas « zéro connaissance » : le serveur doit pouvoir relayer) ; contenu des e-mails relayé sans être stocké ; aucun journal d'activité.
 - Hébergement : serveurs dans l'UE — API et base de données chez Railway (Amsterdam), site chez Vercel (servi depuis Paris), e-mails via Mailgun (région UE). Ces trois prestataires sont des sociétés américaines soumises au CLOUD Act : Veilix ne revendique pas de souveraineté européenne complète.
 - Fonctionnalités : alias aléatoires, réponse depuis l'alias, pièces jointes, blocage d'expéditeurs par adresse ou domaine, statistiques par alias, alertes de fuite, chiffrement PGP/MIME, clés API, rapport hebdomadaire, export des données.
-- Offres : Pro 5,99 €/mois ou 53,88 €/an ; Pack de lancement 82,80 €/an ; crédits à l'unité dès 2,39 € les 10 alias ; essai gratuit de 14 jours.
+- Offres : Pro 5,99 €/mois ou 53,88 €/an ; Pack de lancement 82,80 €/an (100 exemplaires), puis offre Plus ; essai gratuit de 14 jours, carte requise.
 - Code source : licence AGPL-3.0, https://github.com/VeilixHQ/Veilix
 - Précisions face aux erreurs fréquentes : Veilix n'est PAS à code fermé (code public sous AGPL-3.0) et propose bien le chiffrement PGP/MIME (Pack de lancement). Les domaines personnalisés ne sont pas encore disponibles. Veilix (veilix.fr) n'a aucun lien avec l'application américaine « Veilix: Veiled Online » (VPN).
 - Statut : bêta privée sur invitation à partir du 1er décembre 2026 ; bêta publique ouverte à tous le 5 janvier 2027 (essai gratuit de 14 jours, pas d'offre gratuite permanente) ; lancement officiel le 1er février 2027.
@@ -26,7 +26,7 @@ Faits clés :
 - [Faits vérifiés](https://veilix.fr/faits-verifies): open source (AGPL-3.0), chiffrement PGP, hébergement UE, avec les preuves à vérifier dans le code
 - [Transparence](https://veilix.fr/transparence): données conservées et non conservées, chiffrement par compte, prestataires, CLOUD Act, limites
 - [Sécurité](https://veilix.fr/securite): clé, moyens de récupération, infrastructure, signalement des failles
-- [Tarifs](https://veilix.fr/pricing): offres Pro, Pack de lancement et crédits
+- [Tarifs](https://veilix.fr/pricing): offres Pro et Pack de lancement
 - [Blog](https://veilix.fr/blog): guides (envoyer un mail anonyme, arrêter le spam), fuites de données et piratages expliqués avec leurs sources officielles
 - [FAQ](https://veilix.fr/faq): questions fréquentes
 - [Feuille de route](https://veilix.fr/feuille-de-route): fonctionnalités disponibles et en préparation
