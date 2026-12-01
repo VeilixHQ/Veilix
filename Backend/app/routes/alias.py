@@ -7,7 +7,7 @@ from sqlalchemy.orm import object_session
 from app.core.encryption import is_encrypted
 from app.core.envelope import unseal
 from app.models.alias import Alias
-from app.schemas.alias import AliasResponse, BlockedSenderResponse, BlockSenderRequest, CreateAliasRequest
+from app.schemas.alias import AliasResponse, BlockedSenderResponse, BlockSenderRequest, CreateAliasRequest, UpdateAliasRequest
 from app.services.alias_service import create_alias, get_alias, list_aliases, disable_alias, enable_alias, delete_alias
 from app.services.destination_service import default_destination, destination_by_id, request_confirmation, set_default
 from app.services import leak_service, sender_block_service
@@ -91,6 +91,15 @@ def resend_confirmation(alias_id: int, key_id: int = Depends(get_current_key_id)
         raise HTTPException(status_code=400, detail="Cet alias n'est pas en attente de confirmation.")
     request_confirmation(db, key_id, _destination_of(alias), alias.email_hmac)
     return {"status": "sent"}
+
+@router.patch("/alias/{alias_id}", response_model=AliasResponse)
+def update(alias_id: int, body: UpdateAliasRequest, key_id: int = Depends(get_current_key_id), key_id_str: str = Depends(get_current_key_id_str), db: Session = Depends(get_db)):
+    enforce_daily_limit(key_id_str)
+    alias = get_alias(db, key_id, alias_id)
+    alias.label = (body.label or "").strip() or None
+    db.commit()
+    db.refresh(alias)
+    return _to_response(alias)
 
 @router.delete("/alias/{alias_id}")
 def remove(alias_id: int, key_id: int = Depends(get_current_key_id), key_id_str: str = Depends(get_current_key_id_str), db: Session = Depends(get_db)):

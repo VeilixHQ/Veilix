@@ -23,6 +23,9 @@ class AliasResponse(BaseModel):
     leak_detected_at: Optional[datetime] = None
     confirmation_sent: Optional[bool] = None
 
+class UpdateAliasRequest(BaseModel):
+    label: Optional[str] = Field(default=None, max_length=64)
+
 class BlockSenderRequest(BaseModel):
     sender: str = Field(min_length=3, max_length=320)
 
