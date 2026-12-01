@@ -51,3 +51,4 @@ class Key(Base):
     subscription_status = Column(String(32), nullable=True)
     billing_period_end = Column(DateTime, nullable=True)
     payment_requested_at = Column(DateTime, nullable=True)
+    dek_wrapped = Column(Text, nullable=True)

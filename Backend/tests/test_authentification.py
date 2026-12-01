@@ -37,7 +37,7 @@ def test_cle_et_email_de_contact_jamais_en_clair(client, db):
     enregistrement = db.query(Key).one()
     assert enregistrement.key_id.startswith("h:")
     assert cle not in enregistrement.key_id
-    assert enregistrement.contact_email.startswith("v2:")
+    assert enregistrement.contact_email.startswith("v3:")
     assert "secours" not in enregistrement.contact_email
     assert "secours" not in enregistrement.contact_email_hmac
 

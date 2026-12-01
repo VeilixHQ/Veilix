@@ -59,11 +59,12 @@ Les e-mails reçus sur cet alias sont relayés vers votre boîte e-mail personne
 
 ## Confidentialité et sécurité
 
-- **Aucun mot de passe.** Votre navigateur génère une clé et une phrase de récupération de 12 mots ([bip39](https://github.com/bitcoinjs/bip39)). Veilix ne connaît pas cette phrase, et il n'existe pas de récupération par e-mail : si vous la perdez, l'accès ne peut pas être restauré. Pendant la bêta, une adresse e-mail de contact, chiffrée, sert uniquement à communiquer avec vous.
-- **Adresses chiffrées.** Les adresses de destination sont chiffrées en base (AES-256-GCM).
+- **Aucun mot de passe.** Votre navigateur génère une clé. Pour la retrouver sur un autre appareil, vous choisissez une **passkey** (WebAuthn, extension PRF), un **fichier de récupération** ou une **phrase de 12 mots** ([bip39](https://github.com/bitcoinjs/bip39)), et vous pouvez les cumuler. Pour la passkey et le fichier, le serveur ne garde qu'un bloc chiffré sur votre appareil, qu'il ne peut pas ouvrir et que vous pouvez révoquer. Il n'existe pas de récupération par e-mail : si vous perdez tous vos moyens, l'accès ne peut pas être restauré. Pendant la bêta, une adresse e-mail de contact, chiffrée, sert uniquement à communiquer avec vous.
+- **Une clé de chiffrement par compte.** Adresses de destination, adresse de contact, expéditeurs bloqués et correspondants sont chiffrés en AES-256-GCM avec une clé propre à chaque compte, elle-même chiffrée par une clé maîtresse gardée hors de la base (variable d'environnement, ou service de gestion de clés : OpenBao/Vault Transit ou Scaleway Key Manager via `KEK_PROVIDER`).
+- **Chiffré au repos, pas « zéro connaissance ».** Pour relayer vos e-mails quand vous êtes déconnecté, le serveur doit pouvoir lire votre adresse de destination. Une copie volée de la base ne suffit pas à lire les adresses, mais un serveur compromis en fonctionnement le pourrait.
 - **Contenu non conservé.** Les e-mails sont relayés, pas stockés.
 - **Aucun cookie de suivi**, aucun tracking.
-- **Hébergement en Europe** : API et base de données chez Railway (Amsterdam), site chez Vercel (servi depuis Paris), e-mails par Mailgun (région européenne).
+- **Serveurs en Europe, souveraineté partielle** : API et base de données chez Railway (Amsterdam), site chez Vercel (servi depuis Paris), e-mails par Mailgun (région européenne). Ces trois prestataires sont des sociétés américaines soumises au CLOUD Act : la localisation des serveurs ne suffit pas à garantir une souveraineté européenne. Le passage à des prestataires européens est sur la [feuille de route](https://veilix.fr/feuille-de-route), et vous pouvez héberger Veilix vous-même.
 - **Code public** : tout ce qui tourne en production est dans ce dépôt.
 
 ### Signaler une faille
@@ -241,7 +242,9 @@ Les principales :
 | `MAILGUN_DOMAIN` | Domaine d'envoi Mailgun |
 | `MAILGUN_SIGNING_KEY` | Clé de signature des webhooks Mailgun |
 | `MAILGUN_API_URL` | `https://api.eu.mailgun.net` pour la région européenne |
-| `ENCRYPTION_KEY` | 32 octets en base64 url-safe : chiffre les adresses en base |
+| `ENCRYPTION_KEY` | 32 octets en base64 url-safe : clé maîtresse locale, qui chiffre la clé de chaque compte (et lit les anciennes données) |
+| `KEK_PROVIDER` | Où vit la clé maîtresse : `local` (par défaut, `ENCRYPTION_KEY`), `transit` (OpenBao ou Vault, `KEK_TRANSIT_ADDR`, `KEK_TRANSIT_TOKEN`, `KEK_TRANSIT_KEY`) ou `scaleway` (Scaleway Key Manager, `KEK_SCALEWAY_KEY_ID`, `KEK_SCALEWAY_SECRET_KEY`, `KEK_SCALEWAY_REGION`) |
+| `DEK_CACHE_SECONDS` | Durée de cache en mémoire des clés de compte déchiffrées, pour ne pas appeler le service de clés à chaque e-mail (300 par défaut) |
 | `HMAC_SECRET` | Secret de signature des jetons et des adresses de réponse |
 | `FRONTEND_URL`, `CORS_ORIGINS` | Adresse publique du site |
 | `CLIENT_IP_HEADER` | En-tête portant l'IP réelle derrière le proxy de l'hébergeur |
@@ -266,6 +269,16 @@ python -c "import secrets; print(secrets.token_hex(32))"
 ```
 
 > Conservez `ENCRYPTION_KEY` en lieu sûr : sans elle, les adresses enregistrées deviennent illisibles.
+
+Après la migration `0017`, convertissez les données existantes à une clé par compte. Le script se relance sans risque ; `--dry-run` compte sans rien écrire, et `--rewrap` ré-enveloppe les clés de compte quand vous changez `KEK_PROVIDER` (gardez l'ancien fournisseur configuré le temps du script) :
+
+```bash
+python -m scripts.chiffrement_par_compte --dry-run
+```
+
+```bash
+python -m scripts.chiffrement_par_compte --rewrap
+```
 
 ### Passer de Mailgun à Amazon SES
 

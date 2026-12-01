@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.core import config
 from app.core.encryption import decrypt, encrypt, hash_email
+from app.core.envelope import contact_of, forget
 from app.models.access_code import AccessCode
 from app.models.alias import Alias
 from app.models.beta import BetaFeedback, BetaSignup
@@ -294,7 +295,7 @@ def submit_feedback(db: Session, key: Key, answers: dict, now: datetime | None =
     db.commit()
     if reactivated and key.contact_email:
         try:
-            email_service.send_beta_reactivated(decrypt(key.contact_email, 2))
+            email_service.send_beta_reactivated(contact_of(key))
         except Exception as exc:
             logger.error("Envoi de la réactivation impossible : %s", type(exc).__name__)
     return status_for(db, key, now)
@@ -318,8 +319,10 @@ def delete_account(db: Session, key: Key) -> None:
         db.flush()
         if signup_id:
             db.query(BetaSignup).filter(BetaSignup.id == signup_id).delete(synchronize_session=False)
+    owner_id = key.id
     db.delete(key)
     db.commit()
+    forget(owner_id)
     if phase:
         process_queue(db, phase)
 
@@ -329,7 +332,7 @@ def _beta_keys(db: Session):
 
 
 def _contact(key: Key) -> str | None:
-    return decrypt(key.contact_email, 2) if key.contact_email else None
+    return contact_of(key) if key.contact_email else None
 
 
 def expire_unused_codes(db: Session, now: datetime) -> int:

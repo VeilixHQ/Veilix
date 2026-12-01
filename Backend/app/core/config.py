@@ -25,6 +25,16 @@ TRUSTPILOT_REVIEW_URL = os.getenv("TRUSTPILOT_REVIEW_URL", "https://fr.trustpilo
 ENCRYPTION_KEY      = os.getenv("ENCRYPTION_KEY")
 HMAC_SECRET         = os.getenv("HMAC_SECRET")
 ADMIN_KEY_IDS       = os.getenv("ADMIN_KEY_IDS", "")
+KEK_PROVIDER        = os.getenv("KEK_PROVIDER", "local").strip().lower()
+KEK_TRANSIT_ADDR    = os.getenv("KEK_TRANSIT_ADDR", "").strip().rstrip("/")
+KEK_TRANSIT_TOKEN   = os.getenv("KEK_TRANSIT_TOKEN", "").strip()
+KEK_TRANSIT_MOUNT   = os.getenv("KEK_TRANSIT_MOUNT", "transit").strip().strip("/")
+KEK_TRANSIT_KEY     = os.getenv("KEK_TRANSIT_KEY", "veilix").strip()
+KEK_SCALEWAY_API    = os.getenv("KEK_SCALEWAY_API", "https://api.scaleway.com").strip().rstrip("/")
+KEK_SCALEWAY_REGION = os.getenv("KEK_SCALEWAY_REGION", "fr-par").strip()
+KEK_SCALEWAY_KEY_ID = os.getenv("KEK_SCALEWAY_KEY_ID", "").strip()
+KEK_SCALEWAY_SECRET_KEY = os.getenv("KEK_SCALEWAY_SECRET_KEY", "").strip()
+DEK_CACHE_SECONDS   = int(os.getenv("DEK_CACHE_SECONDS", "300"))
 APP_ENV             = os.getenv("APP_ENV", "development").strip().lower()
 IS_PRODUCTION       = APP_ENV == "production"
 CLIENT_IP_HEADER    = os.getenv("CLIENT_IP_HEADER", "").strip()
@@ -38,6 +48,12 @@ if not DATABASE_URL:
     raise RuntimeError("DATABASE_URL manquante dans les variables d'environnement (.env).")
 if DATABASE_URL.startswith("postgres://"):
     DATABASE_URL = "postgresql://" + DATABASE_URL[len("postgres://"):]
+if KEK_PROVIDER not in ("local", "transit", "scaleway"):
+    raise RuntimeError("KEK_PROVIDER doit valoir « local », « transit » ou « scaleway ».")
+if KEK_PROVIDER == "transit" and not (KEK_TRANSIT_ADDR and KEK_TRANSIT_TOKEN):
+    raise RuntimeError("KEK_PROVIDER=transit nécessite KEK_TRANSIT_ADDR et KEK_TRANSIT_TOKEN.")
+if KEK_PROVIDER == "scaleway" and not (KEK_SCALEWAY_KEY_ID and KEK_SCALEWAY_SECRET_KEY):
+    raise RuntimeError("KEK_PROVIDER=scaleway nécessite KEK_SCALEWAY_KEY_ID et KEK_SCALEWAY_SECRET_KEY.")
 if EMAIL_PROVIDER not in ("mailgun", "ses"):
     raise RuntimeError("EMAIL_PROVIDER doit valoir « mailgun » ou « ses ».")
 if IS_PRODUCTION and EMAIL_PROVIDER == "mailgun" and not all((ENCRYPTION_KEY, HMAC_SECRET, MAILGUN_SIGNING_KEY, MAILGUN_API_KEY, MAILGUN_DOMAIN)):

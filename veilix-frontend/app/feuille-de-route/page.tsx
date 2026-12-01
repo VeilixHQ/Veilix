@@ -6,7 +6,7 @@ import { articleJsonLd, pageMetadata } from '@/lib/seo'
 const PATH = '/feuille-de-route'
 const TITLE = 'Feuille de route de Veilix'
 const DESCRIPTION = 'Ce qui est disponible sur Veilix, ce qui arrive bientôt et comment proposer une idée : domaines personnalisés, catch-all, lancement le 1er février 2027.'
-const UPDATED = '2026-11-25'
+const UPDATED = '2026-12-01'
 
 const AVAILABLE = [
   ['Alias à la demande', 'Une adresse aléatoire par site, avec libellé et tags.'],
@@ -17,9 +17,13 @@ const AVAILABLE = [
   ['Chiffrement PGP', 'Les e-mails relayés peuvent être chiffrés avec votre clé publique (PGP/MIME).'],
   ['Clés API', 'Créez et gérez vos alias par programme.'],
   ['Rapport hebdomadaire et export', "Résumé de l'activité de vos alias et export de vos données."],
+  ['Récupération par passkey ou fichier', 'En plus de la phrase de 12 mots : passkey (Face ID, empreinte, Windows Hello) ou fichier de récupération, révocables à tout moment.'],
+  ['Une clé de chiffrement par compte', 'Vos adresses sont chiffrées avec une clé propre à votre compte, elle-même protégée par une clé maîtresse hors de la base.'],
 ]
 
 const NEXT = [
+  ['Clé maîtresse dans un coffre européen', "Confier la clé maîtresse à un service de gestion de clés séparé et européen (OpenBao auto-hébergé ou Scaleway Key Manager), qui journalise chaque déchiffrement."],
+  ['Prestataires européens', "Remplacer progressivement les prestataires américains (hébergement, envoi des e-mails) par des sociétés européennes, non soumises au CLOUD Act."],
   ['Domaines personnalisés', "Jusqu'à 3 domaines avec le Pack de lancement, pour choisir le nom de vos adresses."],
   ['Catch-all', "Toute adresse de votre domaine personnalisé devient un alias, sans la créer à l'avance."],
   ['Paiements en ligne', 'Abonnements et crédits réglés par carte, Google Pay ou Apple Pay, via Stripe.'],
@@ -45,7 +49,7 @@ export default function FeuilleDeRoute() {
 
       <h1>Feuille de route</h1>
       <p className="lead">Veilix est en bêta privée. Voici ce qui fonctionne déjà, ce que nous préparons et comment vous pouvez influencer la suite.</p>
-      <p className="updated">Mise à jour le 25 novembre 2026</p>
+      <p className="updated">Mise à jour le 1er décembre 2026</p>
 
       <h2 id="disponible">Disponible aujourd&apos;hui</h2>
       <List items={AVAILABLE} />

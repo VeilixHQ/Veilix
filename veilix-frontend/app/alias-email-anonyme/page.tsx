@@ -83,8 +83,8 @@ export default function AliasEmailAnonyme() {
       <p>Pour choisir un service dédié, comparez la confidentialité, l&apos;hébergement et le prix : notre <Link href="/comparatif/meilleurs-alias-email">comparatif des services d&apos;alias email</Link> met Veilix face à SimpleLogin, Proton Pass, addy.io, Firefox Relay et DuckDuckGo, en reconnaissant leurs points forts.</p>
 
       <h2 id="sans-mot-de-passe">Une inscription sans mot de passe</h2>
-      <p>Veilix ne vous demande ni identifiant ni mot de passe. Votre navigateur génère une clé cryptographique et une phrase de récupération de 12 mots (norme BIP39), que vous seul possédez. Pour retrouver votre accès sur un autre appareil, vous saisissez ces 12 mots.</p>
-      <p>Pendant la bêta, une adresse de contact est demandée : elle sert uniquement à communiquer avec vous pendant le test, est chiffrée et ne sert jamais à vous connecter. Il n&apos;existe pas de récupération par e-mail : si vous perdez votre phrase de récupération, Veilix ne peut pas restaurer votre accès. Le détail figure sur la page <Link href="/transparence">Transparence</Link>.</p>
+      <p>Veilix ne vous demande ni identifiant ni mot de passe. Votre navigateur génère une clé cryptographique, que vous seul possédez. Pour retrouver votre accès sur un autre appareil, vous utilisez une passkey (Face ID, empreinte, Windows Hello), un fichier de récupération ou une phrase de 12 mots (norme BIP39), au choix.</p>
+      <p>Pendant la bêta, une adresse de contact est demandée : elle sert uniquement à communiquer avec vous pendant le test, est chiffrée et ne sert jamais à vous connecter. Il n&apos;existe pas de récupération par e-mail : si vous perdez tous vos moyens de récupération, Veilix ne peut pas restaurer votre accès. Le détail figure sur la page <Link href="/transparence">Transparence</Link>.</p>
 
       <h2 id="differences">Ce qui distingue Veilix</h2>
       <Table
@@ -92,7 +92,7 @@ export default function AliasEmailAnonyme() {
         rows={[
           ['Code source', 'Entièrement open source, sous licence AGPL-3.0'],
           ['Hébergement', "API, base de données et acheminement des e-mails dans l'Union européenne"],
-          ['Inscription', 'Clé générée dans le navigateur, phrase de récupération de 12 mots, sans mot de passe'],
+          ['Inscription', 'Clé générée dans le navigateur, récupération par passkey, fichier ou phrase de 12 mots, sans mot de passe'],
           ['Adresses de destination', 'Chiffrées en AES-256-GCM dans la base de données'],
           ['Contenu des e-mails', 'Relayé sans être stocké, aucun journal d’activité'],
           ['Chiffrement des messages', 'PGP/MIME avec votre clé publique (Pack de lancement)'],

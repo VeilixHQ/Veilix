@@ -58,11 +58,12 @@ Emails sent to that alias are forwarded to your personal inbox, which is never s
 
 ## Privacy and security
 
-- **No password.** Your browser generates a key and a 12-word recovery phrase ([bip39](https://github.com/bitcoinjs/bip39)). Veilix never sees the phrase. There is no email-based recovery: if you lose the phrase, access cannot be restored. During the beta, a contact email, stored encrypted, is used only to communicate with you during the test; it is never used to log in.
-- **Encrypted addresses.** Destination addresses are encrypted at rest (AES-256-GCM).
+- **No password.** Your browser generates a key. To get it back on another device, you choose a **passkey** (WebAuthn, PRF extension), a **recovery file** or a **12-word phrase** ([bip39](https://github.com/bitcoinjs/bip39)), and you can combine them. For passkeys and files, the server only keeps a blob encrypted on your device, which it cannot open and which you can revoke. There is no email-based recovery: if you lose all your methods, access cannot be restored. During the beta, a contact email, stored encrypted, is used only to communicate with you during the test; it is never used to log in.
+- **One encryption key per account.** Destination addresses, contact address, blocked senders and correspondents are encrypted with AES-256-GCM under a key unique to each account, itself encrypted by a master key kept outside the database (environment variable, or a key management service: OpenBao/Vault Transit or Scaleway Key Manager via `KEK_PROVIDER`).
+- **Encrypted at rest, not zero-knowledge.** To forward your emails while you are offline, the server must be able to read your destination address. A stolen copy of the database is not enough to read addresses, but a compromised running server could.
 - **Content not stored.** Emails are forwarded, not stored. No activity logs.
 - **No tracking cookies**, no trackers.
-- **Hosted in Europe**: API and database on Railway (Amsterdam), website on Vercel (served from Paris), email through Mailgun (EU region).
+- **Servers in Europe, partial sovereignty**: API and database on Railway (Amsterdam), website on Vercel (served from Paris), email through Mailgun (EU region). These three providers are US companies subject to the CLOUD Act: server location alone does not guarantee European sovereignty. Moving to European providers is on the [roadmap](https://veilix.fr/feuille-de-route), and you can self-host Veilix.
 - **Public code**: everything running in production lives in this repository.
 
 Every piece of stored data, its protection and its retention is listed on the [Transparency page](https://veilix.fr/transparence).

@@ -40,7 +40,7 @@ def test_beta_privee_donne_le_pack_sans_paiement(client, db):
     enregistrement = db.query(Key).one()
     assert enregistrement.terms_version == BETA_TERMS_VERSION
     assert enregistrement.terms_accepted_at is not None
-    assert enregistrement.contact_email.startswith("v2:")
+    assert enregistrement.contact_email.startswith("v3:")
     assert "testeur" not in enregistrement.contact_email
 
     compte = client.get("/key/me", headers=entetes(cle)).json()
