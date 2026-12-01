@@ -54,6 +54,7 @@ class InboundMessage:
     attachments: list[tuple[str, bytes, str]] = field(default_factory=list)
     headers: list[tuple[str, str]] = field(default_factory=list)
     dedupe_key: str | None = None
+    dmarc_pass: bool = False
 
 
 def normalize_address(value: str) -> str:
@@ -157,7 +158,7 @@ def process(db: Session, message: InboundMessage) -> dict:
     sender = sender_of(message)
     if not recipient or not sender:
         return dict(IGNORED)
-    if mailgun_settings.verdicts_disabled(recipient.rpartition("@")[2]):
+    if config.EMAIL_PROVIDER == "mailgun" and mailgun_settings.verdicts_disabled(recipient.rpartition("@")[2]):
         message.headers = sender_auth.without_verdicts(message.headers)
     token = reply_service.reply_token(recipient)
     if token is not None:
@@ -206,7 +207,7 @@ def _forward(db: Session, recipient: str, sender: str, message: InboundMessage) 
         sender_block_service.count_blocked(db, alias.id)
         return dict(IGNORED)
     policy_of = dmarc.policy if config.DMARC_ENFORCEMENT else None
-    trust = sender_auth.forward_trust(headers, message.from_header, message.envelope_sender, policy_of)
+    trust = sender_auth.forward_trust(headers, message.from_header, message.envelope_sender, policy_of, message.dmarc_pass)
     if trust == sender_auth.REJECTED:
         logger.warning("Message refusé : expéditeur usurpé (échec SPF, DKIM ou DMARC).")
         sender_block_service.count_blocked(db, alias.id)
@@ -279,7 +280,7 @@ def _reply(db: Session, token: str, sender: str, message: InboundMessage) -> dic
     if not owner or sender != owner:
         logger.warning("Réponse refusée : expéditeur non autorisé.")
         return dict(IGNORED)
-    if not sender_auth.sender_authenticated(message.headers, message.from_header, message.envelope_sender):
+    if not sender_auth.sender_authenticated(message.headers, message.from_header, message.envelope_sender, message.dmarc_pass):
         if sender_auth.has_verdict(message.headers):
             logger.warning("Réponse refusée : expéditeur non authentifié par SPF ou DKIM.")
         else:

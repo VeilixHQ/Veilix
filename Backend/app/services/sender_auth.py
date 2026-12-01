@@ -98,7 +98,9 @@ def _authenticated(headers: list[tuple[str, str]], from_address: str, envelope_s
     return bool(aligned) and (all(aligned) if every_signature else any(aligned))
 
 
-def sender_authenticated(headers: list[tuple[str, str]], from_address: str, envelope_sender: str) -> bool:
+def sender_authenticated(headers: list[tuple[str, str]], from_address: str, envelope_sender: str, dmarc_pass: bool = False) -> bool:
+    if dmarc_pass:
+        return True
     return _authenticated(headers, from_address, envelope_sender, every_signature=True)
 
 
@@ -162,7 +164,9 @@ def loosely_authenticated(headers: list[tuple[str, str]], from_address: str, env
     return _authenticated(headers, from_address, envelope_sender, every_signature=False)
 
 
-def forward_trust(headers: list[tuple[str, str]], from_address: str, envelope_sender: str, policy_of) -> str:
+def forward_trust(headers: list[tuple[str, str]], from_address: str, envelope_sender: str, policy_of, dmarc_pass: bool = False) -> str:
+    if dmarc_pass:
+        return AUTHENTICATED
     if not has_verdict(headers):
         return UNKNOWN
     if sender_authenticated(headers, from_address, envelope_sender):

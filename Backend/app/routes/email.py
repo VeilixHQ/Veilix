@@ -1,4 +1,5 @@
-﻿import logging
+﻿import json
+import logging
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
@@ -9,7 +10,7 @@ from sqlalchemy.orm import Session
 from app.core import config, mailgun, rate_limit
 from app.core.limiter import client_ip
 from app.db.session import get_db
-from app.services import delivery_service, inbound_service, sender_auth
+from app.services import delivery_service, inbound_service, sender_auth, ses_service, sns_service
 from app.services.inbound_service import InboundMessage
 
 logger = logging.getLogger("veilix.email")
@@ -189,3 +190,116 @@ async def events(request: Request, db: Session = Depends(get_db)):
     finally:
         if form is not None:
             await form.close()
+
+
+async def _read_sns(request: Request, topic: str) -> dict:
+    if config.EMAIL_PROVIDER != "ses":
+        raise HTTPException(status_code=404, detail="Not Found")
+    address = await _refuse_flooders(request)
+    announced = request.headers.get("content-length", "")
+    if announced.isdigit() and int(announced) > MAX_EVENT_BYTES:
+        raise HTTPException(status_code=413, detail="Message trop volumineux")
+    raw = await request.body()
+    if len(raw) > MAX_EVENT_BYTES:
+        raise HTTPException(status_code=413, detail="Message trop volumineux")
+    try:
+        return await run_in_threadpool(sns_service.verify, raw, (topic,))
+    except sns_service.InvalidMessage as exc:
+        await run_in_threadpool(rate_limit.allow, BAD_SIGNATURE_SCOPE, address, config.WEBHOOK_BAD_SIGNATURES_PER_HOUR, BAD_SIGNATURE_WINDOW)
+        logger.warning("Notification SNS refusée : %s.", exc)
+        raise HTTPException(status_code=403, detail="Signature invalide")
+
+
+async def _run_once(message: dict, handler, *args) -> dict:
+    token = f"sns:{message['MessageId']}"
+    if not await run_in_threadpool(mailgun.claim_token, token):
+        if await run_in_threadpool(mailgun.token_completed, token):
+            return {"status": "duplicate"}
+        raise HTTPException(status_code=503, detail="Traitement en cours", headers={"Retry-After": str(BUSY_RETRY_SECONDS)})
+    try:
+        result = await run_in_threadpool(handler, *args)
+    except inbound_service.Deferred:
+        await run_in_threadpool(mailgun.release_token, token)
+        raise HTTPException(status_code=503, detail="Message différé", headers={"Retry-After": str(DEFERRED_RETRY_SECONDS)})
+    except Exception as exc:
+        await run_in_threadpool(mailgun.release_token, token)
+        logger.error("Echec du traitement de la notification SES : %s", type(exc).__name__)
+        raise HTTPException(status_code=502, detail="Traitement impossible")
+    await run_in_threadpool(mailgun.complete_token, token)
+    return result
+
+
+def _ses_inbound(db: Session, notification: dict) -> dict:
+    if notification.get("notificationType") != "Received":
+        return {"status": "ignored"}
+    receipt = notification.get("receipt") or {}
+    action = receipt.get("action") or {}
+    bucket, key = action.get("bucketName"), action.get("objectKey")
+    if action.get("type") != "S3" or bucket != config.SES_INBOUND_BUCKET or not key:
+        return {"status": "ignored"}
+    if ses_service.infected(receipt):
+        ses_service.delete_inbound(bucket, key)
+        logger.warning("Message refusé : pièce jointe infectée selon SES.")
+        return {"status": "ignored"}
+    parsed = ses_service.parse_message(ses_service.fetch_inbound(bucket, key))
+    headers = sender_auth.without_verdicts(parsed.headers) + ses_service.trusted_headers(receipt)
+    envelope = str((notification.get("mail") or {}).get("source") or "")
+    statuses = []
+    for recipient in receipt.get("recipients") or []:
+        message = InboundMessage(
+            recipient=str(recipient),
+            from_header=parsed.from_header,
+            envelope_sender=envelope,
+            subject=parsed.subject,
+            text=parsed.text,
+            html=parsed.html,
+            attachments=parsed.attachments[:inbound_service.MAX_ATTACHMENTS],
+            headers=headers,
+            dmarc_pass=ses_service.dmarc_pass(receipt),
+        )
+        message.dedupe_key = mailgun.message_key(
+            parsed.message_id or str((notification.get("mail") or {}).get("messageId") or ""),
+            inbound_service.normalize_address(message.recipient),
+            inbound_service.sender_of(message),
+        )
+        try:
+            statuses.append(_process_once(db, message)["status"])
+        except inbound_service.Rejected:
+            statuses.append("rejected")
+    ses_service.delete_inbound(bucket, key)
+    return {"status": ",".join(statuses) or "ignored"}
+
+
+def _ses_events(db: Session, notification: dict) -> dict:
+    outcomes = [delivery_service.handle_event(db, event)["status"] for event in ses_service.delivery_events(notification)]
+    return {"status": ",".join(outcomes) or "ignored"}
+
+
+def _notification(message: dict) -> dict:
+    try:
+        notification = json.loads(message.get("Message") or "")
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Requete invalide")
+    if not isinstance(notification, dict):
+        raise HTTPException(status_code=400, detail="Requete invalide")
+    return notification
+
+
+@router.post("/email/inbound/ses")
+async def inbound_ses(request: Request, db: Session = Depends(get_db)):
+    message = await _read_sns(request, config.SES_INBOUND_TOPIC_ARN)
+    if message["Type"] == "SubscriptionConfirmation":
+        return {"status": "confirmed" if await run_in_threadpool(sns_service.confirm_subscription, message) else "ignored"}
+    if message["Type"] != "Notification":
+        return {"status": "ignored"}
+    return await _run_once(message, _ses_inbound, db, _notification(message))
+
+
+@router.post("/email/events/ses")
+async def events_ses(request: Request, db: Session = Depends(get_db)):
+    message = await _read_sns(request, config.SES_EVENTS_TOPIC_ARN)
+    if message["Type"] == "SubscriptionConfirmation":
+        return {"status": "confirmed" if await run_in_threadpool(sns_service.confirm_subscription, message) else "ignored"}
+    if message["Type"] != "Notification":
+        return {"status": "ignored"}
+    return await _run_once(message, _ses_events, db, _notification(message))
