@@ -123,7 +123,7 @@ export function Tabs<T extends string>({ tabs, value, onChange, label }: { tabs:
   )
 }
 
-export function Accordion({ items, defaultOpen = null }: { items: { q: string; a: ReactNode }[]; defaultOpen?: number | null }) {
+export function Accordion({ items, defaultOpen = null }: { items: readonly { readonly q: string; readonly a: ReactNode }[]; defaultOpen?: number | null }) {
   const [open, setOpen] = useState<number | null>(defaultOpen)
   const id = useId()
   return (
