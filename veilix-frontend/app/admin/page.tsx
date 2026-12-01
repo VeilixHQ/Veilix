@@ -6,9 +6,10 @@ import { adminBeta } from '@/lib/api'
 import { formatDate, isPast } from '@/lib/beta'
 
 type Phase = { open: boolean; capacity: number | null; seats_taken: number; waiting: number; invited: number; registered: number; ends_at: string | null; opens_at: string | null; invite_url: string | null }
-type Launch = { at: string | null; waitlist: number; notify_enabled: boolean; billing_ready: boolean; signup_open: boolean }
+type Launch = { at: string | null; opens_at: string | null; stage: 'closed' | 'public_beta' | 'launched'; waitlist: number; notify_enabled: boolean; billing_ready: boolean; signup_open: boolean }
+type PublicBeta = { at: string | null; ends_at: string | null; open: boolean; signups: number; awaiting_card: number; trialing: number; paying: number; ended: number; with_alias: number; aliases: number }
 type Tester = { code_id: number; phase: string; code_status: string; created_at: string; expires_at: string; used_at: string | null; contact: string | null; key_id: number | null; key_status: string | null; suspension_reason: string | null; feedback_due_at: string | null; reminded_at: string | null; feedback_count: number; aliases: number }
-type Overview = { phases: { private: Phase }; launch: Launch; metrics: Record<string, number>; testers: Tester[] }
+type Overview = { phases: { private: Phase }; public_beta: PublicBeta; launch: Launch; metrics: Record<string, number>; testers: Tester[] }
 type Feedback = { id: number; key_id: number; submitted_at: string; is_final: boolean; answers: Record<string, unknown> }
 
 const CARD: React.CSSProperties = { background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink),0.06)', borderRadius: 12, padding: '16px 18px', minWidth: 0 }
@@ -77,7 +78,9 @@ export default function AdminPage() {
   }
 
   const privateBeta = data?.phases.private
-  const launched = Boolean(data?.launch.signup_open)
+  const launched = data?.launch.stage === 'launched'
+  const publicBeta = data?.public_beta
+  const conversion = publicBeta && publicBeta.signups > 0 ? Math.round((publicBeta.paying / publicBeta.signups) * 100) : null
 
   if (denied) {
     return (
@@ -95,7 +98,7 @@ export default function AdminPage() {
       <div style={{ maxWidth: 1100, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 28 }}>
         <header style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
           <div>
-            <h1 style={{ fontSize: 24, fontWeight: 800, letterSpacing: '-0.6px' }}>Suivi de la bêta</h1>
+            <h1 style={{ fontSize: 24, fontWeight: 800, letterSpacing: '-0.6px' }}>Suivi des bêtas et du lancement</h1>
             <p style={{ fontSize: 13, color: 'var(--c-64748b)' }}>Les invitations, rappels et suspensions partent automatiquement toutes les 10 minutes.</p>
           </div>
           <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
@@ -133,16 +136,43 @@ export default function AdminPage() {
                   )}
                 </div>
               </div>
+              {publicBeta && (
+                <div style={CARD}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10 }}>
+                    <strong style={{ fontSize: 14 }}>Bêta publique</strong>
+                    <span style={{ fontSize: 11.5, fontWeight: 600, color: publicBeta.open ? 'var(--c-4ade80)' : launched ? 'var(--c-64748b)' : 'var(--c-a78bfa)' }}>
+                      {publicBeta.open ? 'Ouverte' : launched ? 'Terminée' : isPast(publicBeta.at) ? 'En attente du paiement' : 'À venir'}
+                    </span>
+                  </div>
+                  <div style={{ fontSize: 26, fontWeight: 800, fontVariantNumeric: 'tabular-nums' }}>
+                    {publicBeta.signups}<span style={{ fontSize: 14, color: 'var(--c-475569)' }}> inscription{publicBeta.signups > 1 ? 's' : ''}</span>
+                  </div>
+                  <p style={{ fontSize: 12, color: 'var(--c-64748b)', marginTop: 6, lineHeight: 1.6 }}>
+                    {publicBeta.awaiting_card} sans carte · {publicBeta.trialing} en essai · {publicBeta.paying} payant{publicBeta.paying > 1 ? 's' : ''} · {publicBeta.ended} parti{publicBeta.ended > 1 ? 's' : ''}
+                    <br />
+                    {publicBeta.with_alias} ont créé un alias ({publicBeta.aliases} au total)
+                    {conversion !== null && <><br />Conversion en payant : {conversion} %</>}
+                  </p>
+                  <p style={{ fontSize: 12, color: 'var(--c-94a3b8)', marginTop: 8, lineHeight: 1.6 }}>
+                    {publicBeta.at ? `Ouverture le ${formatDate(publicBeta.at)}` : 'Date non définie (PUBLIC_BETA_AT)'}
+                    {publicBeta.ends_at && ` · fin le ${formatDate(publicBeta.ends_at)}`}
+                    <br />
+                    Inscription sans code, essai gratuit de 14 jours puis abonnement.
+                  </p>
+                </div>
+              )}
               <div style={CARD}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10 }}>
                   <strong style={{ fontSize: 14 }}>Lancement officiel</strong>
-                  <span style={{ fontSize: 11.5, fontWeight: 600, color: launched ? 'var(--c-4ade80)' : 'var(--c-a78bfa)' }}>{launched ? 'Ouvert' : isPast(data.launch.at) ? 'En attente du paiement' : 'À venir'}</span>
+                  <span style={{ fontSize: 11.5, fontWeight: 600, color: launched ? 'var(--c-4ade80)' : 'var(--c-a78bfa)' }}>{launched ? 'Lancé' : data.launch.stage === 'public_beta' ? 'Bêta publique en cours' : isPast(data.launch.at) ? 'En attente du paiement' : 'À venir'}</span>
                 </div>
                 <div style={{ fontSize: 22, fontWeight: 800 }}>{data.launch.at ? formatDate(data.launch.at) : 'Date non définie'}</div>
                 <p style={{ fontSize: 12, color: 'var(--c-64748b)', marginTop: 6, lineHeight: 1.6 }}>
                   {`${data.launch.waitlist} inscrit${data.launch.waitlist > 1 ? 's' : ''} sur la liste d'attente`}
                   <br />
-                  {data.launch.notify_enabled ? 'Prévenus automatiquement le jour du lancement' : 'Envoi automatique désactivé (LAUNCH_NOTIFY_ENABLED)'}
+                  {data.launch.notify_enabled
+                    ? `Prévenus automatiquement à l'ouverture${data.launch.opens_at ? `, le ${formatDate(data.launch.opens_at)}` : ''}`
+                    : 'Envoi automatique désactivé (LAUNCH_NOTIFY_ENABLED)'}
                 </p>
                 <p style={{ fontSize: 12, marginTop: 8, lineHeight: 1.6, color: data.launch.billing_ready ? 'var(--c-4ade80)' : 'var(--c-f87171)' }}>
                   {data.launch.billing_ready

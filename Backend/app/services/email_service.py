@@ -253,10 +253,15 @@ def send_launch_waitlist(to_email: str, launch_on: str | None, leave_url: str) -
     ))
 
 
-def send_launch_open(to_email: str, pricing_url: str) -> None:
-    _send_text(to_email, "Veilix est ouvert", (
-        "Bonjour,\n\n"
+def send_launch_open(to_email: str, pricing_url: str, public_beta: bool = False) -> None:
+    opening = (
+        "Vous nous aviez demandé de vous prévenir : la bêta publique de Veilix est ouverte à tous.\n\n"
+        if public_beta else
         "Vous nous aviez demandé de vous prévenir : Veilix est ouvert à tous.\n\n"
+    )
+    _send_text(to_email, "La bêta publique de Veilix est ouverte" if public_beta else "Veilix est ouvert", (
+        "Bonjour,\n\n"
+        f"{opening}"
         "Un alias différent pour chaque site, sans e-mail ni mot de passe pour vous connecter, "
         "avec un essai gratuit de 14 jours (moyen de paiement requis). "
         "Le Pack de lancement est limité à 100 exemplaires.\n\n"

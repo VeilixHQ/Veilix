@@ -237,6 +237,11 @@ def badges_for(db: Session, key: Key) -> list[dict]:
     access = db.query(AccessCode).filter(AccessCode.key_id == key.id, AccessCode.status == "used").first()
     if access:
         badges.append({"id": PHASE_BADGES[access.phase], "number": None})
+    else:
+        from app.services.launch_service import in_public_beta_window
+
+        if in_public_beta_window(key.created_at):
+            badges.append({"id": PHASE_BADGES["public"], "number": None})
     if key.founder_number:
         badges.append({"id": "fondateur", "number": key.founder_number})
     return badges

@@ -104,3 +104,11 @@ def test_aucun_journal_d_acces_avec_les_ip():
     import app.main
 
     assert logging.getLogger("uvicorn.access").disabled is True
+
+
+def test_api_renvoie_une_csp_qui_interdit_tout(client):
+    reponse = client.get("/beta/status")
+    csp = reponse.headers["content-security-policy"]
+    assert "default-src 'none'" in csp
+    assert "frame-ancestors 'none'" in csp
+    assert reponse.headers["x-content-type-options"] == "nosniff"

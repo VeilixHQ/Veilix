@@ -167,6 +167,8 @@ export type BetaPublicStatus = {
   private: PhaseDates
   public: PhaseDates
   launch_at: string | null
+  public_beta_at: string | null
+  stage: 'closed' | 'public_beta' | 'launched'
   signup_open: boolean
 }
 

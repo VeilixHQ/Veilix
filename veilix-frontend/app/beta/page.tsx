@@ -50,7 +50,9 @@ export default function BetaPage() {
   const shown = isPrivate ? 'private' : view === 'form' || view === 'closed' ? 'public' : null
   const phase = shown && status ? status[shown] : null
   const phaseName = shown === 'private' ? 'privée' : 'publique'
-  const launchLine = status?.launch_at && !isPast(status.launch_at)
+  const launchLine = status?.public_beta_at && !isPast(status.public_beta_at)
+    ? `Bêta publique ouverte à tous le ${formatDate(status.public_beta_at)}, avec 14 jours d'essai gratuit.`
+    : status?.launch_at && !isPast(status.launch_at)
     ? `Lancement officiel de Veilix le ${formatDate(status.launch_at)}.`
     : 'Merci de votre intérêt pour Veilix.'
   const canSubmit = view === 'form' && accepted && EMAIL_PATTERN.test(email.trim())

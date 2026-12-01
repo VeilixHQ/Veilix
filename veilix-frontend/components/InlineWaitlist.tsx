@@ -2,7 +2,7 @@
 import { useId } from 'react'
 import Link from 'next/link'
 import { useLaunchSignup } from '@/components/useLaunchSignup'
-import { LAUNCH_DAY, startHref } from '@/lib/launch'
+import { OPEN_DAY, startHref } from '@/lib/launch'
 import { useSignupOpen } from '@/hooks/useSignupOpen'
 
 export function InlineWaitlist({ pitch }: { pitch?: string }) {
@@ -22,14 +22,14 @@ export function InlineWaitlist({ pitch }: { pitch?: string }) {
   if (signup.sent) {
     return (
       <div className="inline-waitlist" role="status">
-        <p><strong>C&apos;est noté.</strong> Un e-mail de confirmation vient de partir. Rendez-vous le {LAUNCH_DAY.fr}.</p>
+        <p><strong>C&apos;est noté.</strong> Un e-mail de confirmation vient de partir. Rendez-vous le {OPEN_DAY.fr}.</p>
       </div>
     )
   }
 
   return (
     <form className="inline-waitlist" onSubmit={signup.submit}>
-      <p>{pitch ?? 'Un alias par site : votre adresse personnelle reste privée, et vous coupez celui qui fuite.'} Veilix ouvre à tous le {LAUNCH_DAY.fr} : laissez votre adresse pour être prévenu, une seule fois.</p>
+      <p>{pitch ?? 'Un alias par site : votre adresse personnelle reste privée, et vous coupez celui qui fuite.'} Veilix ouvre à tous le {OPEN_DAY.fr} en bêta publique, avec 14 jours d&apos;essai gratuit : laissez votre adresse pour être prévenu, une seule fois.</p>
       <div className="inline-waitlist-row">
         <label htmlFor={`${id}-email`} className="sr-only">Votre adresse e-mail</label>
         <input id={`${id}-email`} type="email" required autoComplete="email" placeholder="vous@exemple.fr" value={signup.email} onChange={e => signup.setEmail(e.target.value)} />

@@ -44,6 +44,7 @@ os.environ.update({
     "BETA_PRIVATE_OPENS_AT": "",
     "BETA_PRIVATE_SIGNUPS_CLOSE_AT": "",
     "BETA_PRIVATE_ENDS_AT": "",
+    "PUBLIC_BETA_AT": "",
 })
 
 import pytest

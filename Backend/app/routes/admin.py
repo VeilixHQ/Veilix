@@ -28,6 +28,9 @@ def require_admin(request: Request, key: Key = Depends(get_existing_key)) -> Key
     return key
 
 
+PAYMENT_ENDED = ("canceled", "unpaid", "incomplete_expired")
+
+
 def _iso(value):
     return value.isoformat() if value else None
 
@@ -50,10 +53,29 @@ def overview(admin: Key = Depends(require_admin), db: Session = Depends(get_db))
     }
     launch = {
         "at": _iso(config.LAUNCH_AT),
+        "opens_at": _iso(launch_service.opens_at()),
+        "stage": launch_service.stage(now),
         "waitlist": launch_service.count(db),
         "notify_enabled": config.LAUNCH_NOTIFY_ENABLED,
         "billing_ready": billing_service.configured(),
         "signup_open": launch_service.signup_open(now),
+    }
+    open_keys = (
+        db.query(Key)
+        .outerjoin(AccessCode, AccessCode.key_id == Key.id)
+        .filter(AccessCode.id.is_(None), Key.is_admin.is_(False), Key.key_id.notin_(ADMIN_KEYS))
+    )
+    public_beta = {
+        "at": _iso(config.PUBLIC_BETA_AT),
+        "ends_at": _iso(config.LAUNCH_AT),
+        "open": launch_service.stage(now) == "public_beta",
+        "signups": open_keys.count(),
+        "awaiting_card": open_keys.filter(Key.status == "pending_payment").count(),
+        "trialing": open_keys.filter(Key.subscription_status == "trialing").count(),
+        "paying": open_keys.filter(Key.subscription_status == "active").count(),
+        "ended": open_keys.filter(Key.subscription_status.in_(PAYMENT_ENDED)).count(),
+        "with_alias": open_keys.filter(Key.id.in_(db.query(Alias.key_id))).count(),
+        "aliases": db.query(Alias).filter(Alias.key_id.in_(open_keys.with_entities(Key.id))).count(),
     }
 
     testers = []
@@ -90,7 +112,7 @@ def overview(admin: Key = Depends(require_admin), db: Session = Depends(get_db))
         "feedback": db.query(BetaFeedback).count(),
         "suspended": sum(1 for t in registered if t["key_status"] == "suspended"),
     }
-    return {"phases": {"private": private}, "launch": launch, "metrics": metrics, "testers": testers}
+    return {"phases": {"private": private}, "public_beta": public_beta, "launch": launch, "metrics": metrics, "testers": testers}
 
 
 @router.get("/feedback")
