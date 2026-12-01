@@ -25,20 +25,20 @@ export function BlogArticle({ post, lang, related, alternateSlug, jsonLd }: { po
   return (
     <ContentShell breadcrumb={t.blog} lang={lang}>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
-      <p style={{ fontSize: 12, color: 'var(--c-a78bfa)', textTransform: 'uppercase', letterSpacing: '0.8px', fontWeight: 700, margin: '0 0 10px' }}>
-        <Link href={t.blogHref} style={{ color: 'inherit', textDecoration: 'none' }}>{t.blog}</Link> · {labels[post.category]}
+      <p className="eyebrow">
+        <Link href={t.blogHref}>{t.blog}</Link>, {labels[post.category]}
       </p>
       <h1>{post.title}</h1>
-      <p style={{ fontSize: 13, color: 'var(--c-64748b)' }}>
+      <p className="updated">
         {t.published} <time dateTime={post.published}>{formatDate(post.published, lang)}</time>
         {post.updated !== post.published && <> · {t.updated} <time dateTime={post.updated}>{formatDate(post.updated, lang)}</time></>}
         {' '}{t.by}
         {alternateSlug && <> · <Link href={`${t.otherPrefix}/${alternateSlug}`} hrefLang={lang === 'fr' ? 'en' : 'fr'}>{t.other}</Link></>}
       </p>
 
-      <div style={{ border: '1px solid rgba(var(--accent-rgb),0.35)', background: 'rgba(var(--accent-rgb),0.08)', borderRadius: 14, padding: '16px 20px', margin: '18px 0 26px' }}>
-        <p style={{ fontWeight: 700, margin: '0 0 6px' }}>{t.essential}</p>
-        <p className="lead" style={{ margin: 0 }}>{post.summary}</p>
+      <div className="essential">
+        <p>{t.essential}</p>
+        <p className="lead">{post.summary}</p>
       </div>
 
       {post.sections.map((section, i) => (
