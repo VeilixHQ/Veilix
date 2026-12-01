@@ -5,7 +5,8 @@ import { SiteNav } from '@/components/landing/SiteNav'
 import { SiteFooter } from '@/components/landing/SiteFooter'
 import { Button } from '@/components/Button'
 import { confirmDestination } from '@/lib/api'
-import { T, Lang } from '@/lib/translations'
+import { T } from '@/lib/translations'
+import { useLang } from '@/hooks/useLang'
 
 type Phase = 'idle' | 'confirming' | 'done' | 'error'
 type Step = 'loading' | 'ready' | 'missing' | Exclude<Phase, 'idle'>
@@ -22,6 +23,7 @@ const TEXTS = {
     errorText: 'Ce lien est invalide, expiré ou déjà utilisé. Demandez un nouvel e-mail de confirmation depuis votre tableau de bord.',
     missingText: "Ce lien est incomplet. Ouvrez le lien reçu par e-mail dans son intégralité.",
     home: "Retour à l'accueil",
+    dashboard: 'Revenir à mes alias',
   },
   en: {
     kicker: 'Destination address',
@@ -34,6 +36,7 @@ const TEXTS = {
     errorText: 'This link is invalid, expired or already used. Request a new confirmation email from your dashboard.',
     missingText: 'This link is incomplete. Open the full link you received by email.',
     home: 'Back to home',
+    dashboard: 'Back to my aliases',
   },
 }
 
@@ -51,7 +54,7 @@ function readServerHash(): null {
 }
 
 export default function ConfirmDestination() {
-  const [lang, setLang] = useState<Lang>('fr')
+  const [lang, setLang] = useLang()
   const t = T[lang]
   const text = TEXTS[lang]
   const [phase, setPhase] = useState<Phase>('idle')
@@ -89,7 +92,7 @@ export default function ConfirmDestination() {
 
       <section style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '120px 24px 80px' }}>
         {step !== 'loading' && (
-          <div style={{ width: '100%', maxWidth: 440, padding: 32, background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink),0.06)', borderRadius: 16, textAlign: 'center' }}>
+          <div role={step === 'error' || step === 'missing' ? 'alert' : 'status'} style={{ width: '100%', maxWidth: 440, padding: 32, background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink),0.06)', borderRadius: 16, textAlign: 'center' }}>
             <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--c-a78bfa)', textTransform: 'uppercase', letterSpacing: '1.2px', marginBottom: 12 }}>{text.kicker}</div>
             <h1 style={{ fontSize: 24, fontWeight: 800, letterSpacing: '-0.8px', lineHeight: 1.2, marginBottom: 14 }}>{title}</h1>
             <p style={{ fontSize: 14, color: 'var(--c-94a3b8)', lineHeight: 1.7, marginBottom: 24 }}>{body}</p>
@@ -101,7 +104,7 @@ export default function ConfirmDestination() {
             )}
 
             {(step === 'done' || step === 'error' || step === 'missing') && (
-              <Link href="/" style={{ fontSize: 13, fontWeight: 600, color: 'var(--c-a78bfa)', textDecoration: 'none' }}>{text.home}</Link>
+              <Link href={step === 'done' ? '/dashboard' : '/'} style={{ fontSize: 14, fontWeight: 600, color: 'var(--c-a78bfa)', textDecoration: 'none' }}>{step === 'done' ? text.dashboard : text.home}</Link>
             )}
           </div>
         )}

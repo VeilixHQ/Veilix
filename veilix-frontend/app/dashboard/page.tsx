@@ -1,11 +1,10 @@
 'use client'
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { getAliases, getAccount, createAlias, disableAlias, enableAlias, deleteAlias, resendConfirmation, dismissLeak, getDomains, Account, ApiError, CustomDomain } from '@/lib/api'
+import { getAliases, getAccount, createAlias, disableAlias, enableAlias, deleteAlias, resendConfirmation, dismissLeak, getDomains, getMailboxes, addMailbox, resendMailbox, updateAliasNote, Account, ApiError, CustomDomain, Mailbox } from '@/lib/api'
 import { BlockedSendersModal } from '@/components/BlockedSendersModal'
 import { FT, errorMessage } from '@/lib/translations-features'
-import { getIdentity } from '@/lib/crypto'
 import { useAuth } from '@/hooks/useAuth'
 import { useInactivityTimeout } from '@/hooks/useInactivityTimeout'
 import { Toast, useToast } from '@/components/Toast'
@@ -18,7 +17,10 @@ import { UpgradeModal, UpgradeReason } from '@/components/UpgradeModal'
 import { BetaPanel } from '@/components/BetaPanel'
 import { Button } from '@/components/Button'
 import { Input } from '@/components/Input'
-import { T, Lang } from '@/lib/translations'
+import { Modal } from '@/components/Modal'
+import { T } from '@/lib/translations'
+import { useLang } from '@/hooks/useLang'
+import { planLabel } from '@/lib/plans'
 
 type Alias = {
   id: number
@@ -32,275 +34,337 @@ type Alias = {
   leak_detected_at?: string | null
 }
 
-const LABELS = ['shopping', 'gaming', 'travail', 'newsletter', 'social', 'autre']
-const TAG_MAX_LENGTH = 24
-const TAG_STYLE = { color: 'var(--c-a78bfa)', bg: 'rgba(124,58,237,0.1)', border: 'rgba(124,58,237,0.28)' }
-
-const PLAN_LABELS: Record<string, string> = {
-  credits: 'Sans abonnement',
-  pro: 'Pro',
-  pack: 'Pack de lancement',
-  premium: 'Premium',
-  admin: 'Admin',
-}
-
 const UPGRADE_REASONS: Record<string, UpgradeReason> = {
   NO_CREDITS: 'credits',
   LIMIT_REACHED_PRO: 'quota',
   LIMIT_REACHED: 'quota',
 }
 
-const CARD_STYLE: React.CSSProperties = {
+const NOTE_MAX_LENGTH = 64
+const PAYMENT_CONFIRM_ATTEMPTS = 10
+const PAYMENT_CONFIRM_DELAY_MS = 2000
+const MAILBOX_POLL_MS = 5000
+
+const PANEL: React.CSSProperties = {
   background: 'var(--c-0d0d10)',
-  border: '1px solid rgba(var(--ink),0.06)',
-  borderRadius: 12,
-  padding: '18px 20px',
-  minWidth: 0,
+  border: '1px solid rgba(var(--ink),0.08)',
+  borderRadius: 14,
+  padding: 24,
 }
 
-function planLabel(plan: string | undefined) {
-  return (plan && PLAN_LABELS[plan]) || 'Pro'
+function detailOf(result: unknown): string | null {
+  if (result && typeof result === 'object' && 'detail' in result) {
+    const detail = (result as { detail: unknown }).detail
+    return typeof detail === 'string' ? detail : 'ERROR'
+  }
+  return null
 }
 
-function AccountCards({ account, active, inactive, destinationsLabel }: { account: Account | null; active: number; inactive: number; destinationsLabel: (used: number, limit: number | null | undefined) => string }) {
-  const used = account?.aliases_used ?? active + inactive
-  const quota = account?.alias_quota ?? null
+function UsageLine({ account, mailboxes }: { account: Account | null; mailboxes: Mailbox[] }) {
+  if (!account) return null
+  const used = account.aliases_used
+  const quota = account.alias_quota
   const ratio = quota ? Math.min(used / quota, 1) : 0
-  const barColor = ratio >= 1 ? 'var(--c-f87171)' : ratio >= 0.9 ? 'var(--c-fbbf24)' : '#7c3aed'
-
+  const parts = [
+    quota ? `${used} / ${quota} alias actifs` : `${used} alias actif${used > 1 ? 's' : ''}`,
+    account.destination_limit ? `${mailboxes.length} / ${account.destination_limit} boîtes` : null,
+  ].filter(Boolean)
   return (
-    <div className="account-cards">
-      <div className="account-card-aliases" style={CARD_STYLE}>
-        <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, marginBottom: 2 }}>
-          <span style={{ fontSize: 26, fontWeight: 800, letterSpacing: '-1px', color: 'var(--c-f1f5f9)' }}>{used}</span>
-          {quota !== 0 && (
-            <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--c-475569)' }}>{quota === null ? '/ illimité' : `/ ${quota}`}</span>
-          )}
-        </div>
-        <div style={{ fontSize: 12, color: 'var(--c-64748b)', fontWeight: 500 }}>
-          {quota === 0 ? 'Alias utilisés, 1 crédit par nouvel alias' : 'Alias utilisés'}
-        </div>
-        {quota !== null && quota > 0 && (
-          <div
-            role="progressbar"
-            aria-valuemin={0}
-            aria-valuemax={quota}
-            aria-valuenow={used}
-            aria-label="Alias utilisés sur le quota du plan"
-            style={{ height: 4, borderRadius: 4, background: 'rgba(var(--ink),0.06)', margin: '12px 0 10px', overflow: 'hidden' }}
-          >
-            <div style={{ width: `${ratio * 100}%`, height: '100%', background: barColor, borderRadius: 4, transition: 'width .3s' }} />
+    <div style={{ marginTop: 6 }}>
+      <p style={{ fontSize: 13, color: 'var(--c-94a3b8)' }}>{parts.join(' · ')}</p>
+      {quota !== null && quota > 0 && ratio >= 0.8 && (
+        <div style={{ maxWidth: 260, marginTop: 8 }}>
+          <div role="progressbar" aria-valuemin={0} aria-valuemax={quota} aria-valuenow={used} aria-label="Alias actifs sur la limite de votre offre" style={{ height: 5, borderRadius: 4, background: 'rgba(var(--ink),0.08)', overflow: 'hidden' }}>
+            <div style={{ width: `${ratio * 100}%`, height: '100%', background: ratio >= 1 ? 'var(--c-f87171)' : 'var(--c-fbbf24)' }} />
           </div>
-        )}
-        <div style={{ fontSize: 11.5, color: 'var(--c-475569)', marginTop: quota !== null && quota > 0 ? 0 : 10 }}>
-          <span style={{ color: 'var(--c-4ade80)' }}>{active} actif{active > 1 ? 's' : ''}</span>
-          <span> · {inactive} inactif{inactive > 1 ? 's' : ''}</span>
+          <p style={{ fontSize: 12, color: 'var(--c-fbbf24)', marginTop: 6 }}>
+            {ratio >= 1 ? 'Limite atteinte : désactivez un alias inutilisé pour en créer un autre.' : 'Vous approchez de la limite de votre offre.'}
+          </p>
         </div>
-        {account && account.destinations_used !== undefined && (
-          <div style={{ fontSize: 11.5, color: 'var(--c-475569)', marginTop: 4 }}>{destinationsLabel(account.destinations_used, account.destination_limit)}</div>
-        )}
-      </div>
-
-      <Link href="/pricing#credits" className="account-card-link" style={{ ...CARD_STYLE, textDecoration: 'none', color: 'inherit', display: 'block' }}>
-        <div style={{ fontSize: 26, fontWeight: 800, letterSpacing: '-1px', marginBottom: 2, color: 'var(--c-f1f5f9)' }}>{account ? account.credits : '-'}</div>
-        <div style={{ fontSize: 12, color: 'var(--c-64748b)', fontWeight: 500 }}>Crédit{account && account.credits > 1 ? 's' : ''}</div>
-        <div style={{ fontSize: 11.5, color: 'var(--c-a78bfa)', fontWeight: 600, marginTop: 10 }}>Acheter des crédits</div>
-      </Link>
-
-      <Link href="/pricing" className="account-card-link" style={{ ...CARD_STYLE, textDecoration: 'none', color: 'inherit', display: 'block' }}>
-        <div style={{ fontSize: 18, fontWeight: 800, letterSpacing: '-0.4px', lineHeight: 1.25, minHeight: 31, display: 'flex', alignItems: 'center', marginBottom: 2, color: 'var(--c-f1f5f9)' }}>
-          {account ? planLabel(account.plan) : '-'}
-        </div>
-        <div style={{ fontSize: 12, color: 'var(--c-64748b)', fontWeight: 500 }}>Plan</div>
-        <div style={{ fontSize: 11.5, color: 'var(--c-a78bfa)', fontWeight: 600, marginTop: 10 }}>Voir les offres</div>
-      </Link>
+      )}
     </div>
   )
 }
 
-function normalizeTag(raw: string) {
-  return raw.trim().replace(/\s+/g, ' ').toLowerCase().slice(0, TAG_MAX_LENGTH)
-}
+function MailboxSetup({ mailboxes, onChanged, onToast }: { mailboxes: Mailbox[]; onChanged: () => void; onToast: (message: string, type?: 'success' | 'error' | 'info') => void }) {
+  const [email, setEmail] = useState('')
+  const [busy, setBusy] = useState(false)
+  const pending = mailboxes.find(m => !m.verified)
 
-function TagChip({ name, count, active, onClick, size = 'sm' }: {
-  name: string
-  count?: number
-  active?: boolean
-  onClick?: () => void
-  size?: 'sm' | 'md'
-}) {
-  const c = TAG_STYLE
-  const style: React.CSSProperties = {
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: 6,
-    padding: size === 'md' ? '4px 11px' : '2px 9px',
-    borderRadius: 6,
-    fontSize: 11,
-    fontWeight: 500,
-    fontFamily: 'Inter, sans-serif',
-    whiteSpace: 'nowrap',
-    color: c.color,
-    background: active ? c.bg : size === 'md' ? 'transparent' : c.bg,
-    border: `1px solid ${active || size === 'sm' ? c.border : 'rgba(var(--ink),0.08)'}`,
-    cursor: onClick ? 'pointer' : 'default',
+  async function submit(e: React.FormEvent) {
+    e.preventDefault()
+    setBusy(true)
+    try {
+      await addMailbox(email.trim())
+      onToast(`Lien de confirmation envoyé à ${email.trim()}`, 'success')
+      setEmail('')
+      onChanged()
+    } catch (error) {
+      onToast(errorMessage('fr', error instanceof ApiError ? error.message : null, "Ajout impossible. Vérifiez l'adresse et réessayez."), 'error')
+    } finally {
+      setBusy(false)
+    }
   }
-  const content = (
-    <>
-      {name}
-      {count !== undefined && <span style={{ opacity: 0.6, fontWeight: 600 }}>{count}</span>}
-    </>
-  )
-  return onClick ? (
-    <button type="button" onClick={onClick} style={style} aria-pressed={active}>{content}</button>
-  ) : (
-    <span style={style}>{content}</span>
-  )
-}
 
-const STATUS_STYLES: Record<string, { label: string; color: string; bg: string; border: string }> = {
-  active: { label: 'Actif', color: 'var(--c-4ade80)', bg: 'rgba(74,222,128,0.1)', border: 'rgba(74,222,128,0.25)' },
-  pending: { label: 'À confirmer', color: 'var(--c-a78bfa)', bg: 'rgba(124,58,237,0.1)', border: 'rgba(124,58,237,0.28)' },
-  disabled: { label: 'Désactivé', color: 'var(--c-fbbf24)', bg: 'rgba(251,191,36,0.1)', border: 'rgba(251,191,36,0.28)' },
-}
+  async function resend() {
+    if (!pending) return
+    try {
+      await resendMailbox(pending.id)
+      onToast(`Nouveau lien envoyé à ${pending.email}`, 'success')
+    } catch (error) {
+      onToast(errorMessage('fr', error instanceof ApiError ? error.message : null, 'Envoi impossible pour le moment.'), 'error')
+    }
+  }
 
-function StatusBadge({ status }: { status: string }) {
-  const s = STATUS_STYLES[status] || STATUS_STYLES.disabled
+  if (pending && mailboxes.length === 1) {
+    return (
+      <section aria-labelledby="mailbox-title" style={{ ...PANEL, borderColor: 'rgba(124,58,237,0.3)', marginBottom: 24 }}>
+        <h2 id="mailbox-title" style={{ fontSize: 16, fontWeight: 700, marginBottom: 8 }}>Confirmez votre boîte de réception</h2>
+        <p role="status" style={{ fontSize: 14, color: 'var(--c-cbd5e1)', lineHeight: 1.65 }}>
+          Un lien vient d&apos;être envoyé à <strong>{pending.email}</strong>. Ouvrez-le pour activer la réception : cette page se met à jour toute seule. Vous pouvez déjà créer vos alias, ils s&apos;activeront à la confirmation.
+        </p>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 14 }}>
+          <Button variant="secondary" size="sm" onClick={resend}>Renvoyer le lien</Button>
+          <Link href="/settings" style={{ fontSize: 13, color: 'var(--c-a78bfa)', alignSelf: 'center' }}>Corriger l&apos;adresse</Link>
+        </div>
+      </section>
+    )
+  }
+
   return (
-    <span
-      style={{
-        display: 'inline-flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        width: 'fit-content',
-        padding: '4px 14px',
-        borderRadius: 999,
-        fontSize: 10.5,
-        fontWeight: 600,
-        lineHeight: 1.4,
-        whiteSpace: 'nowrap',
-        color: s.color,
-        background: s.bg,
-        border: `1px solid ${s.border}`,
-      }}
-    >
-      {s.label}
-    </span>
+    <section aria-labelledby="mailbox-title" style={{ ...PANEL, borderColor: 'rgba(124,58,237,0.3)', marginBottom: 24 }}>
+      <h2 id="mailbox-title" style={{ fontSize: 18, fontWeight: 800, marginBottom: 8 }}>Où voulez-vous recevoir vos e-mails ?</h2>
+      <p style={{ fontSize: 14, color: 'var(--c-94a3b8)', lineHeight: 1.65, marginBottom: 16 }}>
+        Indiquez votre adresse personnelle une seule fois. Les sites ne la verront jamais : ils ne connaîtront que vos alias. Elle est chiffrée avec une clé propre à votre compte.
+      </p>
+      <form onSubmit={submit} style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+        <div style={{ flex: '1 1 260px' }}>
+          <Input label="Votre adresse e-mail" type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="vous@exemple.fr" autoComplete="email" required />
+        </div>
+        <Button type="submit" variant="primary" size="md" loading={busy} disabled={!email.trim()}>Recevoir le lien de confirmation</Button>
+      </form>
+    </section>
   )
 }
 
-const PAYMENT_CONFIRM_ATTEMPTS = 10
-const PAYMENT_CONFIRM_DELAY_MS = 2000
+function NoteField({ alias, onSaved, onToast }: { alias: Alias; onSaved: (note: string | null) => void; onToast: (message: string, type?: 'success' | 'error' | 'info') => void }) {
+  const [editing, setEditing] = useState(false)
+  const [value, setValue] = useState(alias.label || '')
+  const inputRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    if (editing) inputRef.current?.focus()
+  }, [editing])
+
+  async function save() {
+    const note = value.trim()
+    setEditing(false)
+    if (note === (alias.label || '')) return
+    try {
+      await updateAliasNote(alias.id, note)
+      onSaved(note || null)
+    } catch {
+      setValue(alias.label || '')
+      onToast('Note non enregistrée. Réessayez.', 'error')
+    }
+  }
+
+  if (editing) {
+    return (
+      <input
+        ref={inputRef}
+        value={value}
+        maxLength={NOTE_MAX_LENGTH}
+        onChange={e => setValue(e.target.value)}
+        onBlur={save}
+        onKeyDown={e => {
+          if (e.key === 'Enter') save()
+          if (e.key === 'Escape') { setValue(alias.label || ''); setEditing(false) }
+        }}
+        aria-label={`Note de l'alias ${alias.alias_email}`}
+        placeholder="ex. amazon.fr"
+        style={{ width: '100%', maxWidth: 280, padding: '6px 10px', borderRadius: 7, border: '1px solid rgba(124,58,237,0.4)', background: 'var(--c-060608)', color: 'var(--c-f1f5f9)', fontSize: 13, fontFamily: 'Inter, sans-serif' }}
+      />
+    )
+  }
+  return (
+    <button
+      type="button"
+      onClick={() => setEditing(true)}
+      aria-label={alias.label ? `Modifier la note : ${alias.label}` : `Ajouter une note à ${alias.alias_email}`}
+      style={{ background: 'none', border: 'none', padding: '4px 0', cursor: 'pointer', fontSize: 13, fontFamily: 'Inter, sans-serif', color: alias.label ? 'var(--c-e2e8f0)' : 'var(--c-94a3b8)', textAlign: 'left', fontStyle: alias.label ? 'normal' : 'italic' }}
+    >
+      {alias.label || '+ Ajouter une note (ex. le site)'}
+    </button>
+  )
+}
+
+function RowMenu({ alias, onSenders, onDelete }: { alias: Alias; onSenders: () => void; onDelete: () => void }) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const onClick = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false) }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
+    document.addEventListener('mousedown', onClick)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onClick)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [open])
+  const item: React.CSSProperties = { display: 'block', width: '100%', padding: '10px 12px', border: 'none', background: 'transparent', textAlign: 'left', fontSize: 13, fontFamily: 'Inter, sans-serif', cursor: 'pointer', borderRadius: 7 }
+  return (
+    <div ref={ref} style={{ position: 'relative' }}>
+      <button type="button" className="icon-btn" aria-haspopup="menu" aria-expanded={open} aria-label={`Plus d'actions pour ${alias.alias_email}`} onClick={() => setOpen(o => !o)}>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden><circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" /></svg>
+      </button>
+      {open && (
+        <div role="menu" style={{ position: 'absolute', right: 0, top: '100%', marginTop: 6, zIndex: 50, width: 210, padding: 5, background: 'var(--c-111118)', border: '1px solid rgba(var(--ink),0.1)', borderRadius: 10, boxShadow: '0 16px 40px rgba(0,0,0,0.5)' }}>
+          <button role="menuitem" type="button" style={{ ...item, color: 'var(--c-cbd5e1)' }} onClick={() => { setOpen(false); onSenders() }}>Expéditeurs bloqués</button>
+          <button role="menuitem" type="button" style={{ ...item, color: 'var(--c-f87171)' }} onClick={() => { setOpen(false); onDelete() }}>Supprimer l&apos;alias…</button>
+        </div>
+      )}
+    </div>
+  )
+}
 
 export default function Dashboard() {
   const { showWarning, countdown, stayConnected, sessionExpired, setSessionExpired } = useInactivityTimeout()
-
   const router = useRouter()
   const { user, loading: authLoading } = useAuth()
   const { toast, showToast, hideToast } = useToast()
-  const [lang, setLang] = useState<Lang>('fr')
+  const [lang, setLang] = useLang()
   const t = T[lang]
-  const ft = FT[lang]
-  const [domains, setDomains] = useState<CustomDomain[]>([])
-  const [newDomainId, setNewDomainId] = useState<number | null>(null)
-  const [newLocalPart, setNewLocalPart] = useState('')
-  const [sendersFor, setSendersFor] = useState<Alias | null>(null)
-
-  const [keyId, setKeyId] = useState<string | null>(null)
+  const ft = FT.fr
   const [account, setAccount] = useState<Account | null>(null)
   const [aliases, setAliases] = useState<Alias[]>([])
+  const [mailboxes, setMailboxes] = useState<Mailbox[] | null>(null)
+  const [domains, setDomains] = useState<CustomDomain[]>([])
   const [loading, setLoading] = useState(true)
-  const [showModal, setShowModal] = useState(false)
-  const [upgradeReason, setUpgradeReason] = useState<UpgradeReason | null>(null)
-  const [newDest, setNewDest] = useState('')
-  const [newLabel, setNewLabel] = useState('')
+  const [activating, setActivating] = useState(false)
   const [creating, setCreating] = useState(false)
+  const [optionsOpen, setOptionsOpen] = useState(false)
+  const [optionMailbox, setOptionMailbox] = useState('')
+  const [optionNote, setOptionNote] = useState('')
+  const [optionDomain, setOptionDomain] = useState<number | null>(null)
+  const [optionLocalPart, setOptionLocalPart] = useState('')
+  const [upgradeReason, setUpgradeReason] = useState<UpgradeReason | null>(null)
+  const [sendersFor, setSendersFor] = useState<Alias | null>(null)
+  const [deleting, setDeleting] = useState<Alias | null>(null)
   const [search, setSearch] = useState('')
-  const [activeTag, setActiveTag] = useState<string | null>(null)
   const [copied, setCopied] = useState<number | null>(null)
+  const [highlight, setHighlight] = useState<number | null>(null)
 
   useEffect(() => {
-    if (!authLoading && !user) router.push('/access')
+    if (!authLoading && !user) router.push('/access?mode=restore')
   }, [user, authLoading, router])
-
-  useEffect(() => {
-    if (!authLoading && user) {
-      getIdentity().then(id => {
-        if (id) setKeyId(id.keyId)
-      })
-    }
-  }, [authLoading, user])
 
   const fetchAccount = useCallback(() => {
     const load = (attempt: number): Promise<void> => getAccount()
-      .then(setAccount)
+      .then(next => {
+        setAccount(next)
+        setActivating(false)
+        if (new URLSearchParams(window.location.search).get('paiement') === 'ok') {
+          window.history.replaceState(null, '', window.location.pathname)
+          showToast('Abonnement activé. Bienvenue sur Veilix !', 'success')
+        }
+      })
       .catch(error => {
         setAccount(null)
         if (!(error instanceof ApiError && error.status === 402)) return
         const justPaid = new URLSearchParams(window.location.search).get('paiement') === 'ok'
         if (justPaid && attempt < PAYMENT_CONFIRM_ATTEMPTS) {
+          setActivating(true)
           return new Promise<void>(resolve => window.setTimeout(resolve, PAYMENT_CONFIRM_DELAY_MS)).then(() => load(attempt + 1))
         }
         router.push('/pricing?paiement=requis')
       })
     return load(0)
-  }, [router])
+  }, [router, showToast])
 
   const fetchAliases = useCallback(() => getAliases()
     .then(data => { if (Array.isArray(data)) setAliases(data) })
-    .catch(() => showToast('Erreur lors du chargement', 'error'))
+    .catch(() => showToast('Impossible de charger vos alias. Vérifiez votre connexion puis rechargez la page.', 'error'))
     .finally(() => setLoading(false)), [showToast])
+
+  const fetchMailboxes = useCallback(() => getMailboxes()
+    .then(setMailboxes)
+    .catch(() => setMailboxes(current => current ?? [])), [])
 
   const refresh = useCallback(() => {
     fetchAliases()
     fetchAccount()
-  }, [fetchAliases, fetchAccount])
+    fetchMailboxes()
+  }, [fetchAliases, fetchAccount, fetchMailboxes])
 
   useEffect(() => {
     if (!authLoading && user) refresh()
   }, [authLoading, user, refresh])
 
   useEffect(() => {
-    if (!authLoading && user && account && ['pack', 'premium', 'admin'].includes(account.plan)) {
-      getDomains().then(setDomains).catch(() => setDomains([]))
-    }
-  }, [authLoading, user, account])
+    if (!account?.custom_domains_available || !['pack', 'premium', 'admin'].includes(account.plan)) return
+    getDomains().then(setDomains).catch(() => setDomains([]))
+  }, [account])
 
-  async function handleCreate(e: React.FormEvent) {
-    e.preventDefault()
+  const waitingConfirmation = mailboxes !== null && mailboxes.length > 0 && mailboxes.every(m => !m.verified)
+  useEffect(() => {
+    if (!waitingConfirmation) return
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        fetchMailboxes()
+        fetchAliases()
+      }
+    }, MAILBOX_POLL_MS)
+    const onFocus = () => { fetchMailboxes(); fetchAliases() }
+    window.addEventListener('focus', onFocus)
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener('focus', onFocus)
+    }
+  }, [waitingConfirmation, fetchMailboxes, fetchAliases])
+
+  async function copy(text: string) {
+    try {
+      await navigator.clipboard.writeText(text)
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  async function create(options: { destination_id?: string | null; label?: string; domain_id?: number | null; local_part?: string } = {}) {
     setCreating(true)
     try {
-      const result = await createAlias(newDest, normalizeTag(newLabel), { domain_id: newDomainId, local_part: newLocalPart.trim() })
-
-      if (result.detail) {
-        const reason = typeof result.detail === 'string' ? UPGRADE_REASONS[result.detail] : undefined
+      const result = await createAlias(options.label || '', options)
+      const detail = detailOf(result)
+      if (detail) {
+        const reason = UPGRADE_REASONS[detail]
         if (reason) {
-          setShowModal(false)
+          setOptionsOpen(false)
           setUpgradeReason(reason)
           fetchAccount()
           return
         }
-        showToast(errorMessage(lang, result.detail, 'Erreur lors de la création'), 'error')
+        showToast(errorMessage('fr', detail, 'Création impossible. Réessayez dans un instant.'), 'error')
         return
       }
-      setNewLocalPart('')
-
-      setShowModal(false)
-      setNewDest('')
-      setNewLabel('')
-      if (result.status === 'pending') {
-        showToast(
-          result.confirmation_sent
-            ? `Alias créé. Confirmez l'adresse via l'e-mail envoyé à ${result.destination_email}.`
-            : 'Alias créé. E-mail de confirmation non envoyé : utilisez « Renvoyer ».',
-          'info'
-        )
-      } else {
-        showToast('Alias créé', 'success')
-      }
+      setOptionsOpen(false)
+      setOptionNote('')
+      setOptionLocalPart('')
+      const copiedOk = await copy(result.alias_email)
+      setHighlight(result.id)
+      if (copiedOk) setCopied(result.id)
+      showToast(
+        result.status === 'pending'
+          ? `Alias créé${copiedOk ? ' et copié' : ''}. Il s'activera dès la confirmation de votre boîte de réception.`
+          : `Alias créé${copiedOk ? ' et copié dans le presse-papiers' : ''} : ${result.alias_email}`,
+        result.status === 'pending' ? 'info' : 'success'
+      )
+      window.setTimeout(() => setCopied(null), 2500)
       refresh()
     } catch {
-      showToast('Erreur lors de la création', 'error')
+      showToast('Création impossible. Vérifiez votre connexion et réessayez.', 'error')
     } finally {
       setCreating(false)
     }
@@ -308,44 +372,50 @@ export default function Dashboard() {
 
   async function handleToggle(alias: Alias) {
     try {
-      if (alias.status === 'active') {
-        await disableAlias(alias.id)
-        showToast('Alias désactivé', 'info')
-      } else {
-        const result = await enableAlias(alias.id)
-        if (result.status === 'pending') {
-          showToast('Adresse de destination à confirmer par e-mail', 'info')
-        } else {
-          showToast('Alias activé', 'success')
-        }
+      const result = alias.status === 'active' ? await disableAlias(alias.id) : await enableAlias(alias.id)
+      const detail = detailOf(result)
+      if (detail) {
+        const reason = UPGRADE_REASONS[detail]
+        if (reason) setUpgradeReason(reason)
+        else showToast(errorMessage('fr', detail, 'Action impossible pour le moment.'), 'error')
+        return
       }
+      if (alias.status === 'active') showToast('Alias désactivé : plus aucun e-mail ne sera transféré.', 'info')
+      else if (result.status === 'pending') showToast('Alias réactivé : il fonctionnera dès la confirmation de la boîte de réception.', 'info')
+      else showToast('Alias activé', 'success')
       fetchAliases()
+      fetchAccount()
     } catch {
-      showToast('Erreur', 'error')
+      showToast('Action impossible. Vérifiez votre connexion et réessayez.', 'error')
     }
   }
 
   async function handleResend(alias: Alias) {
     try {
       const result = await resendConfirmation(alias.id)
-      if (result.detail) {
-        showToast(typeof result.detail === 'string' ? result.detail : 'Erreur', 'error')
+      const detail = detailOf(result)
+      if (detail) {
+        showToast(errorMessage('fr', detail, 'Envoi impossible pour le moment.'), 'error')
         return
       }
-      showToast(`E-mail de confirmation envoyé à ${alias.destination_email}`, 'success')
+      showToast(`Lien de confirmation renvoyé à ${alias.destination_email}`, 'success')
     } catch {
-      showToast('Erreur', 'error')
+      showToast('Envoi impossible. Vérifiez votre connexion et réessayez.', 'error')
     }
   }
 
-  async function handleDelete(id: number) {
-    if (!confirm('Supprimer cet alias définitivement ?')) return
+  async function confirmDelete(alias: Alias, mode: 'delete' | 'disable') {
+    setDeleting(null)
+    if (mode === 'disable') {
+      if (alias.status === 'active') await handleToggle(alias)
+      return
+    }
     try {
-      await deleteAlias(id)
-      showToast('Alias supprimé', 'info')
+      await deleteAlias(alias.id)
+      showToast('Alias supprimé définitivement', 'info')
       refresh()
     } catch {
-      showToast('Erreur', 'error')
+      showToast('Suppression impossible. Réessayez dans un instant.', 'error')
     }
   }
 
@@ -354,308 +424,212 @@ export default function Dashboard() {
       await dismissLeak(alias.id)
       fetchAliases()
     } catch {
-      showToast(ft.settings.error, 'error')
+      showToast('Action impossible pour le moment.', 'error')
     }
   }
 
   async function handleCopy(alias: Alias) {
-    try {
-      await navigator.clipboard.writeText(alias.alias_email)
+    if (await copy(alias.alias_email)) {
       setCopied(alias.id)
-      showToast('Adresse copiée', 'success')
-      setTimeout(() => setCopied(null), 2000)
-    } catch {
-      showToast('Impossible de copier l\u2019adresse', 'error')
+      window.setTimeout(() => setCopied(null), 2000)
+    } else {
+      showToast("Copie impossible : sélectionnez l'adresse et copiez-la à la main.", 'error')
     }
   }
 
   if (authLoading) {
     return (
-      <div style={{ minHeight: '100vh', background: 'var(--c-060608)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <div style={{ width: 32, height: 32, borderRadius: '50%', border: '3px solid rgba(124,58,237,0.15)', borderTopColor: '#7c3aed', animation: 'spin 0.8s linear infinite' }} />
-        <style>{`@keyframes spin{to{transform:rotate(360deg)}}`}</style>
+      <div role="status" style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--c-080808)', color: 'var(--c-94a3b8)', fontSize: 14 }}>
+        Chargement…
       </div>
     )
   }
-
   if (!user) return null
 
-  const q = search.toLowerCase()
-  const tagCounts = new Map<string, number>()
-  aliases.forEach(a => {
-    const tag = (a.label || '').trim().toLowerCase()
-    if (tag) tagCounts.set(tag, (tagCounts.get(tag) || 0) + 1)
-  })
-  const userTags = Array.from(tagCounts.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-  const suggestedTags = [...userTags.map(([name]) => name), ...LABELS.filter(l => !tagCounts.has(l))]
-  const currentTag = normalizeTag(newLabel)
-  const isNewTag = currentTag.length > 0 && !suggestedTags.includes(currentTag)
-  const effectiveTag = activeTag && tagCounts.has(activeTag) ? activeTag : null
-
-  const filtered = aliases.filter(a => {
-    const label = (a.label || '').toLowerCase()
-    const matchSearch = a.alias_email.toLowerCase().includes(q) || label.includes(q)
-    const matchTag = !effectiveTag || label === effectiveTag
-    return matchSearch && matchTag
-  })
+  const verifiedMailboxes = (mailboxes || []).filter(m => m.verified)
+  const defaultMailbox = (mailboxes || []).find(m => m.is_default)
+  const needsMailbox = mailboxes !== null && (mailboxes.length === 0 || waitingConfirmation)
+  const multipleDestinations = new Set(aliases.map(a => a.destination_email)).size > 1
+  const q = search.trim().toLowerCase()
+  const filtered = [...aliases]
+    .sort((a, b) => b.id - a.id)
+    .filter(a => !q || a.alias_email.toLowerCase().includes(q) || (a.label || '').toLowerCase().includes(q))
+  const canCreate = mailboxes !== null && mailboxes.length > 0
 
   return (
-    <div style={{ minHeight: '100vh', background: 'var(--c-060608)', color: 'var(--c-f1f5f9)', fontFamily: 'Inter, sans-serif' }}>
+    <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', background: 'var(--c-080808)', color: 'var(--c-f1f5f9)', fontFamily: 'Inter, sans-serif' }}>
       <style>{`
-        @keyframes fadeUp{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}
-        .account-cards{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:12px;margin-bottom:28px}
-        .account-card-link{transition:border-color .15s}
-        .account-card-link:hover{border-color:rgba(124,58,237,0.3)!important}
-        .alias-row{display:grid;grid-template-columns:minmax(0,1fr) 170px 100px 306px;gap:20px;align-items:center;min-height:68px;padding:12px 18px;background:var(--c-0d0d10);border:1px solid rgba(var(--ink),0.06);border-radius:12px;transition:border-color .15s}
-        .alias-row:hover{border-color:rgba(124,58,237,0.2)}
-        .alias-dest{font-size:12px;color:var(--c-64748b);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
-        .alias-status{display:flex;align-items:center;justify-content:center;min-width:0}
-        .alias-row-actions{display:grid;grid-template-columns:100px 96px 94px;gap:8px;justify-content:center}
-        .alias-row-actions button{width:100%}
-        .dashboard-table-header{display:grid;grid-template-columns:minmax(0,1fr) 170px 100px 306px;gap:20px}
-        @media(max-width:900px){
-          .alias-row{grid-template-columns:minmax(0,1fr) auto;gap:10px 12px;align-items:center}
-          .alias-row>:first-child{grid-column:1/-1}
-          .alias-row-actions{grid-column:1/-1;justify-content:start}
-          .alias-status{justify-content:flex-end}
-          .dashboard-table-header{display:none!important}
-        }
+        .alias-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px 20px;align-items:center;padding:14px 18px;background:var(--c-0d0d10);border:1px solid rgba(var(--ink),0.07);border-radius:12px}
+        .alias-row.is-new{border-color:rgba(124,58,237,0.5)}
+        .alias-controls{display:flex;align-items:center;gap:10px}
+        .copy-btn{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;min-height:30px;border-radius:7px;border:1px solid rgba(var(--ink),0.1);background:transparent;color:var(--c-a78bfa);font-size:12px;font-weight:600;font-family:inherit;cursor:pointer}
         @media(max-width:640px){
-          .account-cards{grid-template-columns:1fr 1fr}
-          .account-card-aliases{grid-column:1/-1}
+          .alias-row{grid-template-columns:1fr}
+          .alias-controls{justify-content:space-between}
+          .dash-header{flex-direction:column;align-items:stretch!important}
         }
       `}</style>
-
       {showWarning && <InactivityWarning countdown={countdown} onStay={stayConnected} />}
       {sessionExpired && <SessionExpiredModal onClose={() => setSessionExpired(false)} />}
       {upgradeReason && <UpgradeModal reason={upgradeReason} onClose={() => setUpgradeReason(null)} />}
       {toast && <Toast message={toast.message} type={toast.type} onClose={hideToast} />}
+      <SiteNav t={t} lang={lang} setLang={setLang} mode="app" rightSlot={<UserMenu plan={planLabel(account?.plan)} />} />
 
-      <SiteNav
-        t={t}
-        lang={lang}
-        setLang={setLang}
-        mode="app"
-        rightSlot={
-          keyId && (
-            <UserMenu
-              plan={planLabel(account?.plan)}
-              keyIdShort={`K-${keyId.slice(0, 4).toUpperCase()}...${keyId.slice(-4).toUpperCase()}`}
-              fullKeyId={keyId}
-              badges={account?.badges ?? []}
-            />
-          )
-        }
-      />
+      <main style={{ flex: 1, width: '100%', maxWidth: 960, margin: '0 auto', padding: '96px 20px 64px' }}>
+        {activating && (
+          <p role="status" style={{ ...PANEL, padding: '14px 18px', marginBottom: 20, fontSize: 14, color: 'var(--c-cbd5e1)' }}>
+            Activation de votre abonnement en cours… Cela prend généralement quelques secondes.
+          </p>
+        )}
 
-      <div style={{ maxWidth: 1000, margin: '0 auto', padding: '96px 24px 64px' }}>
-        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 28, flexWrap: 'wrap', gap: 16 }}>
+        <div className="dash-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, marginBottom: 24 }}>
           <div>
-            <h1 style={{ fontSize: 24, fontWeight: 800, letterSpacing: '-0.6px', color: 'var(--c-f1f5f9)', marginBottom: 4 }}>Alias email</h1>
-            <p style={{ fontSize: 13, color: 'var(--c-64748b)' }}>
-              {aliases.length} alias enregistré{aliases.length > 1 ? 's' : ''}
-            </p>
+            <h1 style={{ fontSize: 26, fontWeight: 800, letterSpacing: '-0.8px' }}>Mes alias</h1>
+            <UsageLine account={account} mailboxes={mailboxes || []} />
           </div>
-          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-            <Button variant="primary" size="md" onClick={() => setShowModal(true)}>+ Nouvel alias</Button>
-          </div>
+          {canCreate && (
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <Button variant="primary" size="lg" loading={creating} onClick={() => create()}>+ Nouvel alias</Button>
+              <Button variant="secondary" size="lg" onClick={() => { setOptionMailbox(defaultMailbox?.id || ''); setOptionsOpen(true) }}>Options…</Button>
+            </div>
+          )}
         </div>
 
         <BetaPanel onFeedbackSent={refresh} />
 
-        <AccountCards
-          destinationsLabel={ft.dashboard.destinations}
-          account={account}
-          active={aliases.filter(a => a.status === 'active').length}
-          inactive={aliases.filter(a => a.status !== 'active').length}
-        />
+        {needsMailbox && <MailboxSetup mailboxes={mailboxes || []} onChanged={() => { fetchMailboxes(); fetchAccount() }} onToast={showToast} />}
 
-        {aliases.length > 2 && (
-          <div style={{ marginBottom: 18 }}>
-            <Input placeholder="Rechercher un alias ou un label..." value={search} onChange={e => setSearch(e.target.value)} />
-          </div>
-        )}
-
-        {userTags.length > 0 && (
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 18 }}>
-            <button
-              type="button"
-              onClick={() => setActiveTag(null)}
-              aria-pressed={!effectiveTag}
-              style={{ padding: '4px 11px', borderRadius: 6, fontSize: 11, fontWeight: 500, cursor: 'pointer', fontFamily: 'Inter, sans-serif', background: !effectiveTag ? 'rgba(var(--ink),0.08)' : 'transparent', border: `1px solid ${!effectiveTag ? 'rgba(var(--ink),0.18)' : 'rgba(var(--ink),0.08)'}`, color: !effectiveTag ? 'var(--c-f1f5f9)' : 'var(--c-64748b)' }}
-            >
-              Tous <span style={{ opacity: 0.6, fontWeight: 600 }}>{aliases.length}</span>
-            </button>
-            {userTags.map(([name, count]) => (
-              <TagChip
-                key={name}
-                name={name}
-                count={count}
-                size="md"
-                active={effectiveTag === name}
-                onClick={() => setActiveTag(effectiveTag === name ? null : name)}
-              />
-            ))}
+        {aliases.length > 5 && (
+          <div style={{ marginBottom: 16, maxWidth: 360 }}>
+            <Input label="Rechercher" placeholder="Adresse ou note…" value={search} onChange={e => setSearch(e.target.value)} type="search" />
           </div>
         )}
 
         {loading ? (
-          <div style={{ textAlign: 'center', padding: 60, color: 'var(--c-334155)', fontSize: 13 }}>Chargement...</div>
+          <p role="status" style={{ fontSize: 14, color: 'var(--c-94a3b8)' }}>Chargement de vos alias…</p>
         ) : aliases.length === 0 ? (
-          <div style={{ textAlign: 'center', padding: '64px 24px', background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink),0.06)', borderRadius: 14 }}>
-            <div style={{ width: 44, height: 44, borderRadius: 12, background: 'rgba(124,58,237,0.08)', border: '1px solid rgba(124,58,237,0.18)', margin: '0 auto 16px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#a78bfa" strokeWidth="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2" /></svg>
+          canCreate && (
+            <div style={{ ...PANEL, textAlign: 'center', padding: '40px 24px' }}>
+              <h2 style={{ fontSize: 17, fontWeight: 700, marginBottom: 8 }}>Créez votre premier alias</h2>
+              <p style={{ fontSize: 14, color: 'var(--c-94a3b8)', lineHeight: 1.65, maxWidth: 440, margin: '0 auto 18px' }}>
+                Un clic suffit : l&apos;adresse est générée et copiée. Collez-la sur le site à la place de votre adresse personnelle.
+              </p>
+              <Button variant="primary" size="lg" loading={creating} onClick={() => create()}>+ Créer un alias</Button>
             </div>
-            <p style={{ fontSize: 15, fontWeight: 600, marginBottom: 6 }}>Aucun alias</p>
-            <p style={{ fontSize: 13, color: 'var(--c-64748b)', marginBottom: 24 }}>Créez votre premier alias pour protéger votre adresse email.</p>
-            <Button variant="primary" size="md" onClick={() => setShowModal(true)}>Créer un alias</Button>
-          </div>
+          )
         ) : filtered.length === 0 ? (
-          <div style={{ textAlign: 'center', padding: 40, color: 'var(--c-64748b)', fontSize: 13 }}>Aucun résultat pour &quot;{search}&quot;</div>
+          <p role="status" style={{ fontSize: 14, color: 'var(--c-94a3b8)' }}>Aucun alias ne correspond à « {search} ».</p>
         ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <div className="dashboard-table-header" style={{ padding: '0 18px', fontSize: 11, fontWeight: 600, color: 'var(--c-334155)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-              <span>Alias</span><span>Destination</span><span style={{ textAlign: 'center' }}>Statut</span><span style={{ textAlign: 'center' }}>Actions</span>
-            </div>
+          <ul aria-label="Vos alias" style={{ listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 8 }}>
             {filtered.map(alias => (
-              <div key={alias.id} className="alias-row">
+              <li key={alias.id} className={`alias-row${highlight === alias.id ? ' is-new' : ''}`}>
                 <div style={{ minWidth: 0 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4, flexWrap: 'wrap' }}>
-                    <span style={{ fontSize: 13, fontWeight: 500, fontFamily: 'monospace', color: 'var(--c-e2e8f0)' }}>{alias.alias_email}</span>
-                    <button
-                      onClick={() => handleCopy(alias)}
-                      style={{ background: 'none', border: 'none', cursor: 'pointer', color: copied === alias.id ? 'var(--c-4ade80)' : 'var(--c-475569)', fontSize: 11, fontWeight: 600, padding: 0, fontFamily: 'Inter, sans-serif' }}
-                    >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                    <span style={{ fontFamily: 'ui-monospace, Menlo, Consolas, monospace', fontSize: 14, color: alias.status === 'disabled' ? 'var(--c-94a3b8)' : 'var(--c-f1f5f9)', overflowWrap: 'anywhere' }}>{alias.alias_email}</span>
+                    <button type="button" className="copy-btn" onClick={() => handleCopy(alias)} aria-label={`Copier ${alias.alias_email}`}>
                       {copied === alias.id ? '✓ Copié' : 'Copier'}
                     </button>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                    {alias.label && (
-                      <TagChip name={alias.label} onClick={() => setActiveTag(effectiveTag === alias.label!.toLowerCase() ? null : alias.label!.toLowerCase())} />
+                    {alias.status === 'pending' && (
+                      <span style={{ fontSize: 11, fontWeight: 600, padding: '3px 9px', borderRadius: 999, color: 'var(--c-c4b5fd)', background: 'rgba(124,58,237,0.12)', border: '1px solid rgba(124,58,237,0.3)' }}>En attente de confirmation</span>
                     )}
-                    <span style={{ fontSize: 11, color: 'var(--c-64748b)', fontVariantNumeric: 'tabular-nums' }}>{ft.dashboard.stats(alias.forwarded_count ?? 0, alias.blocked_count ?? 0)}</span>
+                  </div>
+                  <NoteField alias={alias} onToast={showToast} onSaved={note => setAliases(list => list.map(a => a.id === alias.id ? { ...a, label: note } : a))} />
+                  <div style={{ fontSize: 12, color: 'var(--c-94a3b8)', display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                    <span>{ft.dashboard.stats(alias.forwarded_count ?? 0, alias.blocked_count ?? 0)}</span>
+                    {multipleDestinations && <span>→ {alias.destination_email}</span>}
                   </div>
                   {alias.leak_detected_at && (
-                    <div title={ft.dashboard.leakTitle} style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 6, flexWrap: 'wrap' }}>
-                      <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--c-f87171)', background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.25)', borderRadius: 6, padding: '2px 8px' }}>{ft.dashboard.leak}</span>
-                      <button type="button" onClick={() => handleDismissLeak(alias)} style={{ background: 'none', border: 'none', color: 'var(--c-64748b)', fontSize: 11, fontWeight: 600, cursor: 'pointer', padding: 0, fontFamily: 'Inter, sans-serif', textDecoration: 'underline' }}>{ft.dashboard.dismiss}</button>
+                    <div style={{ marginTop: 8, display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', fontSize: 12.5, color: 'var(--c-fbbf24)' }}>
+                      <span>{ft.dashboard.leak} : {ft.dashboard.leakTitle}</span>
+                      <button type="button" className="copy-btn" style={{ color: 'var(--c-94a3b8)' }} onClick={() => handleDismissLeak(alias)}>{ft.dashboard.dismiss}</button>
                     </div>
                   )}
                 </div>
-
-                <span className="alias-dest" title={alias.destination_email}>{alias.destination_email}</span>
-
-                <div className="alias-status">
-                  <StatusBadge status={alias.status} />
-                </div>
-
-                <div className="alias-row-actions">
+                <div className="alias-controls">
                   {alias.status === 'pending' ? (
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => handleResend(alias)}
-                      style={{ color: 'var(--c-a78bfa)', borderColor: 'rgba(124,58,237,0.35)', background: 'rgba(124,58,237,0.08)' }}
-                    >
-                      Renvoyer
-                    </Button>
+                    <Button variant="secondary" size="sm" onClick={() => handleResend(alias)}>Renvoyer le lien</Button>
                   ) : (
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => handleToggle(alias)}
-                      style={
-                        alias.status === 'active'
-                          ? { color: 'var(--c-fbbf24)', borderColor: 'rgba(251,191,36,0.35)', background: 'rgba(251,191,36,0.08)' }
-                          : { color: 'var(--c-4ade80)', borderColor: 'rgba(74,222,128,0.35)', background: 'rgba(74,222,128,0.08)' }
-                      }
-                    >
-                      {alias.status === 'active' ? 'Désactiver' : 'Activer'}
-                    </Button>
+                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 12.5, color: 'var(--c-94a3b8)', cursor: 'pointer' }}>
+                      <button
+                        type="button"
+                        role="switch"
+                        className="switch"
+                        aria-checked={alias.status === 'active'}
+                        aria-label={`${alias.status === 'active' ? 'Désactiver' : 'Activer'} ${alias.alias_email}`}
+                        onClick={() => handleToggle(alias)}
+                      />
+                      <span aria-hidden>{alias.status === 'active' ? 'Actif' : 'Désactivé'}</span>
+                    </label>
                   )}
-                  <Button variant="secondary" size="sm" onClick={() => setSendersFor(alias)}>{ft.dashboard.senders}</Button>
-                  <Button variant="danger" size="sm" onClick={() => handleDelete(alias.id)}>Supprimer</Button>
+                  <RowMenu alias={alias} onSenders={() => setSendersFor(alias)} onDelete={() => setDeleting(alias)} />
                 </div>
-              </div>
+              </li>
             ))}
-          </div>
+          </ul>
         )}
-      </div>
+      </main>
 
-      <SiteFooter t={t} />
+      <SiteFooter t={t} compact />
 
       {sendersFor && (
-        <BlockedSendersModal lang={lang} aliasId={sendersFor.id} aliasEmail={sendersFor.alias_email} onClose={() => { setSendersFor(null); fetchAliases() }} onToast={showToast} />
+        <BlockedSendersModal lang="fr" aliasId={sendersFor.id} aliasEmail={sendersFor.alias_email} onClose={() => { setSendersFor(null); fetchAliases() }} onToast={showToast} />
       )}
 
-      {showModal && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.75)', zIndex: 200, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24 }} onClick={() => setShowModal(false)}>
-          <div style={{ position: 'relative', background: 'var(--c-0e0e0e)', border: '1px solid rgba(var(--ink),0.08)', borderRadius: 16, padding: 28, width: '100%', maxWidth: 420, animation: 'fadeUp 0.2s ease' }} onClick={e => e.stopPropagation()}>
-            
-            <button
-              onClick={() => setShowModal(false)}
-              style={{ position: 'absolute', top: 16, right: 16, background: 'none', border: 'none', color: 'var(--c-64748b)', cursor: 'pointer', padding: 4 }}
-              aria-label="Fermer"
-            >
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <line x1="18" y1="6" x2="6" y2="18" />
-                <line x1="6" y1="6" x2="18" y2="18" />
-              </svg>
-            </button>
-
-            <h2 style={{ fontSize: 17, fontWeight: 700, marginBottom: 4, letterSpacing: '-0.3px' }}>Nouvel alias</h2>
-            <p style={{ fontSize: 13, color: 'var(--c-64748b)', marginBottom: 24 }}>Un alias unique sera généré automatiquement.</p>
-            <form onSubmit={handleCreate} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-              <Input label="Email de destination" type="email" value={newDest} onChange={e => setNewDest(e.target.value)} placeholder="votre@email.com" required />
-              {domains.some(d => d.verified) && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  <label htmlFor="new-alias-domain" style={{ fontSize: 13, fontWeight: 500, color: 'var(--c-94a3b8)' }}>{ft.dashboard.domainLabel}</label>
-                  <select
-                    id="new-alias-domain"
-                    value={newDomainId ?? ''}
-                    onChange={e => setNewDomainId(e.target.value ? Number(e.target.value) : null)}
-                    style={{ width: '100%', padding: '10px 14px', background: 'var(--c-0d0d0d)', border: '1px solid rgba(var(--ink),0.08)', borderRadius: 8, fontSize: 14, color: 'var(--c-f1f5f9)', fontFamily: 'Inter, sans-serif' }}
-                  >
-                    <option value="">{ft.dashboard.defaultDomain}</option>
-                    {domains.filter(d => d.verified).map(d => <option key={d.id} value={d.id}>@{d.domain}</option>)}
-                  </select>
-                  {newDomainId && (
-                    <div>
-                      <Input label={ft.dashboard.localPart} value={newLocalPart} onChange={e => setNewLocalPart(e.target.value.slice(0, 64))} placeholder="boutique" style={{ fontFamily: 'ui-monospace, Menlo, Consolas, monospace' }} />
-                      <p style={{ fontSize: 12, color: 'var(--c-64748b)', marginTop: 6 }}>{ft.dashboard.localPartHint}</p>
-                    </div>
-                  )}
-                </div>
-              )}
-              <div>
-                <label style={{ display: 'block', fontSize: 13, fontWeight: 500, color: 'var(--c-94a3b8)', marginBottom: 8 }}>
-                  Label <span style={{ color: 'var(--c-334155)', fontWeight: 400 }}>(optionnel)</span>
-                </label>
-                <Input value={newLabel} onChange={e => setNewLabel(e.target.value.slice(0, TAG_MAX_LENGTH))} placeholder="Choisissez ou créez un tag..." />
-                {isNewTag && (
-                  <p style={{ fontSize: 12, color: 'var(--c-64748b)', margin: '8px 0 0' }}>
-                    Nouveau tag : <span style={{ color: TAG_STYLE.color, fontWeight: 600 }}>{currentTag}</span>
-                  </p>
-                )}
-                <div style={{ display: 'flex', gap: 6, marginTop: 10, flexWrap: 'wrap' }}>
-                  {suggestedTags.map(tag => (
-                    <TagChip
-                      key={tag}
-                      name={tag}
-                      size="md"
-                      active={currentTag === tag}
-                      onClick={() => setNewLabel(currentTag === tag ? '' : tag)}
-                    />
-                  ))}
-                </div>
-              </div>
-              <div style={{ display: 'flex', gap: 10, marginTop: 4 }}>
-                <Button type="button" variant="secondary" size="md" onClick={() => setShowModal(false)} style={{ flex: 1 }}>Annuler</Button>
-                <Button type="submit" variant="primary" size="md" loading={creating} style={{ flex: 1 }}>Créer</Button>
-              </div>
-            </form>
+      {deleting && (
+        <Modal
+          title="Supprimer cet alias ?"
+          tone="danger"
+          onClose={() => setDeleting(null)}
+          description={
+            <>
+              <span style={{ fontFamily: 'ui-monospace, Menlo, monospace', color: 'var(--c-e2e8f0)', overflowWrap: 'anywhere' }}>{deleting.alias_email}</span> sera supprimé définitivement et ne pourra pas être recréé. Le site qui le connaît ne pourra plus vous écrire, y compris pour une facture ou un mot de passe oublié.
+              {deleting.status === 'active' && <><br /><br />Pour simplement ne plus rien recevoir, désactivez-le : vous pourrez le réactiver plus tard.</>}
+            </>
+          }
+        >
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {deleting.status === 'active' && <Button variant="primary" size="md" onClick={() => confirmDelete(deleting, 'disable')} style={{ width: '100%' }}>Désactiver plutôt</Button>}
+            <Button variant="danger" size="md" onClick={() => confirmDelete(deleting, 'delete')} style={{ width: '100%' }}>Supprimer définitivement</Button>
+            <Button variant="secondary" size="md" onClick={() => setDeleting(null)} style={{ width: '100%' }}>Annuler</Button>
           </div>
-        </div>
+        </Modal>
+      )}
+
+      {optionsOpen && (
+        <Modal title="Nouvel alias" description="Choisissez la boîte de réception et ajoutez une note pour vous souvenir du site." onClose={() => setOptionsOpen(false)} maxWidth={460}>
+          <form
+            onSubmit={e => {
+              e.preventDefault()
+              create({ destination_id: optionMailbox || null, label: optionNote.trim(), domain_id: optionDomain, local_part: optionLocalPart.trim() })
+            }}
+            style={{ display: 'flex', flexDirection: 'column', gap: 16 }}
+          >
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <label htmlFor="option-mailbox" style={{ fontSize: 13, color: 'var(--c-94a3b8)', fontWeight: 500 }}>Boîte de réception</label>
+              <select id="option-mailbox" value={optionMailbox} onChange={e => setOptionMailbox(e.target.value)} style={{ padding: '10px 12px', borderRadius: 8, background: 'var(--c-0d0d0d)', border: '1px solid rgba(var(--ink),0.12)', color: 'var(--c-f1f5f9)', fontSize: 14, fontFamily: 'Inter, sans-serif' }}>
+                {(mailboxes || []).map(m => (
+                  <option key={m.id} value={m.id}>{m.email}{m.is_default ? ' (par défaut)' : ''}{m.verified ? '' : ' – à confirmer'}</option>
+                ))}
+              </select>
+              <Link href="/settings" style={{ fontSize: 12.5, color: 'var(--c-a78bfa)' }}>Ajouter une autre boîte</Link>
+            </div>
+            <Input label="Note (facultatif)" hint="Par exemple le site où vous utilisez cet alias." value={optionNote} onChange={e => setOptionNote(e.target.value.slice(0, NOTE_MAX_LENGTH))} placeholder="ex. amazon.fr" />
+            {domains.some(d => d.verified) && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <label htmlFor="option-domain" style={{ fontSize: 13, color: 'var(--c-94a3b8)', fontWeight: 500 }}>{ft.dashboard.domainLabel}</label>
+                <select id="option-domain" value={optionDomain ?? ''} onChange={e => setOptionDomain(e.target.value ? Number(e.target.value) : null)} style={{ padding: '10px 12px', borderRadius: 8, background: 'var(--c-0d0d0d)', border: '1px solid rgba(var(--ink),0.12)', color: 'var(--c-f1f5f9)', fontSize: 14, fontFamily: 'Inter, sans-serif' }}>
+                  <option value="">{ft.dashboard.defaultDomain}</option>
+                  {domains.filter(d => d.verified).map(d => <option key={d.id} value={d.id}>@{d.domain}</option>)}
+                </select>
+                {optionDomain && <Input label={ft.dashboard.localPart} hint={ft.dashboard.localPartHint} value={optionLocalPart} onChange={e => setOptionLocalPart(e.target.value.slice(0, 64))} placeholder="boutique" />}
+              </div>
+            )}
+            <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
+              <Button type="button" variant="secondary" size="md" onClick={() => setOptionsOpen(false)}>Annuler</Button>
+              <Button type="submit" variant="primary" size="md" loading={creating} disabled={verifiedMailboxes.length === 0 && (mailboxes || []).length === 0}>Créer l&apos;alias</Button>
+            </div>
+          </form>
+        </Modal>
       )}
     </div>
   )

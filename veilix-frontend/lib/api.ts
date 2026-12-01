@@ -121,8 +121,9 @@ export async function getAliases() {
   return res.json()
 }
 
-export async function createAlias(destination_email: string, label: string, options: { domain_id?: number | null; local_part?: string } = {}) {
-  const body: Record<string, unknown> = { destination_email, label }
+export async function createAlias(label: string, options: { destination_id?: string | null; domain_id?: number | null; local_part?: string } = {}) {
+  const body: Record<string, unknown> = { label: label || null }
+  if (options.destination_id) body.destination_id = options.destination_id
   if (options.domain_id) body.domain_id = options.domain_id
   if (options.domain_id && options.local_part) body.local_part = options.local_part
   const res = await fetchWithAuth('/alias', {
@@ -130,6 +131,10 @@ export async function createAlias(destination_email: string, label: string, opti
     body: JSON.stringify(body),
   })
   return res.json()
+}
+
+export async function updateAliasNote(id: number, label: string) {
+  return jsonOrThrow(await fetchWithAuth(`/alias/${id}`, { method: 'PATCH', body: JSON.stringify({ label }) }), 'Enregistrement impossible')
 }
 
 export async function disableAlias(id: number) {
@@ -146,6 +151,46 @@ export async function resendConfirmation(id: number) {
   const res = await fetchWithAuth(`/alias/${id}/resend-confirmation`, { method: 'POST' })
   return res.json()
 }
+
+export type Mailbox = { id: string; email: string; verified: boolean; is_default: boolean; aliases: number; created_at: string | null }
+
+export async function getMailboxes(): Promise<Mailbox[]> {
+  return jsonOrThrow(await fetchWithAuth('/destinations'), 'Boîtes indisponibles')
+}
+
+export async function addMailbox(email: string): Promise<Mailbox[]> {
+  return jsonOrThrow(await fetchWithAuth('/destinations', { method: 'POST', body: JSON.stringify({ email }) }), 'Ajout impossible')
+}
+
+export async function setDefaultMailbox(id: string): Promise<Mailbox[]> {
+  return jsonOrThrow(await fetchWithAuth(`/destinations/${id}/default`, { method: 'POST' }), 'Action impossible')
+}
+
+export async function resendMailbox(id: string): Promise<void> {
+  await jsonOrThrow(await fetchWithAuth(`/destinations/${id}/resend`, { method: 'POST' }), 'Envoi impossible')
+}
+
+export async function removeMailbox(id: string): Promise<Mailbox[]> {
+  return jsonOrThrow(await fetchWithAuth(`/destinations/${id}`, { method: 'DELETE' }), 'Retrait impossible')
+}
+
+export async function exportAccount(): Promise<unknown> {
+  return jsonOrThrow(await fetchWithAuth('/account/export'), "Export impossible")
+}
+
+export type EmailAction = { kind: 'off' | 'block'; alias_email: string; sender: string | null; done: boolean }
+
+async function emailAction(path: 'preview' | 'apply', token: string): Promise<EmailAction> {
+  const res = await fetch(`${API_URL}/action/${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token }),
+  })
+  return jsonOrThrow(res, 'Lien invalide')
+}
+
+export const previewEmailAction = (token: string) => emailAction('preview', token)
+export const applyEmailAction = (token: string) => emailAction('apply', token)
 
 export async function confirmDestination(token: string): Promise<boolean> {
   const res = await fetch(`${API_URL}/destination/confirm`, {
@@ -253,7 +298,7 @@ async function adminRequest(path: string, method: 'GET' | 'POST' = 'GET') {
   return res.json()
 }
 
-export type BillingPlan = 'pro' | 'pack'
+export type BillingPlan = 'pro' | 'pack' | 'plus'
 export type BillingInterval = 'monthly' | 'yearly'
 export type BillingStatus = { open: boolean; subscription_status: string | null; period_end: string | null; can_manage: boolean }
 
@@ -380,7 +425,7 @@ export async function revokeApiToken(id: number): Promise<void> {
   await jsonOrThrow(await fetchWithAuth(`/api-tokens/${id}`, { method: 'DELETE' }), 'Révocation impossible')
 }
 
-export type PackAvailability = { total: number; taken: number; remaining: number }
+export type PackAvailability = { total: number; taken: number; remaining: number; plus_available?: boolean }
 
 export async function getPackAvailability(): Promise<PackAvailability> {
   const res = await fetch(`${API_URL}/pack/availability`, { cache: 'no-store' })

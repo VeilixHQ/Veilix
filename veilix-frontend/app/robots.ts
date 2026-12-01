@@ -6,7 +6,7 @@ export default function robots(): MetadataRoute.Robots {
       {
         userAgent: '*',
         allow: '/',
-        disallow: ['/access', '/dashboard', '/settings', '/admin', '/confirm'],
+        disallow: ['/access', '/dashboard', '/settings', '/admin', '/confirm', '/action'],
       },
     ],
     sitemap: 'https://veilix.fr/sitemap.xml',
