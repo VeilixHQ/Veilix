@@ -3,7 +3,8 @@ import { useEffect, useState } from 'react'
 import { ApiError, ApiToken, createApiToken, getApiTokens, revokeApiToken } from '@/lib/api'
 import { FT, errorMessage } from '@/lib/translations-features'
 import type { Lang } from '@/lib/translations'
-import { CARD, CopyButton, INPUT, MONO, PackUpsell, buttonStyle, isPack } from './shared'
+import { CopyButton, MONO, PackUpsell, isPack } from './shared'
+import { buttonClass } from '@/components/ui'
 
 export function ApiTokensPanel({ lang, plan, apiUrl, onToast }: { lang: Lang; plan: string; apiUrl: string; onToast: (message: string, type: 'success' | 'error' | 'info') => void }) {
   const t = FT[lang].settings
@@ -50,12 +51,12 @@ export function ApiTokensPanel({ lang, plan, apiUrl, onToast }: { lang: Lang; pl
   const example = `curl ${apiUrl}/alias \\\n  -H "Authorization: Bearer ${created ?? 'vlx_...'}"`
 
   return (
-    <div style={CARD}>
+    <div className="ui-panel">
       <h2 style={{ fontSize: 16, fontWeight: 700, marginBottom: 6 }}>{t.apiTitle}</h2>
       <p style={{ fontSize: 13, color: 'var(--c-64748b)', marginBottom: 16, lineHeight: 1.6 }}>{t.apiDesc}</p>
       <form onSubmit={create} style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
-        <input value={name} onChange={e => setName(e.target.value.slice(0, 64))} placeholder={t.apiNamePlaceholder} aria-label={t.apiName} style={INPUT} />
-        <button type="submit" disabled={busy || !name.trim()} style={{ ...buttonStyle('primary'), opacity: name.trim() ? 1 : 0.5 }}>{t.apiCreate}</button>
+        <input value={name} onChange={e => setName(e.target.value.slice(0, 64))} placeholder={t.apiNamePlaceholder} aria-label={t.apiName} className="ui-input" />
+        <button type="submit" disabled={busy || !name.trim()} className={buttonClass({ variant: 'primary', size: 'sm' })}>{t.apiCreate}</button>
       </form>
       {created && (
         <div role="status" style={{ border: '1px solid rgba(251,191,36,0.3)', background: 'rgba(251,191,36,0.06)', borderRadius: 10, padding: 14, marginBottom: 16 }}>
@@ -78,7 +79,7 @@ export function ApiTokensPanel({ lang, plan, apiUrl, onToast }: { lang: Lang; pl
                 <div style={{ fontSize: 13, color: 'var(--c-e2e8f0)' }}>{token.name}</div>
                 <div style={{ fontSize: 11, color: 'var(--c-64748b)', fontFamily: MONO }}>{token.prefix}… · {new Date(token.created_at).toLocaleDateString(lang === 'fr' ? 'fr-FR' : 'en-GB')}</div>
               </div>
-              <button type="button" onClick={() => revoke(token.id)} style={buttonStyle('danger')}>{t.apiRevoke}</button>
+              <button type="button" onClick={() => revoke(token.id)} className={buttonClass({ variant: 'danger', size: 'sm' })}>{t.apiRevoke}</button>
             </li>
           ))}
         </ul>

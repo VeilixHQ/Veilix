@@ -3,7 +3,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { ApiError, CustomDomain, addDomain, deleteDomain, getAccount, getAliases, getDomains, setCatchAll, verifyDomain } from '@/lib/api'
 import { FT, errorMessage } from '@/lib/translations-features'
 import type { Lang } from '@/lib/translations'
-import { CARD, CopyButton, INPUT, MONO, PackUpsell, buttonStyle, isPack } from './shared'
+import { CopyButton, MONO, PackUpsell, isPack } from './shared'
+import { buttonClass } from '@/components/ui'
 
 type Notify = (message: string, type: 'success' | 'error' | 'info') => void
 
@@ -41,7 +42,7 @@ export function DomainsPanel({ lang, plan, onToast }: { lang: Lang; plan: string
 
   if (!available) {
     return (
-      <div style={{ ...CARD, textAlign: 'center', padding: 28 }}>
+      <div className="ui-panel" style={{ textAlign: 'center', padding: 28 }}>
         <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--c-a78bfa)', background: 'rgba(var(--accent-rgb),0.12)', padding: '4px 10px', borderRadius: 6 }}>{t.soonBadge}</span>
         <h2 style={{ fontSize: 18, fontWeight: 700, marginTop: 14, marginBottom: 8, color: 'var(--c-f1f5f9)' }}>{t.domainsTitle}</h2>
         <p style={{ fontSize: 13, color: 'var(--c-94a3b8)', maxWidth: 480, margin: '0 auto', lineHeight: 1.6 }}>{t.soonDesc}</p>
@@ -105,12 +106,12 @@ export function DomainsPanel({ lang, plan, onToast }: { lang: Lang; plan: string
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <div style={CARD}>
+      <div className="ui-panel">
         <h2 style={{ fontSize: 16, fontWeight: 700, marginBottom: 6 }}>{t.domainsTitle}</h2>
         <p style={{ fontSize: 13, color: 'var(--c-64748b)', marginBottom: 16, lineHeight: 1.6 }}>{t.domainsDesc}</p>
         <form onSubmit={add} style={{ display: 'flex', gap: 8 }}>
-          <input value={name} onChange={e => setName(e.target.value)} placeholder={t.domainPlaceholder} aria-label={t.domainPlaceholder} style={{ ...INPUT, fontFamily: MONO }} />
-          <button type="submit" disabled={busy === 'add' || !name.trim() || (domains?.length ?? 0) >= 3} style={{ ...buttonStyle('primary'), opacity: !name.trim() || (domains?.length ?? 0) >= 3 ? 0.5 : 1 }}>{t.addDomain}</button>
+          <input value={name} onChange={e => setName(e.target.value)} placeholder={t.domainPlaceholder} aria-label={t.domainPlaceholder} className="ui-input ui-input--mono" />
+          <button type="submit" disabled={busy === 'add' || !name.trim() || (domains?.length ?? 0) >= 3} className={buttonClass({ variant: 'primary', size: 'sm' })}>{t.addDomain}</button>
         </form>
       </div>
 
@@ -119,7 +120,7 @@ export function DomainsPanel({ lang, plan, onToast }: { lang: Lang; plan: string
       ) : domains.length === 0 ? (
         <p style={{ fontSize: 13, color: 'var(--c-64748b)', textAlign: 'center', padding: 16 }}>{t.noDomains}</p>
       ) : domains.map(domain => (
-        <div key={domain.id} style={CARD}>
+        <div key={domain.id} className="ui-panel">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 14 }}>
             <div>
               <div style={{ fontSize: 15, fontWeight: 700, fontFamily: MONO, color: 'var(--c-f1f5f9)' }}>{domain.domain}</div>
@@ -151,8 +152,8 @@ export function DomainsPanel({ lang, plan, onToast }: { lang: Lang; plan: string
           </div>
 
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: domain.verified ? 18 : 0 }}>
-            <button type="button" onClick={() => verify(domain)} disabled={busy === `verify-${domain.id}`} style={buttonStyle(domain.verified ? 'secondary' : 'primary')}>{t.verify}</button>
-            <button type="button" onClick={() => remove(domain)} style={buttonStyle('danger')}>{t.deleteDomain}</button>
+            <button type="button" onClick={() => verify(domain)} disabled={busy === `verify-${domain.id}`} className={buttonClass({ variant: domain.verified ? 'secondary' : 'primary', size: 'sm' })}>{t.verify}</button>
+            <button type="button" onClick={() => remove(domain)} className={buttonClass({ variant: 'danger', size: 'sm' })}>{t.deleteDomain}</button>
           </div>
 
           {domain.verified && (
@@ -165,11 +166,11 @@ export function DomainsPanel({ lang, plan, onToast }: { lang: Lang; plan: string
                   value={choice[domain.id] ?? domain.catch_all_destination ?? destinations[0] ?? ''}
                   onChange={e => setChoice(prev => ({ ...prev, [domain.id]: e.target.value }))}
                   disabled={domain.catch_all}
-                  style={{ ...INPUT, width: 'auto', minWidth: 220, flex: 1 }}
+                  className="ui-input" style={{ width: 'auto', minWidth: 220, flex: 1 }}
                 >
                   {destinations.map(d => <option key={d} value={d}>{d}</option>)}
                 </select>
-                <button type="button" onClick={() => toggleCatchAll(domain)} disabled={busy === `catch-${domain.id}` || destinations.length === 0} style={buttonStyle(domain.catch_all ? 'secondary' : 'primary')}>
+                <button type="button" onClick={() => toggleCatchAll(domain)} disabled={busy === `catch-${domain.id}` || destinations.length === 0} className={buttonClass({ variant: domain.catch_all ? 'secondary' : 'primary', size: 'sm' })}>
                   {domain.catch_all ? t.disable : t.enable}
                 </button>
               </div>

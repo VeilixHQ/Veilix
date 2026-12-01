@@ -3,7 +3,8 @@ import { useEffect, useState } from 'react'
 import { ApiError, PgpStatus, deletePgp, getPgp, savePgpKey, togglePgp } from '@/lib/api'
 import { FT, errorMessage } from '@/lib/translations-features'
 import type { Lang } from '@/lib/translations'
-import { CARD, MONO, PackUpsell, buttonStyle, isPack } from './shared'
+import { MONO, PackUpsell, isPack } from './shared'
+import { buttonClass } from '@/components/ui'
 
 export function PgpPanel({ lang, plan, onToast }: { lang: Lang; plan: string; onToast: (message: string, type: 'success' | 'error' | 'info') => void }) {
   const t = FT[lang].settings
@@ -37,9 +38,9 @@ export function PgpPanel({ lang, plan, onToast }: { lang: Lang; plan: string; on
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         <PackUpsell lang={lang} title={t.pgpTitle} desc={t.pgpDesc} />
         {status?.configured && (
-          <div style={{ ...CARD, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+          <div className="ui-panel" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
             <span style={{ fontSize: 13, color: 'var(--c-94a3b8)' }}>{t.pgpKept}</span>
-            <button type="button" disabled={busy} onClick={() => run(deletePgp)} style={buttonStyle('danger')}>{t.pgpRemove}</button>
+            <button type="button" disabled={busy} onClick={() => run(deletePgp)} className={buttonClass({ variant: 'danger', size: 'sm' })}>{t.pgpRemove}</button>
           </div>
         )}
       </div>
@@ -47,7 +48,7 @@ export function PgpPanel({ lang, plan, onToast }: { lang: Lang; plan: string; on
   }
 
   return (
-    <div style={CARD}>
+    <div className="ui-panel">
       <h2 style={{ fontSize: 16, fontWeight: 700, marginBottom: 6 }}>{t.pgpTitle}</h2>
       <p style={{ fontSize: 13, color: 'var(--c-64748b)', marginBottom: 6, lineHeight: 1.6 }}>{t.pgpDesc}</p>
       <p style={{ fontSize: 12, color: 'var(--c-475569)', marginBottom: 18 }}>{t.pgpSubjectNote}</p>
@@ -76,8 +77,8 @@ export function PgpPanel({ lang, plan, onToast }: { lang: Lang; plan: string; on
             )}
           </dl>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button type="button" disabled={busy} onClick={() => run(() => togglePgp(!status.enabled))} style={buttonStyle('secondary')}>{status.enabled ? t.pgpPause : t.pgpResume}</button>
-            <button type="button" disabled={busy} onClick={() => run(deletePgp)} style={buttonStyle('danger')}>{t.pgpRemove}</button>
+            <button type="button" disabled={busy} onClick={() => run(() => togglePgp(!status.enabled))} className={buttonClass({ variant: 'secondary', size: 'sm' })}>{status.enabled ? t.pgpPause : t.pgpResume}</button>
+            <button type="button" disabled={busy} onClick={() => run(deletePgp)} className={buttonClass({ variant: 'danger', size: 'sm' })}>{t.pgpRemove}</button>
           </div>
         </div>
       ) : (
@@ -91,7 +92,7 @@ export function PgpPanel({ lang, plan, onToast }: { lang: Lang; plan: string; on
             spellCheck={false}
             style={{ width: '100%', padding: '12px 14px', background: 'var(--c-060608)', border: '1px solid rgba(var(--ink-rgb),0.08)', borderRadius: 10, fontSize: 12, color: 'var(--c-e2e8f0)', fontFamily: MONO, resize: 'vertical', outline: 'none', marginBottom: 12 }}
           />
-          <button type="submit" disabled={busy || !armored.trim()} style={{ ...buttonStyle('primary'), opacity: armored.trim() ? 1 : 0.5 }}>{t.pgpSave}</button>
+          <button type="submit" disabled={busy || !armored.trim()} className={buttonClass({ variant: 'primary', size: 'sm' })}>{t.pgpSave}</button>
         </form>
       )}
     </div>
