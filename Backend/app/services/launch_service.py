@@ -18,10 +18,32 @@ logger = logging.getLogger("veilix.launch")
 BATCH_SIZE = 300
 
 
+def opens_at() -> datetime | None:
+    dates = [value for value in (config.PUBLIC_BETA_AT, config.LAUNCH_AT) if value is not None]
+    return min(dates) if dates else None
+
+
 def signup_open(now: datetime) -> bool:
     from app.services import billing_service
 
-    return config.LAUNCH_AT is not None and now >= config.LAUNCH_AT and billing_service.configured()
+    start = opens_at()
+    return start is not None and now >= start and billing_service.configured()
+
+
+def stage(now: datetime) -> str:
+    if not signup_open(now):
+        return "closed"
+    if config.LAUNCH_AT is not None and now >= config.LAUNCH_AT:
+        return "launched"
+    return "public_beta"
+
+
+def in_public_beta_window(moment: datetime | None) -> bool:
+    if moment is None or config.PUBLIC_BETA_AT is None:
+        return False
+    if config.LAUNCH_AT is not None and config.PUBLIC_BETA_AT >= config.LAUNCH_AT:
+        return False
+    return moment >= config.PUBLIC_BETA_AT and (config.LAUNCH_AT is None or moment < config.LAUNCH_AT)
 
 
 def is_open(now: datetime) -> bool:
@@ -29,7 +51,8 @@ def is_open(now: datetime) -> bool:
 
 
 def launch_day() -> str | None:
-    return _day_fr(config.LAUNCH_AT) if config.LAUNCH_AT else None
+    start = opens_at()
+    return _day_fr(start) if start else None
 
 
 def leave_token(record: LaunchSignup) -> str:
@@ -89,7 +112,7 @@ def notify_launch(db: Session, now: datetime) -> int:
     for record in db.query(LaunchSignup).order_by(LaunchSignup.id).limit(BATCH_SIZE).all():
         address = decrypt(record.email, 2)
         try:
-            email_service.send_launch_open(address, f"{config.FRONTEND_URL}/pricing")
+            email_service.send_launch_open(address, f"{config.FRONTEND_URL}/pricing", stage(now) == "public_beta")
         except Exception as exc:
             logger.error("Envoi de l'e-mail d'ouverture impossible : %s", type(exc).__name__)
             continue

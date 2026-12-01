@@ -97,6 +97,7 @@ BETA_PRIVATE_OPENS_AT        = _env_datetime("BETA_PRIVATE_OPENS_AT", "2026-12-0
 BETA_PRIVATE_SIGNUPS_CLOSE_AT = _env_datetime("BETA_PRIVATE_SIGNUPS_CLOSE_AT", "2027-01-01T00:00:00+01:00")
 BETA_PRIVATE_ENDS_AT         = _env_datetime("BETA_PRIVATE_ENDS_AT", "2027-01-16T00:00:00+01:00")
 LAUNCH_AT                    = _env_datetime("LAUNCH_AT", "2027-02-01T00:00:00+01:00")
+PUBLIC_BETA_AT               = _env_datetime("PUBLIC_BETA_AT", "2027-01-05T00:00:00+01:00")
 LAUNCH_NOTIFY_ENABLED        = _env_flag("LAUNCH_NOTIFY_ENABLED", True)
 STRIPE_API_URL               = os.getenv("STRIPE_API_URL", "https://api.stripe.com").rstrip("/")
 STRIPE_SECRET_KEY            = os.getenv("STRIPE_SECRET_KEY", "").strip()

@@ -25,6 +25,8 @@ class BetaPublicStatus(BaseModel):
     private: PhaseStatus
     public: PhaseStatus
     launch_at: Optional[datetime] = None
+    public_beta_at: Optional[datetime] = None
+    stage: str = "closed"
     signup_open: bool = False
 
 

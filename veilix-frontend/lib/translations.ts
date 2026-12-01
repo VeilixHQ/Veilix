@@ -11,8 +11,8 @@ export const T = {
     },
     waitlist: {
       nav: "Liste d'attente",
-      cta: 'Être prévenu du lancement',
-      sub: 'Veilix ouvre le 1er février 2027. Laissez votre adresse : nous vous écrirons ce jour-là, une seule fois.',
+      cta: "Être prévenu de l'ouverture",
+      sub: 'Veilix ouvre à tous le 5 janvier 2027 en bêta publique, avec 14 jours d’essai gratuit. Laissez votre adresse : nous vous écrirons ce jour-là, une seule fois.',
     },
     navServices: [
       { label: 'Alias email', desc: 'Créez des adresses instantanément', href: '/#features' },
@@ -323,8 +323,8 @@ export const T = {
     },
     waitlist: {
       nav: 'Waitlist',
-      cta: 'Get notified at launch',
-      sub: 'Veilix opens on February 1, 2027. Leave your address: we will write to you that day, only once.',
+      cta: 'Get notified when it opens',
+      sub: 'Veilix opens to everyone on January 5, 2027 as a public beta, with a 14-day free trial. Leave your address: we will write to you that day, only once.',
     },
     navServices: [
       { label: 'Email aliases', desc: 'Create addresses instantly', href: '/#features' },
