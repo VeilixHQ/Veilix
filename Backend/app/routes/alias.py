@@ -9,7 +9,7 @@ from app.core.envelope import unseal
 from app.models.alias import Alias
 from app.schemas.alias import AliasResponse, BlockedSenderResponse, BlockSenderRequest, CreateAliasRequest
 from app.services.alias_service import create_alias, get_alias, list_aliases, disable_alias, enable_alias, delete_alias
-from app.services.destination_service import request_confirmation
+from app.services.destination_service import default_destination, destination_by_id, request_confirmation, set_default
 from app.services import leak_service, sender_block_service
 
 router = APIRouter(tags=["Alias"])
@@ -52,8 +52,19 @@ def _send_confirmation_if_pending(db: Session, key_id: int, alias: Alias) -> boo
 @router.post("/alias", response_model=AliasResponse)
 def create(body: CreateAliasRequest, key_id: int = Depends(get_current_key_id), key_id_str: str = Depends(get_current_key_id_str), db: Session = Depends(get_db)):
     enforce_daily_limit(key_id_str)
-    alias = create_alias(db, key_id, body.destination_email, body.label, body.domain_id, body.local_part)
+    had_default = default_destination(db, key_id) is not None
+    if body.destination_email:
+        destination = str(body.destination_email)
+    elif body.destination_id:
+        destination = destination_by_id(db, key_id, body.destination_id)
+    else:
+        destination = default_destination(db, key_id)
+        if not destination:
+            raise HTTPException(status_code=400, detail="NO_DESTINATION")
+    alias = create_alias(db, key_id, destination, body.label, body.domain_id, body.local_part)
     confirmation_sent = _send_confirmation_if_pending(db, key_id, alias)
+    if not had_default:
+        set_default(db, key_id, alias.email_hmac)
     return _to_response(alias, confirmation_sent)
 
 @router.get("/alias", response_model=list[AliasResponse])
