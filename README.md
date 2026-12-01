@@ -247,6 +247,9 @@ Les principales :
 | `CLIENT_IP_HEADER` | En-tête portant l'IP réelle derrière le proxy de l'hébergeur |
 | `CUSTOM_DOMAINS_ENABLED` | Active les domaines personnalisés (désactivé par défaut) |
 | `MAILGUN_SETTINGS_CHECK` | Vérifie auprès de Mailgun que le filtre antispam marque les messages avant de croire leurs verdicts SPF/DKIM (actif par défaut en production) |
+| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Clés Stripe. Le webhook Stripe pointe vers `https://api.veilix.fr/billing/webhook` (événements `checkout.session.completed` et `customer.subscription.*`) |
+| `STRIPE_PRICE_PRO_MONTHLY`, `STRIPE_PRICE_PRO_YEARLY`, `STRIPE_PRICE_PACK_YEARLY` | Identifiants des prix Stripe des trois offres |
+| `LAUNCH_AT` | Date du lancement officiel. L'inscription sans code s'ouvre à cette date si les cinq variables Stripe sont renseignées |
 
 > Sur Mailgun, réglez le filtre antispam du domaine des alias sur « Mark spam with MIME headers ». Sans ce réglage, aucun verdict SPF/DKIM n'arrive : les réponses via l'alias sont refusées et tous les messages transférés sont marqués « [Expéditeur non vérifié] ».
 

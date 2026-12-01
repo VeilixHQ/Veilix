@@ -24,6 +24,7 @@ CODE_PREFIXES = {"private": "VEILIX-PRIV", "public": "VEILIX-PUB"}
 PHASE_ACCESS = {"private": ("pack", "active"), "public": ("pro", "pending_payment")}
 PHASE_BADGES = {"private": "pionnier", "public": "eclaireur"}
 BETA_TERMS_VERSION = "beta-2026-11-15"
+OPEN_TERMS_VERSION = "cgu-2027-02-01"
 MAX_CODE_LENGTH = 40
 
 INVALID_CODE = "Code d'accès invalide, expiré ou déjà utilisé."
@@ -175,6 +176,38 @@ def register_with_code(db: Session, key_id: str, code: str, contact_email: str |
     except IntegrityError:
         db.rollback()
         raise HTTPException(status_code=409, detail="Inscription impossible : clé, code ou adresse déjà utilisés.")
+    db.refresh(key)
+    return key
+
+
+def register_open(db: Session, key_id: str, contact_email: str | None, accept_terms: bool) -> Key:
+    if not accept_terms:
+        raise HTTPException(status_code=400, detail="Les conditions d'utilisation doivent être acceptées.")
+    if get_key_by_id(db, key_id):
+        raise HTTPException(status_code=409, detail="Cette clé est déjà enregistrée.")
+    if stored_key_id(key_id) in plans.ADMIN_KEYS:
+        return _register_admin(db, key_id)
+    contact = (contact_email or "").strip() or None
+    contact_hmac = hash_email(contact) if contact else None
+    if contact_hmac and db.query(Key).filter(Key.contact_email_hmac == contact_hmac).first():
+        raise HTTPException(status_code=409, detail="Cette adresse de contact est déjà utilisée par une autre clé.")
+    key = Key(
+        key_id=stored_key_id(key_id),
+        contact_email=encrypt(contact)[0] if contact else None,
+        contact_email_hmac=contact_hmac,
+        terms_version=OPEN_TERMS_VERSION,
+        terms_accepted_at=_now(),
+        plan="pro",
+        status="pending_payment",
+        credits=0,
+        is_admin=False,
+    )
+    db.add(key)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Inscription impossible : clé ou adresse déjà utilisées.")
     db.refresh(key)
     return key
 

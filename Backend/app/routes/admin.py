@@ -14,7 +14,7 @@ from app.models.beta import BetaFeedback, BetaSignup
 from app.models.key import Key
 from app.plans import ADMIN_KEYS
 from app.routes.beta import get_existing_key
-from app.services import beta_service, launch_service
+from app.services import beta_service, billing_service, launch_service
 from app.services.access_service import revoke_code
 
 router = APIRouter(prefix="/admin/beta", tags=["Admin"], dependencies=[Depends(ip_limit("admin", 120, 60))])
@@ -51,6 +51,8 @@ def overview(admin: Key = Depends(require_admin), db: Session = Depends(get_db))
         "at": _iso(config.LAUNCH_AT),
         "waitlist": launch_service.count(db),
         "notify_enabled": config.LAUNCH_NOTIFY_ENABLED,
+        "billing_ready": billing_service.configured(),
+        "signup_open": launch_service.signup_open(now),
     }
 
     testers = []

@@ -257,6 +257,17 @@ def send_reply_undelivered(to_email: str, alias_email: str, correspondent: str) 
     ))
 
 
+def send_payment_required(to_email: str, pricing_url: str, free_days: int) -> None:
+    _send_text(to_email, "Veilix est lancé : ajoutez votre carte pour garder votre accès", (
+        "Bonjour,\n\n"
+        "Veilix est officiellement lancé. Comme annoncé à la fin de la bêta privée, votre Pack de lancement continue "
+        f"avec {free_days} jours offerts dès que vous enregistrez une carte bancaire. Aucun prélèvement n'a lieu pendant cette période.\n\n"
+        "En attendant, l'accès à votre tableau de bord est suspendu. Vos alias et vos données sont conservés.\n\n"
+        f"Enregistrer votre carte :\n{pricing_url}\n\n"
+        "Vous pouvez aussi quitter Veilix et supprimer vos données depuis votre tableau de bord."
+    ))
+
+
 def send_reply_attachments_removed(to_email: str, alias_email: str, correspondent: str, filenames: list[str]) -> None:
     listing = "\n".join(f"- {name}" for name in filenames)
     _send_text(to_email, "Pièces jointes retirées de votre réponse via Veilix", (

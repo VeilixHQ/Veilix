@@ -69,7 +69,8 @@ def test_inscription_limitee_en_frequence(client):
 
 def test_inscription_sans_code_refusee(client, db):
     reponse = client.post("/key/register", json={"key_id": nouvelle_cle(), "contact_email": "a@example.com", "accept_terms": True})
-    assert reponse.status_code == 422
+    assert reponse.status_code == 403
+    assert reponse.json()["detail"] == "Un code d'accès est nécessaire jusqu'au lancement officiel."
     assert db.query(Key).count() == 0
 
 

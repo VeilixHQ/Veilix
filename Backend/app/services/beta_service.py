@@ -492,5 +492,8 @@ def tick(db: Session, now: datetime | None = None) -> dict:
     report["invited"] = sum(process_queue(db, phase, now) for phase in PHASES)
     from app.services import launch_service
 
+    from app.services import billing_service
+
     report["launch_notified"] = launch_service.notify_launch(db, now)
+    report["payment_requested"] = billing_service.require_payment_after_launch(db, now)
     return report

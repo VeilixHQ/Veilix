@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import Image from 'next/image'
 import { Lang, Translations } from '@/lib/translations'
-import { SIGNUP_OPEN, START_HREF } from '@/lib/launch'
+import { startHref } from '@/lib/launch'
+import { useSignupOpen } from '@/hooks/useSignupOpen'
 
 function NavDropdown({ label, items }: { label: string; items: { label: string; desc: string; href: string }[] }) {
   const [open, setOpen] = useState(false)
@@ -88,6 +89,7 @@ interface SiteNavProps {
 const LOGO_SIZE = 48
 
 export function SiteNav({ t, lang, setLang, mode = 'public', hideNavLinks = false, rightSlot }: SiteNavProps) {
+  const signupOpen = useSignupOpen()
   return (
     <nav className="site-nav" style={{ position: 'fixed', top: 0, left: 0, right: 0, zIndex: 100, display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 40px', height: 64, background: 'rgba(var(--bg-rgb),0.92)', backdropFilter: 'blur(16px)', borderBottom: '1px solid rgba(var(--ink),0.06)' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 28 }}>
@@ -111,8 +113,8 @@ export function SiteNav({ t, lang, setLang, mode = 'public', hideNavLinks = fals
             <Link href="/access?mode=restore" className="btn-access" style={{ padding: '8px 14px', borderRadius: 8, fontSize: 13, fontWeight: 600, color: 'var(--c-94a3b8)', textDecoration: 'none', transition: 'color .15s' }}>
               {t.nav.login}
             </Link>
-            <Link href={START_HREF} className="btn-start" style={{ padding: '8px 16px', borderRadius: 8, fontSize: 13, fontWeight: 600, color: '#fff', background: '#7c3aed', textDecoration: 'none', boxShadow: '0 4px 12px rgba(124,58,237,0.25)' }}>
-              {SIGNUP_OPEN ? t.nav.start : t.waitlist.nav}
+            <Link href={startHref(signupOpen)} className="btn-start" style={{ padding: '8px 16px', borderRadius: 8, fontSize: 13, fontWeight: 600, color: '#fff', background: '#7c3aed', textDecoration: 'none', boxShadow: '0 4px 12px rgba(124,58,237,0.25)' }}>
+              {signupOpen ? t.nav.start : t.waitlist.nav}
             </Link>
           </>
         )}

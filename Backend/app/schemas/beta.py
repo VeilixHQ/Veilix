@@ -25,6 +25,7 @@ class BetaPublicStatus(BaseModel):
     private: PhaseStatus
     public: PhaseStatus
     launch_at: Optional[datetime] = None
+    signup_open: bool = False
 
 
 class FeedbackRequest(BaseModel):

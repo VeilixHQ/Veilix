@@ -6,8 +6,9 @@ import { SiteFooter } from '@/components/landing/SiteFooter'
 import { Button } from '@/components/Button'
 import { T, Lang } from '@/lib/translations'
 import { PT } from '@/lib/translations-pages'
-import { PackAvailability, getPackAvailability } from '@/lib/api'
-import { SIGNUP_OPEN, START_HREF } from '@/lib/launch'
+import { ApiError, BillingInterval, BillingPlan, PackAvailability, billing, checkAuth, getPackAvailability } from '@/lib/api'
+import { startHref } from '@/lib/launch'
+import { useSignupOpen } from '@/hooks/useSignupOpen'
 import { FAQS } from '@/lib/pricing-faq'
 
 const PACK_REFRESH_MS = 60_000
@@ -129,7 +130,7 @@ const TEXT = {
     payment: 'Prix TTC • Moyen de paiement requis',
     buyCredits: (amount: string, price: string) => `Acheter ${amount} pour ${price}`,
     creditsSoonTitle: (amount: string, price: string) => `${amount} pour ${price}`,
-    creditsSoonText: "Le paiement en ligne ouvre au lancement de Veilix, le 1er février 2027 : vous pourrez alors acheter vos crédits ici en quelques secondes, par carte, Google Pay ou Apple Pay. Pendant la bêta privée, le Pack de lancement inclut des alias illimités : aucun crédit n'est nécessaire.",
+    creditsSoonText: "L'achat de crédits à l'unité n'est pas encore disponible : il ouvrira après le lancement, et nous l'annoncerons. En attendant, les offres Pro et Pack de lancement couvrent tous les usages, avec 14 jours d'essai gratuit.",
     close: 'Compris',
   },
   en: {
@@ -141,7 +142,7 @@ const TEXT = {
     payment: 'VAT included • Payment method required',
     buyCredits: (amount: string, price: string) => `Buy ${amount} for ${price}`,
     creditsSoonTitle: (amount: string, price: string) => `${amount} for ${price}`,
-    creditsSoonText: 'Online payment opens when Veilix launches on February 1, 2027: you will then be able to buy credits here in a few seconds, by card, Google Pay or Apple Pay. During the private beta, the Launch pack includes unlimited aliases, so no credits are needed.',
+    creditsSoonText: 'Buying single credits is not available yet: it will open after launch, and we will announce it. Until then, the Pro and Launch Pack plans cover every use, with a 14-day free trial.',
     close: 'Got it',
   },
 }
@@ -167,6 +168,7 @@ const WHY: Record<'fr' | 'en', { title: string; points: { title: string; text: s
 }
 
 export default function Pricing() {
+  const signupOpen = useSignupOpen()
   const [lang, setLang] = useState<Lang>('fr')
   const [proYearly, setProYearly] = useState(true)
   const [creditPack, setCreditPack] = useState<{ amount: string; price: string } | null>(null)
@@ -177,6 +179,35 @@ export default function Pricing() {
   const faqs = (FAQS as Record<string, { q: string; a: string }[]>)[lang] ?? FAQS.fr
   const why = (WHY as Record<string, typeof WHY.fr>)[lang] ?? WHY.fr
   const [pack, setPack] = useState<PackAvailability | null>(null)
+  const [canPay, setCanPay] = useState(false)
+  const [paymentRequired, setPaymentRequired] = useState(false)
+  const [paying, setPaying] = useState<string | null>(null)
+  const [payError, setPayError] = useState('')
+
+  useEffect(() => {
+    let active = true
+    checkAuth()
+      .then(signedIn => (signedIn ? billing.status() : null))
+      .then(status => {
+        if (!active || !status) return
+        setCanPay(status.open)
+        setPaymentRequired(new URLSearchParams(window.location.search).get('paiement') === 'requis')
+      })
+      .catch(() => {})
+    return () => { active = false }
+  }, [])
+
+  async function startCheckout(plan: BillingPlan, interval: BillingInterval) {
+    setPaying(`${plan}-${interval}`)
+    setPayError('')
+    try {
+      const { url } = await billing.checkout(plan, interval)
+      window.location.assign(url)
+    } catch (error) {
+      setPayError(error instanceof ApiError ? error.message : 'Paiement indisponible pour le moment. Réessayez plus tard.')
+      setPaying(null)
+    }
+  }
   const soldOut = pack !== null && pack.remaining <= 0
 
   useEffect(() => {
@@ -214,6 +245,14 @@ export default function Pricing() {
           <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--c-a78bfa)', textTransform: 'uppercase', letterSpacing: '1.2px', marginBottom: 14 }}>{pt.kicker}</div>
           <h1 style={{ fontSize: 'clamp(28px, 4.5vw, 48px)', fontWeight: 900, letterSpacing: '-2px', lineHeight: 1.08, marginBottom: 16 }}>{pt.title}</h1>
           <p style={{ fontSize: 15, color: 'var(--c-64748b)', maxWidth: 420, margin: '0 auto', lineHeight: 1.7, whiteSpace: 'pre-line' }}>{pt.subtitle}</p>
+          {paymentRequired && canPay && (
+            <p role="status" style={{ maxWidth: 520, margin: '24px auto 0', padding: '12px 16px', borderRadius: 10, background: 'rgba(124,58,237,0.08)', border: '1px solid rgba(124,58,237,0.25)', fontSize: 13.5, color: 'var(--c-cbd5e1)', lineHeight: 1.6 }}>
+              {lang === 'fr'
+                ? "Votre clé est prête. Choisissez une offre et enregistrez votre moyen de paiement pour activer votre compte : rien n'est prélevé avant la fin de la période gratuite."
+                : 'Your key is ready. Pick a plan and add your payment method to activate your account: nothing is charged before the free period ends.'}
+            </p>
+          )}
+          {payError && <p role="alert" style={{ marginTop: 16, fontSize: 13, color: 'var(--c-f87171)' }}>{payError}</p>}
         </div>
       </section>
 
@@ -224,7 +263,7 @@ export default function Pricing() {
             const isPack = highlight
             const hasToggle = !!plan.monthly
             const cur = hasToggle && !proYearly ? plan.monthly! : plan.yearly
-            const href = !SIGNUP_OPEN ? START_HREF : hasToggle ? `${plan.href}&billing=${proYearly ? 'yearly' : 'monthly'}` : plan.href
+            const href = !signupOpen ? startHref(signupOpen) : hasToggle ? `${plan.href}&billing=${proYearly ? 'yearly' : 'monthly'}` : plan.href
 
             return (
               <div key={i} className="plan-card" style={{ position: 'relative', background: highlight ? 'linear-gradient(180deg, rgba(124,58,237,0.08), rgba(124,58,237,0.02))' : 'var(--c-0d0d10)', border: highlight ? '1px solid rgba(124,58,237,0.35)' : '1px solid rgba(var(--ink),0.07)', borderRadius: 16, padding: '32px 26px', display: 'flex', flexDirection: 'column' }}>
@@ -294,9 +333,22 @@ export default function Pricing() {
                   {isPack && soldOut ? (
                     <Button variant="secondary" size="md" disabled style={{ width: '100%', cursor: 'not-allowed' }}>{tx.full}</Button>
                   ) : (
-                    <Link href={href} style={{ textDecoration: 'none' }}>
-                      <Button variant={highlight ? 'primary' : 'secondary'} size="md" style={{ width: '100%' }}>{SIGNUP_OPEN ? plan.cta : t.waitlist.cta}</Button>
-                    </Link>
+                    canPay ? (
+                      <Button
+                        variant={highlight ? 'primary' : 'secondary'}
+                        size="md"
+                        style={{ width: '100%' }}
+                        loading={paying === `${isPack ? 'pack' : 'pro'}-${isPack || proYearly ? 'yearly' : 'monthly'}`}
+                        disabled={paying !== null}
+                        onClick={() => startCheckout(isPack ? 'pack' : 'pro', isPack || proYearly ? 'yearly' : 'monthly')}
+                      >
+                        {plan.cta}
+                      </Button>
+                    ) : (
+                      <Link href={href} style={{ textDecoration: 'none' }}>
+                        <Button variant={highlight ? 'primary' : 'secondary'} size="md" style={{ width: '100%' }}>{signupOpen ? plan.cta : t.waitlist.cta}</Button>
+                      </Link>
+                    )
                   )}
 
                   <div style={{ marginTop: 14, textAlign: 'center', fontSize: 12, lineHeight: 1.6, color: 'var(--c-64748b)' }}>

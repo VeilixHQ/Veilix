@@ -2,17 +2,19 @@
 import { useId } from 'react'
 import Link from 'next/link'
 import { useLaunchSignup } from '@/components/useLaunchSignup'
-import { LAUNCH_DAY, SIGNUP_OPEN, START_HREF } from '@/lib/launch'
+import { LAUNCH_DAY, startHref } from '@/lib/launch'
+import { useSignupOpen } from '@/hooks/useSignupOpen'
 
 export function InlineWaitlist({ pitch }: { pitch?: string }) {
+  const signupOpen = useSignupOpen()
   const id = useId()
   const signup = useLaunchSignup()
 
-  if (SIGNUP_OPEN) {
+  if (signupOpen) {
     return (
       <div className="inline-waitlist">
-        <p>{pitch ?? 'Un alias par site : votre adresse personnelle reste privée, et vous coupez celui qui fuite.'} Essai gratuit de 14 jours, ou 10 alias à 2,39 € sans abonnement.</p>
-        <Link href={START_HREF} className="cta">Essayer 14 jours</Link>
+        <p>{pitch ?? 'Un alias par site : votre adresse personnelle reste privée, et vous coupez celui qui fuite.'} Essai gratuit de 14 jours, moyen de paiement requis.</p>
+        <Link href={startHref(signupOpen)} className="cta">Essayer 14 jours</Link>
       </div>
     )
   }

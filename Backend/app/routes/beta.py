@@ -8,7 +8,7 @@ from app.core.security import KEY_ID_HEADER, KEY_ID_LENGTH
 from app.db.session import get_db
 from app.models.key import Key
 from app.schemas.beta import BetaKeyStatus, BetaPublicStatus, FeedbackRequest, PhaseStatus, SignupRequest
-from app.services import acquisition_service, beta_service
+from app.services import acquisition_service, beta_service, launch_service
 from app.services.key_service import get_key_by_id
 
 router = APIRouter(tags=["Beta"])
@@ -46,6 +46,7 @@ def public_status():
         ),
         public=PhaseStatus(open=False),
         launch_at=beta_service.config.LAUNCH_AT,
+        signup_open=launch_service.signup_open(now),
     )
 
 
