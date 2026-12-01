@@ -2,7 +2,9 @@ import logging
 from urllib.parse import quote
 
 import httpx
-from app.core.config import EMAIL_PROVIDER, MAILGUN_API_KEY, MAILGUN_API_URL, MAILGUN_DOMAIN, TRUSTPILOT_REVIEW_URL
+from app.core import config
+from app.core.config import MAILGUN_API_KEY, MAILGUN_API_URL, MAILGUN_DOMAIN, TRUSTPILOT_REVIEW_URL
+from app.services import ses_service
 
 logger = logging.getLogger("veilix.mailgun")
 
@@ -18,8 +20,20 @@ class MailgunRejected(MailgunError):
     pass
 
 
+def _send_ses(mime: bytes, to: str) -> None:
+    try:
+        ses_service.send_raw(mime, [to])
+    except ses_service.SesRejected as exc:
+        raise MailgunRejected(str(exc))
+    except ses_service.SesError as exc:
+        raise MailgunError(str(exc))
+
+
 def send_message(data: dict, files: list | None = None, domain: str | None = None) -> None:
-    if EMAIL_PROVIDER != "mailgun":
+    if config.EMAIL_PROVIDER == "ses":
+        _send_ses(ses_service.build_mime(data, files or []), data["to"])
+        return
+    if config.EMAIL_PROVIDER != "mailgun":
         raise NotImplementedError("Provider non supporte")
     if domain:
         _post_mailgun(data, files, domain=domain)
@@ -28,7 +42,10 @@ def send_message(data: dict, files: list | None = None, domain: str | None = Non
 
 
 def send_mime(to: str, mime: bytes, domain: str | None = None) -> None:
-    if EMAIL_PROVIDER != "mailgun":
+    if config.EMAIL_PROVIDER == "ses":
+        _send_ses(mime, to)
+        return
+    if config.EMAIL_PROVIDER != "mailgun":
         raise NotImplementedError("Provider non supporte")
     _post_mailgun_mime(to, mime, domain)
 
@@ -101,6 +118,9 @@ def _delete_mailgun(path: str) -> None:
 
 
 def clear_suppression(address: str, lists: tuple[str, ...] = SUPPRESSION_LISTS) -> None:
+    if config.EMAIL_PROVIDER == "ses":
+        ses_service.clear_suppression(address)
+        return
     for name in lists:
         try:
             _delete_mailgun(f"{name}/{quote(address, safe='')}")

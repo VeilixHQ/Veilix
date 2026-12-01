@@ -267,6 +267,21 @@ python -c "import secrets; print(secrets.token_hex(32))"
 
 > Conservez `ENCRYPTION_KEY` en lieu sûr : sans elle, les adresses enregistrées deviennent illisibles.
 
+### Passer de Mailgun à Amazon SES
+
+L'API sait aussi recevoir et envoyer par Amazon SES (`EMAIL_PROVIDER=ses`), pour quelques centimes par mois au lieu d'un abonnement Mailgun. Mailgun reste utilisé tant que la variable n'est pas changée. Tout se fait dans la région `eu-west-1` (Irlande).
+
+1. **SES, Identités** : vérifier le domaine des alias (`alias.veilix.fr`) avec Easy DKIM (trois enregistrements CNAME), puis demander l'accès « production » pour sortir du bac à sable.
+2. **S3** : créer un compartiment privé (par exemple `veilix-entrant`) avec une règle de cycle de vie qui supprime les objets après 1 jour. L'API efface chaque message brut dès qu'il est traité.
+3. **SNS** : créer deux sujets, l'un pour la réception, l'autre pour les événements. Abonner en HTTPS `https://api.veilix.fr/email/inbound/ses` au premier et `https://api.veilix.fr/email/events/ses` au second : l'API confirme seule l'abonnement. Dans la politique de livraison HTTP, monter le nombre de tentatives (par exemple 50 sur une heure).
+4. **SES, Réception** : un jeu de règles actif avec une règle pour le domaine des alias, analyse antispam et antivirus activée, action « S3 » vers le compartiment avec notification vers le sujet de réception.
+5. **SES, Jeu de configuration** : une destination d'événements SNS (rebonds, plaintes, remises) vers le sujet des événements.
+6. **IAM** : un utilisateur dédié à l'API, limité à `ses:SendRawEmail`, `ses:SendEmail`, `ses:DeleteSuppressedDestination`, et `s3:GetObject` et `s3:DeleteObject` sur le compartiment.
+7. **Variables de l'API** : `EMAIL_PROVIDER=ses`, `SES_REGION`, `SES_INBOUND_BUCKET`, `SES_INBOUND_TOPIC_ARN`, `SES_EVENTS_TOPIC_ARN`, `SES_CONFIGURATION_SET`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`. `MAILGUN_DOMAIN` reste le domaine d'envoi.
+8. **DNS** en dernier : MX du domaine des alias vers `inbound-smtp.eu-west-1.amazonaws.com` (priorité 10) et `include:amazonses.com` dans le SPF. Une fois les premiers messages transférés, l'abonnement Mailgun peut être résilié.
+
+Avec SES, les verdicts SPF, DKIM et DMARC viennent d'AWS. Les domaines personnalisés reposent encore sur l'API Mailgun et restent désactivés.
+
 ## Contribuer
 
 Si le projet vous plaît, le plus simple pour le soutenir est de lui [donner une étoile](https://github.com/VeilixHQ/Veilix) et d'en parler autour de vous.
