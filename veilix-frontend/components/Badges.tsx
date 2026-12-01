@@ -22,13 +22,13 @@ export function BadgeDefs() {
   return (
     <svg width="0" height="0" style={{ position: 'absolute' }} aria-hidden="true" focusable="false">
       <defs>
-        <linearGradient id="vx-c-light" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#f5f3ff" /><stop offset="1" stopColor="#c4b5fd" /></linearGradient>
-        <linearGradient id="vx-c-light2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#ddd6fe" /><stop offset="1" stopColor="#2348c9" /></linearGradient>
-        <linearGradient id="vx-c-mid" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#a5b4fc" /><stop offset="1" stopColor="var(--ink-hover)" /></linearGradient>
+        <linearGradient id="vx-c-light" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#edf2fb" /><stop offset="1" stopColor="#b6ccfe" /></linearGradient>
+        <linearGradient id="vx-c-light2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#d7e3fc" /><stop offset="1" stopColor="#2348c9" /></linearGradient>
+        <linearGradient id="vx-c-mid" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#abc4ff" /><stop offset="1" stopColor="var(--ink-hover)" /></linearGradient>
         <linearGradient id="vx-c-mid2" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor="var(--ink)" /><stop offset="1" stopColor="var(--ink)" /></linearGradient>
-        <linearGradient id="vx-c-dark" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#5b21b6" /><stop offset="1" stopColor="#2e1065" /></linearGradient>
-        <linearGradient id="vx-c-dark2" x1="1" y1="0" x2="0" y2="1"><stop offset="0" stopColor="var(--ink-hover)" /><stop offset="1" stopColor="#3b0764" /></linearGradient>
-        <radialGradient id="vx-c-table" cx="0.4" cy="0.35" r="0.75"><stop offset="0" stopColor="#ede9fe" /><stop offset="0.35" stopColor="#2348c9" /><stop offset="0.8" stopColor="var(--ink-hover)" /><stop offset="1" stopColor="#4c1d95" /></radialGradient>
+        <linearGradient id="vx-c-dark" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#1f3a8a" /><stop offset="1" stopColor="#0b1630" /></linearGradient>
+        <linearGradient id="vx-c-dark2" x1="1" y1="0" x2="0" y2="1"><stop offset="0" stopColor="var(--ink-hover)" /><stop offset="1" stopColor="#0b1630" /></linearGradient>
+        <radialGradient id="vx-c-table" cx="0.4" cy="0.35" r="0.75"><stop offset="0" stopColor="#e2eafc" /><stop offset="0.35" stopColor="#2348c9" /><stop offset="0.8" stopColor="var(--ink-hover)" /><stop offset="1" stopColor="#1f2d52" /></radialGradient>
 
         <linearGradient id="vx-s-body" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#bae6fd" /><stop offset="0.35" stopColor="#38bdf8" /><stop offset="0.75" stopColor="#0369a1" /><stop offset="1" stopColor="#0c4a6e" /></linearGradient>
         <linearGradient id="vx-s-inner" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#0c4a6e" /><stop offset="1" stopColor="#082f49" /></linearGradient>
@@ -43,7 +43,7 @@ export function BadgeDefs() {
 
         <symbol id="vx-b-pionnier" viewBox="0 0 200 200">
           <polygon points="100,20 174,63 174,149 100,192 26,149 26,63" fill="#1e0b3d" />
-          <polygon points="100,14 174,57 174,143 100,186 26,143 26,57" fill="#2e1065" stroke="#1e0b3d" strokeWidth="3" strokeLinejoin="round" />
+          <polygon points="100,14 174,57 174,143 100,186 26,143 26,57" fill="#0b1630" stroke="#1e0b3d" strokeWidth="3" strokeLinejoin="round" />
           <polygon points="100,14 174,57 143,75 100,50" fill="url(#vx-c-light2)" />
           <polygon points="174,57 174,143 143,125 143,75" fill="url(#vx-c-mid)" />
           <polygon points="174,143 100,186 100,150 143,125" fill="url(#vx-c-dark)" />

@@ -16,10 +16,11 @@ const LOGOS = [
 ]
 
 const COLORS = [
-  { name: 'Violet Veilix', hex: '#7C3AED' },
-  { name: 'Violet clair', hex: '#A78BFA' },
-  { name: 'Noir profond', hex: '#060608' },
-  { name: 'Gris ardoise', hex: '#94A3B8' },
+  { name: 'Encre Veilix', hex: '#0B1630' },
+  { name: 'Voile 1', hex: '#EDF2FB' },
+  { name: 'Voile 4', hex: '#CCDBFD' },
+  { name: 'Voile 7', hex: '#ABC4FF' },
+  { name: 'Blanc', hex: '#FFFFFF' },
 ]
 
 const CARD: React.CSSProperties = { border: '1px solid rgba(var(--ink-rgb),0.07)', borderRadius: 12, overflow: 'hidden', background: 'var(--c-0d0d10)' }
@@ -94,7 +95,7 @@ export default function KitMedia() {
       </div>
 
       <h2 id="typographie">Typographie</h2>
-      <p>Le site et le nom Veilix sont écrits en <strong>Inter</strong>, une police libre disponible sur Google Fonts. Les titres sont en graisse 800 ou 900, le texte courant en 400.</p>
+      <p>Le site et le nom Veilix sont écrits en <strong>Instrument Sans</strong>, une police libre disponible sur Google Fonts : graisse 600 pour les titres, 400 pour le texte courant. Les adresses e-mail et les clés sont composées en <strong>IBM Plex Mono</strong>.</p>
 
       <h2 id="contact">Contact presse</h2>
       <p>Pour une interview, un accès à la bêta ou une information qui ne figure pas ici, écrivez à <a href="mailto:contact@veilix.fr">contact@veilix.fr</a> ou passez par la page <Link href="/contact">Contact</Link>. Pour en savoir plus sur le projet, voir <Link href="/a-propos">À propos</Link> et <Link href="/transparence">Transparence</Link>.</p>
