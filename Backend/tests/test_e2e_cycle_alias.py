@@ -92,7 +92,7 @@ def test_cycle_complet_creation_reception_reponse_sans_fuite(client_reel, mailgu
     transfere = mailgun.messages[0]
     recu = transfere.message
 
-    assert recu["From"] == f"Jean Dupont via Veilix <{alias['alias_email']}>"
+    assert recu["From"] == f"\"Jean Dupont (jean.dupont@exemple.org) via Veilix\" <{alias['alias_email']}>"
     assert recu["To"] == ADRESSE_REELLE
     assert recu["Subject"] == "Facture de novembre"
     retour = parseaddr(recu["Reply-To"])[1]

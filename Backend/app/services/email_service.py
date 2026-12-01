@@ -257,6 +257,21 @@ def send_reply_undelivered(to_email: str, alias_email: str, correspondent: str) 
     ))
 
 
+def send_reply_attachments_removed(to_email: str, alias_email: str, correspondent: str, filenames: list[str]) -> None:
+    listing = "\n".join(f"- {name}" for name in filenames)
+    _send_text(to_email, "Pièces jointes retirées de votre réponse via Veilix", (
+        "Bonjour,\n\n"
+        f"Votre réponse envoyée depuis l'alias {alias_email} à {correspondent} est bien partie, "
+        "mais ces pièces jointes ont été retirées car elles contenaient votre adresse personnelle :\n\n"
+        f"{listing}\n\n"
+        "Retirez votre adresse de ces fichiers puis renvoyez-les si nécessaire.\n\n"
+        "--\n\n"
+        f"Your reply sent from your alias {alias_email} to {correspondent} was delivered, "
+        "but these attachments were removed because they contained your personal address:\n\n"
+        f"{listing}"
+    ))
+
+
 def send_alias_disabled_after_complaint(to_email: str, alias_email: str, dashboard_url: str) -> None:
     _send_text(to_email, "Un alias Veilix a été désactivé après un signalement", (
         "Bonjour,\n\n"
