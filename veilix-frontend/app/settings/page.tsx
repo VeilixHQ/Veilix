@@ -1,109 +1,120 @@
 'use client'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useSyncExternalStore } from 'react'
 import { useRouter } from 'next/navigation'
-import { getIdentity } from '@/lib/crypto'
-import { ApiError, BillingStatus, billing, verifyKey, getAliases } from '@/lib/api'
+import Link from 'next/link'
+import { DeviceMode, getDeviceMode, getIdentity, setDeviceMode } from '@/lib/crypto'
+import { Account, ApiError, BillingStatus, billing, exportAccount, getAccount } from '@/lib/api'
 import { SiteNav } from '@/components/landing/SiteNav'
 import { SiteFooter } from '@/components/landing/SiteFooter'
-import { Button } from '@/components/Button'
+import { Button, ButtonLink } from '@/components/Button'
 import { Toast, useToast } from '@/components/Toast'
-import { T, Lang } from '@/lib/translations'
-import { FT } from '@/lib/translations-features'
-import { DomainsPanel } from '@/components/settings/DomainsPanel'
+import { Modal } from '@/components/Modal'
+import { UserMenu } from '@/components/UserMenu'
+import { BadgeDefs, BadgeRow } from '@/components/Badges'
+import { T } from '@/lib/translations'
+import { useLang } from '@/hooks/useLang'
+import { planLabel } from '@/lib/plans'
 import { PgpPanel } from '@/components/settings/PgpPanel'
 import { ApiTokensPanel } from '@/components/settings/ApiTokensPanel'
 import { NotificationsPanel } from '@/components/settings/NotificationsPanel'
 import { RecoveryPanel } from '@/components/settings/RecoveryPanel'
+import { DomainsPanel } from '@/components/settings/DomainsPanel'
+import { MailboxesPanel } from '@/components/settings/MailboxesPanel'
+import { CARD } from '@/components/settings/shared'
 import { DeleteAccount } from '@/components/BetaPanel'
 
-type TabType = 'billing' | 'recovery' | 'domains' | 'pgp' | 'security' | 'privacy' | 'danger'
+type TabType = 'boites' | 'securite' | 'abonnement' | 'donnees'
+
+const TABS: { id: TabType; label: string }[] = [
+  { id: 'boites', label: 'Boîtes de réception' },
+  { id: 'securite', label: 'Sécurité et accès' },
+  { id: 'abonnement', label: 'Abonnement' },
+  { id: 'donnees', label: 'Données et compte' },
+]
+
+const PLAN_DESCRIPTIONS: Record<string, string> = {
+  credits: "Aucun abonnement actif. Vos alias existants continuent de fonctionner ; choisissez une offre pour en créer d'autres.",
+  pro: '100 alias actifs, 3 boîtes de réception, réponse depuis l’alias et blocage en un clic depuis l’e-mail.',
+  pack: 'Alias illimités, 10 boîtes de réception, chiffrement PGP, API et signalement des expéditeurs inhabituels, avec un prix garanti tant que l’abonnement reste actif.',
+  premium: 'Alias illimités, 10 boîtes de réception, chiffrement PGP, API et signalement des expéditeurs inhabituels.',
+  admin: 'Compte administrateur, sans limite.',
+}
+
+const ACTIVE_STATUSES = ['trialing', 'active', 'past_due']
+
+function subscribeNothing() {
+  return () => {}
+}
+
+function H2({ children }: { children: React.ReactNode }) {
+  return <h2 style={{ fontSize: 16, fontWeight: 700, marginBottom: 8, color: 'var(--c-f1f5f9)' }}>{children}</h2>
+}
+
+function P({ children }: { children: React.ReactNode }) {
+  return <p style={{ fontSize: 13.5, color: 'var(--c-94a3b8)', lineHeight: 1.65, marginBottom: 16 }}>{children}</p>
+}
+
+function readTab(): TabType {
+  const value = new URLSearchParams(window.location.search).get('onglet')
+  return TABS.some(tab => tab.id === value) ? (value as TabType) : 'boites'
+}
 
 export default function SettingsPage() {
   const router = useRouter()
   const { toast, showToast, hideToast } = useToast()
-  const [lang, setLang] = useState<Lang>('fr')
+  const [lang, setLang] = useLang()
   const t = T[lang]
-
-  const [activeTab, setActiveTab] = useState<TabType>('billing')
-  const [identity, setIdentity] = useState<{ keyId: string } | null>(null)
-  const [plan, setPlan] = useState<string>('pro')
-  const [activeAliasesCount, setActiveAliasesCount] = useState<number>(0)
-
+  const initialTab = useSyncExternalStore(subscribeNothing, readTab, () => 'boites' as TabType)
+  const [chosenTab, setChosenTab] = useState<TabType | null>(null)
+  const activeTab = chosenTab ?? initialTab
+  const [keyId, setKeyId] = useState<string | null>(null)
+  const [account, setAccount] = useState<Account | null>(null)
   const [billingStatus, setBillingStatus] = useState<BillingStatus | null>(null)
   const [openingPortal, setOpeningPortal] = useState(false)
-
+  const [exporting, setExporting] = useState(false)
+  const [device, setDevice] = useState<DeviceMode>('personal')
+  const [showKey, setShowKey] = useState(false)
+  const [keyCopied, setKeyCopied] = useState(false)
 
   useEffect(() => {
     getIdentity().then(id => {
-      if (id) {
-        setIdentity({ keyId: id.keyId })
-
-        verifyKey(id.keyId).then(data => {
-          if (data && data.exists && data.plan) {
-            setPlan(data.plan)
-          }
-        }).catch(() => {})
-
-        billing.status().then(setBillingStatus).catch(() => {})
-
-        getAliases().then(aliases => {
-          if (Array.isArray(aliases)) {
-            const active = aliases.filter((a: { active?: boolean }) => a.active !== false).length
-            setActiveAliasesCount(active)
-          }
-        }).catch(() => {})
-      } else {
-        router.push('/access')
+      if (!id) {
+        router.push('/access?mode=restore')
+        return
       }
+      setKeyId(id.keyId)
+      setDevice(getDeviceMode())
+      getAccount().then(setAccount).catch(error => {
+        if (error instanceof ApiError && error.status === 402) router.push('/pricing?paiement=requis')
+      })
+      billing.status().then(setBillingStatus).catch(() => {})
     })
   }, [router])
 
-  async function handleExportData() {
-    try {
-      const currentIdentity = await getIdentity()
-      if (!currentIdentity) {
-        router.push('/access')
-        return
-      }
-
-      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:8000'
-      const res = await fetch(`${apiUrl}/alias`, {
-        headers: {
-          'X-Veilix-Key-Id': currentIdentity.keyId,
-          'X-Client-Source': 'veilix-web'
-        }
-      })
-
-      let aliasesData = []
-      if (res.ok) {
-        aliasesData = await res.json()
-      }
-
-      const exportPayload = {
-        exportDate: new Date().toISOString(),
-        identityKey: currentIdentity.keyId,
-        plan: plan,
-        aliases: aliasesData
-      }
-
-      const blob = new Blob([JSON.stringify(exportPayload, null, 2)], { type: 'application/json' })
-      const url = URL.createObjectURL(blob)
-      const downloadAnchor = document.createElement('a')
-      downloadAnchor.href = url
-      downloadAnchor.download = `veilix-export-${new Date().toISOString().slice(0, 10)}.json`
-      document.body.appendChild(downloadAnchor)
-      downloadAnchor.click()
-      document.body.removeChild(downloadAnchor)
-      URL.revokeObjectURL(url)
-
-      showToast('Export JSON généré avec succès', 'success')
-    } catch {
-      showToast('Erreur lors de l export des données', 'error')
-    }
+  function selectTab(id: TabType) {
+    setChosenTab(id)
+    window.history.replaceState(null, '', `/settings?onglet=${id}`)
   }
 
-  function handleGoToPricing() {
-    router.push('/pricing')
+  async function handleExport() {
+    setExporting(true)
+    try {
+      const data = await exportAccount()
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
+      const url = URL.createObjectURL(blob)
+      const anchor = document.createElement('a')
+      anchor.href = url
+      anchor.download = `veilix-export-${new Date().toISOString().slice(0, 10)}.json`
+      document.body.appendChild(anchor)
+      anchor.click()
+      document.body.removeChild(anchor)
+      URL.revokeObjectURL(url)
+      showToast('Export téléchargé', 'success')
+    } catch {
+      showToast('Export impossible pour le moment. Réessayez dans un instant.', 'error')
+    } finally {
+      setExporting(false)
+    }
   }
 
   async function handleManageSubscription() {
@@ -112,56 +123,73 @@ export default function SettingsPage() {
       const { url } = await billing.portal()
       window.location.assign(url)
     } catch (error) {
-      showToast(error instanceof ApiError ? error.message : 'Espace de paiement indisponible pour le moment', 'error')
+      showToast(error instanceof ApiError ? error.message : 'Espace de paiement indisponible pour le moment.', 'error')
       setOpeningPortal(false)
     }
   }
 
-  if (!identity) {
+  function changeDevice(mode: DeviceMode) {
+    setDeviceMode(mode)
+    setDevice(mode)
+    showToast(mode === 'shared' ? 'Appareil partagé : déconnexion à la fermeture de l’onglet et après 15 minutes.' : 'Vous restez connecté sur cet appareil.', 'success')
+  }
+
+  async function copyKey() {
+    if (!keyId) return
+    try {
+      await navigator.clipboard.writeText(keyId)
+      setKeyCopied(true)
+      window.setTimeout(() => setKeyCopied(false), 2000)
+    } catch {
+      showToast('Copie impossible : sélectionnez la clé à la main.', 'error')
+    }
+  }
+
+  if (!keyId) {
     return (
-      <div style={{ minHeight: '100vh', background: 'var(--c-060608)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--c-64748b)' }}>
-        Chargement des paramètres...
+      <div role="status" style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--c-080808)', color: 'var(--c-94a3b8)', fontSize: 14 }}>
+        Chargement des paramètres…
       </div>
     )
   }
 
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:8000'
+  const plan = account?.plan ?? ''
+  const subscribed = ACTIVE_STATUSES.includes(billingStatus?.subscription_status ?? '')
+  const periodEnd = billingStatus?.period_end ? new Date(`${billingStatus.period_end}Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : null
+  const statusLabel: Record<string, string> = { trialing: "Période d'essai", active: 'Actif', past_due: 'Paiement en retard', canceled: 'Résilié', unpaid: 'Impayé' }
 
   return (
-    <div style={{ minHeight: '100vh', background: 'var(--c-060608)', color: 'var(--c-f1f5f9)', fontFamily: 'Inter, sans-serif' }}>
+    <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', background: 'var(--c-080808)', color: 'var(--c-f1f5f9)', fontFamily: 'Inter, sans-serif' }}>
+      <style>{`
+        .settings-tabs{display:flex;gap:4px;overflow-x:auto;border-bottom:1px solid rgba(var(--ink),0.08);margin-bottom:28px}
+        .settings-tab{padding:12px 14px;font-size:13.5px;font-weight:600;background:transparent;border:none;border-bottom:2px solid transparent;color:var(--c-94a3b8);cursor:pointer;white-space:nowrap;font-family:inherit}
+        .settings-tab[aria-selected="true"]{color:var(--c-f1f5f9);border-bottom-color:var(--c-8b5cf6)}
+      `}</style>
       {toast && <Toast message={toast.message} type={toast.type} onClose={hideToast} />}
-      <SiteNav t={t} lang={lang} setLang={setLang} mode="app" />
+      <SiteNav t={t} lang={lang} setLang={setLang} mode="app" rightSlot={<UserMenu plan={planLabel(account?.plan)} />} />
+      <main style={{ flex: 1, width: '100%', maxWidth: 860, margin: '0 auto', padding: '96px 20px 64px' }}>
+        <h1 style={{ fontSize: 26, fontWeight: 800, letterSpacing: '-0.8px', marginBottom: 20 }}>Paramètres</h1>
 
-      <main style={{ maxWidth: 840, margin: '0 auto', padding: '120px 24px 80px' }}>
-        <h1 style={{ fontSize: 28, fontWeight: 800, letterSpacing: '-0.6px', marginBottom: 6 }}>Paramètres</h1>
-        <p style={{ fontSize: 14, color: 'var(--c-64748b)', marginBottom: 32 }}>
-          Gérez votre abonnement, vos accès API et vos préférences de confidentialité.
-        </p>
-
-        <div style={{ display: 'flex', gap: 8, borderBottom: '1px solid rgba(var(--ink),0.08)', marginBottom: 28, overflowX: 'auto' }}>
-          {[
-            { id: 'billing', label: 'Abonnement & Facturation' },
-            { id: 'recovery', label: lang === 'fr' ? 'Récupération' : 'Recovery' },
-            { id: 'domains', label: FT[lang].settings.domainsTab },
-            { id: 'pgp', label: FT[lang].settings.pgpTab },
-            { id: 'security', label: 'Développeurs & API' },
-            { id: 'privacy', label: 'Confidentialité & Données' },
-            { id: 'danger', label: FT[lang].settings.dangerTab }
-          ].map(tab => (
+        <div role="tablist" aria-label="Sections des paramètres" className="settings-tabs">
+          {TABS.map(tab => (
             <button
               key={tab.id}
-              onClick={() => setActiveTab(tab.id as TabType)}
-              style={{
-                padding: '10px 16px',
-                fontSize: 13,
-                fontWeight: 600,
-                background: 'transparent',
-                border: 'none',
-                borderBottom: activeTab === tab.id ? '2px solid var(--c-8b5cf6)' : '2px solid transparent',
-                color: tab.id === 'danger' ? 'var(--c-f87171)' : activeTab === tab.id ? 'var(--c-f1f5f9)' : 'var(--c-64748b)',
-                cursor: 'pointer',
-                whiteSpace: 'nowrap',
-                transition: 'all 0.2s'
+              id={`tab-${tab.id}`}
+              role="tab"
+              type="button"
+              className="settings-tab"
+              aria-selected={activeTab === tab.id}
+              aria-controls={`panel-${tab.id}`}
+              tabIndex={activeTab === tab.id ? 0 : -1}
+              onClick={() => selectTab(tab.id)}
+              onKeyDown={e => {
+                const index = TABS.findIndex(item => item.id === tab.id)
+                if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+                  e.preventDefault()
+                  const next = TABS[(index + (e.key === 'ArrowRight' ? 1 : TABS.length - 1)) % TABS.length]
+                  selectTab(next.id)
+                  document.getElementById(`tab-${next.id}`)?.focus()
+                }
               }}
             >
               {tab.label}
@@ -169,100 +197,107 @@ export default function SettingsPage() {
           ))}
         </div>
 
-        {activeTab === 'billing' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-            <div style={{ background: 'linear-gradient(135deg, rgba(139,92,246,0.1) 0%, rgba(139,92,246,0.03) 100%)', border: '1px solid rgba(139,92,246,0.25)', borderRadius: 14, padding: '18px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16 }}>
-              <div style={{ display: 'flex', flexDirection: 'column' }}>
-                <span style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 1, color: 'var(--c-c4b5fd)', marginBottom: 6 }}>Protection active</span>
-                <p style={{ fontSize: 14, fontWeight: 600, color: 'var(--c-f1f5f9)', margin: 0 }}>
-                  Vous avez actuellement <span style={{ color: 'var(--c-8b5cf6)', fontWeight: 800 }}>{activeAliasesCount} alias actif{activeAliasesCount > 1 ? 's' : ''}</span> qui protègent votre boîte mail principale.
-                </p>
-              </div>
-            </div>
+        <div id={`panel-${activeTab}`} role="tabpanel" aria-labelledby={`tab-${activeTab}`} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          {activeTab === 'boites' && (
+            <>
+              <MailboxesPanel limit={account?.destination_limit} onToast={showToast} />
+              {account && <NotificationsPanel lang="fr" plan={plan} onToast={showToast} />}
+              {account && <PgpPanel lang="fr" plan={plan} onToast={showToast} />}
+              {account?.custom_domains_available && <DomainsPanel lang="fr" plan={plan} onToast={showToast} />}
+            </>
+          )}
 
-            <div style={{ background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink),0.06)', borderRadius: 14, padding: 24 }}>
-              <h2 style={{ fontSize: 16, fontWeight: 700, marginBottom: 16 }}>Formule active</h2>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'rgba(var(--ink),0.02)', padding: 16, borderRadius: 10, border: '1px solid rgba(var(--ink),0.05)', flexWrap: 'wrap', gap: 12 }}>
-                <div>
-                  <span style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.5, color: 'var(--c-8b5cf6)', background: 'rgba(139,92,246,0.1)', padding: '4px 8px', borderRadius: 6 }}>
-                    {plan === 'pack' ? 'Pack de lancement' : 'Offre Pro'}
-                  </span>
-                  <p style={{ fontSize: 13, color: 'var(--c-94a3b8)', marginTop: 8 }}>
-                    {plan === 'pack'
-                      ? 'Alias illimités, chiffrement PGP, domaines personnalisés bientôt disponibles (jusqu’à 3) et prix garanti tant que l’abonnement reste actif.'
-                      : '100 alias actifs, pièces jointes, tags personnalisés et 3 boîtes de destination.'}
-                  </p>
+          {activeTab === 'securite' && (
+            <>
+              <section style={CARD} aria-labelledby="device-title">
+                <H2><span id="device-title">Cet appareil</span></H2>
+                <P>Sur votre appareil personnel, restez connecté. Sur un ordinateur partagé ou public, Veilix vous déconnecte à la fermeture de l&apos;onglet et après 15 minutes d&apos;inactivité.</P>
+                <div role="radiogroup" aria-labelledby="device-title" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  {([['personal', 'Appareil personnel : rester connecté'], ['shared', 'Appareil partagé ou public : déconnexion automatique']] as [DeviceMode, string][]).map(([value, label]) => (
+                    <label key={value} htmlFor={`device-${value}`} style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 14, color: 'var(--c-cbd5e1)', cursor: 'pointer' }}>
+                      <input id={`device-${value}`} type="radio" name="device" checked={device === value} onChange={() => changeDevice(value)} style={{ accentColor: '#7c3aed', width: 16, height: 16 }} />
+                      {label}
+                    </label>
+                  ))}
                 </div>
-                <Button variant="primary" size="sm" onClick={handleGoToPricing} style={{ background: 'var(--c-8b5cf6)', borderColor: 'var(--c-8b5cf6)' }}>
-                  Changer de plan
-                </Button>
-              </div>
-            </div>
+              </section>
+              <RecoveryPanel lang="fr" onToast={showToast} />
+              {account && <ApiTokensPanel lang="fr" plan={plan} apiUrl={process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:8000'} onToast={showToast} />}
+              <section style={CARD} aria-labelledby="key-title">
+                <H2><span id="key-title">Clé d&apos;accès</span></H2>
+                <P>Votre clé donne un accès complet à votre compte. Vous n&apos;en avez normalement pas besoin : pour vous reconnecter, utilisez votre passkey, votre fichier ou votre phrase de 12 mots.</P>
+                <Button variant="secondary" size="sm" onClick={() => setShowKey(true)}>Afficher ma clé</Button>
+              </section>
+            </>
+          )}
 
-            <div style={{ background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink),0.06)', borderRadius: 14, padding: 24 }}>
-              <h2 style={{ fontSize: 16, fontWeight: 700, marginBottom: 8 }}>Abonnement et paiement</h2>
-              {billingStatus?.can_manage ? (
-                <>
-                  <p style={{ fontSize: 13, color: 'var(--c-64748b)', marginBottom: 16, lineHeight: 1.6 }}>
-                    Moyen de paiement, factures, changement d&apos;offre et résiliation se gèrent sur l&apos;espace sécurisé de Stripe, notre prestataire de paiement.
-                    {billingStatus.period_end && <><br />Prochaine échéance : {new Date(`${billingStatus.period_end}Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}</>}
-                  </p>
-                  <Button variant="secondary" size="sm" loading={openingPortal} onClick={handleManageSubscription}>
-                    Gérer mon abonnement
-                  </Button>
-                </>
-              ) : (
-                <p style={{ fontSize: 13, color: 'var(--c-64748b)', lineHeight: 1.6 }}>
-                  {billingStatus?.open
-                    ? 'Aucun abonnement enregistré pour cette clé. Choisissez une offre depuis la page Tarifs.'
-                    : 'Le paiement en ligne ouvre au lancement officiel de Veilix. Rien ne vous sera prélevé avant.'}
-                </p>
+          {activeTab === 'abonnement' && (
+            <>
+              <section style={CARD} aria-labelledby="plan-title">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' }}>
+                  <div>
+                    <H2><span id="plan-title">{account ? planLabel(account.plan) : 'Chargement…'}</span></H2>
+                    {billingStatus?.subscription_status && (
+                      <p style={{ fontSize: 12.5, color: 'var(--c-a78bfa)', fontWeight: 600, marginBottom: 8 }}>
+                        {statusLabel[billingStatus.subscription_status] ?? billingStatus.subscription_status}
+                        {periodEnd ? ` · prochaine échéance le ${periodEnd}` : ''}
+                      </p>
+                    )}
+                  </div>
+                </div>
+                {account && <P>{PLAN_DESCRIPTIONS[account.plan] ?? ''}</P>}
+                {billingStatus?.can_manage ? (
+                  <>
+                    <P>Moyen de paiement, factures, changement d&apos;offre et résiliation se gèrent dans l&apos;espace sécurisé de Stripe, notre prestataire de paiement.</P>
+                    <Button variant="primary" size="md" loading={openingPortal} onClick={handleManageSubscription}>Gérer mon abonnement</Button>
+                  </>
+                ) : billingStatus?.open && !subscribed ? (
+                  <ButtonLink href="/pricing" size="md">Choisir une offre</ButtonLink>
+                ) : (
+                  <P>Le paiement en ligne n&apos;est pas encore ouvert pour votre compte. Rien ne vous sera prélevé sans votre accord.</P>
+                )}
+              </section>
+              {account && account.badges.length > 0 && (
+                <section style={CARD} aria-labelledby="badges-title">
+                  <H2><span id="badges-title">Vos badges</span></H2>
+                  <P>Merci d&apos;avoir soutenu Veilix dès ses débuts.</P>
+                  <BadgeDefs />
+                  <BadgeRow badges={account.badges} />
+                </section>
               )}
-            </div>
-          </div>
-        )}
+            </>
+          )}
 
-        {activeTab === 'recovery' && (
-          <RecoveryPanel lang={lang} onToast={showToast} />
-        )}
-
-        {activeTab === 'security' && (
-          <ApiTokensPanel lang={lang} plan={plan} apiUrl={apiUrl} onToast={showToast} />
-        )}
-
-        {activeTab === 'domains' && (
-          <DomainsPanel lang={lang} plan={plan} onToast={showToast} />
-        )}
-
-        {activeTab === 'danger' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <p style={{ fontSize: 13, color: 'var(--c-94a3b8)', lineHeight: 1.6 }}>{FT[lang].settings.dangerDesc}</p>
-            <DeleteAccount />
-          </div>
-        )}
-
-        {activeTab === 'pgp' && (
-          <PgpPanel lang={lang} plan={plan} onToast={showToast} />
-        )}
-
-        {activeTab === 'privacy' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-            <NotificationsPanel lang={lang} plan={plan} onToast={showToast} />
-
-            <div style={{ background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink),0.06)', borderRadius: 14, padding: 24 }}>
-              <h2 style={{ fontSize: 16, fontWeight: 700, marginBottom: 6 }}>Portabilité des données (RGPD)</h2>
-              <p style={{ fontSize: 13, color: 'var(--c-64748b)', marginBottom: 16 }}>
-                Téléchargez l intégralité de vos alias et configurations enregistrés.
+          {activeTab === 'donnees' && (
+            <>
+              <section style={CARD} aria-labelledby="export-title">
+                <H2><span id="export-title">Exporter mes données</span></H2>
+                <P>Un fichier JSON avec vos alias, leurs notes et compteurs, vos boîtes de réception, vos expéditeurs bloqués, vos préférences et vos moyens de récupération (sans leur secret). Votre clé d&apos;accès n&apos;y figure pas.</P>
+                <Button variant="secondary" size="sm" loading={exporting} onClick={handleExport}>Télécharger mes données (JSON)</Button>
+              </section>
+              <section style={{ ...CARD, borderColor: 'rgba(248,113,113,0.25)' }}>
+                <DeleteAccount />
+              </section>
+              <p style={{ fontSize: 13, color: 'var(--c-94a3b8)' }}>
+                Ce que Veilix conserve, et pourquoi : <Link href="/transparence" style={{ color: 'var(--c-a78bfa)' }}>page Transparence</Link>.
               </p>
-              <Button variant="secondary" size="sm" onClick={handleExportData}>
-                Télécharger mes données (JSON)
-              </Button>
-            </div>
-          </div>
-        )}
+            </>
+          )}
+        </div>
       </main>
+      <SiteFooter t={t} compact />
 
-      <SiteFooter t={t} />
+      {showKey && (
+        <Modal
+          title="Votre clé d'accès"
+          tone="danger"
+          onClose={() => setShowKey(false)}
+          description="Quiconque possède cette clé accède à votre compte. Ne la communiquez jamais, ni par e-mail ni au support : Veilix ne vous la demandera jamais."
+        >
+          <div style={{ fontFamily: 'ui-monospace, Menlo, monospace', fontSize: 12.5, color: 'var(--c-e2e8f0)', background: 'var(--c-060608)', border: '1px solid rgba(var(--ink),0.08)', borderRadius: 8, padding: 12, wordBreak: 'break-all', marginBottom: 14 }}>{keyId}</div>
+          <Button variant="secondary" size="md" onClick={copyKey} style={{ width: '100%' }}>{keyCopied ? 'Copiée' : 'Copier la clé'}</Button>
+        </Modal>
+      )}
     </div>
   )
 }

@@ -13,22 +13,46 @@ import {
   saveIdentity,
   type VeilixIdentity,
 } from '@/lib/crypto'
-import { ApiError, BetaPhase, BillingInterval, BillingPlan, RecoveryPayload, billing, checkAccessCode, getBetaStatus, registerKey, verifyKey } from '@/lib/api'
+import { ApiError, BetaPhase, BillingInterval, BillingPlan, RecoveryPayload, billing, checkAccessCode, getBetaStatus, getPackAvailability, registerKey, verifyKey } from '@/lib/api'
 import { createPasskey, createRecoveryFile, recoveryErrorMessage, saveFile, unlockWithFile, unlockWithPasskey } from '@/lib/recovery'
 import { usePasskeyAvailable } from '@/hooks/usePasskeyAvailable'
 import { useSignupOpen } from '@/hooks/useSignupOpen'
-import { T, Lang } from '@/lib/translations'
+import { T } from '@/lib/translations'
 import { BETA_RIGHTS, BETA_TERMS, EMAIL_PATTERN, betaRhythm } from '@/lib/beta'
+import { useLang } from '@/hooks/useLang'
 
 type Step = 'choice' | 'open' | 'code' | 'generating' | 'method' | 'passkey' | 'file' | 'reveal' | 'confirm' | 'contact' | 'restore'
+type PlanChoice = 'pro-yearly' | 'pro-monthly' | 'pack' | 'plus'
+
+function DeviceChoice({ lang, shared, onChange }: { lang: 'fr' | 'en'; shared: boolean; onChange: (value: boolean) => void }) {
+  return (
+    <label htmlFor="shared-device" style={{ display: 'flex', alignItems: 'flex-start', gap: 10, cursor: 'pointer', fontSize: 13, color: 'var(--c-cbd5e1)', lineHeight: 1.5 }}>
+      <input id="shared-device" type="checkbox" checked={shared} onChange={e => onChange(e.target.checked)} style={{ marginTop: 3, accentColor: '#7c3aed', width: 16, height: 16, flexShrink: 0 }} />
+      <span>
+        {lang === 'fr' ? 'Appareil partagé ou public' : 'Shared or public device'}
+        <span style={{ display: 'block', fontSize: 12, color: 'var(--c-94a3b8)' }}>
+          {lang === 'fr'
+            ? "Déconnexion à la fermeture de l'onglet et après 15 minutes d'inactivité. Sur votre appareil personnel, laissez décoché : vous restez connecté."
+            : 'Signed out when the tab closes and after 15 minutes of inactivity. On your own device, leave unchecked: you stay signed in.'}
+        </span>
+      </span>
+    </label>
+  )
+}
 
 
 function AccessContent() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const mode = searchParams.get('mode')
-  const wantedPlan: BillingPlan = searchParams.get('plan') === 'pack' ? 'pack' : 'pro'
-  const wantedInterval: BillingInterval = wantedPlan === 'pro' && searchParams.get('billing') === 'monthly' ? 'monthly' : 'yearly'
+  const requestedPlan = searchParams.get('plan')
+  const initialPlan: PlanChoice = requestedPlan === 'pack' || requestedPlan === 'plus' ? requestedPlan : searchParams.get('billing') === 'monthly' ? 'pro-monthly' : 'pro-yearly'
+  const [selectedPlan, setSelectedPlan] = useState<PlanChoice>(initialPlan)
+  const [sharedDevice, setSharedDevice] = useState(false)
+  const [packLeft, setPackLeft] = useState<boolean | null>(null)
+  const [plusOpen, setPlusOpen] = useState(false)
+  const [privateBetaOpen, setPrivateBetaOpen] = useState(false)
+  const [showAllMethods, setShowAllMethods] = useState(false)
   const signupOpen = useSignupOpen()
   const [openSignup, setOpenSignup] = useState(false)
   const [cguAccepted, setCguAccepted] = useState(false)
@@ -42,10 +66,10 @@ function AccessContent() {
   }, [authLoading, user, router])
 
   const { toast, showToast, hideToast } = useToast()
-  const [lang, setLang] = useState<Lang>('fr')
+  const [lang, setLang] = useLang()
   const t = T[lang]
 
-  const [step, setStep] = useState<Step>(mode === 'restore' ? 'restore' : mode === 'code' ? 'code' : 'choice')
+  const [step, setStep] = useState<Step>(mode === 'restore' ? 'restore' : mode === 'code' ? 'code' : mode === 'new' ? 'open' : 'choice')
   const [identity, setIdentity] = useState<VeilixIdentity | null>(null)
   const [revealed, setRevealed] = useState(false)
   const [copiedSeed, setCopiedSeed] = useState(false)
@@ -69,8 +93,23 @@ function AccessContent() {
   const termsPhase = publicBetaOpen || accessCode.startsWith('VEILIX-PUB') ? 'public' : 'private'
 
   useEffect(() => {
-    getBetaStatus().then(status => setPublicBetaOpen(status.public.open)).catch(() => {})
+    getBetaStatus().then(status => {
+      setPublicBetaOpen(status.public.open)
+      setPrivateBetaOpen(status.private.open)
+    }).catch(() => {})
+    getPackAvailability().then(pack => {
+      setPackLeft(pack.remaining > 0)
+      setPlusOpen(!!pack.plus_available)
+    }).catch(() => {})
   }, [])
+
+  const planOptions = [
+    { id: 'pro-yearly' as const, name: lang === 'fr' ? 'Pro, annuel' : 'Pro, yearly', detail: lang === 'fr' ? '100 alias actifs · 3 boîtes · 3 mois offerts' : '100 active aliases · 3 inboxes · 3 months free', price: lang === 'fr' ? '53,88 € / an' : '€53.88 / year' },
+    { id: 'pro-monthly' as const, name: lang === 'fr' ? 'Pro, mensuel' : 'Pro, monthly', detail: lang === 'fr' ? '100 alias actifs · 3 boîtes' : '100 active aliases · 3 inboxes', price: lang === 'fr' ? '5,99 € / mois' : '€5.99 / month' },
+    ...(packLeft !== false ? [{ id: 'pack' as const, name: lang === 'fr' ? 'Pack de lancement' : 'Launch pack', detail: lang === 'fr' ? 'Alias illimités · PGP · API · 10 boîtes · prix garanti' : 'Unlimited aliases · PGP · API · 10 inboxes · price locked', price: lang === 'fr' ? '82,80 € / an' : '€82.80 / year' }] : []),
+    ...(packLeft === false && plusOpen ? [{ id: 'plus' as const, name: 'Plus', detail: lang === 'fr' ? 'Alias illimités · PGP · API · 10 boîtes' : 'Unlimited aliases · PGP · API · 10 inboxes', price: lang === 'fr' ? '99 € / an' : '€99 / year' }] : []),
+  ]
+  const effectivePlan: PlanChoice = planOptions.some(option => option.id === selectedPlan) ? selectedPlan : 'pro-yearly'
 
   const [seenMode, setSeenMode] = useState(mode)
   if (mode !== seenMode) {
@@ -88,7 +127,7 @@ function AccessContent() {
       const indices = new Set<number>()
       while (indices.size < 3) indices.add(Math.floor(Math.random() * words.length))
       setCheckIndices(Array.from(indices).sort((a, b) => a - b))
-      setTimeout(() => setStep('method'), 600)
+      setStep('method')
     } catch {
       showToast(lang === 'fr' ? 'Erreur lors de la génération de la clé' : 'Error generating key', 'error')
       setStep('choice')
@@ -144,7 +183,9 @@ function AccessContent() {
 
   async function goToCheckout() {
     try {
-      const { url } = await billing.checkout(wantedPlan, wantedInterval)
+      const plan: BillingPlan = effectivePlan === 'pack' || effectivePlan === 'plus' ? effectivePlan : 'pro'
+      const interval: BillingInterval = effectivePlan === 'pro-monthly' ? 'monthly' : 'yearly'
+      const { url } = await billing.checkout(plan, interval)
       window.location.assign(url)
     } catch (error) {
       showToast(error instanceof ApiError ? error.message : (lang === 'fr' ? 'Paiement indisponible, réessayez depuis la page Tarifs.' : 'Payment unavailable, try again from the Pricing page.'), 'error')
@@ -190,7 +231,7 @@ function AccessContent() {
     setLoading(true)
     try {
       const registered = await registerKey(identity.keyId, openSignup ? null : accessCode.trim(), needsContact ? contactEmail.trim() : undefined, recovery)
-      await saveIdentity({ keyId: identity.keyId, createdAt: identity.createdAt })
+      await saveIdentity({ keyId: identity.keyId, createdAt: identity.createdAt }, sharedDevice ? 'shared' : 'personal')
       showToast(lang === 'fr' ? 'Clé créée avec succès' : 'Key created successfully', 'success')
       if (recovery && registered.recovery_saved === false) {
         showToast(lang === 'fr' ? "Moyen de récupération non enregistré : ajoutez-en un dans Paramètres, Récupération." : 'Recovery method not saved: add one in Settings, Recovery.', 'error')
@@ -226,7 +267,7 @@ function AccessContent() {
       showToast(lang === 'fr' ? 'Aucun compte associé à ce moyen de récupération' : 'No account linked to this recovery method', 'error')
       return
     }
-    await saveIdentity({ keyId, createdAt: Date.now() })
+    await saveIdentity({ keyId, createdAt: Date.now() }, sharedDevice ? 'shared' : 'personal')
     showToast(lang === 'fr' ? 'Accès restauré' : 'Access restored', 'success')
     router.push('/dashboard')
   }
@@ -275,7 +316,7 @@ function AccessContent() {
         setLoading(false)
         return
       }
-      await saveIdentity(restored)
+      await saveIdentity(restored, sharedDevice ? 'shared' : 'personal')
       showToast(lang === 'fr' ? 'Clé restaurée avec succès' : 'Key restored successfully', 'success')
       router.push('/dashboard')
     } catch {
@@ -369,7 +410,7 @@ function AccessContent() {
                 <Button variant="secondary" size="lg" onClick={() => setStep('restore')} style={{ width: '100%' }}>
                   {t.access.restoreBtn}
                 </Button>
-                {signupOpen && (
+                {signupOpen && privateBetaOpen && (
                   <button type="button" onClick={() => setStep('code')} style={{ display: 'block', margin: '14px auto 0', background: 'none', border: 'none', color: 'var(--c-a78bfa)', fontSize: 12.5, fontWeight: 600, cursor: 'pointer' }}>
                     {lang === 'fr' ? "J'ai un code d'accès bêta" : 'I have a beta access code'}
                   </button>
@@ -391,25 +432,35 @@ function AccessContent() {
             <div className="step-enter">
               <div style={{ textAlign: 'center', marginBottom: 28 }}>
                 <h1 style={{ fontSize: 'clamp(22px, 3.5vw, 28px)', fontWeight: 800, letterSpacing: '-0.8px', marginBottom: 10 }}>
-                  {lang === 'fr' ? 'Créer votre clé' : 'Create your key'}
+                  {lang === 'fr' ? 'Choisissez votre offre' : 'Choose your plan'}
                 </h1>
-                <p style={{ fontSize: 13, color: 'var(--c-64748b)', lineHeight: 1.7, maxWidth: 380, margin: '0 auto' }}>
+                <p style={{ fontSize: 13.5, color: 'var(--c-94a3b8)', lineHeight: 1.7, maxWidth: 420, margin: '0 auto' }}>
                   {lang === 'fr'
-                    ? "Votre clé est générée dans votre navigateur. Vous enregistrerez ensuite votre moyen de paiement chez Stripe : aucun prélèvement avant la fin de l'essai gratuit."
-                    : 'Your key is generated in your browser. You will then add your payment method with Stripe: nothing is charged before the free trial ends.'}
+                    ? "14 jours offerts, puis l'offre choisie. Vous pourrez en changer ou résilier à tout moment, en ligne."
+                    : '14 days free, then the plan you choose. You can change or cancel at any time, online.'}
                 </p>
               </div>
               <div style={{ background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink),0.07)', borderRadius: 14, padding: 24, display: 'flex', flexDirection: 'column', gap: 18 }}>
-                <p style={{ fontSize: 13, color: 'var(--c-cbd5e1)' }}>
-                  {lang === 'fr' ? 'Offre choisie : ' : 'Selected plan: '}
-                  <strong>
-                    {wantedPlan === 'pack'
-                      ? (lang === 'fr' ? 'Pack de lancement, annuel' : 'Launch Pack, yearly')
-                      : wantedInterval === 'monthly' ? (lang === 'fr' ? 'Pro, mensuel' : 'Pro, monthly') : (lang === 'fr' ? 'Pro, annuel' : 'Pro, yearly')}
-                  </strong>
-                  {' · '}
-                  <a href="/pricing" style={{ color: 'var(--c-a78bfa)', textDecoration: 'none' }}>{lang === 'fr' ? 'changer' : 'change'}</a>
+                <fieldset style={{ border: 'none', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <legend style={{ fontSize: 13, fontWeight: 600, color: 'var(--c-e2e8f0)', marginBottom: 10 }}>{lang === 'fr' ? 'Offre' : 'Plan'}</legend>
+                  {planOptions.map(option => (
+                    <label key={option.id} htmlFor={`plan-${option.id}`} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 14px', borderRadius: 10, cursor: 'pointer', border: `1px solid ${selectedPlan === option.id ? 'rgba(124,58,237,0.55)' : 'rgba(var(--ink),0.1)'}`, background: selectedPlan === option.id ? 'rgba(124,58,237,0.08)' : 'transparent' }}>
+                      <input id={`plan-${option.id}`} type="radio" name="plan" value={option.id} checked={selectedPlan === option.id} onChange={() => setSelectedPlan(option.id)} style={{ accentColor: '#7c3aed', width: 16, height: 16, flexShrink: 0 }} />
+                      <span style={{ flex: 1, minWidth: 0 }}>
+                        <span style={{ display: 'block', fontSize: 14, fontWeight: 600, color: 'var(--c-f1f5f9)' }}>{option.name}</span>
+                        <span style={{ display: 'block', fontSize: 12.5, color: 'var(--c-94a3b8)' }}>{option.detail}</span>
+                      </span>
+                      <span style={{ fontSize: 14, fontWeight: 700, color: 'var(--c-e2e8f0)', whiteSpace: 'nowrap' }}>{option.price}</span>
+                    </label>
+                  ))}
+                  <a href="/pricing" style={{ fontSize: 12.5, color: 'var(--c-a78bfa)', marginTop: 4 }}>{lang === 'fr' ? 'Comparer les offres en détail' : 'Compare plans in detail'}</a>
+                </fieldset>
+                <p style={{ fontSize: 12.5, color: 'var(--c-94a3b8)', lineHeight: 1.65, padding: '10px 12px', borderRadius: 8, background: 'rgba(var(--ink),0.03)' }}>
+                  {lang === 'fr'
+                    ? "Étapes : votre clé est créée dans votre navigateur, vous choisissez comment la retrouver, puis Stripe vous demande un e-mail et une carte. Veilix ne reçoit ni l'un ni l'autre. Aucun prélèvement pendant 14 jours."
+                    : 'Steps: your key is created in your browser, you choose how to get it back, then Stripe asks for an email and a card. Veilix receives neither. Nothing is charged for 14 days.'}
                 </p>
+                <DeviceChoice lang={lang} shared={sharedDevice} onChange={setSharedDevice} />
                 <label htmlFor="accept-cgu" style={{ display: 'flex', alignItems: 'flex-start', gap: 10, cursor: 'pointer', fontSize: 13, color: 'var(--c-cbd5e1)', lineHeight: 1.5 }}>
                   <input
                     id="accept-cgu"
@@ -420,13 +471,14 @@ function AccessContent() {
                   />
                   <span>
                     {lang === 'fr' ? "J'accepte les " : 'I accept the '}
-                    <a href="/conditions-utilisation" target="_blank" rel="noopener" style={{ color: 'var(--c-a78bfa)' }}>{lang === 'fr' ? "conditions d'utilisation" : 'terms of use'}</a>.
+                    <a href="/conditions-utilisation" target="_blank" rel="noopener" style={{ color: 'var(--c-a78bfa)' }}>{lang === 'fr' ? "conditions d'utilisation" : 'terms of use'}</a>
+                    {lang === 'fr' ? ' (nouvel onglet).' : ' (new tab).'}
                   </span>
                 </label>
                 <div style={{ display: 'flex', gap: 10 }}>
                   <Button variant="secondary" size="md" onClick={() => setStep('choice')} style={{ flex: 1 }}>{t.access.back}</Button>
                   <Button variant="primary" size="md" onClick={handleOpenStart} disabled={!cguAccepted} style={{ flex: 1 }}>
-                    {lang === 'fr' ? 'Continuer' : 'Continue'}
+                    {lang === 'fr' ? 'Créer ma clé' : 'Create my key'}
                   </Button>
                 </div>
               </div>
@@ -501,10 +553,9 @@ function AccessContent() {
           )}
 
           {step === 'generating' && (
-            <div className="step-enter" style={{ textAlign: 'center', padding: '60px 0' }}>
+            <div className="step-enter" role="status" style={{ textAlign: 'center', padding: '60px 0' }}>
               <div style={{ width: 48, height: 48, margin: '0 auto 24px', borderRadius: '50%', border: '3px solid rgba(124,58,237,0.15)', borderTopColor: '#7c3aed', animation: 'spin 0.8s linear infinite' }} />
               <p style={{ fontSize: 14, color: 'var(--c-94a3b8)', fontWeight: 500, animation: 'pulse 1.5s ease infinite' }}>{lang === 'fr' ? 'Génération de votre clé...' : 'Generating your key...'}</p>
-              <p style={{ fontSize: 12, color: 'var(--c-334155)', marginTop: 8 }}>{lang === 'fr' ? 'Chiffrement local en cours' : 'Local encryption in progress'}</p>
             </div>
           )}
 
@@ -550,7 +601,7 @@ function AccessContent() {
                       : 'The BIP39 standard used by crypto wallets. Nothing leaves your browser, but everything rests on your paper backup.',
                     disabled: false,
                   },
-                ].map(option => (
+                ].filter(option => showAllMethods || !canPasskey || option.id === 'passkey').map(option => (
                   <button
                     key={option.id}
                     type="button"
@@ -569,6 +620,11 @@ function AccessContent() {
                     </span>
                   </button>
                 ))}
+                {canPasskey && !showAllMethods && (
+                  <button type="button" onClick={() => setShowAllMethods(true)} aria-expanded={false} style={{ background: 'none', border: 'none', color: 'var(--c-a78bfa)', fontSize: 13, fontWeight: 600, cursor: 'pointer', padding: '8px 0', fontFamily: 'Inter, sans-serif' }}>
+                    {lang === 'fr' ? 'Autres options : fichier de récupération ou phrase de 12 mots' : 'Other options: recovery file or 12-word phrase'}
+                  </button>
+                )}
               </div>
 
               <p style={{ fontSize: 12, color: 'var(--c-64748b)', lineHeight: 1.6, marginTop: 16, textAlign: 'center' }}>
@@ -801,6 +857,10 @@ function AccessContent() {
                 <p style={{ fontSize: 13, color: 'var(--c-64748b)', lineHeight: 1.7 }}>
                   {t.access.restoreSub}
                 </p>
+              </div>
+
+              <div style={{ marginBottom: 18 }}>
+                <DeviceChoice lang={lang} shared={sharedDevice} onChange={setSharedDevice} />
               </div>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 18 }}>

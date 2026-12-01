@@ -1,9 +1,9 @@
 'use client'
 import { useEffect, useRef, useState, useCallback } from 'react'
-import { forgetIdentity } from '@/lib/crypto'
+import { forgetIdentity, getDeviceMode } from '@/lib/crypto'
 
-const TIMEOUT_MS = 5 * 60 * 1000
-const COUNTDOWN_S = 10
+const TIMEOUT_MS = 15 * 60 * 1000
+const COUNTDOWN_S = 30
 
 export function useInactivityTimeout() {
   const warningTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -45,7 +45,7 @@ export function useInactivityTimeout() {
   const stayConnected = useCallback(() => { reset() }, [reset])
 
   useEffect(() => {
-    if (sessionExpired) return
+    if (sessionExpired || getDeviceMode() !== 'shared') return
     const events = ['mousemove', 'keydown', 'click', 'scroll', 'touchstart']
     events.forEach(e => window.addEventListener(e, reset, { passive: true }))
     warningTimer.current = setTimeout(startCountdown, TIMEOUT_MS)
