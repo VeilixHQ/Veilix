@@ -315,9 +315,50 @@ def test_message_legitime_d_un_domaine_dmarc_reject_transfere(client_reel, mailg
         ["DKIM-Signature", "v=1; d=prestataire-envoi.example; s=b; b=eQ=="],
     ]
     assert usurpation(client_reel, alias, "banque.example", double_signature).json() == {"status": "forwarded"}
+    assert mailgun.messages[0].data["subject"] == "[Expéditeur non vérifié] Facture de novembre"
     aligne = recevoir(client_reel, alias["alias_email"], expediteur="securite@banque.example", sender="rebond@mail.banque.example")
     assert aligne.json() == {"status": "forwarded"}
-    assert all("[" not in envoi.data["subject"] for envoi in mailgun.messages)
+    assert mailgun.messages[1].data["subject"] == "Facture de novembre"
+    toutes_alignees = [
+        ["X-Mailgun-Spf", "Pass"],
+        ["X-Mailgun-Dkim-Check-Result", "Pass"],
+        ["DKIM-Signature", "v=1; d=banque.example; s=a; b=eA=="],
+        ["DKIM-Signature", "v=1; d=envoi.banque.example; s=b; b=eQ=="],
+    ]
+    assert usurpation(client_reel, alias, "banque.example", toutes_alignees).json() == {"status": "forwarded"}
+    assert mailgun.messages[2].data["subject"] == "Facture de novembre"
+
+
+def test_fausse_signature_dkim_alignee_ne_blanchit_pas_l_usurpation(client_reel, mailgun, alias, dns_hors_ligne, caplog):
+    dns_hors_ligne["banque.example"] = "reject"
+    signature_ajoutee = [
+        ["X-Mailgun-Spf", "Pass"],
+        ["X-Mailgun-Dkim-Check-Result", "Pass"],
+        ["DKIM-Signature", "v=1; d=attaquant.example; s=s1; b=valide"],
+        ["DKIM-Signature", "v=1; d=banque.example; s=s1; b=faux"],
+    ]
+    with caplog.at_level("INFO", logger="veilix.sender_auth"):
+        assert usurpation(client_reel, alias, "banque.example", signature_ajoutee).json() == {"status": "forwarded"}
+    assert mailgun.messages[0].data["subject"] == "[Expéditeur non vérifié] Facture de novembre"
+    assert "signatures DKIM mixtes" in caplog.text
+    assert "politique DMARC : reject" in caplog.text
+    assert sender_auth.forward_trust(
+        [tuple(entete) for entete in signature_ajoutee], "securite@banque.example", "rebond@attaquant.example", dmarc.policy
+    ) == sender_auth.SUSPECT
+
+
+def test_verdict_spf_injecte_ne_masque_pas_l_usurpation(client_reel, mailgun, alias, dns_hors_ligne, caplog):
+    echec = [["X-Mailgun-Spf", "Fail"], ["X-Mailgun-Dkim-Check-Result", "Fail"]]
+    injecte = echec + [["X-Mailgun-Spf", "Pass"]]
+    assert usurpation(client_reel, alias, "boutique.example", echec).json() == {"status": "ignored"}
+    with caplog.at_level("WARNING", logger="veilix.sender_auth"):
+        assert usurpation(client_reel, alias, "boutique.example", injecte).json() == {"status": "forwarded"}
+    assert mailgun.messages[0].data["subject"] == "[Expéditeur non vérifié] Facture de novembre"
+    assert "Verdict SPF/DKIM en double" in caplog.text
+    dns_hors_ligne["banque.example"] = "reject"
+    assert usurpation(client_reel, alias, "banque.example", injecte).json() == {"status": "ignored"}
+    assert len(mailgun.messages) == 1
+    assert sender_auth.obviously_spoofed([tuple(entete) for entete in injecte])
 
 
 def test_domaine_dmarc_quarantine_etiquete(client_reel, mailgun, alias, dns_hors_ligne):

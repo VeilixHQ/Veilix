@@ -1,9 +1,12 @@
 import json
+import logging
 from email.utils import parseaddr
 
 SPF_HEADER = "x-mailgun-spf"
 DKIM_RESULT_HEADER = "x-mailgun-dkim-check-result"
 DKIM_SIGNATURE_HEADER = "dkim-signature"
+
+logger = logging.getLogger("veilix.sender_auth")
 
 
 def parse_headers(raw) -> list[tuple[str, str]]:
@@ -52,30 +55,42 @@ def has_verdict(headers: list[tuple[str, str]]) -> bool:
     return bool(_values(headers, SPF_HEADER) or _values(headers, DKIM_RESULT_HEADER))
 
 
-def sender_authenticated(headers: list[tuple[str, str]], from_address: str, envelope_sender: str) -> bool:
+def _verdicts(headers: list[tuple[str, str]]) -> tuple[str | None, str | None] | None:
     try:
-        spf = _single_verdict(headers, SPF_HEADER)
-        dkim = _single_verdict(headers, DKIM_RESULT_HEADER)
+        return _single_verdict(headers, SPF_HEADER), _single_verdict(headers, DKIM_RESULT_HEADER)
     except ValueError:
+        return None
+
+
+def ambiguous_verdict(headers: list[tuple[str, str]]) -> bool:
+    return _verdicts(headers) is None
+
+
+def _authenticated(headers: list[tuple[str, str]], from_address: str, envelope_sender: str, every_signature: bool) -> bool:
+    verdicts = _verdicts(headers)
+    if verdicts is None:
         return False
+    spf, dkim = verdicts
     from_domain = _domain(from_address)
     if not from_domain:
         return False
     if spf == "pass" and _aligned(_domain(envelope_sender), from_domain):
         return True
-    if dkim == "pass":
-        domains = [_signing_domain(value) for value in _values(headers, DKIM_SIGNATURE_HEADER)]
-        if domains and all(_aligned(domain, from_domain) for domain in domains):
-            return True
-    return False
+    if dkim != "pass":
+        return False
+    aligned = [_aligned(_signing_domain(value), from_domain) for value in _values(headers, DKIM_SIGNATURE_HEADER)]
+    return bool(aligned) and (all(aligned) if every_signature else any(aligned))
+
+
+def sender_authenticated(headers: list[tuple[str, str]], from_address: str, envelope_sender: str) -> bool:
+    return _authenticated(headers, from_address, envelope_sender, every_signature=True)
 
 
 def obviously_spoofed(headers: list[tuple[str, str]]) -> bool:
-    try:
-        spf = _single_verdict(headers, SPF_HEADER)
-        dkim = _single_verdict(headers, DKIM_RESULT_HEADER)
-    except ValueError:
-        return False
+    verdicts = _verdicts(headers)
+    if verdicts is None:
+        return True
+    spf, dkim = verdicts
     return spf == "fail" and dkim != "pass"
 
 
@@ -128,27 +143,21 @@ def spam_verdict(headers: list[tuple[str, str]]) -> tuple[bool, float | None]:
 
 
 def loosely_authenticated(headers: list[tuple[str, str]], from_address: str, envelope_sender: str) -> bool:
-    try:
-        spf = _single_verdict(headers, SPF_HEADER)
-        dkim = _single_verdict(headers, DKIM_RESULT_HEADER)
-    except ValueError:
-        return False
-    from_domain = _domain(from_address)
-    if not from_domain:
-        return False
-    if spf == "pass" and _aligned(_domain(envelope_sender), from_domain):
-        return True
-    if dkim == "pass":
-        return any(_aligned(_signing_domain(value), from_domain) for value in _values(headers, DKIM_SIGNATURE_HEADER))
-    return False
+    return _authenticated(headers, from_address, envelope_sender, every_signature=False)
 
 
 def forward_trust(headers: list[tuple[str, str]], from_address: str, envelope_sender: str, policy_of) -> str:
     if not has_verdict(headers):
         return UNKNOWN
-    if loosely_authenticated(headers, from_address, envelope_sender):
+    if sender_authenticated(headers, from_address, envelope_sender):
         return AUTHENTICATED
     policy = policy_of(_domain(from_address)) if policy_of else None
+    if ambiguous_verdict(headers):
+        logger.warning("Verdict SPF/DKIM en double : en-tête d'authentification probablement injecté par l'expéditeur.")
+        return REJECTED if policy == "reject" else SUSPECT
+    if loosely_authenticated(headers, from_address, envelope_sender):
+        logger.info("Expéditeur non vérifié : signatures DKIM mixtes, alignée et non alignée (politique DMARC : %s).", policy or "aucune")
+        return SUSPECT
     if policy == "reject" or obviously_spoofed(headers):
         return REJECTED
     if policy == "quarantine":
