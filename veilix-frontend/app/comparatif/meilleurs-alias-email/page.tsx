@@ -112,7 +112,7 @@ export default function Comparatif() {
           </tbody>
         </table>
       </div>
-      <p><strong>Et le prix ?</strong> Veilix n&apos;est pas le moins cher, et ne cherche pas à l&apos;être : il n&apos;est financé ni par la publicité, ni par la revente de vos données, seulement par ses abonnés. Le Pack de lancement, à 82,80 € par an, réunit alias illimités, chiffrement PGP, API, alertes de fuite en temps réel et 10 boîtes de destination, avec un <strong>prix garanti tant que votre abonnement reste actif</strong>. L&apos;offre est limitée à 100 exemplaires.</p>
+      <p><strong>Et le prix ?</strong> Veilix n&apos;est pas le moins cher, et ne cherche pas à l&apos;être : il n&apos;est financé ni par la publicité, ni par la revente de vos données, seulement par ses abonnés. Le Pack de lancement, à 82,80 € par an, réunit alias illimités, chiffrement PGP, API, signalement des expéditeurs inhabituels et 10 boîtes de réception, avec un <strong>prix garanti tant que votre abonnement reste actif</strong>. L&apos;offre est limitée à 100 exemplaires.</p>
       <p>Choisir Veilix, c&apos;est choisir le seul service d&apos;alias email qui ne vous demande aucun mot de passe, garde vos données sur des serveurs européens et vous montre exactement ce qu&apos;il en fait, y compris ses limites. <Link href="/alias-email-anonyme">Découvrir comment fonctionne Veilix</Link>.</p>
 
       <h2 id="faq">Questions fréquentes</h2>
