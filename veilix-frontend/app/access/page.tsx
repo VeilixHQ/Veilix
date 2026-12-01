@@ -18,6 +18,7 @@ import { createPasskey, createRecoveryFile, recoveryErrorMessage, saveFile, unlo
 import { usePasskeyAvailable } from '@/hooks/usePasskeyAvailable'
 import { useSignupOpen } from '@/hooks/useSignupOpen'
 import { T, Lang } from '@/lib/translations'
+import '@/components/app/app.css'
 import { BETA_RIGHTS, BETA_TERMS, EMAIL_PATTERN, betaRhythm } from '@/lib/beta'
 
 type Step = 'choice' | 'open' | 'code' | 'generating' | 'method' | 'passkey' | 'file' | 'reveal' | 'confirm' | 'contact' | 'restore'
@@ -333,35 +334,28 @@ function AccessContent() {
   }
 
   return (
-    <div style={{ minHeight: '100vh', background: 'var(--c-060608)', color: 'var(--c-f1f5f9)', fontFamily: 'inherit' }}>
-      <style>{`
-        @keyframes spin{to{transform:rotate(360deg)}}
-        @keyframes pulse{0%,100%{opacity:1}50%{opacity:.5}}
-        .step-enter{animation:fadeUp .5s ease both}
-      `}</style>
+    <div className="access-shell">
 
       {toast && <Toast message={toast.message} type={toast.type} onClose={hideToast} />}
       <SiteNav t={t} lang={lang} setLang={setLang} mode="auth" />
 
-      <section style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '120px 24px 80px', position: 'relative', overflow: 'hidden' }}>
-        <div style={{ position: 'absolute', top: '-80px', left: '50%', transform: 'translateX(-50%)', width: 900, height: 600, background: 'radial-gradient(ellipse at 50% 0%, rgba(var(--accent-rgb),0.13) 0%, transparent 65%)', pointerEvents: 'none' }} />
-
-        <div style={{ width: '100%', maxWidth: 460, position: 'relative', zIndex: 1 }}>
+      <main id="contenu" className="access-main">
+        <div className="access-inner">
 
           {step === 'choice' && (
             <div className="step-enter" style={{ textAlign: 'center' }}>
-              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 7, padding: '5px 14px', borderRadius: 100, background: 'rgba(var(--accent-rgb),0.08)', border: '1px solid rgba(var(--accent-rgb),0.2)', fontSize: 12, color: 'var(--c-a78bfa)', fontWeight: 600, marginBottom: 24 }}>
+              <div className="ui-tag ui-tag--outline" style={{ marginBottom: 20 }}>
                 {t.access.badge}
               </div>
 
-              <h1 style={{ fontSize: 'clamp(26px, 4vw, 36px)', fontWeight: 900, letterSpacing: '-1.5px', lineHeight: 1.1, marginBottom: 14 }}>
+              <h1 className="ui-h2">
                 {t.access.title}
               </h1>
-              <p style={{ fontSize: 14, color: 'var(--c-64748b)', lineHeight: 1.7, maxWidth: 360, margin: '0 auto 40px', whiteSpace: 'pre-line' }}>
+              <p className="access-sub pre-line">
                 {t.access.subtitle}
               </p>
 
-              <div style={{ background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink-rgb),0.07)', borderRadius: 16, padding: 28, textAlign: 'left' }}>
+              <div className="access-card">
                 <p style={{ fontSize: 13, color: 'var(--c-94a3b8)', lineHeight: 1.7, marginBottom: 16 }}>{t.access.keyWhy}</p>
                 <Button variant="primary" size="lg" onClick={() => setStep(signupOpen ? 'open' : 'code')} style={{ width: '100%', marginBottom: 12 }}>
                   {t.access.generateBtn}
@@ -389,17 +383,17 @@ function AccessContent() {
 
           {step === 'open' && (
             <div className="step-enter">
-              <div style={{ textAlign: 'center', marginBottom: 28 }}>
-                <h1 style={{ fontSize: 'clamp(22px, 3.5vw, 28px)', fontWeight: 800, letterSpacing: '-0.8px', marginBottom: 10 }}>
+              <div className="access-head">
+                <h1 className="ui-h2">
                   {lang === 'fr' ? 'Créer votre clé' : 'Create your key'}
                 </h1>
-                <p style={{ fontSize: 13, color: 'var(--c-64748b)', lineHeight: 1.7, maxWidth: 380, margin: '0 auto' }}>
+                <p className="access-sub pre-line">
                   {lang === 'fr'
                     ? "Votre clé est générée dans votre navigateur. Vous enregistrerez ensuite votre moyen de paiement chez Stripe : aucun prélèvement avant la fin de l'essai gratuit."
                     : 'Your key is generated in your browser. You will then add your payment method with Stripe: nothing is charged before the free trial ends.'}
                 </p>
               </div>
-              <div style={{ background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink-rgb),0.07)', borderRadius: 14, padding: 24, display: 'flex', flexDirection: 'column', gap: 18 }}>
+              <div className="access-card" style={{ gap: 18 }}>
                 <p style={{ fontSize: 13, color: 'var(--c-cbd5e1)' }}>
                   {lang === 'fr' ? 'Offre choisie : ' : 'Selected plan: '}
                   <strong>
@@ -435,18 +429,18 @@ function AccessContent() {
 
           {step === 'code' && (
             <div className="step-enter">
-              <div style={{ textAlign: 'center', marginBottom: 28 }}>
-                <h1 style={{ fontSize: 'clamp(22px, 3.5vw, 28px)', fontWeight: 800, letterSpacing: '-0.8px', marginBottom: 10 }}>
+              <div className="access-head">
+                <h1 className="ui-h2">
                   {lang === 'fr' ? "Code d'accès bêta" : 'Beta access code'}
                 </h1>
-                <p style={{ fontSize: 13, color: 'var(--c-64748b)', lineHeight: 1.7, maxWidth: 380, margin: '0 auto' }}>
+                <p className="access-sub pre-line">
                   {lang === 'fr'
                     ? 'Veilix est en bêta. Saisissez le code personnel reçu avec votre invitation.'
                     : 'Veilix is in beta. Enter the personal code you received with your invitation.'}
                 </p>
               </div>
 
-              <div style={{ background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink-rgb),0.07)', borderRadius: 14, padding: 24, display: 'flex', flexDirection: 'column', gap: 18 }}>
+              <div className="access-card" style={{ gap: 18 }}>
                 <Input
                   id="access-code"
                   label={lang === 'fr' ? 'Code personnel' : 'Personal code'}
@@ -502,19 +496,19 @@ function AccessContent() {
 
           {step === 'generating' && (
             <div className="step-enter" style={{ textAlign: 'center', padding: '60px 0' }}>
-              <div style={{ width: 48, height: 48, margin: '0 auto 24px', borderRadius: '50%', border: '3px solid rgba(var(--accent-rgb),0.15)', borderTopColor: 'var(--ink)', animation: 'spin 0.8s linear infinite' }} />
-              <p style={{ fontSize: 14, color: 'var(--c-94a3b8)', fontWeight: 500, animation: 'pulse 1.5s ease infinite' }}>{lang === 'fr' ? 'Génération de votre clé...' : 'Generating your key...'}</p>
+              <span className="ui-spinner ui-spinner--lg" style={{ margin: '0 auto 24px' }} aria-hidden />
+              <p style={{ fontSize: 14, color: 'var(--c-94a3b8)', fontWeight: 500,  }}>{lang === 'fr' ? 'Génération de votre clé...' : 'Generating your key...'}</p>
               <p style={{ fontSize: 12, color: 'var(--c-334155)', marginTop: 8 }}>{lang === 'fr' ? 'Chiffrement local en cours' : 'Local encryption in progress'}</p>
             </div>
           )}
 
           {step === 'method' && identity && (
             <div className="step-enter">
-              <div style={{ textAlign: 'center', marginBottom: 28 }}>
-                <h1 style={{ fontSize: 'clamp(22px, 3.5vw, 28px)', fontWeight: 800, letterSpacing: '-0.8px', marginBottom: 10 }}>
+              <div className="access-head">
+                <h1 className="ui-h2">
                   {lang === 'fr' ? 'Comment retrouver votre accès ?' : 'How will you get back in?'}
                 </h1>
-                <p style={{ fontSize: 13, color: 'var(--c-64748b)', lineHeight: 1.7, maxWidth: 400, margin: '0 auto' }}>
+                <p className="access-sub pre-line">
                   {lang === 'fr'
                     ? "Toujours sans mot de passe. Choisissez comment vous reconnecter sur un nouvel appareil : vous pourrez en ajouter d'autres plus tard dans les paramètres."
                     : 'Still passwordless. Choose how you will sign in on a new device: you can add more later in settings.'}
@@ -581,17 +575,17 @@ function AccessContent() {
 
           {step === 'passkey' && identity && (
             <div className="step-enter">
-              <div style={{ textAlign: 'center', marginBottom: 28 }}>
-                <h1 style={{ fontSize: 'clamp(22px, 3.5vw, 28px)', fontWeight: 800, letterSpacing: '-0.8px', marginBottom: 10 }}>
+              <div className="access-head">
+                <h1 className="ui-h2">
                   {lang === 'fr' ? 'Créer votre passkey' : 'Create your passkey'}
                 </h1>
-                <p style={{ fontSize: 13, color: 'var(--c-64748b)', lineHeight: 1.7, maxWidth: 400, margin: '0 auto' }}>
+                <p className="access-sub pre-line">
                   {lang === 'fr'
                     ? 'Votre appareil va vous demander Face ID, votre empreinte ou votre code. La passkey chiffre votre clé Veilix sur votre appareil : le serveur ne reçoit qu’un bloc chiffré.'
                     : 'Your device will ask for Face ID, your fingerprint or your PIN. The passkey encrypts your Veilix key on your device: the server only receives an encrypted blob.'}
                 </p>
               </div>
-              <div style={{ background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink-rgb),0.07)', borderRadius: 14, padding: 24, display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div className="access-card" style={{ gap: 14 }}>
                 <p style={{ fontSize: 12, color: 'var(--c-94a3b8)', lineHeight: 1.65 }}>
                   {lang === 'fr'
                     ? 'Conseil : ajoutez ensuite un fichier de récupération dans les paramètres, au cas où vous perdriez l’accès à votre gestionnaire de passkeys.'
@@ -609,17 +603,17 @@ function AccessContent() {
 
           {step === 'file' && identity && (
             <div className="step-enter">
-              <div style={{ textAlign: 'center', marginBottom: 28 }}>
-                <h1 style={{ fontSize: 'clamp(22px, 3.5vw, 28px)', fontWeight: 800, letterSpacing: '-0.8px', marginBottom: 10 }}>
+              <div className="access-head">
+                <h1 className="ui-h2">
                   {lang === 'fr' ? 'Votre fichier de récupération' : 'Your recovery file'}
                 </h1>
-                <p style={{ fontSize: 13, color: 'var(--c-64748b)', lineHeight: 1.7, maxWidth: 400, margin: '0 auto' }}>
+                <p className="access-sub pre-line">
                   {lang === 'fr'
                     ? 'Le fichier contient une clé de déchiffrement, le serveur garde votre clé Veilix chiffrée. L’un sans l’autre ne sert à rien, et vous pouvez révoquer le fichier à tout moment.'
                     : 'The file holds a decryption key, the server keeps your Veilix key encrypted. One is useless without the other, and you can revoke the file at any time.'}
                 </p>
               </div>
-              <div style={{ background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink-rgb),0.07)', borderRadius: 14, padding: 24, display: 'flex', flexDirection: 'column', gap: 16 }}>
+              <div className="access-card" style={{ gap: 16 }}>
                 <Button variant={fileDownloaded ? 'secondary' : 'primary'} size="md" onClick={handleFileDownload} style={{ width: '100%' }}>
                   {fileDownloaded
                     ? (lang === 'fr' ? 'Télécharger à nouveau' : 'Download again')
@@ -652,11 +646,11 @@ function AccessContent() {
 
           {step === 'reveal' && identity && (
             <div className="step-enter">
-              <div style={{ textAlign: 'center', marginBottom: 28 }}>
-                <h1 style={{ fontSize: 'clamp(22px, 3.5vw, 28px)', fontWeight: 800, letterSpacing: '-0.8px', marginBottom: 10 }}>
+              <div className="access-head">
+                <h1 className="ui-h2">
                   {t.access.revealTitle}
                 </h1>
-                <p style={{ fontSize: 13, color: 'var(--c-64748b)', lineHeight: 1.7, maxWidth: 380, margin: '0 auto' }}>
+                <p className="access-sub pre-line">
                   {t.access.revealSub}
                 </p>
               </div>
@@ -726,16 +720,16 @@ function AccessContent() {
 
           {step === 'confirm' && identity && (
             <div className="step-enter">
-              <div style={{ textAlign: 'center', marginBottom: 28 }}>
-                <h1 style={{ fontSize: 'clamp(22px, 3.5vw, 28px)', fontWeight: 800, letterSpacing: '-0.8px', marginBottom: 10 }}>
+              <div className="access-head">
+                <h1 className="ui-h2">
                   {t.access.confirmTitle}
                 </h1>
-                <p style={{ fontSize: 13, color: 'var(--c-64748b)', lineHeight: 1.7 }}>
+                <p className="access-sub pre-line">
                   {t.access.confirmSub}
                 </p>
               </div>
 
-              <div style={{ background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink-rgb),0.07)', borderRadius: 14, padding: 24 }}>
+              <div className="access-card">
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 16, marginBottom: 24 }}>
                   {checkIndices.map(i => (
                     <Input key={i} label={`${lang === 'fr' ? 'Mot' : 'Word'} n°${i + 1}`} value={confirmWords[i] || ''} onChange={e => setConfirmWords(prev => ({ ...prev, [i]: e.target.value }))} placeholder="..." />
@@ -752,18 +746,18 @@ function AccessContent() {
 
           {step === 'contact' && (
             <div className="step-enter">
-              <div style={{ textAlign: 'center', marginBottom: 28 }}>
-                <h1 style={{ fontSize: 'clamp(22px, 3.5vw, 28px)', fontWeight: 800, letterSpacing: '-0.8px', marginBottom: 10 }}>
+              <div className="access-head">
+                <h1 className="ui-h2">
                   {lang === 'fr' ? 'Adresse de contact' : 'Contact address'}
                 </h1>
-                <p style={{ fontSize: 13, color: 'var(--c-64748b)', lineHeight: 1.7, maxWidth: 380, margin: '0 auto' }}>
+                <p className="access-sub pre-line">
                   {lang === 'fr'
                     ? 'Obligatoire pendant la bêta. Elle sert uniquement à vous écrire : rappels de retours, incidents et fin de bêta.'
                     : 'Required during the beta. It is only used to write to you: feedback reminders, incidents and the end of the beta.'}
                 </p>
               </div>
 
-              <div style={{ background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink-rgb),0.07)', borderRadius: 14, padding: 24, display: 'flex', flexDirection: 'column', gap: 18 }}>
+              <div className="access-card" style={{ gap: 18 }}>
                 <Input
                   id="contact-email"
                   type="email"
@@ -794,11 +788,11 @@ function AccessContent() {
 
           {step === 'restore' && (
             <div className="step-enter">
-              <div style={{ textAlign: 'center', marginBottom: 28 }}>
-                <h1 style={{ fontSize: 'clamp(22px, 3.5vw, 28px)', fontWeight: 800, letterSpacing: '-0.8px', marginBottom: 10 }}>
+              <div className="access-head">
+                <h1 className="ui-h2">
                   {t.access.restoreTitle}
                 </h1>
-                <p style={{ fontSize: 13, color: 'var(--c-64748b)', lineHeight: 1.7 }}>
+                <p className="access-sub pre-line">
                   {t.access.restoreSub}
                 </p>
               </div>
@@ -821,7 +815,7 @@ function AccessContent() {
                 <div style={{ flex: 1, height: 1, background: 'rgba(var(--ink-rgb),0.06)' }} />
               </div>
 
-              <div style={{ background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink-rgb),0.07)', borderRadius: 14, padding: 24 }}>
+              <div className="access-card">
                 <div style={{ display: 'flex', gap: 8, marginBottom: 18 }}>
                   <div style={{ position: 'relative', flex: 1 }}>
                     <input type="text" placeholder={t.access.pastePlaceholder} onPaste={e => handleWordPaste(0, e)} onChange={() => {}} value="" style={{ width: '100%', padding: '12px 14px', background: 'var(--c-0a0a0c)', border: '1px dashed rgba(var(--accent-rgb),0.3)', borderRadius: 10, fontSize: 13, color: 'var(--c-94a3b8)', outline: 'none', fontFamily: 'inherit' }} />
@@ -885,7 +879,7 @@ function AccessContent() {
           )}
 
         </div>
-      </section>
+      </main>
 
       <SiteFooter t={t} />
     </div>

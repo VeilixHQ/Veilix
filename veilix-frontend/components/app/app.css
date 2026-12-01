@@ -69,3 +69,13 @@
 .choice__option input:checked + span { background: var(--ink); border-color: var(--ink); color: var(--ink-inverse); }
 .choice__option input:focus-visible + span { outline: 2px solid var(--ink); outline-offset: 2px; box-shadow: 0 0 0 5px var(--focus); }
 .range { width: 100%; accent-color: var(--ink); height: 28px; }
+
+.access-shell { min-height: 100dvh; background: linear-gradient(var(--veil-2), var(--veil-1) 40%, var(--bg)); }
+.access-main { min-height: 100dvh; display: flex; align-items: center; justify-content: center; padding: calc(var(--nav-h) + 48px) max(var(--gutter), env(safe-area-inset-left, 0px)) var(--s-16); }
+.access-inner { width: 100%; max-width: 480px; }
+.access-inner .step-enter { animation: fadeUp var(--dur-3) var(--ease) both; }
+.access-head { text-align: center; margin-bottom: var(--s-6); }
+.access-head .ui-h2 { margin-bottom: 10px; }
+.access-sub { font-size: var(--t-sm); color: var(--ink-2); line-height: 1.65; max-width: 400px; margin: 0 auto; }
+.access-card { display: flex; flex-direction: column; gap: 18px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-xl); padding: clamp(20px, 4vw, 28px); box-shadow: var(--shadow-2); text-align: left; }
+.access-inner .step-enter > .access-sub { margin-bottom: var(--s-8); }
