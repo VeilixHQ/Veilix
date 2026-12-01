@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { Button } from '@/components/Button'
 import { Input } from '@/components/Input'
 import { leaveLaunchList } from '@/lib/api'
-import { LAUNCH_DAY } from '@/lib/launch'
+import { OPEN_DAY } from '@/lib/launch'
 import { useLaunchSignup } from '@/components/useLaunchSignup'
 
 const CARD: React.CSSProperties = { background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink),0.07)', borderRadius: 16, padding: 28 }
@@ -69,13 +69,13 @@ export function LaunchWaitlist() {
     <>
       <div style={{ textAlign: 'center' }}>
         <div style={{ display: 'inline-flex', padding: '5px 14px', borderRadius: 100, background: 'rgba(124,58,237,0.08)', border: '1px solid rgba(124,58,237,0.2)', fontSize: 12, color: 'var(--c-a78bfa)', fontWeight: 600, marginBottom: 20 }}>
-          Lancement le {LAUNCH_DAY.fr}
+          Bêta publique le {OPEN_DAY.fr}
         </div>
         <h1 style={{ fontSize: 'clamp(26px, 4vw, 34px)', fontWeight: 900, letterSpacing: '-1.2px', lineHeight: 1.1, marginBottom: 12 }}>
-          Être prévenu du lancement de Veilix
+          Être prévenu de l&apos;ouverture de Veilix
         </h1>
         <p style={{ fontSize: 14, color: 'var(--c-64748b)', lineHeight: 1.7, maxWidth: 420, margin: '0 auto' }}>
-          Veilix ouvre à tous le {LAUNCH_DAY.fr}. Laissez votre adresse : nous vous écrirons ce jour-là, une seule fois, puis elle sera effacée.
+          Veilix ouvre à tous le {OPEN_DAY.fr} en bêta publique, avec un essai gratuit de 14 jours. Laissez votre adresse : nous vous écrirons ce jour-là, une seule fois, puis elle sera effacée.
         </p>
       </div>
 
@@ -84,7 +84,7 @@ export function LaunchWaitlist() {
       ) : sent ? (
         <div style={{ ...CARD, textAlign: 'center' }} role="status">
           <p style={NOTICE_TITLE}>C&apos;est noté.</p>
-          <p style={NOTICE_TEXT}>Un e-mail de confirmation vient de partir. Rendez-vous le {LAUNCH_DAY.fr}.</p>
+          <p style={NOTICE_TEXT}>Un e-mail de confirmation vient de partir. Rendez-vous le {OPEN_DAY.fr}.</p>
         </div>
       ) : (
         <>

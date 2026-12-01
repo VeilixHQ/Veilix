@@ -44,8 +44,14 @@ def public_status():
             signups_close_at=beta_service.signups_close_at("private"),
             ends_at=beta_service.phase_ends_at("private"),
         ),
-        public=PhaseStatus(open=False),
+        public=PhaseStatus(
+            open=launch_service.stage(now) == "public_beta",
+            opens_at=beta_service.config.PUBLIC_BETA_AT,
+            ends_at=beta_service.config.LAUNCH_AT,
+        ),
         launch_at=beta_service.config.LAUNCH_AT,
+        public_beta_at=beta_service.config.PUBLIC_BETA_AT,
+        stage=launch_service.stage(now),
         signup_open=launch_service.signup_open(now),
     )
 
