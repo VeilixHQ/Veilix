@@ -124,3 +124,13 @@ def test_adresse_veilix_refusee_comme_boite(client):
     cle = inscrire(client)
     reponse = client.post("/destinations", headers=entetes(cle), json={"email": "x@alias.veilix-tests.fr"})
     assert reponse.status_code == 400
+
+
+def test_modifier_la_note_d_un_alias(client):
+    cle = inscrire(client)
+    alias = client.post("/alias", headers=entetes(cle), json={"destination_email": "alice@example.com"}).json()
+    reponse = client.patch(f"/alias/{alias['id']}", headers=entetes(cle), json={"label": "  amazon.fr "})
+    assert reponse.json()["label"] == "amazon.fr"
+    assert client.patch(f"/alias/{alias['id']}", headers=entetes(cle), json={"label": ""}).json()["label"] is None
+    autre = inscrire(client)
+    assert client.patch(f"/alias/{alias['id']}", headers=entetes(autre), json={"label": "x"}).status_code == 404
