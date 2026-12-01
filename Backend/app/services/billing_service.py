@@ -20,8 +20,7 @@ logger = logging.getLogger("veilix.billing")
 SIGNATURE_TOLERANCE_SECONDS = 300
 ACCESS_STATUSES = ("trialing", "active", "past_due")
 INTERVALS = ("monthly", "yearly")
-PLANS = ("pro", "pack", "plus")
-STORED_PLAN = {"pro": "pro", "pack": "pack", "plus": "premium"}
+PLANS = ("pro", "pack", "premium")
 SUBSCRIPTION_EVENTS = ("customer.subscription.created", "customer.subscription.updated", "customer.subscription.deleted")
 CLOSED = "Le paiement en ligne n'est pas encore ouvert."
 UNAVAILABLE = "Paiement indisponible pour le moment. Réessayez plus tard."
@@ -46,12 +45,12 @@ def _prices() -> dict[tuple[str, str], str]:
         ("pro", "monthly"): config.STRIPE_PRICE_PRO_MONTHLY,
         ("pro", "yearly"): config.STRIPE_PRICE_PRO_YEARLY,
         ("pack", "yearly"): config.STRIPE_PRICE_PACK_YEARLY,
-        ("plus", "yearly"): config.STRIPE_PRICE_PLUS_YEARLY,
+        ("premium", "yearly"): config.STRIPE_PRICE_PREMIUM_YEARLY,
     }
 
 
-def plus_available() -> bool:
-    return configured() and bool(config.STRIPE_PRICE_PLUS_YEARLY)
+def premium_available() -> bool:
+    return configured() and bool(config.STRIPE_PRICE_PREMIUM_YEARLY)
 
 
 def plan_of_price(price_id: str | None) -> str | None:
@@ -121,9 +120,9 @@ def checkout_url(db: Session, key: Key, plan: str, interval: str, now: datetime 
         raise HTTPException(status_code=409, detail="Un abonnement est déjà actif : gérez-le depuis votre tableau de bord.")
     if plan not in PLANS or interval not in INTERVALS:
         raise HTTPException(status_code=400, detail="Offre inconnue.")
-    if plan == "plus":
+    if plan == "premium":
         interval = "yearly"
-        if not plus_available():
+        if not premium_available():
             raise HTTPException(status_code=409, detail="Cette offre n'est pas encore ouverte.")
     if plan == "pack":
         interval = "yearly"
@@ -222,8 +221,8 @@ def apply_subscription(db: Session, key: Key, subscription: dict) -> None:
             except pack_service.PackSoldOut:
                 logger.error("Pack de lancement payé alors qu'il est épuisé : remboursement manuel à prévoir.")
                 key.plan = "pro"
-        elif plan in ("pro", "plus"):
-            key.plan = STORED_PLAN[plan]
+        elif plan in ("pro", "premium"):
+            key.plan = plan
         if key.status == "pending_payment":
             key.status = "active"
     elif key.status == "active":

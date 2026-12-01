@@ -20,7 +20,7 @@ def remplir(db, nombre):
 
 
 def test_compteur_initial(client):
-    assert client.get("/pack/availability").json() == {"total": 100, "taken": 0, "remaining": 100, "plus_available": False}
+    assert client.get("/pack/availability").json() == {"total": 100, "taken": 0, "remaining": 100, "premium_available": False}
 
 
 def test_beta_privee_numerote_les_packs_dans_l_ordre(client, db):
@@ -29,7 +29,7 @@ def test_beta_privee_numerote_les_packs_dans_l_ordre(client, db):
     assert inscription(client, key_id=seconde).json()["plan"] == "pack"
     assert {"id": "fondateur", "number": 1} in client.get("/key/me", headers=entetes(premiere)).json()["badges"]
     assert {"id": "fondateur", "number": 2} in client.get("/key/me", headers=entetes(seconde)).json()["badges"]
-    assert client.get("/pack/availability").json() == {"total": 100, "taken": 2, "remaining": 98, "plus_available": False}
+    assert client.get("/pack/availability").json() == {"total": 100, "taken": 2, "remaining": 98, "premium_available": False}
 
 
 def test_beta_publique_ne_consomme_pas_de_pack(client, db):
@@ -40,7 +40,7 @@ def test_beta_publique_ne_consomme_pas_de_pack(client, db):
 
 def test_plus_de_pack_apres_le_centieme(client, db):
     remplir(db, 100)
-    assert client.get("/pack/availability").json() == {"total": 100, "taken": 100, "remaining": 0, "plus_available": False}
+    assert client.get("/pack/availability").json() == {"total": 100, "taken": 100, "remaining": 0, "premium_available": False}
     cle = nouvelle_cle()
     reponse = inscription(client, key_id=cle)
     assert reponse.status_code == 200

@@ -22,7 +22,7 @@ export const FAQS: Record<'fr' | 'en', { q: string; a: string }[]> = {
     },
     {
       q: 'Que se passe-t-il quand les 100 Packs sont réservés ?',
-      a: "L'offre de lancement n'est plus proposée. Les mêmes fonctions restent disponibles avec l'offre Plus, au prix public. Les Packs offerts aux testeurs de la bêta privée font partie des 100 exemplaires.",
+      a: "Le Pack de lancement devient l'offre Premium, à 99 € par an : mêmes fonctions, sans le prix garanti du lancement. Les Packs déjà souscrits gardent leur prix tant que l'abonnement reste actif. Les Packs offerts aux testeurs de la bêta privée font partie des 100 exemplaires.",
     },
     {
       q: 'Puis-je résilier mon abonnement ?',
@@ -52,7 +52,7 @@ export const FAQS: Record<'fr' | 'en', { q: string; a: string }[]> = {
     },
     {
       q: 'What happens once all 100 packs are reserved?',
-      a: 'The launch offer is no longer available. The same features remain available with the Plus plan, at the public price. Packs given to private beta testers are part of the 100 copies.',
+      a: 'The Launch pack becomes the Premium plan, at €99 per year: same features, without the launch price lock. Packs already subscribed keep their price as long as the subscription stays active. Packs given to private beta testers are part of the 100 copies.',
     },
     {
       q: 'Can I cancel my subscription?',

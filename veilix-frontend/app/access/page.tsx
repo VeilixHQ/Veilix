@@ -22,7 +22,7 @@ import { BETA_RIGHTS, BETA_TERMS, EMAIL_PATTERN, betaRhythm } from '@/lib/beta'
 import { useLang } from '@/hooks/useLang'
 
 type Step = 'choice' | 'open' | 'code' | 'generating' | 'method' | 'passkey' | 'file' | 'reveal' | 'confirm' | 'contact' | 'restore'
-type PlanChoice = 'pro-yearly' | 'pro-monthly' | 'pack' | 'plus'
+type PlanChoice = 'pro-yearly' | 'pro-monthly' | 'pack' | 'premium'
 
 function DeviceChoice({ lang, shared, onChange }: { lang: 'fr' | 'en'; shared: boolean; onChange: (value: boolean) => void }) {
   return (
@@ -46,11 +46,11 @@ function AccessContent() {
   const searchParams = useSearchParams()
   const mode = searchParams.get('mode')
   const requestedPlan = searchParams.get('plan')
-  const initialPlan: PlanChoice = requestedPlan === 'pack' || requestedPlan === 'plus' ? requestedPlan : searchParams.get('billing') === 'monthly' ? 'pro-monthly' : 'pro-yearly'
+  const initialPlan: PlanChoice = requestedPlan === 'pack' || requestedPlan === 'premium' ? requestedPlan : searchParams.get('billing') === 'monthly' ? 'pro-monthly' : 'pro-yearly'
   const [selectedPlan, setSelectedPlan] = useState<PlanChoice>(initialPlan)
   const [sharedDevice, setSharedDevice] = useState(false)
   const [packLeft, setPackLeft] = useState<boolean | null>(null)
-  const [plusOpen, setPlusOpen] = useState(false)
+  const [premiumOpen, setPremiumOpen] = useState(false)
   const [privateBetaOpen, setPrivateBetaOpen] = useState(false)
   const [showAllMethods, setShowAllMethods] = useState(false)
   const signupOpen = useSignupOpen()
@@ -99,7 +99,7 @@ function AccessContent() {
     }).catch(() => {})
     getPackAvailability().then(pack => {
       setPackLeft(pack.remaining > 0)
-      setPlusOpen(!!pack.plus_available)
+      setPremiumOpen(!!pack.premium_available)
     }).catch(() => {})
   }, [])
 
@@ -107,7 +107,7 @@ function AccessContent() {
     { id: 'pro-yearly' as const, name: lang === 'fr' ? 'Pro, annuel' : 'Pro, yearly', detail: lang === 'fr' ? '100 alias actifs · 3 boîtes · 3 mois offerts' : '100 active aliases · 3 inboxes · 3 months free', price: lang === 'fr' ? '53,88 € / an' : '€53.88 / year' },
     { id: 'pro-monthly' as const, name: lang === 'fr' ? 'Pro, mensuel' : 'Pro, monthly', detail: lang === 'fr' ? '100 alias actifs · 3 boîtes' : '100 active aliases · 3 inboxes', price: lang === 'fr' ? '5,99 € / mois' : '€5.99 / month' },
     ...(packLeft !== false ? [{ id: 'pack' as const, name: lang === 'fr' ? 'Pack de lancement' : 'Launch pack', detail: lang === 'fr' ? 'Alias illimités · PGP · API · 10 boîtes · prix garanti' : 'Unlimited aliases · PGP · API · 10 inboxes · price locked', price: lang === 'fr' ? '82,80 € / an' : '€82.80 / year' }] : []),
-    ...(packLeft === false && plusOpen ? [{ id: 'plus' as const, name: 'Plus', detail: lang === 'fr' ? 'Alias illimités · PGP · API · 10 boîtes' : 'Unlimited aliases · PGP · API · 10 inboxes', price: lang === 'fr' ? '99 € / an' : '€99 / year' }] : []),
+    ...(packLeft === false && premiumOpen ? [{ id: 'premium' as const, name: 'Premium', detail: lang === 'fr' ? 'Alias illimités · PGP · API · 10 boîtes' : 'Unlimited aliases · PGP · API · 10 inboxes', price: lang === 'fr' ? '99 € / an' : '€99 / year' }] : []),
   ]
   const effectivePlan: PlanChoice = planOptions.some(option => option.id === selectedPlan) ? selectedPlan : 'pro-yearly'
 
@@ -183,7 +183,7 @@ function AccessContent() {
 
   async function goToCheckout() {
     try {
-      const plan: BillingPlan = effectivePlan === 'pack' || effectivePlan === 'plus' ? effectivePlan : 'pro'
+      const plan: BillingPlan = effectivePlan === 'pack' || effectivePlan === 'premium' ? effectivePlan : 'pro'
       const interval: BillingInterval = effectivePlan === 'pro-monthly' ? 'monthly' : 'yearly'
       const { url } = await billing.checkout(plan, interval)
       window.location.assign(url)

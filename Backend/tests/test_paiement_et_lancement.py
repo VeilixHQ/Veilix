@@ -197,20 +197,20 @@ def test_abonne_et_testeur_jamais_purges(client, db, lance, stripe):
     assert beta_service.release_abandoned_signups(db, beta_service.now_utc() + timedelta(days=30)) == 0
 
 
-def test_offre_plus_fermee_tant_que_son_prix_n_est_pas_configure(client, db, lance, stripe):
+def test_offre_premium_fermee_tant_que_son_prix_n_est_pas_configure(client, db, lance, stripe):
     cle, _ = inscrire_sans_code(client)
-    assert client.get("/pack/availability").json()["plus_available"] is False
-    assert client.post("/billing/checkout", headers=entetes(cle), json={"plan": "plus"}).status_code == 409
+    assert client.get("/pack/availability").json()["premium_available"] is False
+    assert client.post("/billing/checkout", headers=entetes(cle), json={"plan": "premium"}).status_code == 409
 
 
-def test_offre_plus_attribue_le_plan_premium(client, db, lance, stripe, monkeypatch):
-    monkeypatch.setattr(config, "STRIPE_PRICE_PLUS_YEARLY", "price_plus")
-    assert client.get("/pack/availability").json()["plus_available"] is True
+def test_offre_premium_attribue_le_plan_premium(client, db, lance, stripe, monkeypatch):
+    monkeypatch.setattr(config, "STRIPE_PRICE_PREMIUM_YEARLY", "price_premium")
+    assert client.get("/pack/availability").json()["premium_available"] is True
     cle, _ = inscrire_sans_code(client)
-    assert client.post("/billing/checkout", headers=entetes(cle), json={"plan": "plus", "interval": "monthly"}).status_code == 200
-    assert stripe.derniere_session()["line_items[0][price]"] == "price_plus"
+    assert client.post("/billing/checkout", headers=entetes(cle), json={"plan": "premium", "interval": "monthly"}).status_code == 200
+    assert stripe.derniere_session()["line_items[0][price]"] == "price_premium"
     identifiant = cle_en_base(db, cle).id
-    stripe.abonnement("sub_3", "cus_1", "price_plus")
+    stripe.abonnement("sub_3", "cus_1", "price_premium")
     envoyer_evenement(client, "checkout.session.completed", {"client_reference_id": str(identifiant), "customer": "cus_1", "subscription": "sub_3"})
     payee = cle_en_base(db, cle)
     assert payee.plan == "premium" and payee.founder_number is None and payee.status == "active"

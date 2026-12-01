@@ -30,28 +30,28 @@ type PlanData = {
   planned?: string
 }
 
-const PLUS: Record<'fr' | 'en', PlanData> = {
+const PREMIUM: Record<'fr' | 'en', PlanData> = {
   fr: {
-    name: 'Plus',
-    desc: 'Toutes les fonctions avancées, au prix public.',
+    name: 'Premium',
+    desc: 'Les alias illimités et toutes les fonctions avancées.',
     lead: 'Tout le plan Pro, plus :',
     yearly: { price: '99 €', period: '/ an', sub: 'soit 8,25 € / mois' },
-    features: ['Alias illimités', '10 boîtes de réception', 'Chiffrement PGP des e-mails transférés', "API et clés d'accès", 'Signalement des expéditeurs inhabituels'],
+    features: ['Alias illimités', '10 boîtes de réception', 'Chiffrement PGP des e-mails transférés', "API et clés d'accès", 'Signalement des expéditeurs inhabituels', 'Réponse prioritaire au support'],
     planned: "Prévu, inclus sans supplément : domaines personnalisés (jusqu'à 3) et catch-all.",
     cta: 'Essayer 14 jours',
-    href: '/access?mode=new&plan=plus',
+    href: '/access?mode=new&plan=premium',
     reassure: "Période d'essai gratuite, annulable à tout moment",
     highlight: true,
   },
   en: {
-    name: 'Plus',
-    desc: 'Every advanced feature, at the public price.',
+    name: 'Premium',
+    desc: 'Unlimited aliases and every advanced feature.',
     lead: 'Everything in Pro, plus:',
     yearly: { price: '€99', period: '/ year', sub: 'that is €8.25 / month' },
-    features: ['Unlimited aliases', '10 inboxes', 'PGP encryption of forwarded emails', 'API and access keys', 'Unusual sender flags'],
+    features: ['Unlimited aliases', '10 inboxes', 'PGP encryption of forwarded emails', 'API and access keys', 'Unusual sender flags', 'Priority support replies'],
     planned: 'Planned, included at no extra cost: custom domains (up to 3) and catch-all.',
     cta: 'Try 14 days',
-    href: '/access?mode=new&plan=plus',
+    href: '/access?mode=new&plan=premium',
     reassure: 'Free trial period, cancel anytime',
     highlight: true,
   },
@@ -224,8 +224,8 @@ export default function Pricing() {
     }
   }
   const soldOut = pack !== null && pack.remaining <= 0
-  const showPlus = soldOut && !!pack?.plus_available
-  const plans = showPlus ? [basePlans[0], PLUS[lang]] : basePlans
+  const showPremium = soldOut && !!pack?.premium_available
+  const plans = showPremium ? [basePlans[0], PREMIUM[lang]] : basePlans
 
   async function openPortal() {
     setPaying('portal')
@@ -294,8 +294,8 @@ export default function Pricing() {
         <div className="plans-grid" style={{ maxWidth: 760, margin: '0 auto', display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 20 }}>
           {plans.map((plan, i) => {
             const highlight = !!plan.highlight
-            const isPack = highlight && !showPlus
-            const planId = showPlus && highlight ? 'plus' : isPack ? 'pack' : 'pro'
+            const isPack = highlight && !showPremium
+            const planId = showPremium && highlight ? 'premium' : isPack ? 'pack' : 'pro'
             const hasToggle = !!plan.monthly
             const cur = hasToggle && !proYearly ? plan.monthly! : plan.yearly
             const href = !signupOpen ? startHref(signupOpen) : hasToggle ? `${plan.href}&billing=${proYearly ? 'yearly' : 'monthly'}` : plan.href

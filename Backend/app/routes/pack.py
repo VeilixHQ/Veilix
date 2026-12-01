@@ -13,9 +13,9 @@ class PackAvailability(BaseModel):
     total: int
     taken: int
     remaining: int
-    plus_available: bool = False
+    premium_available: bool = False
 
 
 @router.get("/pack/availability", response_model=PackAvailability, dependencies=[Depends(ip_limit("pack-availability", 120, 60))])
 def availability(db: Session = Depends(get_db)):
-    return PackAvailability(**pack_service.availability(db), plus_available=billing_service.plus_available())
+    return PackAvailability(**pack_service.availability(db), premium_available=billing_service.premium_available())

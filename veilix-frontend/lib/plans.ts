@@ -2,7 +2,7 @@ export const PLAN_LABELS: Record<string, string> = {
   credits: 'Sans abonnement',
   pro: 'Pro',
   pack: 'Pack de lancement',
-  premium: 'Plus',
+  premium: 'Premium',
   admin: 'Admin',
 }
 

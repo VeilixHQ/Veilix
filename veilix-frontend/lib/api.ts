@@ -298,7 +298,7 @@ async function adminRequest(path: string, method: 'GET' | 'POST' = 'GET') {
   return res.json()
 }
 
-export type BillingPlan = 'pro' | 'pack' | 'plus'
+export type BillingPlan = 'pro' | 'pack' | 'premium'
 export type BillingInterval = 'monthly' | 'yearly'
 export type BillingStatus = { open: boolean; subscription_status: string | null; period_end: string | null; can_manage: boolean }
 
@@ -425,7 +425,7 @@ export async function revokeApiToken(id: number): Promise<void> {
   await jsonOrThrow(await fetchWithAuth(`/api-tokens/${id}`, { method: 'DELETE' }), 'Révocation impossible')
 }
 
-export type PackAvailability = { total: number; taken: number; remaining: number; plus_available?: boolean }
+export type PackAvailability = { total: number; taken: number; remaining: number; premium_available?: boolean }
 
 export async function getPackAvailability(): Promise<PackAvailability> {
   const res = await fetch(`${API_URL}/pack/availability`, { cache: 'no-store' })
