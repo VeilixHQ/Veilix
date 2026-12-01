@@ -48,7 +48,7 @@ const CONTENT: Record<Lang, {
         { title: '12. Droit applicable', content: "Les présentes conditions sont soumises au droit français. En cas de litige, une solution amiable est recherchée en priorité ; à défaut, les tribunaux français sont compétents, sous réserve des règles protectrices du consommateur." },
       ],
       cgv: [
-        { title: '1. Objet', content: "Les présentes conditions régissent la vente des abonnements Veilix et des crédits d'alias. Le paiement en ligne ouvre le 1er février 2027." },
+        { title: '1. Objet', content: "Les présentes conditions régissent la vente des abonnements Veilix et des crédits d'alias. Le paiement en ligne ouvre le 5 janvier 2027, avec la bêta publique." },
         { title: '2. Offres et prix', content: "Pro : 5,99 € par mois ou 53,88 € par an, 100 alias inclus, alias désactivés compris. Pack de lancement : 82,80 € par an, alias illimités, 100 exemplaires numérotés, dont ceux attribués aux testeurs de la bêta privée. Il n'existe pas de plan gratuit. Les prix sont indiqués TTC, TVA de 20 % incluse." },
         { title: '3. Crédits', content: "Un crédit permet de créer un alias. Il est consommé à la création et n'est pas rendu si l'alias est supprimé. Les crédits restent utilisables au-delà du quota d'un abonnement Pro." },
         { title: "4. Période d'essai", content: "Les abonnements commencent par un essai de 14 jours. Un moyen de paiement est demandé à l'inscription, sans débit pendant l'essai. Sans résiliation avant la fin de l'essai, l'abonnement démarre automatiquement." },
@@ -60,7 +60,7 @@ const CONTENT: Record<Lang, {
         { title: '10. Factures', content: "Les factures sont disponibles dans votre espace de paiement Stripe." },
       ],
       beta: [
-        { title: '1. Calendrier', content: "Bêta privée du 1er décembre 2026 au 15 janvier 2027, sur invitation, inscriptions jusqu'au 31 décembre 2026. Lancement officiel le 1er février 2027, avec inscription ouverte à tous ; il n'y a pas de bêta publique. Ces dates peuvent évoluer ; tout changement est annoncé par e-mail." },
+        { title: '1. Calendrier', content: "Bêta privée du 1er décembre 2026 au 15 janvier 2027, sur invitation, inscriptions jusqu'au 31 décembre 2026. Bêta publique à partir du 5 janvier 2027 : inscription ouverte à tous, sans code, avec l'essai gratuit de 14 jours puis l'abonnement choisi. Lancement officiel le 1er février 2027. Ces dates peuvent évoluer ; tout changement est annoncé par e-mail." },
         { title: "2. Code d'accès", content: "Votre code est personnel et lié à l'adresse avec laquelle vous vous êtes inscrit. Il est valable 7 jours : passé ce délai, la place est proposée à la personne suivante de la liste d'attente. Partager, vendre ou publier un code entraîne sa révocation." },
         { title: '3. Bêta privée', content: "Elle est gratuite et vous donne le Pack de lancement pendant la bêta et jusqu'au lancement. Au lancement, vous gardez le Pack avec 3 mois offerts : une carte bancaire vous est demandée, sans prélèvement pendant ces 3 mois, puis l'abonnement se poursuit au prix du Pack sauf résiliation. Sans carte enregistrée, l'accès est coupé. Vous recevez le badge Pionnier." },
         { title: '4. Vos retours', content: "Participer à la bêta implique de transmettre vos retours via le formulaire du tableau de bord : un premier retour 7 jours après la création de votre clé, puis un retour chaque semaine, et un retour final au plus tard 48 heures avant la clôture. Vous disposez toujours d'au moins 3 jours d'utilisation avant un retour." },
@@ -105,7 +105,7 @@ const CONTENT: Record<Lang, {
         { title: '12. Governing law', content: 'These terms are governed by French law. Any dispute will first be settled amicably where possible; otherwise French courts have jurisdiction, subject to consumer protection rules.' },
       ],
       cgv: [
-        { title: '1. Purpose', content: 'These terms govern the sale of Veilix subscriptions and alias credits. Online payment opens on February 1, 2027.' },
+        { title: '1. Purpose', content: 'These terms govern the sale of Veilix subscriptions and alias credits. Online payment opens on January 5, 2027, with the public beta.' },
         { title: '2. Offers and prices', content: 'Pro: €5.99 per month or €53.88 per year, 100 aliases included, disabled aliases counted. Launch pack: €82.80 per year, unlimited aliases, 100 numbered copies, including those given to private beta testers. There is no free plan. Prices include 20% VAT.' },
         { title: '3. Credits', content: 'One credit creates one alias. It is used when the alias is created and is not refunded if the alias is deleted. Credits remain usable beyond the quota of a Pro subscription.' },
         { title: '4. Trial', content: 'Subscriptions start with a 14-day trial. A payment method is required at signup, with no charge during the trial. Unless cancelled before the trial ends, the subscription starts automatically.' },
@@ -117,7 +117,7 @@ const CONTENT: Record<Lang, {
         { title: '10. Invoices', content: 'Invoices are available in your Stripe payment portal.' },
       ],
       beta: [
-        { title: '1. Schedule', content: 'Private beta from December 1, 2026 to January 15, 2027, by invitation, signups until December 31, 2026. Official launch on February 1, 2027, with signup open to everyone; there is no public beta. These dates may change; any change is announced by email.' },
+        { title: '1. Schedule', content: 'Private beta from December 1, 2026 to January 15, 2027, by invitation, signups until December 31, 2026. Public beta from January 5, 2027: signup open to everyone, without a code, with the 14-day free trial and then the chosen plan. Official launch on February 1, 2027. These dates may change; any change is announced by email.' },
         { title: '2. Access code', content: 'Your code is personal and tied to the address you signed up with. It is valid for 7 days: after that, the seat goes to the next person on the waiting list. Sharing, selling or publishing a code gets it revoked.' },
         { title: '3. Private beta', content: 'It is free and gives you the Launch pack during the beta and until launch. At launch, you keep the Launch pack with 3 months free: a card is requested, with no charge during those 3 months, then the subscription continues at the Launch pack price unless you cancel. Without a saved card, access is cut. You receive the Pioneer badge.' },
         { title: '4. Your feedback', content: 'Taking part in the beta means sending feedback through the dashboard form: a first one 7 days after your key is created, then one every week, and a final one at least 48 hours before the end. You always get at least 3 days of use before feedback is due.' },

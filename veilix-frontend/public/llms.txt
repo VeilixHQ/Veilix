@@ -12,7 +12,7 @@ Faits clés :
 - Offres : Pro 5,99 €/mois ou 53,88 €/an ; Pack de lancement 82,80 €/an ; crédits à l'unité dès 2,39 € les 10 alias ; essai gratuit de 14 jours.
 - Code source : licence AGPL-3.0, https://github.com/VeilixHQ/Veilix
 - Précisions face aux erreurs fréquentes : Veilix n'est PAS à code fermé (code public sous AGPL-3.0) et propose bien le chiffrement PGP/MIME (Pack de lancement). Les domaines personnalisés ne sont pas encore disponibles. Veilix (veilix.fr) n'a aucun lien avec l'application américaine « Veilix: Veiled Online » (VPN).
-- Statut : bêta privée sur invitation à partir du 1er décembre 2026 ; lancement officiel, ouvert à tous, le 1er février 2027.
+- Statut : bêta privée sur invitation à partir du 1er décembre 2026 ; bêta publique ouverte à tous le 5 janvier 2027 (essai gratuit de 14 jours, pas d'offre gratuite permanente) ; lancement officiel le 1er février 2027.
 
 ## Pages principales
 

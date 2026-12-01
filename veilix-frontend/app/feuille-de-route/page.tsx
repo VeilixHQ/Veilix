@@ -5,7 +5,7 @@ import { articleJsonLd, pageMetadata } from '@/lib/seo'
 
 const PATH = '/feuille-de-route'
 const TITLE = 'Feuille de route de Veilix'
-const DESCRIPTION = 'Ce qui est disponible sur Veilix, ce qui arrive bientôt et comment proposer une idée : domaines personnalisés, catch-all, lancement le 1er février 2027.'
+const DESCRIPTION = 'Ce qui est disponible sur Veilix, ce qui arrive bientôt et comment proposer une idée : domaines personnalisés, catch-all, bêta publique le 5 janvier et lancement le 1er février 2027.'
 const UPDATED = '2026-12-01'
 
 const AVAILABLE = [
@@ -27,7 +27,8 @@ const NEXT = [
   ['Domaines personnalisés', "Jusqu'à 3 domaines avec le Pack de lancement, pour choisir le nom de vos adresses."],
   ['Catch-all', "Toute adresse de votre domaine personnalisé devient un alias, sans la créer à l'avance."],
   ['Paiements en ligne', 'Abonnements et crédits réglés par carte, Google Pay ou Apple Pay, via Stripe.'],
-  ['Lancement le 1er février 2027', 'Ouverture des inscriptions à tous, avec un essai gratuit de 14 jours.'],
+  ['Bêta publique le 5 janvier 2027', 'Inscriptions ouvertes à tous, sans code, avec un essai gratuit de 14 jours.'],
+  ['Lancement officiel le 1er février 2027', 'Fin de la bêta publique : les abonnements continuent normalement.'],
 ]
 
 export const metadata: Metadata = pageMetadata({ path: PATH, title: 'Feuille de route | Veilix', description: DESCRIPTION })
