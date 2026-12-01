@@ -1,4 +1,5 @@
 'use client'
+import { Button, Dialog } from '@/components/ui'
 
 interface Props {
   countdown: number
@@ -6,64 +7,25 @@ interface Props {
 }
 
 export function InactivityWarning({ countdown, onStay }: Props) {
+  const total = 10
+  const ratio = Math.max(0, Math.min(countdown / total, 1))
   return (
-    <div style={{
-      position: 'fixed', inset: 0, zIndex: 999,
-      background: 'rgba(0,0,0,0.7)', backdropFilter: 'blur(4px)',
-      display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24,
-    }}>
-      <div style={{
-        background: 'var(--c-0e0e0e)', border: '1px solid rgba(var(--ink-rgb),0.08)',
-        borderRadius: 16, padding: '32px 28px', width: '100%', maxWidth: 380,
-        textAlign: 'center', animation: 'fadeUp 0.3s ease',
-      }}>
-        <style>{`@keyframes fadeUp{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}`}</style>
-
-        <div style={{
-          width: 48, height: 48, borderRadius: '50%', margin: '0 auto 20px',
-          background: 'rgba(var(--accent-rgb),0.1)', border: '1px solid rgba(var(--accent-rgb),0.25)',
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-        }}>
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#2348c9" strokeWidth="2" strokeLinecap="round">
-            <circle cx="12" cy="12" r="10" />
-            <polyline points="12 6 12 12 16 14" />
-          </svg>
-        </div>
-
-        <h2 style={{ fontSize: 17, fontWeight: 700, color: 'var(--c-f1f5f9)', marginBottom: 8, letterSpacing: '-0.3px' }}>
-          Session inactive
-        </h2>
-
-        <p style={{ fontSize: 13, color: 'var(--c-64748b)', lineHeight: 1.6, marginBottom: 24 }}>
-          Vous allez être déconnecté pour des raisons de sécurité.
+    <Dialog
+      open
+      onClose={onStay}
+      title="Toujours là ?"
+      description="Pour protéger votre clé, vous serez déconnecté automatiquement en l’absence d’activité."
+      footer={<Button onClick={onStay} autoFocus>Rester connecté</Button>}
+    >
+      <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+        <svg width="56" height="56" viewBox="0 0 56 56" aria-hidden style={{ flex: 'none', transform: 'rotate(-90deg)' }}>
+          <circle cx="28" cy="28" r="24" fill="none" stroke="var(--veil-2)" strokeWidth="5" />
+          <circle cx="28" cy="28" r="24" fill="none" stroke={countdown <= 3 ? 'var(--err)' : 'var(--ink)'} strokeWidth="5" strokeLinecap="round" strokeDasharray={2 * Math.PI * 24} strokeDashoffset={2 * Math.PI * 24 * (1 - ratio)} style={{ transition: 'stroke-dashoffset 1s linear, stroke .3s' }} />
+        </svg>
+        <p role="timer" aria-live="polite" style={{ fontSize: 'var(--t-md)' }}>
+          Déconnexion dans <strong className="ui-num">{countdown} seconde{countdown > 1 ? 's' : ''}</strong>.
         </p>
-
-        <div style={{
-          fontSize: 40, fontWeight: 900, letterSpacing: '-2px',
-          color: countdown <= 3 ? 'var(--c-f87171)' : 'var(--c-a78bfa)',
-          marginBottom: 24, transition: 'color 0.3s',
-          fontVariantNumeric: 'tabular-nums',
-        }}>
-          {countdown}s
-        </div>
-
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <button
-            onClick={onStay}
-            style={{
-              width: '100%', padding: '11px', borderRadius: 9,
-              background: 'var(--ink)',
-              border: 'none', color: '#fff', fontSize: 14, fontWeight: 600,
-              cursor: 'pointer', fontFamily: 'inherit',
-            }}
-          >
-            Rester connecté
-          </button>
-          <p style={{ fontSize: 11, color: 'var(--c-334155)' }}>
-            Déconnexion automatique dans {countdown} seconde{countdown > 1 ? 's' : ''}
-          </p>
-        </div>
       </div>
-    </div>
+    </Dialog>
   )
 }
