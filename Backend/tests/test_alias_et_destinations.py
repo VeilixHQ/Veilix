@@ -22,7 +22,7 @@ def test_destination_chiffree_en_base_et_lisible_par_son_proprietaire(client, db
     cle = inscrire(client)
     alias = creer_alias(client, cle)
     enregistrement = db.query(Alias).one()
-    assert enregistrement.destination_email.startswith("v2:")
+    assert enregistrement.destination_email.startswith("v3:")
     assert "alice" not in enregistrement.destination_email
     assert enregistrement.email_hmac == hash_email("alice@example.com")
     assert alias["destination_email"] == "alice@example.com"

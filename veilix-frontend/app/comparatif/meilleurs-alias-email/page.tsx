@@ -63,9 +63,9 @@ export default function Comparatif() {
 
       <h2 id="pourquoi-veilix">Pourquoi Veilix prend l&apos;avantage</h2>
       <h3>Aucun mot de passe à vous faire voler</h3>
-      <p>Tous les autres services de ce comparatif vous font créer un compte classique, ou vous imposent leur navigateur. Chez Veilix, votre accès est une <strong>clé générée dans votre navigateur</strong>, avec une phrase de récupération de 12 mots que Veilix ne connaît pas. Pas de mot de passe à réutiliser, à oublier ou à voir fuiter.</p>
-      <h3>Hébergé en Europe, documenté donnée par donnée</h3>
-      <p>L&apos;API et la base de données sont à Amsterdam, les e-mails passent par la région européenne de notre prestataire. La page <Link href="/transparence">Transparence</Link> liste chaque donnée conservée, sa protection et sa durée, d&apos;après le code source. Peu de services publient un inventaire aussi précis.</p>
+      <p>Tous les autres services de ce comparatif vous font créer un compte classique, ou vous imposent leur navigateur. Chez Veilix, votre accès est une <strong>clé générée dans votre navigateur</strong>, récupérable par passkey, fichier de récupération ou phrase de 12 mots, sans que Veilix puisse ouvrir votre compte à votre place. Pas de mot de passe à réutiliser, à oublier ou à voir fuiter.</p>
+      <h3>Serveurs en Europe, documenté donnée par donnée</h3>
+      <p>L&apos;API et la base de données sont à Amsterdam, les e-mails passent par la région européenne de notre prestataire. Ces prestataires sont en partie américains, donc soumis au CLOUD Act : nous l&apos;écrivons noir sur blanc plutôt que de promettre une souveraineté complète. La page <Link href="/transparence">Transparence</Link> liste chaque donnée conservée, sa protection et sa durée, d&apos;après le code source. Peu de services publient un inventaire aussi précis.</p>
       <h3>Tout l&apos;essentiel dès l&apos;offre Pro</h3>
       <p>Réponse depuis l&apos;alias, pièces jointes, blocage d&apos;expéditeurs par adresse ou par domaine entier, statistiques par alias : tout est inclus dès Pro, alors que plusieurs concurrents réservent la réponse ou le blocage à leurs offres payantes supérieures. Le Pack de lancement ajoute les alias illimités, le chiffrement PGP, l&apos;API et les alertes de fuite en temps réel.</p>
 
@@ -113,7 +113,7 @@ export default function Comparatif() {
         </table>
       </div>
       <p><strong>Et le prix ?</strong> Veilix n&apos;est pas le moins cher, et ne cherche pas à l&apos;être : il n&apos;est financé ni par la publicité, ni par la revente de vos données, seulement par ses abonnés. Le Pack de lancement, à 82,80 € par an, réunit alias illimités, chiffrement PGP, API, alertes de fuite en temps réel et 10 boîtes de destination, avec un <strong>prix garanti tant que votre abonnement reste actif</strong>. L&apos;offre est limitée à 100 exemplaires.</p>
-      <p>Choisir Veilix, c&apos;est choisir le seul service d&apos;alias email qui ne vous demande aucun mot de passe, garde vos données en Europe et vous montre exactement ce qu&apos;il en fait. <Link href="/alias-email-anonyme">Découvrir comment fonctionne Veilix</Link>.</p>
+      <p>Choisir Veilix, c&apos;est choisir le seul service d&apos;alias email qui ne vous demande aucun mot de passe, garde vos données sur des serveurs européens et vous montre exactement ce qu&apos;il en fait, y compris ses limites. <Link href="/alias-email-anonyme">Découvrir comment fonctionne Veilix</Link>.</p>
 
       <h2 id="faq">Questions fréquentes</h2>
       {FAQ.map(item => (

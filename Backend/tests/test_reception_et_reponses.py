@@ -67,7 +67,7 @@ def test_correspondant_stocke_chiffre_et_adresse_de_reponse_stable(client, email
     recevoir(client, alias_actif["alias_email"])
     assert adresse_de_reponse(emails[0]) == adresse_de_reponse(emails[1])
     route = db.query(ReplyRoute).one()
-    assert route.sender_email.startswith("v2:")
+    assert route.sender_email.startswith("v3:")
     assert "jean" not in route.sender_email
     jeton = adresse_de_reponse(emails[0]).split("+", 1)[1].split("@", 1)[0]
     assert jeton not in route.token_hash

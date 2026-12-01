@@ -87,4 +87,4 @@ def hash_email(email: str) -> str:
 
 
 def is_encrypted(value: str) -> bool:
-    return value.startswith(V2_PREFIX) or value.startswith("gAAAAA")
+    return value.startswith(("v3:", V2_PREFIX, "gAAAAA"))

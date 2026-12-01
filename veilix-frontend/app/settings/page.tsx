@@ -13,9 +13,10 @@ import { DomainsPanel } from '@/components/settings/DomainsPanel'
 import { PgpPanel } from '@/components/settings/PgpPanel'
 import { ApiTokensPanel } from '@/components/settings/ApiTokensPanel'
 import { NotificationsPanel } from '@/components/settings/NotificationsPanel'
+import { RecoveryPanel } from '@/components/settings/RecoveryPanel'
 import { DeleteAccount } from '@/components/BetaPanel'
 
-type TabType = 'billing' | 'domains' | 'pgp' | 'security' | 'privacy' | 'danger'
+type TabType = 'billing' | 'recovery' | 'domains' | 'pgp' | 'security' | 'privacy' | 'danger'
 
 export default function SettingsPage() {
   const router = useRouter()
@@ -140,6 +141,7 @@ export default function SettingsPage() {
         <div style={{ display: 'flex', gap: 8, borderBottom: '1px solid rgba(var(--ink),0.08)', marginBottom: 28, overflowX: 'auto' }}>
           {[
             { id: 'billing', label: 'Abonnement & Facturation' },
+            { id: 'recovery', label: lang === 'fr' ? 'Récupération' : 'Recovery' },
             { id: 'domains', label: FT[lang].settings.domainsTab },
             { id: 'pgp', label: FT[lang].settings.pgpTab },
             { id: 'security', label: 'Développeurs & API' },
@@ -218,6 +220,10 @@ export default function SettingsPage() {
               )}
             </div>
           </div>
+        )}
+
+        {activeTab === 'recovery' && (
+          <RecoveryPanel lang={lang} onToast={showToast} />
         )}
 
         {activeTab === 'security' && (

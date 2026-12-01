@@ -3,7 +3,9 @@ from sqlalchemy.orm import Session
 from app.db.session import get_db
 from app.core.security import get_current_key_id, get_current_key_id_str
 from app.core.rate_limit import enforce_daily_limit
-from app.core.encryption import decrypt, is_encrypted
+from sqlalchemy.orm import object_session
+from app.core.encryption import is_encrypted
+from app.core.envelope import unseal
 from app.models.alias import Alias
 from app.schemas.alias import AliasResponse, BlockedSenderResponse, BlockSenderRequest, CreateAliasRequest
 from app.services.alias_service import create_alias, get_alias, list_aliases, disable_alias, enable_alias, delete_alias
@@ -14,7 +16,7 @@ router = APIRouter(tags=["Alias"])
 
 def _destination_of(alias: Alias) -> str:
     stored = alias.destination_email
-    return decrypt(stored, alias.key_version) if stored and is_encrypted(stored) else stored
+    return unseal(object_session(alias), alias.key_id, stored, alias.key_version) if stored and is_encrypted(stored) else stored
 
 def _to_response(alias: Alias, confirmation_sent: bool | None = None) -> AliasResponse:
     return AliasResponse(

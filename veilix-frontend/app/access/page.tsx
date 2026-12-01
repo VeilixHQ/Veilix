@@ -13,12 +13,14 @@ import {
   saveIdentity,
   type VeilixIdentity,
 } from '@/lib/crypto'
-import { ApiError, BetaPhase, BillingInterval, BillingPlan, billing, checkAccessCode, getBetaStatus, registerKey, verifyKey } from '@/lib/api'
+import { ApiError, BetaPhase, BillingInterval, BillingPlan, RecoveryPayload, billing, checkAccessCode, getBetaStatus, registerKey, verifyKey } from '@/lib/api'
+import { createPasskey, createRecoveryFile, recoveryErrorMessage, saveFile, unlockWithFile, unlockWithPasskey } from '@/lib/recovery'
+import { usePasskeyAvailable } from '@/hooks/usePasskeyAvailable'
 import { useSignupOpen } from '@/hooks/useSignupOpen'
 import { T, Lang } from '@/lib/translations'
 import { BETA_RIGHTS, BETA_TERMS, EMAIL_PATTERN, betaRhythm } from '@/lib/beta'
 
-type Step = 'choice' | 'open' | 'code' | 'generating' | 'reveal' | 'confirm' | 'contact' | 'restore'
+type Step = 'choice' | 'open' | 'code' | 'generating' | 'method' | 'passkey' | 'file' | 'reveal' | 'confirm' | 'contact' | 'restore'
 
 
 function AccessContent() {
@@ -58,6 +60,11 @@ function AccessContent() {
   const [restoreWords, setRestoreWords] = useState<string[]>(Array(12).fill(''))
   const restoreInputRefs = useRef<(HTMLInputElement | null)[]>([])
   const [loading, setLoading] = useState(false)
+  const [pendingRecovery, setPendingRecovery] = useState<RecoveryPayload | null>(null)
+  const [fileDownloaded, setFileDownloaded] = useState(false)
+  const [fileStored, setFileStored] = useState(false)
+  const canPasskey = usePasskeyAvailable()
+  const restoreFileRef = useRef<HTMLInputElement | null>(null)
   const [publicBetaOpen, setPublicBetaOpen] = useState(false)
   const termsPhase = publicBetaOpen || accessCode.startsWith('VEILIX-PUB') ? 'public' : 'private'
 
@@ -81,7 +88,7 @@ function AccessContent() {
       const indices = new Set<number>()
       while (indices.size < 3) indices.add(Math.floor(Math.random() * words.length))
       setCheckIndices(Array.from(indices).sort((a, b) => a - b))
-      setTimeout(() => setStep('reveal'), 600)
+      setTimeout(() => setStep('method'), 600)
     } catch {
       showToast(lang === 'fr' ? 'Erreur lors de la génération de la clé' : 'Error generating key', 'error')
       setStep('choice')
@@ -145,13 +152,49 @@ function AccessContent() {
     }
   }
 
-  async function handleFinalize() {
-    if (!identity || (needsContact && !EMAIL_PATTERN.test(contactEmail.trim()))) return
+  function recoveryLabel() {
+    return `Veilix · ${new Date().toLocaleDateString(lang === 'fr' ? 'fr-FR' : 'en-GB')}`
+  }
+
+  function continueWith(recovery: RecoveryPayload | null) {
+    setPendingRecovery(recovery)
+    if (needsContact) setStep('contact')
+    else handleFinalize(recovery)
+  }
+
+  async function handlePasskeySetup() {
+    if (!identity) return
     setLoading(true)
     try {
-      await registerKey(identity.keyId, openSignup ? null : accessCode.trim(), needsContact ? contactEmail.trim() : undefined)
+      const recovery = await createPasskey(identity.keyId, recoveryLabel())
+      showToast(lang === 'fr' ? 'Passkey créée' : 'Passkey created', 'success')
+      continueWith(recovery)
+    } catch (error) {
+      showToast(recoveryErrorMessage(error, lang), 'error')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function handleFileDownload() {
+    if (!identity) return
+    const { payload, file, filename } = await createRecoveryFile(identity.keyId, recoveryLabel())
+    saveFile(file, filename)
+    setPendingRecovery(payload)
+    setFileDownloaded(true)
+  }
+
+  async function handleFinalize(recoveryOverride?: RecoveryPayload | null) {
+    if (!identity || (needsContact && !EMAIL_PATTERN.test(contactEmail.trim()))) return
+    const recovery = recoveryOverride === undefined ? pendingRecovery : recoveryOverride
+    setLoading(true)
+    try {
+      const registered = await registerKey(identity.keyId, openSignup ? null : accessCode.trim(), needsContact ? contactEmail.trim() : undefined, recovery)
       await saveIdentity({ keyId: identity.keyId, createdAt: identity.createdAt })
       showToast(lang === 'fr' ? 'Clé créée avec succès' : 'Key created successfully', 'success')
+      if (recovery && registered.recovery_saved === false) {
+        showToast(lang === 'fr' ? "Moyen de récupération non enregistré : ajoutez-en un dans Paramètres, Récupération." : 'Recovery method not saved: add one in Settings, Recovery.', 'error')
+      }
       if (openSignup) {
         await goToCheckout()
         return
@@ -163,6 +206,9 @@ function AccessContent() {
         setIdentity(null)
         setRevealed(false)
         setConfirmWords({})
+        setPendingRecovery(null)
+        setFileDownloaded(false)
+        setFileStored(false)
         setStep('code')
       } else if (error instanceof ApiError && (error.status === 409 || error.status === 429 || error.status === 400)) {
         showToast(error.message, 'error')
@@ -171,6 +217,41 @@ function AccessContent() {
       }
     } finally {
       setLoading(false)
+    }
+  }
+
+  async function finishRestore(keyId: string) {
+    const check = await verifyKey(keyId)
+    if (!check || check.exists !== true) {
+      showToast(lang === 'fr' ? 'Aucun compte associé à ce moyen de récupération' : 'No account linked to this recovery method', 'error')
+      return
+    }
+    await saveIdentity({ keyId, createdAt: Date.now() })
+    showToast(lang === 'fr' ? 'Accès restauré' : 'Access restored', 'success')
+    router.push('/dashboard')
+  }
+
+  async function handlePasskeyRestore() {
+    setLoading(true)
+    try {
+      await finishRestore(await unlockWithPasskey())
+    } catch (error) {
+      showToast(recoveryErrorMessage(error, lang), 'error')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function handleFileRestore(file: File | undefined) {
+    if (!file) return
+    setLoading(true)
+    try {
+      await finishRestore(await unlockWithFile(file))
+    } catch (error) {
+      showToast(recoveryErrorMessage(error, lang), 'error')
+    } finally {
+      setLoading(false)
+      if (restoreFileRef.current) restoreFileRef.current.value = ''
     }
   }
 
@@ -427,6 +508,148 @@ function AccessContent() {
             </div>
           )}
 
+          {step === 'method' && identity && (
+            <div className="step-enter">
+              <div style={{ textAlign: 'center', marginBottom: 28 }}>
+                <h1 style={{ fontSize: 'clamp(22px, 3.5vw, 28px)', fontWeight: 800, letterSpacing: '-0.8px', marginBottom: 10 }}>
+                  {lang === 'fr' ? 'Comment retrouver votre accès ?' : 'How will you get back in?'}
+                </h1>
+                <p style={{ fontSize: 13, color: 'var(--c-64748b)', lineHeight: 1.7, maxWidth: 400, margin: '0 auto' }}>
+                  {lang === 'fr'
+                    ? "Toujours sans mot de passe. Choisissez comment vous reconnecter sur un nouvel appareil : vous pourrez en ajouter d'autres plus tard dans les paramètres."
+                    : 'Still passwordless. Choose how you will sign in on a new device: you can add more later in settings.'}
+                </p>
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {[
+                  {
+                    id: 'passkey' as const,
+                    title: 'Passkey',
+                    badge: lang === 'fr' ? 'Recommandé' : 'Recommended',
+                    text: lang === 'fr'
+                      ? 'Face ID, empreinte, Windows Hello ou clé de sécurité. Synchronisée par votre gestionnaire (iCloud, Google, 1Password…).'
+                      : 'Face ID, fingerprint, Windows Hello or a security key. Synced by your manager (iCloud, Google, 1Password…).',
+                    disabled: !canPasskey,
+                  },
+                  {
+                    id: 'file' as const,
+                    title: lang === 'fr' ? 'Fichier de récupération' : 'Recovery file',
+                    badge: null,
+                    text: lang === 'fr'
+                      ? 'Un petit fichier à garder sur une clé USB ou dans votre gestionnaire de mots de passe. Révocable à tout moment.'
+                      : 'A small file to keep on a USB drive or in your password manager. Revocable at any time.',
+                    disabled: false,
+                  },
+                  {
+                    id: 'reveal' as const,
+                    title: lang === 'fr' ? 'Phrase de 12 mots' : '12-word phrase',
+                    badge: lang === 'fr' ? 'Avancé' : 'Advanced',
+                    text: lang === 'fr'
+                      ? 'La norme BIP39 des portefeuilles crypto. Rien ne quitte votre navigateur, mais tout repose sur votre sauvegarde papier.'
+                      : 'The BIP39 standard used by crypto wallets. Nothing leaves your browser, but everything rests on your paper backup.',
+                    disabled: false,
+                  },
+                ].map(option => (
+                  <button
+                    key={option.id}
+                    type="button"
+                    disabled={option.disabled}
+                    onClick={() => setStep(option.id)}
+                    style={{ textAlign: 'left', padding: '16px 18px', background: 'var(--c-0d0d10)', border: `1px solid ${option.id === 'passkey' && !option.disabled ? 'rgba(124,58,237,0.35)' : 'rgba(var(--ink),0.07)'}`, borderRadius: 14, cursor: option.disabled ? 'not-allowed' : 'pointer', opacity: option.disabled ? 0.5 : 1, fontFamily: 'Inter, sans-serif', color: 'var(--c-f1f5f9)' }}
+                  >
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+                      <span style={{ fontSize: 14, fontWeight: 700 }}>{option.title}</span>
+                      {option.badge && (
+                        <span style={{ fontSize: 10, fontWeight: 700, color: 'var(--c-a78bfa)', background: 'rgba(124,58,237,0.12)', padding: '2px 8px', borderRadius: 6 }}>{option.badge}</span>
+                      )}
+                    </span>
+                    <span style={{ display: 'block', fontSize: 12.5, color: 'var(--c-94a3b8)', lineHeight: 1.6 }}>
+                      {option.disabled ? (lang === 'fr' ? 'Indisponible dans ce navigateur.' : 'Not available in this browser.') : option.text}
+                    </span>
+                  </button>
+                ))}
+              </div>
+
+              <p style={{ fontSize: 12, color: 'var(--c-64748b)', lineHeight: 1.6, marginTop: 16, textAlign: 'center' }}>
+                {lang === 'fr'
+                  ? 'Dans les trois cas, Veilix ne peut pas ouvrir votre compte à votre place : le serveur ne garde qu’un bloc chiffré.'
+                  : 'In all three cases, Veilix cannot open your account for you: the server only keeps an encrypted blob.'}
+              </p>
+            </div>
+          )}
+
+          {step === 'passkey' && identity && (
+            <div className="step-enter">
+              <div style={{ textAlign: 'center', marginBottom: 28 }}>
+                <h1 style={{ fontSize: 'clamp(22px, 3.5vw, 28px)', fontWeight: 800, letterSpacing: '-0.8px', marginBottom: 10 }}>
+                  {lang === 'fr' ? 'Créer votre passkey' : 'Create your passkey'}
+                </h1>
+                <p style={{ fontSize: 13, color: 'var(--c-64748b)', lineHeight: 1.7, maxWidth: 400, margin: '0 auto' }}>
+                  {lang === 'fr'
+                    ? 'Votre appareil va vous demander Face ID, votre empreinte ou votre code. La passkey chiffre votre clé Veilix sur votre appareil : le serveur ne reçoit qu’un bloc chiffré.'
+                    : 'Your device will ask for Face ID, your fingerprint or your PIN. The passkey encrypts your Veilix key on your device: the server only receives an encrypted blob.'}
+                </p>
+              </div>
+              <div style={{ background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink),0.07)', borderRadius: 14, padding: 24, display: 'flex', flexDirection: 'column', gap: 14 }}>
+                <p style={{ fontSize: 12, color: 'var(--c-94a3b8)', lineHeight: 1.65 }}>
+                  {lang === 'fr'
+                    ? 'Conseil : ajoutez ensuite un fichier de récupération dans les paramètres, au cas où vous perdriez l’accès à votre gestionnaire de passkeys.'
+                    : 'Tip: then add a recovery file in settings, in case you lose access to your passkey manager.'}
+                </p>
+                <div style={{ display: 'flex', gap: 10 }}>
+                  <Button variant="secondary" size="md" onClick={() => setStep('method')} style={{ flex: 1 }}>{t.access.back}</Button>
+                  <Button variant="primary" size="md" loading={loading} onClick={handlePasskeySetup} style={{ flex: 1 }}>
+                    {lang === 'fr' ? 'Créer la passkey' : 'Create passkey'}
+                  </Button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {step === 'file' && identity && (
+            <div className="step-enter">
+              <div style={{ textAlign: 'center', marginBottom: 28 }}>
+                <h1 style={{ fontSize: 'clamp(22px, 3.5vw, 28px)', fontWeight: 800, letterSpacing: '-0.8px', marginBottom: 10 }}>
+                  {lang === 'fr' ? 'Votre fichier de récupération' : 'Your recovery file'}
+                </h1>
+                <p style={{ fontSize: 13, color: 'var(--c-64748b)', lineHeight: 1.7, maxWidth: 400, margin: '0 auto' }}>
+                  {lang === 'fr'
+                    ? 'Le fichier contient une clé de déchiffrement, le serveur garde votre clé Veilix chiffrée. L’un sans l’autre ne sert à rien, et vous pouvez révoquer le fichier à tout moment.'
+                    : 'The file holds a decryption key, the server keeps your Veilix key encrypted. One is useless without the other, and you can revoke the file at any time.'}
+                </p>
+              </div>
+              <div style={{ background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink),0.07)', borderRadius: 14, padding: 24, display: 'flex', flexDirection: 'column', gap: 16 }}>
+                <Button variant={fileDownloaded ? 'secondary' : 'primary'} size="md" onClick={handleFileDownload} style={{ width: '100%' }}>
+                  {fileDownloaded
+                    ? (lang === 'fr' ? 'Télécharger à nouveau' : 'Download again')
+                    : (lang === 'fr' ? 'Télécharger le fichier' : 'Download the file')}
+                </Button>
+                <label htmlFor="file-stored" style={{ display: 'flex', alignItems: 'flex-start', gap: 10, cursor: fileDownloaded ? 'pointer' : 'not-allowed', fontSize: 13, color: 'var(--c-cbd5e1)', lineHeight: 1.5, opacity: fileDownloaded ? 1 : 0.5 }}>
+                  <input
+                    id="file-stored"
+                    type="checkbox"
+                    disabled={!fileDownloaded}
+                    checked={fileStored}
+                    onChange={e => setFileStored(e.target.checked)}
+                    style={{ marginTop: 3, accentColor: '#7c3aed', width: 16, height: 16, flexShrink: 0 }}
+                  />
+                  <span>
+                    {lang === 'fr'
+                      ? "J'ai rangé ce fichier en lieu sûr (clé USB, gestionnaire de mots de passe, cloud chiffré)."
+                      : 'I stored this file somewhere safe (USB drive, password manager, encrypted cloud).'}
+                  </span>
+                </label>
+                <div style={{ display: 'flex', gap: 10 }}>
+                  <Button variant="secondary" size="md" onClick={() => setStep('method')} style={{ flex: 1 }}>{t.access.back}</Button>
+                  <Button variant="primary" size="md" loading={loading} disabled={!fileDownloaded || !fileStored} onClick={() => continueWith(pendingRecovery)} style={{ flex: 1 }}>
+                    {lang === 'fr' ? 'Continuer' : 'Continue'}
+                  </Button>
+                </div>
+              </div>
+            </div>
+          )}
+
           {step === 'reveal' && identity && (
             <div className="step-enter">
               <div style={{ textAlign: 'center', marginBottom: 28 }}>
@@ -495,6 +718,9 @@ function AccessContent() {
               <Button variant="primary" size="lg" onClick={() => setStep('confirm')} disabled={!revealed} style={{ width: '100%' }}>
                 {t.access.notedBtn}
               </Button>
+              <button type="button" onClick={() => setStep('method')} style={{ display: 'block', margin: '14px auto 0', background: 'none', border: 'none', color: 'var(--c-a78bfa)', fontSize: 12.5, fontWeight: 600, cursor: 'pointer' }}>
+                {lang === 'fr' ? 'Choisir un autre moyen de récupération' : 'Choose another recovery method'}
+              </button>
             </div>
           )}
 
@@ -554,12 +780,12 @@ function AccessContent() {
                   </p>
                   <p>
                     {lang === 'fr'
-                      ? "Elle est chiffrée en AES-256-GCM avant d'être enregistrée, avec une clé conservée à part de la base de données. Une empreinte HMAC-SHA256 permet de vérifier qu'elle n'est pas déjà utilisée sans la lire. Le serveur la déchiffre uniquement pour vous envoyer un message. Elle n'est jamais gardée dans votre navigateur."
-                      : 'It is encrypted with AES-256-GCM before being stored, with a key kept apart from the database. An HMAC-SHA256 fingerprint checks it is not already in use without reading it. The server only decrypts it to send you a message. It is never kept in your browser.'}
+                      ? "Elle est chiffrée en AES-256-GCM avant d'être enregistrée, avec une clé propre à votre compte, elle-même chiffrée par une clé conservée à part de la base de données. Une empreinte HMAC-SHA256 permet de vérifier qu'elle n'est pas déjà utilisée sans la lire. Le serveur la déchiffre uniquement pour vous envoyer un message. Elle n'est jamais gardée dans votre navigateur."
+                      : 'It is encrypted with AES-256-GCM before being stored, with a key unique to your account, itself encrypted by a key kept apart from the database. An HMAC-SHA256 fingerprint checks it is not already in use without reading it. The server only decrypts it to send you a message. It is never kept in your browser.'}
                   </p>
                 </div>
 
-                <Button variant="primary" size="lg" loading={loading} onClick={handleFinalize} disabled={!EMAIL_PATTERN.test(contactEmail.trim())} style={{ width: '100%' }}>
+                <Button variant="primary" size="lg" loading={loading} onClick={() => handleFinalize()} disabled={!EMAIL_PATTERN.test(contactEmail.trim())} style={{ width: '100%' }}>
                   {lang === 'fr' ? 'Créer ma clé' : 'Create my key'}
                 </Button>
               </div>
@@ -575,6 +801,24 @@ function AccessContent() {
                 <p style={{ fontSize: 13, color: 'var(--c-64748b)', lineHeight: 1.7 }}>
                   {t.access.restoreSub}
                 </p>
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 18 }}>
+                {canPasskey && (
+                  <Button variant="primary" size="md" loading={loading} onClick={handlePasskeyRestore} style={{ width: '100%' }}>
+                    {lang === 'fr' ? 'Avec ma passkey' : 'With my passkey'}
+                  </Button>
+                )}
+                <Button variant="secondary" size="md" disabled={loading} onClick={() => restoreFileRef.current?.click()} style={{ width: '100%' }}>
+                  {lang === 'fr' ? 'Avec mon fichier de récupération' : 'With my recovery file'}
+                </Button>
+                <input ref={restoreFileRef} type="file" accept=".json,application/json" onChange={e => handleFileRestore(e.target.files?.[0])} style={{ display: 'none' }} />
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 18 }}>
+                <div style={{ flex: 1, height: 1, background: 'rgba(var(--ink),0.06)' }} />
+                <span style={{ fontSize: 11, color: 'var(--c-334155)', fontWeight: 600 }}>{lang === 'fr' ? 'OU AVEC VOS 12 MOTS' : 'OR WITH YOUR 12 WORDS'}</span>
+                <div style={{ flex: 1, height: 1, background: 'rgba(var(--ink),0.06)' }} />
               </div>
 
               <div style={{ background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink),0.07)', borderRadius: 14, padding: 24 }}>

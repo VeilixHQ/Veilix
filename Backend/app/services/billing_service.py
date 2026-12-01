@@ -10,7 +10,7 @@ from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from app.core import config
-from app.core.encryption import decrypt
+from app.core.envelope import contact_of
 from app.models.access_code import AccessCode
 from app.models.key import Key
 from app.services import email_service, pack_service
@@ -265,7 +265,7 @@ def require_payment_after_launch(db: Session, now: datetime) -> int:
         if not key.contact_email:
             continue
         try:
-            email_service.send_payment_required(decrypt(key.contact_email, 2), f"{config.FRONTEND_URL}/pricing?paiement=requis", config.BETA_TESTER_FREE_DAYS)
+            email_service.send_payment_required(contact_of(key), f"{config.FRONTEND_URL}/pricing?paiement=requis", config.BETA_TESTER_FREE_DAYS)
         except Exception as exc:
             logger.error("Envoi de la demande de moyen de paiement impossible : %s", type(exc).__name__)
     return switched
