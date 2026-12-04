@@ -22,9 +22,10 @@ type NotificationProps = {
   onClose?: () => void
   closeLabel?: string
   className?: string
+  action?: { label: string; onClick: () => void }
 }
 
-export function Notification({ type, title, message, onClose, closeLabel = 'Fermer la notification', className }: NotificationProps) {
+export function Notification({ type, title, message, onClose, closeLabel = 'Fermer la notification', className, action }: NotificationProps) {
   const Icon = ICONS[type]
   const urgent = type === 'error' || type === 'warning'
   return (
@@ -38,6 +39,7 @@ export function Notification({ type, title, message, onClose, closeLabel = 'Ferm
       <div className="vx-note__text">
         <p className="vx-note__title">{title}</p>
         {message && <p className="vx-note__sub">{message}</p>}
+        {action && <button type="button" className="vx-note__action" onClick={action.onClick}>{action.label}</button>}
       </div>
       {onClose && (
         <button type="button" className="vx-note__close" onClick={onClose} aria-label={closeLabel}>

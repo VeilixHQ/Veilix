@@ -7,14 +7,14 @@ Certains éléments de l’interface s’inspirent de composants publiés sur Ui
 - Source : https://uiverse.io/vinodjangid07/smart-emu-83
 - Auteur : vinodjangid07 (Vinod Jangid)
 - Licence : MIT, Copyright (c) vinodjangid07 (Vinod Jangid)
-- Fichiers : `components/ui/ActionButtons.tsx` (`DeleteButton`), `components/ui/ui.css` (`.ui-delete`)
+- Fichiers : `components/ui/DeleteButton.tsx`, `components/ui/delete-button.css`
 
 ## Bouton Retour
 
 - Source : https://uiverse.io/AKAspidey01/orange-donkey-78
 - Auteur : AKAspidey01 (Sai Ganesh)
 - Licence : MIT, Copyright (c) AKAspidey01 (Sai Ganesh)
-- Fichiers : `components/ui/ActionButtons.tsx` (`BackButton`), `components/ui/ui.css` (`.ui-back`)
+- Fichiers : `components/ui/BackButton.tsx`, `components/ui/back-button.css`
 
 ## Interrupteur 3D
 
