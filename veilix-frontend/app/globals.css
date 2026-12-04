@@ -94,6 +94,12 @@
   --dur-1: 120ms;
   --dur-2: 200ms;
   --dur-3: 320ms;
+  --dur-0: 60ms;
+  --dur-4: 480ms;
+  --dur-5: 720ms;
+  --dur-loop: 800ms;
+  --stagger: 45ms;
+  --ease-in-out: cubic-bezier(0.45, 0, 0.2, 1);
 
   --grad-veil-descend: linear-gradient(180deg, var(--veil-1) 0%, var(--veil-2) 14%, var(--veil-3) 28%, var(--veil-4) 42%, var(--veil-5) 56%, var(--veil-6) 68%, var(--veil-7) 80%, #f3f6fe 94%, #ffffff 100%);
   --grad-veil-ascend: linear-gradient(180deg, #ffffff 0%, var(--veil-1) 14%, var(--veil-3) 40%, var(--veil-5) 66%, var(--veil-6) 84%, var(--veil-7) 100%);
@@ -247,6 +253,20 @@ samp,
 
 .fade-in {
   animation: fadeIn var(--dur-2) var(--ease) both;
+}
+
+.page-frame {
+  display: contents;
+}
+
+@keyframes page-enter {
+  from { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .page-frame[data-enter] #contenu {
+    animation: page-enter var(--dur-3) var(--ease) backwards;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

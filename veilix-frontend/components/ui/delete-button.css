@@ -2,11 +2,11 @@
  * From Uiverse.io by vinodjangid07 - https://uiverse.io/vinodjangid07/smart-emu-83
  * MIT License, Copyright (c) vinodjangid07 (Vinod Jangid)
  */
-.vx-delete { --size: 40px; position: relative; display: inline-flex; align-items: center; justify-content: center; width: var(--size); height: var(--size); flex: none; padding: 0; border: 0; border-radius: var(--r-pill); background: var(--ink); color: #fff; overflow: hidden; cursor: pointer; font-weight: 600; box-shadow: 0 0 20px rgba(var(--ink-rgb), 0.16); transition: width 300ms var(--ease), background-color 300ms var(--ease), box-shadow 300ms var(--ease); -webkit-tap-highlight-color: transparent; }
+.vx-delete { --size: 40px; position: relative; display: inline-flex; align-items: center; justify-content: center; width: var(--size); height: var(--size); flex: none; padding: 0; border: 0; border-radius: var(--r-pill); background: var(--ink); color: #fff; overflow: hidden; cursor: pointer; font-weight: 600; box-shadow: 0 0 20px rgba(var(--ink-rgb), 0.16); transition: width var(--dur-3) var(--ease-in-out), background-color var(--dur-3) var(--ease), box-shadow var(--dur-3) var(--ease); -webkit-tap-highlight-color: transparent; }
 .vx-delete--sm { --size: 34px; }
 .vx-delete--block { width: 100%; }
-.vx-delete__icon { width: 16px; height: 16px; flex: none; transition: width 300ms var(--ease), height 300ms var(--ease), transform 300ms var(--ease); }
-.vx-delete__text { position: absolute; top: -20px; left: 0; right: 0; text-align: center; font-size: 2px; line-height: 1; color: #fff; white-space: nowrap; transition: font-size 300ms var(--ease), transform 300ms var(--ease); }
+.vx-delete__icon { width: 16px; height: 16px; flex: none; transition: width var(--dur-3) var(--ease-in-out), height var(--dur-3) var(--ease), transform var(--dur-3) var(--ease); }
+.vx-delete__text { position: absolute; top: -20px; left: 0; right: 0; text-align: center; font-size: 2px; line-height: 1; color: #fff; white-space: nowrap; transition: font-size var(--dur-3) var(--ease), transform var(--dur-3) var(--ease); }
 .vx-delete:hover:not(:disabled), .vx-delete:focus-visible { width: var(--open-w, 136px); background: #d3343a; box-shadow: 0 6px 20px rgba(211, 52, 58, 0.32); }
 .vx-delete--block:hover:not(:disabled), .vx-delete--block:focus-visible { width: 100%; }
 .vx-delete:hover:not(:disabled) .vx-delete__icon, .vx-delete:focus-visible .vx-delete__icon { width: 30px; height: 30px; transform: translateY(68%); }
@@ -16,7 +16,7 @@
 .vx-delete[data-open='true'] .vx-delete__icon { width: 16px; height: 16px; transform: none; }
 .vx-delete[data-open='true'] .vx-delete__text { position: static; font-size: 14px; transform: none; }
 .vx-delete[data-open='true']:hover:not(:disabled), .vx-delete[data-open='true']:focus-visible { width: auto; background: #b8262c; box-shadow: 0 10px 26px rgba(211, 52, 58, 0.36); }
-.vx-delete[data-open='true']:hover:not(:disabled) .vx-delete__icon, .vx-delete[data-open='true']:focus-visible .vx-delete__icon { width: 16px; height: 16px; transform: none; animation: vx-delete-shake 420ms var(--ease); }
+.vx-delete[data-open='true']:hover:not(:disabled) .vx-delete__icon, .vx-delete[data-open='true']:focus-visible .vx-delete__icon { width: 16px; height: 16px; transform: none; animation: vx-delete-shake var(--dur-4) var(--ease); }
 .vx-delete[data-open='true']:hover:not(:disabled) .vx-delete__text, .vx-delete[data-open='true']:focus-visible .vx-delete__text { font-size: 14px; transform: none; }
 .vx-delete--block[data-open='true'] { width: 100%; }
 @keyframes vx-delete-shake { 0%, 100% { rotate: 0deg; } 25% { rotate: -12deg; } 50% { rotate: 10deg; } 75% { rotate: -6deg; } }
