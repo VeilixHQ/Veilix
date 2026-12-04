@@ -108,19 +108,3 @@ export function Checkbox({ children, ...rest }: InputHTMLAttributes<HTMLInputEle
     </label>
   )
 }
-
-export function Switch({ checked, onChange, label, busy, disabled, id }: { checked: boolean; onChange: (next: boolean) => void; label: string; busy?: boolean; disabled?: boolean; id?: string }) {
-  return (
-    <button
-      id={id}
-      type="button"
-      role="switch"
-      className="ui-switch"
-      aria-checked={checked}
-      aria-label={label}
-      data-busy={busy || undefined}
-      disabled={disabled || busy}
-      onClick={() => onChange(!checked)}
-    />
-  )
-}

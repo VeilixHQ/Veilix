@@ -2,6 +2,7 @@
 import Link from 'next/link'
 import { Translations } from '@/lib/translations'
 import { Container, Logo } from '@/components/ui'
+import { GithubStarButton } from './GithubStarButton'
 
 const SOCIAL_LINKS = [
   {
@@ -51,7 +52,7 @@ export function SiteFooter({ t, compact = false }: { t: Translations; compact?: 
             <p>{t.footerDesc}</p>
             <div className="site-footer__social">
               {SOCIAL_LINKS.map(s => (
-                <a key={s.name} href={s.href} target="_blank" rel="noopener noreferrer" aria-label={`${s.name} (nouvel onglet)`} className="social" style={{ ['--brand' as string]: s.color }}>
+                <a key={s.name} href={s.href} target="_blank" rel="noopener noreferrer" aria-label={`${s.name} (${t.footerNewTab})`} className="social" style={{ ['--brand' as string]: s.color }}>
                   <span className="social__tip" aria-hidden>{s.name}</span>
                   <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden><path d={s.path} /></svg>
                 </a>
@@ -75,7 +76,7 @@ export function SiteFooter({ t, compact = false }: { t: Translations; compact?: 
         </div>
         <div className="site-footer__base">
           <span>{t.footerCopy}</span>
-          <a href="https://github.com/VeilixHQ/Veilix" target="_blank" rel="noopener noreferrer">{t.footerStar}</a>
+          <GithubStarButton label={t.footerStar} countLabel={t.footerStarCount} newTab={t.footerNewTab} locale={t.footerLocale} />
         </div>
       </Container>
     </footer>

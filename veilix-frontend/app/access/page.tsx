@@ -7,7 +7,8 @@ import { Toast, useToast } from '@/components/Toast'
 import { SiteNav } from '@/components/landing/SiteNav'
 import { SiteFooter } from '@/components/landing/SiteFooter'
 import { Button } from '@/components/Button'
-import { BackButton } from '@/components/ui'
+import { BackButton, Switch } from '@/components/ui'
+import '@/components/app/payment.css'
 import { Input } from '@/components/Input'
 import {
   generateIdentity,
@@ -27,18 +28,19 @@ type Step = 'choice' | 'open' | 'code' | 'generating' | 'method' | 'passkey' | '
 type PlanChoice = 'pro-yearly' | 'pro-monthly' | 'pack' | 'plus'
 
 function DeviceChoice({ lang, shared, onChange }: { lang: 'fr' | 'en'; shared: boolean; onChange: (value: boolean) => void }) {
+  const title = lang === 'fr' ? 'Appareil partagé ou public' : 'Shared or public device'
   return (
-    <label htmlFor="shared-device" style={{ display: 'flex', alignItems: 'flex-start', gap: 10, cursor: 'pointer', fontSize: 13, color: 'var(--c-cbd5e1)', lineHeight: 1.5 }}>
-      <input id="shared-device" type="checkbox" checked={shared} onChange={e => onChange(e.target.checked)} style={{ marginTop: 3, accentColor: 'var(--ink)', width: 16, height: 16, flexShrink: 0 }} />
-      <span>
-        {lang === 'fr' ? 'Appareil partagé ou public' : 'Shared or public device'}
-        <span style={{ display: 'block', fontSize: 12, color: 'var(--c-94a3b8)' }}>
+    <div className="device-choice">
+      <label htmlFor="shared-device" className="device-choice__text">
+        {title}
+        <span id="shared-device-help">
           {lang === 'fr'
-            ? "Déconnexion à la fermeture de l'onglet et après 15 minutes d'inactivité. Sur votre appareil personnel, laissez décoché : vous restez connecté."
-            : 'Signed out when the tab closes and after 15 minutes of inactivity. On your own device, leave unchecked: you stay signed in.'}
+            ? "Déconnexion à la fermeture de l'onglet et après 15 minutes d'inactivité. Sur votre appareil personnel, laissez désactivé : vous restez connecté."
+            : 'Signed out when the tab closes and after 15 minutes of inactivity. On your own device, leave it off: you stay signed in.'}
         </span>
-      </span>
-    </label>
+      </label>
+      <Switch id="shared-device" checked={shared} onChange={onChange} label={title} describedBy="shared-device-help" />
+    </div>
   )
 }
 
@@ -236,7 +238,7 @@ function AccessContent() {
       await saveIdentity({ keyId: identity.keyId, createdAt: identity.createdAt }, sharedDevice ? 'shared' : 'personal')
       showToast(lang === 'fr' ? 'Clé créée avec succès' : 'Key created successfully', 'success')
       if (recovery && registered.recovery_saved === false) {
-        showToast(lang === 'fr' ? "Moyen de récupération non enregistré : ajoutez-en un dans Paramètres, Récupération." : 'Recovery method not saved: add one in Settings, Recovery.', 'error')
+        showToast(lang === 'fr' ? "Moyen de récupération non enregistré : ajoutez-en un dans Paramètres, Récupération." : 'Recovery method not saved: add one in Settings, Recovery.', 'warning')
       }
       if (openSignup) {
         await goToCheckout()
@@ -377,7 +379,7 @@ function AccessContent() {
 
   return (
     <div className="access-shell">
-      {toast && <Toast message={toast.message} type={toast.type} onClose={hideToast} />}
+      {toast && <Toast key={toast.id} message={toast.message} type={toast.type} title={toast.title} lang={lang} onClose={hideToast} />}
       <SiteNav t={t} lang={lang} setLang={setLang} mode="auth" />
 
       <main id="contenu" className="access-main">
@@ -435,22 +437,27 @@ function AccessContent() {
                     : '14 days free, then the plan you choose. You can change or cancel at any time, online.'}
                 </p>
               </div>
-              <div className="access-card" style={{ gap: 18 }}>
-                <fieldset style={{ border: 'none', display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  <legend style={{ fontSize: 13, fontWeight: 600, color: 'var(--c-e2e8f0)', marginBottom: 10 }}>{lang === 'fr' ? 'Offre' : 'Plan'}</legend>
+              <div className="access-card vx-pay">
+                <fieldset className="vx-pay__options">
+                  <legend className="vx-pay__label">{lang === 'fr' ? 'Offre' : 'Plan'}</legend>
                   {planOptions.map(option => (
-                    <label key={option.id} htmlFor={`plan-${option.id}`} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 14px', borderRadius: 10, cursor: 'pointer', border: `1px solid ${selectedPlan === option.id ? 'rgba(var(--accent-rgb),0.55)' : 'rgba(var(--ink-rgb),0.1)'}`, background: selectedPlan === option.id ? 'rgba(var(--accent-rgb),0.08)' : 'transparent' }}>
-                      <input id={`plan-${option.id}`} type="radio" name="plan" value={option.id} checked={selectedPlan === option.id} onChange={() => setSelectedPlan(option.id)} style={{ accentColor: 'var(--ink)', width: 16, height: 16, flexShrink: 0 }} />
-                      <span style={{ flex: 1, minWidth: 0 }}>
-                        <span style={{ display: 'block', fontSize: 14, fontWeight: 600, color: 'var(--c-f1f5f9)' }}>{option.name}</span>
-                        <span style={{ display: 'block', fontSize: 12.5, color: 'var(--c-94a3b8)' }}>{option.detail}</span>
+                    <label key={option.id} htmlFor={`plan-${option.id}`} className="vx-pay__option" data-selected={selectedPlan === option.id || undefined}>
+                      <input id={`plan-${option.id}`} type="radio" name="plan" value={option.id} checked={selectedPlan === option.id} onChange={() => setSelectedPlan(option.id)} />
+                      <span className="vx-pay__option-text">
+                        <span className="vx-pay__option-name">{option.name}</span>
+                        <span className="vx-pay__option-detail">{option.detail}</span>
                       </span>
-                      <span style={{ fontSize: 14, fontWeight: 700, color: 'var(--c-e2e8f0)', whiteSpace: 'nowrap' }}>{option.price}</span>
+                      <span className="vx-pay__option-price">{option.price}</span>
                     </label>
                   ))}
-                  <a href="/pricing" style={{ fontSize: 12.5, color: 'var(--c-a78bfa)', marginTop: 4 }}>{lang === 'fr' ? 'Comparer les offres en détail' : 'Compare plans in detail'}</a>
+                  <a href="/pricing" className="vx-pay__compare">{lang === 'fr' ? 'Comparer les offres en détail' : 'Compare plans in detail'}</a>
                 </fieldset>
-                <p style={{ fontSize: 12.5, color: 'var(--c-94a3b8)', lineHeight: 1.65, padding: '10px 12px', borderRadius: 8, background: 'rgba(var(--ink-rgb),0.03)' }}>
+                <div className="vx-pay__separator" aria-hidden>
+                  <hr className="vx-pay__line" />
+                  <p>{lang === 'fr' ? 'Paiement sécurisé par Stripe' : 'Secure payment by Stripe'}</p>
+                  <hr className="vx-pay__line" />
+                </div>
+                <p className="vx-pay__note">
                   {lang === 'fr'
                     ? "Étapes : votre clé est créée dans votre navigateur, vous choisissez comment la retrouver, puis Stripe vous demande un e-mail et une carte. Veilix ne reçoit ni l'un ni l'autre. Aucun prélèvement pendant 14 jours."
                     : 'Steps: your key is created in your browser, you choose how to get it back, then Stripe asks for an email and a card. Veilix receives neither. Nothing is charged for 14 days.'}
@@ -472,7 +479,7 @@ function AccessContent() {
                 </label>
                 <div className="access-actions">
                   <BackButton label={t.access.back} onClick={() => setStep('choice')} />
-                  <Button variant="primary" size="lg" action="forward" onClick={handleOpenStart} disabled={!cguAccepted} style={{ flex: 1 }}>
+                  <Button variant="primary" size="lg" action="forward" className="vx-pay__submit" onClick={handleOpenStart} disabled={!cguAccepted} style={{ flex: 1 }}>
                     {lang === 'fr' ? 'Créer ma clé' : 'Create my key'}
                   </Button>
                 </div>

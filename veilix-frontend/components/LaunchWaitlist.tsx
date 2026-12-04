@@ -1,8 +1,7 @@
 'use client'
 import { useState, useSyncExternalStore } from 'react'
-import { Button, ButtonLink } from '@/components/Button'
-import { DeleteButton } from '@/components/ui'
-import { Input } from '@/components/Input'
+import { ButtonLink } from '@/components/Button'
+import { DeleteButton, EmailSubmitField } from '@/components/ui'
 import { leaveLaunchList } from '@/lib/api'
 import { OPEN_DAY } from '@/lib/launch'
 import { useLaunchSignup } from '@/components/useLaunchSignup'
@@ -63,7 +62,7 @@ function LeaveCard({ token }: { token: string }) {
 
 export function LaunchWaitlist() {
   const leaveToken = useSyncExternalStore(subscribeToUrl, readLeaveToken, noTokenOnServer)
-  const { email, setEmail, website, setWebsite, accepted, setAccepted, sending, sent, error, canSubmit, submit: handleSubmit } = useLaunchSignup()
+  const { email, setEmail, website, setWebsite, accepted, setAccepted, sending, sent, error, canSubmit, emailInvalid, touchEmail, submit: handleSubmit } = useLaunchSignup()
 
   return (
     <>
@@ -96,16 +95,23 @@ export function LaunchWaitlist() {
           </div>
 
           <form onSubmit={handleSubmit} style={{ ...CARD, display: 'flex', flexDirection: 'column', gap: 18 }}>
-            <Input
-              id="launch-email"
-              type="email"
-              label="Votre adresse e-mail"
-              value={email}
-              onChange={e => setEmail(e.target.value)}
-              placeholder="vous@exemple.fr"
-              autoComplete="email"
-              required
-            />
+            <div className="launch-email">
+              <label htmlFor="launch-email" className="launch-email__label">Votre adresse e-mail</label>
+              <EmailSubmitField
+                id="launch-email"
+                label="Votre adresse e-mail"
+                value={email}
+                onChange={setEmail}
+                onBlur={touchEmail}
+                submitLabel="Être prévenu"
+                pendingLabel="Envoi…"
+                sending={sending}
+                canSubmit={canSubmit}
+                invalid={emailInvalid || !!error}
+                describedBy={error ? 'launch-error' : emailInvalid ? 'launch-hint' : 'launch-consent-note'}
+              />
+              {emailInvalid && !error && <p id="launch-hint" className="launch-email__hint">Vérifiez l&apos;adresse : elle doit ressembler à nom@exemple.fr.</p>}
+            </div>
 
             <div aria-hidden="true" style={{ position: 'absolute', left: '-10000px', width: 1, height: 1, overflow: 'hidden' }}>
               <label htmlFor="launch-website">Site web</label>
@@ -119,11 +125,9 @@ export function LaunchWaitlist() {
               </span>
             </label>
 
-            {error && <p role="alert" style={{ fontSize: 13, color: 'var(--c-f87171)' }}>{error}</p>}
+            {error && <p id="launch-error" role="alert" style={{ fontSize: 13, color: 'var(--c-f87171)' }}>{error}</p>}
 
-            <Button type="submit" variant="primary" size="lg" action="signup" block loading={sending} disabled={!canSubmit}>
-              Être prévenu
-            </Button>
+            {!canSubmit && !sending && <p id="launch-consent-note" className="launch-email__note">{accepted ? 'Saisissez une adresse e-mail valide pour continuer.' : 'Cochez la case ci-dessus pour activer le bouton « Être prévenu ».'}</p>}
           </form>
 
         </>

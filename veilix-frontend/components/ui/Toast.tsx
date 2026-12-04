@@ -1,10 +1,14 @@
 'use client'
 import { useCallback, useEffect, useState } from 'react'
-import { CircleAlert, CircleCheck, Info, X } from 'lucide-react'
+import { Notification } from './Notification'
+import type { NotificationType } from './Notification'
 
-export type ToastType = 'success' | 'error' | 'info'
+export type ToastType = NotificationType
 
-const ICONS = { success: CircleCheck, error: CircleAlert, info: Info }
+const TITLES = {
+  fr: { success: 'C’est fait', error: 'Échec', warning: 'Attention', info: 'Information' },
+  en: { success: 'Done', error: 'Failed', warning: 'Warning', info: 'Information' },
+}
 
 let liveRegion: HTMLElement | null = null
 
@@ -22,29 +26,29 @@ export function announce(message: string) {
   window.setTimeout(() => { region.textContent = message }, 40)
 }
 
-export function Toast({ message, type, onClose, duration }: { message: string; type: ToastType; onClose: () => void; duration?: number }) {
+export function Toast({ message, type, onClose, duration, title, lang = 'fr' }: { message: string; type: ToastType; onClose: () => void; duration?: number; title?: string; lang?: 'fr' | 'en' }) {
   useEffect(() => {
-    const t = setTimeout(onClose, duration ?? (type === 'error' ? 6000 : 3600))
+    const t = setTimeout(onClose, duration ?? (type === 'error' || type === 'warning' ? 6000 : 3600))
     return () => clearTimeout(t)
   }, [onClose, duration, type, message])
 
-  const Icon = ICONS[type]
   return (
     <div className="ui-toast-region">
-      <div className={`ui-toast ui-toast--${type} ui-glass`} role={type === 'error' ? 'alert' : 'status'} aria-live={type === 'error' ? 'assertive' : 'polite'}>
-        <Icon aria-hidden />
-        <span className="ui-toast__msg">{message}</span>
-        <button type="button" className="ui-toast__close" onClick={onClose} aria-label="Fermer la notification">
-          <X aria-hidden />
-        </button>
-      </div>
+      <Notification
+        className="ui-toast"
+        type={type}
+        title={title ?? TITLES[lang][type]}
+        message={message}
+        onClose={onClose}
+        closeLabel={lang === 'fr' ? 'Fermer la notification' : 'Close notification'}
+      />
     </div>
   )
 }
 
 export function useToast() {
-  const [toast, setToast] = useState<{ message: string; type: ToastType; id: number } | null>(null)
-  const showToast = useCallback((message: string, type: ToastType = 'success') => setToast({ message, type, id: Date.now() }), [])
+  const [toast, setToast] = useState<{ message: string; type: ToastType; title?: string; id: number } | null>(null)
+  const showToast = useCallback((message: string, type: ToastType = 'success', title?: string) => setToast({ message, type, title, id: Date.now() }), [])
   const hideToast = useCallback(() => setToast(null), [])
   return { toast, showToast, hideToast }
 }

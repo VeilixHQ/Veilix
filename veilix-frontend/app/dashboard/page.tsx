@@ -444,7 +444,7 @@ export default function Dashboard() {
       {showWarning && <InactivityWarning countdown={countdown} onStay={stayConnected} />}
       {sessionExpired && <SessionExpiredModal onClose={() => setSessionExpired(false)} />}
       {upgradeReason && <UpgradeModal reason={upgradeReason} onClose={() => setUpgradeReason(null)} />}
-      {toast && <Toast message={toast.message} type={toast.type} onClose={hideToast} />}
+      {toast && <Toast key={toast.id} message={toast.message} type={toast.type} title={toast.title} onClose={hideToast} />}
       <SiteNav t={t} lang={lang} setLang={setLang} mode="app" rightSlot={<UserMenu plan={planLabel(account?.plan)} />} />
 
       <main id="contenu" className="app-main">
@@ -529,10 +529,10 @@ export default function Dashboard() {
                       {alias.status === 'pending' ? (
                         <Button variant="secondary" size="sm" action="send" onClick={() => handleResend(alias)}>Renvoyer le lien</Button>
                       ) : (
-                        <label className="alias-row__toggle">
-                          <Switch checked={isActive} onChange={() => handleToggle(alias)} label={`${isActive ? 'Désactiver' : 'Activer'} ${alias.alias_email}`} />
-                          <span aria-hidden>{isActive ? 'Actif' : 'Désactivé'}</span>
-                        </label>
+                        <div className="alias-row__toggle">
+                          <Switch id={`alias-toggle-${alias.id}`} size="sm" checked={isActive} onChange={() => handleToggle(alias)} label={`${isActive ? 'Désactiver' : 'Activer'} ${alias.alias_email}`} />
+                          <label htmlFor={`alias-toggle-${alias.id}`} aria-hidden>{isActive ? 'Actif' : 'Désactivé'}</label>
+                        </div>
                       )}
                       <RowMenu alias={alias} onSenders={() => setSendersFor(alias)} onDelete={() => setDeleting(alias)} />
                     </div>
