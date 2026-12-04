@@ -7,6 +7,7 @@ import { Toast, useToast } from '@/components/Toast'
 import { SiteNav } from '@/components/landing/SiteNav'
 import { SiteFooter } from '@/components/landing/SiteFooter'
 import { Button } from '@/components/Button'
+import { BackButton } from '@/components/ui'
 import { Input } from '@/components/Input'
 import {
   generateIdentity,
@@ -398,10 +399,10 @@ function AccessContent() {
 
               <div className="access-card">
                 <p style={{ fontSize: 13, color: 'var(--c-94a3b8)', lineHeight: 1.7, marginBottom: 16 }}>{t.access.keyWhy}</p>
-                <Button variant="primary" size="lg" onClick={() => setStep(signupOpen ? 'open' : 'code')} style={{ width: '100%', marginBottom: 12 }}>
+                <Button variant="primary" size="lg" action="generate" block onClick={() => setStep(signupOpen ? 'open' : 'code')} style={{ marginBottom: 12 }}>
                   {t.access.generateBtn}
                 </Button>
-                <Button variant="secondary" size="lg" onClick={() => setStep('restore')} style={{ width: '100%' }}>
+                <Button variant="secondary" size="lg" action="key" block onClick={() => setStep('restore')}>
                   {t.access.restoreBtn}
                 </Button>
                 {signupOpen && privateBetaOpen && (
@@ -469,9 +470,9 @@ function AccessContent() {
                     {lang === 'fr' ? ' (nouvel onglet).' : ' (new tab).'}
                   </span>
                 </label>
-                <div style={{ display: 'flex', gap: 10 }}>
-                  <Button variant="secondary" size="md" onClick={() => setStep('choice')} style={{ flex: 1 }}>{t.access.back}</Button>
-                  <Button variant="primary" size="md" onClick={handleOpenStart} disabled={!cguAccepted} style={{ flex: 1 }}>
+                <div className="access-actions">
+                  <BackButton label={t.access.back} onClick={() => setStep('choice')} />
+                  <Button variant="primary" size="lg" action="forward" onClick={handleOpenStart} disabled={!cguAccepted} style={{ flex: 1 }}>
                     {lang === 'fr' ? 'Créer ma clé' : 'Create my key'}
                   </Button>
                 </div>
@@ -536,9 +537,9 @@ function AccessContent() {
                     : <a href="/beta" style={{ color: 'var(--c-a78bfa)', fontWeight: 600, textDecoration: 'none' }}>{lang === 'fr' ? 'Être prévenu du lancement' : 'Get notified at launch'}</a>}
                 </p>
 
-                <div style={{ display: 'flex', gap: 10 }}>
-                  <Button variant="secondary" size="md" onClick={() => setStep('choice')} style={{ flex: 1 }}>{t.access.back}</Button>
-                  <Button variant="primary" size="md" loading={checkingCode} onClick={handleCheckCode} disabled={!accessCode.trim() || !termsAccepted} style={{ flex: 1 }}>
+                <div className="access-actions">
+                  <BackButton label={t.access.back} onClick={() => setStep('choice')} />
+                  <Button variant="primary" size="lg" action="forward" loading={checkingCode} onClick={handleCheckCode} disabled={!accessCode.trim() || !termsAccepted} style={{ flex: 1 }}>
                     {lang === 'fr' ? 'Continuer' : 'Continue'}
                   </Button>
                 </div>
@@ -647,9 +648,9 @@ function AccessContent() {
                     ? 'Conseil : ajoutez ensuite un fichier de récupération dans les paramètres, au cas où vous perdriez l’accès à votre gestionnaire de passkeys.'
                     : 'Tip: then add a recovery file in settings, in case you lose access to your passkey manager.'}
                 </p>
-                <div style={{ display: 'flex', gap: 10 }}>
-                  <Button variant="secondary" size="md" onClick={() => setStep('method')} style={{ flex: 1 }}>{t.access.back}</Button>
-                  <Button variant="primary" size="md" loading={loading} onClick={handlePasskeySetup} style={{ flex: 1 }}>
+                <div className="access-actions">
+                  <BackButton label={t.access.back} onClick={() => setStep('method')} />
+                  <Button variant="primary" size="lg" action="key" loading={loading} onClick={handlePasskeySetup} style={{ flex: 1 }}>
                     {lang === 'fr' ? 'Créer la passkey' : 'Create passkey'}
                   </Button>
                 </div>
@@ -670,7 +671,7 @@ function AccessContent() {
                 </p>
               </div>
               <div className="access-card" style={{ gap: 16 }}>
-                <Button variant={fileDownloaded ? 'secondary' : 'primary'} size="md" onClick={handleFileDownload} style={{ width: '100%' }}>
+                <Button variant={fileDownloaded ? 'secondary' : 'primary'} size="md" action="download" block onClick={handleFileDownload}>
                   {fileDownloaded
                     ? (lang === 'fr' ? 'Télécharger à nouveau' : 'Download again')
                     : (lang === 'fr' ? 'Télécharger le fichier' : 'Download the file')}
@@ -690,9 +691,9 @@ function AccessContent() {
                       : 'I stored this file somewhere safe (USB drive, password manager, encrypted cloud).'}
                   </span>
                 </label>
-                <div style={{ display: 'flex', gap: 10 }}>
-                  <Button variant="secondary" size="md" onClick={() => setStep('method')} style={{ flex: 1 }}>{t.access.back}</Button>
-                  <Button variant="primary" size="md" loading={loading} disabled={!fileDownloaded || !fileStored} onClick={() => continueWith(pendingRecovery)} style={{ flex: 1 }}>
+                <div className="access-actions">
+                  <BackButton label={t.access.back} onClick={() => setStep('method')} />
+                  <Button variant="primary" size="md" action="forward" loading={loading} disabled={!fileDownloaded || !fileStored} onClick={() => continueWith(pendingRecovery)} style={{ flex: 1 }}>
                     {lang === 'fr' ? 'Continuer' : 'Continue'}
                   </Button>
                 </div>
@@ -765,7 +766,7 @@ function AccessContent() {
                 </p>
               </div>
 
-              <Button variant="primary" size="lg" onClick={() => setStep('confirm')} disabled={!revealed} style={{ width: '100%' }}>
+              <Button variant="primary" size="lg" action="confirm" block onClick={() => setStep('confirm')} disabled={!revealed}>
                 {t.access.notedBtn}
               </Button>
               <button type="button" onClick={() => setStep('method')} style={{ display: 'block', margin: '14px auto 0', background: 'none', border: 'none', color: 'var(--c-a78bfa)', fontSize: 12.5, fontWeight: 600, cursor: 'pointer' }}>
@@ -792,9 +793,9 @@ function AccessContent() {
                   ))}
                 </div>
 
-                <div style={{ display: 'flex', gap: 10 }}>
-                  <Button variant="secondary" size="md" onClick={() => setStep('reveal')} style={{ flex: 1 }}>{t.access.back}</Button>
-                  <Button variant="primary" size="md" loading={loading} onClick={handleConfirmSubmit} style={{ flex: 1 }}>{t.access.confirmBtn}</Button>
+                <div className="access-actions">
+                  <BackButton label={t.access.back} onClick={() => setStep('reveal')} />
+                  <Button variant="primary" size="lg" action="confirm" loading={loading} onClick={handleConfirmSubmit} style={{ flex: 1 }}>{t.access.confirmBtn}</Button>
                 </div>
               </div>
             </div>
@@ -835,7 +836,7 @@ function AccessContent() {
                   </p>
                 </div>
 
-                <Button variant="primary" size="lg" loading={loading} onClick={() => handleFinalize()} disabled={!EMAIL_PATTERN.test(contactEmail.trim())} style={{ width: '100%' }}>
+                <Button variant="primary" size="lg" action="signup" block loading={loading} onClick={() => handleFinalize()} disabled={!EMAIL_PATTERN.test(contactEmail.trim())}>
                   {lang === 'fr' ? 'Créer ma clé' : 'Create my key'}
                 </Button>
               </div>
@@ -859,11 +860,11 @@ function AccessContent() {
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 18 }}>
                 {canPasskey && (
-                  <Button variant="primary" size="md" loading={loading} onClick={handlePasskeyRestore} style={{ width: '100%' }}>
+                  <Button variant="primary" size="md" action="login" block loading={loading} onClick={handlePasskeyRestore}>
                     {lang === 'fr' ? 'Avec ma passkey' : 'With my passkey'}
                   </Button>
                 )}
-                <Button variant="secondary" size="md" disabled={loading} onClick={() => restoreFileRef.current?.click()} style={{ width: '100%' }}>
+                <Button variant="secondary" size="md" action="upload" block disabled={loading} onClick={() => restoreFileRef.current?.click()}>
                   {lang === 'fr' ? 'Avec mon fichier de récupération' : 'With my recovery file'}
                 </Button>
                 <input ref={restoreFileRef} type="file" accept=".json,application/json" onChange={e => handleFileRestore(e.target.files?.[0])} style={{ display: 'none' }} />
@@ -930,9 +931,9 @@ function AccessContent() {
                   ))}
                 </div>
 
-                <div style={{ display: 'flex', gap: 10 }}>
-                  <Button variant="secondary" size="md" onClick={() => setStep('choice')} style={{ flex: 1 }}>{t.access.back}</Button>
-                  <Button variant="primary" size="md" loading={loading} onClick={handleRestore} style={{ flex: 1 }}>{t.access.restoreAction}</Button>
+                <div className="access-actions">
+                  <BackButton label={t.access.back} onClick={() => setStep('choice')} />
+                  <Button variant="primary" size="lg" action="login" loading={loading} onClick={handleRestore} style={{ flex: 1 }}>{t.access.restoreAction}</Button>
                 </div>
               </div>
             </div>

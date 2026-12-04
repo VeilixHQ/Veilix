@@ -1,6 +1,7 @@
 'use client'
 import { useState, useSyncExternalStore } from 'react'
 import { Button, ButtonLink } from '@/components/Button'
+import { DeleteButton } from '@/components/ui'
 import { Input } from '@/components/Input'
 import { leaveLaunchList } from '@/lib/api'
 import { OPEN_DAY } from '@/lib/launch'
@@ -55,7 +56,7 @@ function LeaveCard({ token }: { token: string }) {
       <p style={NOTICE_TITLE}>Quitter la liste d&apos;attente</p>
       <p style={{ ...NOTICE_TEXT, marginBottom: 20 }}>Votre adresse sera effacée immédiatement et vous ne serez pas prévenu du lancement.</p>
       {state === 'error' && <p role="alert" style={{ fontSize: 13, color: 'var(--c-f87171)', marginBottom: 14 }}>Ce lien est invalide ou a déjà été utilisé.</p>}
-      <Button variant="primary" size="md" loading={state === 'sending'} onClick={leave} style={{ width: '100%' }}>Effacer mon adresse</Button>
+      <DeleteButton label="Effacer mon adresse" openWidth={200} loading={state === 'sending'} onClick={leave} />
     </div>
   )
 }
@@ -120,7 +121,7 @@ export function LaunchWaitlist() {
 
             {error && <p role="alert" style={{ fontSize: 13, color: 'var(--c-f87171)' }}>{error}</p>}
 
-            <Button type="submit" variant="primary" size="lg" loading={sending} disabled={!canSubmit} style={{ width: '100%' }}>
+            <Button type="submit" variant="primary" size="lg" action="signup" block loading={sending} disabled={!canSubmit}>
               Être prévenu
             </Button>
           </form>
@@ -139,7 +140,7 @@ export function LaunchWaitlist() {
             <li><strong style={{ color: 'var(--c-cbd5e1)' }}>2.</strong> Votre code personnel arrive par e-mail (VEILIX-PRIV-…).</li>
             <li><strong style={{ color: 'var(--c-cbd5e1)' }}>3.</strong> Saisissez-le ici pour créer votre clé.</li>
           </ol>
-          <ButtonLink href="/access?mode=code" variant="secondary" size="md" style={{ width: '100%' }}>J&apos;ai mon code d&apos;accès</ButtonLink>
+          <ButtonLink href="/access?mode=code" variant="secondary" size="md" action="key" block>J&apos;ai mon code d&apos;accès</ButtonLink>
         </div>
       )}
     </>

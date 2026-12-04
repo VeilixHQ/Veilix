@@ -5,7 +5,7 @@ import { Preferences, getPreferences, savePreferences } from '@/lib/api'
 import { FT } from '@/lib/translations-features'
 import type { Lang } from '@/lib/translations'
 import { isPack } from './shared'
-import { buttonClass } from '@/components/ui'
+import { Button } from '@/components/ui'
 
 export function NotificationsPanel({ lang, plan, onToast }: { lang: Lang; plan: string; onToast: (message: string, type: 'success' | 'error' | 'info') => void }) {
   const t = FT[lang].settings
@@ -40,8 +40,8 @@ export function NotificationsPanel({ lang, plan, onToast }: { lang: Lang; plan: 
         <p style={{ fontSize: 13, color: 'var(--c-64748b)' }}>{t.loading}</p>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginBottom: 20 }}>
-          <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, fontSize: 13, cursor: pack ? 'pointer' : 'not-allowed', opacity: pack ? 1 : 0.65 }}>
-            <span style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px 12px', fontSize: 13, cursor: pack ? 'pointer' : 'not-allowed', opacity: pack ? 1 : 0.65 }}>
+            <span style={{ display: 'flex', alignItems: 'center', gap: 12, flex: '1 1 240px' }}>
               <input type="checkbox" checked={pack && prefs.leak_alerts} disabled={!pack} onChange={e => setPrefs({ ...prefs, leak_alerts: e.target.checked })} />
               <span>{t.leakAlerts}</span>
             </span>
@@ -53,7 +53,7 @@ export function NotificationsPanel({ lang, plan, onToast }: { lang: Lang; plan: 
           </label>
         </div>
       )}
-      <button type="submit" disabled={busy || prefs === null} className={buttonClass({ variant: 'secondary', size: 'sm' })}>{t.save}</button>
+      <Button variant="secondary" size="sm" action="save" type="submit" disabled={busy || prefs === null}>{t.save}</Button>
     </form>
   )
 }

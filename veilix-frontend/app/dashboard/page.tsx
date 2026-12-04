@@ -15,8 +15,8 @@ import { SessionExpiredModal } from '@/components/SessionExpiredModal'
 import { UpgradeModal, UpgradeReason } from '@/components/UpgradeModal'
 import { BetaPanel } from '@/components/BetaPanel'
 import { Modal } from '@/components/Modal'
-import { Check, Copy, Inbox, MoreHorizontal, Plus, Search, ShieldAlert, SlidersHorizontal, Trash2, Ban } from 'lucide-react'
-import { Button, ButtonLink, Container, EmptyState, Input, Meter, Notice, Popover, Select, Spinner, Status, Switch, Toast, useToast } from '@/components/ui'
+import { Check, Copy, Inbox, MoreHorizontal, Search, ShieldAlert, Trash2, Ban } from 'lucide-react'
+import { Button, ButtonLink, Container, DeleteButton, EmptyState, Input, Meter, Notice, Popover, Select, Spinner, Status, Switch, Toast, useToast } from '@/components/ui'
 import '@/components/app/app.css'
 import { T } from '@/lib/translations'
 import { useLang } from '@/hooks/useLang'
@@ -117,8 +117,8 @@ function MailboxSetup({ mailboxes, onChanged, onToast }: { mailboxes: Mailbox[];
             Un lien vient d’être envoyé à <strong>{pending.email}</strong>. Ouvrez-le pour activer la réception : cette page se met à jour toute seule. Vous pouvez déjà créer vos alias, ils s’activeront à la confirmation.
           </p>
           <div className="mailbox-setup__actions">
-            <Button variant="secondary" size="sm" motion="send" onClick={resend}>Renvoyer le lien</Button>
-            <ButtonLink href="/settings" variant="ghost" size="sm" motion="none">Corriger l’adresse</ButtonLink>
+            <Button variant="secondary" size="sm" action="send" onClick={resend}>Renvoyer le lien</Button>
+            <ButtonLink href="/settings" variant="ghost" size="sm" action="edit">Corriger l’adresse</ButtonLink>
           </div>
         </div>
       </section>
@@ -135,7 +135,7 @@ function MailboxSetup({ mailboxes, onChanged, onToast }: { mailboxes: Mailbox[];
           <div style={{ flex: '1 1 260px' }}>
             <Input label="Votre adresse e-mail" type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="vous@exemple.fr" autoComplete="email" required />
           </div>
-          <Button type="submit" motion="send" loading={busy} pendingLabel="Envoi…" disabled={!email.trim()} style={{ height: 44 }}>Recevoir le lien de confirmation</Button>
+          <Button type="submit" action="send" loading={busy} pendingLabel="Envoi…" disabled={!email.trim()} style={{ height: 44 }}>Recevoir le lien de confirmation</Button>
         </form>
       </div>
     </section>
@@ -461,8 +461,8 @@ export default function Dashboard() {
             </div>
             {canCreate && (
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                <Button variant="secondary" icon={<SlidersHorizontal />} onClick={() => { setOptionMailbox(defaultMailbox?.id || ''); setOptionsOpen(true) }}>Options</Button>
-                <Button motion="create" icon={<Plus />} loading={creating} pendingLabel="Création…" onClick={() => create()}>Nouvel alias</Button>
+                <Button variant="secondary" action="filter" onClick={() => { setOptionMailbox(defaultMailbox?.id || ''); setOptionsOpen(true) }}>Options</Button>
+                <Button action="generate" loading={creating} pendingLabel="Génération…" onClick={() => create()}>Nouvel alias</Button>
               </div>
             )}
           </div>
@@ -488,13 +488,13 @@ export default function Dashboard() {
               <EmptyState
                 icon={<Inbox />}
                 title="Créez votre premier alias"
-                action={<Button size="lg" motion="create" icon={<Plus />} loading={creating} pendingLabel="Création…" onClick={() => create()}>Créer un alias</Button>}
+                action={<Button size="lg" action="generate" loading={creating} pendingLabel="Génération…" onClick={() => create()}>Créer un alias</Button>}
               >
                 Un clic suffit : l’adresse est générée et copiée. Collez-la sur le site à la place de votre adresse personnelle.
               </EmptyState>
             )
           ) : filtered.length === 0 ? (
-            <EmptyState icon={<Search />} title="Aucun résultat" action={<Button variant="secondary" onClick={() => setSearch('')}>Effacer la recherche</Button>}>
+            <EmptyState icon={<Search />} title="Aucun résultat" action={<Button variant="secondary" action="close" onClick={() => setSearch('')}>Effacer la recherche</Button>}>
               Aucun alias ne correspond à « {search} ».
             </EmptyState>
           ) : (
@@ -527,7 +527,7 @@ export default function Dashboard() {
                     </div>
                     <div className="alias-row__actions">
                       {alias.status === 'pending' ? (
-                        <Button variant="secondary" size="sm" motion="send" onClick={() => handleResend(alias)}>Renvoyer le lien</Button>
+                        <Button variant="secondary" size="sm" action="send" onClick={() => handleResend(alias)}>Renvoyer le lien</Button>
                       ) : (
                         <label className="alias-row__toggle">
                           <Switch checked={isActive} onChange={() => handleToggle(alias)} label={`${isActive ? 'Désactiver' : 'Activer'} ${alias.alias_email}`} />
@@ -562,10 +562,12 @@ export default function Dashboard() {
             </>
           }
         >
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            {deleting.status === 'active' && <Button block onClick={() => confirmDelete(deleting, 'disable')}>Désactiver plutôt</Button>}
-            <Button variant="danger" block icon={<Trash2 />} onClick={() => confirmDelete(deleting, 'delete')}>Supprimer définitivement</Button>
-            <Button variant="ghost" block onClick={() => setDeleting(null)}>Annuler</Button>
+          <div className="modal-actions">
+            <DeleteButton label="Supprimer définitivement" openWidth={220} open onClick={() => confirmDelete(deleting, 'delete')} />
+            <div className="modal-actions__end">
+              <Button variant="ghost" onClick={() => setDeleting(null)}>Annuler</Button>
+              {deleting.status === 'active' && <Button action="confirm" onClick={() => confirmDelete(deleting, 'disable')}>Désactiver plutôt</Button>}
+            </div>
           </div>
         </Modal>
       )}
@@ -599,7 +601,7 @@ export default function Dashboard() {
             )}
             <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
               <Button variant="ghost" onClick={() => setOptionsOpen(false)}>Annuler</Button>
-              <Button type="submit" motion="create" icon={<Plus />} loading={creating} pendingLabel="Création…" disabled={verifiedMailboxes.length === 0 && (mailboxes || []).length === 0}>Créer l’alias</Button>
+              <Button type="submit" action="generate" loading={creating} pendingLabel="Génération…" disabled={verifiedMailboxes.length === 0 && (mailboxes || []).length === 0}>Créer l’alias</Button>
             </div>
           </form>
         </Modal>

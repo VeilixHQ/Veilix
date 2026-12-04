@@ -3,33 +3,7 @@ import Link from 'next/link'
 import { ArrowRight, CircleCheck, CircleSlash } from 'lucide-react'
 import type { HomeText } from '@/lib/translations-home'
 import type { Translations } from '@/lib/translations'
-import { Accordion, ButtonLink, Container, Tag } from '@/components/ui'
-
-export function Features({ text }: { text: HomeText['features'] }) {
-  return (
-    <section className="home-section" aria-labelledby="home-features" style={{ paddingTop: 0 }}>
-      <Container>
-        <div className="features">
-          <div className="features__intro">
-            <h2 id="home-features" className="ui-h1">{text.title}</h2>
-            <p>{text.sub}</p>
-          </div>
-          <ul className="features__list">
-            {text.items.map(item => (
-              <li key={item.title}>
-                <h3>
-                  {item.title}
-                  {'pack' in item && item.pack && <Tag outline>{text.pack}</Tag>}
-                </h3>
-                <p>{item.text}</p>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </Container>
-    </section>
-  )
-}
+import { Accordion, ButtonLink, Container } from '@/components/ui'
 
 export function Privacy({ text }: { text: HomeText['privacy'] }) {
   return (

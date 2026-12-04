@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { ApiError, Mailbox, addMailbox, getMailboxes, removeMailbox, resendMailbox, setDefaultMailbox } from '@/lib/api'
 import { errorMessage } from '@/lib/translations-features'
 import { Button } from '@/components/Button'
+import { DeleteButton } from '@/components/ui'
 import { Input } from '@/components/Input'
 
 type Toast = (message: string, type: 'success' | 'error' | 'info') => void
@@ -65,9 +66,9 @@ export function MailboxesPanel({ limit, onToast }: { limit: number | null | unde
                 </div>
               </div>
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                {!item.verified && <Button variant="secondary" size="sm" disabled={busy !== null} onClick={() => run(item.id, () => resendMailbox(item.id), `Lien renvoyé à ${item.email}`)}>Renvoyer le lien</Button>}
-                {!item.is_default && <Button variant="secondary" size="sm" disabled={busy !== null} onClick={() => run(item.id, () => setDefaultMailbox(item.id), 'Boîte par défaut modifiée')}>Par défaut</Button>}
-                {item.aliases === 0 && <Button variant="danger" size="sm" disabled={busy !== null} onClick={() => run(item.id, () => removeMailbox(item.id), 'Boîte retirée')}>Retirer</Button>}
+                {!item.verified && <Button variant="secondary" size="sm" action="send" disabled={busy !== null} onClick={() => run(item.id, () => resendMailbox(item.id), `Lien renvoyé à ${item.email}`)}>Renvoyer le lien</Button>}
+                {!item.is_default && <Button variant="secondary" size="sm" disabled={busy !== null} onClick={() => run(item.id, () => setDefaultMailbox(item.id), 'Boîte par défaut modifiée')}>Définir par défaut</Button>}
+                {item.aliases === 0 && <DeleteButton size="sm" label="Retirer" disabled={busy !== null} onClick={() => run(item.id, () => removeMailbox(item.id), 'Boîte retirée')} />}
               </div>
             </li>
           ))}
@@ -81,7 +82,7 @@ export function MailboxesPanel({ limit, onToast }: { limit: number | null | unde
           <div style={{ flex: '1 1 240px' }}>
             <Input label="Ajouter une boîte" type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="vous@exemple.fr" autoComplete="email" required />
           </div>
-          <Button type="submit" variant="primary" size="md" motion="send" style={{ height: 44 }} loading={busy === 'add'} disabled={!email.trim() || busy !== null}>Ajouter</Button>
+          <Button type="submit" variant="primary" size="md" action="add" style={{ height: 44 }} loading={busy === 'add'} disabled={!email.trim() || busy !== null}>Ajouter</Button>
         </form>
       )}
     </section>

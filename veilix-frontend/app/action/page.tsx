@@ -1,9 +1,9 @@
 'use client'
+import '@/components/app/app.css'
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import Link from 'next/link'
 import { SiteNav } from '@/components/landing/SiteNav'
 import { SiteFooter } from '@/components/landing/SiteFooter'
-import { Button } from '@/components/Button'
+import { Button, ButtonLink } from '@/components/Button'
 import { ApiError, EmailAction, applyEmailAction, previewEmailAction } from '@/lib/api'
 import { errorMessage } from '@/lib/translations-features'
 import { T } from '@/lib/translations'
@@ -82,19 +82,19 @@ export default function EmailActionPage() {
   }
 
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', background: 'var(--c-060608)', color: 'var(--c-f1f5f9)', fontFamily: 'Inter, sans-serif' }}>
+    <div className="access-shell" style={{ display: 'flex', flexDirection: 'column' }}>
       <SiteNav t={t} lang="fr" setLang={() => {}} showLang={false} mode="app" />
       <main style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '120px 20px 80px' }}>
-        <div role={error || missing ? 'alert' : 'status'} style={{ width: '100%', maxWidth: 460, padding: 32, background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink),0.08)', borderRadius: 16, textAlign: 'center' }}>
-          <h1 style={{ fontSize: 22, fontWeight: 800, letterSpacing: '-0.6px', marginBottom: 14 }}>{title}</h1>
+        <div role={error || missing ? 'alert' : 'status'} className="access-card" style={{ width: '100%', maxWidth: 460, textAlign: 'center' }}>
+          <h1 className="ui-h2">{title}</h1>
           {body && <p style={{ fontSize: 14, color: 'var(--c-94a3b8)', lineHeight: 1.7, marginBottom: 24 }}>{body}</p>}
           {!loading && !error && !missing && !done && (
-            <Button variant="primary" size="lg" loading={applying} onClick={apply} style={{ width: '100%' }}>
+            <Button variant={block ? 'danger-solid' : 'primary'} size="lg" action={block ? 'block' : 'confirm'} block loading={applying} onClick={apply}>
               {block ? 'Bloquer cet expéditeur' : "Désactiver l'alias"}
             </Button>
           )}
           {(done || error || missing) && (
-            <Link href="/dashboard" style={{ fontSize: 14, fontWeight: 600, color: 'var(--c-a78bfa)' }}>Ouvrir mon tableau de bord</Link>
+            <ButtonLink href="/dashboard" variant="secondary" block>Ouvrir mon tableau de bord</ButtonLink>
           )}
         </div>
       </main>

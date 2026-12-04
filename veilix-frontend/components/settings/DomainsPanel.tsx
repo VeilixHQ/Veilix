@@ -4,7 +4,7 @@ import { ApiError, CustomDomain, addDomain, deleteDomain, getAccount, getAliases
 import { FT, errorMessage } from '@/lib/translations-features'
 import type { Lang } from '@/lib/translations'
 import { CopyButton, MONO, PackUpsell, isPack } from './shared'
-import { buttonClass } from '@/components/ui'
+import { Button, DeleteButton } from '@/components/ui'
 
 type Notify = (message: string, type: 'success' | 'error' | 'info') => void
 
@@ -111,7 +111,7 @@ export function DomainsPanel({ lang, plan, onToast }: { lang: Lang; plan: string
         <p style={{ fontSize: 13, color: 'var(--c-64748b)', marginBottom: 16, lineHeight: 1.6 }}>{t.domainsDesc}</p>
         <form onSubmit={add} style={{ display: 'flex', gap: 8 }}>
           <input value={name} onChange={e => setName(e.target.value)} placeholder={t.domainPlaceholder} aria-label={t.domainPlaceholder} className="ui-input ui-input--mono" />
-          <button type="submit" disabled={busy === 'add' || !name.trim() || (domains?.length ?? 0) >= 3} className={buttonClass({ variant: 'primary', size: 'sm' })}>{t.addDomain}</button>
+          <Button variant="primary" size="sm" action="add" type="submit" disabled={busy === 'add' || !name.trim() || (domains?.length ?? 0) >= 3}>{t.addDomain}</Button>
         </form>
       </div>
 
@@ -152,8 +152,8 @@ export function DomainsPanel({ lang, plan, onToast }: { lang: Lang; plan: string
           </div>
 
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: domain.verified ? 18 : 0 }}>
-            <button type="button" onClick={() => verify(domain)} disabled={busy === `verify-${domain.id}`} className={buttonClass({ variant: domain.verified ? 'secondary' : 'primary', size: 'sm' })}>{t.verify}</button>
-            <button type="button" onClick={() => remove(domain)} className={buttonClass({ variant: 'danger', size: 'sm' })}>{t.deleteDomain}</button>
+            <Button variant={domain.verified ? 'secondary' : 'primary'} size="sm" action="refresh" type="button" onClick={() => verify(domain)} disabled={busy === `verify-${domain.id}`}>{t.verify}</Button>
+            <DeleteButton size="sm" label={t.deleteDomain} openWidth={150} onClick={() => remove(domain)} />
           </div>
 
           {domain.verified && (
@@ -170,9 +170,7 @@ export function DomainsPanel({ lang, plan, onToast }: { lang: Lang; plan: string
                 >
                   {destinations.map(d => <option key={d} value={d}>{d}</option>)}
                 </select>
-                <button type="button" onClick={() => toggleCatchAll(domain)} disabled={busy === `catch-${domain.id}` || destinations.length === 0} className={buttonClass({ variant: domain.catch_all ? 'secondary' : 'primary', size: 'sm' })}>
-                  {domain.catch_all ? t.disable : t.enable}
-                </button>
+                <Button variant={domain.catch_all ? 'secondary' : 'primary'} size="sm" type="button" onClick={() => toggleCatchAll(domain)} disabled={busy === `catch-${domain.id}` || destinations.length === 0}>{domain.catch_all ? t.disable : t.enable}</Button>
               </div>
             </div>
           )}

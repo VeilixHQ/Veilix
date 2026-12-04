@@ -1,6 +1,6 @@
 'use client'
 import { useId } from 'react'
-import Link from 'next/link'
+import { Button, ButtonLink } from '@/components/ui'
 import { useLaunchSignup } from '@/components/useLaunchSignup'
 import { OPEN_DAY, startHref } from '@/lib/launch'
 import { useSignupOpen } from '@/hooks/useSignupOpen'
@@ -14,7 +14,7 @@ export function InlineWaitlist({ pitch }: { pitch?: string }) {
     return (
       <div className="inline-waitlist">
         <p>{pitch ?? 'Un alias par site : votre adresse personnelle reste privée, et vous coupez celui qui fuite.'} Essai gratuit de 14 jours, moyen de paiement requis.</p>
-        <Link href={startHref(signupOpen)} className="cta">Essayer 14 jours</Link>
+        <ButtonLink href={startHref(signupOpen)}>Essayer 14 jours</ButtonLink>
       </div>
     )
   }
@@ -33,7 +33,7 @@ export function InlineWaitlist({ pitch }: { pitch?: string }) {
       <div className="inline-waitlist-row">
         <label htmlFor={`${id}-email`} className="sr-only">Votre adresse e-mail</label>
         <input id={`${id}-email`} type="email" required autoComplete="email" placeholder="vous@exemple.fr" value={signup.email} onChange={e => signup.setEmail(e.target.value)} />
-        <button type="submit" disabled={!signup.canSubmit || signup.sending}>{signup.sending ? 'Envoi…' : 'Être prévenu'}</button>
+        <Button type="submit" action="signup" loading={signup.sending} pendingLabel="Envoi…" disabled={!signup.canSubmit} style={{ height: 44 }}>Être prévenu</Button>
       </div>
       <div aria-hidden="true" style={{ position: 'absolute', left: '-10000px', width: 1, height: 1, overflow: 'hidden' }}>
         <label htmlFor={`${id}-website`}>Site web</label>

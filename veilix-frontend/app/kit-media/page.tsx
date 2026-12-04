@@ -13,6 +13,8 @@ const LOGOS = [
   { name: 'Logo blanc', usage: 'Sur fond sombre', file: '/vlx-white.svg', format: 'SVG', bg: '#060608' },
   { name: 'Logo noir', usage: 'Sur fond clair', file: '/vlx-black.svg', format: 'SVG', bg: '#ffffff' },
   { name: "Icône d'application", usage: 'Avatars et icônes', file: '/logo.png', format: 'PNG 512 × 512', bg: '#f1f5f9' },
+  { name: 'Symbole', usage: 'Fond transparent', file: '/vlx-mark.svg', format: 'SVG', bg: '#edf2fb' },
+  { name: 'Symbole blanc', usage: 'Fond transparent', file: '/vlx-mark-white.png', format: 'PNG 845 × 759', bg: '#0b1630' },
 ]
 
 const COLORS = [

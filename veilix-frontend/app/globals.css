@@ -105,7 +105,7 @@
   --container: 1200px;
   --container-text: 720px;
   --gutter: max(20px, 5vw);
-  --nav-h: 64px;
+  --nav-h: 76px;
 
   --z-nav: 100;
   --z-popover: 200;

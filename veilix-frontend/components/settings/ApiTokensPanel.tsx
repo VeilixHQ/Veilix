@@ -4,7 +4,7 @@ import { ApiError, ApiToken, createApiToken, getApiTokens, revokeApiToken } from
 import { FT, errorMessage } from '@/lib/translations-features'
 import type { Lang } from '@/lib/translations'
 import { CopyButton, MONO, PackUpsell, isPack } from './shared'
-import { buttonClass } from '@/components/ui'
+import { Button, DeleteButton } from '@/components/ui'
 
 export function ApiTokensPanel({ lang, plan, apiUrl, onToast }: { lang: Lang; plan: string; apiUrl: string; onToast: (message: string, type: 'success' | 'error' | 'info') => void }) {
   const t = FT[lang].settings
@@ -56,7 +56,7 @@ export function ApiTokensPanel({ lang, plan, apiUrl, onToast }: { lang: Lang; pl
       <p style={{ fontSize: 13, color: 'var(--c-64748b)', marginBottom: 16, lineHeight: 1.6 }}>{t.apiDesc}</p>
       <form onSubmit={create} style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
         <input value={name} onChange={e => setName(e.target.value.slice(0, 64))} placeholder={t.apiNamePlaceholder} aria-label={t.apiName} className="ui-input" />
-        <button type="submit" disabled={busy || !name.trim()} className={buttonClass({ variant: 'primary', size: 'sm' })}>{t.apiCreate}</button>
+        <Button variant="primary" size="sm" action="key" type="submit" disabled={busy || !name.trim()}>{t.apiCreate}</Button>
       </form>
       {created && (
         <div role="status" style={{ border: '1px solid rgba(251,191,36,0.3)', background: 'rgba(251,191,36,0.06)', borderRadius: 10, padding: 14, marginBottom: 16 }}>
@@ -79,7 +79,7 @@ export function ApiTokensPanel({ lang, plan, apiUrl, onToast }: { lang: Lang; pl
                 <div style={{ fontSize: 13, color: 'var(--c-e2e8f0)' }}>{token.name}</div>
                 <div style={{ fontSize: 11, color: 'var(--c-64748b)', fontFamily: MONO }}>{token.prefix}… · {new Date(token.created_at).toLocaleDateString(lang === 'fr' ? 'fr-FR' : 'en-GB')}</div>
               </div>
-              <button type="button" onClick={() => revoke(token.id)} className={buttonClass({ variant: 'danger', size: 'sm' })}>{t.apiRevoke}</button>
+              <DeleteButton size="sm" label={t.apiRevoke} openWidth={150} onClick={() => revoke(token.id)} />
             </li>
           ))}
         </ul>

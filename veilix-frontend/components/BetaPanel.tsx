@@ -1,8 +1,7 @@
 'use client'
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { ArrowUpRight, Send, Trash2 } from 'lucide-react'
-import { Button, ButtonLink, Dialog, Notice, Panel, Textarea } from '@/components/ui'
+import { Button, ButtonLink, DeleteButton, Dialog, Notice, Panel, Textarea } from '@/components/ui'
 import { BetaFeedback, BetaKeyStatus, deleteMyAccount, getMyBetaStatus, sendBetaFeedback } from '@/lib/api'
 import { TRUSTPILOT_REVIEW_URL, formatDate, isPast } from '@/lib/beta'
 import { forgetIdentity } from '@/lib/crypto'
@@ -97,7 +96,7 @@ function FeedbackForm({ status, onClose, onSent }: { status: BetaKeyStatus; onCl
         {error && <Notice tone="err" role="alert">{error}</Notice>}
         <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
           <Button variant="ghost" onClick={onClose}>Annuler</Button>
-          <Button type="submit" motion="send" iconEnd={<Send />} loading={sending} pendingLabel="Envoi…">Envoyer mon retour</Button>
+          <Button type="submit" action="send" loading={sending} pendingLabel="Envoi…">Envoyer mon retour</Button>
         </div>
       </form>
     </Dialog>
@@ -153,14 +152,14 @@ export function BetaPanel({ onFeedbackSent }: { onFeedbackSent: () => void }) {
         <Notice
           tone={tone}
           title={phaseLabel}
-          actions={!status.final_sent ? <Button size="sm" onClick={() => setOpen(true)}>Donner mon retour</Button> : undefined}
+          actions={!status.final_sent ? <Button size="sm" action="edit" onClick={() => setOpen(true)}>Donner mon retour</Button> : undefined}
         >
           <span role="status">{thanks ? 'Retour envoyé. Merci !' : message}</span>
         </Notice>
         {status.final_sent && (
           <Notice
             title="Envie de partager votre expérience ?"
-            actions={<ButtonLink href={TRUSTPILOT_REVIEW_URL} variant="secondary" size="sm" iconEnd={<ArrowUpRight />} motion="none">Laisser un avis sur Trustpilot</ButtonLink>}
+            actions={<ButtonLink href={TRUSTPILOT_REVIEW_URL} variant="secondary" size="sm" action="external">Laisser un avis sur Trustpilot</ButtonLink>}
           >
             Vous pouvez laisser un avis public sur Trustpilot, positif comme négatif. C’est facultatif et sans aucune incidence sur votre accès ou votre offre.
           </Notice>
@@ -211,10 +210,10 @@ export function DeleteAccount() {
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
           <span style={{ fontSize: 'var(--t-sm)', color: 'var(--err)', fontWeight: 600 }}>Cette action est irréversible.</span>
           <Button variant="ghost" size="sm" onClick={() => setConfirming(false)}>Annuler</Button>
-          <Button variant="danger-solid" size="sm" icon={<Trash2 />} loading={deleting} pendingLabel="Suppression…" onClick={remove}>Supprimer définitivement</Button>
+          <DeleteButton size="sm" label="Supprimer définitivement" openWidth={210} open loading={deleting} onClick={remove} />
         </div>
       ) : (
-        <Button variant="danger" size="sm" icon={<Trash2 />} onClick={() => setConfirming(true)}>Supprimer mon compte et mes données</Button>
+        <DeleteButton label="Supprimer mon compte et mes données" openWidth={300} onClick={() => setConfirming(true)} />
       )}
       {error && <div style={{ marginTop: 12 }}><Notice tone="err" role="alert">{error}</Notice></div>}
     </Panel>

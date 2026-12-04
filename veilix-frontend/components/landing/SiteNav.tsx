@@ -1,13 +1,13 @@
 'use client'
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import Link from 'next/link'
 import Image from 'next/image'
 import { usePathname } from 'next/navigation'
-import { ArrowLeft, ArrowRight, Check, ChevronDown, Menu, X } from 'lucide-react'
+import { ArrowRight, Check, ChevronDown } from 'lucide-react'
 import { Lang, Translations } from '@/lib/translations'
 import { startHref } from '@/lib/launch'
 import { useSignupOpen } from '@/hooks/useSignupOpen'
-import { ButtonLink, Logo, Popover } from '@/components/ui'
+import { BackButton, ButtonLink, Logo, Popover } from '@/components/ui'
 
 const FLAGS: Record<Lang, string> = { fr: '/flag-fr.svg', en: '/flag-en.svg' }
 const LANG_NAMES: Record<Lang, string> = { fr: 'Français', en: 'English' }
@@ -53,28 +53,51 @@ interface SiteNavProps {
 export function SiteNav({ t, lang, setLang, mode = 'public', hideNavLinks = false, showLang = true, rightSlot }: SiteNavProps) {
   const signupOpen = useSignupOpen()
   const pathname = usePathname()
-  const [scrolled, setScrolled] = useState(false)
+  const headerRef = useRef<HTMLElement>(null)
   const [menuOpen, setMenuOpen] = useState(false)
+  const [seenPath, setSeenPath] = useState(pathname)
   const sheetId = useId()
 
+  if (seenPath !== pathname) {
+    setSeenPath(pathname)
+    setMenuOpen(false)
+  }
+
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 8)
-    onScroll()
+    const el = headerRef.current
+    if (!el) return
+    let frame = 0
+    const update = () => {
+      frame = 0
+      const progress = Math.min(Math.max(window.scrollY / 140, 0), 1)
+      el.style.setProperty('--nav-p', progress.toFixed(3))
+      el.dataset.scrolled = progress > 0.05 ? 'true' : 'false'
+    }
+    const onScroll = () => { if (!frame) frame = window.requestAnimationFrame(update) }
+    update()
     window.addEventListener('scroll', onScroll, { passive: true })
-    return () => window.removeEventListener('scroll', onScroll)
+    return () => {
+      window.removeEventListener('scroll', onScroll)
+      if (frame) window.cancelAnimationFrame(frame)
+    }
   }, [])
 
   useEffect(() => {
     if (!menuOpen) return
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenuOpen(false) }
+    const onDown = (e: MouseEvent) => { if (headerRef.current && !headerRef.current.contains(e.target as Node)) setMenuOpen(false) }
     document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
+    document.addEventListener('mousedown', onDown)
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      document.removeEventListener('mousedown', onDown)
+    }
   }, [menuOpen])
 
   const publicLinks = [
     { href: '/#fonctionnement', label: t.nav.how },
-    { href: '/pricing', label: t.nav.pricing },
     { href: '/securite', label: t.nav.security },
+    { href: '/pricing', label: t.nav.pricing },
     { href: '/faq', label: t.nav.faq },
   ]
   const appLinks = [
@@ -84,33 +107,34 @@ export function SiteNav({ t, lang, setLang, mode = 'public', hideNavLinks = fals
   const links = mode === 'public' && !hideNavLinks ? publicLinks : mode === 'app' ? appLinks : []
   const startLabel = signupOpen ? t.nav.start : t.waitlist.nav
   const isCurrent = (href: string) => !href.includes('#') && pathname === href
+  const hasSheet = links.length > 0 || mode === 'public'
 
   return (
-    <header className="site-nav" data-scrolled={scrolled} data-mode={mode}>
-      <nav className="site-nav__bar ui-glass" aria-label={t.nav.main}>
-        <Logo href={mode === 'app' ? '/dashboard' : '/'} />
-        {links.length > 0 && (
-          <ul className="site-nav__links">
-            {links.map(l => (
-              <li key={l.href}>
-                <Link href={l.href} className="site-nav__link" aria-current={isCurrent(l.href) ? 'page' : undefined}>{l.label}</Link>
-              </li>
-            ))}
-          </ul>
-        )}
+    <header ref={headerRef} className="site-nav" data-mode={mode} data-menu={menuOpen || undefined}>
+      <nav className="site-nav__bar" aria-label={t.nav.main}>
+        <div className="site-nav__start">
+          <Logo href={mode === 'app' ? '/dashboard' : '/'} />
+          {links.length > 0 && (
+            <ul className="site-nav__links">
+              {links.map(l => (
+                <li key={l.href}>
+                  <Link href={l.href} className="site-nav__link" aria-current={isCurrent(l.href) ? 'page' : undefined}>{l.label}</Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
         <div className="site-nav__right">
           {showLang && mode !== 'app' && <LangSwitcher lang={lang} setLang={setLang} label={t.nav.language} />}
           {mode === 'public' && (
             <>
-              <Link href="/access?mode=restore" className="site-nav__link site-nav__login">{t.nav.login}</Link>
+              <ButtonLink href="/access?mode=restore" variant="nav" size="sm" action="login" className="site-nav__login">{t.nav.login}</ButtonLink>
               <ButtonLink href={startHref(signupOpen)} size="sm" className="site-nav__cta">{startLabel}</ButtonLink>
             </>
           )}
-          {mode === 'auth' && (
-            <ButtonLink href="/" variant="ghost" size="sm" motion="none" icon={<ArrowLeft />}>{t.nav.back}</ButtonLink>
-          )}
+          {mode === 'auth' && <BackButton href="/" size="sm" label={t.nav.back} />}
           {mode === 'app' && rightSlot}
-          {links.length > 0 && (
+          {hasSheet && (
             <button
               type="button"
               className="site-nav__burger"
@@ -119,26 +143,27 @@ export function SiteNav({ t, lang, setLang, mode = 'public', hideNavLinks = fals
               aria-label={menuOpen ? t.nav.closeMenu : t.nav.openMenu}
               onClick={() => setMenuOpen(o => !o)}
             >
-              {menuOpen ? <X aria-hidden /> : <Menu aria-hidden />}
+              <span aria-hidden />
+              <span aria-hidden />
             </button>
           )}
         </div>
       </nav>
       {menuOpen && (
-        <div id={sheetId} className="site-nav__sheet ui-glass">
-          <ul>
-            {links.map(l => (
-              <li key={l.href}>
+        <div id={sheetId} className="site-nav__sheet">
+          {links.length > 0 && <ul>
+            {links.map((l, i) => (
+              <li key={l.href} style={{ ['--i' as string]: i }}>
                 <Link href={l.href} className="site-nav__sheet-link" onClick={() => setMenuOpen(false)} aria-current={isCurrent(l.href) ? 'page' : undefined}>
                   {l.label}
                   <ArrowRight aria-hidden />
                 </Link>
               </li>
             ))}
-          </ul>
+          </ul>}
           {mode === 'public' && (
             <div className="site-nav__sheet-actions">
-              <ButtonLink href="/access?mode=restore" variant="secondary" block>{t.nav.login}</ButtonLink>
+              <ButtonLink href="/access?mode=restore" variant="secondary" action="login" block>{t.nav.login}</ButtonLink>
               <ButtonLink href={startHref(signupOpen)} block>{startLabel}</ButtonLink>
             </div>
           )}
