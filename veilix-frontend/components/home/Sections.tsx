@@ -1,9 +1,8 @@
 'use client'
 import Link from 'next/link'
-import { ArrowRight, CircleCheck, CircleSlash } from 'lucide-react'
+import { ArrowRight, Check, Info, X } from 'lucide-react'
 import type { HomeText } from '@/lib/translations-home'
-import type { Translations } from '@/lib/translations'
-import { Accordion, ButtonLink, Container } from '@/components/ui'
+import { ButtonLink, Container } from '@/components/ui'
 
 export function Privacy({ text }: { text: HomeText['privacy'] }) {
   return (
@@ -14,23 +13,30 @@ export function Privacy({ text }: { text: HomeText['privacy'] }) {
           <p>{text.sub}</p>
         </div>
         <div className="privacy-frame">
-          <div className="privacy-col">
-            <h3><CircleCheck aria-hidden />{text.keepTitle}</h3>
-            <dl>
-              {text.keep.map(row => (
-                <div key={row.k}><dt>{row.k}</dt><dd>{row.v}</dd></div>
-              ))}
-            </dl>
-          </div>
-          <div className="privacy-col">
-            <h3><CircleSlash aria-hidden />{text.dropTitle}</h3>
-            <dl>
+          <div className="privacy-col privacy-col--drop">
+            <h3>{text.dropTitle}</h3>
+            <ul>
               {text.drop.map(row => (
-                <div key={row.k}><dt>{row.k}</dt><dd>{row.v}</dd></div>
+                <li key={row.k}>
+                  <span className="privacy-mark privacy-mark--drop"><X aria-hidden /></span>
+                  <span><strong>{row.k}</strong>{row.v}</span>
+                </li>
               ))}
-            </dl>
+            </ul>
+          </div>
+          <div className="privacy-col privacy-col--keep">
+            <h3>{text.keepTitle}</h3>
+            <ul>
+              {text.keep.map(row => (
+                <li key={row.k}>
+                  <span className="privacy-mark"><Check aria-hidden /></span>
+                  <span><strong>{row.k}</strong>{row.v}</span>
+                </li>
+              ))}
+            </ul>
           </div>
         </div>
+        <p className="privacy-note"><Info aria-hidden /><span>{text.note}</span></p>
         <div className="privacy-links">
           {text.links.map(link => (
             <Link key={link.href} href={link.href} className="ui-link">
@@ -44,89 +50,26 @@ export function Privacy({ text }: { text: HomeText['privacy'] }) {
   )
 }
 
-export function Story({ text }: { text: HomeText['story'] }) {
-  return (
-    <section className="home-section story-band" aria-labelledby="home-story">
-      <Container>
-        <div className="story">
-          <h2 id="home-story" className="ui-h1 story__title">{text.title}</h2>
-          <div className="story__text">
-            {text.paragraphs.map(p => <p key={p}>{p}</p>)}
-            <Link href="/a-propos" className="ui-link">{text.more}</Link>
-          </div>
-        </div>
-      </Container>
-    </section>
-  )
-}
-
 export function Figures({ text }: { text: HomeText['figures'] }) {
   return (
-    <section className="home-section--tight" aria-labelledby="home-figures">
+    <section className="home-section figures-band" aria-labelledby="home-figures">
       <Container>
-        <div className="figures figures--spaced">
-          <h2 id="home-figures">{text.title}</h2>
-          <dl>
-            {text.items.map(item => (
-              <div key={item.l}>
-                <dt>{item.n}</dt>
-                <dd>{item.l}</dd>
-              </div>
-            ))}
-          </dl>
+        <div className="figures__head">
+          <h2 id="home-figures" className="ui-h2">{text.title}</h2>
+          <p>{text.sub}</p>
         </div>
-      </Container>
-    </section>
-  )
-}
-
-export function PricingTeaser({ t }: { t: Translations }) {
-  return (
-    <section className="home-section" aria-labelledby="home-pricing">
-      <Container>
-        <div className="home-head">
-          <h2 id="home-pricing" className="ui-h1">{t.pricingTitle}</h2>
-          <p>{t.trialNote}</p>
-        </div>
-        <div className="teaser">
-          {t.pricingPlans.map((plan, i) => (
-            <article key={plan.name} className="teaser__plan" data-highlight={i === 1 || undefined}>
-              <h3 className="ui-h3">{plan.name}</h3>
-              <div className="teaser__price"><span>{plan.price}</span><span className="ui-muted">{plan.period}</span></div>
-              <p className="ui-muted">{plan.detail}</p>
-              <p className="teaser__points">{plan.points}</p>
-            </article>
+        <ul className="figures">
+          {text.items.map(item => (
+            <li key={item.l}>
+              <span className="figures__n">{item.n}</span>
+              <span className="figures__l">{item.l}</span>
+              <Link href={item.href} className="figures__src" aria-label={`${text.verify} : ${item.n} ${item.l}`}>
+                {text.verify}
+                <ArrowRight aria-hidden />
+              </Link>
+            </li>
           ))}
-        </div>
-        <div className="section-cta">
-          <ButtonLink href="/pricing" variant="secondary" iconEnd={<ArrowRight />}>{t.pricingLink}</ButtonLink>
-        </div>
-      </Container>
-    </section>
-  )
-}
-
-export function Questions({ text, faqs }: { text: HomeText['questions']; faqs: readonly { readonly q: string; readonly a: string }[] }) {
-  const structuredData = {
-    '@context': 'https://schema.org',
-    '@type': 'FAQPage',
-    mainEntity: faqs.map(f => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })),
-  }
-  return (
-    <section className="home-section" aria-labelledby="home-questions">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }} />
-      <Container>
-        <div className="questions">
-          <div className="questions__intro">
-            <h2 id="home-questions" className="ui-h1">{text.title}</h2>
-            <p>{text.sub}</p>
-            <div>
-              <ButtonLink href="/faq" variant="secondary" iconEnd={<ArrowRight />}>{text.all}</ButtonLink>
-              <ButtonLink href="/contact" variant="ghost" motion="none">{text.contact}</ButtonLink>
-            </div>
-          </div>
-          <Accordion items={faqs} />
-        </div>
+        </ul>
       </Container>
     </section>
   )

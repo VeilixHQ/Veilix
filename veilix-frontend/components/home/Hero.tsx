@@ -1,6 +1,6 @@
 'use client'
 import { useState } from 'react'
-import { ArrowRight, Lock } from 'lucide-react'
+import { ArrowRight, CodeXml, KeyRound, Lock, ScrollText } from 'lucide-react'
 import type { HomeText } from '@/lib/translations-home'
 import { Button, ButtonLink, Container } from '@/components/ui'
 
@@ -33,6 +33,8 @@ export function VeilScene({ text }: { text: HomeText['veil'] }) {
   )
 }
 
+const FACT_ICONS = [ScrollText, KeyRound, CodeXml]
+
 export function Hero({ text, veil, startHref, startLabel }: { text: HomeText['hero']; veil: HomeText['veil']; startHref: string; startLabel: string }) {
   return (
     <section className="home-hero" aria-labelledby="home-title">
@@ -48,12 +50,15 @@ export function Hero({ text, veil, startHref, startLabel }: { text: HomeText['he
               <ButtonLink href="#fonctionnement" size="lg" variant="secondary" motion="none">{text.how}</ButtonLink>
             </div>
             <dl className="home-hero__facts">
-              {text.facts.map(f => (
-                <div key={f.k}>
-                  <dt>{f.k}</dt>
-                  <dd>{f.v}</dd>
-                </div>
-              ))}
+              {text.facts.map((f, i) => {
+                const Icon = FACT_ICONS[i]
+                return (
+                  <div key={f.k}>
+                    <dt><Icon aria-hidden />{f.k}</dt>
+                    <dd>{f.v}</dd>
+                  </div>
+                )
+              })}
             </dl>
           </div>
           <VeilScene text={veil} />

@@ -123,7 +123,7 @@ export function HowItWorks({ text }: { text: HomeText['how'] }) {
             {step === 0 && (
               <div className="demo__panel" key="s0">
                 <div className="demo-card">
-                  <div className="demo-card__bar"><span className="demo-card__dots" aria-hidden><i /><i /><i /></span>veilix.fr/dashboard</div>
+                  <div className="demo-card__bar">veilix.fr/dashboard</div>
                   <p className="demo-card__label">{text.generateTitle}</p>
                   <div className="demo-alias" data-phase={genPhase}>
                     {display ? <span className="mono">{display}{DOMAIN}</span> : <span className="demo-alias__empty">{text.generateEmpty}</span>}
@@ -141,7 +141,7 @@ export function HowItWorks({ text }: { text: HomeText['how'] }) {
             {step === 1 && (
               <div className="demo__panel" key="s1">
                 <div className="demo-card demo-card--site">
-                  <div className="demo-card__bar"><span className="demo-card__dots" aria-hidden><i /><i /><i /></span><Globe aria-hidden />{text.sender}</div>
+                  <div className="demo-card__bar"><Globe aria-hidden />{text.sender}</div>
                   <p className="ui-h3">{text.siteTitle}</p>
                   <div className="demo-field">
                     <span>{text.siteName}</span>

@@ -2,7 +2,6 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { ContentShell } from '@/components/content/ContentShell'
 import { articleJsonLd, pageMetadata } from '@/lib/seo'
-import { InlineWaitlist } from '@/components/InlineWaitlist'
 import { TableScroll } from '@/components/content/TableScroll'
 
 const PATH = '/email-jetable'
@@ -102,9 +101,6 @@ export default function EmailJetable() {
           <p>{item.a}</p>
         </details>
       ))}
-
-      <h2 id="essayer">Essayer Veilix</h2>
-      <InlineWaitlist pitch="Une adresse jetable qui dure : un alias par site, relayé vers votre boîte, que vous coupez en un clic." />
     </ContentShell>
   )
 }

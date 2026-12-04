@@ -2,7 +2,6 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { ContentShell } from '@/components/content/ContentShell'
 import { articleJsonLd, pageMetadata } from '@/lib/seo'
-import { InlineWaitlist } from '@/components/InlineWaitlist'
 import { TableScroll } from '@/components/content/TableScroll'
 
 const PATH = '/faits-verifies'
@@ -76,9 +75,6 @@ export default function FaitsVerifies() {
           <p>{item.a}</p>
         </details>
       ))}
-
-      <h2 id="essayer">Essayer Veilix</h2>
-      <InlineWaitlist pitch="Service français, open source et hébergé en Europe, sans e-mail ni mot de passe pour créer votre compte." />
 
       <h2 id="sources">Sources</h2>
       <ul>

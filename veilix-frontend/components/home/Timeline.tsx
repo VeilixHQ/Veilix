@@ -48,8 +48,12 @@ function Illustration({ kind, art }: { kind: string; art: Art }) {
     case 'control':
       return (
         <div className="tl-art">
-          <div className="tl-art__row"><span className="mono tl-art__small">{alias}</span><span className="tl-art__switch" aria-hidden /></div>
-          <div className="tl-art__row"><span className="tl-art__small"><Ban aria-hidden />{art.domain} <span className="mono">*.promo.example</span></span><span className="tl-art__badge tl-art__badge--err">{art.blocked}</span></div>
+          <div className="tl-art__row"><span className="mono tl-art__small tl-art__addr">x7k2m9pl4q<wbr />@alias.veilix.fr</span><span className="tl-art__switch" aria-hidden /></div>
+          <div className="tl-art__row tl-art__rule">
+            <Ban aria-hidden className="tl-art__rule-icon" />
+            <span className="tl-art__rule-text"><span>{art.domain}</span><span className="mono">*.promo.example</span></span>
+            <span className="tl-art__badge tl-art__badge--err">{art.blocked}</span>
+          </div>
         </div>
       )
     case 'stats':

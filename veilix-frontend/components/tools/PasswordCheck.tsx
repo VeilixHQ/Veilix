@@ -1,5 +1,5 @@
 'use client'
-import { Button } from '@/components/ui'
+import { Button, Input } from '@/components/ui'
 import { useId, useState } from 'react'
 import { ApiError, pwnedPasswordRange } from '@/lib/api'
 
@@ -42,15 +42,22 @@ export function PasswordCheck() {
   }
 
   return (
-    <form className="inline-waitlist" onSubmit={check}>
-      <p><strong>Vérifier un mot de passe</strong> : il ne quitte jamais votre navigateur.</p>
-      <div className="inline-waitlist-row">
-        <label htmlFor={`${id}-password`} className="sr-only">Mot de passe à vérifier</label>
-        <input id={`${id}-password`} type="password" autoComplete="off" spellCheck={false} placeholder="Mot de passe à vérifier" value={password} onChange={e => { setPassword(e.target.value); setResult(null) }} />
+    <form className="tool-card" onSubmit={check}>
+      <p className="tool-card__intro"><strong>Vérifier un mot de passe</strong> : il ne quitte jamais votre navigateur.</p>
+      <Input
+        id={`${id}-password`}
+        label="Mot de passe à vérifier"
+        type="password"
+        autoComplete="off"
+        spellCheck={false}
+        value={password}
+        onChange={e => { setPassword(e.target.value); setResult(null) }}
+      />
+      <div className="tool-card__actions">
         <Button type="submit" action="search" loading={checking} pendingLabel="Vérification…" disabled={!password} className="tool-submit">Vérifier</Button>
       </div>
       {result?.kind === 'found' && (
-        <p role="status" className="inline-waitlist-error tool-result">
+        <p role="status" className="tool-result tool-result--err">
           {`Ce mot de passe apparaît ${result.count.toLocaleString('fr-FR')} fois dans des fuites connues. Ne l’utilisez plus, et changez-le partout où vous l’utilisez.`}
         </p>
       )}
@@ -59,7 +66,7 @@ export function PasswordCheck() {
           Ce mot de passe n&apos;apparaît dans aucune fuite connue de la base Pwned Passwords. Cela ne garantit pas qu&apos;il est solide : il doit aussi être long et unique.
         </p>
       )}
-      {result?.kind === 'error' && <p role="alert" className="inline-waitlist-error">{result.message}</p>}
+      {result?.kind === 'error' && <p role="alert" className="tool-result tool-result--err">{result.message}</p>}
     </form>
   )
 }

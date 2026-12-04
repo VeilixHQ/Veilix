@@ -1,7 +1,6 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { ContentShell } from '@/components/content/ContentShell'
-import { InlineWaitlist } from '@/components/InlineWaitlist'
 import { CATEGORY_LABELS, formatDate, getAllPosts } from '@/lib/blog'
 import { SITE_URL, pageMetadata } from '@/lib/seo'
 
@@ -51,10 +50,6 @@ export default function BlogIndex() {
           ))}
         </div>
       )}
-
-      <h2 id="essayer">Protéger votre adresse dès maintenant</h2>
-      <p>Avec un alias différent pour chaque site, une fuite n&apos;expose que l&apos;alias concerné : vous le désactivez et votre adresse personnelle reste privée.</p>
-      <InlineWaitlist />
     </ContentShell>
   )
 }

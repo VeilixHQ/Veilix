@@ -145,7 +145,7 @@
   border: 0;
   font-weight: 700;
   color: #ffffff;
-  background: linear-gradient(180deg, #2c3c68 0%, #15224a 50%, #0b1630 100%);
+  background: var(--ink);
   --btn-shadow: 0px 0px 0px 0px #ffffff, 0px 0px 0px 0px #0b1630;
   transition: all var(--dur-3) var(--ease);
 }

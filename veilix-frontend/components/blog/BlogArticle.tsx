@@ -1,6 +1,5 @@
 import Link from 'next/link'
 import { ContentShell } from '@/components/content/ContentShell'
-import { InlineWaitlist } from '@/components/InlineWaitlist'
 import { CATEGORY_LABELS, CATEGORY_LABELS_EN, formatDate, type BlogLang, type BlogPost } from '@/lib/blog'
 import { Markdown } from '@/lib/markdown'
 
@@ -60,7 +59,7 @@ export function BlogArticle({ post, lang, related, alternateSlug, jsonLd }: { po
       {lang === 'fr' && (
         <p>Pour savoir si vous êtes concerné : notre guide <Link href="/adresse-mail-piratee">adresse mail piratée</Link> liste les vérifications à faire, et le <Link href="/mot-de-passe-compromis">vérificateur de mot de passe compromis</Link> teste un mot de passe sans jamais l&apos;envoyer.</p>
       )}
-      {lang === 'fr' ? <InlineWaitlist /> : <Link href="/beta" className="cta">{t.cta}</Link>}
+      <Link href="/beta" className="cta">{t.cta}</Link>
 
       {post.faq.length > 0 && (
         <>
