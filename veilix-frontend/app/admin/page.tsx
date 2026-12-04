@@ -103,7 +103,7 @@ export default function AdminPage() {
           </div>
           <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
             {notice && <span role="status" style={{ fontSize: 12.5, color: 'var(--c-a78bfa)' }}>{notice}</span>}
-            <Button variant="secondary" size="sm" loading={busy} onClick={() => act(adminBeta.tick, 'Tâches exécutées')}>Lancer les tâches maintenant</Button>
+            <Button variant="secondary" size="sm" action="refresh" loading={busy} onClick={() => act(adminBeta.tick, 'Tâches exécutées')}>Lancer les tâches maintenant</Button>
           </div>
         </header>
 
@@ -129,7 +129,7 @@ export default function AdminPage() {
                   {privateBeta.invite_url ? (
                     <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                       <code style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 11.5, padding: '6px 8px', borderRadius: 6, background: 'rgba(var(--ink-rgb),0.04)', color: 'var(--c-cbd5e1)', userSelect: 'all' }}>{privateBeta.invite_url}</code>
-                      <Button variant="secondary" size="sm" onClick={() => copyInvite(privateBeta.invite_url as string)}>{copied ? 'Copié' : 'Copier'}</Button>
+                      <Button variant="secondary" size="sm" action={copied ? 'confirm' : 'copy'} onClick={() => copyInvite(privateBeta.invite_url as string)}>{copied ? 'Copié' : 'Copier'}</Button>
                     </div>
                   ) : (
                     <p style={{ fontSize: 11.5, color: 'var(--c-f87171)', lineHeight: 1.5 }}>BETA_PRIVATE_INVITE_TOKEN n&apos;est pas défini côté serveur : aucune inscription privée possible.</p>
@@ -215,10 +215,10 @@ export default function AdminPage() {
                         <td style={{ ...CELL, fontVariantNumeric: 'tabular-nums' }}>{t.aliases}</td>
                         <td style={{ ...CELL, display: 'flex', gap: 6 }}>
                           {t.code_status !== 'revoked' && t.code_status !== 'released' && (
-                            <Button variant="danger" size="sm" disabled={busy} onClick={() => act(() => adminBeta.revoke(t.code_id), `Code #${t.code_id} révoqué`)}>Révoquer</Button>
+                            <Button variant="danger" size="sm" action="block" disabled={busy} onClick={() => act(() => adminBeta.revoke(t.code_id), `Code #${t.code_id} révoqué`)}>Révoquer</Button>
                           )}
                           {t.key_id && t.key_status === 'suspended' && (
-                            <Button variant="secondary" size="sm" disabled={busy} onClick={() => act(() => adminBeta.reactivate(t.key_id as number), 'Accès réactivé')}>Réactiver</Button>
+                            <Button variant="secondary" size="sm" action="unblock" disabled={busy} onClick={() => act(() => adminBeta.reactivate(t.key_id as number), 'Accès réactivé')}>Réactiver</Button>
                           )}
                         </td>
                       </tr>

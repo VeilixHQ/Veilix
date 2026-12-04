@@ -1,4 +1,5 @@
 'use client'
+import { Button } from '@/components/ui'
 import { useState } from 'react'
 import { SiteNav } from '@/components/landing/SiteNav'
 import { SiteFooter } from '@/components/landing/SiteFooter'
@@ -78,7 +79,7 @@ export default function Contact() {
                 <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--c-94a3b8)', marginBottom: 6 }}>{pt.messageLabel}</label>
                 <textarea value={message} onChange={e => setMessage(e.target.value)} placeholder={pt.messagePlaceholder} rows={5} required />
               </div>
-              <button type="submit" style={{ padding: '11px', borderRadius: 9, background: 'var(--ink)', border: 'none', color: '#fff', fontSize: 14, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', marginTop: 4 }}>{pt.send}</button>
+              <Button type="submit" action="send" block size="lg" style={{ marginTop: 4 }}>{pt.send}</Button>
             </form>
           </div>
         ) : (

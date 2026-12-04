@@ -20,7 +20,6 @@ import { NotificationsPanel } from '@/components/settings/NotificationsPanel'
 import { RecoveryPanel } from '@/components/settings/RecoveryPanel'
 import { DomainsPanel } from '@/components/settings/DomainsPanel'
 import { MailboxesPanel } from '@/components/settings/MailboxesPanel'
-import { Download, Eye } from 'lucide-react'
 import { Container, CopyButton, Spinner } from '@/components/ui'
 import '@/components/app/app.css'
 import { DeleteAccount } from '@/components/BetaPanel'
@@ -208,7 +207,7 @@ export default function SettingsPage() {
               <section className="ui-panel" aria-labelledby="key-title">
                 <H2><span id="key-title">Clé d&apos;accès</span></H2>
                 <P>Votre clé donne un accès complet à votre compte. Vous n&apos;en avez normalement pas besoin : pour vous reconnecter, utilisez votre passkey, votre fichier ou votre phrase de 12 mots.</P>
-                <Button variant="secondary" size="sm" icon={<Eye />} onClick={() => setShowKey(true)}>Afficher ma clé</Button>
+                <Button variant="secondary" size="sm" action="reveal" onClick={() => setShowKey(true)}>Afficher ma clé</Button>
               </section>
             </>
           )}
@@ -231,7 +230,7 @@ export default function SettingsPage() {
                 {billingStatus?.can_manage ? (
                   <>
                     <P>Moyen de paiement, factures, changement d&apos;offre et résiliation se gèrent dans l&apos;espace sécurisé de Stripe, notre prestataire de paiement.</P>
-                    <Button variant="primary" size="md" loading={openingPortal} pendingLabel="Ouverture de Stripe…" onClick={handleManageSubscription}>Gérer mon abonnement</Button>
+                    <Button variant="primary" size="md" action="external" progress loading={openingPortal} pendingLabel="Ouverture de Stripe…" onClick={handleManageSubscription}>Gérer mon abonnement</Button>
                   </>
                 ) : billingStatus?.open && !subscribed ? (
                   <ButtonLink href="/pricing" size="md">Choisir une offre</ButtonLink>
@@ -255,7 +254,7 @@ export default function SettingsPage() {
               <section className="ui-panel" aria-labelledby="export-title">
                 <H2><span id="export-title">Exporter mes données</span></H2>
                 <P>Un fichier JSON avec vos alias, leurs notes et compteurs, vos boîtes de réception, vos expéditeurs bloqués, vos préférences et vos moyens de récupération (sans leur secret). Votre clé d&apos;accès n&apos;y figure pas.</P>
-                <Button variant="secondary" size="sm" motion="download" icon={<Download />} loading={exporting} pendingLabel="Préparation…" onClick={handleExport}>Télécharger mes données (JSON)</Button>
+                <Button variant="secondary" size="sm" action="download" loading={exporting} pendingLabel="Préparation…" onClick={handleExport}>Télécharger mes données (JSON)</Button>
               </section>
               <DeleteAccount />
               <p className="ui-muted" style={{ fontSize: 'var(--t-sm)' }}>

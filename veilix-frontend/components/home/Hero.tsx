@@ -8,7 +8,6 @@ export function VeilScene({ text }: { text: HomeText['veil'] }) {
   const [veiled, setVeiled] = useState(true)
   return (
     <figure className="veil-scene">
-      <figcaption>{text.caption}</figcaption>
       <div className="veil-mail">
         <dl>
           <div className="veil-mail__row"><dt>{text.from}</dt><dd>{text.sender}</dd></div>
@@ -26,7 +25,7 @@ export function VeilScene({ text }: { text: HomeText['veil'] }) {
         </div>
       </div>
       <div className="veil-toggle">
-        <Button variant="secondary" size="sm" aria-pressed={!veiled} aria-controls="veil-under" onClick={() => setVeiled(v => !v)}>
+        <Button variant="glass" size="sm" action="reveal" aria-pressed={!veiled} aria-controls="veil-under" onClick={() => setVeiled(v => !v)}>
           {veiled ? text.show : text.hide}
         </Button>
       </div>

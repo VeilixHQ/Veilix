@@ -20,7 +20,7 @@ export function SessionExpiredModal({ onClose }: Props) {
       maxWidth={380}
       description="Cet appareil est déclaré comme partagé : vous avez été déconnecté après 15 minutes d'inactivité. Reconnectez-vous avec votre passkey, votre fichier ou votre phrase."
     >
-      <Button variant="primary" size="lg" onClick={handleClose} style={{ width: '100%' }}>Me reconnecter</Button>
+      <Button variant="primary" size="lg" action="login" onClick={handleClose} style={{ width: '100%' }}>Me reconnecter</Button>
     </Modal>
   )
 }

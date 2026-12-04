@@ -1,15 +1,21 @@
 import Link from 'next/link'
-import Image from 'next/image'
+
+export function LogoMark({ size = 22, className }: { size?: number; className?: string }) {
+  return (
+    <svg className={className} width={size} height={size * (75 / 84)} viewBox="8 12.5 84 75" aria-hidden focusable="false">
+      <g fill="currentColor">
+        <polygon points="91.00,14.06 68.80,15.23 44.84,62.37 44.45,46.40 9.00,33.35 9.39,39.97 10.75,47.76 12.90,54.19 16.60,61.39 22.05,68.80 29.06,76.00 38.61,83.60 43.28,86.71 44.25,86.71 64.12,68.99" />
+        <polygon points="44.84,42.70 44.64,20.88 39.58,13.09 23.80,14.45 16.40,16.40 9.00,19.71 9.19,30.81" />
+      </g>
+    </svg>
+  )
+}
 
 export function Logo({ href = '/', label = 'Veilix, accueil', size = 'md' }: { href?: string; label?: string; size?: 'sm' | 'md' }) {
-  const scale = size === 'sm' ? 46 : 54
-  const box = size === 'sm' ? { w: 20, h: 18, o: -13 } : { w: 23, h: 21, o: -16 }
   return (
-    <Link href={href} aria-label={label} style={{ display: 'inline-flex', alignItems: 'center', gap: 9, textDecoration: 'none', color: 'var(--ink)', flex: 'none' }}>
-      <span aria-hidden style={{ width: box.w, height: box.h, position: 'relative', overflow: 'hidden', flex: 'none' }}>
-        <Image src="/vlx-black.svg" alt="" width={scale} height={scale} priority style={{ position: 'absolute', left: box.o, top: box.o, width: scale, height: scale, maxWidth: 'none' }} />
-      </span>
-      <span style={{ fontSize: size === 'sm' ? 17 : 19, fontWeight: 650, letterSpacing: '-0.025em', lineHeight: 1 }}>Veilix</span>
+    <Link href={href} aria-label={label} className="ui-logo" data-size={size}>
+      <LogoMark size={size === 'sm' ? 20 : 23} />
+      <span>Veilix</span>
     </Link>
   )
 }

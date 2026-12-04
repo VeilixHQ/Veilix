@@ -98,7 +98,7 @@ export default function ConfirmDestination() {
             <p style={{ fontSize: 14, color: 'var(--c-94a3b8)', lineHeight: 1.7, marginBottom: 24 }}>{body}</p>
 
             {(step === 'ready' || step === 'confirming') && (
-              <Button variant="primary" size="lg" loading={step === 'confirming'} onClick={handleConfirm} style={{ width: '100%' }}>
+              <Button variant="primary" size="lg" action="confirm" loading={step === 'confirming'} onClick={handleConfirm} style={{ width: '100%' }}>
                 {text.confirm}
               </Button>
             )}

@@ -1,4 +1,5 @@
 'use client'
+import { Button } from '@/components/ui'
 import { useId, useState } from 'react'
 import { ApiError, pwnedPasswordRange } from '@/lib/api'
 
@@ -46,7 +47,7 @@ export function PasswordCheck() {
       <div className="inline-waitlist-row">
         <label htmlFor={`${id}-password`} className="sr-only">Mot de passe à vérifier</label>
         <input id={`${id}-password`} type="password" autoComplete="off" spellCheck={false} placeholder="Mot de passe à vérifier" value={password} onChange={e => { setPassword(e.target.value); setResult(null) }} />
-        <button type="submit" disabled={!password || checking}>{checking ? 'Vérification…' : 'Vérifier'}</button>
+        <Button type="submit" action="search" loading={checking} pendingLabel="Vérification…" disabled={!password} style={{ height: 44 }}>Vérifier</Button>
       </div>
       {result?.kind === 'found' && (
         <p role="status" className="inline-waitlist-error" style={{ fontSize: 14 }}>
@@ -54,7 +55,7 @@ export function PasswordCheck() {
         </p>
       )}
       {result?.kind === 'clean' && (
-        <p role="status" style={{ margin: '10px 0 0', fontSize: 14, color: 'var(--c-4ade80, #4ade80)' }}>
+        <p role="status" style={{ margin: '10px 0 0', fontSize: 14, color: 'var(--ok)' }}>
           Ce mot de passe n&apos;apparaît dans aucune fuite connue de la base Pwned Passwords. Cela ne garantit pas qu&apos;il est solide : il doit aussi être long et unique.
         </p>
       )}

@@ -1,7 +1,8 @@
 'use client'
-import { useEffect, useRef, useState } from 'react'
-import type { ReactNode } from 'react'
-import { Check, Copy } from 'lucide-react'
+import Link from 'next/link'
+import { forwardRef, useEffect, useRef, useState } from 'react'
+import type { ButtonHTMLAttributes, ReactNode } from 'react'
+import { ArrowLeft, Check, Copy, Trash2 } from 'lucide-react'
 import { Button, type ButtonSize, type ButtonVariant } from './Button'
 import { announce } from './Toast'
 
@@ -44,7 +45,7 @@ export function CopyButton({ value, label = 'Copier', copiedLabel = 'Copié', ar
 
   if (appearance === 'button') {
     return (
-      <Button variant={variant} size={size} onClick={copy} data-copied={copied} aria-label={ariaLabel} icon={swap}>
+      <Button variant={variant} size={size} onClick={copy} data-copied={copied} data-action="copy" aria-label={ariaLabel} icon={swap}>
         {copied ? copiedLabel : label}
       </Button>
     )
@@ -100,9 +101,13 @@ export function ConfirmButton({ onConfirm, children, confirmLabel = 'Confirmer',
   }
 
   if (!armed) {
+    if (iconOnly || !icon) {
+      const text = typeof children === 'string' ? children : 'Supprimer'
+      return <DeleteButton size={size === 'sm' ? 'sm' : 'md'} label={text} openWidth={Math.max(136, text.length * 8 + 56)} aria-label={ariaLabel} onClick={arm} />
+    }
     return (
-      <Button variant="danger" size={size} icon={icon} iconOnly={iconOnly} aria-label={ariaLabel} onClick={arm}>
-        {iconOnly ? undefined : children}
+      <Button variant="danger" size={size} icon={icon} aria-label={ariaLabel} onClick={arm}>
+        {children}
       </Button>
     )
   }
@@ -114,4 +119,52 @@ export function ConfirmButton({ onConfirm, children, confirmLabel = 'Confirmer',
       {!pending && <Button variant="ghost" size={size} onClick={disarm}>{cancelLabel}</Button>}
     </span>
   )
+}
+
+export interface DeleteButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children'> {
+  label?: string
+  size?: 'sm' | 'md'
+  block?: boolean
+  loading?: boolean
+  open?: boolean
+  openWidth?: number
+}
+
+export const DeleteButton = forwardRef<HTMLButtonElement, DeleteButtonProps>(function DeleteButton(
+  { label = 'Supprimer', size = 'md', block, loading, open, openWidth, className, disabled, type = 'button', style, ...rest },
+  ref,
+) {
+  const cls = ['ui-delete', size === 'sm' && 'ui-delete--sm', block && 'ui-delete--block', className].filter(Boolean).join(' ')
+  return (
+    <button
+      ref={ref}
+      type={type}
+      className={cls}
+      aria-label={rest['aria-label'] ?? label}
+      aria-busy={loading || undefined}
+      data-state={loading ? 'pending' : undefined}
+      data-open={open || undefined}
+      disabled={disabled || loading}
+      style={{ ...(openWidth ? { ['--open-w' as string]: `${openWidth}px` } : {}), ...style }}
+      {...rest}
+    >
+      <Trash2 className="ui-delete__icon" aria-hidden strokeWidth={2.4} />
+      <span className="ui-delete__text" aria-hidden>{label}</span>
+      {loading && <span className="ui-spinner ui-delete__spinner" aria-hidden style={{ right: 14 }} />}
+    </button>
+  )
+})
+
+type BackProps = { label?: string; size?: 'sm' | 'md'; block?: boolean; className?: string }
+
+export function BackButton({ label = 'Retour', size = 'md', block, className, href, onClick, ...rest }: BackProps & { href?: string; onClick?: () => void; 'aria-label'?: string }) {
+  const cls = ['ui-back', size === 'sm' && 'ui-back--sm', block && 'ui-back--block', className].filter(Boolean).join(' ')
+  const inner = (
+    <>
+      <span className="ui-back__fill" aria-hidden><ArrowLeft strokeWidth={2.2} /></span>
+      <span className="ui-back__label">{label}</span>
+    </>
+  )
+  if (href) return <Link href={href} className={cls} {...rest}>{inner}</Link>
+  return <button type="button" className={cls} onClick={onClick} {...rest}>{inner}</button>
 }

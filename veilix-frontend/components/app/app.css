@@ -102,3 +102,8 @@
   .alias-row--compact .alias-row__actions { grid-column: 1; justify-content: space-between; }
 }
 @media (max-width: 560px) { .mailbox-setup { grid-template-columns: minmax(0, 1fr); } }
+.access-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.access-actions > .ui-btn { flex: 1 1 180px; }
+@media (max-width: 480px) { .access-actions .ui-back { min-width: 0; padding: 0 16px 0 54px; } .access-actions .ui-back__fill { width: 40px; } .access-actions .ui-back:hover .ui-back__fill, .access-actions .ui-back:focus-visible .ui-back__fill { width: calc(100% - 8px); } }
+.modal-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.modal-actions__end { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; }

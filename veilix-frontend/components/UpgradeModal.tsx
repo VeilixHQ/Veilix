@@ -23,7 +23,7 @@ export function UpgradeModal({ reason, onClose }: { reason: UpgradeReason; onClo
     <Modal title={content.title} description={content.text} onClose={onClose}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         <ButtonLink href="/pricing" size="md" style={{ width: '100%' }}>{content.link}</ButtonLink>
-        <Button variant="secondary" size="md" onClick={onClose} style={{ width: '100%' }}>Fermer</Button>
+        <Button variant="ghost" size="md" onClick={onClose} style={{ width: '100%' }}>Fermer</Button>
       </div>
     </Modal>
   )

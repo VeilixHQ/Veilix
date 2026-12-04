@@ -1,6 +1,5 @@
 'use client'
 import { useEffect, useState } from 'react'
-import { Ban } from 'lucide-react'
 import { ApiError, BlockedSender, blockSender, getBlockedSenders, unblockSender } from '@/lib/api'
 import { FT, errorMessage } from '@/lib/translations-features'
 import type { Lang } from '@/lib/translations'
@@ -62,7 +61,7 @@ export function BlockedSendersModal({ lang, aliasId, aliasEmail, onClose, onToas
         <div style={{ flex: 1, minWidth: 0 }}>
           <Input value={value} onChange={e => setValue(e.target.value)} placeholder={t.placeholder} aria-label={t.placeholder} autoComplete="off" spellCheck={false} mono />
         </div>
-        <Button type="submit" variant="danger" icon={<Ban />} loading={busy} disabled={!value.trim()} style={{ height: 44 }}>{t.add}</Button>
+        <Button type="submit" variant="danger" action="block" loading={busy} disabled={!value.trim()} style={{ height: 44 }}>{t.add}</Button>
       </form>
       {items === null ? (
         <Spinner label={FT[lang].settings.loading} />
@@ -76,7 +75,7 @@ export function BlockedSendersModal({ lang, aliasId, aliasEmail, onClose, onToas
                 <div className="mono" style={{ fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.sender}</div>
                 <div className="ui-faint ui-num" style={{ fontSize: 'var(--t-xs)' }}>{t.count(item.blocked_count)}</div>
               </div>
-              <Button variant="secondary" size="sm" loading={removing === item.id} onClick={() => remove(item.id)}>{t.remove}</Button>
+              <Button variant="secondary" size="sm" action="unblock" loading={removing === item.id} onClick={() => remove(item.id)}>{t.remove}</Button>
             </li>
           ))}
         </ul>

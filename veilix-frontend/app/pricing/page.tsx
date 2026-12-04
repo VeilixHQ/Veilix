@@ -1,6 +1,6 @@
 'use client'
 import { useEffect, useState } from 'react'
-import { ArrowRight, Check, Lock } from 'lucide-react'
+import { ArrowRight, Check } from 'lucide-react'
 import { SiteNav } from '@/components/landing/SiteNav'
 import { SiteFooter } from '@/components/landing/SiteFooter'
 import { Accordion, Button, ButtonLink, Container, Meter, Notice, Segmented, Tag } from '@/components/ui'
@@ -278,7 +278,7 @@ export default function Pricing() {
                 </Notice>
               )}
               {subscribed && (
-                <Notice role="status" actions={<Button size="sm" iconEnd={<ArrowRight />} loading={paying === 'portal'} pendingLabel={tx.redirect} onClick={openPortal}>{tx.manage}</Button>}>
+                <Notice role="status" actions={<Button size="sm" action="external" loading={paying === 'portal'} pendingLabel={tx.redirect} onClick={openPortal}>{tx.manage}</Button>}>
                   {tx.subscribed}
                 </Notice>
               )}
@@ -336,8 +336,7 @@ export default function Pricing() {
                             variant={highlight ? 'primary' : 'secondary'}
                             size="lg"
                             block
-                            icon={<Lock />}
-                            progress
+                            action="pay"
                             loading={payingThis}
                             pendingLabel={tx.redirect}
                             disabled={paying !== null && !payingThis}

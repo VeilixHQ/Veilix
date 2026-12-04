@@ -131,7 +131,7 @@ export default function BetaPage() {
               <p style={{ fontSize: 13, color: 'var(--c-94a3b8)', lineHeight: 1.7, marginBottom: 20 }}>
                 Vérifiez votre boîte mail : vous y trouverez votre code, ou votre place dans la liste d&apos;attente. Dès qu&apos;une place se libère, le code vous est envoyé automatiquement.
               </p>
-              <ButtonLink href="/access?mode=code" size="md" style={{ width: '100%' }}>J&apos;ai mon code</ButtonLink>
+              <ButtonLink href="/access?mode=code" size="md" action="key" block>J&apos;ai mon code</ButtonLink>
             </div>
           ) : view === 'loading' ? (
             <div style={{ ...CARD, textAlign: 'center' }} role="status">
@@ -206,7 +206,7 @@ export default function BetaPage() {
 
               {error && <p role="alert" style={{ fontSize: 13, color: 'var(--c-f87171)' }}>{error}</p>}
 
-              <Button type="submit" variant="primary" size="lg" loading={sending} disabled={!canSubmit} style={{ width: '100%' }}>
+              <Button type="submit" variant="primary" size="lg" action="signup" block loading={sending} disabled={!canSubmit}>
                 Recevoir mon code
               </Button>
               <p style={{ fontSize: 12, color: 'var(--c-64748b)', textAlign: 'center' }}>

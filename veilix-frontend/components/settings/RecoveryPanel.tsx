@@ -5,7 +5,7 @@ import { getIdentity } from '@/lib/crypto'
 import { createPasskey, createRecoveryFile, recoveryErrorMessage, saveFile } from '@/lib/recovery'
 import { usePasskeyAvailable } from '@/hooks/usePasskeyAvailable'
 import type { Lang } from '@/lib/translations'
-import { buttonClass } from '@/components/ui'
+import { Button, DeleteButton } from '@/components/ui'
 
 const TEXT = {
   fr: {
@@ -124,8 +124,8 @@ export function RecoveryPanel({ lang, onToast }: { lang: Lang; onToast: (message
       <h2 style={{ fontSize: 16, fontWeight: 700, marginBottom: 6 }}>{t.title}</h2>
       <p style={{ fontSize: 13, color: 'var(--c-64748b)', marginBottom: 16, lineHeight: 1.6 }}>{t.desc}</p>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 16 }}>
-        <button type="button" onClick={addPasskey} disabled={busy || !canPasskey} title={canPasskey ? undefined : t.noPasskey} className={buttonClass({ variant: 'primary', size: 'sm' })}>{t.addPasskey}</button>
-        <button type="button" onClick={addFile} disabled={busy} className={buttonClass({ variant: 'secondary', size: 'sm' })}>{t.addFile}</button>
+        <Button variant="primary" size="sm" action="key" type="button" onClick={addPasskey} disabled={busy || !canPasskey} title={canPasskey ? undefined : t.noPasskey}>{t.addPasskey}</Button>
+        <Button variant="secondary" size="sm" action="download" type="button" onClick={addFile} disabled={busy}>{t.addFile}</Button>
       </div>
       {methods === null ? (
         <p style={{ fontSize: 13, color: 'var(--c-64748b)' }}>{t.loading}</p>
@@ -142,7 +142,7 @@ export function RecoveryPanel({ lang, onToast }: { lang: Lang; onToast: (message
                   {method.last_used_at ? `, ${t.used} ${new Date(method.last_used_at).toLocaleDateString(locale)}` : ''}
                 </div>
               </div>
-              <button type="button" onClick={() => revoke(method.id)} className={buttonClass({ variant: 'danger', size: 'sm' })}>{t.revoke}</button>
+              <DeleteButton size="sm" label={t.revoke} openWidth={150} onClick={() => revoke(method.id)} />
             </li>
           ))}
         </ul>
