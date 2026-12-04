@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { Translations } from '@/lib/translations'
 import { Container, Logo } from '@/components/ui'
 import { GithubStarButton } from './GithubStarButton'
+import { StatusLink } from './StatusLink'
 
 const SOCIAL_LINKS = [
   {
@@ -26,13 +27,17 @@ const SOCIAL_LINKS = [
 ]
 
 export function SiteFooter({ t, compact = false }: { t: Translations; compact?: boolean }) {
+  const lang = t.footerLocale.startsWith('fr') ? 'fr' : 'en'
   if (compact) {
     const legal = t.footerCols[t.footerCols.length - 1]
     return (
       <footer className="site-footer site-footer--compact">
         <Container>
           <div className="site-footer__base site-footer__base--flush">
-            <span>{t.footerCopy}</span>
+            <div className="site-footer__meta">
+              <span>{t.footerCopy}</span>
+              <StatusLink lang={lang} newTab={t.footerNewTab} />
+            </div>
             <ul className="site-footer__inline">
               {[{ label: 'Aide', href: '/faq' }, { label: 'Contact', href: '/contact' }, ...legal.links].map(link => (
                 <li key={link.href}><Link href={link.href} className="site-footer__link">{link.label}</Link></li>
@@ -75,7 +80,10 @@ export function SiteFooter({ t, compact = false }: { t: Translations; compact?: 
           ))}
         </div>
         <div className="site-footer__base">
-          <span>{t.footerCopy}</span>
+          <div className="site-footer__meta">
+            <span>{t.footerCopy}</span>
+            <StatusLink lang={lang} newTab={t.footerNewTab} />
+          </div>
           <GithubStarButton label={t.footerStar} countLabel={t.footerStarCount} newTab={t.footerNewTab} locale={t.footerLocale} />
         </div>
       </Container>

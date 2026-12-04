@@ -23,6 +23,15 @@ export const SAMPLE_ALIASES: Alias[] = [
 
 export type ApiCall = { method: string; path: string; body: unknown }
 
+export const SAMPLE_STATUS = {
+  state: 'operational',
+  checkedAt: '2026-12-04T09:30:00.000Z',
+  services: [
+    { name: 'Site web', state: 'operational', availability: 1, days: Array.from({ length: 10 }, (_, i) => ({ day: new Date(Date.UTC(2026, 10, 25 + i)).toISOString().slice(0, 10), state: 'operational' })) },
+    { name: 'Application et relais des e-mails', state: 'operational', availability: 1, days: Array.from({ length: 10 }, (_, i) => ({ day: new Date(Date.UTC(2026, 10, 25 + i)).toISOString().slice(0, 10), state: 'operational' })) },
+  ],
+}
+
 export type ApiState = {
   aliases: Alias[]
   plan: string
@@ -90,6 +99,7 @@ export async function installApi(context: BrowserContext, state: ApiState) {
     return route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify(respond(state, request.method(), path, body)) })
   })
   await context.route('**/api/github-stars', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ stars: 4 }) }))
+  await context.route('**/api/status', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ status: SAMPLE_STATUS }) }))
 }
 
 export async function signIn(page: Page) {
