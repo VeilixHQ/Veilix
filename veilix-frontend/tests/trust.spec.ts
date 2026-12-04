@@ -32,3 +32,21 @@ test('le pied de page renvoie vers la page d’état', async ({ page, api }) => 
   await expect(link).toHaveAttribute('href', 'https://status.veilix.fr')
   await expect(link).toContainText('Tous les services fonctionnent')
 })
+
+test('l’encart d’état réserve sa place pendant le chargement', async ({ page, api }) => {
+  void api
+  let release: () => void = () => {}
+  const gate = new Promise<void>(resolve => { release = resolve })
+  await page.route('**/api/status', async route => {
+    await gate
+    await route.fallback()
+  })
+  await page.goto('/securite')
+  const panel = page.locator('.sec-status')
+  await expect(panel).toHaveAttribute('aria-busy', 'true')
+  await expect(panel.locator('.sec-status__skeleton-bars')).toHaveCount(2)
+  release()
+  await expect(panel).toHaveAttribute('aria-busy', 'false')
+  await expect(panel.locator('.sec-status__skeleton-bars')).toHaveCount(0)
+  await expect(panel.locator('.sec-status__service')).toHaveCount(2)
+})

@@ -71,6 +71,11 @@
 .sec-status__bars span[data-state='downtime'] { background: var(--err); }
 .sec-status__bars span[data-state='maintenance'] { background: var(--link); }
 .sec-status__meta { font-size: 12px; line-height: 1.6; color: var(--ink-3); }
+.sec-status__skeleton-name { display: block; width: 96px; height: 14px; margin: 3px 0; }
+.sec-status__skeleton-bars { display: block; height: 26px; margin-bottom: 8px; }
+.sec-status__skeleton-meta { display: block; width: min(420px, 90%); height: 12px; margin: 4px 0 3px; }
+.sec-status__skeleton-meta--more { display: none; width: 55%; margin-top: 7px; }
+@media (max-width: 640px) { .sec-status__skeleton-meta--more { display: block; } }
 .sec-status__foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; padding-top: 14px; border-top: 1px solid var(--line-soft); }
 .sec-status__foot .sec-link { margin-top: 0; }
 
