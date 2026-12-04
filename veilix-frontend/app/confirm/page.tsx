@@ -90,7 +90,7 @@ export default function ConfirmDestination() {
     <div className="content-shell">
       <SiteNav t={t} lang={lang} setLang={setLang} mode="public" hideNavLinks />
 
-      <section className="wait-shell wait-shell--full">
+      <main id="contenu" className="wait-shell wait-shell--full">
         {step !== 'loading' && (
           <div role={step === 'error' || step === 'missing' ? 'alert' : 'status'} className="wait-card wait-card--center confirm-card">
             <div className="doc-eyebrow">{text.kicker}</div>
@@ -108,7 +108,7 @@ export default function ConfirmDestination() {
             )}
           </div>
         )}
-      </section>
+      </main>
 
       <SiteFooter t={t} />
     </div>

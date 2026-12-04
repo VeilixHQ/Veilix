@@ -39,3 +39,14 @@ test('chaque page a un seul titre principal et une langue déclarée', async ({ 
     await expect(page.locator('html')).toHaveAttribute('lang', /fr|en/)
   }
 })
+
+test('les pages anglaises déclarent l’anglais dès le HTML serveur', async ({ page, api }) => {
+  void api
+  const response = await page.goto('/en/blog')
+  expect(await response?.text()).toMatch(/<html[^>]*lang="en"/)
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+  await expect(page.locator('.skip-link')).toHaveText('Skip to content')
+  await page.goto('/blog')
+  await expect(page.locator('html')).toHaveAttribute('lang', 'fr')
+  await expect(page.locator('.skip-link')).toHaveText('Aller au contenu')
+})

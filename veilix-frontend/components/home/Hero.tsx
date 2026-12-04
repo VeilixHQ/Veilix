@@ -13,7 +13,7 @@ export function VeilScene({ text }: { text: HomeText['veil'] }) {
           <div className="veil-mail__row"><dt>{text.from}</dt><dd>{text.sender}</dd></div>
           <div className="veil-mail__row"><dt>{text.to}</dt><dd className="mono">x7k2m9pl4q@alias.veilix.fr</dd></div>
         </dl>
-        <h3>{text.subject}</h3>
+        <p className="veil-mail__subject">{text.subject}</p>
         <p>{text.body}</p>
       </div>
       <div className="veil-under" data-veiled={veiled} id="veil-under">

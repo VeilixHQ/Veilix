@@ -1,10 +1,12 @@
 import type { Metadata } from 'next'
+import { headers } from 'next/headers'
 import { connection } from 'next/server'
 import localFont from 'next/font/local'
 import './globals.css'
 import '@/components/ui/ui.css'
 import { ChannelCapture } from '@/components/ChannelCapture'
 import { SiteAnalytics } from '@/components/SiteAnalytics'
+import { SkipLink } from '@/components/SkipLink'
 
 const sans = localFont({
   src: '../node_modules/@fontsource-variable/instrument-sans/files/instrument-sans-latin-wght-normal.woff2',
@@ -127,10 +129,11 @@ const STRUCTURED_DATA = {
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   await connection()
+  const lang = (await headers()).get('x-veilix-lang') === 'en' ? 'en' : 'fr'
   return (
-    <html lang="fr" data-scroll-behavior="smooth" className={`${sans.variable} ${mono.variable}`}>
+    <html lang={lang} data-scroll-behavior="smooth" className={`${sans.variable} ${mono.variable}`}>
       <body>
-        <a href="#contenu" className="skip-link">Aller au contenu</a>
+        <SkipLink lang={lang} />
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(STRUCTURED_DATA) }} />
         <ChannelCapture />
         {children}

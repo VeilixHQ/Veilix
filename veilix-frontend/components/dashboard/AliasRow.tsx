@@ -202,9 +202,9 @@ export function AliasRow({ alias, copied, highlighted, leaving, busy, showDestin
   )
 }
 
-export function AliasSkeleton({ rows = 3 }: { rows?: number }) {
+export function AliasSkeleton({ rows = 3, label = 'Chargement de vos alias' }: { rows?: number; label?: string }) {
   return (
-    <div className="alias-skeleton" role="status" aria-label="Chargement de vos alias">
+    <div className="alias-skeleton" role="status" aria-label={label}>
       {Array.from({ length: rows }, (_, index) => (
         <div key={index} className="alias-skeleton__row" aria-hidden>
           <div className="alias-skeleton__main">

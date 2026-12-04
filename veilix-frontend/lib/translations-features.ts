@@ -37,7 +37,7 @@ const fr = {
   } as Record<string, string>,
   dashboard: {
     destinations: (used: number, limit: number | null | undefined) => `Boîtes de destination : ${used}${limit ? ` / ${limit}` : ''}`,
-    stats: (forwarded: number, blocked: number) => `${forwarded} transféré${forwarded > 1 ? 's' : ''} · ${blocked} bloqué${blocked > 1 ? 's' : ''}`,
+    stats: (forwarded: number, blocked: number) => `${forwarded} transféré${forwarded > 1 ? 's' : ''}, ${blocked} bloqué${blocked > 1 ? 's' : ''}`,
     leak: 'Expéditeur inhabituel',
     leakTitle: 'Un nouvel expéditeur écrit à cet alias : votre adresse a peut-être été partagée ou a fuité.',
     dismiss: 'Ignorer',
@@ -167,7 +167,7 @@ const en: Dict = {
   },
   dashboard: {
     destinations: (used: number, limit: number | null | undefined) => `Destination inboxes: ${used}${limit ? ` / ${limit}` : ''}`,
-    stats: (forwarded: number, blocked: number) => `${forwarded} forwarded · ${blocked} blocked`,
+    stats: (forwarded: number, blocked: number) => `${forwarded} forwarded, ${blocked} blocked`,
     leak: 'Unusual sender',
     leakTitle: 'A new sender is writing to this alias: your address may have been shared or leaked.',
     dismiss: 'Dismiss',

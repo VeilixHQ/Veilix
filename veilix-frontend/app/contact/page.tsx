@@ -27,7 +27,7 @@ export default function Contact() {
     <div className="content-shell">
       <SiteNav t={t} lang={lang} setLang={setLang} mode="public" hideNavLinks />
 
-      <div id="contenu" className="page-wrap doc doc--narrow">
+      <main id="contenu" className="page-wrap doc doc--narrow">
         <div className="doc-head">
           <div className="doc-eyebrow">{pt.kicker}</div>
           <h1 className="ui-h1">{pt.title}</h1>
@@ -73,7 +73,7 @@ export default function Contact() {
         ) : (
           <Notice tone="ok" title={pt.sentTitle} role="status">{pt.sentDesc}</Notice>
         )}
-      </div>
+      </main>
 
       <SiteFooter t={t} />
     </div>

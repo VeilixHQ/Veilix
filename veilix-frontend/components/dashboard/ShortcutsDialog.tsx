@@ -1,16 +1,19 @@
 'use client'
 import { Dialog, Kbd } from '@/components/ui'
+import { APP } from '@/lib/translations-app'
+import type { Lang } from '@/lib/translations'
 
-export function ShortcutsDialog({ open, onClose, modifier }: { open: boolean; onClose: () => void; modifier: string }) {
+export function ShortcutsDialog({ open, onClose, modifier, lang = 'fr' }: { open: boolean; onClose: () => void; modifier: string; lang?: Lang }) {
+  const text = APP[lang].shortcuts
   const rows: { keys: string[]; label: string }[] = [
-    { keys: [modifier, 'K'], label: 'Rechercher un alias ou une action' },
-    { keys: ['/'], label: 'Filtrer la liste des alias' },
-    { keys: ['N'], label: 'Nouvel alias avec options' },
-    { keys: ['?'], label: 'Afficher cette aide' },
-    { keys: ['Échap'], label: 'Fermer une fenêtre' },
+    { keys: [modifier, 'K'], label: text.find },
+    { keys: ['/'], label: text.filter },
+    { keys: ['N'], label: text.create },
+    { keys: ['?'], label: text.help },
+    { keys: [text.escape], label: text.close },
   ]
   return (
-    <Dialog open={open} onClose={onClose} title="Raccourcis clavier" description="Disponibles sur la page de vos alias, hors champ de saisie.">
+    <Dialog open={open} onClose={onClose} title={text.title} description={text.description} closeLabel={APP[lang].common.close}>
       <dl className="shortcuts">
         {rows.map(row => (
           <div key={row.label} className="shortcuts__row">

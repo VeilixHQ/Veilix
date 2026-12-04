@@ -1,24 +1,29 @@
 'use client'
 import { Modal } from '@/components/Modal'
 import { Button } from '@/components/Button'
+import { APP } from '@/lib/translations-app'
+import type { Lang } from '@/lib/translations'
 
 interface Props {
   countdown: number
   onStay: () => void
+  lang?: Lang
 }
 
-export function InactivityWarning({ countdown, onStay }: Props) {
+export function InactivityWarning({ countdown, onStay, lang = 'fr' }: Props) {
+  const text = APP[lang]
   return (
     <Modal
-      title="Session inactive"
+      title={text.session.idleTitle}
       onClose={onStay}
       maxWidth={380}
-      description="Cet appareil est déclaré comme partagé : sans activité, vous êtes déconnecté pour protéger votre compte."
+      closeLabel={text.common.close}
+      description={text.session.idleText}
     >
       <p aria-live="polite" className="modal-text">
-        Déconnexion dans <strong className="countdown" data-urgent={countdown <= 5 ? '' : undefined}>{countdown} s</strong>
+        {text.session.countdown}<strong className="countdown" data-urgent={countdown <= 5 ? '' : undefined}>{countdown} s</strong>
       </p>
-      <Button variant="primary" size="lg" action="refresh" onClick={onStay} block>Rester connecté</Button>
+      <Button variant="primary" size="lg" action="refresh" onClick={onStay} block>{text.session.stay}</Button>
     </Modal>
   )
 }

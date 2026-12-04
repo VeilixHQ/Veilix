@@ -3,6 +3,8 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { AtSign, CreditCard, HelpCircle, Inbox, Keyboard, Plus, Search, Settings, ShieldCheck, SlidersHorizontal } from 'lucide-react'
 import { Kbd } from '@/components/ui'
+import { APP } from '@/lib/translations-app'
+import type { Lang } from '@/lib/translations'
 import { aliasMatches, normalize, sortAliases, type Alias } from './types'
 
 type Command = { id: string; group: string; label: string; detail?: string; icon: ReactNode; keywords?: string; run: () => void }
@@ -17,11 +19,11 @@ type CommandPaletteProps = {
   onCopyAlias: (alias: Alias) => void
   onShowShortcuts: () => void
   onNavigate: (href: string) => void
+  lang?: Lang
 }
 
-const STATUS_LABELS: Record<string, string> = { disabled: 'désactivé', pending: 'en attente de confirmation' }
-
-export function CommandPalette({ open, onClose, aliases, canCreate, onCreate, onCreateWithOptions, onCopyAlias, onShowShortcuts, onNavigate }: CommandPaletteProps) {
+export function CommandPalette({ open, onClose, aliases, canCreate, onCreate, onCreateWithOptions, onCopyAlias, onShowShortcuts, onNavigate, lang = 'fr' }: CommandPaletteProps) {
+  const text = APP[lang].palette
   const dialogRef = useRef<HTMLDialogElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
@@ -50,17 +52,17 @@ export function CommandPalette({ open, onClose, aliases, canCreate, onCreate, on
     const done = (run: () => void) => () => { onClose(); run() }
     const actions: Command[] = [
       ...(canCreate ? [
-        { id: 'create', group: 'Actions', label: 'Créer un alias', detail: 'Généré et copié aussitôt', icon: <Plus />, keywords: 'nouveau generer ajouter', run: done(onCreate) },
-        { id: 'create-options', group: 'Actions', label: 'Créer un alias avec options', detail: 'Boîte de réception, note, domaine', icon: <SlidersHorizontal />, keywords: 'nouveau note domaine boite', run: done(onCreateWithOptions) },
+        { id: 'create', group: text.actions, label: text.create, detail: text.createDetail, icon: <Plus />, keywords: 'nouveau generer ajouter new generate add', run: done(onCreate) },
+        { id: 'create-options', group: text.actions, label: text.createOptions, detail: text.createOptionsDetail, icon: <SlidersHorizontal />, keywords: 'nouveau note domaine boite new domain inbox', run: done(onCreateWithOptions) },
       ] : []),
-      { id: 'shortcuts', group: 'Actions', label: 'Afficher les raccourcis clavier', icon: <Keyboard />, keywords: 'aide clavier touches', run: done(onShowShortcuts) },
+      { id: 'shortcuts', group: text.actions, label: text.shortcuts, icon: <Keyboard />, keywords: 'aide clavier touches help keyboard keys', run: done(onShowShortcuts) },
     ]
     const pages: Command[] = [
-      { id: 'mailboxes', group: 'Aller à', label: 'Boîtes de réception', icon: <Inbox />, keywords: 'parametres destination adresse', run: done(() => onNavigate('/settings?onglet=boites')) },
-      { id: 'security', group: 'Aller à', label: 'Sécurité et accès', icon: <ShieldCheck />, keywords: 'parametres cle recuperation passkey pgp', run: done(() => onNavigate('/settings?onglet=securite')) },
-      { id: 'billing', group: 'Aller à', label: 'Abonnement', icon: <CreditCard />, keywords: 'facture offre paiement stripe', run: done(() => onNavigate('/settings?onglet=abonnement')) },
-      { id: 'data', group: 'Aller à', label: 'Données et compte', icon: <Settings />, keywords: 'export suppression parametres', run: done(() => onNavigate('/settings?onglet=donnees')) },
-      { id: 'help', group: 'Aller à', label: 'Questions fréquentes', icon: <HelpCircle />, keywords: 'aide faq support', run: done(() => onNavigate('/faq')) },
+      { id: 'mailboxes', group: text.goTo, label: text.mailboxes, icon: <Inbox />, keywords: 'parametres destination adresse settings address mailbox', run: done(() => onNavigate('/settings?onglet=boites')) },
+      { id: 'security', group: text.goTo, label: text.security, icon: <ShieldCheck />, keywords: 'parametres cle recuperation passkey pgp settings key recovery', run: done(() => onNavigate('/settings?onglet=securite')) },
+      { id: 'billing', group: text.goTo, label: text.billing, icon: <CreditCard />, keywords: 'facture offre paiement stripe invoice plan payment billing', run: done(() => onNavigate('/settings?onglet=abonnement')) },
+      { id: 'data', group: text.goTo, label: text.data, icon: <Settings />, keywords: 'export suppression parametres delete account settings', run: done(() => onNavigate('/settings?onglet=donnees')) },
+      { id: 'help', group: text.goTo, label: text.help, icon: <HelpCircle />, keywords: 'aide faq support help', run: done(() => onNavigate('/faq')) },
     ]
     const q = normalize(query)
     const matching = (list: Command[]) => (q ? list.filter(command => normalize(`${command.label} ${command.keywords ?? ''}`).includes(q)) : list)
@@ -68,14 +70,14 @@ export function CommandPalette({ open, onClose, aliases, canCreate, onCreate, on
       .slice(0, q ? 8 : 4)
       .map(alias => ({
         id: `alias-${alias.id}`,
-        group: q ? 'Alias' : 'Alias récents',
+        group: q ? text.aliases : text.recent,
         label: alias.alias_email,
-        detail: `${alias.label || 'Sans note'}${STATUS_LABELS[alias.status] ? ` (${STATUS_LABELS[alias.status]})` : ''}`,
+        detail: `${alias.label || text.noNote}${text.status[alias.status] ? ` (${text.status[alias.status]})` : ''}`,
         icon: <AtSign />,
         run: done(() => onCopyAlias(alias)),
       }))
     return q ? [...aliasCommands, ...matching(actions), ...matching(pages)] : [...matching(actions), ...aliasCommands, ...matching(pages)]
-  }, [aliases, canCreate, query, onClose, onCreate, onCreateWithOptions, onCopyAlias, onShowShortcuts, onNavigate])
+  }, [aliases, canCreate, query, onClose, onCreate, onCreateWithOptions, onCopyAlias, onShowShortcuts, onNavigate, text])
 
   const current = Math.min(active, Math.max(commands.length - 1, 0))
 
@@ -115,7 +117,7 @@ export function CommandPalette({ open, onClose, aliases, canCreate, onCreate, on
     <dialog
       ref={dialogRef}
       className="cmdk"
-      aria-label="Rechercher un alias ou une action"
+      aria-label={text.label}
       onClick={event => { if (event.target === event.currentTarget) onClose() }}
     >
       <div className="cmdk__field">
@@ -128,18 +130,18 @@ export function CommandPalette({ open, onClose, aliases, canCreate, onCreate, on
           aria-controls={listId}
           aria-autocomplete="list"
           aria-activedescendant={activeCommand ? `${listId}-${activeCommand.id}` : undefined}
-          aria-label="Rechercher un alias ou une action"
-          placeholder="Rechercher un alias ou une action…"
+          aria-label={text.label}
+          placeholder={text.placeholder}
           value={query}
           onChange={event => { setQuery(event.target.value); setActive(0) }}
           onKeyDown={onKeyDown}
           autoComplete="off"
           spellCheck={false}
         />
-        <Kbd>Échap</Kbd>
+        <Kbd>{text.escape}</Kbd>
       </div>
-      <div ref={listRef} id={listId} role="listbox" className="cmdk__list" aria-label="Résultats">
-        {groups.length === 0 && <p className="cmdk__empty">Aucun résultat pour « {query} ».</p>}
+      <div ref={listRef} id={listId} role="listbox" className="cmdk__list" aria-label={text.results}>
+        {groups.length === 0 && <p className="cmdk__empty">{text.empty(query)}</p>}
         {groups.map(group => (
           <div key={group.name} role="group" aria-label={group.name} className="cmdk__group">
             <p className="cmdk__group-label" aria-hidden>{group.name}</p>
@@ -159,15 +161,15 @@ export function CommandPalette({ open, onClose, aliases, canCreate, onCreate, on
                   <span className={command.id.startsWith('alias-') ? 'cmdk__label cmdk__label--mono' : 'cmdk__label'}>{command.label}</span>
                   {command.detail && <span className="cmdk__detail">{command.detail}</span>}
                 </span>
-                {command.id.startsWith('alias-') && <span className="cmdk__hint" aria-hidden>Copier</span>}
+                {command.id.startsWith('alias-') && <span className="cmdk__hint" aria-hidden>{text.copy}</span>}
               </div>
             ))}
           </div>
         ))}
       </div>
       <div className="cmdk__foot" aria-hidden>
-        <span><Kbd>↑</Kbd><Kbd>↓</Kbd> naviguer</span>
-        <span><Kbd>Entrée</Kbd> valider</span>
+        <span><Kbd>↑</Kbd><Kbd>↓</Kbd> {text.navigate}</span>
+        <span><Kbd>{text.enter}</Kbd> {text.select}</span>
       </div>
     </dialog>
   )

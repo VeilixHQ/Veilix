@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { ContentShell } from '@/components/content/ContentShell'
 import { articleJsonLd, pageMetadata } from '@/lib/seo'
+import { TableScroll } from '@/components/content/TableScroll'
 
 const PATH = '/feuille-de-route'
 const TITLE = 'Feuille de route de Veilix'
@@ -35,13 +36,13 @@ const NEXT = [
 
 export const metadata: Metadata = pageMetadata({ path: PATH, title: 'Feuille de route | Veilix', description: DESCRIPTION })
 
-function List({ items }: { items: string[][] }) {
+function List({ items, label }: { items: string[][]; label: string }) {
   return (
-    <div className="table-wrap">
+    <TableScroll label={label}>
       <table>
         <tbody>{items.map(([name, desc]) => <tr key={name}><td className="roadmap-name"><strong>{name}</strong></td><td>{desc}</td></tr>)}</tbody>
       </table>
-    </div>
+    </TableScroll>
   )
 }
 
@@ -55,10 +56,10 @@ export default function FeuilleDeRoute() {
       <p className="updated">Mise à jour le 1er décembre 2026</p>
 
       <h2 id="disponible">Disponible aujourd&apos;hui</h2>
-      <List items={AVAILABLE} />
+      <List items={AVAILABLE} label="Disponible aujourd’hui" />
 
       <h2 id="bientot">En préparation</h2>
-      <List items={NEXT} />
+      <List items={NEXT} label="En préparation" />
       <p>Nous n&apos;annonçons pas de date tant qu&apos;une fonctionnalité n&apos;est pas prête : elle arrive quand elle est fiable. Les membres du Pack de lancement y ont accès en avant-première.</p>
 
       <h2 id="principes">Ce qui ne changera pas</h2>

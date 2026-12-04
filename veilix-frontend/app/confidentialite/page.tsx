@@ -14,7 +14,7 @@ export default function Confidentialite() {
     <div className="content-shell">
       <SiteNav t={t} lang={lang} setLang={setLang} mode="public" hideNavLinks />
 
-      <div id="contenu" className="page-wrap doc">
+      <main id="contenu" className="page-wrap doc">
         <div className="doc-head">
           <div className="doc-eyebrow">{pt.kicker}</div>
           <h1 className="ui-h1">{pt.title}</h1>
@@ -28,7 +28,7 @@ export default function Confidentialite() {
             </div>
           ))}
         </div>
-      </div>
+      </main>
 
       <SiteFooter t={t} />
     </div>

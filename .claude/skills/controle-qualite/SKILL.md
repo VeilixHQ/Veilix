@@ -52,7 +52,8 @@ Pour chaque écran modifié, prendre une capture en 1280 px et en 390 px et la r
 - Un seul `h1` par page, titres dans l'ordre, `lang` sur `html`.
 - Noms accessibles sur tous les contrôles, `aria-hidden` sur les icônes décoratives, `aria-live` pour les retours d'action.
 - Contraste AA (texte 4,5:1, grands textes et composants 3:1).
-- Audit ponctuel avec axe-core chargé temporairement depuis le dossier de travail (jamais ajouté au projet) quand un écran change beaucoup.
+- Audit ponctuel avec axe-core chargé temporairement depuis le dossier de travail (jamais ajouté au projet) quand un écran change beaucoup. Attendu : zéro violation.
+- Espace connecté en anglais (`localStorage.veilix_lang = 'en'`) : `html lang="en"`, aucun texte français restant dans `main`, les fenêtres et les notifications (couvert par `tests/dashboard.spec.ts`).
 
 ## 6. Performance
 

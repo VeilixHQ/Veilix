@@ -19,7 +19,7 @@ export default function APropos() {
     <div className="content-shell">
       <SiteNav t={t} lang={lang} setLang={setLang} mode="public" hideNavLinks />
 
-      <div id="contenu" className="page-wrap doc">
+      <main id="contenu" className="page-wrap doc">
         <div className="doc-head about-head">
           <div className="doc-eyebrow">{pt.kicker}</div>
           <h1 className="ui-h1">{pt.title}</h1>
@@ -67,7 +67,7 @@ export default function APropos() {
             <a href="mailto:contact@veilix.fr" className="doc-strong-link">contact@veilix.fr</a>
           </p>
         </div>
-      </div>
+      </main>
 
       <SiteFooter t={t} />
     </div>

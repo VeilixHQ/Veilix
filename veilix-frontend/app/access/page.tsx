@@ -110,10 +110,10 @@ function AccessContent() {
   }, [])
 
   const planOptions = [
-    { id: 'pro-yearly' as const, name: lang === 'fr' ? 'Pro, annuel' : 'Pro, yearly', detail: lang === 'fr' ? '100 alias actifs · 3 boîtes · 3 mois offerts' : '100 active aliases · 3 inboxes · 3 months free', price: lang === 'fr' ? '53,88 € / an' : '€53.88 / year' },
-    { id: 'pro-monthly' as const, name: lang === 'fr' ? 'Pro, mensuel' : 'Pro, monthly', detail: lang === 'fr' ? '100 alias actifs · 3 boîtes' : '100 active aliases · 3 inboxes', price: lang === 'fr' ? '5,99 € / mois' : '€5.99 / month' },
-    ...(packLeft !== false ? [{ id: 'pack' as const, name: lang === 'fr' ? 'Pack de lancement' : 'Launch pack', detail: lang === 'fr' ? 'Alias illimités · PGP · API · 10 boîtes · prix garanti' : 'Unlimited aliases · PGP · API · 10 inboxes · price locked', price: lang === 'fr' ? '82,80 € / an' : '€82.80 / year' }] : []),
-    ...(packLeft === false && plusOpen ? [{ id: 'plus' as const, name: 'Plus', detail: lang === 'fr' ? 'Alias illimités · PGP · API · 10 boîtes' : 'Unlimited aliases · PGP · API · 10 inboxes', price: lang === 'fr' ? '99 € / an' : '€99 / year' }] : []),
+    { id: 'pro-yearly' as const, name: lang === 'fr' ? 'Pro, annuel' : 'Pro, yearly', detail: lang === 'fr' ? '100 alias actifs, 3 boîtes, 3 mois offerts' : '100 active aliases, 3 inboxes, 3 months free', price: lang === 'fr' ? '53,88 € / an' : '€53.88 / year' },
+    { id: 'pro-monthly' as const, name: lang === 'fr' ? 'Pro, mensuel' : 'Pro, monthly', detail: lang === 'fr' ? '100 alias actifs, 3 boîtes' : '100 active aliases, 3 inboxes', price: lang === 'fr' ? '5,99 € / mois' : '€5.99 / month' },
+    ...(packLeft !== false ? [{ id: 'pack' as const, name: lang === 'fr' ? 'Pack de lancement' : 'Launch pack', detail: lang === 'fr' ? 'Alias illimités, PGP, API, 10 boîtes, prix garanti' : 'Unlimited aliases, PGP, API, 10 inboxes, price locked', price: lang === 'fr' ? '82,80 € / an' : '€82.80 / year' }] : []),
+    ...(packLeft === false && plusOpen ? [{ id: 'plus' as const, name: 'Plus', detail: lang === 'fr' ? 'Alias illimités, PGP, API, 10 boîtes' : 'Unlimited aliases, PGP, API, 10 inboxes', price: lang === 'fr' ? '99 € / an' : '€99 / year' }] : []),
   ]
   const effectivePlan: PlanChoice = planOptions.some(option => option.id === selectedPlan) ? selectedPlan : 'pro-yearly'
 
