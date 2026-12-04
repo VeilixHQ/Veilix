@@ -7,8 +7,11 @@ import { SITE_URL, pageMetadata } from '@/lib/seo'
 const TITLE = 'Veilix Blog: data breaches, hacks and email protection'
 const DESCRIPTION = 'Data breaches and cyberattacks that expose your email address, explained from their official sources, with the right moves to keep your personal address private.'
 
+const base = pageMetadata({ path: '/en/blog', title: TITLE, description: DESCRIPTION })
+
 export const metadata: Metadata = {
-  ...pageMetadata({ path: '/en/blog', title: TITLE, description: DESCRIPTION }),
+  ...base,
+  openGraph: { ...base.openGraph, locale: 'en_GB' },
   alternates: { canonical: '/en/blog', languages: { en: '/en/blog', 'fr-FR': '/blog', 'x-default': '/blog' } },
 }
 
