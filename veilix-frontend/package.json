@@ -6,7 +6,10 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test": "playwright test --trace off",
+    "test:visual": "docker run --rm --ipc=host -e CI=1 -v \"$PWD\":/work -v veilix-frontend-modules:/work/node_modules -v veilix-frontend-next:/work/.next -w /work mcr.microsoft.com/playwright:v1.63.0-noble sh -c 'npm ci --no-audit --no-fund && npx playwright test tests/visual.spec.ts --trace off'",
+    "test:visual:update": "docker run --rm --ipc=host -e CI=1 -v \"$PWD\":/work -v veilix-frontend-modules:/work/node_modules -v veilix-frontend-next:/work/.next -w /work mcr.microsoft.com/playwright:v1.63.0-noble sh -c 'npm ci --no-audit --no-fund && npx playwright test tests/visual.spec.ts --trace off --update-snapshots=all'"
   },
   "dependencies": {
     "@fontsource-variable/instrument-sans": "5.3.0",

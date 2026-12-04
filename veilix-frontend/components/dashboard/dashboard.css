@@ -100,5 +100,12 @@
 .mailbox-setup__field { flex: 1 1 260px; }
 .ui-btn.mailbox-setup__submit { --h: 44px; }
 .dash-delete__addr { color: var(--ink); overflow-wrap: anywhere; }
+.dash-delete__actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.dash-delete__end { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; }
+@media (max-width: 560px) {
+  .dash-delete__actions { flex-direction: column; align-items: stretch; }
+  .dash-delete__end { flex-direction: column-reverse; margin-left: 0; }
+  .dash-delete__actions .vx-delete[data-open='true'], .dash-delete__actions .vx-delete[data-open='true']:hover:not(:disabled) { width: 100%; }
+}
 .dash-options__link { width: fit-content; font-size: var(--t-xs); }
 .dash-options__actions { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; }

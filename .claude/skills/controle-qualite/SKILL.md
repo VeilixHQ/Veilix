@@ -27,7 +27,7 @@ Avant de livrer, lancer aussi `npm run build` dans `veilix-frontend`.
   cd veilix-frontend && NODE_USE_ENV_PROXY=1 npx next dev -p 3100
   ```
   Après une modification de CSS importé globalement, redémarrer le serveur et supprimer `.next/dev`.
-- L'API n'est jamais appelée réellement : `tests/fixtures.ts` intercepte `http://127.0.0.1:8000` et `/api/github-stars`, garde un état en mémoire (alias, offre) et enregistre chaque appel dans `api.calls` pour vérifier ce qui est envoyé. `api.failures.set('/alias', 1)` simule une panne sur le prochain appel.
+- L'API n'est jamais appelée réellement : `tests/fixtures.ts` intercepte `http://127.0.0.1:8000`, `/api/github-stars`, `/api/status` et `/_vercel/insights/*` (présent seulement une fois déployé sur Vercel), garde un état en mémoire (alias, offre) et enregistre chaque appel dans `api.calls` pour vérifier ce qui est envoyé. `api.failures.set('/alias', 1)` simule une panne sur le prochain appel.
 - `signIn(page)` crée une identité locale de test dans IndexedDB (base `veilix`, magasin `identity`, clé `current`), sans clé secrète.
 - `pageErrors` collecte erreurs JavaScript et erreurs console : chaque test doit finir avec un tableau vide.
 
@@ -35,13 +35,21 @@ Pour toute fonctionnalité ajoutée, écrire un test qui exerce le vrai parcours
 
 ## 3. Régression visuelle
 
-- `tests/visual.spec.ts` compare des captures de référence stockées dans `tests/__screenshots__/<projet>/`.
-- Après un changement visuel **voulu**, régénérer et relire chaque image avant de la committer :
+- `tests/visual.spec.ts` compare 21 captures (accueil, tarifs, sécurité, accès, article, 404, tableau de bord en français et en anglais, fenêtre de suppression, palette de commandes, paramètres ; bureau et mobile) aux références de `tests/__screenshots__/<projet>/`.
+- Les captures ne sont comparées que dans l'image officielle `mcr.microsoft.com/playwright:v1.63.0-noble`, sur un build de production : polices, moteur de rendu et version de Chromium y sont figés, donc le rendu est identique au pixel près d'une exécution à l'autre. Hors de cette image (variable `CI` absente), le fichier est ignoré.
+- Tolérance : 100 pixels par capture, avec la tolérance de couleur par défaut de Playwright. Un pourcentage serait trop permissif sur les pages longues (1 % de l'accueil = 120 000 pixels, soit plusieurs boutons).
+- Vérifier en local (Docker requis, dépendances installées dans un volume séparé, le `node_modules` de la machine n'est pas touché) :
   ```bash
-  npx playwright test tests/visual.spec.ts --update-snapshots
+  cd veilix-frontend && npm run test:visual
   ```
-- Les zones variables (compteur d'étoiles, dates relatives) sont masquées ou fixées par les fixtures.
-- En CI (`.github/workflows/frontend.yml`), les écarts sont joints au rapport Playwright téléchargeable.
+- Après un changement visuel **voulu**, régénérer puis ouvrir et relire chaque image modifiée avant de la committer :
+  ```bash
+  cd veilix-frontend && npm run test:visual:update
+  ```
+  Sans Docker : lancer le workflow « Frontend » depuis l'onglet Actions sur la branche, case « Régénérer les captures » cochée. Il enregistre les nouvelles images sur la branche (jamais sur `main`) ; les relire dans le diff de la pull request.
+- Les données variables viennent des fixtures (alias, offre, état du service, étoiles GitHub, script Vercel Analytics simulé) : rien d'aléatoire ni de dépendant de l'heure n'apparaît dans les captures.
+- En CI (`.github/workflows/frontend.yml`) : types, lint, puis toute la suite Playwright, captures comprises, à chaque push touchant le frontend. En cas d'échec, l'artefact `rapport-playwright` contient pour chaque capture l'image attendue, l'image obtenue et la différence.
+- Monter `@playwright/test` impose de monter la même version dans l'image Docker (workflow et scripts `test:visual*`), puis de régénérer les références.
 
 ## 4. Contrôle visuel manuel
 

@@ -126,9 +126,13 @@ export async function horizontalOverflow(page: Page) {
   return page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
 }
 
-type Fixtures = { api: ApiState; pageErrors: string[] }
+type Fixtures = { api: ApiState; pageErrors: string[]; vercelInsights: void }
 
 export const test = base.extend<Fixtures>({
+  vercelInsights: [async ({ context }, provide) => {
+    await context.route('**/_vercel/insights/**', route => route.fulfill({ status: 200, contentType: 'application/javascript', body: '' }))
+    await provide()
+  }, { auto: true }],
   api: async ({ context }, provide) => {
     const state: ApiState = { aliases: structuredClone(SAMPLE_ALIASES), plan: 'pro', calls: [], failures: new Map() }
     await installApi(context, state)

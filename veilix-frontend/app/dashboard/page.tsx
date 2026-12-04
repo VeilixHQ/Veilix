@@ -602,6 +602,7 @@ export default function Dashboard() {
           tone="danger"
           onClose={() => setDeleting(null)}
           closeLabel={common.close}
+          maxWidth={560}
           description={
             <>
               <span className="mono dash-delete__addr">{deleting.alias_email}</span>{text.deleteText}
@@ -609,9 +610,9 @@ export default function Dashboard() {
             </>
           }
         >
-          <div className="modal-actions">
+          <div className="dash-delete__actions">
             <DeleteButton label={text.deleteForever} openWidth={220} open onClick={() => confirmDelete(deleting, 'delete')} />
-            <div className="modal-actions__end">
+            <div className="dash-delete__end">
               <Button variant="ghost" onClick={() => setDeleting(null)}>{common.cancel}</Button>
               {deleting.status === 'active' && <Button action="confirm" onClick={() => confirmDelete(deleting, 'disable')}>{text.disableInstead}</Button>}
             </div>
