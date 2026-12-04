@@ -121,23 +121,23 @@ export function RecoveryPanel({ lang, onToast }: { lang: Lang; onToast: (message
 
   return (
     <div className="ui-panel">
-      <h2 style={{ fontSize: 16, fontWeight: 700, marginBottom: 6 }}>{t.title}</h2>
-      <p style={{ fontSize: 13, color: 'var(--c-64748b)', marginBottom: 16, lineHeight: 1.6 }}>{t.desc}</p>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 16 }}>
+      <h2 className="ui-h3 set-title">{t.title}</h2>
+      <p className="set-desc">{t.desc}</p>
+      <div className="set-actions set-actions--spaced">
         <Button variant="primary" size="sm" action="key" type="button" onClick={addPasskey} disabled={busy || !canPasskey} title={canPasskey ? undefined : t.noPasskey}>{t.addPasskey}</Button>
         <Button variant="secondary" size="sm" action="download" type="button" onClick={addFile} disabled={busy}>{t.addFile}</Button>
       </div>
       {methods === null ? (
-        <p style={{ fontSize: 13, color: 'var(--c-64748b)' }}>{t.loading}</p>
+        <p role="status" className="set-muted set-muted--spaced">{t.loading}</p>
       ) : methods.length === 0 ? (
-        <p role="status" style={{ fontSize: 13, color: 'var(--c-fbbf24)', marginBottom: 16, lineHeight: 1.6 }}>{t.empty}</p>
+        <p role="status" className="set-warn">{t.empty}</p>
       ) : (
-        <ul style={{ listStyle: 'none', border: '1px solid rgba(var(--ink-rgb),0.06)', borderRadius: 10, overflow: 'hidden', marginBottom: 16 }}>
-          {methods.map((method, i) => (
-            <li key={method.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, padding: '10px 14px', borderTop: i === 0 ? 'none' : '1px solid rgba(var(--ink-rgb),0.05)' }}>
-              <div style={{ minWidth: 0 }}>
-                <div style={{ fontSize: 13, color: 'var(--c-e2e8f0)' }}>{method.kind === 'passkey' ? t.passkey : t.file}{method.label ? ` · ${method.label}` : ''}</div>
-                <div style={{ fontSize: 11, color: 'var(--c-64748b)' }}>
+        <ul className="set-list">
+          {methods.map(method => (
+            <li key={method.id}>
+              <div className="set-list__main">
+                <div className="set-list__name">{method.kind === 'passkey' ? t.passkey : t.file}{method.label ? ` (${method.label})` : ''}</div>
+                <div className="set-list__meta">
                   {t.created} {new Date(method.created_at).toLocaleDateString(locale)}
                   {method.last_used_at ? `, ${t.used} ${new Date(method.last_used_at).toLocaleDateString(locale)}` : ''}
                 </div>
@@ -147,7 +147,7 @@ export function RecoveryPanel({ lang, onToast }: { lang: Lang; onToast: (message
           ))}
         </ul>
       )}
-      <p style={{ fontSize: 12, color: 'var(--c-64748b)', lineHeight: 1.6 }}>{t.seed}</p>
+      <p className="set-muted">{t.seed}</p>
     </div>
   )
 }

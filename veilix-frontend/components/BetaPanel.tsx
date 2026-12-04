@@ -89,12 +89,12 @@ function FeedbackForm({ status, onClose, onSent }: { status: BetaKeyStatus; onCl
         <Textarea label="Une erreur ou une difficulté ? À quelle étape ?" maxLength={2000} value={form.problem} onChange={e => setForm(f => ({ ...f, problem: e.target.value }))} />
         <Textarea label="Qu’est-ce qui vous a paru peu clair ou à améliorer ?" maxLength={2000} value={form.unclear} onChange={e => setForm(f => ({ ...f, unclear: e.target.value }))} />
         <div className="ui-field">
-          <label htmlFor="feedback-recommend" className="ui-label">Recommanderiez-vous Veilix ? <span className="ui-num" style={{ marginLeft: 'auto' }}>{form.recommend} / 10</span></label>
+          <label htmlFor="feedback-recommend" className="ui-label">Recommanderiez-vous Veilix ? <span className="ui-num feedback-score">{form.recommend} / 10</span></label>
           <input id="feedback-recommend" type="range" min={0} max={10} value={form.recommend} onChange={e => setForm(f => ({ ...f, recommend: Number(e.target.value) }))} className="range" />
-          <Textarea aria-label="Pourquoi ?" placeholder="Pourquoi ?" maxLength={1000} value={form.recommend_why} onChange={e => setForm(f => ({ ...f, recommend_why: e.target.value }))} style={{ minHeight: 80 }} />
+          <Textarea aria-label="Pourquoi ?" placeholder="Pourquoi ?" maxLength={1000} value={form.recommend_why} onChange={e => setForm(f => ({ ...f, recommend_why: e.target.value }))} className="feedback-why" />
         </div>
         {error && <Notice tone="err" role="alert">{error}</Notice>}
-        <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+        <div className="feedback-actions">
           <Button variant="ghost" onClick={onClose}>Annuler</Button>
           <Button type="submit" action="send" loading={sending} pendingLabel="Envoi…">Envoyer mon retour</Button>
         </div>
@@ -148,7 +148,7 @@ export function BetaPanel({ onFeedbackSent }: { onFeedbackSent: () => void }) {
 
   return (
     <>
-      <div style={{ marginBottom: 'var(--s-5)', display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <div className="beta-status">
         <Notice
           tone={tone}
           title={phaseLabel}
@@ -207,15 +207,15 @@ export function DeleteAccount() {
       description="Supprime définitivement votre clé, vos alias, vos destinations et vos retours de bêta. Les e-mails envoyés à vos alias ne seront plus transférés."
     >
       {confirming ? (
-        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-          <span style={{ fontSize: 'var(--t-sm)', color: 'var(--err)', fontWeight: 600 }}>Cette action est irréversible.</span>
+        <div className="leave-confirm">
+          <span className="leave-confirm__warning">Cette action est irréversible.</span>
           <Button variant="ghost" size="sm" onClick={() => setConfirming(false)}>Annuler</Button>
           <DeleteButton size="sm" label="Supprimer définitivement" openWidth={210} open loading={deleting} onClick={remove} />
         </div>
       ) : (
         <DeleteButton label="Supprimer mon compte et mes données" openWidth={300} onClick={() => setConfirming(true)} />
       )}
-      {error && <div style={{ marginTop: 12 }}><Notice tone="err" role="alert">{error}</Notice></div>}
+      {error && <div className="leave-error"><Notice tone="err" role="alert">{error}</Notice></div>}
     </Panel>
   )
 }

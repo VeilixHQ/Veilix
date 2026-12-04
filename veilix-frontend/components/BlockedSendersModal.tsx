@@ -57,23 +57,21 @@ export function BlockedSendersModal({ lang, aliasId, aliasEmail, onClose, onToas
 
   return (
     <Dialog open onClose={onClose} title={t.title} description={t.sub(aliasEmail)} closeLabel={t.close} wide>
-      <form onSubmit={add} style={{ display: 'flex', gap: 8, alignItems: 'flex-start', marginBottom: 20 }}>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <Input value={value} onChange={e => setValue(e.target.value)} placeholder={t.placeholder} aria-label={t.placeholder} autoComplete="off" spellCheck={false} mono />
-        </div>
-        <Button type="submit" variant="danger" action="block" loading={busy} disabled={!value.trim()} style={{ height: 44 }}>{t.add}</Button>
+      <form onSubmit={add} className="blocked-form">
+        <Input value={value} onChange={e => setValue(e.target.value)} placeholder={t.placeholder} aria-label={t.placeholder} autoComplete="off" spellCheck={false} mono />
+        <Button type="submit" variant="danger" action="block" loading={busy} disabled={!value.trim()}>{t.add}</Button>
       </form>
       {items === null ? (
         <Spinner label={FT[lang].settings.loading} />
       ) : items.length === 0 ? (
-        <p className="ui-muted" style={{ fontSize: 'var(--t-sm)', padding: '16px 0', textAlign: 'center' }}>{t.empty}</p>
+        <p className="blocked-empty">{t.empty}</p>
       ) : (
-        <ul style={{ listStyle: 'none', border: '1px solid var(--line)', borderRadius: 'var(--r-md)', overflow: 'hidden' }}>
-          {items.map((item, i) => (
-            <li key={item.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '10px 14px', borderTop: i === 0 ? 'none' : '1px solid var(--line)', animation: 'fadeIn var(--dur-2) var(--ease)' }}>
-              <div style={{ minWidth: 0 }}>
-                <div className="mono" style={{ fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.sender}</div>
-                <div className="ui-faint ui-num" style={{ fontSize: 'var(--t-xs)' }}>{t.count(item.blocked_count)}</div>
+        <ul className="blocked-list">
+          {items.map(item => (
+            <li key={item.id}>
+              <div className="blocked-list__main">
+                <div className="blocked-list__sender" title={item.sender}>{item.sender}</div>
+                <div className="blocked-list__count">{t.count(item.blocked_count)}</div>
               </div>
               <Button variant="secondary" size="sm" action="unblock" loading={removing === item.id} onClick={() => remove(item.id)}>{t.remove}</Button>
             </li>

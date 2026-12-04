@@ -370,7 +370,7 @@ export default function Pricing() {
 
         <section id="pourquoi-payant" className="pricing-section">
           <Container>
-            <h2 className="ui-h2" style={{ marginBottom: 24 }}>{why.title}</h2>
+            <h2 className="ui-h2 pricing-why__title">{why.title}</h2>
             <div className="why">
               {why.points.map(point => (
                 <div key={point.title}>
@@ -382,7 +382,7 @@ export default function Pricing() {
           </Container>
         </section>
 
-        <section className="pricing-section" style={{ paddingBottom: 'clamp(72px, 10vw, 120px)' }}>
+        <section className="pricing-section pricing-section--last">
           <Container>
             <div className="pricing-faq">
               <h2 className="ui-h2">{pt.faqTitle}</h2>

@@ -14,17 +14,17 @@ export default function Confidentialite() {
     <div className="content-shell">
       <SiteNav t={t} lang={lang} setLang={setLang} mode="public" hideNavLinks />
 
-      <div id="contenu" className="page-wrap" style={{ maxWidth: 720 }}>
-        <div style={{ marginBottom: 48 }}>
-          <div style={{ fontSize: 13, fontWeight: 500, color: 'var(--ink-2)', marginBottom: 12 }}>{pt.kicker}</div>
-          <h1 className="ui-h1" style={{ marginBottom: 16 }}>{pt.title}</h1>
-          <p style={{ fontSize: 13, color: 'var(--c-475569)' }}>{pt.updated}</p>
+      <div id="contenu" className="page-wrap doc">
+        <div className="doc-head">
+          <div className="doc-eyebrow">{pt.kicker}</div>
+          <h1 className="ui-h1">{pt.title}</h1>
+          <p className="doc-meta">{pt.updated}</p>
         </div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 40 }}>
+        <div className="doc-sections">
           {pt.sections.map((section, i) => (
             <div key={i}>
-              <h2 style={{ fontSize: 16, fontWeight: 700, color: 'var(--c-e2e8f0)', marginBottom: 12, letterSpacing: '-0.2px' }}>{section.title}</h2>
-              <p style={{ fontSize: 14, color: 'var(--c-64748b)', lineHeight: 1.8 }}>{section.content}</p>
+              <h2 className="doc-h2">{section.title}</h2>
+              <p className="doc-body">{section.content}</p>
             </div>
           ))}
         </div>

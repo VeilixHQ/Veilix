@@ -12,11 +12,11 @@ export function PageHeader({ title, description, actions, level = 1 }: { title: 
   const H = level === 1 ? 'h1' : 'h2'
   return (
     <div className="ui-page-header">
-      <div style={{ minWidth: 0 }}>
+      <div className="ui-page-header__intro">
         <H className={level === 1 ? 'ui-h1' : 'ui-h2'}>{title}</H>
         {description && <p className="ui-muted">{description}</p>}
       </div>
-      {actions && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{actions}</div>}
+      {actions && <div className="ui-page-header__actions">{actions}</div>}
     </div>
   )
 }
@@ -27,7 +27,7 @@ export function Panel({ title, description, actions, children, tone, sunken, as:
     <Tag className={cls}>
       {(title || actions) && (
         <div className="ui-panel__head">
-          <div style={{ minWidth: 0 }}>
+          <div className="ui-panel__intro">
             {title && <h2 className="ui-h3">{title}</h2>}
             {description && <p>{description}</p>}
           </div>
@@ -94,8 +94,9 @@ export function Segmented<T extends string>({ options, value, onChange, label }:
   )
 }
 
-export function Tabs<T extends string>({ tabs, value, onChange, label }: { tabs: { value: T; label: ReactNode; tone?: 'danger' }[]; value: T; onChange: (v: T) => void; label: string }) {
-  const id = useId()
+export function Tabs<T extends string>({ tabs, value, onChange, label, id: idProp, controls }: { tabs: { value: T; label: ReactNode; tone?: 'danger' }[]; value: T; onChange: (v: T) => void; label: string; id?: string; controls?: string }) {
+  const auto = useId()
+  const id = idProp ?? auto
   return (
     <div className="ui-tabs" role="tablist" aria-label={label}>
       {tabs.map((t, i) => (
@@ -105,6 +106,7 @@ export function Tabs<T extends string>({ tabs, value, onChange, label }: { tabs:
           type="button"
           role="tab"
           aria-selected={t.value === value}
+          aria-controls={t.value === value ? controls : undefined}
           tabIndex={t.value === value ? 0 : -1}
           data-tone={t.tone}
           onClick={() => onChange(t.value)}
@@ -168,7 +170,7 @@ export function EmptyState({ icon, title, children, action }: { icon?: ReactNode
 
 export function Spinner({ label = 'Chargement' }: { label?: string }) {
   return (
-    <div role="status" style={{ display: 'grid', placeItems: 'center', gap: 12, padding: 48 }}>
+    <div role="status" className="ui-spinner-wrap">
       <span className="ui-spinner ui-spinner--lg" aria-hidden />
       <span className="sr-only">{label}</span>
     </div>

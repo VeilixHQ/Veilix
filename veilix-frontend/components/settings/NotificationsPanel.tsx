@@ -35,9 +35,9 @@ export function NotificationsPanel({ lang, plan, onToast }: { lang: Lang; plan: 
   const pack = isPack(plan)
   return (
     <form onSubmit={save} className="ui-panel">
-      <h2 style={{ fontSize: 16, fontWeight: 700, marginBottom: 16 }}>{t.notifTitle}</h2>
+      <h2 className="ui-h3 set-title set-title--spaced">{t.notifTitle}</h2>
       {prefs === null ? (
-        <p style={{ fontSize: 13, color: 'var(--c-64748b)' }}>{t.loading}</p>
+        <p role="status" className="set-muted">{t.loading}</p>
       ) : (
         <div className="ui-pref-list">
           <div className="ui-pref" data-locked={!pack || undefined}>

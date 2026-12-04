@@ -4,6 +4,7 @@ import { SiteNav } from '@/components/landing/SiteNav'
 import { SiteFooter } from '@/components/landing/SiteFooter'
 import { T, Lang } from '@/lib/translations'
 import { useLang } from '@/hooks/useLang'
+import { Notice, Tabs } from '@/components/ui'
 
 type Tab = 'cgu' | 'cgv' | 'beta' | 'abus'
 type Section = { title: string; content: string }
@@ -165,49 +166,35 @@ export default function ConditionsUtilisation() {
     <div className="content-shell">
       <SiteNav t={t} lang={lang} setLang={setLang} mode="public" hideNavLinks />
 
-      <div id="contenu" className="page-wrap" style={{ maxWidth: 720 }}>
-        <div style={{ marginBottom: 32 }}>
-          <div style={{ fontSize: 13, fontWeight: 500, color: 'var(--ink-2)', marginBottom: 12 }}>{c.kicker}</div>
-          <h1 className="ui-h1" style={{ marginBottom: 16 }}>{c.title}</h1>
-          <p style={{ fontSize: 13, color: 'var(--c-475569)' }}>{c.updated}</p>
+      <div id="contenu" className="page-wrap doc">
+        <div className="doc-head doc-head--tight">
+          <div className="doc-eyebrow">{c.kicker}</div>
+          <h1 className="ui-h1">{c.title}</h1>
+          <p className="doc-meta">{c.updated}</p>
         </div>
 
-        <div role="tablist" style={{ display: 'flex', flexWrap: 'wrap', columnGap: 20, marginBottom: 40, borderBottom: '1px solid rgba(var(--ink-rgb),0.06)' }}>
-          {TAB_IDS.map(id => (
-            <button
-              key={id}
-              type="button"
-              role="tab"
-              aria-selected={active === id}
-              onClick={() => choose(id)}
-              style={{
-                padding: '10px 4px', background: 'none', border: 'none', cursor: 'pointer',
-                fontSize: 13, fontWeight: 600, fontFamily: 'inherit',
-                color: active === id ? 'var(--c-a78bfa)' : 'var(--c-64748b)',
-                borderBottom: active === id ? '2px solid var(--ink)' : '2px solid transparent',
-                transition: 'color .15s, border-color .15s', marginBottom: -1,
-              }}
-            >
-              {c.tabs[id]}
-            </button>
-          ))}
-        </div>
+        <Tabs
+          id="cgu-tabs"
+          controls="cgu-panel"
+          label={c.kicker}
+          value={active}
+          onChange={choose}
+          tabs={TAB_IDS.map(id => ({ value: id, label: c.tabs[id] }))}
+        />
 
-        <h2 style={{ fontSize: 20, fontWeight: 800, letterSpacing: '-0.4px', marginBottom: 24 }}>{c.titles[active]}</h2>
+        <div id="cgu-panel" role="tabpanel" aria-labelledby={`cgu-tabs-${active}`} tabIndex={0} className="doc-panel">
+          <h2 className="doc-panel__title">{c.titles[active]}</h2>
 
-        {c.intro[active] && (
-          <p style={{ fontSize: 14, color: 'var(--c-94a3b8)', lineHeight: 1.8, marginBottom: 28, padding: '16px 18px', background: 'rgba(239,68,68,0.04)', border: '1px solid rgba(239,68,68,0.15)', borderRadius: 12 }}>
-            {c.intro[active]}
-          </p>
-        )}
+          {c.intro[active] && <Notice>{c.intro[active]}</Notice>}
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 32 }}>
-          {c.sections[active].map(section => (
-            <div key={section.title}>
-              <h3 style={{ fontSize: 15, fontWeight: 700, color: 'var(--c-e2e8f0)', marginBottom: 10 }}>{section.title}</h3>
-              <p style={{ fontSize: 14, color: 'var(--c-64748b)', lineHeight: 1.8 }}>{section.content}</p>
-            </div>
-          ))}
+          <div className="doc-sections doc-sections--tight">
+            {c.sections[active].map(section => (
+              <section key={section.title}>
+                <h3 className="doc-h3">{section.title}</h3>
+                <p className="doc-body">{section.content}</p>
+              </section>
+            ))}
+          </div>
         </div>
       </div>
 

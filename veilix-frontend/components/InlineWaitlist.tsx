@@ -44,7 +44,7 @@ export function InlineWaitlist({ pitch }: { pitch?: string }) {
         describedBy={signup.error ? `${id}-error` : signup.emailInvalid ? `${id}-hint` : undefined}
       />
       {signup.emailInvalid && !signup.error && <p id={`${id}-hint`} className="inline-waitlist-hint">Vérifiez l&apos;adresse : elle doit ressembler à nom@exemple.fr.</p>}
-      <div aria-hidden="true" style={{ position: 'absolute', left: '-10000px', width: 1, height: 1, overflow: 'hidden' }}>
+      <div aria-hidden="true" className="wait-trap">
         <label htmlFor={`${id}-website`}>Site web</label>
         <input id={`${id}-website`} type="text" tabIndex={-1} autoComplete="off" value={signup.website} onChange={e => signup.setWebsite(e.target.value)} />
       </div>

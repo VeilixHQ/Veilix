@@ -20,7 +20,7 @@ export function badgeTitle(badge: AccountBadge) {
 
 export function BadgeDefs() {
   return (
-    <svg width="0" height="0" style={{ position: 'absolute' }} aria-hidden="true" focusable="false">
+    <svg width="0" height="0" className="vx-badge-defs" aria-hidden="true" focusable="false">
       <defs>
         <linearGradient id="vx-c-light" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#edf2fb" /><stop offset="1" stopColor="#b6ccfe" /></linearGradient>
         <linearGradient id="vx-c-light2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#d7e3fc" /><stop offset="1" stopColor="#2348c9" /></linearGradient>
@@ -95,7 +95,7 @@ export function BadgeDefs() {
 export function BadgeIcon({ badge, size = 30 }: { badge: AccountBadge; size?: number }) {
   const number = badge.number ? String(badge.number).padStart(3, '0') : ''
   return (
-    <svg width={size} height={size} viewBox="0 0 200 200" aria-hidden="true" style={{ overflow: 'visible' }}>
+    <svg width={size} height={size} viewBox="0 0 200 200" aria-hidden="true" className="vx-badge-art">
       <use href={`#vx-b-${badge.id}`} />
       {badge.id === 'fondateur' && (
         <>
@@ -110,18 +110,21 @@ export function BadgeIcon({ badge, size = 30 }: { badge: AccountBadge; size?: nu
 export function BadgeRow({ badges }: { badges: AccountBadge[] }) {
   if (badges.length === 0) return null
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 8, paddingTop: 10 }}>
+    <div className="vx-badge-row">
       <style>{`
+        .vx-badge-art{overflow:visible}
+        .vx-badge-row{display:flex;align-items:center;gap:8px;padding-top:10px}
+        .vx-badge-row__label{margin-right:2px;font-size:12px;font-weight:600;color:var(--ink-2)}
         .vx-badge{position:relative;width:30px;height:30px;padding:0;border:0;background:none;border-radius:8px;cursor:default}
         .vx-badge svg{filter:drop-shadow(0 3px 4px rgba(0,0,0,.5));transition:transform .2s ease}
         .vx-badge:hover svg,.vx-badge:focus-visible svg{transform:translateY(-2px) scale(1.08)}
-        .vx-badge:focus-visible{outline:2px solid var(--c-a78bfa);outline-offset:3px}
-        .vx-badge-tip{position:absolute;bottom:calc(100% + 10px);left:50%;transform:translate(-50%,4px);width:max-content;max-width:200px;padding:7px 10px;border-radius:8px;background:var(--c-1a1a24);border:1px solid rgba(var(--ink-rgb),.1);font-size:11.5px;line-height:1.4;color:var(--c-f1f5f9);text-align:left;opacity:0;pointer-events:none;transition:opacity .15s,transform .15s;z-index:5}
-        .vx-badge-tip span{display:block;color:var(--c-94a3b8);font-size:11px}
+        .vx-badge:focus-visible{outline:2px solid var(--link);outline-offset:3px}
+        .vx-badge-tip{position:absolute;bottom:calc(100% + 10px);left:50%;transform:translate(-50%,4px);width:max-content;max-width:200px;padding:7px 10px;border-radius:8px;background:var(--veil-1);border:1px solid rgba(var(--ink-rgb),.1);font-size:11.5px;line-height:1.4;color:var(--ink);text-align:left;opacity:0;pointer-events:none;transition:opacity .15s,transform .15s;z-index:5}
+        .vx-badge-tip span{display:block;color:var(--ink-2);font-size:11px}
         .vx-badge:hover .vx-badge-tip,.vx-badge:focus-visible .vx-badge-tip{opacity:1;transform:translate(-50%,0)}
         @media (prefers-reduced-motion: reduce){.vx-badge svg,.vx-badge-tip{transition:none}}
       `}</style>
-      <span style={{ fontSize: 10.5, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--c-64748b)', marginRight: 2 }}>Badges</span>
+      <span className="vx-badge-row__label">Badges</span>
       {badges.map(badge => {
         const title = badgeTitle(badge)
         return (

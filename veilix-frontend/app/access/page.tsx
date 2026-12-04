@@ -7,8 +7,10 @@ import { Toast, useToast } from '@/components/Toast'
 import { SiteNav } from '@/components/landing/SiteNav'
 import { SiteFooter } from '@/components/landing/SiteFooter'
 import { Button } from '@/components/Button'
-import { BackButton, Switch } from '@/components/ui'
+import { BackButton, Checkbox, Notice, Switch } from '@/components/ui'
+import { ClipboardPaste, Eye } from 'lucide-react'
 import '@/components/app/payment.css'
+import '@/components/app/access.css'
 import { Input } from '@/components/Input'
 import {
   generateIdentity,
@@ -387,12 +389,12 @@ function AccessContent() {
         <div className="access-inner">
 
           {step === 'choice' && (
-            <div className="step-enter" style={{ textAlign: 'center' }}>
-              <div className="ui-tag ui-tag--outline" style={{ marginBottom: 20 }}>
+            <div className="step-enter access-intro">
+              <div className="ui-tag ui-tag--outline">
                 {t.access.badge}
               </div>
 
-              <h1 className="ui-h1" style={{ marginBottom: 14 }}>
+              <h1 className="ui-h1">
                 {t.access.title}
               </h1>
               <p className="access-sub pre-line">
@@ -400,27 +402,24 @@ function AccessContent() {
               </p>
 
               <div className="access-card">
-                <p style={{ fontSize: 13, color: 'var(--c-94a3b8)', lineHeight: 1.7, marginBottom: 16 }}>{t.access.keyWhy}</p>
-                <Button variant="primary" size="lg" action="generate" block onClick={() => setStep(signupOpen ? 'open' : 'code')} style={{ marginBottom: 12 }}>
-                  {t.access.generateBtn}
-                </Button>
-                <Button variant="secondary" size="lg" action="key" block onClick={() => setStep('restore')}>
-                  {t.access.restoreBtn}
-                </Button>
+                <p className="access-lead">{t.access.keyWhy}</p>
+                <div className="access-buttons">
+                  <Button variant="primary" size="lg" action="generate" block onClick={() => setStep(signupOpen ? 'open' : 'code')}>
+                    {t.access.generateBtn}
+                  </Button>
+                  <Button variant="secondary" size="lg" action="key" block onClick={() => setStep('restore')}>
+                    {t.access.restoreBtn}
+                  </Button>
+                </div>
                 {signupOpen && privateBetaOpen && (
-                  <button type="button" onClick={() => setStep('code')} style={{ display: 'block', margin: '14px auto 0', background: 'none', border: 'none', color: 'var(--c-a78bfa)', fontSize: 12.5, fontWeight: 600, cursor: 'pointer' }}>
-                    {lang === 'fr' ? "J'ai un code d'accès bêta" : 'I have a beta access code'}
+                  <button type="button" className="access-text-btn" onClick={() => setStep('code')}>
+                    {lang === 'fr' ? 'J’ai un code d’accès bêta' : 'I have a beta access code'}
                   </button>
                 )}
 
-                <div style={{ marginTop: 20, paddingTop: 20, borderTop: '1px solid rgba(var(--ink-rgb),0.06)', display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  {t.access.bullets.map((txt, i) => (
-                    <div key={i} style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
-                      <span style={{ width: 4, height: 4, borderRadius: '50%', background: 'var(--ink)', flexShrink: 0, marginTop: 6 }} />
-                      <span style={{ fontSize: 12, color: 'var(--c-64748b)', lineHeight: 1.6 }}>{txt}</span>
-                    </div>
-                  ))}
-                </div>
+                <ul className="access-bullets">
+                  {t.access.bullets.map((txt, i) => <li key={i}>{txt}</li>)}
+                </ul>
               </div>
             </div>
           )}
@@ -463,23 +462,14 @@ function AccessContent() {
                     : 'Steps: your key is created in your browser, you choose how to get it back, then Stripe asks for an email and a card. Veilix receives neither. Nothing is charged for 14 days.'}
                 </p>
                 <DeviceChoice lang={lang} shared={sharedDevice} onChange={setSharedDevice} />
-                <label htmlFor="accept-cgu" style={{ display: 'flex', alignItems: 'flex-start', gap: 10, cursor: 'pointer', fontSize: 13, color: 'var(--c-cbd5e1)', lineHeight: 1.5 }}>
-                  <input
-                    id="accept-cgu"
-                    type="checkbox"
-                    checked={cguAccepted}
-                    onChange={e => setCguAccepted(e.target.checked)}
-                    style={{ marginTop: 3, accentColor: 'var(--ink)', width: 16, height: 16, flexShrink: 0 }}
-                  />
-                  <span>
-                    {lang === 'fr' ? "J'accepte les " : 'I accept the '}
-                    <a href="/conditions-utilisation" target="_blank" rel="noopener" style={{ color: 'var(--c-a78bfa)' }}>{lang === 'fr' ? "conditions d'utilisation" : 'terms of use'}</a>
-                    {lang === 'fr' ? ' (nouvel onglet).' : ' (new tab).'}
-                  </span>
-                </label>
+                <Checkbox id="accept-cgu" checked={cguAccepted} onChange={e => setCguAccepted(e.target.checked)}>
+                  {lang === 'fr' ? 'J’accepte les ' : 'I accept the '}
+                  <a href="/conditions-utilisation" target="_blank" rel="noopener" className="ui-link">{lang === 'fr' ? 'conditions d’utilisation' : 'terms of use'}</a>
+                  {lang === 'fr' ? ' (nouvel onglet).' : ' (new tab).'}
+                </Checkbox>
                 <div className="access-actions">
                   <BackButton label={t.access.back} onClick={() => setStep('choice')} />
-                  <Button variant="primary" size="lg" action="forward" className="vx-pay__submit" onClick={handleOpenStart} disabled={!cguAccepted} style={{ flex: 1 }}>
+                  <Button variant="primary" size="lg" action="forward" className="vx-pay__submit" onClick={handleOpenStart} disabled={!cguAccepted}>
                     {lang === 'fr' ? 'Créer ma clé' : 'Create my key'}
                   </Button>
                 </div>
@@ -500,7 +490,7 @@ function AccessContent() {
                 </p>
               </div>
 
-              <div className="access-card" style={{ gap: 18 }}>
+              <div className="access-card">
                 <Input
                   id="access-code"
                   label={lang === 'fr' ? 'Code personnel' : 'Personal code'}
@@ -509,44 +499,36 @@ function AccessContent() {
                   placeholder="VEILIX-PRIV-XXXXX-XXXXX"
                   autoComplete="off"
                   spellCheck={false}
-                  style={{ fontFamily: 'monospace', letterSpacing: '0.5px' }}
+                  mono
                 />
 
                 <div>
-                  <p style={{ fontSize: 12, fontWeight: 600, color: 'var(--c-94a3b8)', marginBottom: 8 }}>
+                  <p className="access-terms__title" id="beta-terms-title">
                     {lang === 'fr' ? 'Conditions de participation à la bêta' : 'Beta participation terms'}
                   </p>
-                  <div style={{ maxHeight: 168, overflowY: 'auto', padding: '12px 14px', borderRadius: 10, background: 'rgba(var(--ink-rgb),0.02)', border: '1px solid rgba(var(--ink-rgb),0.06)', fontSize: 12, lineHeight: 1.65, color: 'var(--c-94a3b8)' }}>
-                    <p style={{ marginBottom: 10 }}>{BETA_TERMS}</p>
-                    <p style={{ marginBottom: 10 }}>{betaRhythm(termsPhase)}</p>
+                  <div className="access-terms" tabIndex={0} role="region" aria-labelledby="beta-terms-title">
+                    <p>{BETA_TERMS}</p>
+                    <p>{betaRhythm(termsPhase)}</p>
                     <p>{BETA_RIGHTS}</p>
                   </div>
                 </div>
 
-                <label htmlFor="accept-terms" style={{ display: 'flex', alignItems: 'flex-start', gap: 10, cursor: 'pointer', fontSize: 13, color: 'var(--c-cbd5e1)', lineHeight: 1.5 }}>
-                  <input
-                    id="accept-terms"
-                    type="checkbox"
-                    checked={termsAccepted}
-                    onChange={e => setTermsAccepted(e.target.checked)}
-                    style={{ marginTop: 3, accentColor: 'var(--ink)', width: 16, height: 16, flexShrink: 0 }}
-                  />
-                  <span>
-                    {lang === 'fr' ? "J'accepte les " : 'I accept the '}
-                    <a href="/conditions-utilisation#beta" target="_blank" rel="noopener" style={{ color: 'var(--c-a78bfa)' }}>{lang === 'fr' ? 'conditions de participation à la bêta' : 'beta participation terms'}</a>.
-                  </span>
-                </label>
+                <Checkbox id="accept-terms" checked={termsAccepted} onChange={e => setTermsAccepted(e.target.checked)}>
+                  {lang === 'fr' ? 'J’accepte les ' : 'I accept the '}
+                  <a href="/conditions-utilisation#beta" target="_blank" rel="noopener" className="ui-link">{lang === 'fr' ? 'conditions de participation à la bêta' : 'beta participation terms'}</a>
+                  {lang === 'fr' ? ' (nouvel onglet).' : ' (new tab).'}
+                </Checkbox>
 
-                <p style={{ fontSize: 12, color: 'var(--c-64748b)', textAlign: 'center' }}>
+                <p className="access-note access-note--center">
                   {lang === 'fr' ? 'Pas encore de code ? ' : 'No code yet? '}
-                  {publicBetaOpen
-                    ? <a href="/beta" style={{ color: 'var(--c-a78bfa)', fontWeight: 600, textDecoration: 'none' }}>{lang === 'fr' ? 'Rejoindre la bêta' : 'Join the beta'}</a>
-                    : <a href="/beta" style={{ color: 'var(--c-a78bfa)', fontWeight: 600, textDecoration: 'none' }}>{lang === 'fr' ? 'Être prévenu du lancement' : 'Get notified at launch'}</a>}
+                  <a href="/beta" className="access-strong-link">
+                    {publicBetaOpen ? (lang === 'fr' ? 'Rejoindre la bêta' : 'Join the beta') : (lang === 'fr' ? 'Être prévenu du lancement' : 'Get notified at launch')}
+                  </a>
                 </p>
 
                 <div className="access-actions">
                   <BackButton label={t.access.back} onClick={() => setStep('choice')} />
-                  <Button variant="primary" size="lg" action="forward" loading={checkingCode} onClick={handleCheckCode} disabled={!accessCode.trim() || !termsAccepted} style={{ flex: 1 }}>
+                  <Button variant="primary" size="lg" action="forward" loading={checkingCode} onClick={handleCheckCode} disabled={!accessCode.trim() || !termsAccepted}>
                     {lang === 'fr' ? 'Continuer' : 'Continue'}
                   </Button>
                 </div>
@@ -555,9 +537,9 @@ function AccessContent() {
           )}
 
           {step === 'generating' && (
-            <div className="step-enter" role="status" style={{ textAlign: 'center', padding: '60px 0' }}>
-              <span className="ui-spinner ui-spinner--lg" style={{ margin: '0 auto 24px', display: 'block' }} aria-hidden />
-              <p style={{ fontSize: 14, color: 'var(--c-94a3b8)', fontWeight: 500, }}>{lang === 'fr' ? 'Génération de votre clé...' : 'Generating your key...'}</p>
+            <div className="step-enter access-generating" role="status">
+              <span className="ui-spinner ui-spinner--lg" aria-hidden />
+              <p>{lang === 'fr' ? 'Génération de votre clé…' : 'Generating your key…'}</p>
             </div>
           )}
 
@@ -574,7 +556,7 @@ function AccessContent() {
                 </p>
               </div>
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div className="access-options">
                 {[
                   {
                     id: 'passkey' as const,
@@ -607,29 +589,28 @@ function AccessContent() {
                   <button
                     key={option.id}
                     type="button"
+                    className="access-option"
+                    data-recommended={(option.id === 'passkey' && !option.disabled) || undefined}
                     disabled={option.disabled}
                     onClick={() => setStep(option.id)}
-                    style={{ textAlign: 'left', padding: '16px 18px', background: 'var(--c-0d0d10)', border: `1px solid ${option.id === 'passkey' && !option.disabled ? 'rgba(var(--accent-rgb),0.35)' : 'rgba(var(--ink-rgb),0.07)'}`, borderRadius: 14, cursor: option.disabled ? 'not-allowed' : 'pointer', opacity: option.disabled ? 0.5 : 1, fontFamily: 'inherit', color: 'var(--c-f1f5f9)' }}
                   >
-                    <span style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
-                      <span style={{ fontSize: 14, fontWeight: 700 }}>{option.title}</span>
-                      {option.badge && (
-                        <span style={{ fontSize: 10, fontWeight: 700, color: 'var(--c-a78bfa)', background: 'rgba(var(--accent-rgb),0.12)', padding: '2px 8px', borderRadius: 6 }}>{option.badge}</span>
-                      )}
+                    <span className="access-option__head">
+                      <span className="access-option__title">{option.title}</span>
+                      {option.badge && <span className="access-option__badge">{option.badge}</span>}
                     </span>
-                    <span style={{ display: 'block', fontSize: 12.5, color: 'var(--c-94a3b8)', lineHeight: 1.6 }}>
+                    <span className="access-option__text">
                       {option.disabled ? (lang === 'fr' ? 'Indisponible dans ce navigateur.' : 'Not available in this browser.') : option.text}
                     </span>
                   </button>
                 ))}
                 {canPasskey && !showAllMethods && (
-                  <button type="button" onClick={() => setShowAllMethods(true)} aria-expanded={false} style={{ background: 'none', border: 'none', color: 'var(--c-a78bfa)', fontSize: 13, fontWeight: 600, cursor: 'pointer', padding: '8px 0', fontFamily: 'inherit' }}>
+                  <button type="button" className="access-text-btn" onClick={() => setShowAllMethods(true)} aria-expanded={false}>
                     {lang === 'fr' ? 'Autres options : fichier de récupération ou phrase de 12 mots' : 'Other options: recovery file or 12-word phrase'}
                   </button>
                 )}
               </div>
 
-              <p style={{ fontSize: 12, color: 'var(--c-64748b)', lineHeight: 1.6, marginTop: 16, textAlign: 'center' }}>
+              <p className="access-note access-note--center access-note--spaced">
                 {lang === 'fr'
                   ? 'Dans les trois cas, Veilix ne peut pas ouvrir votre compte à votre place : le serveur ne garde qu’un bloc chiffré.'
                   : 'In all three cases, Veilix cannot open your account for you: the server only keeps an encrypted blob.'}
@@ -649,15 +630,15 @@ function AccessContent() {
                     : 'Your device will ask for Face ID, your fingerprint or your PIN. The passkey encrypts your Veilix key on your device: the server only receives an encrypted blob.'}
                 </p>
               </div>
-              <div className="access-card" style={{ gap: 14 }}>
-                <p style={{ fontSize: 12, color: 'var(--c-94a3b8)', lineHeight: 1.65 }}>
+              <div className="access-card">
+                <p className="access-note">
                   {lang === 'fr'
                     ? 'Conseil : ajoutez ensuite un fichier de récupération dans les paramètres, au cas où vous perdriez l’accès à votre gestionnaire de passkeys.'
                     : 'Tip: then add a recovery file in settings, in case you lose access to your passkey manager.'}
                 </p>
                 <div className="access-actions">
                   <BackButton label={t.access.back} onClick={() => setStep('method')} />
-                  <Button variant="primary" size="lg" action="key" loading={loading} onClick={handlePasskeySetup} style={{ flex: 1 }}>
+                  <Button variant="primary" size="lg" action="key" loading={loading} onClick={handlePasskeySetup}>
                     {lang === 'fr' ? 'Créer la passkey' : 'Create passkey'}
                   </Button>
                 </div>
@@ -677,30 +658,20 @@ function AccessContent() {
                     : 'The file holds a decryption key, the server keeps your Veilix key encrypted. One is useless without the other, and you can revoke the file at any time.'}
                 </p>
               </div>
-              <div className="access-card" style={{ gap: 16 }}>
+              <div className="access-card">
                 <Button variant={fileDownloaded ? 'secondary' : 'primary'} size="md" action="download" block onClick={handleFileDownload}>
                   {fileDownloaded
                     ? (lang === 'fr' ? 'Télécharger à nouveau' : 'Download again')
                     : (lang === 'fr' ? 'Télécharger le fichier' : 'Download the file')}
                 </Button>
-                <label htmlFor="file-stored" style={{ display: 'flex', alignItems: 'flex-start', gap: 10, cursor: fileDownloaded ? 'pointer' : 'not-allowed', fontSize: 13, color: 'var(--c-cbd5e1)', lineHeight: 1.5, opacity: fileDownloaded ? 1 : 0.5 }}>
-                  <input
-                    id="file-stored"
-                    type="checkbox"
-                    disabled={!fileDownloaded}
-                    checked={fileStored}
-                    onChange={e => setFileStored(e.target.checked)}
-                    style={{ marginTop: 3, accentColor: 'var(--ink)', width: 16, height: 16, flexShrink: 0 }}
-                  />
-                  <span>
-                    {lang === 'fr'
-                      ? "J'ai rangé ce fichier en lieu sûr (clé USB, gestionnaire de mots de passe, cloud chiffré)."
-                      : 'I stored this file somewhere safe (USB drive, password manager, encrypted cloud).'}
-                  </span>
-                </label>
+                <Checkbox id="file-stored" disabled={!fileDownloaded} checked={fileStored} onChange={e => setFileStored(e.target.checked)}>
+                  {lang === 'fr'
+                    ? 'J’ai rangé ce fichier en lieu sûr (clé USB, gestionnaire de mots de passe, cloud chiffré).'
+                    : 'I stored this file somewhere safe (USB drive, password manager, encrypted cloud).'}
+                </Checkbox>
                 <div className="access-actions">
                   <BackButton label={t.access.back} onClick={() => setStep('method')} />
-                  <Button variant="primary" size="md" action="forward" loading={loading} disabled={!fileDownloaded || !fileStored} onClick={() => continueWith(pendingRecovery)} style={{ flex: 1 }}>
+                  <Button variant="primary" size="md" action="forward" loading={loading} disabled={!fileDownloaded || !fileStored} onClick={() => continueWith(pendingRecovery)}>
                     {lang === 'fr' ? 'Continuer' : 'Continue'}
                   </Button>
                 </div>
@@ -719,64 +690,51 @@ function AccessContent() {
                 </p>
               </div>
 
-              <div style={{ position: 'relative', marginBottom: 12 }}>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8, padding: 20, background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink-rgb),0.07)', borderRadius: 14, filter: revealed ? 'none' : 'blur(8px)', userSelect: revealed ? 'text' : 'none', transition: 'filter 0.3s' }}>
+              <div className="seed">
+                <ol className="seed__grid" data-hidden={!revealed || undefined} aria-hidden={!revealed || undefined}>
                   {identity.seedPhrase.split(' ').map((word, i) => (
-                    <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 10px', background: 'rgba(var(--ink-rgb),0.02)', border: '1px solid rgba(var(--ink-rgb),0.04)', borderRadius: 8 }}>
-                      <span style={{ fontSize: 10, color: 'var(--c-475569)', fontWeight: 600, minWidth: 14 }}>{i + 1}</span>
-                      <span style={{ fontSize: 13, fontFamily: 'monospace', color: 'var(--c-e2e8f0)' }}>{word}</span>
-                    </div>
+                    <li key={i} className="seed__word">
+                      <span className="seed__index">{i + 1}</span>
+                      <span className="seed__text">{word}</span>
+                    </li>
                   ))}
-                </div>
+                </ol>
                 {!revealed && (
-                  <button onClick={() => setRevealed(true)} style={{ position: 'absolute', inset: 0, background: 'rgba(var(--bg-rgb),0.5)', border: 'none', borderRadius: 14, cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 10 }}>
-                    <div style={{ width: 40, height: 40, borderRadius: 10, background: 'rgba(var(--accent-rgb),0.15)', border: '1px solid rgba(var(--accent-rgb),0.3)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2348c9" strokeWidth="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><circle cx="12" cy="12" r="3" /></svg>
-                    </div>
-                    <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--c-a78bfa)' }}>{t.access.clickToReveal}</span>
+                  <button type="button" className="seed__reveal" onClick={() => setRevealed(true)}>
+                    <span className="seed__reveal-icon" aria-hidden><Eye /></span>
+                    <span>{t.access.clickToReveal}</span>
                   </button>
                 )}
               </div>
 
               {revealed && (
-                <button
+                <Button
+                  variant="secondary"
+                  action="copy"
+                  block
+                  className="seed__copy"
+                  autoFocus
+                  state={copiedSeed ? 'success' : 'idle'}
+                  successLabel={t.access.copied}
                   onClick={() => {
                     navigator.clipboard.writeText(identity.seedPhrase)
                     setCopiedSeed(true)
                     showToast(lang === 'fr' ? 'Phrase copiée' : 'Phrase copied', 'success')
                     setTimeout(() => setCopiedSeed(false), 2000)
                   }}
-                  style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 7, width: '100%', padding: '10px', marginBottom: 20, background: copiedSeed ? 'rgba(34,197,94,0.08)' : 'rgba(var(--ink-rgb),0.02)', border: `1px solid ${copiedSeed ? 'rgba(34,197,94,0.25)' : 'rgba(var(--ink-rgb),0.07)'}`, borderRadius: 10, cursor: 'pointer', transition: 'all .15s', fontFamily: 'inherit', fontSize: 12, fontWeight: 600, color: copiedSeed ? 'var(--c-4ade80)' : 'var(--c-94a3b8)' }}
                 >
-                  {copiedSeed ? (
-                    <>
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#4ade80" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12" /></svg>
-                      {t.access.copied}
-                    </>
-                  ) : (
-                    <>
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></svg>
-                      {t.access.copyWords}
-                    </>
-                  )}
-                </button>
+                  {t.access.copyWords}
+                </Button>
               )}
 
-              <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, padding: '13px 16px', background: 'rgba(239,68,68,0.04)', border: '1px solid rgba(239,68,68,0.15)', borderRadius: 12, marginBottom: 24 }}>
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#f87171" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0, marginTop: 1 }}>
-                  <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
-                  <line x1="12" y1="9" x2="12" y2="13" />
-                  <circle cx="12" cy="17" r="1" fill="#f87171" />
-                </svg>
-                <p style={{ fontSize: 12, color: 'var(--c-f87171)', lineHeight: 1.6, whiteSpace: 'pre-line' }}>
-                  {t.access.warningText}
-                </p>
+              <div className="seed__warning">
+                <Notice tone="err"><span className="pre-line">{t.access.warningText}</span></Notice>
               </div>
 
               <Button variant="primary" size="lg" action="confirm" block onClick={() => setStep('confirm')} disabled={!revealed}>
                 {t.access.notedBtn}
               </Button>
-              <button type="button" onClick={() => setStep('method')} style={{ display: 'block', margin: '14px auto 0', background: 'none', border: 'none', color: 'var(--c-a78bfa)', fontSize: 12.5, fontWeight: 600, cursor: 'pointer' }}>
+              <button type="button" className="access-text-btn access-text-btn--spaced" onClick={() => setStep('method')}>
                 {lang === 'fr' ? 'Choisir un autre moyen de récupération' : 'Choose another recovery method'}
               </button>
             </div>
@@ -794,15 +752,15 @@ function AccessContent() {
               </div>
 
               <div className="access-card">
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 16, marginBottom: 24 }}>
+                <div className="access-fields">
                   {checkIndices.map(i => (
-                    <Input key={i} label={`${lang === 'fr' ? 'Mot' : 'Word'} n°${i + 1}`} value={confirmWords[i] || ''} onChange={e => setConfirmWords(prev => ({ ...prev, [i]: e.target.value }))} placeholder="..." />
+                    <Input key={i} label={`${lang === 'fr' ? 'Mot' : 'Word'} n°${i + 1}`} value={confirmWords[i] || ''} onChange={e => setConfirmWords(prev => ({ ...prev, [i]: e.target.value }))} autoComplete="off" autoCapitalize="off" spellCheck={false} mono />
                   ))}
                 </div>
 
                 <div className="access-actions">
                   <BackButton label={t.access.back} onClick={() => setStep('reveal')} />
-                  <Button variant="primary" size="lg" action="confirm" loading={loading} onClick={handleConfirmSubmit} style={{ flex: 1 }}>{t.access.confirmBtn}</Button>
+                  <Button variant="primary" size="lg" action="confirm" loading={loading} onClick={handleConfirmSubmit}>{t.access.confirmBtn}</Button>
                 </div>
               </div>
             </div>
@@ -821,7 +779,7 @@ function AccessContent() {
                 </p>
               </div>
 
-              <div className="access-card" style={{ gap: 18 }}>
+              <div className="access-card">
                 <Input
                   id="contact-email"
                   type="email"
@@ -832,16 +790,11 @@ function AccessContent() {
                   autoComplete="email"
                 />
 
-                <div style={{ padding: '12px 14px', borderRadius: 10, background: 'rgba(var(--accent-rgb),0.06)', border: '1px solid rgba(var(--accent-rgb),0.18)', fontSize: 12, lineHeight: 1.65, color: 'var(--c-a5a3c4)' }}>
-                  <p style={{ fontWeight: 600, color: 'var(--c-c4b5fd)', marginBottom: 6 }}>
-                    {lang === 'fr' ? 'Comment elle est protégée' : 'How it is protected'}
-                  </p>
-                  <p>
-                    {lang === 'fr'
-                      ? "Elle est chiffrée en AES-256-GCM avant d'être enregistrée, avec une clé propre à votre compte, elle-même chiffrée par une clé conservée à part de la base de données. Une empreinte HMAC-SHA256 permet de vérifier qu'elle n'est pas déjà utilisée sans la lire. Le serveur la déchiffre uniquement pour vous envoyer un message. Elle n'est jamais gardée dans votre navigateur."
-                      : 'It is encrypted with AES-256-GCM before being stored, with a key unique to your account, itself encrypted by a key kept apart from the database. An HMAC-SHA256 fingerprint checks it is not already in use without reading it. The server only decrypts it to send you a message. It is never kept in your browser.'}
-                  </p>
-                </div>
+                <Notice title={lang === 'fr' ? 'Comment elle est protégée' : 'How it is protected'}>
+                  {lang === 'fr'
+                    ? "Elle est chiffrée en AES-256-GCM avant d'être enregistrée, avec une clé propre à votre compte, elle-même chiffrée par une clé conservée à part de la base de données. Une empreinte HMAC-SHA256 permet de vérifier qu'elle n'est pas déjà utilisée sans la lire. Le serveur la déchiffre uniquement pour vous envoyer un message. Elle n'est jamais gardée dans votre navigateur."
+                    : 'It is encrypted with AES-256-GCM before being stored, with a key unique to your account, itself encrypted by a key kept apart from the database. An HMAC-SHA256 fingerprint checks it is not already in use without reading it. The server only decrypts it to send you a message. It is never kept in your browser.'}
+                </Notice>
 
                 <Button variant="primary" size="lg" action="signup" block loading={loading} onClick={() => handleFinalize()} disabled={!EMAIL_PATTERN.test(contactEmail.trim())}>
                   {lang === 'fr' ? 'Créer ma clé' : 'Create my key'}
@@ -861,35 +814,29 @@ function AccessContent() {
                 </p>
               </div>
 
-              <div style={{ marginBottom: 18 }}>
+              <div className="access-stack">
                 <DeviceChoice lang={lang} shared={sharedDevice} onChange={setSharedDevice} />
-              </div>
-
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 18 }}>
-                {canPasskey && (
-                  <Button variant="primary" size="md" action="login" block loading={loading} onClick={handlePasskeyRestore}>
-                    {lang === 'fr' ? 'Avec ma passkey' : 'With my passkey'}
+                <div className="access-buttons">
+                  {canPasskey && (
+                    <Button variant="primary" size="md" action="login" block loading={loading} onClick={handlePasskeyRestore}>
+                      {lang === 'fr' ? 'Avec ma passkey' : 'With my passkey'}
+                    </Button>
+                  )}
+                  <Button variant="secondary" size="md" action="upload" block disabled={loading} onClick={() => restoreFileRef.current?.click()}>
+                    {lang === 'fr' ? 'Avec mon fichier de récupération' : 'With my recovery file'}
                   </Button>
-                )}
-                <Button variant="secondary" size="md" action="upload" block disabled={loading} onClick={() => restoreFileRef.current?.click()}>
-                  {lang === 'fr' ? 'Avec mon fichier de récupération' : 'With my recovery file'}
-                </Button>
-                <input ref={restoreFileRef} type="file" accept=".json,application/json" onChange={e => handleFileRestore(e.target.files?.[0])} style={{ display: 'none' }} />
+                  <input ref={restoreFileRef} type="file" accept=".json,application/json" className="sr-only" tabIndex={-1} aria-hidden onChange={e => handleFileRestore(e.target.files?.[0])} />
+                </div>
               </div>
 
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 18 }}>
-                <div style={{ flex: 1, height: 1, background: 'rgba(var(--ink-rgb),0.06)' }} />
-                <span style={{ fontSize: 11, color: 'var(--c-334155)', fontWeight: 600 }}>{lang === 'fr' ? 'OU AVEC VOS 12 MOTS' : 'OR WITH YOUR 12 WORDS'}</span>
-                <div style={{ flex: 1, height: 1, background: 'rgba(var(--ink-rgb),0.06)' }} />
-              </div>
+              <p className="access-divider"><span>{lang === 'fr' ? 'ou avec vos 12 mots' : 'or with your 12 words'}</span></p>
 
               <div className="access-card">
-                <div style={{ display: 'flex', gap: 8, marginBottom: 18 }}>
-                  <div style={{ position: 'relative', flex: 1 }}>
-                    <input type="text" placeholder={t.access.pastePlaceholder} onPaste={e => handleWordPaste(0, e)} onChange={() => {}} value="" style={{ width: '100%', padding: '12px 14px', background: 'var(--c-0a0a0c)', border: '1px dashed rgba(var(--accent-rgb),0.3)', borderRadius: 10, fontSize: 13, color: 'var(--c-94a3b8)', outline: 'none', fontFamily: 'inherit' }} />
-                  </div>
-                  <button
-                    type="button"
+                <div className="seed-paste">
+                  <input type="text" className="seed-paste__input" aria-label={t.access.pastePlaceholder} placeholder={t.access.pastePlaceholder} onPaste={e => handleWordPaste(0, e)} onChange={() => {}} value="" />
+                  <Button
+                    variant="secondary"
+                    icon={<ClipboardPaste />}
                     onClick={async () => {
                       try {
                         const text = await navigator.clipboard.readText()
@@ -901,46 +848,40 @@ function AccessContent() {
                         })
                         showToast(lang === 'fr' ? 'Phrase collée' : 'Phrase pasted', 'success')
                       } catch {
-                        showToast(lang === 'fr' ? 'Collage indisponible, utilisez Ctrl+V dans le champ' : 'Paste unavailable, use Ctrl+V in the field', 'error')
+                        showToast(lang === 'fr' ? 'Collage indisponible : utilisez Ctrl+V dans le champ.' : 'Paste unavailable: use Ctrl+V in the field.', 'error')
                       }
                     }}
-                    style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '0 14px', background: 'rgba(var(--accent-rgb),0.1)', border: '1px solid rgba(var(--accent-rgb),0.25)', borderRadius: 10, cursor: 'pointer', fontFamily: 'inherit', fontSize: 12, fontWeight: 600, color: 'var(--c-a78bfa)', whiteSpace: 'nowrap', transition: 'background .15s' }}
-                    onMouseEnter={e => (e.currentTarget.style.background = 'rgba(var(--accent-rgb),0.18)')}
-                    onMouseLeave={e => (e.currentTarget.style.background = 'rgba(var(--accent-rgb),0.1)')}
                   >
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#2348c9" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="8" y="2" width="8" height="4" rx="1" /><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" /></svg>
                     {t.access.pasteBtn}
-                  </button>
+                  </Button>
                 </div>
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 18 }}>
-                  <div style={{ flex: 1, height: 1, background: 'rgba(var(--ink-rgb),0.06)' }} />
-                  <span style={{ fontSize: 11, color: 'var(--c-334155)', fontWeight: 600 }}>{t.access.manualSeparator}</span>
-                  <div style={{ flex: 1, height: 1, background: 'rgba(var(--ink-rgb),0.06)' }} />
-                </div>
+                <p className="access-divider access-divider--inset"><span>{t.access.manualSeparator}</span></p>
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8, marginBottom: 20 }}>
+                <ol className="seed__grid seed__grid--inputs">
                   {restoreWords.map((word, i) => (
-                    <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '0 10px', background: 'var(--c-0a0a0c)', border: '1px solid rgba(var(--ink-rgb),0.07)', borderRadius: 8, transition: 'border-color .15s' }}>
-                      <span style={{ fontSize: 10, color: 'var(--c-475569)', fontWeight: 600, minWidth: 14, flexShrink: 0 }}>{i + 1}</span>
+                    <li key={i} className="seed__word seed__word--input">
+                      <label className="seed__index" htmlFor={`restore-word-${i}`}>{i + 1}</label>
                       <input
+                        id={`restore-word-${i}`}
                         ref={el => { restoreInputRefs.current[i] = el }}
+                        className="seed__input"
                         value={word}
                         onChange={e => handleWordChange(i, e.target.value)}
                         onPaste={e => handleWordPaste(i, e)}
                         onKeyDown={e => handleWordKeyDown(i, e)}
+                        aria-label={lang === 'fr' ? `Mot ${i + 1}` : `Word ${i + 1}`}
                         autoComplete="off"
                         autoCapitalize="off"
                         spellCheck={false}
-                        style={{ width: '100%', padding: '9px 0', background: 'transparent', border: 'none', outline: 'none', fontSize: 13, fontFamily: 'monospace', color: 'var(--c-f1f5f9)' }}
                       />
-                    </div>
+                    </li>
                   ))}
-                </div>
+                </ol>
 
                 <div className="access-actions">
                   <BackButton label={t.access.back} onClick={() => setStep('choice')} />
-                  <Button variant="primary" size="lg" action="login" loading={loading} onClick={handleRestore} style={{ flex: 1 }}>{t.access.restoreAction}</Button>
+                  <Button variant="primary" size="lg" action="login" loading={loading} onClick={handleRestore}>{t.access.restoreAction}</Button>
                 </div>
               </div>
             </div>
@@ -956,7 +897,7 @@ function AccessContent() {
 
 export default function Access() {
   return (
-    <Suspense fallback={<div style={{ minHeight: '100vh', background: 'var(--c-060608)' }} />}>
+    <Suspense fallback={<div className="access-shell" />}>
       <AccessContent />
     </Suspense>
   )

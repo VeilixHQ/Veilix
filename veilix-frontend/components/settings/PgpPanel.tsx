@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { ApiError, PgpStatus, deletePgp, getPgp, savePgpKey, togglePgp } from '@/lib/api'
 import { FT, errorMessage } from '@/lib/translations-features'
 import type { Lang } from '@/lib/translations'
-import { MONO, PackUpsell, isPack } from './shared'
+import { PackUpsell, isPack } from './shared'
 import { Button, DeleteButton } from '@/components/ui'
 
 export function PgpPanel({ lang, plan, onToast }: { lang: Lang; plan: string; onToast: (message: string, type: 'success' | 'error' | 'info') => void }) {
@@ -35,11 +35,11 @@ export function PgpPanel({ lang, plan, onToast }: { lang: Lang; plan: string; on
 
   if (!isPack(plan)) {
     return (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <div className="set-stack set-stack--sm">
         <PackUpsell lang={lang} title={t.pgpTitle} desc={t.pgpDesc} />
         {status?.configured && (
-          <div className="ui-panel" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-            <span style={{ fontSize: 13, color: 'var(--c-94a3b8)' }}>{t.pgpKept}</span>
+          <div className="ui-panel set-split">
+            <span className="set-muted">{t.pgpKept}</span>
             <DeleteButton size="sm" label={t.pgpRemove} openWidth={150} disabled={busy} onClick={() => run(deletePgp)} />
           </div>
         )}
@@ -49,40 +49,39 @@ export function PgpPanel({ lang, plan, onToast }: { lang: Lang; plan: string; on
 
   return (
     <div className="ui-panel">
-      <h2 style={{ fontSize: 16, fontWeight: 700, marginBottom: 6 }}>{t.pgpTitle}</h2>
-      <p style={{ fontSize: 13, color: 'var(--c-64748b)', marginBottom: 6, lineHeight: 1.6 }}>{t.pgpDesc}</p>
-      <p style={{ fontSize: 12, color: 'var(--c-475569)', marginBottom: 18 }}>{t.pgpSubjectNote}</p>
+      <h2 className="ui-h3 set-title">{t.pgpTitle}</h2>
+      <p className="set-desc set-desc--tight">{t.pgpDesc}</p>
+      <p className="set-note">{t.pgpSubjectNote}</p>
 
       {status === null ? (
-        <p style={{ fontSize: 13, color: 'var(--c-64748b)' }}>{t.loading}</p>
+        <p role="status" className="set-muted">{t.loading}</p>
       ) : status.configured ? (
         <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14 }}>
-            <span style={{ width: 8, height: 8, borderRadius: '50%', background: status.enabled ? 'var(--c-4ade80)' : 'var(--c-fbbf24)' }} />
-            <span style={{ fontSize: 13, fontWeight: 600, color: status.enabled ? 'var(--c-4ade80)' : 'var(--c-fbbf24)' }}>{status.enabled ? t.pgpActive : t.pgpPaused}</span>
-          </div>
-          <dl style={{ border: '1px solid rgba(var(--ink-rgb),0.06)', borderRadius: 10, overflow: 'hidden', marginBottom: 16, fontSize: 12 }}>
+          <p className="set-state" data-tone={status.enabled ? 'ok' : 'warn'}>{status.enabled ? t.pgpActive : t.pgpPaused}</p>
+          <div className="set-dl">
             {status.user_ids.map(uid => (
-              <div key={uid} style={{ padding: '10px 12px', color: 'var(--c-e2e8f0)' }}>{uid}</div>
+              <p key={uid} className="set-dl__head">{uid}</p>
             ))}
-            <div style={{ display: 'grid', gridTemplateColumns: '110px 1fr', gap: 10, padding: '10px 12px', borderTop: '1px solid rgba(var(--ink-rgb),0.05)' }}>
-              <dt style={{ color: 'var(--c-64748b)' }}>{t.pgpFingerprint}</dt>
-              <dd style={{ fontFamily: MONO, color: 'var(--c-94a3b8)', wordBreak: 'break-all' }}>{fingerprint}</dd>
-            </div>
-            {status.expires_at && (
-              <div style={{ display: 'grid', gridTemplateColumns: '110px 1fr', gap: 10, padding: '10px 12px', borderTop: '1px solid rgba(var(--ink-rgb),0.05)' }}>
-                <dt style={{ color: 'var(--c-64748b)' }}>{t.pgpExpires}</dt>
-                <dd style={{ color: 'var(--c-94a3b8)' }}>{new Date(status.expires_at).toLocaleDateString(lang === 'fr' ? 'fr-FR' : 'en-GB')}</dd>
+            <dl>
+              <div className="set-dl__row">
+                <dt>{t.pgpFingerprint}</dt>
+                <dd className="set-dl__mono">{fingerprint}</dd>
               </div>
-            )}
-          </dl>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              {status.expires_at && (
+                <div className="set-dl__row">
+                  <dt>{t.pgpExpires}</dt>
+                  <dd>{new Date(status.expires_at).toLocaleDateString(lang === 'fr' ? 'fr-FR' : 'en-GB')}</dd>
+                </div>
+              )}
+            </dl>
+          </div>
+          <div className="set-actions">
             <Button variant="secondary" size="sm" type="button" disabled={busy} onClick={() => run(() => togglePgp(!status.enabled))}>{status.enabled ? t.pgpPause : t.pgpResume}</Button>
             <DeleteButton size="sm" label={t.pgpRemove} openWidth={150} disabled={busy} onClick={() => run(deletePgp)} />
           </div>
         </div>
       ) : (
-        <form onSubmit={e => { e.preventDefault(); if (armored.trim()) run(() => savePgpKey(armored.trim()), t.pgpSaved) }}>
+        <form className="set-stack set-stack--sm set-form" onSubmit={e => { e.preventDefault(); if (armored.trim()) run(() => savePgpKey(armored.trim()), t.pgpSaved) }}>
           <textarea
             value={armored}
             onChange={e => setArmored(e.target.value)}
@@ -90,7 +89,7 @@ export function PgpPanel({ lang, plan, onToast }: { lang: Lang; plan: string; on
             aria-label={t.pgpTitle}
             rows={8}
             spellCheck={false}
-            style={{ width: '100%', padding: '12px 14px', background: 'var(--c-060608)', border: '1px solid rgba(var(--ink-rgb),0.08)', borderRadius: 10, fontSize: 12, color: 'var(--c-e2e8f0)', fontFamily: MONO, resize: 'vertical', outline: 'none', marginBottom: 12 }}
+            className="ui-input set-textarea"
           />
           <Button variant="primary" size="sm" action="save" type="submit" disabled={busy || !armored.trim()}>{t.pgpSave}</Button>
         </form>

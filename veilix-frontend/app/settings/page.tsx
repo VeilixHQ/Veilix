@@ -48,11 +48,11 @@ function subscribeNothing() {
 }
 
 function H2({ children }: { children: React.ReactNode }) {
-  return <h2 className="ui-h3" style={{ marginBottom: 6 }}>{children}</h2>
+  return <h2 className="ui-h3 set-title">{children}</h2>
 }
 
 function P({ children }: { children: React.ReactNode }) {
-  return <p className="ui-muted" style={{ fontSize: 'var(--t-sm)', lineHeight: 1.65, marginBottom: 16, maxWidth: '62ch' }}>{children}</p>
+  return <p className="set-desc">{children}</p>
 }
 
 function readTab(): TabType {
@@ -135,7 +135,7 @@ export default function SettingsPage() {
   }
 
   if (!keyId) {
-    return <div className="app-shell" style={{ display: 'grid', placeItems: 'center' }}><Spinner label="Chargement des paramètres" /></div>
+    return <div className="app-shell set-loading"><Spinner label="Chargement des paramètres" /></div>
   }
 
   const plan = account?.plan ?? ''
@@ -193,7 +193,7 @@ export default function SettingsPage() {
               <section className="ui-panel" aria-labelledby="device-title">
                 <H2><span id="device-title">Cet appareil</span></H2>
                 <P>Sur votre appareil personnel, restez connecté. Sur un ordinateur partagé ou public, Veilix vous déconnecte à la fermeture de l&apos;onglet et après 15 minutes d&apos;inactivité.</P>
-                <div role="radiogroup" aria-labelledby="device-title" className="choice__options" style={{ flexDirection: 'column', alignItems: 'flex-start' }}>
+                <div role="radiogroup" aria-labelledby="device-title" className="choice__options choice__options--column">
                   {([['personal', 'Appareil personnel : rester connecté'], ['shared', 'Appareil partagé ou public : déconnexion automatique']] as [DeviceMode, string][]).map(([value, label]) => (
                     <label key={value} htmlFor={`device-${value}`} className="choice__option">
                       <input id={`device-${value}`} type="radio" name="device" checked={device === value} onChange={() => changeDevice(value)} />
@@ -215,11 +215,11 @@ export default function SettingsPage() {
           {activeTab === 'abonnement' && (
             <>
               <section className="ui-panel" aria-labelledby="plan-title">
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' }}>
+                <div className="set-split set-split--top">
                   <div>
                     <H2><span id="plan-title">{account ? planLabel(account.plan) : 'Chargement…'}</span></H2>
                     {billingStatus?.subscription_status && (
-                      <p className="ui-tag" style={{ marginBottom: 10 }}>
+                      <p className="ui-tag set-plan-tag">
                         {statusLabel[billingStatus.subscription_status] ?? billingStatus.subscription_status}
                         {periodEnd ? ` · prochaine échéance le ${periodEnd}` : ''}
                       </p>
@@ -257,7 +257,7 @@ export default function SettingsPage() {
                 <Button variant="secondary" size="sm" action="download" loading={exporting} pendingLabel="Préparation…" onClick={handleExport}>Télécharger mes données (JSON)</Button>
               </section>
               <DeleteAccount />
-              <p className="ui-muted" style={{ fontSize: 'var(--t-sm)' }}>
+              <p className="set-desc set-desc--flush">
                 Ce que Veilix conserve, et pourquoi : <Link href="/transparence" className="ui-link">page Transparence</Link>.
               </p>
             </>
@@ -275,7 +275,7 @@ export default function SettingsPage() {
           onClose={() => setShowKey(false)}
           description="Quiconque possède cette clé accède à votre compte. Ne la communiquez jamais, ni par e-mail ni au support : Veilix ne vous la demandera jamais."
         >
-          <div className="mono" style={{ fontSize: 13, background: 'var(--surface-sunken)', border: '1px solid var(--line)', borderRadius: 'var(--r-md)', padding: 12, wordBreak: 'break-all', marginBottom: 14 }}>{keyId}</div>
+          <div className="set-code">{keyId}</div>
           <CopyButton value={keyId} appearance="button" size="md" label="Copier la clé" copiedLabel="Clé copiée" onError={() => showToast('Copie impossible : sélectionnez la clé à la main.', 'error')} />
         </Modal>
       )}

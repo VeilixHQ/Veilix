@@ -38,14 +38,15 @@ export default function BlogIndex() {
       {posts.length === 0 ? (
         <p>Les premiers articles arrivent dès la prochaine actualité importante. En attendant, découvrez <Link href="/alias-email-anonyme">comment fonctionne un alias email anonyme</Link>.</p>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 18, marginTop: 28 }}>
+        <div className="blog-list">
           {posts.map(post => (
-            <article key={post.slug} style={{ border: '1px solid rgba(var(--ink-rgb),0.08)', borderRadius: 14, padding: '20px 22px' }}>
-              <p style={{ fontSize: 12, color: 'var(--c-a78bfa)', textTransform: 'uppercase', letterSpacing: '0.8px', fontWeight: 700, margin: '0 0 8px' }}>
-                {CATEGORY_LABELS[post.category]} · <time dateTime={post.published}>{formatDate(post.published)}</time>
+            <article key={post.slug} className="blog-card">
+              <p className="blog-card__meta">
+                <span>{CATEGORY_LABELS[post.category]}</span>
+                <time dateTime={post.published}>{formatDate(post.published)}</time>
               </p>
-              <h2 style={{ margin: '0 0 8px', fontSize: 20 }}><Link href={`/blog/${post.slug}`}>{post.title}</Link></h2>
-              <p style={{ margin: 0 }}>{post.summary}</p>
+              <h2 className="blog-card__title"><Link href={`/blog/${post.slug}`}>{post.title}</Link></h2>
+              <p className="blog-card__summary">{post.summary}</p>
             </article>
           ))}
         </div>
