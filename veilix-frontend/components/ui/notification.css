@@ -96,6 +96,30 @@
   overflow-wrap: anywhere;
 }
 
+.vx-note__action {
+  margin-top: 6px;
+  padding: 4px 10px;
+  border: 1px solid color-mix(in srgb, var(--note-strong) 28%, transparent);
+  border-radius: var(--r-pill);
+  background: #fff;
+  color: var(--note-strong);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 160ms ease, border-color 160ms ease;
+}
+
+.vx-note__action:hover {
+  background: color-mix(in srgb, var(--note-bright) 14%, #fff);
+  border-color: var(--note-strong);
+}
+
+.vx-note__action:focus-visible {
+  outline: 2px solid var(--note-strong);
+  outline-offset: 2px;
+}
+
 .vx-note__close {
   flex: none;
   width: 32px;

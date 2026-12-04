@@ -1,12 +1,13 @@
 'use client'
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { getAliases, getAccount, createAlias, disableAlias, enableAlias, deleteAlias, resendConfirmation, dismissLeak, getDomains, getMailboxes, addMailbox, resendMailbox, updateAliasNote, Account, ApiError, CustomDomain, Mailbox } from '@/lib/api'
+import { getAliases, getAccount, createAlias, disableAlias, enableAlias, deleteAlias, resendConfirmation, dismissLeak, getDomains, getMailboxes, addMailbox, resendMailbox, Account, ApiError, CustomDomain, Mailbox } from '@/lib/api'
 import { BlockedSendersModal } from '@/components/BlockedSendersModal'
 import { FT, errorMessage } from '@/lib/translations-features'
 import { useAuth } from '@/hooks/useAuth'
 import { useInactivityTimeout } from '@/hooks/useInactivityTimeout'
+import { useHotkeys, useModifierLabel } from '@/hooks/useHotkeys'
 import { SiteNav } from '@/components/landing/SiteNav'
 import { SiteFooter } from '@/components/landing/SiteFooter'
 import { UserMenu } from '@/components/UserMenu'
@@ -15,24 +16,18 @@ import { SessionExpiredModal } from '@/components/SessionExpiredModal'
 import { UpgradeModal, UpgradeReason } from '@/components/UpgradeModal'
 import { BetaPanel } from '@/components/BetaPanel'
 import { Modal } from '@/components/Modal'
-import { Check, Copy, Inbox, MoreHorizontal, Search, ShieldAlert, Trash2, Ban } from 'lucide-react'
-import { Button, ButtonLink, Container, DeleteButton, EmptyState, Input, Meter, Notice, Popover, Select, Spinner, Status, Switch, Toast, useToast } from '@/components/ui'
+import { AliasRow, AliasSkeleton, NOTE_MAX_LENGTH } from '@/components/dashboard/AliasRow'
+import { GettingStarted } from '@/components/dashboard/GettingStarted'
+import { CommandPalette } from '@/components/dashboard/CommandPalette'
+import { ShortcutsDialog } from '@/components/dashboard/ShortcutsDialog'
+import { aliasMatches, sortAliases, SORT_ORDERS, STATUS_FILTERS, type Alias, type SortOrder, type StatusFilter } from '@/components/dashboard/types'
+import { Command, Inbox, Search } from 'lucide-react'
+import { Button, ButtonLink, Container, DeleteButton, EmptyState, Input, Kbd, Meter, Notice, Segmented, Select, Spinner, Toast, useToast } from '@/components/ui'
 import '@/components/app/app.css'
+import '@/components/dashboard/dashboard.css'
 import { T } from '@/lib/translations'
 import { useLang } from '@/hooks/useLang'
 import { planLabel } from '@/lib/plans'
-
-type Alias = {
-  id: number
-  alias_email: string
-  destination_email: string
-  label: string | null
-  status: string
-  domain_id?: number | null
-  forwarded_count?: number
-  blocked_count?: number
-  leak_detected_at?: string | null
-}
 
 const UPGRADE_REASONS: Record<string, UpgradeReason> = {
   NO_CREDITS: 'credits',
@@ -40,11 +35,21 @@ const UPGRADE_REASONS: Record<string, UpgradeReason> = {
   LIMIT_REACHED: 'quota',
 }
 
-const NOTE_MAX_LENGTH = 64
 const PAYMENT_CONFIRM_ATTEMPTS = 10
 const PAYMENT_CONFIRM_DELAY_MS = 2000
 const MAILBOX_POLL_MS = 5000
+const TOOLBAR_THRESHOLD = 4
+const LEAVE_MS = 200
 
+const STATUS_LABELS: Record<StatusFilter, string> = { all: 'Tous', active: 'Actifs', disabled: 'Désactivés', pending: 'En attente' }
+const SORT_LABELS: Record<SortOrder, string> = { recent: 'Plus récents', forwarded: 'Plus d’e-mails transférés', blocked: 'Plus d’envois bloqués' }
+const EMPTY_FILTER: Record<Exclude<StatusFilter, 'all'>, string> = {
+  active: 'Aucun alias actif pour le moment.',
+  disabled: 'Aucun alias désactivé : tous vos alias reçoivent leurs e-mails.',
+  pending: 'Aucun alias en attente : votre boîte de réception est confirmée.',
+}
+
+type ToastFn = (message: string, type?: 'success' | 'error' | 'info') => void
 
 function detailOf(result: unknown): string | null {
   if (result && typeof result === 'object' && 'detail' in result) {
@@ -54,8 +59,13 @@ function detailOf(result: unknown): string | null {
   return null
 }
 
+function readParam<T extends string>(name: string, allowed: readonly T[], fallback: T): T {
+  const value = new URLSearchParams(window.location.search).get(name)
+  return allowed.includes(value as T) ? (value as T) : fallback
+}
+
 function UsageLine({ account, mailboxes }: { account: Account | null; mailboxes: Mailbox[] }) {
-  if (!account) return null
+  if (!account) return <div className="quota quota--loading" aria-hidden><span className="ui-skeleton quota__skeleton" /></div>
   const used = account.aliases_used
   const quota = account.alias_quota
   const ratio = quota ? Math.min(used / quota, 1) : 0
@@ -77,7 +87,7 @@ function UsageLine({ account, mailboxes }: { account: Account | null; mailboxes:
   )
 }
 
-function MailboxSetup({ mailboxes, onChanged, onToast }: { mailboxes: Mailbox[]; onChanged: () => void; onToast: (message: string, type?: 'success' | 'error' | 'info') => void }) {
+function MailboxSetup({ mailboxes, onChanged, onToast }: { mailboxes: Mailbox[]; onChanged: () => void; onToast: ToastFn }) {
   const [email, setEmail] = useState('')
   const [busy, setBusy] = useState(false)
   const pending = mailboxes.find(m => !m.verified)
@@ -91,7 +101,7 @@ function MailboxSetup({ mailboxes, onChanged, onToast }: { mailboxes: Mailbox[];
       setEmail('')
       onChanged()
     } catch (error) {
-      onToast(errorMessage('fr', error instanceof ApiError ? error.message : null, "Ajout impossible. Vérifiez l'adresse et réessayez."), 'error')
+      onToast(errorMessage('fr', error instanceof ApiError ? error.message : null, 'Ajout impossible. Vérifiez l’adresse et réessayez.'), 'error')
     } finally {
       setBusy(false)
     }
@@ -132,87 +142,13 @@ function MailboxSetup({ mailboxes, onChanged, onToast }: { mailboxes: Mailbox[];
         <h2 id="mailbox-title" className="ui-h2">Où voulez-vous recevoir vos e-mails ?</h2>
         <p>Indiquez votre adresse personnelle une seule fois. Les sites ne la verront jamais : ils ne connaîtront que vos alias. Elle est chiffrée avec une clé propre à votre compte.</p>
         <form onSubmit={submit} className="mailbox-setup__form">
-          <div style={{ flex: '1 1 260px' }}>
+          <div className="mailbox-setup__field">
             <Input label="Votre adresse e-mail" type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="vous@exemple.fr" autoComplete="email" required />
           </div>
-          <Button type="submit" action="send" loading={busy} pendingLabel="Envoi…" disabled={!email.trim()} style={{ height: 44 }}>Recevoir le lien de confirmation</Button>
+          <Button type="submit" action="send" loading={busy} pendingLabel="Envoi…" disabled={!email.trim()} className="mailbox-setup__submit">Recevoir le lien de confirmation</Button>
         </form>
       </div>
     </section>
-  )
-}
-
-function NoteField({ alias, onSaved, onToast }: { alias: Alias; onSaved: (note: string | null) => void; onToast: (message: string, type?: 'success' | 'error' | 'info') => void }) {
-  const [editing, setEditing] = useState(false)
-  const [value, setValue] = useState(alias.label || '')
-  const inputRef = useRef<HTMLInputElement>(null)
-
-  useEffect(() => {
-    if (editing) inputRef.current?.focus()
-  }, [editing])
-
-  async function save() {
-    const note = value.trim()
-    setEditing(false)
-    if (note === (alias.label || '')) return
-    try {
-      await updateAliasNote(alias.id, note)
-      onSaved(note || null)
-    } catch {
-      setValue(alias.label || '')
-      onToast('Note non enregistrée. Réessayez.', 'error')
-    }
-  }
-
-  if (editing) {
-    return (
-      <input
-        ref={inputRef}
-        className="ui-input alias-note__input"
-        value={value}
-        maxLength={NOTE_MAX_LENGTH}
-        onChange={e => setValue(e.target.value)}
-        onBlur={save}
-        onKeyDown={e => {
-          if (e.key === 'Enter') save()
-          if (e.key === 'Escape') { setValue(alias.label || ''); setEditing(false) }
-        }}
-        aria-label={`Note de l'alias ${alias.alias_email}`}
-        placeholder="ex. amazon.fr"
-      />
-    )
-  }
-  return (
-    <button
-      type="button"
-      className="alias-note"
-      data-empty={!alias.label || undefined}
-      onClick={() => setEditing(true)}
-      aria-label={alias.label ? `Modifier la note : ${alias.label}` : `Ajouter une note à ${alias.alias_email}`}
-    >
-      {alias.label || '+ Ajouter une note (ex. le site)'}
-    </button>
-  )
-}
-
-function RowMenu({ alias, onSenders, onDelete }: { alias: Alias; onSenders: () => void; onDelete: () => void }) {
-  return (
-    <Popover
-      label={`Actions pour ${alias.alias_email}`}
-      width={220}
-      trigger={props => (
-        <button type="button" className="icon-btn" aria-label={`Plus d'actions pour ${alias.alias_email}`} {...props}>
-          <MoreHorizontal aria-hidden size={18} />
-        </button>
-      )}
-    >
-      {close => (
-        <>
-          <button role="menuitem" type="button" className="ui-menu-item" onClick={() => { close(); onSenders() }}><Ban aria-hidden />Expéditeurs bloqués</button>
-          <button role="menuitem" type="button" className="ui-menu-item ui-menu-item--danger" onClick={() => { close(); onDelete() }}><Trash2 aria-hidden />Supprimer l’alias…</button>
-        </>
-      )}
-    </Popover>
   )
 }
 
@@ -224,6 +160,7 @@ export default function Dashboard() {
   const [lang, setLang] = useLang()
   const t = T[lang]
   const ft = FT.fr
+  const modifier = useModifierLabel()
   const [account, setAccount] = useState<Account | null>(null)
   const [aliases, setAliases] = useState<Alias[]>([])
   const [mailboxes, setMailboxes] = useState<Mailbox[] | null>(null)
@@ -239,13 +176,31 @@ export default function Dashboard() {
   const [upgradeReason, setUpgradeReason] = useState<UpgradeReason | null>(null)
   const [sendersFor, setSendersFor] = useState<Alias | null>(null)
   const [deleting, setDeleting] = useState<Alias | null>(null)
-  const [search, setSearch] = useState('')
+  const [search, setSearch] = useState(() => (typeof window === 'undefined' ? '' : new URLSearchParams(window.location.search).get('q') ?? ''))
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>(() => (typeof window === 'undefined' ? 'all' : readParam('statut', STATUS_FILTERS, 'all')))
+  const [sortOrder, setSortOrder] = useState<SortOrder>(() => (typeof window === 'undefined' ? 'recent' : readParam('tri', SORT_ORDERS, 'recent')))
   const [copied, setCopied] = useState<number | null>(null)
   const [highlight, setHighlight] = useState<number | null>(null)
+  const [busyIds, setBusyIds] = useState<number[]>([])
+  const [leavingIds, setLeavingIds] = useState<number[]>([])
+  const [paletteOpen, setPaletteOpen] = useState(false)
+  const [shortcutsOpen, setShortcutsOpen] = useState(false)
+  const busyRef = useRef(new Set<number>())
+  const searchRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     if (!authLoading && !user) router.push('/access?mode=restore')
   }, [user, authLoading, router])
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const set = (name: string, value: string, fallback: string) => (value && value !== fallback ? params.set(name, value) : params.delete(name))
+    set('q', search.trim(), '')
+    set('statut', statusFilter, 'all')
+    set('tri', sortOrder, 'recent')
+    const next = params.toString()
+    if (next !== window.location.search.replace(/^\?/, '')) window.history.replaceState(null, '', `${window.location.pathname}${next ? `?${next}` : ''}`)
+  }, [search, statusFilter, sortOrder])
 
   const fetchAccount = useCallback(() => {
     const load = (attempt: number): Promise<void> => getAccount()
@@ -253,7 +208,9 @@ export default function Dashboard() {
         setAccount(next)
         setActivating(false)
         if (new URLSearchParams(window.location.search).get('paiement') === 'ok') {
-          window.history.replaceState(null, '', window.location.pathname)
+          const params = new URLSearchParams(window.location.search)
+          params.delete('paiement')
+          window.history.replaceState(null, '', `${window.location.pathname}${params.size ? `?${params}` : ''}`)
           showToast('Abonnement activé. Bienvenue sur Veilix !', 'success')
         }
       })
@@ -311,16 +268,16 @@ export default function Dashboard() {
     }
   }, [waitingConfirmation, fetchMailboxes, fetchAliases])
 
-  async function copy(text: string) {
+  const copy = useCallback(async (text: string) => {
     try {
       await navigator.clipboard.writeText(text)
       return true
     } catch {
       return false
     }
-  }
+  }, [])
 
-  async function create(options: { destination_id?: string | null; label?: string; domain_id?: number | null; local_part?: string } = {}) {
+  const create = useCallback(async (options: { destination_id?: string | null; label?: string; domain_id?: number | null; local_part?: string } = {}) => {
     setCreating(true)
     try {
       const result = await createAlias(options.label || '', options)
@@ -339,12 +296,15 @@ export default function Dashboard() {
       setOptionsOpen(false)
       setOptionNote('')
       setOptionLocalPart('')
+      setSearch('')
+      setStatusFilter('all')
+      setAliases(list => [result as Alias, ...list.filter(a => a.id !== result.id)])
       const copiedOk = await copy(result.alias_email)
       setHighlight(result.id)
       if (copiedOk) setCopied(result.id)
       showToast(
         result.status === 'pending'
-          ? `Alias créé${copiedOk ? ' et copié' : ''}. Il s'activera dès la confirmation de votre boîte de réception.`
+          ? `Alias créé${copiedOk ? ' et copié' : ''}. Il s’activera dès la confirmation de votre boîte de réception.`
           : `Alias créé${copiedOk ? ' et copié dans le presse-papiers' : ''} : ${result.alias_email}`,
         result.status === 'pending' ? 'info' : 'success'
       )
@@ -355,27 +315,50 @@ export default function Dashboard() {
     } finally {
       setCreating(false)
     }
-  }
+  }, [copy, fetchAccount, refresh, showToast])
 
-  async function handleToggle(alias: Alias) {
+  const setBusy = useCallback((id: number, busy: boolean) => {
+    if (busy) busyRef.current.add(id)
+    else busyRef.current.delete(id)
+    setBusyIds([...busyRef.current])
+  }, [])
+
+  const patchAlias = useCallback((id: number, patch: Partial<Alias>) => {
+    setAliases(list => list.map(a => (a.id === id ? { ...a, ...patch } : a)))
+  }, [])
+
+  const handleToggle = useCallback(async function toggle(alias: Alias) {
+    if (busyRef.current.has(alias.id)) return
+    const wasActive = alias.status === 'active'
+    setBusy(alias.id, true)
+    patchAlias(alias.id, { status: wasActive ? 'disabled' : 'active' })
     try {
-      const result = alias.status === 'active' ? await disableAlias(alias.id) : await enableAlias(alias.id)
+      const result = wasActive ? await disableAlias(alias.id) : await enableAlias(alias.id)
       const detail = detailOf(result)
       if (detail) {
+        patchAlias(alias.id, { status: alias.status })
         const reason = UPGRADE_REASONS[detail]
         if (reason) setUpgradeReason(reason)
         else showToast(errorMessage('fr', detail, 'Action impossible pour le moment.'), 'error')
         return
       }
-      if (alias.status === 'active') showToast('Alias désactivé : plus aucun e-mail ne sera transféré.', 'info')
-      else if (result.status === 'pending') showToast('Alias réactivé : il fonctionnera dès la confirmation de la boîte de réception.', 'info')
-      else showToast('Alias activé', 'success')
-      fetchAliases()
+      const nextStatus = typeof result?.status === 'string' ? result.status : wasActive ? 'disabled' : 'active'
+      patchAlias(alias.id, { status: nextStatus })
+      if (wasActive) {
+        showToast(`${alias.alias_email} ne transfère plus aucun e-mail.`, 'info', 'Alias désactivé', { label: 'Annuler', onClick: () => { toggle({ ...alias, status: nextStatus }) } })
+      } else if (nextStatus === 'pending') {
+        showToast('Il fonctionnera dès la confirmation de la boîte de réception.', 'info', 'Alias réactivé')
+      } else {
+        showToast(`${alias.alias_email} transfère de nouveau vos e-mails.`, 'success', 'Alias activé')
+      }
       fetchAccount()
     } catch {
+      patchAlias(alias.id, { status: alias.status })
       showToast('Action impossible. Vérifiez votre connexion et réessayez.', 'error')
+    } finally {
+      setBusy(alias.id, false)
     }
-  }
+  }, [fetchAccount, patchAlias, setBusy, showToast])
 
   async function handleResend(alias: Alias) {
     try {
@@ -397,71 +380,116 @@ export default function Dashboard() {
       if (alias.status === 'active') await handleToggle(alias)
       return
     }
-    try {
-      await deleteAlias(alias.id)
-      showToast('Alias supprimé définitivement', 'info')
-      refresh()
-    } catch {
-      showToast('Suppression impossible. Réessayez dans un instant.', 'error')
+    setLeavingIds(ids => [...ids, alias.id])
+    const removal = deleteAlias(alias.id).then(detailOf, () => 'NETWORK')
+    await new Promise(resolve => window.setTimeout(resolve, LEAVE_MS))
+    setAliases(list => list.filter(a => a.id !== alias.id))
+    setLeavingIds(ids => ids.filter(id => id !== alias.id))
+    const failure = await removal
+    if (failure) {
+      setAliases(list => (list.some(a => a.id === alias.id) ? list : [...list, alias]))
+      showToast(failure === 'NETWORK' ? 'Suppression impossible. Vérifiez votre connexion et réessayez.' : errorMessage('fr', failure, 'Suppression impossible. Réessayez dans un instant.'), 'error')
+      return
     }
+    showToast(`${alias.alias_email} a été supprimé définitivement.`, 'info', 'Alias supprimé')
+    fetchAccount()
   }
 
   async function handleDismissLeak(alias: Alias) {
+    const previous = alias.leak_detected_at
+    patchAlias(alias.id, { leak_detected_at: null })
     try {
       await dismissLeak(alias.id)
-      fetchAliases()
     } catch {
+      patchAlias(alias.id, { leak_detected_at: previous })
       showToast('Action impossible pour le moment.', 'error')
     }
   }
 
-  async function handleCopy(alias: Alias) {
+  const handleCopy = useCallback(async (alias: Alias, announceToast = false) => {
     if (await copy(alias.alias_email)) {
       setCopied(alias.id)
-      window.setTimeout(() => setCopied(null), 2000)
+      window.setTimeout(() => setCopied(current => (current === alias.id ? null : current)), 2000)
+      if (announceToast) showToast(alias.alias_email, 'success', 'Adresse copiée')
     } else {
-      showToast("Copie impossible : sélectionnez l'adresse et copiez-la à la main.", 'error')
+      showToast('Copie impossible : sélectionnez l’adresse et copiez-la à la main.', 'error')
     }
-  }
-
-  if (authLoading) {
-    return <div className="app-shell" style={{ display: 'grid', placeItems: 'center' }}><Spinner /></div>
-  }
-  if (!user) return null
+  }, [copy, showToast])
 
   const verifiedMailboxes = (mailboxes || []).filter(m => m.verified)
   const defaultMailbox = (mailboxes || []).find(m => m.is_default)
+  const canCreate = mailboxes !== null && mailboxes.length > 0
+  const ready = Boolean(user) && !authLoading
+
+  const openOptions = useCallback(() => {
+    setOptionMailbox(defaultMailbox?.id || '')
+    setOptionsOpen(true)
+  }, [defaultMailbox?.id])
+
+  const navigate = useCallback((href: string) => router.push(href), [router])
+  const createDefault = useCallback(() => { create() }, [create])
+  const copyFromPalette = useCallback((alias: Alias) => { handleCopy(alias, true) }, [handleCopy])
+  const closePalette = useCallback(() => setPaletteOpen(false), [])
+  const showShortcuts = useCallback(() => setShortcutsOpen(true), [])
+
+  useHotkeys({
+    'mod+k': () => setPaletteOpen(open => !open),
+    '/': () => (searchRef.current ? searchRef.current.focus() : setPaletteOpen(true)),
+    n: () => { if (canCreate) openOptions() },
+    '?': () => setShortcutsOpen(true),
+  }, ready)
+
+  const counts = useMemo(() => {
+    const result: Record<StatusFilter, number> = { all: aliases.length, active: 0, disabled: 0, pending: 0 }
+    for (const alias of aliases) if (alias.status in result) result[alias.status as StatusFilter] += 1
+    return result
+  }, [aliases])
+
+  const filtered = useMemo(
+    () => sortAliases(aliases.filter(a => (statusFilter === 'all' || a.status === statusFilter) && aliasMatches(a, search)), sortOrder),
+    [aliases, statusFilter, search, sortOrder],
+  )
+
+  if (authLoading) {
+    return <div className="app-shell app-shell--center"><Spinner /></div>
+  }
+  if (!user) return null
+
   const needsMailbox = mailboxes !== null && (mailboxes.length === 0 || waitingConfirmation)
   const multipleDestinations = new Set(aliases.map(a => a.destination_email)).size > 1
-  const q = search.trim().toLowerCase()
-  const filtered = [...aliases]
-    .sort((a, b) => b.id - a.id)
-    .filter(a => !q || a.alias_email.toLowerCase().includes(q) || (a.label || '').toLowerCase().includes(q))
-  const canCreate = mailboxes !== null && mailboxes.length > 0
+  const showToolbar = aliases.length >= TOOLBAR_THRESHOLD
+  const filtering = search.trim() !== '' || statusFilter !== 'all'
+  const statusOptions = STATUS_FILTERS.filter(status => status === 'all' || counts[status] > 0 || status === statusFilter)
+    .map(status => ({ value: status, label: STATUS_LABELS[status], count: counts[status] }))
+
+  function clearFilters() {
+    setSearch('')
+    setStatusFilter('all')
+  }
 
   return (
     <div className="app-shell app-shell--flex">
       {showWarning && <InactivityWarning countdown={countdown} onStay={stayConnected} />}
       {sessionExpired && <SessionExpiredModal onClose={() => setSessionExpired(false)} />}
       {upgradeReason && <UpgradeModal reason={upgradeReason} onClose={() => setUpgradeReason(null)} />}
-      {toast && <Toast key={toast.id} message={toast.message} type={toast.type} title={toast.title} onClose={hideToast} />}
+      {toast && <Toast key={toast.id} message={toast.message} type={toast.type} title={toast.title} action={toast.action} onClose={hideToast} />}
       <SiteNav t={t} lang={lang} setLang={setLang} mode="app" rightSlot={<UserMenu plan={planLabel(account?.plan)} />} />
 
       <main id="contenu" className="app-main">
         <Container size="narrow">
           {activating && (
-            <div style={{ marginBottom: 20 }}>
-              <Notice role="status"><span className="ui-spinner" style={{ display: 'inline-block', verticalAlign: '-2px', marginRight: 8 }} aria-hidden />Activation de votre abonnement en cours… Cela prend généralement quelques secondes.</Notice>
+            <div className="dash-notice">
+              <Notice role="status"><span className="ui-spinner dash-notice__spinner" aria-hidden />Activation de votre abonnement en cours… Cela prend généralement quelques secondes.</Notice>
             </div>
           )}
 
-          <div className="ui-page-header">
-            <div style={{ minWidth: 0 }}>
+          <div className="dash-head">
+            <div className="dash-head__title">
               <h1 className="ui-h1">Mes alias</h1>
             </div>
             {canCreate && (
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                <Button variant="secondary" action="filter" onClick={() => { setOptionMailbox(defaultMailbox?.id || ''); setOptionsOpen(true) }}>Options</Button>
+              <div className="dash-head__actions">
+                <Button variant="secondary" action="filter" onClick={openOptions}>Créer avec options</Button>
                 <Button action="generate" loading={creating} pendingLabel="Génération…" onClick={() => create()}>Nouvel alias</Button>
               </div>
             )}
@@ -473,78 +501,95 @@ export default function Dashboard() {
 
           {needsMailbox && <MailboxSetup mailboxes={mailboxes || []} onChanged={() => { fetchMailboxes(); fetchAccount() }} onToast={showToast} />}
 
-          {aliases.length > 5 && (
-            <div className="toolbar">
-              <div className="toolbar__search">
-                <Input type="search" aria-label="Rechercher un alias ou une note" placeholder="Adresse ou note…" value={search} onChange={e => setSearch(e.target.value)} leading={<Search aria-hidden />} />
+          {!loading && !needsMailbox && canCreate && (
+            <GettingStarted mailboxReady={verifiedMailboxes.length > 0} aliases={aliases} creating={creating} onCreate={() => create()} onCopy={alias => handleCopy(alias, true)} />
+          )}
+
+          {showToolbar && (
+            <div className="dash-toolbar">
+              <div className="dash-toolbar__search">
+                <Input ref={searchRef} type="search" aria-label="Filtrer par adresse, note ou boîte de réception" placeholder="Filtrer les alias…" value={search} onChange={e => setSearch(e.target.value)} leading={<Search aria-hidden />} />
+              </div>
+              <div className="dash-toolbar__end">
+                <select className="ui-input dash-toolbar__sort" aria-label="Trier les alias" value={sortOrder} onChange={e => setSortOrder(e.target.value as SortOrder)}>
+                  {SORT_ORDERS.map(order => <option key={order} value={order}>{SORT_LABELS[order]}</option>)}
+                </select>
+                <button type="button" className="cmdk-trigger" onClick={() => setPaletteOpen(true)} aria-label={`Actions rapides : rechercher un alias ou une action (${modifier} K)`}>
+                  <Command aria-hidden />Actions rapides<Kbd>{modifier} K</Kbd>
+                </button>
+              </div>
+              <div className="dash-toolbar__filters">
+                <Segmented label="Statut des alias" value={statusFilter} onChange={setStatusFilter} options={statusOptions} />
               </div>
             </div>
           )}
 
+          {showToolbar && filtering && filtered.length > 0 && (
+            <p className="dash-results" role="status">
+              <span className="ui-num">{filtered.length}</span> alias sur {aliases.length}
+              <button type="button" onClick={clearFilters}>Tout afficher</button>
+            </p>
+          )}
+
           {loading ? (
-            <Spinner label="Chargement de vos alias" />
+            <AliasSkeleton />
           ) : aliases.length === 0 ? (
-            canCreate && (
-              <EmptyState
-                icon={<Inbox />}
-                title="Créez votre premier alias"
-                action={<Button size="lg" action="generate" loading={creating} pendingLabel="Génération…" onClick={() => create()}>Créer un alias</Button>}
-              >
-                Un clic suffit : l’adresse est générée et copiée. Collez-la sur le site à la place de votre adresse personnelle.
-              </EmptyState>
-            )
+            !canCreate && !needsMailbox ? (
+              <EmptyState icon={<Inbox />} title="Ajoutez une boîte de réception">Indiquez où recevoir vos e-mails pour créer vos premiers alias.</EmptyState>
+            ) : null
           ) : filtered.length === 0 ? (
-            <EmptyState icon={<Search />} title="Aucun résultat" action={<Button variant="secondary" action="close" onClick={() => setSearch('')}>Effacer la recherche</Button>}>
-              Aucun alias ne correspond à « {search} ».
+            <EmptyState icon={<Search />} title="Aucun alias à afficher" action={<Button variant="secondary" action="close" onClick={clearFilters}>Tout afficher</Button>}>
+              {search.trim() ? `Aucun alias ne correspond à « ${search.trim()} »${statusFilter !== 'all' ? ` parmi les alias « ${STATUS_LABELS[statusFilter].toLowerCase()} »` : ''}.` : statusFilter !== 'all' ? EMPTY_FILTER[statusFilter] : null}
             </EmptyState>
           ) : (
             <ul className="alias-list" aria-label="Vos alias">
-              {filtered.map(alias => {
-                const isActive = alias.status === 'active'
-                return (
-                  <li key={alias.id} className="alias-row alias-row--compact" data-status={alias.status} data-new={highlight === alias.id || undefined}>
-                    <div className="alias-row__main">
-                      <div className="alias-row__top">
-                        <span className="alias-row__addr">{alias.alias_email}</span>
-                        <button type="button" className="ui-copy" data-copied={copied === alias.id} onClick={() => handleCopy(alias)} aria-label={`Copier ${alias.alias_email}`}>
-                          <span className="ui-swap" aria-hidden><Copy /><Check /></span>
-                          <span>{copied === alias.id ? 'Copié' : 'Copier'}</span>
-                        </button>
-                        {alias.status === 'pending' && <Status tone="warn">En attente de confirmation</Status>}
-                      </div>
-                      <NoteField alias={alias} onToast={showToast} onSaved={note => setAliases(list => list.map(a => a.id === alias.id ? { ...a, label: note } : a))} />
-                      <div className="alias-row__meta">
-                        <span className="ui-num">{ft.dashboard.stats(alias.forwarded_count ?? 0, alias.blocked_count ?? 0)}</span>
-                        {multipleDestinations && <span>vers {alias.destination_email}</span>}
-                      </div>
-                      {alias.leak_detected_at && (
-                        <div className="alias-row__leak alias-row__leak--warn">
-                          <ShieldAlert aria-hidden />
-                          <span><strong>{ft.dashboard.leak}</strong> : {ft.dashboard.leakTitle}</span>
-                          <button type="button" onClick={() => handleDismissLeak(alias)}>{ft.dashboard.dismiss}</button>
-                        </div>
-                      )}
-                    </div>
-                    <div className="alias-row__actions">
-                      {alias.status === 'pending' ? (
-                        <Button variant="secondary" size="sm" action="send" onClick={() => handleResend(alias)}>Renvoyer le lien</Button>
-                      ) : (
-                        <div className="alias-row__toggle">
-                          <Switch id={`alias-toggle-${alias.id}`} size="sm" checked={isActive} onChange={() => handleToggle(alias)} label={`${isActive ? 'Désactiver' : 'Activer'} ${alias.alias_email}`} />
-                          <label htmlFor={`alias-toggle-${alias.id}`} aria-hidden>{isActive ? 'Actif' : 'Désactivé'}</label>
-                        </div>
-                      )}
-                      <RowMenu alias={alias} onSenders={() => setSendersFor(alias)} onDelete={() => setDeleting(alias)} />
-                    </div>
-                  </li>
-                )
-              })}
+              {filtered.map(alias => (
+                <AliasRow
+                  key={alias.id}
+                  alias={alias}
+                  copied={copied === alias.id}
+                  highlighted={highlight === alias.id}
+                  leaving={leavingIds.includes(alias.id)}
+                  busy={busyIds.includes(alias.id)}
+                  showDestination={multipleDestinations}
+                  onCopy={() => handleCopy(alias)}
+                  onToggle={() => handleToggle(alias)}
+                  onResend={() => handleResend(alias)}
+                  onDismissLeak={() => handleDismissLeak(alias)}
+                  onSenders={() => setSendersFor(alias)}
+                  onDelete={() => setDeleting(alias)}
+                  onNoteSaved={note => patchAlias(alias.id, { label: note })}
+                  onToast={showToast}
+                />
+              ))}
             </ul>
+          )}
+
+          {!loading && aliases.length > 0 && (
+            <p className="dash-hint">
+              Astuce : <Kbd>{modifier} K</Kbd> pour retrouver et copier un alias au clavier. <button type="button" onClick={() => setShortcutsOpen(true)}>Tous les raccourcis</button>
+            </p>
           )}
         </Container>
       </main>
 
       <SiteFooter t={t} compact />
+
+      {paletteOpen && (
+        <CommandPalette
+          open
+          onClose={closePalette}
+          aliases={aliases}
+          canCreate={canCreate}
+          onCreate={createDefault}
+          onCreateWithOptions={openOptions}
+          onCopyAlias={copyFromPalette}
+          onShowShortcuts={showShortcuts}
+          onNavigate={navigate}
+        />
+      )}
+
+      <ShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} modifier={modifier} />
 
       {sendersFor && (
         <BlockedSendersModal lang="fr" aliasId={sendersFor.id} aliasEmail={sendersFor.alias_email} onClose={() => { setSendersFor(null); fetchAliases() }} onToast={showToast} />
@@ -557,7 +602,7 @@ export default function Dashboard() {
           onClose={() => setDeleting(null)}
           description={
             <>
-              <span className="mono" style={{ color: 'var(--ink)', overflowWrap: 'anywhere' }}>{deleting.alias_email}</span> sera supprimé définitivement et ne pourra pas être recréé. Le site qui le connaît ne pourra plus vous écrire, y compris pour une facture ou un mot de passe oublié.
+              <span className="mono dash-delete__addr">{deleting.alias_email}</span> sera supprimé définitivement et ne pourra pas être recréé. Le site qui le connaît ne pourra plus vous écrire, y compris pour une facture ou un mot de passe oublié.
               {deleting.status === 'active' && <><br /><br />Pour simplement ne plus rien recevoir, désactivez-le : vous pourrez le réactiver plus tard.</>}
             </>
           }
@@ -587,9 +632,9 @@ export default function Dashboard() {
                   <option key={m.id} value={m.id}>{m.email}{m.is_default ? ' (par défaut)' : ''}{m.verified ? '' : ' – à confirmer'}</option>
                 ))}
               </Select>
-              <Link href="/settings" className="ui-link" style={{ fontSize: 'var(--t-xs)', width: 'fit-content' }}>Ajouter une autre boîte</Link>
+              <Link href="/settings?onglet=boites" className="ui-link dash-options__link">Ajouter une autre boîte</Link>
             </div>
-            <Input label="Note" optional="facultatif" hint="Par exemple le site où vous utilisez cet alias." value={optionNote} onChange={e => setOptionNote(e.target.value.slice(0, NOTE_MAX_LENGTH))} placeholder="ex. amazon.fr" />
+            <Input label="Note" optional="facultatif" hint="Par exemple le site où vous utilisez cet alias." value={optionNote} onChange={e => setOptionNote(e.target.value.slice(0, NOTE_MAX_LENGTH))} placeholder="ex. amazon.fr" autoFocus />
             {domains.some(d => d.verified) && (
               <div className="form-row">
                 <Select label={ft.dashboard.domainLabel} value={optionDomain ?? ''} onChange={e => setOptionDomain(e.target.value ? Number(e.target.value) : null)}>
@@ -599,7 +644,7 @@ export default function Dashboard() {
                 {optionDomain && <Input label={ft.dashboard.localPart} hint={ft.dashboard.localPartHint} value={optionLocalPart} onChange={e => setOptionLocalPart(e.target.value.slice(0, 64))} placeholder="boutique" mono />}
               </div>
             )}
-            <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+            <div className="dash-options__actions">
               <Button variant="ghost" onClick={() => setOptionsOpen(false)}>Annuler</Button>
               <Button type="submit" action="generate" loading={creating} pendingLabel="Génération…" disabled={verifiedMailboxes.length === 0 && (mailboxes || []).length === 0}>Créer l’alias</Button>
             </div>
