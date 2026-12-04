@@ -552,3 +552,12 @@ button.ui-tag:hover { background: var(--veil-4); }
 .action-addr { font-family: var(--font-mono); color: var(--ink); overflow-wrap: anywhere; }
 .content-shell:has(> .wait-shell) { display: flex; flex-direction: column; min-height: 100dvh; }
 .content-shell > .wait-shell { flex: 1; }
+.site-footer__meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 20px; }
+.status-link { --tone: var(--ink-3); display: inline-flex; align-items: center; gap: 8px; color: var(--ink-2); text-decoration: none; }
+.site-footer__base a.status-link { color: var(--ink-2); }
+.status-link:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.status-link[data-state='operational'] { --tone: var(--ok); }
+.status-link[data-state='degraded'] { --tone: var(--warn); }
+.status-link[data-state='downtime'] { --tone: var(--err); }
+.status-link[data-state='maintenance'] { --tone: var(--link); }
+.status-link__dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--tone); box-shadow: 0 0 0 3px color-mix(in srgb, var(--tone) 18%, transparent); transition: background var(--dur-2) var(--ease); }
