@@ -190,12 +190,6 @@ select.ui-input { appearance: none; padding-right: 40px; background-image: linea
 .ui-check input:checked { background: var(--ink); border-color: var(--ink); }
 .ui-check input:checked::after { transform: rotate(-45deg) translate(1px, -1px) scale(1); }
 
-.ui-switch { position: relative; width: 40px; height: 24px; flex: none; border-radius: var(--r-pill); border: 0; padding: 0; background: var(--line-strong); cursor: pointer; transition: background var(--dur-2) var(--ease); }
-.ui-switch::after { content: ''; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(var(--ink-rgb), 0.3); transition: transform var(--dur-2) var(--ease); }
-.ui-switch[aria-checked='true'] { background: var(--ink); }
-.ui-switch[aria-checked='true']::after { transform: translateX(16px); }
-.ui-switch:disabled { opacity: 0.45; cursor: not-allowed; }
-.ui-switch[data-busy='true']::after { animation: ui-pulse 0.9s var(--ease) infinite alternate; }
 @keyframes ui-pulse { to { opacity: 0.55; } }
 .ui-switch-row { display: flex; justify-content: space-between; align-items: center; gap: var(--s-4); }
 
@@ -307,16 +301,8 @@ button.ui-tag:hover { background: var(--veil-4); }
 .ui-menu-item--danger, .ui-menu-item--danger svg { color: var(--err); }
 .ui-menu-sep { height: 1px; background: rgba(var(--ink-rgb), 0.08); margin: 6px 4px; }
 
-.ui-toast-region { position: fixed; z-index: var(--z-toast); left: 50%; bottom: max(20px, env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); width: min(420px, calc(100vw - 32px)); display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
-.ui-toast { pointer-events: auto; display: flex; align-items: center; gap: 10px; padding: 12px 12px 12px 16px; border-radius: var(--r-lg); font-size: var(--t-sm); color: var(--ink); animation: ui-toast-in var(--dur-3) var(--ease); }
-.ui-toast > svg { width: 18px; height: 18px; flex: none; }
-.ui-toast--success > svg { color: var(--ok); }
-.ui-toast--error > svg { color: var(--err); }
-.ui-toast--info > svg { color: var(--info); }
-.ui-toast__msg { flex: 1; min-width: 0; line-height: 1.45; }
-.ui-toast__close { flex: none; width: 28px; height: 28px; border: 0; border-radius: 50%; background: transparent; color: var(--ink-2); display: grid; place-content: center; cursor: pointer; }
-.ui-toast__close:hover { background: rgba(var(--ink-rgb), 0.06); }
-.ui-toast__close svg { width: 15px; height: 15px; }
+.ui-toast-region { position: fixed; z-index: var(--z-toast); left: 50%; bottom: max(20px, env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); width: min(380px, calc(100vw - 32px)); display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+.ui-toast { pointer-events: auto; animation: ui-toast-in var(--dur-3) var(--ease); }
 @keyframes ui-toast-in { from { opacity: 0; transform: translateY(12px) scale(0.98); } }
 
 .ui-kbd { display: inline-grid; place-content: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 6px; border: 1px solid var(--line-strong); background: var(--surface); font: 500 12px var(--font-mono); color: var(--ink-2); }
@@ -396,8 +382,8 @@ button.ui-tag:hover { background: var(--veil-4); }
 .site-footer ul { list-style: none; display: flex; flex-direction: column; gap: 10px; }
 .site-footer__link { font-size: var(--t-sm); color: var(--ink-2); text-decoration: none; transition: color var(--dur-1) var(--ease); }
 .site-footer__link:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
-.site-footer__base { margin-top: var(--s-12); border-top: 1px solid var(--line); padding: var(--s-5) 0 max(var(--s-5), env(safe-area-inset-bottom, 0px)); display: flex; justify-content: space-between; gap: var(--s-4); flex-wrap: wrap; font-size: var(--t-xs); color: var(--ink-3); }
-.site-footer__base a { color: var(--ink-2); }
+.site-footer__base { margin-top: var(--s-12); border-top: 1px solid var(--line); padding: var(--s-5) 0 max(var(--s-6), env(safe-area-inset-bottom, 0px)); display: flex; justify-content: space-between; align-items: center; gap: var(--s-4); flex-wrap: wrap; font-size: var(--t-xs); color: var(--ink-3); }
+.site-footer__base a:not(.vx-star) { color: var(--ink-2); }
 @media (max-width: 960px) {
   .site-footer__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .site-footer__brand { grid-column: 1 / -1; }
@@ -433,3 +419,7 @@ button.ui-tag:hover { background: var(--veil-4); }
   .social:hover .social__tip { opacity: 0; }
   .social:active { background: var(--brand); color: #fff; }
 }
+.launch-email { display: flex; flex-direction: column; gap: 8px; }
+.launch-email__label { font-size: 13px; font-weight: 600; color: var(--ink); }
+.launch-email__hint { font-size: 12.5px; color: var(--err); }
+.launch-email__note { font-size: 12.5px; color: var(--ink-3); }

@@ -1,0 +1,149 @@
+/*
+ * From Uiverse.io by r7chardgh - https://uiverse.io/r7chardgh/dry-rabbit-69
+ * MIT License, Copyright (c) r7chardgh (Richard Tsang)
+ */
+.vx-switch {
+  --sw-frame: #0b1630;
+  --sw-face: #f4f7fe;
+  --sw-side: #c1d3fe;
+  --sw-bottom: #4a5a80;
+  --sw-ink: #0b1630;
+  --sw-mute: #b6ccfe;
+  --sw-on: #2348c9;
+  font-size: 15px;
+  position: relative;
+  display: inline-block;
+  flex: none;
+  width: 5em;
+  height: 2.5em;
+  margin: 0 0.3em 0.3em;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.vx-switch--sm {
+  font-size: 12px;
+}
+
+.vx-switch .vx-switch__cb {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+  margin: 0;
+}
+
+.vx-switch__toggle {
+  position: absolute;
+  cursor: pointer;
+  width: 100%;
+  height: 100%;
+  background-color: var(--sw-frame);
+  border-radius: 0.1em;
+  transition: 0.4s;
+  text-transform: uppercase;
+  font-weight: 700;
+  line-height: 1;
+  overflow: hidden;
+  box-shadow: -0.3em 0 0 0 var(--sw-frame), -0.3em 0.3em 0 0 var(--sw-frame),
+    0.3em 0 0 0 var(--sw-frame), 0.3em 0.3em 0 0 var(--sw-frame), 0 0.3em 0 0 var(--sw-frame);
+}
+
+.vx-switch__toggle > .vx-switch__left {
+  position: absolute;
+  display: flex;
+  width: 50%;
+  height: 88%;
+  background-color: var(--sw-face);
+  color: var(--sw-ink);
+  left: 0;
+  bottom: 0;
+  align-items: center;
+  justify-content: center;
+  transform-origin: right;
+  transform: rotateX(10deg);
+  transform-style: preserve-3d;
+  transition: all 150ms;
+}
+
+.vx-switch__left::before {
+  position: absolute;
+  content: "";
+  width: 100%;
+  height: 100%;
+  background-color: var(--sw-side);
+  transform-origin: center left;
+  transform: rotateY(90deg);
+}
+
+.vx-switch__left::after {
+  position: absolute;
+  content: "";
+  width: 100%;
+  height: 100%;
+  background-color: var(--sw-bottom);
+  transform-origin: center bottom;
+  transform: rotateX(90deg);
+}
+
+.vx-switch__toggle > .vx-switch__right {
+  position: absolute;
+  display: flex;
+  width: 50%;
+  height: 88%;
+  background-color: var(--sw-face);
+  color: var(--sw-mute);
+  right: 1px;
+  bottom: 0;
+  align-items: center;
+  justify-content: center;
+  transform-origin: left;
+  transform: rotateX(10deg) rotateY(-45deg);
+  transform-style: preserve-3d;
+  transition: all 150ms;
+}
+
+.vx-switch__right::before {
+  position: absolute;
+  content: "";
+  width: 100%;
+  height: 100%;
+  background-color: var(--sw-side);
+  transform-origin: center right;
+  transform: rotateY(-90deg);
+}
+
+.vx-switch__right::after {
+  position: absolute;
+  content: "";
+  width: 100%;
+  height: 100%;
+  background-color: var(--sw-bottom);
+  transform-origin: center bottom;
+  transform: rotateX(90deg);
+}
+
+.vx-switch input:checked + .vx-switch__toggle > .vx-switch__left {
+  transform: rotateX(10deg) rotateY(45deg);
+  color: var(--sw-mute);
+}
+
+.vx-switch input:checked + .vx-switch__toggle > .vx-switch__right {
+  transform: rotateX(10deg) rotateY(0deg);
+  color: var(--sw-on);
+}
+
+.vx-switch input:focus-visible + .vx-switch__toggle {
+  outline: 2px solid var(--link);
+  outline-offset: 0.5em;
+}
+
+.vx-switch[data-disabled] .vx-switch__toggle {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.vx-switch[data-busy] .vx-switch__toggle {
+  cursor: progress;
+  opacity: 0.75;
+}

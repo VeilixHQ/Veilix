@@ -1,0 +1,132 @@
+/*
+ * From Uiverse.io by elijahgummer - https://uiverse.io/elijahgummer/unlucky-rattlesnake-65
+ * MIT License, Copyright (c) elijahgummer (Elijah W Gummer)
+ */
+.vx-star {
+  --star-bg: #0b1630;
+  --star-bg-fade: rgba(11, 22, 48, 0.6);
+  --star-bg-clear: rgba(11, 22, 48, 0);
+  --star-spectrum: linear-gradient(90deg, hsl(224, 100%, 72%), hsl(199, 95%, 66%), hsl(229, 90%, 60%), hsl(210, 100%, 80%), hsl(224, 100%, 72%));
+  --star-speed: 2s;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  height: 40px;
+  padding: 8px 16px;
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1;
+  color: #fff;
+  text-decoration: none;
+  cursor: pointer;
+  border: calc(0.08 * 1rem) solid transparent;
+  background-image: linear-gradient(var(--star-bg), var(--star-bg)), linear-gradient(var(--star-bg) 50%, var(--star-bg-fade) 80%, var(--star-bg-clear)), var(--star-spectrum);
+  background-size: 200%;
+  background-clip: padding-box, border-box, border-box;
+  background-origin: border-box;
+  animation: vx-star-rainbow var(--star-speed) infinite linear;
+  transition: transform 200ms, box-shadow 200ms;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.vx-star::before {
+  content: "";
+  position: absolute;
+  bottom: -20%;
+  left: 50%;
+  z-index: 0;
+  height: 20%;
+  width: 60%;
+  transform: translateX(-50%);
+  background-image: var(--star-spectrum);
+  background-size: 200%;
+  animation: vx-star-rainbow var(--star-speed) infinite linear;
+  filter: blur(calc(0.8 * 1rem));
+  pointer-events: none;
+}
+
+.vx-star:hover {
+  transform: scale(1.05);
+}
+
+.vx-star:active {
+  transform: scale(0.95);
+}
+
+.vx-star:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--link);
+}
+
+.vx-star__main {
+  display: flex;
+  align-items: center;
+}
+
+.vx-star__gh {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
+.vx-star__label {
+  margin-left: 4px;
+  padding: 4px;
+  color: #fff;
+}
+
+.vx-star__count {
+  margin-left: 8px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 14px;
+}
+
+.vx-star__icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: #6b7280;
+  transition: all 200ms;
+}
+
+.vx-star:hover .vx-star__icon,
+.vx-star:focus-visible .vx-star__icon {
+  color: #fde047;
+}
+
+.vx-star__num {
+  display: inline-block;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.05em;
+  font-weight: 500;
+  color: #fff;
+  animation: vx-star-count-in 300ms ease both;
+}
+
+@keyframes vx-star-rainbow {
+  0% {
+    background-position: 0%;
+  }
+  100% {
+    background-position: 200%;
+  }
+}
+
+@keyframes vx-star-count-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vx-star,
+  .vx-star::before {
+    animation: none;
+  }
+}

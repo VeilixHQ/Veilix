@@ -145,7 +145,7 @@ export default function SettingsPage() {
 
   return (
     <div className="app-shell app-shell--flex">
-      {toast && <Toast message={toast.message} type={toast.type} onClose={hideToast} />}
+      {toast && <Toast key={toast.id} message={toast.message} type={toast.type} title={toast.title} onClose={hideToast} />}
       <SiteNav t={t} lang={lang} setLang={setLang} mode="app" rightSlot={<UserMenu plan={planLabel(account?.plan)} />} />
       <main id="contenu" className="app-main">
         <Container size="narrow">

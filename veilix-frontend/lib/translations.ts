@@ -151,6 +151,9 @@ export const T = {
     backToTop: 'Retour en haut',
     footerDesc: 'Protégez votre identité numérique avec des alias email instantanés.',
     footerStar: 'Mettre une étoile sur GitHub',
+    footerStarCount: 'étoiles sur GitHub',
+    footerNewTab: 'nouvel onglet',
+    footerLocale: 'fr-FR',
     footerCols: [
       {
         title: 'Produit',
@@ -331,6 +334,9 @@ export const T = {
     backToTop: 'Back to top',
     footerDesc: 'Protect your digital identity with instant email aliases.',
     footerStar: 'Star us on GitHub',
+    footerStarCount: 'stars on GitHub',
+    footerNewTab: 'new tab',
+    footerLocale: 'en-GB',
     footerCols: [
       {
         title: 'Product',
