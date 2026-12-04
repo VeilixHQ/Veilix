@@ -49,7 +49,7 @@ export function Popover({ trigger, children, align = 'end', role = 'menu', label
   const style: CSSProperties = { top: 'calc(100% + 8px)', [align === 'end' ? 'right' : 'left']: 0, width }
 
   return (
-    <div ref={wrap} style={{ position: 'relative' }}>
+    <div ref={wrap} className="ui-popover-anchor">
       {trigger({
         id: triggerId,
         'aria-expanded': open,

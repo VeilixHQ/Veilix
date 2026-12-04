@@ -121,7 +121,7 @@ export default function AliasEmailAnonyme() {
           <p>{item.a}</p>
         </details>
       ))}
-      <p style={{ marginTop: 18 }}>D&apos;autres réponses sur la page <Link href="/faq">FAQ</Link>.</p>
+      <p className="content-follow">D&apos;autres réponses sur la page <Link href="/faq">FAQ</Link>.</p>
 
       <h2 id="essayer">Essayer Veilix</h2>
       <InlineWaitlist pitch="Un alias par site : votre adresse personnelle reste privée, et vous coupez celui qui reçoit du spam." />

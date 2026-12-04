@@ -69,7 +69,7 @@ export function UserMenu({ plan }: Props) {
           onClose={() => setWarnRecovery(false)}
           description="Aucune passkey ni aucun fichier de récupération n'est enregistré pour cette clé. Après la déconnexion, seule votre phrase de 12 mots vous permettra de revenir. Sans elle, l'accès sera définitivement perdu."
         >
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div className="modal-actions">
             <ButtonLink href="/settings?onglet=securite" action="add" block>Ajouter un moyen de récupération</ButtonLink>
             <Button variant="danger" action="logout" block onClick={logout}>J’ai ma phrase, me déconnecter</Button>
           </div>

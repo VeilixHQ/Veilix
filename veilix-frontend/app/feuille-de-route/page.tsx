@@ -39,7 +39,7 @@ function List({ items }: { items: string[][] }) {
   return (
     <div className="table-wrap">
       <table>
-        <tbody>{items.map(([name, desc]) => <tr key={name}><td style={{ width: '34%' }}><strong>{name}</strong></td><td>{desc}</td></tr>)}</tbody>
+        <tbody>{items.map(([name, desc]) => <tr key={name}><td className="roadmap-name"><strong>{name}</strong></td><td>{desc}</td></tr>)}</tbody>
       </table>
     </div>
   )

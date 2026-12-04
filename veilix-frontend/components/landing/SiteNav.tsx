@@ -19,7 +19,7 @@ export function LangSwitcher({ lang, setLang, label = 'Langue' }: { lang: Lang; 
       width={168}
       trigger={props => (
         <button type="button" className="site-nav__lang" aria-label={`${label} : ${LANG_NAMES[lang]}`} {...props}>
-          <Image src={FLAGS[lang]} alt="" width={16} height={12} style={{ borderRadius: 2, width: 16, height: 12, objectFit: 'cover' }} />
+          <Image src={FLAGS[lang]} alt="" width={16} height={12} className="lang-flag" />
           <span>{lang.toUpperCase()}</span>
           <ChevronDown aria-hidden size={14} />
         </button>
@@ -29,8 +29,8 @@ export function LangSwitcher({ lang, setLang, label = 'Langue' }: { lang: Lang; 
         <>
           {(['fr', 'en'] as Lang[]).map(l => (
             <button key={l} type="button" role="menuitem" className="ui-menu-item" lang={l} onClick={() => { setLang(l); close() }}>
-              <Image src={FLAGS[l]} alt="" width={16} height={12} style={{ borderRadius: 2, width: 16, height: 12, objectFit: 'cover' }} />
-              <span style={{ flex: 1 }}>{LANG_NAMES[l]}</span>
+              <Image src={FLAGS[l]} alt="" width={16} height={12} className="lang-flag" />
+              <span className="lang-name">{LANG_NAMES[l]}</span>
               {l === lang && <Check aria-hidden />}
             </button>
           ))}

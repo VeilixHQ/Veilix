@@ -21,8 +21,6 @@ function readServerToken(): null {
   return null
 }
 
-const MONO: React.CSSProperties = { fontFamily: 'ui-monospace, Menlo, monospace', color: 'var(--c-e2e8f0)', overflowWrap: 'anywhere' }
-
 export default function EmailActionPage() {
   const t = T.fr
   const token = useSyncExternalStore(subscribeToHash, readToken, readServerToken)
@@ -72,22 +70,22 @@ export default function EmailActionPage() {
   } else if (preview && done) {
     title = block ? 'Expéditeur bloqué' : 'Alias désactivé'
     body = block
-      ? <>Les e-mails de <span style={MONO}>{preview.sender}</span> envoyés à <span style={MONO}>{preview.alias_email}</span> ne vous parviendront plus. Les autres expéditeurs continuent d&apos;arriver.</>
-      : <><span style={MONO}>{preview.alias_email}</span> ne transfère plus aucun e-mail. Vous pouvez le réactiver à tout moment depuis votre tableau de bord.</>
+      ? <>Les e-mails de <span className="action-addr">{preview.sender}</span> envoyés à <span className="action-addr">{preview.alias_email}</span> ne vous parviendront plus. Les autres expéditeurs continuent d&apos;arriver.</>
+      : <><span className="action-addr">{preview.alias_email}</span> ne transfère plus aucun e-mail. Vous pouvez le réactiver à tout moment depuis votre tableau de bord.</>
   } else if (preview) {
     title = block ? 'Bloquer cet expéditeur ?' : 'Désactiver cet alias ?'
     body = block
-      ? <>Les e-mails de <span style={MONO}>{preview.sender}</span> envoyés à <span style={MONO}>{preview.alias_email}</span> seront bloqués. Vous pourrez le débloquer depuis votre tableau de bord.</>
-      : <><span style={MONO}>{preview.alias_email}</span> ne transférera plus aucun e-mail. Vous pourrez le réactiver depuis votre tableau de bord.</>
+      ? <>Les e-mails de <span className="action-addr">{preview.sender}</span> envoyés à <span className="action-addr">{preview.alias_email}</span> seront bloqués. Vous pourrez le débloquer depuis votre tableau de bord.</>
+      : <><span className="action-addr">{preview.alias_email}</span> ne transférera plus aucun e-mail. Vous pourrez le réactiver depuis votre tableau de bord.</>
   }
 
   return (
-    <div className="access-shell" style={{ display: 'flex', flexDirection: 'column' }}>
+    <div className="access-shell action-shell">
       <SiteNav t={t} lang="fr" setLang={() => {}} showLang={false} mode="app" />
-      <main style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '120px 20px 80px' }}>
-        <div role={error || missing ? 'alert' : 'status'} className="access-card" style={{ width: '100%', maxWidth: 460, textAlign: 'center' }}>
+      <main id="contenu" className="action-main">
+        <div role={error || missing ? 'alert' : 'status'} className="access-card action-card">
           <h1 className="ui-h2">{title}</h1>
-          {body && <p style={{ fontSize: 14, color: 'var(--c-94a3b8)', lineHeight: 1.7, marginBottom: 24 }}>{body}</p>}
+          {body && <p className="action-card__body">{body}</p>}
           {!loading && !error && !missing && !done && (
             <Button variant={block ? 'danger-solid' : 'primary'} size="lg" action={block ? 'block' : 'confirm'} block loading={applying} onClick={apply}>
               {block ? 'Bloquer cet expéditeur' : "Désactiver l'alias"}

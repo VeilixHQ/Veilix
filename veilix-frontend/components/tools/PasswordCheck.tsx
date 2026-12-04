@@ -47,15 +47,15 @@ export function PasswordCheck() {
       <div className="inline-waitlist-row">
         <label htmlFor={`${id}-password`} className="sr-only">Mot de passe à vérifier</label>
         <input id={`${id}-password`} type="password" autoComplete="off" spellCheck={false} placeholder="Mot de passe à vérifier" value={password} onChange={e => { setPassword(e.target.value); setResult(null) }} />
-        <Button type="submit" action="search" loading={checking} pendingLabel="Vérification…" disabled={!password} style={{ height: 44 }}>Vérifier</Button>
+        <Button type="submit" action="search" loading={checking} pendingLabel="Vérification…" disabled={!password} className="tool-submit">Vérifier</Button>
       </div>
       {result?.kind === 'found' && (
-        <p role="status" className="inline-waitlist-error" style={{ fontSize: 14 }}>
+        <p role="status" className="inline-waitlist-error tool-result">
           {`Ce mot de passe apparaît ${result.count.toLocaleString('fr-FR')} fois dans des fuites connues. Ne l’utilisez plus, et changez-le partout où vous l’utilisez.`}
         </p>
       )}
       {result?.kind === 'clean' && (
-        <p role="status" style={{ margin: '10px 0 0', fontSize: 14, color: 'var(--ok)' }}>
+        <p role="status" className="tool-result tool-result--ok">
           Ce mot de passe n&apos;apparaît dans aucune fuite connue de la base Pwned Passwords. Cela ne garantit pas qu&apos;il est solide : il doit aussi être long et unique.
         </p>
       )}

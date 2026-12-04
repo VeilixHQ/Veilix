@@ -21,9 +21,9 @@ export function UpgradeModal({ reason, onClose }: { reason: UpgradeReason; onClo
   const content = CONTENT[reason]
   return (
     <Modal title={content.title} description={content.text} onClose={onClose}>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-        <ButtonLink href="/pricing" size="md" style={{ width: '100%' }}>{content.link}</ButtonLink>
-        <Button variant="ghost" size="md" onClick={onClose} style={{ width: '100%' }}>Fermer</Button>
+      <div className="modal-actions">
+        <ButtonLink href="/pricing" size="md" block>{content.link}</ButtonLink>
+        <Button variant="ghost" size="md" onClick={onClose} block>Fermer</Button>
       </div>
     </Modal>
   )

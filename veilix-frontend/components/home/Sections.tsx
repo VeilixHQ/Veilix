@@ -64,7 +64,7 @@ export function Figures({ text }: { text: HomeText['figures'] }) {
   return (
     <section className="home-section--tight" aria-labelledby="home-figures">
       <Container>
-        <div className="figures" style={{ paddingTop: 'clamp(48px, 6vw, 72px)' }}>
+        <div className="figures figures--spaced">
           <h2 id="home-figures">{text.title}</h2>
           <dl>
             {text.items.map(item => (
@@ -98,7 +98,7 @@ export function PricingTeaser({ t }: { t: Translations }) {
             </article>
           ))}
         </div>
-        <div style={{ marginTop: 24 }}>
+        <div className="section-cta">
           <ButtonLink href="/pricing" variant="secondary" iconEnd={<ArrowRight />}>{t.pricingLink}</ButtonLink>
         </div>
       </Container>

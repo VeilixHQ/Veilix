@@ -112,7 +112,7 @@ export function ConfirmButton({ onConfirm, children, confirmLabel = 'Confirmer',
     )
   }
   return (
-    <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }} onKeyDown={e => { if (e.key === 'Escape') disarm() }}>
+    <span className="ui-confirm-group" onKeyDown={e => { if (e.key === 'Escape') disarm() }}>
       <Button ref={confirmRef} variant="danger-solid" size={size} icon={icon} loading={pending} pendingLabel={pendingLabel} onClick={confirm}>
         {confirmLabel}
       </Button>

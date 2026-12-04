@@ -90,21 +90,21 @@ export default function ConfirmDestination() {
     <div className="content-shell">
       <SiteNav t={t} lang={lang} setLang={setLang} mode="public" hideNavLinks />
 
-      <section style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '120px 24px 80px' }}>
+      <section className="wait-shell wait-shell--full">
         {step !== 'loading' && (
-          <div role={step === 'error' || step === 'missing' ? 'alert' : 'status'} style={{ width: '100%', maxWidth: 440, padding: 32, background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink-rgb),0.06)', borderRadius: 16, textAlign: 'center' }}>
-            <div style={{ fontSize: 13, fontWeight: 500, color: 'var(--ink-2)', marginBottom: 12 }}>{text.kicker}</div>
-            <h1 style={{ fontSize: 24, fontWeight: 800, letterSpacing: '-0.8px', lineHeight: 1.2, marginBottom: 14 }}>{title}</h1>
-            <p style={{ fontSize: 14, color: 'var(--c-94a3b8)', lineHeight: 1.7, marginBottom: 24 }}>{body}</p>
+          <div role={step === 'error' || step === 'missing' ? 'alert' : 'status'} className="wait-card wait-card--center confirm-card">
+            <div className="doc-eyebrow">{text.kicker}</div>
+            <h1 className="ui-h2 confirm-card__title">{title}</h1>
+            <p className="confirm-card__body">{body}</p>
 
             {(step === 'ready' || step === 'confirming') && (
-              <Button variant="primary" size="lg" action="confirm" loading={step === 'confirming'} onClick={handleConfirm} style={{ width: '100%' }}>
+              <Button variant="primary" size="lg" action="confirm" loading={step === 'confirming'} onClick={handleConfirm} block>
                 {text.confirm}
               </Button>
             )}
 
             {(step === 'done' || step === 'error' || step === 'missing') && (
-              <Link href={step === 'done' ? '/dashboard' : '/'} style={{ fontSize: 14, fontWeight: 600, color: 'var(--c-a78bfa)', textDecoration: 'none' }}>{step === 'done' ? text.dashboard : text.home}</Link>
+              <Link href={step === 'done' ? '/dashboard' : '/'} className="doc-strong-link">{step === 'done' ? text.dashboard : text.home}</Link>
             )}
           </div>
         )}

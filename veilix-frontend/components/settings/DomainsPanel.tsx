@@ -3,8 +3,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { ApiError, CustomDomain, addDomain, deleteDomain, getAccount, getAliases, getDomains, setCatchAll, verifyDomain } from '@/lib/api'
 import { FT, errorMessage } from '@/lib/translations-features'
 import type { Lang } from '@/lib/translations'
-import { CopyButton, MONO, PackUpsell, isPack } from './shared'
-import { Button, DeleteButton } from '@/components/ui'
+import { CopyButton, PackUpsell, isPack } from './shared'
+import { Button, DeleteButton, Status } from '@/components/ui'
 
 type Notify = (message: string, type: 'success' | 'error' | 'info') => void
 
@@ -38,14 +38,14 @@ export function DomainsPanel({ lang, plan, onToast }: { lang: Lang; plan: string
 
   if (!isPack(plan)) return <PackUpsell lang={lang} title={t.domainsTitle} desc={t.domainsDesc} />
 
-  if (available === null) return <p style={{ fontSize: 13, color: 'var(--c-64748b)' }}>{t.loading}</p>
+  if (available === null) return <p role="status" className="set-muted">{t.loading}</p>
 
   if (!available) {
     return (
-      <div className="ui-panel" style={{ textAlign: 'center', padding: 28 }}>
-        <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--c-a78bfa)', background: 'rgba(var(--accent-rgb),0.12)', padding: '4px 10px', borderRadius: 6 }}>{t.soonBadge}</span>
-        <h2 style={{ fontSize: 18, fontWeight: 700, marginTop: 14, marginBottom: 8, color: 'var(--c-f1f5f9)' }}>{t.domainsTitle}</h2>
-        <p style={{ fontSize: 13, color: 'var(--c-94a3b8)', maxWidth: 480, margin: '0 auto', lineHeight: 1.6 }}>{t.soonDesc}</p>
+      <div className="ui-panel set-soon">
+        <span className="set-badge">{t.soonBadge}</span>
+        <h2 className="ui-h3">{t.domainsTitle}</h2>
+        <p>{t.soonDesc}</p>
       </div>
     )
   }
@@ -105,45 +105,43 @@ export function DomainsPanel({ lang, plan, onToast }: { lang: Lang; plan: string
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+    <div className="set-stack">
       <div className="ui-panel">
-        <h2 style={{ fontSize: 16, fontWeight: 700, marginBottom: 6 }}>{t.domainsTitle}</h2>
-        <p style={{ fontSize: 13, color: 'var(--c-64748b)', marginBottom: 16, lineHeight: 1.6 }}>{t.domainsDesc}</p>
-        <form onSubmit={add} style={{ display: 'flex', gap: 8 }}>
+        <h2 className="ui-h3 set-title">{t.domainsTitle}</h2>
+        <p className="set-desc">{t.domainsDesc}</p>
+        <form onSubmit={add} className="set-inline set-inline--last">
           <input value={name} onChange={e => setName(e.target.value)} placeholder={t.domainPlaceholder} aria-label={t.domainPlaceholder} className="ui-input ui-input--mono" />
           <Button variant="primary" size="sm" action="add" type="submit" disabled={busy === 'add' || !name.trim() || (domains?.length ?? 0) >= 3}>{t.addDomain}</Button>
         </form>
       </div>
 
       {domains === null ? (
-        <p style={{ fontSize: 13, color: 'var(--c-64748b)' }}>{t.loading}</p>
+        <p role="status" className="set-muted">{t.loading}</p>
       ) : domains.length === 0 ? (
-        <p style={{ fontSize: 13, color: 'var(--c-64748b)', textAlign: 'center', padding: 16 }}>{t.noDomains}</p>
+        <p className="set-muted set-muted--center">{t.noDomains}</p>
       ) : domains.map(domain => (
         <div key={domain.id} className="ui-panel">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 14 }}>
+          <div className="set-split set-domain__head">
             <div>
-              <div style={{ fontSize: 15, fontWeight: 700, fontFamily: MONO, color: 'var(--c-f1f5f9)' }}>{domain.domain}</div>
-              <div style={{ fontSize: 12, color: 'var(--c-64748b)', marginTop: 2 }}>{t.aliasesCount(domain.aliases)}</div>
+              <h3 className="set-domain__name">{domain.domain}</h3>
+              <div className="set-domain__count">{t.aliasesCount(domain.aliases)}</div>
             </div>
-            <span style={{ fontSize: 11, fontWeight: 600, padding: '4px 10px', borderRadius: 999, color: domain.verified ? 'var(--c-4ade80)' : 'var(--c-fbbf24)', background: domain.verified ? 'rgba(74,222,128,0.1)' : 'rgba(251,191,36,0.1)', border: `1px solid ${domain.verified ? 'rgba(74,222,128,0.25)' : 'rgba(251,191,36,0.28)'}` }}>
-              {domain.verified ? t.verified : t.pending}
-            </span>
+            <Status tone={domain.verified ? 'ok' : 'warn'}>{domain.verified ? t.verified : t.pending}</Status>
           </div>
 
-          <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--c-94a3b8)', marginBottom: 8 }}>{t.records}</div>
-          <div style={{ border: '1px solid rgba(var(--ink-rgb),0.06)', borderRadius: 10, overflow: 'hidden', marginBottom: 14 }}>
+          <div className="set-label">{t.records}</div>
+          <div className="set-records">
             {domain.records.map((record, i) => (
-              <div key={`${record.type}-${record.name}-${i}`} style={{ display: 'grid', gridTemplateColumns: '90px 56px minmax(0,1fr)', gap: 10, padding: '10px 12px', borderTop: i === 0 ? 'none' : '1px solid rgba(var(--ink-rgb),0.05)', fontSize: 12, alignItems: 'start' }}>
-                <span style={{ color: 'var(--c-64748b)' }}>{t.purpose[record.purpose] ?? record.purpose}</span>
-                <span style={{ fontFamily: MONO, color: 'var(--c-a78bfa)' }}>{record.type}{record.priority ? ` ${record.priority}` : ''}</span>
-                <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                    <span style={{ fontFamily: MONO, color: 'var(--c-e2e8f0)', wordBreak: 'break-all' }}>{record.name}</span>
+              <div key={`${record.type}-${record.name}-${i}`} className="set-record">
+                <span className="set-record__purpose">{t.purpose[record.purpose] ?? record.purpose}</span>
+                <span className="set-record__type">{record.type}{record.priority ? ` ${record.priority}` : ''}</span>
+                <div className="set-record__values">
+                  <div className="set-record__line">
+                    <span>{record.name}</span>
                     <CopyButton value={record.name} lang={lang} />
                   </div>
-                  <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                    <span style={{ fontFamily: MONO, color: 'var(--c-94a3b8)', wordBreak: 'break-all' }}>{record.value}</span>
+                  <div className="set-record__line set-record__line--value">
+                    <span>{record.value}</span>
                     <CopyButton value={record.value} lang={lang} />
                   </div>
                 </div>
@@ -151,22 +149,22 @@ export function DomainsPanel({ lang, plan, onToast }: { lang: Lang; plan: string
             ))}
           </div>
 
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: domain.verified ? 18 : 0 }}>
+          <div className="set-actions">
             <Button variant={domain.verified ? 'secondary' : 'primary'} size="sm" action="refresh" type="button" onClick={() => verify(domain)} disabled={busy === `verify-${domain.id}`}>{t.verify}</Button>
             <DeleteButton size="sm" label={t.deleteDomain} openWidth={150} onClick={() => remove(domain)} />
           </div>
 
           {domain.verified && (
-            <div style={{ borderTop: '1px solid rgba(var(--ink-rgb),0.06)', paddingTop: 16 }}>
-              <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 4 }}>{t.catchAll}</div>
-              <p style={{ fontSize: 12, color: 'var(--c-64748b)', marginBottom: 12, lineHeight: 1.6 }}>{t.catchAllDesc}</p>
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+            <div className="set-catchall">
+              <div className="set-catchall__title">{t.catchAll}</div>
+              <p>{t.catchAllDesc}</p>
+              <div className="set-actions">
                 <select
                   aria-label={t.catchAllDestination}
                   value={choice[domain.id] ?? domain.catch_all_destination ?? destinations[0] ?? ''}
                   onChange={e => setChoice(prev => ({ ...prev, [domain.id]: e.target.value }))}
                   disabled={domain.catch_all}
-                  className="ui-input" style={{ width: 'auto', minWidth: 220, flex: 1 }}
+                  className="ui-input"
                 >
                   {destinations.map(d => <option key={d} value={d}>{d}</option>)}
                 </select>

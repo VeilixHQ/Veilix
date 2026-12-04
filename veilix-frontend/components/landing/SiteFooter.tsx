@@ -31,7 +31,7 @@ export function SiteFooter({ t, compact = false }: { t: Translations; compact?: 
     return (
       <footer className="site-footer site-footer--compact">
         <Container>
-          <div className="site-footer__base" style={{ marginTop: 0, borderTop: 0 }}>
+          <div className="site-footer__base site-footer__base--flush">
             <span>{t.footerCopy}</span>
             <ul className="site-footer__inline">
               {[{ label: 'Aide', href: '/faq' }, { label: 'Contact', href: '/contact' }, ...legal.links].map(link => (

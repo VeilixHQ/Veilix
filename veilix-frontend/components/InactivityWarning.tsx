@@ -15,10 +15,10 @@ export function InactivityWarning({ countdown, onStay }: Props) {
       maxWidth={380}
       description="Cet appareil est déclaré comme partagé : sans activité, vous êtes déconnecté pour protéger votre compte."
     >
-      <p aria-live="polite" style={{ fontSize: 13, color: 'var(--c-cbd5e1)', marginBottom: 18 }}>
-        Déconnexion dans <strong style={{ fontVariantNumeric: 'tabular-nums', color: countdown <= 5 ? 'var(--err)' : 'var(--ink)' }}>{countdown} s</strong>
+      <p aria-live="polite" className="modal-text">
+        Déconnexion dans <strong className="countdown" data-urgent={countdown <= 5 ? '' : undefined}>{countdown} s</strong>
       </p>
-      <Button variant="primary" size="lg" action="refresh" onClick={onStay} style={{ width: '100%' }}>Rester connecté</Button>
+      <Button variant="primary" size="lg" action="refresh" onClick={onStay} block>Rester connecté</Button>
     </Modal>
   )
 }
