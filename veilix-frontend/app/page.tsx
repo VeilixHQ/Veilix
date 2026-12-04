@@ -13,6 +13,7 @@ import { Hero } from '@/components/home/Hero'
 import { HowItWorks } from '@/components/home/HowItWorks'
 import { Privacy, Story, Figures, PricingTeaser, Questions, FinalCta } from '@/components/home/Sections'
 import { Timeline } from '@/components/home/Timeline'
+import { Showcase } from '@/components/home/Showcase'
 import '@/components/home/home.css'
 
 export default function Home() {
@@ -38,6 +39,7 @@ export default function Home() {
         <Hero text={h.hero} veil={h.veil} startHref={href} startLabel={startLabel} />
         <HowItWorks text={h.how} />
         <Timeline text={h.features} />
+        <Showcase lang={lang} />
         <Privacy text={h.privacy} />
         <Story text={h.story} />
         <Figures text={h.figures} />

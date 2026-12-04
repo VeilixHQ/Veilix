@@ -82,9 +82,6 @@
 .dash-hint button { padding: 0; border: 0; background: none; color: var(--ink-2); font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 @media (hover: hover) and (pointer: fine) and (min-width: 720px) { .dash-hint { display: block; } }
 
-.alias-row { transition: opacity var(--dur-2) var(--ease), transform var(--dur-2) var(--ease), border-color var(--dur-1) var(--ease), box-shadow var(--dur-1) var(--ease); }
-.alias-row[data-leaving] { opacity: 0; transform: translateX(8px); pointer-events: none; }
-.alias-row[data-status='disabled'] .alias-note, .alias-row[data-status='disabled'] .alias-row__meta { opacity: 0.72; }
 
 @media (max-width: 640px) {
   .onboarding { padding: var(--s-4); }
