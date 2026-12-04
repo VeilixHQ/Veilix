@@ -35,7 +35,7 @@
   border-radius: 11px;
   border: 1px solid #e5e5e500;
   cursor: pointer;
-  transition: all 0.3s cubic-bezier(0.15, 0.83, 0.66, 1);
+  transition: all var(--dur-3) var(--ease);
 }
 
 .vx-pay__option:hover {
@@ -147,7 +147,7 @@
   color: #ffffff;
   background: linear-gradient(180deg, #2c3c68 0%, #15224a 50%, #0b1630 100%);
   --btn-shadow: 0px 0px 0px 0px #ffffff, 0px 0px 0px 0px #0b1630;
-  transition: all 0.3s cubic-bezier(0.15, 0.83, 0.66, 1);
+  transition: all var(--dur-3) var(--ease);
 }
 
 .ui-btn.vx-pay__submit::before {

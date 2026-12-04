@@ -40,7 +40,7 @@
   height: 100%;
   background-color: var(--sw-frame);
   border-radius: 0.1em;
-  transition: 0.4s;
+  transition: var(--dur-3) var(--ease);
   text-transform: uppercase;
   font-weight: 700;
   line-height: 1;
@@ -63,7 +63,7 @@
   transform-origin: right;
   transform: rotateX(10deg);
   transform-style: preserve-3d;
-  transition: all 150ms;
+  transition: all var(--dur-1) var(--ease);
 }
 
 .vx-switch__left::before {
@@ -100,7 +100,7 @@
   transform-origin: left;
   transform: rotateX(10deg) rotateY(-45deg);
   transform-style: preserve-3d;
-  transition: all 150ms;
+  transition: all var(--dur-1) var(--ease);
 }
 
 .vx-switch__right::before {

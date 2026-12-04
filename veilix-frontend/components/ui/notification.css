@@ -107,7 +107,7 @@
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
-  transition: background-color 160ms ease, border-color 160ms ease;
+  transition: background-color var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease);
 }
 
 .vx-note__action:hover {
@@ -133,7 +133,7 @@
   color: var(--ink-2);
   cursor: pointer;
   position: relative;
-  transition: background-color 200ms ease, color 200ms ease;
+  transition: background-color var(--dur-2) var(--ease), color var(--dur-2) var(--ease);
 }
 
 .vx-note__close svg {

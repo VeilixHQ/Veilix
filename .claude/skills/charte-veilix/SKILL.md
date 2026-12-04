@@ -65,7 +65,10 @@ Une action = une interaction : un clic déclenche une seule chose, clairement no
 
 ## Mouvement
 
-- Jetons : `--ease`, `--ease-in`, `--dur-1` 120 ms, `--dur-2` 200 ms, `--dur-3` 320 ms.
+- Durées : `--dur-0` 60 ms (appui), `--dur-1` 120 ms (survol, couleur), `--dur-2` 200 ms (bascule, menu), `--dur-3` 320 ms (fenêtre, ligne, page), `--dur-4` 480 ms (geste d'icône, morphose de bouton), `--dur-5` 720 ms (balayage, apparition au défilement). Boucles : `--dur-loop` 800 ms. Décalage en cascade : `--stagger` 45 ms.
+- Courbes : `--ease` pour ce qui entre ou répond, `--ease-in` pour ce qui sort, `--ease-in-out` pour une forme qui change dans les deux sens (largeur d'un bouton qui s'ouvre).
+- Aucune durée écrite en dur : toujours un jeton. Seules exceptions : la chorégraphie scénarisée de la démo d'accueil, les boucles de progression (squelette, barre) et le pouls de l'état du service.
+- Transition de page : `app/template.tsx` fait apparaître `#contenu` en fondu (`--dur-3`) après une navigation interne, jamais au premier affichage (pas d'impact sur le LCP), jamais sous `prefers-reduced-motion`. Opacité seule : une translation créerait un bloc conteneur pour les éléments `position: fixed` (notifications).
 - Le mouvement répond à une action ou guide l'attention une seule fois ; pas de « fondu-montée » sur chaque section.
 - Toujours respecter `prefers-reduced-motion` (règle globale dans `globals.css`, plus des replis spécifiques si une animation porte du sens).
 - Pas de bibliothèque d'animation lourde : CSS, `IntersectionObserver`, `requestAnimationFrame`.

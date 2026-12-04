@@ -28,7 +28,7 @@
   background-clip: padding-box, border-box, border-box;
   background-origin: border-box;
   animation: vx-star-rainbow var(--star-speed) infinite linear;
-  transition: transform 200ms, box-shadow 200ms;
+  transition: transform var(--dur-2) var(--ease), box-shadow var(--dur-2) var(--ease);
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -91,7 +91,7 @@
   height: 16px;
   flex: none;
   color: #6b7280;
-  transition: all 200ms;
+  transition: all var(--dur-2) var(--ease);
 }
 
 .vx-star:hover .vx-star__icon,
@@ -105,7 +105,7 @@
   letter-spacing: 0.05em;
   font-weight: 500;
   color: #fff;
-  animation: vx-star-count-in 300ms ease both;
+  animation: vx-star-count-in var(--dur-3) var(--ease) both;
 }
 
 @keyframes vx-star-rainbow {
