@@ -31,7 +31,6 @@ const HELP = { fr: 'Aide', en: 'Help' }
 export function SiteFooter({ t, compact = false }: { t: Translations; compact?: boolean }) {
   const lang = t.footerLocale.startsWith('fr') ? 'fr' : 'en'
   if (compact) {
-    const legal = t.footerCols[t.footerCols.length - 1]
     return (
       <footer className="site-footer site-footer--compact">
         <Container>
@@ -41,7 +40,7 @@ export function SiteFooter({ t, compact = false }: { t: Translations; compact?: 
               <StatusLink lang={lang} newTab={t.footerNewTab} />
             </div>
             <ul className="site-footer__inline">
-              {[{ label: HELP[lang], href: '/faq' }, { label: 'Contact', href: '/contact' }, ...legal.links].map(link => (
+              {[{ label: HELP[lang], href: '/faq' }, { label: 'Contact', href: '/contact' }, ...t.footerLegal].map(link => (
                 <li key={link.href}><Link href={link.href} className="site-footer__link">{link.label}</Link></li>
               ))}
             </ul>
@@ -85,6 +84,13 @@ export function SiteFooter({ t, compact = false }: { t: Translations; compact?: 
           <div className="site-footer__meta">
             <span>{t.footerCopy}</span>
             <StatusLink lang={lang} newTab={t.footerNewTab} />
+            <nav aria-label={t.footerLegalLabel}>
+              <ul className="site-footer__inline">
+                {t.footerLegal.map(link => (
+                  <li key={link.href}><Link href={link.href} className="site-footer__link">{link.label}</Link></li>
+                ))}
+              </ul>
+            </nav>
           </div>
           <GithubStarButton label={t.footerStar} countLabel={t.footerStarCount} newTab={t.footerNewTab} locale={t.footerLocale} />
         </div>

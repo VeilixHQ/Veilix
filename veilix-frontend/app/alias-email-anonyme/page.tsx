@@ -2,7 +2,6 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { ContentShell } from '@/components/content/ContentShell'
 import { articleJsonLd, pageMetadata } from '@/lib/seo'
-import { InlineWaitlist } from '@/components/InlineWaitlist'
 import { TableScroll } from '@/components/content/TableScroll'
 
 const PATH = '/alias-email-anonyme'
@@ -123,9 +122,6 @@ export default function AliasEmailAnonyme() {
         </details>
       ))}
       <p className="content-follow">D&apos;autres réponses sur la page <Link href="/faq">FAQ</Link>.</p>
-
-      <h2 id="essayer">Essayer Veilix</h2>
-      <InlineWaitlist pitch="Un alias par site : votre adresse personnelle reste privée, et vous coupez celui qui reçoit du spam." />
     </ContentShell>
   )
 }

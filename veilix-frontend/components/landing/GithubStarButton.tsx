@@ -33,7 +33,7 @@ export function GithubStarButton({ label, countLabel, newTab, locale }: { label:
     <a className="vx-star" href={REPO_URL} target="_blank" rel="noopener noreferrer" aria-label={accessible}>
       <span className="vx-star__main">
         <svg className="vx-star__gh" viewBox="0 0 438.549 438.549" aria-hidden>
-          <path d={GITHUB} fill="#fff" />
+          <path d={GITHUB} fill="currentColor" />
         </svg>
         <span className="vx-star__label">{label}</span>
       </span>

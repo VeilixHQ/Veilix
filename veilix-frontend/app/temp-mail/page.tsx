@@ -1,7 +1,6 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { ContentShell } from '@/components/content/ContentShell'
-import { InlineWaitlist } from '@/components/InlineWaitlist'
 import { articleJsonLd, pageMetadata } from '@/lib/seo'
 import { TableScroll } from '@/components/content/TableScroll'
 
@@ -115,9 +114,6 @@ export default function TempMail() {
         <li><a href="https://10minutemail.com/compare/10minutemail-vs-guerrillamail" rel="nofollow noopener">10 Minute Mail : durée de 10 minutes prolongeable, réception seule</a> (page publiée par le service)</li>
         <li><a href="https://www.techradar.com/reviews/guerrilla-mail-secure-email" rel="nofollow noopener">Guerrilla Mail : test du service</a> (TechRadar)</li>
       </ul>
-
-      <h2 id="essayer">Une adresse temporaire qui dure</h2>
-      <InlineWaitlist pitch="Un alias par site, relayé vers votre boîte : l’avantage du temp mail, sans la boîte publique ni l’expiration." />
     </ContentShell>
   )
 }

@@ -1,7 +1,6 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { ContentShell } from '@/components/content/ContentShell'
-import { InlineWaitlist } from '@/components/InlineWaitlist'
 import { PasswordCheck } from '@/components/tools/PasswordCheck'
 import { articleJsonLd, pageMetadata } from '@/lib/seo'
 
@@ -65,9 +64,6 @@ export default function MotDePasseCompromis() {
         <li><a href="https://haveibeenpwned.com/API/v3#PwnedPasswords" rel="noopener">Pwned Passwords : recherche par plage d&apos;empreintes</a> (Have I Been Pwned)</li>
         <li><a href="https://blog.cloudflare.com/validating-leaked-passwords-with-k-anonymity/" rel="noopener">Vérifier les mots de passe ayant fuité avec l&apos;anonymat k</a> (Cloudflare)</li>
       </ul>
-
-      <h2 id="essayer">Une adresse différente pour chaque site</h2>
-      <InlineWaitlist pitch="Un alias par site : si un site fuite, seul son alias est exposé, et vous le coupez en un clic." />
     </ContentShell>
   )
 }
