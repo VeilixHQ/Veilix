@@ -70,6 +70,18 @@ export function StatusPanel({ lang }: { lang: 'fr' | 'en' }) {
         <span className="sec-status__dot" aria-hidden />
         <p className="sec-status__title" role="status">{title}</p>
       </div>
+      {!settled && (
+        <ul className="sec-status__services" aria-hidden>
+          {[0, 1].map(index => (
+            <li key={index} className="sec-status__service">
+              <div className="sec-status__row"><span className="ui-skeleton sec-status__skeleton-name" /></div>
+              <span className="ui-skeleton sec-status__skeleton-bars" />
+              <span className="ui-skeleton sec-status__skeleton-meta" />
+              <span className="ui-skeleton sec-status__skeleton-meta sec-status__skeleton-meta--more" />
+            </li>
+          ))}
+        </ul>
+      )}
       {status && status.services.length > 0 && (
         <ul className="sec-status__services">
           {status.services.map(service => <ServiceRow key={service.name} service={service} lang={lang} />)}

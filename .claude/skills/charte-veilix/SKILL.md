@@ -38,7 +38,7 @@ Veilix est un service premium d'alias e-mail : le site doit avoir le niveau de f
 
 ## Typographie
 
-- Texte : `Instrument Sans Variable` (`--font-sans`). Code, alias, clés : `IBM Plex Mono` (`--font-mono`). Polices auto-hébergées (CSP `font-src 'self'`) : jamais de Google Fonts ni de CDN.
+- Texte : `Instrument Sans Variable` (`--font-sans`). Code, alias, clés : `IBM Plex Mono` (`--font-mono`). Polices auto-hébergées (CSP `font-src 'self'`) : jamais de Google Fonts ni de CDN. Chargées par `next/font/local` dans `app/layout.tsx` (fichiers des paquets `@fontsource`), sans préchargement : mesuré, le préchargement retarde le LCP mobile d'environ 0,7 s car il concurrence le CSS. IBM Plex Mono n'existe qu'en 400 et 500 : jamais de graisse supérieure en mono.
 - Échelle : `--t-xs` 13 · `--t-sm` 14 · `--t-md` 16 · `--t-lg` 18 · `--t-xl` 22 · `--t-2xl` · `--t-3xl` · `--t-display`. Pas de tailles arbitraires (12.5, 13.5…).
 - Classes : `.ui-display`, `.ui-h1`, `.ui-h2`, `.ui-h3`, `.ui-lead`, `.ui-muted`.
 - Casse de phrase partout, pas de capitales pour les étiquettes. Lignes de texte < 75 caractères.
