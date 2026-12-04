@@ -5,9 +5,9 @@ export type BadgeId = 'pionnier' | 'eclaireur' | 'fondateur'
 export type AccountBadge = { id: BadgeId; number: number | null }
 
 const BADGE_INFO: Record<BadgeId, { name: string; detail: string }> = {
-  pionnier: { name: 'Pionnier', detail: 'Bêta privée · 15 exemplaires' },
-  eclaireur: { name: 'Éclaireur', detail: 'Bêta publique · 30 exemplaires' },
-  fondateur: { name: 'Fondateur', detail: 'Pack de lancement · 100 exemplaires' },
+  pionnier: { name: 'Pionnier', detail: 'Bêta privée, 15 exemplaires' },
+  eclaireur: { name: 'Éclaireur', detail: 'Bêta publique, 30 exemplaires' },
+  fondateur: { name: 'Fondateur', detail: 'Pack de lancement, 100 exemplaires' },
 }
 
 const FONT = 'Space Grotesk, Inter, sans-serif'

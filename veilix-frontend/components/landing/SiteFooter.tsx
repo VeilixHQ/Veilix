@@ -26,6 +26,8 @@ const SOCIAL_LINKS = [
   },
 ]
 
+const HELP = { fr: 'Aide', en: 'Help' }
+
 export function SiteFooter({ t, compact = false }: { t: Translations; compact?: boolean }) {
   const lang = t.footerLocale.startsWith('fr') ? 'fr' : 'en'
   if (compact) {
@@ -39,7 +41,7 @@ export function SiteFooter({ t, compact = false }: { t: Translations; compact?: 
               <StatusLink lang={lang} newTab={t.footerNewTab} />
             </div>
             <ul className="site-footer__inline">
-              {[{ label: 'Aide', href: '/faq' }, { label: 'Contact', href: '/contact' }, ...legal.links].map(link => (
+              {[{ label: HELP[lang], href: '/faq' }, { label: 'Contact', href: '/contact' }, ...legal.links].map(link => (
                 <li key={link.href}><Link href={link.href} className="site-footer__link">{link.label}</Link></li>
               ))}
             </ul>
@@ -53,7 +55,7 @@ export function SiteFooter({ t, compact = false }: { t: Translations; compact?: 
       <Container>
         <div className="site-footer__grid">
           <div className="site-footer__brand">
-            <Logo />
+            <Logo lang={lang} />
             <p>{t.footerDesc}</p>
             <div className="site-footer__social">
               {SOCIAL_LINKS.map(s => (

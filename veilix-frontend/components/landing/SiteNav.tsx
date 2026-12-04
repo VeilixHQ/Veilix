@@ -11,6 +11,7 @@ import { BackButton, ButtonLink, Logo, Popover } from '@/components/ui'
 
 const FLAGS: Record<Lang, string> = { fr: '/flag-fr.svg', en: '/flag-en.svg' }
 const LANG_NAMES: Record<Lang, string> = { fr: 'Français', en: 'English' }
+const CURRENT_LANG: Record<Lang, (label: string) => string> = { fr: label => `, ${label} : français`, en: label => `, ${label}: English` }
 
 export function LangSwitcher({ lang, setLang, label = 'Langue' }: { lang: Lang; setLang: (l: Lang) => void; label?: string }) {
   return (
@@ -18,9 +19,10 @@ export function LangSwitcher({ lang, setLang, label = 'Langue' }: { lang: Lang; 
       label={label}
       width={168}
       trigger={props => (
-        <button type="button" className="site-nav__lang" aria-label={`${label} : ${LANG_NAMES[lang]}`} {...props}>
+        <button type="button" className="site-nav__lang" {...props}>
           <Image src={FLAGS[lang]} alt="" width={16} height={12} className="lang-flag" />
           <span>{lang.toUpperCase()}</span>
+          <span className="sr-only">{CURRENT_LANG[lang](label.toLowerCase())}</span>
           <ChevronDown aria-hidden size={14} />
         </button>
       )}
@@ -113,7 +115,7 @@ export function SiteNav({ t, lang, setLang, mode = 'public', hideNavLinks = fals
     <header ref={headerRef} className="site-nav" data-mode={mode} data-menu={menuOpen || undefined}>
       <nav className="site-nav__bar" aria-label={t.nav.main}>
         <div className="site-nav__start">
-          <Logo href={mode === 'app' ? '/dashboard' : '/'} />
+          <Logo href={mode === 'app' ? '/dashboard' : '/'} lang={lang} />
           {links.length > 0 && (
             <ul className="site-nav__links">
               {links.map(l => (

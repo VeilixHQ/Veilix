@@ -3,6 +3,7 @@ import Link from 'next/link'
 import Image from 'next/image'
 import { ContentShell } from '@/components/content/ContentShell'
 import { articleJsonLd, pageMetadata } from '@/lib/seo'
+import { TableScroll } from '@/components/content/TableScroll'
 
 const PATH = '/kit-media'
 const TITLE = 'Kit média de Veilix'
@@ -43,7 +44,7 @@ export default function KitMedia() {
       </div>
 
       <h2 id="faits">Faits clés</h2>
-      <div className="table-wrap">
+      <TableScroll label="Faits clés">
         <table>
           <tbody>
             {[
@@ -57,7 +58,7 @@ export default function KitMedia() {
             ].map(([k, v]) => <tr key={k}><td className="kit-key"><strong>{k}</strong></td><td>{v}</td></tr>)}
           </tbody>
         </table>
-      </div>
+      </TableScroll>
 
       <h2 id="logos">Logos</h2>
       <div className="kit-grid">

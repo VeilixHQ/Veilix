@@ -2,6 +2,8 @@
 import { useState } from 'react'
 import { Check } from 'lucide-react'
 import { Button } from '@/components/ui'
+import { APP } from '@/lib/translations-app'
+import type { Lang } from '@/lib/translations'
 import type { Alias } from './types'
 
 const STORAGE_KEY = 'veilix.onboarding.hidden'
@@ -20,29 +22,31 @@ type GettingStartedProps = {
   creating: boolean
   onCreate: () => void
   onCopy: (alias: Alias) => void
+  lang?: Lang
 }
 
-export function GettingStarted({ mailboxReady, aliases, creating, onCreate, onCopy }: GettingStartedProps) {
+export function GettingStarted({ mailboxReady, aliases, creating, onCreate, onCopy, lang = 'fr' }: GettingStartedProps) {
+  const text = APP[lang].onboarding
   const [hidden, setHidden] = useState(readHidden)
   const firstAlias = aliases.find(alias => alias.status === 'active') ?? aliases[0]
   const received = aliases.some(alias => (alias.forwarded_count ?? 0) > 0)
   const steps = [
     {
-      title: 'Confirmer votre boîte de réception',
-      text: 'Les e-mails reçus par vos alias y sont transférés. Les sites ne la voient jamais.',
+      title: text.mailboxTitle,
+      text: text.mailboxText,
       done: mailboxReady,
     },
     {
-      title: 'Créer votre premier alias',
-      text: 'Un clic suffit : l’adresse est générée et copiée dans le presse-papiers.',
+      title: text.aliasTitle,
+      text: text.aliasText,
       done: aliases.length > 0,
-      action: <Button size="sm" action="generate" loading={creating} pendingLabel="Génération…" onClick={onCreate}>Créer mon premier alias</Button>,
+      action: <Button size="sm" action="generate" loading={creating} pendingLabel={APP[lang].common.generating} onClick={onCreate}>{text.aliasAction}</Button>,
     },
     {
-      title: 'Recevoir un premier e-mail',
-      text: 'Collez l’alias sur un site à la place de votre adresse. Cette étape se coche toute seule dès que le premier e-mail arrive.',
+      title: text.mailTitle,
+      text: text.mailText,
       done: received,
-      action: firstAlias ? <Button size="sm" variant="secondary" action="copy" onClick={() => onCopy(firstAlias)}>Copier {aliases.length > 1 ? 'un alias' : 'mon alias'}</Button> : null,
+      action: firstAlias ? <Button size="sm" variant="secondary" action="copy" onClick={() => onCopy(firstAlias)}>{text.copy(aliases.length > 1)}</Button> : null,
     },
   ]
   const doneCount = steps.filter(step => step.done).length
@@ -62,10 +66,10 @@ export function GettingStarted({ mailboxReady, aliases, creating, onCreate, onCo
     <section className="onboarding" aria-labelledby="onboarding-title">
       <div className="onboarding__head">
         <div>
-          <h2 id="onboarding-title" className="ui-h3">Bien démarrer</h2>
-          <p className="onboarding__progress"><span className="ui-num">{doneCount}</span> étape{doneCount > 1 ? 's' : ''} sur 3 terminée{doneCount > 1 ? 's' : ''}</p>
+          <h2 id="onboarding-title" className="ui-h3">{text.title}</h2>
+          <p className="onboarding__progress"><span className="ui-num">{doneCount}</span>{text.progress(doneCount)}</p>
         </div>
-        {aliases.length > 0 && <Button variant="ghost" size="sm" onClick={hide}>Masquer</Button>}
+        {aliases.length > 0 && <Button variant="ghost" size="sm" onClick={hide}>{text.hide}</Button>}
       </div>
       <div className="onboarding__bar" aria-hidden><span style={{ width: `${(doneCount / steps.length) * 100}%` }} /></div>
       <ol className="onboarding__steps">
@@ -75,7 +79,7 @@ export function GettingStarted({ mailboxReady, aliases, creating, onCreate, onCo
             <div className="onboarding__body">
               <p className="onboarding__title">
                 {step.title}
-                {step.done && <span className="sr-only"> (terminé)</span>}
+                {step.done && <span className="sr-only">{text.done}</span>}
               </p>
               {index === current && <p className="onboarding__text">{step.text}</p>}
               {index === current && step.action && <div className="onboarding__action">{step.action}</div>}

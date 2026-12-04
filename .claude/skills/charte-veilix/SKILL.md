@@ -79,13 +79,19 @@ Une action = une interaction : un clic déclenche une seule chose, clairement no
 - Tout contrôle a un nom accessible ; les icônes décoratives sont `aria-hidden`.
 - Utilisable entièrement au clavier, cibles tactiles ≥ 40 px.
 - Liens externes : `target="_blank" rel="noopener noreferrer"` et mention « nouvel onglet » dans le nom accessible.
+- Chaque page a un seul `<main id="contenu">`, cible du lien d'évitement (`components/SkipLink.tsx`).
+- Tableaux larges : toujours dans `TableScroll` (`components/content`), qui devient une zone nommée et focalisable au clavier seulement quand elle déborde.
+- La langue de `<html>` suit la langue affichée : `/en/…` est servi en `lang="en"` dès le HTML (en-tête posé par `proxy.ts`), l'espace connecté suit `useLang`, les pages de contenu imposent la leur.
+- Un état désactivé reste lisible : couleur `--ink-3`, jamais d'opacité sur du texte.
+- Objectif mesuré : zéro violation axe-core (WCAG 2.2 AA et bonnes pratiques) sur toutes les pages, bureau et mobile.
 
 ## Textes d'interface
 
 - Français, vouvoiement, ton direct et calme. Verbes d'action précis (« Créer l'alias », pas « Valider »).
 - Typographie française : apostrophe typographique `’`, espace insécable avant `: ; ? !`, guillemets « ».
 - Les erreurs disent ce qui s'est passé et quoi faire, sans s'excuser.
-- Les textes publics existent en français et en anglais (`lib/translations*.ts`).
+- Tous les textes existent en français et en anglais : `lib/translations*.ts` pour le site public, `lib/translations-app.ts` pour le tableau de bord, les paramètres et leurs fenêtres. Aucun texte en dur dans un composant de l'espace connecté : il reçoit `lang` et lit son dictionnaire.
+- Dans une phrase ou un libellé lu par un lecteur d'écran, la virgule plutôt que le point médian « · ».
 
 ## Composants tiers (Uiverse.io)
 

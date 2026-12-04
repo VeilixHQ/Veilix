@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { ContentShell } from '@/components/content/ContentShell'
 import { articleJsonLd, pageMetadata } from '@/lib/seo'
 import { InlineWaitlist } from '@/components/InlineWaitlist'
+import { TableScroll } from '@/components/content/TableScroll'
 
 const PATH = '/faits-verifies'
 const TITLE = 'Veilix : code open source, chiffrement PGP et hébergement UE, les faits vérifiés'
@@ -23,12 +24,12 @@ export const metadata: Metadata = pageMetadata({ path: PATH, title: 'Veilix : op
 
 function Table({ head, rows }: { head: string[]; rows: string[][] }) {
   return (
-    <div className="table-wrap">
+    <TableScroll label={`Tableau : ${head.join(', ')}`}>
       <table>
         <thead><tr>{head.map(h => <th key={h}>{h}</th>)}</tr></thead>
         <tbody>{rows.map(r => <tr key={r[0]}>{r.map((c, i) => <td key={i}>{c}</td>)}</tr>)}</tbody>
       </table>
-    </div>
+    </TableScroll>
   )
 }
 

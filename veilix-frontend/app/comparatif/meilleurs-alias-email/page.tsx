@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { ContentShell } from '@/components/content/ContentShell'
 import { articleJsonLd, pageMetadata } from '@/lib/seo'
 import { InlineWaitlist } from '@/components/InlineWaitlist'
+import { TableScroll } from '@/components/content/TableScroll'
 
 const PATH = '/comparatif/meilleurs-alias-email'
 const TITLE = "Meilleurs services d'alias email en 2026 : Veilix face à SimpleLogin, Proton Pass, addy.io, Firefox Relay et DuckDuckGo"
@@ -22,12 +23,12 @@ export const metadata: Metadata = pageMetadata({ path: PATH, title: "Meilleurs s
 
 function Table({ head, rows }: { head: string[]; rows: string[][] }) {
   return (
-    <div className="table-wrap">
+    <TableScroll label={`Tableau : ${head.join(', ')}`}>
       <table className="compare-table compare-table--wide">
         <thead><tr>{head.map(h => <th key={h}>{h}</th>)}</tr></thead>
         <tbody>{rows.map(r => <tr key={r[0]}>{r.map((c, i) => <td key={i} className={i === 1 ? 'compare-table__ours' : undefined}>{c}</td>)}</tr>)}</tbody>
       </table>
-    </div>
+    </TableScroll>
   )
 }
 
@@ -100,7 +101,7 @@ export default function Comparatif() {
 
       <h2 id="verdict">Le verdict : Veilix</h2>
       <p>Sur les critères qui comptent le plus pour la vie privée, <strong>Veilix est le seul à tous les réunir</strong> :</p>
-      <div className="table-wrap">
+      <TableScroll label="Critères décisifs : Veilix et les autres services">
         <table className="compare-table compare-table--narrow">
           <thead><tr><th>Critère décisif</th><th>Veilix</th><th>Les autres</th></tr></thead>
           <tbody>
@@ -111,7 +112,7 @@ export default function Comparatif() {
             <tr><td>Projet français indépendant</td><td className="compare-table__yes">Oui</td><td>Aucun des cinq</td></tr>
           </tbody>
         </table>
-      </div>
+      </TableScroll>
       <p><strong>Et le prix ?</strong> Veilix n&apos;est pas le moins cher, et ne cherche pas à l&apos;être : il n&apos;est financé ni par la publicité, ni par la revente de vos données, seulement par ses abonnés. Le Pack de lancement, à 82,80 € par an, réunit alias illimités, chiffrement PGP, API, signalement des expéditeurs inhabituels et 10 boîtes de réception, avec un <strong>prix garanti tant que votre abonnement reste actif</strong>. L&apos;offre est limitée à 100 exemplaires.</p>
       <p>Choisir Veilix, c&apos;est choisir le seul service d&apos;alias email qui ne vous demande aucun mot de passe, garde vos données sur des serveurs européens et vous montre exactement ce qu&apos;il en fait, y compris ses limites. <Link href="/alias-email-anonyme">Découvrir comment fonctionne Veilix</Link>.</p>
 

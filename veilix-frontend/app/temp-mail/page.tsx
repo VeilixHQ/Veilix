@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { ContentShell } from '@/components/content/ContentShell'
 import { InlineWaitlist } from '@/components/InlineWaitlist'
 import { articleJsonLd, pageMetadata } from '@/lib/seo'
+import { TableScroll } from '@/components/content/TableScroll'
 
 const PATH = '/temp-mail'
 const TITLE = 'Temp mail : les services d’email temporaire comparés, et quand préférer un alias'
@@ -22,12 +23,12 @@ export const metadata: Metadata = pageMetadata({ path: PATH, title: 'Temp mail :
 
 function Table({ head, rows }: { head: string[]; rows: string[][] }) {
   return (
-    <div className="table-wrap">
+    <TableScroll label={`Tableau : ${head.join(', ')}`}>
       <table>
         <thead><tr>{head.map(h => <th key={h}>{h}</th>)}</tr></thead>
         <tbody>{rows.map(r => <tr key={r[0]}>{r.map((c, i) => <td key={i}>{c}</td>)}</tr>)}</tbody>
       </table>
-    </div>
+    </TableScroll>
   )
 }
 

@@ -180,7 +180,7 @@ export const PT = {
       ctaBtn: 'Essayer 14 jours',
     },
     access: {
-      badge: 'No Account · No Logs',
+      badge: 'Sans compte, sans journal',
       choiceTitle: 'Accédez à Veilix',
       choiceSub: "Ni e-mail ni mot de passe pour vous connecter. Une clé générée localement dans votre navigateur, qui vous appartient entièrement.",
       generateBtn: 'Générer ma clé',
@@ -397,7 +397,7 @@ export const PT = {
       ctaBtn: 'Try 14 days',
     },
     access: {
-      badge: 'No Account · No Logs',
+      badge: 'No account, no logs',
       choiceTitle: 'Access Veilix',
       choiceSub: 'No email or password to sign in. A key generated locally in your browser, that belongs entirely to you.',
       generateBtn: 'Generate my key',

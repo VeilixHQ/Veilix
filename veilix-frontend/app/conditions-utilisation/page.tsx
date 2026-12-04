@@ -166,7 +166,7 @@ export default function ConditionsUtilisation() {
     <div className="content-shell">
       <SiteNav t={t} lang={lang} setLang={setLang} mode="public" hideNavLinks />
 
-      <div id="contenu" className="page-wrap doc">
+      <main id="contenu" className="page-wrap doc">
         <div className="doc-head doc-head--tight">
           <div className="doc-eyebrow">{c.kicker}</div>
           <h1 className="ui-h1">{c.title}</h1>
@@ -196,7 +196,7 @@ export default function ConditionsUtilisation() {
             ))}
           </div>
         </div>
-      </div>
+      </main>
 
       <SiteFooter t={t} />
     </div>

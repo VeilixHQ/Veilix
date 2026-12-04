@@ -11,9 +11,11 @@ export function LogoMark({ size = 22, className }: { size?: number; className?: 
   )
 }
 
-export function Logo({ href = '/', label = 'Veilix, accueil', size = 'md' }: { href?: string; label?: string; size?: 'sm' | 'md' }) {
+const HOME_LABEL = { fr: 'Veilix, accueil', en: 'Veilix, home' }
+
+export function Logo({ href = '/', label, size = 'md', lang = 'fr' }: { href?: string; label?: string; size?: 'sm' | 'md'; lang?: 'fr' | 'en' }) {
   return (
-    <Link href={href} aria-label={label} className="ui-logo" data-size={size}>
+    <Link href={href} aria-label={label ?? HOME_LABEL[lang]} className="ui-logo" data-size={size}>
       <LogoMark size={size === 'sm' ? 20 : 23} />
       <span>Veilix</span>
     </Link>

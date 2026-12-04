@@ -1,11 +1,6 @@
-export const PLAN_LABELS: Record<string, string> = {
-  credits: 'Sans abonnement',
-  pro: 'Pro',
-  pack: 'Pack de lancement',
-  premium: 'Plus',
-  admin: 'Admin',
-}
+import { APP } from './translations-app'
+import type { Lang } from './translations'
 
-export function planLabel(plan: string | null | undefined) {
-  return (plan && PLAN_LABELS[plan]) || 'Pro'
+export function planLabel(plan: string | null | undefined, lang: Lang = 'fr') {
+  return (plan && APP[lang].plans[plan]) || 'Pro'
 }

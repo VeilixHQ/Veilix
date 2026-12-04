@@ -14,6 +14,7 @@ import { BadgeDefs, BadgeRow } from '@/components/Badges'
 import { T } from '@/lib/translations'
 import { useLang } from '@/hooks/useLang'
 import { planLabel } from '@/lib/plans'
+import { APP } from '@/lib/translations-app'
 import { PgpPanel } from '@/components/settings/PgpPanel'
 import { ApiTokensPanel } from '@/components/settings/ApiTokensPanel'
 import { NotificationsPanel } from '@/components/settings/NotificationsPanel'
@@ -26,20 +27,7 @@ import { DeleteAccount } from '@/components/BetaPanel'
 
 type TabType = 'boites' | 'securite' | 'abonnement' | 'donnees'
 
-const TABS: { id: TabType; label: string }[] = [
-  { id: 'boites', label: 'Boîtes de réception' },
-  { id: 'securite', label: 'Sécurité et accès' },
-  { id: 'abonnement', label: 'Abonnement' },
-  { id: 'donnees', label: 'Données et compte' },
-]
-
-const PLAN_DESCRIPTIONS: Record<string, string> = {
-  credits: "Aucun abonnement actif. Vos alias existants continuent de fonctionner ; choisissez une offre pour en créer d'autres.",
-  pro: '100 alias actifs, 3 boîtes de réception, réponse depuis l’alias et blocage en un clic depuis l’e-mail.',
-  pack: 'Alias illimités, 10 boîtes de réception, chiffrement PGP, API et signalement des expéditeurs inhabituels, avec un prix garanti tant que l’abonnement reste actif.',
-  premium: 'Alias illimités, 10 boîtes de réception, chiffrement PGP, API et signalement des expéditeurs inhabituels.',
-  admin: 'Compte administrateur, sans limite.',
-}
+const TABS: TabType[] = ['boites', 'securite', 'abonnement', 'donnees']
 
 const ACTIVE_STATUSES = ['trialing', 'active', 'past_due']
 
@@ -57,7 +45,7 @@ function P({ children }: { children: React.ReactNode }) {
 
 function readTab(): TabType {
   const value = new URLSearchParams(window.location.search).get('onglet')
-  return TABS.some(tab => tab.id === value) ? (value as TabType) : 'boites'
+  return TABS.includes(value as TabType) ? (value as TabType) : 'boites'
 }
 
 export default function SettingsPage() {
@@ -65,6 +53,8 @@ export default function SettingsPage() {
   const { toast, showToast, hideToast } = useToast()
   const [lang, setLang] = useLang()
   const t = T[lang]
+  const text = APP[lang].settings
+  const common = APP[lang].common
   const initialTab = useSyncExternalStore(subscribeNothing, readTab, () => 'boites' as TabType)
   const [chosenTab, setChosenTab] = useState<TabType | null>(null)
   const activeTab = chosenTab ?? initialTab
@@ -109,9 +99,9 @@ export default function SettingsPage() {
       anchor.click()
       document.body.removeChild(anchor)
       URL.revokeObjectURL(url)
-      showToast('Export téléchargé', 'success')
+      showToast(text.exported, 'success')
     } catch {
-      showToast('Export impossible pour le moment. Réessayez dans un instant.', 'error')
+      showToast(text.exportFailed, 'error')
     } finally {
       setExporting(false)
     }
@@ -123,7 +113,7 @@ export default function SettingsPage() {
       const { url } = await billing.portal()
       window.location.assign(url)
     } catch (error) {
-      showToast(error instanceof ApiError ? error.message : 'Espace de paiement indisponible pour le moment.', 'error')
+      showToast(error instanceof ApiError ? error.message : text.portalFailed, 'error')
       setOpeningPortal(false)
     }
   }
@@ -131,49 +121,48 @@ export default function SettingsPage() {
   function changeDevice(mode: DeviceMode) {
     setDeviceMode(mode)
     setDevice(mode)
-    showToast(mode === 'shared' ? 'Appareil partagé : déconnexion à la fermeture de l’onglet et après 15 minutes.' : 'Vous restez connecté sur cet appareil.', 'success')
+    showToast(mode === 'shared' ? text.deviceShared : text.devicePersonal, 'success')
   }
 
   if (!keyId) {
-    return <div className="app-shell set-loading"><Spinner label="Chargement des paramètres" /></div>
+    return <div className="app-shell set-loading"><Spinner label={text.loading} /></div>
   }
 
   const plan = account?.plan ?? ''
   const subscribed = ACTIVE_STATUSES.includes(billingStatus?.subscription_status ?? '')
-  const periodEnd = billingStatus?.period_end ? new Date(`${billingStatus.period_end}Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : null
-  const statusLabel: Record<string, string> = { trialing: "Période d'essai", active: 'Actif', past_due: 'Paiement en retard', canceled: 'Résilié', unpaid: 'Impayé' }
+  const periodEnd = billingStatus?.period_end ? new Date(`${billingStatus.period_end}Z`).toLocaleDateString(common.locale, { day: 'numeric', month: 'long', year: 'numeric' }) : null
 
   return (
     <div className="app-shell app-shell--flex">
-      {toast && <Toast key={toast.id} message={toast.message} type={toast.type} title={toast.title} onClose={hideToast} />}
-      <SiteNav t={t} lang={lang} setLang={setLang} mode="app" rightSlot={<UserMenu plan={planLabel(account?.plan)} />} />
+      {toast && <Toast key={toast.id} message={toast.message} type={toast.type} title={toast.title} onClose={hideToast} lang={lang} />}
+      <SiteNav t={t} lang={lang} setLang={setLang} mode="app" rightSlot={<UserMenu plan={planLabel(account?.plan, lang)} lang={lang} />} />
       <main id="contenu" className="app-main">
         <Container size="narrow">
-        <div className="ui-page-header"><h1 className="ui-h1">Paramètres</h1></div>
+        <div className="ui-page-header"><h1 className="ui-h1">{text.title}</h1></div>
         <div className="settings-layout">
-        <div role="tablist" aria-label="Sections des paramètres" aria-orientation="vertical" className="settings-nav">
+        <div role="tablist" aria-label={text.sections} aria-orientation="vertical" className="settings-nav">
           {TABS.map(tab => (
             <button
-              key={tab.id}
-              id={`tab-${tab.id}`}
+              key={tab}
+              id={`tab-${tab}`}
               role="tab"
               type="button"
-              aria-selected={activeTab === tab.id}
-              aria-controls={`panel-${tab.id}`}
-              tabIndex={activeTab === tab.id ? 0 : -1}
-              onClick={() => selectTab(tab.id)}
+              aria-selected={activeTab === tab}
+              aria-controls={`panel-${tab}`}
+              tabIndex={activeTab === tab ? 0 : -1}
+              onClick={() => selectTab(tab)}
               onKeyDown={e => {
-                const index = TABS.findIndex(item => item.id === tab.id)
+                const index = TABS.indexOf(tab)
                 if (['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp'].includes(e.key)) {
                   e.preventDefault()
                   const forward = e.key === 'ArrowRight' || e.key === 'ArrowDown'
                   const next = TABS[(index + (forward ? 1 : TABS.length - 1)) % TABS.length]
-                  selectTab(next.id)
-                  document.getElementById(`tab-${next.id}`)?.focus()
+                  selectTab(next)
+                  document.getElementById(`tab-${next}`)?.focus()
                 }
               }}
             >
-              {tab.label}
+              {text.tabs[tab]}
             </button>
           ))}
         </div>
@@ -181,20 +170,20 @@ export default function SettingsPage() {
         <div id={`panel-${activeTab}`} role="tabpanel" aria-labelledby={`tab-${activeTab}`} className="settings-body">
           {activeTab === 'boites' && (
             <>
-              <MailboxesPanel limit={account?.destination_limit} onToast={showToast} />
-              {account && <NotificationsPanel lang="fr" plan={plan} onToast={showToast} />}
-              {account && <PgpPanel lang="fr" plan={plan} onToast={showToast} />}
-              {account?.custom_domains_available && <DomainsPanel lang="fr" plan={plan} onToast={showToast} />}
+              <MailboxesPanel limit={account?.destination_limit} onToast={showToast} lang={lang} />
+              {account && <NotificationsPanel lang={lang} plan={plan} onToast={showToast} />}
+              {account && <PgpPanel lang={lang} plan={plan} onToast={showToast} />}
+              {account?.custom_domains_available && <DomainsPanel lang={lang} plan={plan} onToast={showToast} />}
             </>
           )}
 
           {activeTab === 'securite' && (
             <>
               <section className="ui-panel" aria-labelledby="device-title">
-                <H2><span id="device-title">Cet appareil</span></H2>
-                <P>Sur votre appareil personnel, restez connecté. Sur un ordinateur partagé ou public, Veilix vous déconnecte à la fermeture de l&apos;onglet et après 15 minutes d&apos;inactivité.</P>
+                <H2><span id="device-title">{text.deviceTitle}</span></H2>
+                <P>{text.deviceText}</P>
                 <div role="radiogroup" aria-labelledby="device-title" className="choice__options choice__options--column">
-                  {([['personal', 'Appareil personnel : rester connecté'], ['shared', 'Appareil partagé ou public : déconnexion automatique']] as [DeviceMode, string][]).map(([value, label]) => (
+                  {([['personal', text.devicePersonalOption], ['shared', text.deviceSharedOption]] as [DeviceMode, string][]).map(([value, label]) => (
                     <label key={value} htmlFor={`device-${value}`} className="choice__option">
                       <input id={`device-${value}`} type="radio" name="device" checked={device === value} onChange={() => changeDevice(value)} />
                       <span>{label}</span>
@@ -202,12 +191,12 @@ export default function SettingsPage() {
                   ))}
                 </div>
               </section>
-              <RecoveryPanel lang="fr" onToast={showToast} />
-              {account && <ApiTokensPanel lang="fr" plan={plan} apiUrl={process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:8000'} onToast={showToast} />}
+              <RecoveryPanel lang={lang} onToast={showToast} />
+              {account && <ApiTokensPanel lang={lang} plan={plan} apiUrl={process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:8000'} onToast={showToast} />}
               <section className="ui-panel" aria-labelledby="key-title">
-                <H2><span id="key-title">Clé d&apos;accès</span></H2>
-                <P>Votre clé donne un accès complet à votre compte. Vous n&apos;en avez normalement pas besoin : pour vous reconnecter, utilisez votre passkey, votre fichier ou votre phrase de 12 mots.</P>
-                <Button variant="secondary" size="sm" action="reveal" onClick={() => setShowKey(true)}>Afficher ma clé</Button>
+                <H2><span id="key-title">{text.keyTitle}</span></H2>
+                <P>{text.keyText}</P>
+                <Button variant="secondary" size="sm" action="reveal" onClick={() => setShowKey(true)}>{text.showKey}</Button>
               </section>
             </>
           )}
@@ -217,31 +206,31 @@ export default function SettingsPage() {
               <section className="ui-panel" aria-labelledby="plan-title">
                 <div className="set-split set-split--top">
                   <div>
-                    <H2><span id="plan-title">{account ? planLabel(account.plan) : 'Chargement…'}</span></H2>
+                    <H2><span id="plan-title">{account ? planLabel(account.plan, lang) : common.loading}</span></H2>
                     {billingStatus?.subscription_status && (
                       <p className="ui-tag set-plan-tag">
-                        {statusLabel[billingStatus.subscription_status] ?? billingStatus.subscription_status}
-                        {periodEnd ? ` · prochaine échéance le ${periodEnd}` : ''}
+                        {text.subscription[billingStatus.subscription_status] ?? billingStatus.subscription_status}
+                        {periodEnd ? text.nextPayment(periodEnd) : ''}
                       </p>
                     )}
                   </div>
                 </div>
-                {account && <P>{PLAN_DESCRIPTIONS[account.plan] ?? ''}</P>}
+                {account && <P>{text.plans[account.plan] ?? ''}</P>}
                 {billingStatus?.can_manage ? (
                   <>
-                    <P>Moyen de paiement, factures, changement d&apos;offre et résiliation se gèrent dans l&apos;espace sécurisé de Stripe, notre prestataire de paiement.</P>
-                    <Button variant="primary" size="md" action="external" progress loading={openingPortal} pendingLabel="Ouverture de Stripe…" onClick={handleManageSubscription}>Gérer mon abonnement</Button>
+                    <P>{text.portalText}</P>
+                    <Button variant="primary" size="md" action="external" progress loading={openingPortal} pendingLabel={text.openingStripe} onClick={handleManageSubscription}>{text.manage}</Button>
                   </>
                 ) : billingStatus?.open && !subscribed ? (
-                  <ButtonLink href="/pricing" size="md">Choisir une offre</ButtonLink>
+                  <ButtonLink href="/pricing" size="md">{text.choosePlan}</ButtonLink>
                 ) : (
-                  <P>Le paiement en ligne n&apos;est pas encore ouvert pour votre compte. Rien ne vous sera prélevé sans votre accord.</P>
+                  <P>{text.notOpen}</P>
                 )}
               </section>
               {account && account.badges.length > 0 && (
                 <section className="ui-panel" aria-labelledby="badges-title">
-                  <H2><span id="badges-title">Vos badges</span></H2>
-                  <P>Merci d&apos;avoir soutenu Veilix dès ses débuts.</P>
+                  <H2><span id="badges-title">{text.badgesTitle}</span></H2>
+                  <P>{text.badgesText}</P>
                   <BadgeDefs />
                   <BadgeRow badges={account.badges} />
                 </section>
@@ -252,13 +241,13 @@ export default function SettingsPage() {
           {activeTab === 'donnees' && (
             <>
               <section className="ui-panel" aria-labelledby="export-title">
-                <H2><span id="export-title">Exporter mes données</span></H2>
-                <P>Un fichier JSON avec vos alias, leurs notes et compteurs, vos boîtes de réception, vos expéditeurs bloqués, vos préférences et vos moyens de récupération (sans leur secret). Votre clé d&apos;accès n&apos;y figure pas.</P>
-                <Button variant="secondary" size="sm" action="download" loading={exporting} pendingLabel="Préparation…" onClick={handleExport}>Télécharger mes données (JSON)</Button>
+                <H2><span id="export-title">{text.exportTitle}</span></H2>
+                <P>{text.exportText}</P>
+                <Button variant="secondary" size="sm" action="download" loading={exporting} pendingLabel={text.preparing} onClick={handleExport}>{text.exportButton}</Button>
               </section>
-              <DeleteAccount />
+              <DeleteAccount lang={lang} />
               <p className="set-desc set-desc--flush">
-                Ce que Veilix conserve, et pourquoi : <Link href="/transparence" className="ui-link">page Transparence</Link>.
+                {text.transparencyBefore}<Link href="/transparence" className="ui-link">{text.transparencyLink}</Link>.
               </p>
             </>
           )}
@@ -270,13 +259,14 @@ export default function SettingsPage() {
 
       {showKey && (
         <Modal
-          title="Votre clé d'accès"
+          title={text.keyModalTitle}
           tone="danger"
           onClose={() => setShowKey(false)}
-          description="Quiconque possède cette clé accède à votre compte. Ne la communiquez jamais, ni par e-mail ni au support : Veilix ne vous la demandera jamais."
+          closeLabel={common.close}
+          description={text.keyModalText}
         >
           <div className="set-code">{keyId}</div>
-          <CopyButton value={keyId} appearance="button" size="md" label="Copier la clé" copiedLabel="Clé copiée" onError={() => showToast('Copie impossible : sélectionnez la clé à la main.', 'error')} />
+          <CopyButton value={keyId} appearance="button" size="md" label={text.copyKey} copiedLabel={text.keyCopied} onError={() => showToast(text.copyKeyFailed, 'error')} />
         </Modal>
       )}
     </div>

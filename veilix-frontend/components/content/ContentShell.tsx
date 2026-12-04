@@ -1,4 +1,5 @@
 'use client'
+import { useEffect } from 'react'
 import Link from 'next/link'
 import { ChevronRight } from 'lucide-react'
 import { SiteNav } from '@/components/landing/SiteNav'
@@ -8,6 +9,10 @@ import { Container } from '@/components/ui'
 
 export function ContentShell({ breadcrumb, children, lang: initialLang = 'fr' }: { breadcrumb: string; children: React.ReactNode; lang?: Lang }) {
   const t = T[initialLang]
+
+  useEffect(() => {
+    document.documentElement.lang = initialLang
+  }, [initialLang])
 
   return (
     <div className="content-shell">

@@ -83,7 +83,7 @@ export default function BetaPage() {
     <div className="content-shell">
       <SiteNav t={t} lang={lang} setLang={setLang} mode="auth" />
 
-      <section className="wait-shell">
+      <main id="contenu" className="wait-shell">
         <div className="wait-column">
           {isPrivate ? (<>
           <div className="wait-head">
@@ -212,7 +212,7 @@ export default function BetaPage() {
             </div>
           ) : <LaunchWaitlist />}
         </div>
-      </section>
+      </main>
 
       <SiteFooter t={t} />
     </div>
