@@ -1,0 +1,7 @@
+staging.veilix.fr {
+	import site 3001
+}
+
+api.staging.veilix.fr {
+	import api 8001
+}

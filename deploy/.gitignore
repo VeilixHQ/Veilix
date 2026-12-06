@@ -1,0 +1,4 @@
+edge/sites-enabled/*
+!edge/sites-enabled/.gitkeep
+app/*.env
+backup/backup.env

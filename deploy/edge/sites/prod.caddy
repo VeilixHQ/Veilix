@@ -1,0 +1,11 @@
+veilix.fr {
+	import site 3000
+}
+
+www.veilix.fr {
+	redir https://veilix.fr{uri} 308
+}
+
+api.veilix.fr {
+	import api 8000
+}
