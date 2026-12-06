@@ -9,7 +9,6 @@ import '@fontsource/inter/800.css'
 import '@fontsource/inter/900.css'
 import './globals.css'
 import { ChannelCapture } from '@/components/ChannelCapture'
-import { SiteAnalytics } from '@/components/SiteAnalytics'
 
 const SITE_URL = 'https://veilix.fr'
 const DESCRIPTION = "Un alias email par site, votre adresse personnelle reste privée. Sans e-mail ni mot de passe, sans journal d'activité, open source et hébergé en Europe."
@@ -118,7 +117,6 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(STRUCTURED_DATA) }} />
         <ChannelCapture />
         {children}
-        <SiteAnalytics />
       </body>
     </html>
   )
