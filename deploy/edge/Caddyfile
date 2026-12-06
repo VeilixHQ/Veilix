@@ -1,0 +1,20 @@
+{
+	log default {
+		level ERROR
+	}
+}
+
+(site) {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:{args[0]}
+}
+
+(api) {
+	@stalwart path /email/inbound/stalwart /email/inbound/stalwart/*
+	respond @stalwart 404
+	reverse_proxy 127.0.0.1:{args[0]} {
+		header_up X-Real-IP {remote_host}
+	}
+}
+
+import /etc/caddy/sites-enabled/*.caddy
