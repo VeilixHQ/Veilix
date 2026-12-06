@@ -86,16 +86,25 @@ test('le trajet montre les cinq étapes réelles et ce qui est conservé', async
   await expect(journey.getByRole('link', { name: 'Lire la page Transparence' })).toHaveAttribute('href', '/transparence')
 })
 
-test('le trajet s’anime une seule fois et finit allumé', async ({ page, api }) => {
+test('le trajet repart en boucle et chaque icône s’allume au passage de l’enveloppe', async ({ page, api }) => {
   void api
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.goto('/')
   await settle(page)
   const journey = page.locator('#trajet')
-  await expect(journey.locator('.journey__step').first()).toHaveAttribute('data-lit', 'false')
+  const steps = journey.locator('.journey__step')
+  await expect(steps.first()).toHaveAttribute('data-lit', 'true')
+  for (let i = 1; i < 5; i++) await expect(steps.nth(i)).toHaveAttribute('data-lit', 'false')
   await journey.locator('.journey__track').scrollIntoViewIfNeeded()
-  await expect(journey).toHaveAttribute('data-played', 'true')
-  await expect(journey.locator('.journey__step').last()).toHaveAttribute('data-lit', 'true', { timeout: 4000 })
+  await expect(journey).toHaveAttribute('data-running', 'true')
+  await expect(journey.locator('.journey__link[data-moving="true"]')).toHaveCount(1, { timeout: 2000 })
+  await expect(steps.nth(4)).toHaveAttribute('data-lit', 'true', { timeout: 6000 })
+  await expect(steps.nth(1)).toHaveAttribute('data-lit', 'false', { timeout: 3000 })
+  await expect(steps.first()).toHaveAttribute('data-lit', 'true')
+  await expect(steps.nth(4)).toHaveAttribute('data-lit', 'true', { timeout: 6000 })
+  await journey.getByRole('button', { name: 'Mettre en pause l’animation' }).click()
+  await expect(journey).toHaveAttribute('data-running', 'false')
+  await expect(journey.getByRole('button', { name: 'Lancer l’animation' })).toBeVisible()
 })
 
 test('le trajet est entièrement visible sans animation quand le mouvement est réduit', async ({ page, api }) => {
@@ -103,8 +112,34 @@ test('le trajet est entièrement visible sans animation quand le mouvement est r
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
   await settle(page)
-  const steps = page.locator('#trajet .journey__step')
+  const journey = page.locator('#trajet')
+  const steps = journey.locator('.journey__step')
   for (let i = 0; i < 5; i++) await expect(steps.nth(i)).toHaveAttribute('data-lit', 'true')
+  await journey.locator('.journey__track').scrollIntoViewIfNeeded()
+  await expect(journey).toHaveAttribute('data-running', 'false')
+  await expect(journey.getByRole('button', { name: 'Lancer l’animation' })).toBeVisible()
+})
+
+test('les interrupteurs de la vitrine basculent immédiatement', async ({ page, api }) => {
+  void api
+  await page.goto('/')
+  await settle(page)
+  const showcase = page.locator('.showcase')
+  await showcase.scrollIntoViewIfNeeded()
+  await showcase.locator('label:has(#alias-toggle-1)').click()
+  await expect(showcase.locator('#alias-toggle-1')).not.toBeChecked({ timeout: 100 })
+  await expect(showcase.locator('#alias-toggle-1')).toBeEnabled()
+})
+
+test('le pied de page présente quatre colonnes de quatre pages', async ({ page, api }) => {
+  void api
+  await page.goto('/')
+  await settle(page)
+  const columns = page.locator('.site-footer__grid > nav')
+  await expect(columns).toHaveCount(4)
+  expect(await columns.locator('h2').allInnerTexts()).toEqual(['Produit', 'Confiance', 'Guides', 'Veilix'])
+  for (let i = 0; i < 4; i++) await expect(columns.nth(i).locator('li')).toHaveCount(4)
+  await expect(page.locator('.site-footer .social')).toHaveCount(3)
 })
 
 test('les preuves affichent les étoiles et l’état réels', async ({ page, api }) => {

@@ -144,27 +144,39 @@ export const T = {
     footerLocale: 'fr-FR',
     footerCols: [
       {
-        title: 'Veilix',
+        title: 'Produit',
         links: [
           { label: 'Tarifs', href: '/pricing' },
           { label: 'Sécurité', href: '/securite' },
-          { label: 'Transparence', href: '/transparence' },
           { label: 'Feuille de route', href: '/feuille-de-route' },
-          { label: 'FAQ', href: '/faq' },
-          { label: 'À propos', href: '/a-propos' },
-          { label: 'Contact', href: '/contact' },
+          { label: 'Questions fréquentes', href: '/faq' },
+        ],
+      },
+      {
+        title: 'Confiance',
+        links: [
+          { label: 'Transparence', href: '/transparence' },
+          { label: 'Faits vérifiés', href: '/faits-verifies' },
+          { label: 'Code source', href: 'https://github.com/VeilixHQ/Veilix' },
+          { label: 'État du service', href: 'https://status.veilix.fr' },
         ],
       },
       {
         title: 'Guides',
         links: [
-          { label: 'Alias email', href: '/alias-email-anonyme' },
-          { label: 'Email jetable ou alias', href: '/email-jetable' },
-          { label: 'Temp mail', href: '/temp-mail' },
+          { label: 'Alias e-mail anonyme', href: '/alias-email-anonyme' },
+          { label: 'E-mail jetable ou alias', href: '/email-jetable' },
           { label: 'Adresse mail piratée', href: '/adresse-mail-piratee' },
-          { label: 'Mot de passe compromis', href: '/mot-de-passe-compromis' },
-          { label: 'Comparatif', href: '/comparatif/meilleurs-alias-email' },
+          { label: 'Comparatif des alias', href: '/comparatif/meilleurs-alias-email' },
+        ],
+      },
+      {
+        title: 'Veilix',
+        links: [
+          { label: 'À propos', href: '/a-propos' },
           { label: 'Blog', href: '/blog' },
+          { label: 'Kit média', href: '/kit-media' },
+          { label: 'Contact', href: '/contact' },
         ],
       },
     ],
@@ -308,15 +320,21 @@ export const T = {
     footerLocale: 'en-GB',
     footerCols: [
       {
-        title: 'Veilix',
+        title: 'Product',
         links: [
           { label: 'Pricing', href: '/pricing' },
           { label: 'Security', href: '/securite' },
-          { label: 'Transparency', href: '/transparence' },
           { label: 'Roadmap', href: '/feuille-de-route' },
           { label: 'FAQ', href: '/faq' },
-          { label: 'About', href: '/a-propos' },
-          { label: 'Contact', href: '/contact' },
+        ],
+      },
+      {
+        title: 'Trust',
+        links: [
+          { label: 'Transparency', href: '/transparence' },
+          { label: 'Verified facts (FR)', href: '/faits-verifies' },
+          { label: 'Source code', href: 'https://github.com/VeilixHQ/Veilix' },
+          { label: 'Service status', href: 'https://status.veilix.fr' },
         ],
       },
       {
@@ -324,11 +342,17 @@ export const T = {
         links: [
           { label: 'Email alias (FR)', href: '/alias-email-anonyme' },
           { label: 'Disposable email or alias (FR)', href: '/email-jetable' },
-          { label: 'Temp mail (FR)', href: '/temp-mail' },
           { label: 'Hacked email address (FR)', href: '/adresse-mail-piratee' },
-          { label: 'Compromised password (FR)', href: '/mot-de-passe-compromis' },
-          { label: 'Comparison (FR)', href: '/comparatif/meilleurs-alias-email' },
+          { label: 'Alias comparison (FR)', href: '/comparatif/meilleurs-alias-email' },
+        ],
+      },
+      {
+        title: 'Veilix',
+        links: [
+          { label: 'About', href: '/a-propos' },
           { label: 'Blog', href: '/en/blog' },
+          { label: 'Media kit (FR)', href: '/kit-media' },
+          { label: 'Contact', href: '/contact' },
         ],
       },
     ],

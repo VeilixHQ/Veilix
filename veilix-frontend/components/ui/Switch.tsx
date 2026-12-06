@@ -18,7 +18,7 @@ type SwitchProps = {
 
 export function Switch({ checked, onChange, label, busy, disabled, id, size = 'md', describedBy }: SwitchProps) {
   return (
-    <label className={`vx-switch vx-switch--${size}`} data-busy={busy || undefined} data-disabled={disabled || busy || undefined}>
+    <label className={`vx-switch vx-switch--${size}`} data-busy={busy || undefined} data-disabled={disabled || undefined}>
       <input
         id={id}
         className="vx-switch__cb"
@@ -29,8 +29,8 @@ export function Switch({ checked, onChange, label, busy, disabled, id, size = 'm
         aria-label={label}
         aria-describedby={describedBy}
         aria-busy={busy || undefined}
-        disabled={disabled || busy}
-        onChange={e => onChange(e.target.checked)}
+        disabled={disabled}
+        onChange={e => { if (!busy) onChange(e.target.checked) }}
       />
       <span className="vx-switch__toggle" aria-hidden>
         <span className="vx-switch__left">off</span>

@@ -145,5 +145,4 @@
 
 .vx-switch[data-busy] .vx-switch__toggle {
   cursor: progress;
-  opacity: 0.75;
 }
