@@ -31,3 +31,105 @@ test('la vitrine utilise les vrais composants sans jamais appeler l’API', asyn
   await expect(showcase.locator('.showcase__count')).toHaveText('4 alias, 3 actifs')
   expect(calls).toEqual([])
 })
+
+test('l’accueil suit l’ordre prévu avec un seul libellé principal', async ({ page, api }) => {
+  void api
+  await page.goto('/')
+  await settle(page)
+  const order = await page.locator('main > section').evaluateAll(sections => sections.map(section => section.className.split(' ').find((name: string) => name !== 'home-section') ?? ''))
+  expect(order).toEqual(['home-hero', 'demo-section', 'tl', 'showcase', 'journey', 'proofs', 'final'])
+  const primaries = page.locator('main a.ui-btn--primary')
+  await expect(primaries).toHaveCount(3)
+  expect(new Set(await primaries.allInnerTexts()).size).toBe(1)
+})
+
+test('la frise présente six fonctionnalités et mène aux offres', async ({ page, api }) => {
+  void api
+  await page.goto('/')
+  await settle(page)
+  const titles = page.locator('.tl-item h3')
+  await expect(titles).toHaveCount(6)
+  const names = await titles.evaluateAll(nodes => nodes.map(node => node.firstChild?.textContent?.trim()))
+  expect(names).toEqual(['Un alias par site', 'Relais vers votre boîte', 'Répondre depuis l’alias', 'Garder le contrôle', 'Alertes de fuite', 'Chiffrement PGP'])
+  await expect(page.locator('.tl').getByRole('link', { name: 'Comparer les offres' })).toHaveAttribute('href', '/pricing')
+})
+
+test('la démo propose de créer un alias quand l’inscription est ouverte', async ({ page, api }) => {
+  void api
+  await page.goto('/')
+  await settle(page)
+  await expect(page.locator('.demo-section').getByRole('link', { name: 'Créer mon premier alias' })).toHaveAttribute('href', '/access?mode=new')
+})
+
+test('la démo renvoie vers la vitrine quand l’inscription est fermée', async ({ page, api }) => {
+  void api
+  await page.route(`${API_ORIGIN}/beta/status**`, route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ signup_open: false, phase: 'beta', spots_left: null }) }))
+  await page.goto('/')
+  await settle(page)
+  const link = page.locator('.demo-section').getByRole('link', { name: 'Essayer le tableau de bord' })
+  await expect(link).toHaveAttribute('href', '#vitrine')
+  await expect(page.locator('#vitrine')).toHaveClass(/showcase/)
+})
+
+test('le trajet montre les cinq étapes réelles et ce qui est conservé', async ({ page, api }) => {
+  void api
+  await page.goto('/')
+  await settle(page)
+  const journey = page.locator('#trajet')
+  const steps = journey.locator('.journey__step')
+  await expect(steps).toHaveCount(5)
+  expect(await journey.locator('.journey__who').allInnerTexts()).toEqual(['Expéditeur', 'Mailgun reçoit', 'Relais Veilix', 'Mailgun remet', 'Votre boîte'])
+  await expect(journey.getByText('Ne connaît que votre alias.')).toBeVisible()
+  await expect(journey.getByText('Railway, Amsterdam')).toBeVisible()
+  await expect(journey.getByRole('heading', { name: 'Jamais conservé' })).toBeVisible()
+  await expect(journey.getByRole('heading', { name: 'Conservé, le strict nécessaire' })).toBeVisible()
+  await expect(journey.getByRole('link', { name: 'Lire la page Transparence' })).toHaveAttribute('href', '/transparence')
+})
+
+test('le trajet s’anime une seule fois et finit allumé', async ({ page, api }) => {
+  void api
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.goto('/')
+  await settle(page)
+  const journey = page.locator('#trajet')
+  await expect(journey.locator('.journey__step').first()).toHaveAttribute('data-lit', 'false')
+  await journey.locator('.journey__track').scrollIntoViewIfNeeded()
+  await expect(journey).toHaveAttribute('data-played', 'true')
+  await expect(journey.locator('.journey__step').last()).toHaveAttribute('data-lit', 'true', { timeout: 4000 })
+})
+
+test('le trajet est entièrement visible sans animation quand le mouvement est réduit', async ({ page, api }) => {
+  void api
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/')
+  await settle(page)
+  const steps = page.locator('#trajet .journey__step')
+  for (let i = 0; i < 5; i++) await expect(steps.nth(i)).toHaveAttribute('data-lit', 'true')
+})
+
+test('les preuves affichent les étoiles et l’état réels', async ({ page, api }) => {
+  void api
+  await page.goto('/')
+  await settle(page)
+  const proofs = page.locator('.proofs')
+  await proofs.scrollIntoViewIfNeeded()
+  await expect(proofs.getByText('4 étoiles sur GitHub')).toBeVisible()
+  await expect(proofs.getByText('Tous les services fonctionnent')).toBeVisible()
+  await expect(proofs.getByRole('link', { name: 'Vérifier', exact: false })).toHaveCount(4)
+  const github = proofs.getByRole('link', { name: /Voir le code sur GitHub/ })
+  await expect(github).toHaveAttribute('href', 'https://github.com/VeilixHQ/Veilix')
+  await expect(github).toHaveAttribute('target', '_blank')
+})
+
+test('les preuves n’affirment rien sans données', async ({ page, api }) => {
+  void api
+  await page.route('**/api/github-stars', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ stars: null }) }))
+  await page.route('**/api/status', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ status: null }) }))
+  await page.goto('/')
+  await settle(page)
+  const proofs = page.locator('.proofs')
+  await proofs.scrollIntoViewIfNeeded()
+  await expect(proofs.getByRole('link', { name: /Consulter la page d’état/ })).toBeVisible()
+  await expect(proofs.getByText(/étoile/)).toHaveCount(0)
+  await expect(proofs.getByText('Tous les services fonctionnent')).toHaveCount(0)
+})

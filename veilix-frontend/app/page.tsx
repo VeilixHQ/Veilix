@@ -11,7 +11,9 @@ import { SiteNav } from '@/components/landing/SiteNav'
 import { SiteFooter } from '@/components/landing/SiteFooter'
 import { Hero } from '@/components/home/Hero'
 import { HowItWorks } from '@/components/home/HowItWorks'
-import { Privacy, Figures, FinalCta } from '@/components/home/Sections'
+import { FinalCta } from '@/components/home/Sections'
+import { Journey } from '@/components/home/Journey'
+import { Proofs } from '@/components/home/Proofs'
 import { Timeline } from '@/components/home/Timeline'
 import { Showcase } from '@/components/home/Showcase'
 import '@/components/home/home.css'
@@ -36,11 +38,11 @@ export default function Home() {
       <SiteNav t={t} lang={lang} setLang={setLang} />
       <main id="contenu">
         <Hero text={h.hero} veil={h.veil} startHref={href} startLabel={startLabel} />
-        <HowItWorks text={h.how} />
+        <HowItWorks text={h.how} signupOpen={signupOpen} startHref={href} />
         <Timeline text={h.features} />
-        <Showcase lang={lang} />
-        <Privacy text={h.privacy} />
-        <Figures text={h.figures} />
+        <Showcase lang={lang} startHref={href} startLabel={startLabel} />
+        <Journey text={h.journey} />
+        <Proofs text={h.proofs} lang={lang} />
         <FinalCta text={h.final} startHref={href} startLabel={startLabel} sub={signupOpen ? t.trialNote : t.waitlist.sub} />
       </main>
       <SiteFooter t={t} />

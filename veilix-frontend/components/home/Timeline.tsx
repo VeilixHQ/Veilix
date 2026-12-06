@@ -1,8 +1,8 @@
 'use client'
 import { useEffect, useRef } from 'react'
-import { ArrowDown, ArrowRight, Ban, Code, FileKey, Globe, Inbox, Lock, Paperclip, Reply, ShieldAlert, Sparkles } from 'lucide-react'
+import { ArrowDown, ArrowRight, Ban, FileKey, Globe, Inbox, Paperclip, Reply, ShieldAlert, Sparkles } from 'lucide-react'
 import type { HomeText } from '@/lib/translations-home'
-import { Container, LogoMark } from '@/components/ui'
+import { ButtonLink, Container, LogoMark } from '@/components/ui'
 
 type Art = HomeText['features']['art']
 
@@ -15,13 +15,6 @@ function Illustration({ kind, art }: { kind: string; art: Art }) {
           <div className="tl-art__row"><span className="ui-tag">{art.aliasLabel}</span><span className="tl-art__chip tl-art__chip--ink"><Sparkles aria-hidden /></span></div>
           <div className="tl-art__alias mono">{alias}</div>
           <div className="tl-art__alias tl-art__alias--ghost mono">r3n8w5jt2a@alias.veilix.fr</div>
-        </div>
-      )
-    case 'compare':
-      return (
-        <div className="tl-art">
-          <div className="tl-art__kv"><span>{art.seen}</span><strong className="mono">{alias}</strong></div>
-          <div className="tl-art__kv tl-art__kv--veiled"><span>{art.personal}</span><strong className="mono">camille@exemple.fr</strong><em><Lock aria-hidden /></em></div>
         </div>
       )
     case 'relay':
@@ -56,14 +49,6 @@ function Illustration({ kind, art }: { kind: string; art: Art }) {
           </div>
         </div>
       )
-    case 'stats':
-      return (
-        <div className="tl-art">
-          <div className="tl-art__bar"><span style={{ width: '78%' }} /><em>128 {art.relayed}</em></div>
-          <div className="tl-art__bar tl-art__bar--soft"><span style={{ width: '34%' }} /><em>42 {art.blockedCount}</em></div>
-          <p className="tl-art__caption">{art.sample}</p>
-        </div>
-      )
     case 'alert':
       return (
         <div className="tl-art">
@@ -71,18 +56,11 @@ function Illustration({ kind, art }: { kind: string; art: Art }) {
           <div className="tl-art__toast tl-art__toast--ghost" aria-hidden><ShieldAlert /><div><strong>{art.alertTitle}</strong><span>{art.alertText}</span></div></div>
         </div>
       )
-    case 'pgp':
+    default:
       return (
         <div className="tl-art">
           <div className="tl-art__code mono"><span>-----BEGIN PGP MESSAGE-----</span><span>hQIMA8f2…kL9xQ0Bn</span><span>-----END PGP MESSAGE-----</span></div>
           <div className="tl-art__file"><FileKey aria-hidden />{art.encrypted}</div>
-        </div>
-      )
-    default:
-      return (
-        <div className="tl-art">
-          <div className="tl-art__code mono"><span><b>POST</b> /alias</span><span>Authorization: vlx_••••••••</span><span>{'{ "label": "boutique" }'}</span></div>
-          <div className="tl-art__file"><Code aria-hidden />API</div>
         </div>
       )
   }
@@ -164,6 +142,9 @@ export function Timeline({ text }: { text: HomeText['features'] }) {
               </li>
             ))}
           </ol>
+        </div>
+        <div className="home-cta home-cta--center">
+          <ButtonLink href={text.cta.href} variant="secondary" action="forward">{text.cta.label}</ButtonLink>
         </div>
       </Container>
     </section>

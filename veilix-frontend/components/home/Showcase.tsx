@@ -1,7 +1,7 @@
 'use client'
 import { useMemo, useRef, useState } from 'react'
-import { RotateCcw, Search } from 'lucide-react'
-import { Container, Input, Tag } from '@/components/ui'
+import { ArrowRight, RotateCcw, Search } from 'lucide-react'
+import { ButtonLink, Container, Input, Tag } from '@/components/ui'
 import { AliasRow } from '@/components/dashboard/AliasRow'
 import { aliasMatches, sortAliases, type Alias } from '@/components/dashboard/types'
 
@@ -64,7 +64,7 @@ function sample(lang: Lang): Alias[] {
 const saveLocally = () => Promise.resolve()
 const ignore = () => {}
 
-export function Showcase({ lang }: { lang: Lang }) {
+export function Showcase({ lang, startHref, startLabel }: { lang: Lang; startHref: string; startLabel: string }) {
   const text = TEXT[lang]
   const [edited, setEdited] = useState<{ lang: Lang; list: Alias[] } | null>(null)
   const [query, setQuery] = useState('')
@@ -105,7 +105,7 @@ export function Showcase({ lang }: { lang: Lang }) {
   }
 
   return (
-    <section className="home-section showcase" aria-labelledby="showcase-title">
+    <section id="vitrine" className="home-section showcase" aria-labelledby="showcase-title">
       <Container>
         <div className="showcase__grid">
           <div className="showcase__intro">
@@ -115,6 +115,9 @@ export function Showcase({ lang }: { lang: Lang }) {
               {text.points.map(point => <li key={point}>{point}</li>)}
             </ul>
             <p className="showcase__note">{text.disclaimer}</p>
+            <div className="home-cta">
+              <ButtonLink href={startHref} size="lg" iconEnd={<ArrowRight />}>{startLabel}</ButtonLink>
+            </div>
           </div>
 
           <div className="showcase__stage">
