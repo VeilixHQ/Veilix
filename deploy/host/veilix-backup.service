@@ -1,0 +1,13 @@
+[Unit]
+Description=Sauvegarde chiffrée de Veilix vers la Storage Box
+Wants=network-online.target
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=/opt/veilix/deploy/backup/backup.env
+ExecStart=/opt/veilix/deploy/backup/backup.sh
+RuntimeDirectory=veilix-backup
+RuntimeDirectoryMode=0700
+Nice=10
+IOSchedulingClass=idle
