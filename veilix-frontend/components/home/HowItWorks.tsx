@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Check, Globe, Inbox, Mail, Paperclip } from 'lucide-react'
 import type { HomeText } from '@/lib/translations-home'
-import { BackButton, Button, Container, LogoMark, announce } from '@/components/ui'
+import { BackButton, Button, ButtonLink, Container, LogoMark, announce } from '@/components/ui'
 
 const CHARS = 'abcdefghijklmnopqrstuvwxyz0123456789'
 const DOMAIN = '@alias.veilix.fr'
@@ -19,7 +19,7 @@ function prefersReducedMotion() {
 
 type Phase = 'idle' | 'busy' | 'done'
 
-export function HowItWorks({ text }: { text: HomeText['how'] }) {
+export function HowItWorks({ text, signupOpen, startHref }: { text: HomeText['how']; signupOpen: boolean; startHref: string }) {
   const id = useId()
   const [step, setStep] = useState(0)
   const [reached, setReached] = useState(0)
@@ -203,6 +203,11 @@ export function HowItWorks({ text }: { text: HomeText['how'] }) {
               <Button variant="secondary" action="forward" onClick={() => goTo(step + 1)}>{text.next}</Button>
             ) : null}
           </div>
+        </div>
+        <div className="home-cta home-cta--center">
+          {signupOpen
+            ? <ButtonLink href={startHref} variant="secondary" action="signup">{text.cta.create}</ButtonLink>
+            : <ButtonLink href="#vitrine" variant="secondary" action="forward">{text.cta.tryDemo}</ButtonLink>}
         </div>
       </Container>
     </section>
