@@ -72,7 +72,7 @@ export function SiteFooter({ t, compact = false }: { t: Translations; compact?: 
                 {col.links.map(link => (
                   <li key={link.href}>
                     {link.href.startsWith('http')
-                      ? <a href={link.href} target="_blank" rel="noopener noreferrer" className="site-footer__link">{link.label}</a>
+                      ? <a href={link.href} target="_blank" rel="noopener noreferrer" className="site-footer__link">{link.label}<span className="sr-only"> ({t.footerNewTab})</span></a>
                       : <Link href={link.href} className="site-footer__link">{link.label}</Link>}
                   </li>
                 ))}

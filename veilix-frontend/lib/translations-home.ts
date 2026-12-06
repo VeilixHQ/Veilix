@@ -89,6 +89,8 @@ export const HOME = {
       title: 'Le trajet d’un e-mail, sans zone d’ombre.',
       sub: 'Ce qui se passe vraiment quand un site écrit à votre alias, et ce que chacun voit au passage.',
       label: 'Les cinq étapes du trajet',
+      pause: 'Mettre en pause l’animation',
+      play: 'Lancer l’animation',
       steps: [
         { who: 'Expéditeur', where: 'boutique.example', fact: 'Ne connaît que votre alias.' },
         { who: 'Mailgun reçoit', where: 'Région européenne', fact: 'Voit le message le temps de l’acheminement.' },
@@ -233,6 +235,8 @@ export const HOME = {
       title: 'The journey of an email, nothing hidden.',
       sub: 'What really happens when a site writes to your alias, and what each party sees along the way.',
       label: 'The five steps of the journey',
+      pause: 'Pause the animation',
+      play: 'Play the animation',
       steps: [
         { who: 'Sender', where: 'shop.example', fact: 'Only knows your alias.' },
         { who: 'Mailgun receives', where: 'EU region', fact: 'Sees the message while routing it.' },

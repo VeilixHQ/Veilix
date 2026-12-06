@@ -337,7 +337,7 @@ button.ui-tag:hover { background: var(--veil-4); }
 }
 
 .site-footer { border-top: 1px solid var(--line); background: var(--surface-sunken); padding: var(--s-12) 0 0; }
-.site-footer__grid { display: grid; grid-template-columns: minmax(0, 1.6fr) repeat(2, minmax(0, 1fr)); gap: var(--s-10) var(--s-8); }
+.site-footer__grid { display: grid; grid-template-columns: minmax(220px, 1.4fr) repeat(4, minmax(0, 1fr)); gap: var(--s-10) var(--s-8); }
 .site-footer__brand p { margin: 14px 0 18px; font-size: var(--t-sm); color: var(--ink-2); max-width: 30ch; line-height: 1.6; }
 .site-footer h2 { font-size: var(--t-xs); font-weight: 600; color: var(--ink); margin-bottom: 8px; }
 .site-footer ul { list-style: none; display: flex; flex-direction: column; gap: 2px; }
@@ -371,9 +371,10 @@ button.ui-tag:hover { background: var(--veil-4); }
 .social svg { width: 18px; height: 18px; transition: transform var(--dur-3) var(--ease); }
 .social__tip { position: absolute; top: calc(100% + 10px); left: 50%; padding: 5px 10px; border-radius: 8px; background: var(--brand); color: #fff; font-size: 12px; font-weight: 600; white-space: nowrap; pointer-events: none; opacity: 0; transform: translate(-50%, -6px) scale(0.9); transition: opacity var(--dur-2) var(--ease), transform var(--dur-2) var(--ease); box-shadow: 0 6px 16px rgba(0, 0, 0, 0.18); }
 .social__tip::after { content: ''; position: absolute; bottom: 100%; left: 50%; margin-left: -5px; border: 5px solid transparent; border-bottom-color: var(--brand); }
-.social:hover, .social:focus-visible { background: var(--brand); border-color: var(--brand); color: #fff; }
+.social:hover, .social:focus-visible { background: var(--brand); border-color: var(--brand); color: #fff; transform: translateY(-3px); box-shadow: 0 10px 22px rgba(0, 0, 0, 0.16); }
+.social:hover svg, .social:focus-visible svg { transform: scale(1.08); }
 .social:hover .social__tip, .social:focus-visible .social__tip { opacity: 1; transform: translate(-50%, 0) scale(1); }
-.social:active { transform: scale(0.96); }
+.social:active { transform: translateY(-1px) scale(0.96); }
 @media (hover: none) {
   .social:hover { transform: none; background: var(--surface); color: var(--ink); border-color: var(--line-strong); }
   .social:hover .social__tip { opacity: 0; }

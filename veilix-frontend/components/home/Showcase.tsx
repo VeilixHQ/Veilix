@@ -68,7 +68,6 @@ export function Showcase({ lang, startHref, startLabel }: { lang: Lang; startHre
   const text = TEXT[lang]
   const [edited, setEdited] = useState<{ lang: Lang; list: Alias[] } | null>(null)
   const [query, setQuery] = useState('')
-  const [busy, setBusy] = useState<number | null>(null)
   const [copied, setCopied] = useState<number | null>(null)
   const timers = useRef<number[]>([])
 
@@ -86,11 +85,7 @@ export function Showcase({ lang, startHref, startLabel }: { lang: Lang; startHre
   }
 
   function toggle(alias: Alias) {
-    setBusy(alias.id)
-    later(() => {
-      update(alias.id, { status: alias.status === 'active' ? 'disabled' : 'active' })
-      setBusy(null)
-    }, 320)
+    update(alias.id, { status: alias.status === 'active' ? 'disabled' : 'active' })
   }
 
   function copy(alias: Alias) {
@@ -155,7 +150,7 @@ export function Showcase({ lang, startHref, startLabel }: { lang: Lang; startHre
                       copied={copied === alias.id}
                       highlighted={false}
                       leaving={false}
-                      busy={busy === alias.id}
+                      busy={false}
                       showDestination={false}
                       showMenu={false}
                       saveNote={saveLocally}
