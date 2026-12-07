@@ -1,6 +1,6 @@
 'use client'
 import { useEffect, useState } from 'react'
-import { ApiError, PgpStatus, deletePgp, getPgp, savePgpKey, togglePgp } from '@/lib/api'
+import { ApiError, PgpStatus, deletePgp, getPgp, savePgpKey, setPgpProtectHeaders, togglePgp } from '@/lib/api'
 import { FT, errorMessage } from '@/lib/translations-features'
 import type { Lang } from '@/lib/translations'
 import { CARD, MONO, PackUpsell, buttonStyle, isPack } from './shared'
@@ -13,7 +13,7 @@ export function PgpPanel({ lang, plan, onToast }: { lang: Lang; plan: string; on
 
   useEffect(() => {
     let alive = true
-    getPgp().then(value => { if (alive) setStatus(value) }).catch(() => { if (alive) setStatus({ configured: false, enabled: false, fingerprint: null, user_ids: [], expires_at: null }) })
+    getPgp().then(value => { if (alive) setStatus(value) }).catch(() => { if (alive) setStatus({ configured: false, enabled: false, protect_headers: true, fingerprint: null, user_ids: [], expires_at: null }) })
     return () => { alive = false }
   }, [])
 
@@ -50,7 +50,7 @@ export function PgpPanel({ lang, plan, onToast }: { lang: Lang; plan: string; on
     <div style={CARD}>
       <h2 style={{ fontSize: 16, fontWeight: 700, marginBottom: 6 }}>{t.pgpTitle}</h2>
       <p style={{ fontSize: 13, color: 'var(--c-64748b)', marginBottom: 6, lineHeight: 1.6 }}>{t.pgpDesc}</p>
-      <p style={{ fontSize: 12, color: 'var(--c-475569)', marginBottom: 18 }}>{t.pgpSubjectNote}</p>
+      {status?.configured ? <div style={{ height: 12 }} /> : <p style={{ fontSize: 12, color: 'var(--c-475569)', marginBottom: 18 }}>{t.pgpProtectHeadersDefault}</p>}
 
       {status === null ? (
         <p style={{ fontSize: 13, color: 'var(--c-64748b)' }}>{t.loading}</p>
@@ -75,6 +75,17 @@ export function PgpPanel({ lang, plan, onToast }: { lang: Lang; plan: string; on
               </div>
             )}
           </dl>
+          <label style={{ display: 'flex', alignItems: 'flex-start', gap: 12, fontSize: 13, cursor: busy ? 'wait' : 'pointer', marginBottom: 6 }}>
+            <input
+              type="checkbox"
+              checked={status.protect_headers}
+              disabled={busy}
+              onChange={e => { const protect = e.target.checked; run(() => setPgpProtectHeaders(protect), protect ? t.pgpProtectHeadersEnabled : t.pgpProtectHeadersDisabled) }}
+              style={{ marginTop: 3, accentColor: '#7c3aed' }}
+            />
+            <span style={{ fontWeight: 600, color: 'var(--c-e2e8f0)' }}>{t.pgpProtectHeaders}</span>
+          </label>
+          <p style={{ fontSize: 12, color: 'var(--c-64748b)', lineHeight: 1.6, margin: '0 0 16px 28px' }}>{status.protect_headers ? t.pgpProtectHeadersOn : t.pgpProtectHeadersOff}</p>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button type="button" disabled={busy} onClick={() => run(() => togglePgp(!status.enabled))} style={buttonStyle('secondary')}>{status.enabled ? t.pgpPause : t.pgpResume}</button>
             <button type="button" disabled={busy} onClick={() => run(deletePgp)} style={buttonStyle('danger')}>{t.pgpRemove}</button>

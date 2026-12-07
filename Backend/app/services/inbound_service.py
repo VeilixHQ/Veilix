@@ -288,7 +288,7 @@ def _forward(db: Session, recipient: str, sender: str, message: InboundMessage) 
     cert = pgp_service.active_cert(owner_key)
     if cert is not None:
         try:
-            email_service.send_mime(destination, pgp_service.encrypted_mime(data, files, cert), sending_domain)
+            email_service.send_mime(destination, pgp_service.encrypted_mime(data, files, cert, owner_key.pgp_protect_headers), sending_domain)
         except email_service.MailgunRejected:
             raise Rejected()
         sent = len(files)
