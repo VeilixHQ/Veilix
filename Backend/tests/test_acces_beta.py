@@ -103,12 +103,15 @@ def test_adresse_de_contact_obligatoire_et_valide(client):
     assert inscription(client, code).status_code == 200
 
 
-def test_une_adresse_de_contact_par_cle(client, db):
-    assert inscription(client, code_d_acces(), contact="meme@example.com").status_code == 200
-    code = code_d_acces()
-    doublon = inscription(client, code, contact="MEME@example.com ")
-    assert doublon.status_code == 409
-    assert db.query(AccessCode).filter(AccessCode.status == "unused").count() == 1
+def test_adresse_de_contact_deja_connue_ne_se_devine_pas(client, db):
+    from app.models.key import Key
+
+    premiere = inscription(client, code_d_acces(), contact="meme@example.com")
+    doublon = inscription(client, code_d_acces(), contact="MEME@example.com ")
+    inedite = inscription(client, code_d_acces(), contact="inedite@example.com")
+    assert premiere.status_code == doublon.status_code == inedite.status_code == 200
+    assert set(doublon.json()) == set(inedite.json())
+    assert db.query(Key).filter(Key.contact_email.isnot(None)).count() == 3
 
 
 def test_cle_deja_enregistree_ne_consomme_pas_de_code(client, db):

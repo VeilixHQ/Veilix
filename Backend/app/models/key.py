@@ -20,7 +20,7 @@ class Key(Base):
     id = Column(Integer, primary_key=True, index=True)
     key_id = Column(String, unique=True, index=True, nullable=False)
     contact_email = Column(String, nullable=True)
-    contact_email_hmac = Column(String(64), unique=True, nullable=True)
+    contact_email_hmac = Column(String(64), nullable=True)
     terms_version = Column(String(32), nullable=True)
     terms_accepted_at = Column(DateTime, nullable=True)
     founder_number = Column(Integer, unique=True, nullable=True)
