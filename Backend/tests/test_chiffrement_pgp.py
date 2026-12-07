@@ -128,3 +128,28 @@ def test_retour_au_pack_reactive_le_chiffrement(client, emails, envois_mime, pai
     db.commit()
     recevoir(client, alias["alias_email"])
     assert emails == [] and len(envois_mime) == 1
+
+
+def test_enveloppe_exterieure_ne_revele_ni_sujet_ni_expediteur(client, emails, envois_mime, paire):
+    cle, alias = alias_pack(client, emails)
+    client.put("/pgp", headers=entetes(cle), json={"public_key": paire[1]})
+    recevoir(client, alias["alias_email"])
+    _, mime, _ = envois_mime[0]
+    assert b"Facture de novembre" not in mime
+    assert b"jean.dupont" not in mime and b"Jean Dupont" not in mime
+    exterieur, _ = dechiffrer(paire[0], mime)
+    assert exterieur["Subject"] == "..."
+    assert exterieur["From"] == alias["alias_email"]
+    assert exterieur["Reply-To"].startswith("reply+")
+
+
+def test_entetes_proteges_dans_la_partie_chiffree(client, emails, envois_mime, paire):
+    cle, alias = alias_pack(client, emails)
+    client.put("/pgp", headers=entetes(cle), json={"public_key": paire[1]})
+    recevoir(client, alias["alias_email"])
+    exterieur, interieur = dechiffrer(paire[0], envois_mime[0][1])
+    assert interieur.get_param("protected-headers") == "v1"
+    assert interieur["Subject"] == "Facture de novembre"
+    assert "jean.dupont@exemple.org" in interieur["From"] and alias["alias_email"] in interieur["From"]
+    assert interieur["To"] == "alice@example.com"
+    assert interieur["Reply-To"] == exterieur["Reply-To"]
