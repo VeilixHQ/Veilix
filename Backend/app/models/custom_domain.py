@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 
-from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, String, Text, false
+from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint, false, text
 
 from app.db.base import Base
 
@@ -11,10 +11,14 @@ def _utc_now() -> datetime:
 
 class CustomDomain(Base):
     __tablename__ = "custom_domains"
+    __table_args__ = (
+        UniqueConstraint("key_id", "domain", name="uq_custom_domains_key_domain"),
+        Index("uq_custom_domains_verified_domain", "domain", unique=True, postgresql_where=text("verified_at IS NOT NULL")),
+    )
 
     id = Column(Integer, primary_key=True, index=True)
     key_id = Column(Integer, ForeignKey("keys.id", ondelete="CASCADE"), nullable=False, index=True)
-    domain = Column(String(253), nullable=False, unique=True, index=True)
+    domain = Column(String(253), nullable=False, index=True)
     verification_token = Column(String(64), nullable=False)
     verified_at = Column(DateTime, nullable=True)
     last_checked_at = Column(DateTime, nullable=True)

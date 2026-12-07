@@ -9,6 +9,7 @@ import dns.resolver
 import httpx
 from fastapi import HTTPException
 from sqlalchemy import or_
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, object_session
 
 from app.core import config
@@ -31,6 +32,7 @@ RESERVED_LOCAL_PARTS = {"postmaster", "abuse"}
 DNS_FAILURES_BEFORE_UNVERIFY = 3
 REVERIFY_AFTER = timedelta(hours=24)
 REVERIFY_BATCH = 50
+UNVERIFIED_CLAIM_LIFETIME = timedelta(days=14)
 
 
 def _utc_now() -> datetime:
@@ -125,10 +127,7 @@ def required_records(domain: CustomDomain) -> list[dict]:
     ]
     records += [{"type": "MX", "name": domain.domain, "value": host, "priority": 10, "purpose": "receiving"} for host in mx_hosts()]
     stored = json.loads(domain.mailgun_records) if domain.mailgun_records else []
-    if stored:
-        records += [{**record, "purpose": "sending"} for record in stored]
-    else:
-        records.append({"type": "TXT", "name": domain.domain, "value": "v=spf1 include:mailgun.org ~all", "purpose": "sending"})
+    records += [{**record, "purpose": "sending"} for record in stored]
     return records
 
 
@@ -175,22 +174,36 @@ def add_domain(db: Session, key: Key, raw: str) -> CustomDomain:
         raise HTTPException(status_code=400, detail="INVALID_DOMAIN")
     if db.query(CustomDomain).filter(CustomDomain.key_id == key.id).count() >= MAX_DOMAINS_PER_KEY:
         raise HTTPException(status_code=403, detail="DOMAIN_LIMIT")
-    if db.query(CustomDomain).filter(CustomDomain.domain == name).first():
+    if _verified_elsewhere(db, name, key.id) or db.query(CustomDomain.id).filter(CustomDomain.key_id == key.id, CustomDomain.domain == name).first():
         raise HTTPException(status_code=409, detail="DOMAIN_TAKEN")
     domain = CustomDomain(key_id=key.id, domain=name, verification_token=secrets.token_hex(16))
-    _register_with_mailgun(domain)
     db.add(domain)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="DOMAIN_TAKEN")
     db.refresh(domain)
     return domain
+
+
+def _verified_elsewhere(db: Session, name: str, key_id: int) -> bool:
+    query = db.query(CustomDomain.id).filter(CustomDomain.domain == name, CustomDomain.verified_at.isnot(None), CustomDomain.key_id != key_id)
+    return query.first() is not None
 
 
 def verify_domain(db: Session, key: Key, domain_id: int) -> tuple[CustomDomain, dict]:
     _require_pack(key)
     domain = get_domain(db, key, domain_id)
     status = dns_status(domain)
+    if domain.verified_at is None and status["ownership"] and status["receiving"] and _verified_elsewhere(db, domain.domain, key.id):
+        raise HTTPException(status_code=409, detail="DOMAIN_TAKEN")
     _apply_status(domain, status, _utc_now())
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="DOMAIN_TAKEN")
     db.refresh(domain)
     return domain, status
 
@@ -203,6 +216,8 @@ def _apply_status(domain: CustomDomain, status: dict, now: datetime) -> None:
         domain.dns_failures = 0
         if domain.verified_at is None:
             domain.verified_at = now
+        if not domain.mailgun_registered:
+            _register_with_mailgun(domain)
         if domain.mailgun_registered:
             try:
                 _mailgun_request("PUT", f"/v4/domains/{domain.domain}/verify")
@@ -216,6 +231,9 @@ def _apply_status(domain: CustomDomain, status: dict, now: datetime) -> None:
         domain.verified_at = None
         domain.catch_all = False
         domain.dns_failures = 0
+        unregister_from_mailgun(domain)
+        domain.mailgun_registered = False
+        domain.mailgun_records = None
         logger.warning("Domaine personnalisé dévérifié : enregistrements DNS absents lors de trois contrôles consécutifs.")
 
 
@@ -234,7 +252,18 @@ def reverify_domains(db: Session, now: datetime | None = None) -> int:
     for domain in due:
         _apply_status(domain, dns_status(domain), now)
         db.commit()
+    _purge_stale_claims(db, now)
     return len(due)
+
+
+def _purge_stale_claims(db: Session, now: datetime) -> None:
+    in_use = db.query(Alias.id).filter(Alias.domain_id == CustomDomain.id).exists()
+    (
+        db.query(CustomDomain)
+        .filter(CustomDomain.verified_at.is_(None), CustomDomain.created_at <= now - UNVERIFIED_CLAIM_LIFETIME, ~in_use)
+        .delete(synchronize_session=False)
+    )
+    db.commit()
 
 
 def configure_catch_all(db: Session, key: Key, domain_id: int, enabled: bool, destination: str | None) -> CustomDomain:
@@ -295,7 +324,7 @@ def is_verified_domain(db: Session, domain_id: int) -> bool:
 
 
 def is_customer_domain(db: Session, name: str) -> bool:
-    return db.query(CustomDomain.id).filter(CustomDomain.domain == name).first() is not None
+    return db.query(CustomDomain.id).filter(CustomDomain.domain == name, CustomDomain.verified_at.isnot(None)).first() is not None
 
 
 def normalize_local_part(raw: str) -> str:
