@@ -145,9 +145,6 @@ def register_with_code(db: Session, key_id: str, code: str, contact_email: str |
         db.rollback()
         raise HTTPException(status_code=400, detail="L'adresse de contact est obligatoire.")
     contact_hmac = hash_email(contact)
-    if db.query(Key).filter(Key.contact_email_hmac == contact_hmac).first():
-        db.rollback()
-        raise HTTPException(status_code=409, detail="Cette adresse de contact est déjà utilisée par une autre clé.")
 
     plan, status = PHASE_ACCESS[access.phase]
     now = _now()
@@ -177,7 +174,7 @@ def register_with_code(db: Session, key_id: str, code: str, contact_email: str |
         db.commit()
     except IntegrityError:
         db.rollback()
-        raise HTTPException(status_code=409, detail="Inscription impossible : clé, code ou adresse déjà utilisés.")
+        raise HTTPException(status_code=409, detail="Inscription impossible : clé ou code déjà utilisés.")
     db.refresh(key)
     return key
 
@@ -191,8 +188,6 @@ def register_open(db: Session, key_id: str, contact_email: str | None, accept_te
         return _register_admin(db, key_id)
     contact = (contact_email or "").strip() or None
     contact_hmac = hash_email(contact) if contact else None
-    if contact_hmac and db.query(Key).filter(Key.contact_email_hmac == contact_hmac).first():
-        raise HTTPException(status_code=409, detail="Cette adresse de contact est déjà utilisée par une autre clé.")
     key = Key(
         key_id=stored_key_id(key_id),
         contact_email=None,
@@ -212,7 +207,7 @@ def register_open(db: Session, key_id: str, contact_email: str | None, accept_te
         db.commit()
     except IntegrityError:
         db.rollback()
-        raise HTTPException(status_code=409, detail="Inscription impossible : clé ou adresse déjà utilisées.")
+        raise HTTPException(status_code=409, detail="Inscription impossible : clé déjà utilisée.")
     db.refresh(key)
     return key
 
