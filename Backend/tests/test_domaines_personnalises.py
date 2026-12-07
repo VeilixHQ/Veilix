@@ -67,8 +67,14 @@ def test_ajout_renvoie_les_enregistrements_dns(client, dns, mailgun_domaines):
     assert domaine["domain"] == "exemple.fr"
     assert domaine["verified"] is False
     types = {(r["type"], r["purpose"]) for r in domaine["records"]}
-    assert ("TXT", "ownership") in types and ("MX", "receiving") in types and ("TXT", "sending") in types
-    assert any(r["value"] == "k=rsa; p=CLE" for r in domaine["records"])
+    assert types == {("TXT", "ownership"), ("MX", "receiving")}
+    assert mailgun_domaines == []
+
+
+def test_enregistrements_d_envoi_fournis_apres_verification(client, dns, mailgun_domaines):
+    cle = inscrire(client, plan="pack")
+    domaine = domaine_verifie(client, cle, dns)
+    assert any(r["value"] == "k=rsa; p=CLE" and r["purpose"] == "sending" for r in domaine["records"])
     assert mailgun_domaines[0][:2] == ("POST", "/v4/domains")
 
 
@@ -88,13 +94,47 @@ def test_domaines_interdits(client, dns, mailgun_domaines, nom):
     assert ajouter(client, cle, nom).status_code == 400
 
 
-def test_trois_domaines_maximum_et_unicite(client, dns, mailgun_domaines):
+def test_trois_domaines_maximum(client, dns, mailgun_domaines):
     cle = inscrire(client, plan="pack")
     for nom in ("a.fr", "b.fr", "c.fr"):
         assert ajouter(client, cle, nom).status_code == 200
     assert ajouter(client, cle, "d.fr").json()["detail"] == "DOMAIN_LIMIT"
-    autre = inscrire(client, plan="pack")
-    assert ajouter(client, autre, "a.fr").status_code == 409
+
+
+def test_une_cle_ne_reclame_pas_deux_fois_le_meme_domaine(client, dns, mailgun_domaines):
+    cle = inscrire(client, plan="pack")
+    assert ajouter(client, cle).status_code == 200
+    assert ajouter(client, cle).json()["detail"] == "DOMAIN_TAKEN"
+
+
+def test_deux_cles_peuvent_reclamer_un_domaine_non_verifie(client, dns, mailgun_domaines):
+    premiere = inscrire(client, plan="pack")
+    seconde = inscrire(client, plan="pack")
+    assert ajouter(client, premiere).status_code == 200
+    assert ajouter(client, seconde).status_code == 200
+
+
+def test_domaine_verifie_ailleurs_ne_peut_plus_etre_reclame(client, dns, mailgun_domaines):
+    premiere = inscrire(client, plan="pack")
+    domaine_verifie(client, premiere, dns)
+    seconde = inscrire(client, plan="pack")
+    reponse = ajouter(client, seconde)
+    assert reponse.status_code == 409 and reponse.json()["detail"] == "DOMAIN_TAKEN"
+
+
+def test_la_premiere_verification_l_emporte(client, dns, mailgun_domaines, db):
+    premiere = inscrire(client, plan="pack")
+    seconde = inscrire(client, plan="pack")
+    domaine_a = ajouter(client, premiere).json()
+    domaine_b = ajouter(client, seconde).json()
+    jetons = [next(r["value"] for r in d["records"] if r["purpose"] == "ownership") for d in (domaine_a, domaine_b)]
+    dns[("_veilix.exemple.fr", "TXT")] = jetons
+    dns[("exemple.fr", "MX")] = domain_service.mx_hosts()
+    assert client.post(f"/domains/{domaine_a['id']}/verify", headers=entetes(premiere)).json()["verified"] is True
+    refus = client.post(f"/domains/{domaine_b['id']}/verify", headers=entetes(seconde))
+    assert refus.status_code == 409 and refus.json()["detail"] == "DOMAIN_TAKEN"
+    assert db.query(CustomDomain).filter(CustomDomain.id == domaine_b["id"]).one().verified_at is None
+    assert [appel for appel in mailgun_domaines if appel[0] == "POST"] == [("POST", "/v4/domains", {"name": "exemple.fr", "spam_action": "tag"})]
 
 
 def test_alias_personnalise_sur_domaine_verifie(client, emails, dns, mailgun_domaines):
@@ -340,3 +380,34 @@ def test_domaine_devenu_non_verifie_ne_recoit_plus(client, emails, dns, mailgun_
         reverifier(db, jours)
     assert recevoir(client, alias["alias_email"]).json() == {"status": "ignored"}
     assert emails == []
+
+
+def test_reclamation_non_verifiee_ancienne_supprimee(client, dns, mailgun_domaines, db):
+    from datetime import timedelta
+
+    cle = inscrire(client, plan="pack")
+    ancien = ajouter(client, cle, "ancien.fr").json()
+    ajouter(client, cle, "recent.fr")
+    db.query(CustomDomain).filter(CustomDomain.id == ancien["id"]).update({CustomDomain.created_at: maintenant() - timedelta(days=15)})
+    db.commit()
+    reverifier(db, 0)
+    assert [d.domain for d in db.query(CustomDomain).all()] == ["recent.fr"]
+
+
+def test_domaine_devenu_non_verifie_retire_de_mailgun(client, emails, dns, mailgun_domaines, db):
+    cle = inscrire(client, plan="pack")
+    domaine_verifie(client, cle, dns)
+    dns.clear()
+    for jours in (2, 4, 6):
+        reverifier(db, jours)
+    domaine = db.query(CustomDomain).one()
+    assert domaine.mailgun_registered is False and domaine.mailgun_records is None
+    assert ("DELETE", "/v3/domains/exemple.fr", None) in mailgun_domaines
+
+
+def test_reclamation_non_verifiee_ne_bloque_pas_les_destinations(client, emails, dns, mailgun_domaines):
+    squatteur = inscrire(client, plan="pack")
+    ajouter(client, squatteur, "example.com")
+    cle = inscrire(client, plan="pack")
+    reponse = client.post("/alias", headers=entetes(cle), json={"destination_email": "alice@example.com"})
+    assert reponse.status_code == 200, reponse.text
