@@ -77,3 +77,24 @@ def test_inscription_sans_code_refusee(client, db):
 def test_inscription_publique_n_active_pas_de_plan_sans_paiement(client, db):
     inscrire(client, phase="public", plan=None)
     assert db.query(Key).one().status == "pending_payment"
+
+
+def test_requete_authentifiee_n_ecrit_rien_sur_la_cle(client):
+    from sqlalchemy import event
+
+    from app.db.session import engine
+
+    cle = inscrire(client)
+    ecritures = []
+
+    def observer(conn, cursor, instruction, parametres, contexte, multiple):
+        if instruction.lstrip().upper().startswith("UPDATE KEYS"):
+            ecritures.append(instruction)
+
+    event.listen(engine, "before_cursor_execute", observer)
+    try:
+        assert client.get("/key/me", headers=entetes(cle)).status_code == 200
+        assert client.get("/alias", headers=entetes(cle)).status_code == 200
+    finally:
+        event.remove(engine, "before_cursor_execute", observer)
+    assert ecritures == []
