@@ -4,7 +4,7 @@ from email.message import EmailMessage
 from email.mime.base import MIMEBase
 from email.mime.multipart import MIMEMultipart
 from email.policy import SMTP
-from email.utils import formatdate, make_msgid
+from email.utils import formatdate, make_msgid, parseaddr
 
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
@@ -16,7 +16,9 @@ from app.plans import get_effective_plan, has_pack_features
 logger = logging.getLogger("veilix.pgp")
 
 MAX_PUBLIC_KEY_BYTES = 64 * 1024
-OUTER_HEADERS = ("From", "To", "Subject", "Reply-To", "Message-Id", "X-Veilix-Hops", "X-Auto-Response-Suppress")
+PROTECTED_HEADERS = ("From", "To", "Subject", "Reply-To")
+OUTER_HEADERS = ("To", "Reply-To", "Message-Id", "X-Veilix-Hops", "X-Auto-Response-Suppress")
+HIDDEN_SUBJECT = "..."
 
 
 def _sequoia():
@@ -111,7 +113,7 @@ def active_cert(key: Key | None):
         raise
 
 
-def _inner(text: str, html: str, files: list) -> bytes:
+def _inner(text: str, html: str, files: list, headers: dict) -> bytes:
     body = EmailMessage(policy=SMTP)
     body.set_content(text or "", subtype="plain", charset="utf-8")
     if html:
@@ -124,11 +126,24 @@ def _inner(text: str, html: str, files: list) -> bytes:
             maintype, _, subtype = (content_type or "application/octet-stream").partition("/")
             mixed.add_attachment(content, maintype=maintype or "application", subtype=subtype or "octet-stream", filename=name)
         body = mixed
+    for name in PROTECTED_HEADERS:
+        if headers.get(name):
+            body[name] = headers[name]
+    body.set_param("protected-headers", "v1")
     return body.as_bytes()
 
 
 def encrypted_mime(data: dict, files: list, cert) -> bytes:
-    payload = _sequoia().encrypt(_inner(data.get("text", ""), data.get("html", ""), files), recipients=[cert])
+    values = {
+        "From": data.get("from"),
+        "To": data.get("to"),
+        "Subject": data.get("subject"),
+        "Reply-To": data.get("h:Reply-To"),
+        "Message-Id": data.get("h:Message-Id") or make_msgid(domain=config.MAILGUN_DOMAIN or config.DOMAIN),
+        "X-Veilix-Hops": data.get("h:X-Veilix-Hops"),
+        "X-Auto-Response-Suppress": data.get("h:X-Auto-Response-Suppress"),
+    }
+    payload = _sequoia().encrypt(_inner(data.get("text", ""), data.get("html", ""), files, values), recipients=[cert])
     outer = MIMEMultipart("encrypted", protocol="application/pgp-encrypted")
     control = MIMEBase("application", "pgp-encrypted")
     control.set_payload("Version: 1\n")
@@ -140,15 +155,8 @@ def encrypted_mime(data: dict, files: list, cert) -> bytes:
     encrypted.add_header("Content-Description", "OpenPGP encrypted message")
     encrypted.add_header("Content-Disposition", "inline", filename="encrypted.asc")
     outer.attach(encrypted)
-    values = {
-        "From": data.get("from"),
-        "To": data.get("to"),
-        "Subject": data.get("subject"),
-        "Reply-To": data.get("h:Reply-To"),
-        "Message-Id": data.get("h:Message-Id") or make_msgid(domain=config.MAILGUN_DOMAIN or config.DOMAIN),
-        "X-Veilix-Hops": data.get("h:X-Veilix-Hops"),
-        "X-Auto-Response-Suppress": data.get("h:X-Auto-Response-Suppress"),
-    }
+    outer["From"] = parseaddr(values["From"] or "")[1]
+    outer["Subject"] = HIDDEN_SUBJECT
     for name in OUTER_HEADERS:
         if values.get(name):
             outer[name] = values[name]
