@@ -40,6 +40,7 @@ class Key(Base):
     pgp_public_key = Column(Text, nullable=True)
     pgp_fingerprint = Column(String(64), nullable=True)
     pgp_enabled = Column(Boolean, default=False, server_default=false(), nullable=False)
+    pgp_protect_headers = Column(Boolean, default=True, server_default=true(), nullable=False)
     leak_alerts = Column(Boolean, default=True, server_default=true(), nullable=False)
     weekly_digest = Column(Boolean, default=False, server_default=false(), nullable=False)
     digest_sent_at = Column(DateTime, nullable=True)

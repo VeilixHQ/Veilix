@@ -18,13 +18,15 @@ class PgpKeyRequest(BaseModel):
     public_key: str = Field(min_length=50, max_length=pgp_service.MAX_PUBLIC_KEY_BYTES)
 
 
-class PgpToggleRequest(BaseModel):
-    enabled: bool
+class PgpOptionsRequest(BaseModel):
+    enabled: Optional[bool] = None
+    protect_headers: Optional[bool] = None
 
 
 class PgpResponse(BaseModel):
     configured: bool
     enabled: bool
+    protect_headers: bool = True
     fingerprint: Optional[str] = None
     user_ids: list[str] = []
     expires_at: Optional[datetime] = None
@@ -42,9 +44,9 @@ def upload(body: PgpKeyRequest, key: Key = Depends(get_current_key), key_id_str:
 
 
 @router.patch("/pgp", response_model=PgpResponse)
-def toggle(body: PgpToggleRequest, key: Key = Depends(get_current_key), key_id_str: str = Depends(get_current_key_id_str), db: Session = Depends(get_db)):
+def update_options(body: PgpOptionsRequest, key: Key = Depends(get_current_key), key_id_str: str = Depends(get_current_key_id_str), db: Session = Depends(get_db)):
     enforce_daily_limit(key_id_str)
-    return pgp_service.describe(pgp_service.set_enabled(db, key, body.enabled))
+    return pgp_service.describe(pgp_service.set_options(db, key, body.enabled, body.protect_headers))
 
 
 @router.delete("/pgp", response_model=PgpResponse)
