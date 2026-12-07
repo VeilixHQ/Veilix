@@ -28,6 +28,7 @@ def main() -> int:
 
     lus: set[str] = set()
     controles_traites: dict[str, set[str]] = {}
+    controles_appliques: dict[str, set[str]] = {}
     lots_invalides: list[str] = []
     for fichier in sorted((sortie / "constats").glob("*.json")):
         try:
@@ -37,9 +38,15 @@ def main() -> int:
             continue
         lus.update(lot.get("fichiers_lus", []))
         domaine = lot.get("domaine", "")
-        for c in lot.get("controles", []):
-            if c.get("resultat") in {"conforme", "constat", "non applicable"}:
+        brut = lot.get("controles", [])
+        if isinstance(brut, dict):
+            brut = [{"id": k, **(v if isinstance(v, dict) else {"resultat": v})} for k, v in brut.items()]
+        for c in brut:
+            resultat = str(c.get("resultat") or c.get("verdict") or "").strip().lower()
+            if resultat in {"conforme", "constat", "non applicable"}:
                 controles_traites.setdefault(domaine, set()).add(c.get("id", ""))
+            if resultat in {"conforme", "constat"}:
+                controles_appliques.setdefault(domaine, set()).add(c.get("id", ""))
         for k in ("constats", "controles", "fichiers_lus"):
             if k not in lot:
                 lots_invalides.append(f"{fichier.name} : champ {k} absent")
@@ -50,6 +57,8 @@ def main() -> int:
         for cid in charger_controles(references, domaine):
             if cid not in controles_traites.get(domaine, set()):
                 controles_manquants.append(f"{domaine} {cid}")
+            elif cid not in controles_appliques.get(domaine, set()):
+                controles_manquants.append(f"{domaine} {cid} (non applicable dans tous les lots : jamais appliqué)")
 
     total = len(attendus)
     print(f"Fichiers à lire : {total}")

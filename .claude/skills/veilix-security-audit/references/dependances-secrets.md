@@ -3,6 +3,7 @@
 ## DEP-01 Dépendances JavaScript
 - Vérifier : chaque avis de `npm-audit.json` de gravité moyenne ou plus. Pour chacun : paquet direct ou transitif, dépendance d'exécution ou de développement, fonction vulnérable réellement atteinte par le code ou la build, et version corrigée disponible.
 - Où : `outils/npm-audit.json`, `veilix-frontend/package.json`, `veilix-frontend/package-lock.json`.
+- Pour `next` en particulier : croiser chaque avis avec l'usage réel (`proxy.ts` qui porte la CSP, `next/image` et l'optimiseur d'images, routes serveur, cache). Le contournement du proxy annule la CSP de tout le site.
 - Constat : un avis sur un paquet présent en production (`next`, `zod`, `sharp`) est un constat à part entière. Un avis uniquement en développement est noté avec une gravité réduite, sauf s'il s'exécute en CI avec des secrets.
 
 ## DEP-02 Dépendances Python

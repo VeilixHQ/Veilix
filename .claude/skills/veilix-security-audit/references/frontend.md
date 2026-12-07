@@ -56,8 +56,3 @@ Modèle de Veilix : le site rend l'interface, et le navigateur appelle l'API dir
 - Vérifier : `proxy.ts` et les routes serveur (sitemap, robots, RSS, images OG) ne font pas de requête vers une URL contrôlée par l'utilisateur, et ne reflètent pas d'en-tête non échappé.
 - Où : `veilix-frontend/proxy.ts`, `app/sitemap.ts`, `app/robots.ts`, `app/blog/rss.xml`.
 - Faille si : SSRF ou injection d'en-tête.
-
-## WEB-12 Version de Next.js
-- Vérifier : la version de `next` contre les avis connus (sortie `npm-audit.json`), en particulier les contournements de middleware ou proxy, les SSRF et les empoisonnements de cache. Dire si le site est réellement exposé selon l'usage fait dans le code.
-- Où : `veilix-frontend/package.json`, `package-lock.json`, sortie npm audit.
-- Faille si : avis critique ou élevé applicable à une fonction utilisée.
