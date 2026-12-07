@@ -40,9 +40,9 @@ export const CATEGORY_LABELS_EN: Record<BlogCategory, string> = {
   guide: 'Guide',
 }
 
-const BLOG_DIRS: Record<BlogLang, string> = {
-  fr: path.join(process.cwd(), 'content', 'blog'),
-  en: path.join(process.cwd(), 'content', 'blog-en'),
+const BLOG_FOLDERS: Record<BlogLang, string> = {
+  fr: 'blog',
+  en: 'blog-en',
 }
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 const DATE = /^\d{4}-\d{2}-\d{2}$/
@@ -59,17 +59,17 @@ function isPost(value: unknown): value is BlogPost {
 }
 
 export function getAllPosts(lang: BlogLang = 'fr'): BlogPost[] {
-  const dir = BLOG_DIRS[lang]
+  const folder = BLOG_FOLDERS[lang]
   let files: string[] = []
   try {
-    files = readdirSync(dir).filter(f => f.endsWith('.json'))
+    files = readdirSync(path.join(process.cwd(), 'content', folder)).filter(f => f.endsWith('.json'))
   } catch {
     return []
   }
   const posts: BlogPost[] = []
   for (const file of files) {
     try {
-      const data = JSON.parse(readFileSync(path.join(dir, file), 'utf8'))
+      const data = JSON.parse(readFileSync(path.join(process.cwd(), 'content', folder, file), 'utf8'))
       if (isPost(data) && `${data.slug}.json` === file) posts.push(data)
     } catch {
       continue
