@@ -29,7 +29,6 @@ class Key(Base):
     status = Column(String, default="active", server_default="active", nullable=False)
     credits = Column(Integer, default=0, server_default="0", nullable=False)
     created_at = Column(DateTime, nullable=True, default=_utc_now)
-    last_seen_at = Column(DateTime, nullable=True)
     suspension_reason = Column(String(16), nullable=True)
     feedback_due_at = Column(DateTime, nullable=True)
     feedback_notified_at = Column(DateTime, nullable=True)
