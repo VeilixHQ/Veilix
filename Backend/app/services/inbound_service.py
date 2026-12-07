@@ -94,7 +94,7 @@ def _deliverable(db: Session, alias: Alias | None) -> str | None:
     key = db.get(Key, alias.key_id)
     if not key or key.status != "active":
         return None
-    if alias.domain_id and not domain_service.pack_active(key):
+    if alias.domain_id and not (domain_service.pack_active(key) and domain_service.is_verified_domain(db, alias.domain_id)):
         return None
     if not is_verified(db, alias.key_id, alias.email_hmac):
         return None

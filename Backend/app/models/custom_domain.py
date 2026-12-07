@@ -18,6 +18,7 @@ class CustomDomain(Base):
     verification_token = Column(String(64), nullable=False)
     verified_at = Column(DateTime, nullable=True)
     last_checked_at = Column(DateTime, nullable=True)
+    dns_failures = Column(Integer, nullable=False, default=0, server_default="0")
     mailgun_registered = Column(Boolean, nullable=False, default=False, server_default=false())
     mailgun_records = Column(Text, nullable=True)
     catch_all = Column(Boolean, nullable=False, default=False, server_default=false())
