@@ -6,7 +6,7 @@ const git = (...args) => execFileSync('git', args, { encoding: 'utf8', maxBuffer
 const errors = []
 
 execFileSync('git', ['add', '--intent-to-add', '--all'])
-const files = git('diff', '--name-only', 'HEAD').split('\n').filter(Boolean)
+const files = git('diff', '--no-renames', '--name-only', 'HEAD').split('\n').filter(Boolean)
 if (files.length === 0) {
   console.log('AUCUN CHANGEMENT')
   process.exit(0)
@@ -19,13 +19,13 @@ for (const file of files) {
 }
 
 let changed = 0
-for (const line of git('diff', '--numstat', 'HEAD').split('\n').filter(Boolean)) {
+for (const line of git('diff', '--no-renames', '--numstat', 'HEAD').split('\n').filter(Boolean)) {
   const [added, removed] = line.split('\t')
   changed += (Number(added) || 0) + (Number(removed) || 0)
 }
 if (changed > guard.max_changed_lines) errors.push(`${changed} lignes modifiées (maximum ${guard.max_changed_lines})`)
 
-const added = git('diff', '--unified=0', 'HEAD').split('\n').filter(l => l.startsWith('+') && !l.startsWith('+++')).join('\n')
+const added = git('diff', '--no-renames', '--unified=0', 'HEAD').split('\n').filter(l => l.startsWith('+') && !l.startsWith('+++')).join('\n')
 for (const rule of guard.forbidden) {
   const match = added.match(new RegExp(rule.pattern, 'iu'))
   if (match) errors.push(`affirmation interdite ajoutée (${rule.id}) : « ${match[0]} »`)
