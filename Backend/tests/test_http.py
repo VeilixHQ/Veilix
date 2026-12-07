@@ -70,6 +70,37 @@ def test_ip_cliente_lue_depuis_l_en_tete_du_proxy_si_configure(monkeypatch):
     assert limiter.client_ip(sans_entete) == "10.0.0.1"
 
 
+def _requete(entetes):
+    from starlette.requests import Request
+
+    return Request({"type": "http", "headers": [(k.encode(), v.encode()) for k, v in entetes], "client": ("10.0.0.1", 1234)})
+
+
+def test_x_forwarded_for_ne_retient_que_l_adresse_ajoutee_par_le_proxy(monkeypatch):
+    from app.core import limiter
+
+    monkeypatch.setattr(limiter, "CLIENT_IP_HEADER", "X-Forwarded-For")
+    assert limiter.client_ip(_requete([("x-forwarded-for", "1.2.3.4, 203.0.113.7")])) == "203.0.113.7"
+    assert limiter.client_ip(_requete([("x-forwarded-for", "203.0.113.7")])) == "203.0.113.7"
+
+
+def test_ip_invalide_dans_l_en_tete_est_ignoree(monkeypatch):
+    from app.core import limiter
+
+    monkeypatch.setattr(limiter, "CLIENT_IP_HEADER", "X-Real-IP")
+    for valeur in ("pas-une-ip", "203.0.113.7, 1.2.3.4", "' OR 1=1", "a" * 300):
+        assert limiter.client_ip(_requete([("x-real-ip", valeur)])) == "10.0.0.1"
+    assert limiter.client_ip(_requete([("x-real-ip", " 2001:db8::1 ")])) == "2001:db8::1"
+
+
+def test_variation_d_ecriture_d_une_ip_ne_change_pas_de_compartiment(monkeypatch):
+    from app.core import limiter
+
+    monkeypatch.setattr(limiter, "CLIENT_IP_HEADER", "X-Real-IP")
+    assert limiter.client_ip(_requete([("x-real-ip", "2001:DB8:0:0::1")])) == "2001:db8::1"
+    assert limiter.client_ip(_requete([("x-real-ip", "::ffff:203.0.113.7")])) == "203.0.113.7"
+
+
 def test_production_refuse_de_demarrer_sans_secrets():
     env = {k: v for k, v in os.environ.items() if k not in ("HMAC_SECRET",)}
     env.update(APP_ENV="production", HMAC_SECRET="")
