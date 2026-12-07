@@ -51,11 +51,11 @@ Les e-mails reçus sur cet alias sont relayés vers votre boîte e-mail personne
 | **Blocage d'expéditeurs** | Par adresse ou par domaine entier, sous-domaines inclus |
 | **Statistiques par alias** | Messages transférés et messages bloqués |
 | **Alertes de fuite** | Après 7 jours, une alerte de fuite est fournie à l'utilisateur s'il y en a eu. |
-| **Chiffrement PGP** | Les e-mails relayés peuvent être chiffrés avec votre clé publique (PGP/MIME) |
+| **Chiffrement PGP** | Les e-mails relayés peuvent être chiffrés avec votre clé publique (PGP/MIME), objet et expéditeur compris si vous le souhaitez (en-têtes protégés, RFC 9788) |
 | **Clés API** | Jetons `vlx_…` pour créer et gérer vos alias par programme |
 | **Rapport hebdomadaire** | Résumé de l'activité de vos alias, option désactivable |
 | **Export de vos données** | Export RGPD depuis les paramètres |
-| **Domaines personnalisés** | Bientôt disponible |
+| **Domaines personnalisés** | Bientôt disponible : alias sur votre domaine, catch-all, contrôle DNS quotidien avec alerte par e-mail |
 
 ## Confidentialité et sécurité
 

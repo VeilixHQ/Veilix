@@ -50,11 +50,11 @@ Emails sent to that alias are forwarded to your personal inbox, which is never s
 | **Sender blocking** | By address or by whole domain, subdomains included |
 | **Per-alias statistics** | Forwarded and blocked messages |
 | **Leak alerts** | After a 7-day learning period, new unexpected sender domains are flagged |
-| **PGP encryption** | Forwarded emails can be encrypted with your public key (PGP/MIME) |
+| **PGP encryption** | Forwarded emails can be encrypted with your public key (PGP/MIME), optionally including subject and sender (protected headers, RFC 9788) |
 | **API keys** | `vlx_…` tokens to create and manage aliases programmatically |
 | **Weekly report** | Summary of your aliases' activity, can be turned off |
 | **Data export** | GDPR export from the settings |
-| **Custom domains** | Coming soon |
+| **Custom domains** | Coming soon: aliases on your own domain, catch-all, daily DNS check with email alerts |
 
 ## Privacy and security
 
