@@ -2,12 +2,13 @@ import json
 import logging
 import re
 import secrets
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import dns.exception
 import dns.resolver
 import httpx
 from fastapi import HTTPException
+from sqlalchemy import or_
 from sqlalchemy.orm import Session, object_session
 
 from app.core import config
@@ -27,6 +28,9 @@ LOOKUP_LIFETIME_SECONDS = 4.0
 _LABEL = re.compile(r"^(?!-)[a-z0-9-]{1,63}(?<!-)$")
 _LOCAL_PART = re.compile(r"^[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$")
 RESERVED_LOCAL_PARTS = {"postmaster", "abuse"}
+DNS_FAILURES_BEFORE_UNVERIFY = 3
+REVERIFY_AFTER = timedelta(hours=24)
+REVERIFY_BATCH = 50
 
 
 def _utc_now() -> datetime:
@@ -185,18 +189,52 @@ def verify_domain(db: Session, key: Key, domain_id: int) -> tuple[CustomDomain, 
     _require_pack(key)
     domain = get_domain(db, key, domain_id)
     status = dns_status(domain)
-    domain.last_checked_at = _utc_now()
+    _apply_status(domain, status, _utc_now())
+    db.commit()
+    db.refresh(domain)
+    return domain, status
+
+
+def _apply_status(domain: CustomDomain, status: dict, now: datetime) -> None:
+    domain.last_checked_at = now
+    if status["lookup_failed"]:
+        return
     if status["ownership"] and status["receiving"]:
+        domain.dns_failures = 0
         if domain.verified_at is None:
-            domain.verified_at = _utc_now()
+            domain.verified_at = now
         if domain.mailgun_registered:
             try:
                 _mailgun_request("PUT", f"/v4/domains/{domain.domain}/verify")
             except Exception as exc:
                 logger.error("Vérification Mailgun du domaine impossible : %s", type(exc).__name__)
-    db.commit()
-    db.refresh(domain)
-    return domain, status
+        return
+    if domain.verified_at is None:
+        return
+    domain.dns_failures = (domain.dns_failures or 0) + 1
+    if domain.dns_failures >= DNS_FAILURES_BEFORE_UNVERIFY:
+        domain.verified_at = None
+        domain.catch_all = False
+        domain.dns_failures = 0
+        logger.warning("Domaine personnalisé dévérifié : enregistrements DNS absents lors de trois contrôles consécutifs.")
+
+
+def reverify_domains(db: Session, now: datetime | None = None) -> int:
+    now = now or _utc_now()
+    due = (
+        db.query(CustomDomain)
+        .filter(
+            CustomDomain.verified_at.isnot(None),
+            or_(CustomDomain.last_checked_at.is_(None), CustomDomain.last_checked_at <= now - REVERIFY_AFTER),
+        )
+        .order_by(CustomDomain.last_checked_at.asc().nullsfirst())
+        .limit(REVERIFY_BATCH)
+        .all()
+    )
+    for domain in due:
+        _apply_status(domain, dns_status(domain), now)
+        db.commit()
+    return len(due)
 
 
 def configure_catch_all(db: Session, key: Key, domain_id: int, enabled: bool, destination: str | None) -> CustomDomain:
@@ -250,6 +288,10 @@ def verified_domain_for(db: Session, key: Key, domain_id: int) -> CustomDomain:
 
 def find_verified(db: Session, name: str) -> CustomDomain | None:
     return db.query(CustomDomain).filter(CustomDomain.domain == name, CustomDomain.verified_at.isnot(None)).first()
+
+
+def is_verified_domain(db: Session, domain_id: int) -> bool:
+    return db.query(CustomDomain.id).filter(CustomDomain.id == domain_id, CustomDomain.verified_at.isnot(None)).first() is not None
 
 
 def is_customer_domain(db: Session, name: str) -> bool:
