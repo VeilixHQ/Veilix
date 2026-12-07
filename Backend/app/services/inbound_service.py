@@ -167,7 +167,7 @@ def process(db: Session, message: InboundMessage) -> dict:
     return _forward(db, recipient, sender, message)
 
 
-def _catch_all(db: Session, recipient: str) -> Alias | None:
+def _catch_all_domain(db: Session, recipient: str):
     local, _, domain_name = recipient.partition("@")
     if not local or not domain_name or is_internal(recipient):
         return None
@@ -177,26 +177,47 @@ def _catch_all(db: Session, recipient: str) -> Alias | None:
     owner = db.get(Key, domain.key_id)
     if owner is None or not domain_service.pack_active(owner):
         return None
+    return domain
+
+
+def _catch_all(db: Session, domain, recipient: str) -> Alias | None:
     alias = alias_service.create_catch_all_alias(db, domain, recipient)
     if alias is not None:
         logger.info("Alias créé à la volée par le catch-all d'un domaine personnalisé.")
     return alias
 
 
-def _forward(db: Session, recipient: str, sender: str, message: InboundMessage) -> dict:
-    alias = db.query(Alias).filter(Alias.alias_email == recipient).first()
-    if alias is None:
-        alias = _catch_all(db, recipient)
+def _admit(db: Session, alias: Alias, sender: str) -> tuple[str | None, dict | None]:
     destination = _deliverable(db, alias)
     if not destination:
-        if alias is not None and alias.status == "disabled":
+        if alias.status == "disabled":
             sender_block_service.count_blocked(db, alias.id)
-        return dict(IGNORED)
+        return None, dict(IGNORED)
     block = sender_block_service.matching_block(db, alias.id, sender)
     if block is not None:
         sender_block_service.count_blocked(db, alias.id, block.id)
         logger.info("Message refusé : expéditeur bloqué par le titulaire de l'alias.")
-        return dict(BLOCKED)
+        return None, dict(BLOCKED)
+    return destination, None
+
+
+def _count_blocked(db: Session, alias: Alias | None) -> None:
+    if alias is not None:
+        sender_block_service.count_blocked(db, alias.id)
+
+
+def _forward(db: Session, recipient: str, sender: str, message: InboundMessage) -> dict:
+    alias = db.query(Alias).filter(Alias.alias_email == recipient).first()
+    catch_all_domain = None
+    destination = None
+    if alias is None:
+        catch_all_domain = _catch_all_domain(db, recipient)
+        if catch_all_domain is None:
+            return dict(IGNORED)
+    else:
+        destination, refusal = _admit(db, alias, sender)
+        if refusal is not None:
+            return refusal
     headers = message.headers
     hops = sender_auth.hops(headers)
     if hops >= config.MAX_FORWARD_HOPS or sender_auth.received_count(headers) > MAX_RECEIVED_HEADERS:
@@ -205,16 +226,23 @@ def _forward(db: Session, recipient: str, sender: str, message: InboundMessage) 
     flagged, score = sender_auth.spam_verdict(headers)
     if flagged and score is not None and score >= config.SPAM_DROP_SCORE:
         logger.warning("Message refusé : classé indésirable par le filtre entrant.")
-        sender_block_service.count_blocked(db, alias.id)
+        _count_blocked(db, alias)
         return dict(IGNORED)
     policy_of = dmarc.policy if config.DMARC_ENFORCEMENT else None
     trust = sender_auth.forward_trust(headers, message.from_header, message.envelope_sender, policy_of, message.dmarc_pass)
     if trust == sender_auth.REJECTED:
         logger.warning("Message refusé : expéditeur usurpé (échec SPF, DKIM ou DMARC).")
-        sender_block_service.count_blocked(db, alias.id)
+        _count_blocked(db, alias)
         return dict(IGNORED)
     if trust == sender_auth.UNKNOWN:
         logger.error("Verdict SPF/DKIM absent : message transféré comme non vérifié, activer « Mark spam with MIME headers » dans Mailgun.")
+    if alias is None:
+        alias = _catch_all(db, catch_all_domain, recipient)
+        if alias is None:
+            return dict(IGNORED)
+        destination, refusal = _admit(db, alias, sender)
+        if refusal is not None:
+            return refusal
     authenticated = trust == sender_auth.AUTHENTICATED
     _throttle((
         ("fwd-alias-hour", str(alias.id), config.FORWARD_LIMIT_PER_ALIAS_HOUR, HOUR_SECONDS),

@@ -249,6 +249,7 @@ Les principales :
 | `FRONTEND_URL`, `CORS_ORIGINS` | Adresse publique du site |
 | `CLIENT_IP_HEADER` | En-tête portant l'IP réelle derrière le proxy de l'hébergeur |
 | `CUSTOM_DOMAINS_ENABLED` | Active les domaines personnalisés (désactivé par défaut) |
+| `CATCH_ALL_CREATIONS_PER_DOMAIN_DAY`, `CATCH_ALL_MAX_ALIASES_PER_KEY` | Plafonds des alias créés par le catch-all : par domaine et par jour (200 par défaut), et au total par compte (2000 par défaut) |
 | `MAILGUN_SETTINGS_CHECK` | Vérifie auprès de Mailgun que le filtre antispam marque les messages avant de croire leurs verdicts SPF/DKIM (actif par défaut en production) |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Clés Stripe. Le webhook Stripe pointe vers `https://api.veilix.fr/billing/webhook` (événements `checkout.session.completed` et `customer.subscription.*`) |
 | `STRIPE_PRICE_PRO_MONTHLY`, `STRIPE_PRICE_PRO_YEARLY`, `STRIPE_PRICE_PACK_YEARLY` | Identifiants des prix Stripe des trois offres |

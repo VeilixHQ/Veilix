@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session
 from fastapi import HTTPException
 from app.models.alias import Alias
 from app.models.key import Key
+from app.core import config, rate_limit
 from app.core.config import DOMAIN, INTERNAL_DOMAINS
 from app.core.encryption import hash_email
 from app.core.envelope import seal
@@ -13,6 +14,8 @@ from app.services import domain_service
 
 ALIAS_LOCAL_PART_BYTES = 6
 ALIAS_GENERATION_ATTEMPTS = 5
+CATCH_ALL_LABEL = "catch-all"
+DAY_SECONDS = 24 * 3600
 
 def _resolve_key(db: Session, key_arg) -> Key:
     if isinstance(key_arg, Key):
@@ -156,7 +159,16 @@ def create_catch_all_alias(db: Session, domain, recipient: str) -> Alias | None:
     key_obj = db.query(Key).filter(Key.id == domain.key_id).first()
     if not key_obj or key_obj.status != "active":
         return None
+    if not is_verified(db, key_obj.id, domain.catch_all_destination_hmac):
+        return None
     key_obj = _lock_key(db, key_obj)
+    catch_all_count = db.query(Alias.id).filter(Alias.key_id == key_obj.id, Alias.label == CATCH_ALL_LABEL).count()
+    if catch_all_count >= config.CATCH_ALL_MAX_ALIASES_PER_KEY:
+        db.rollback()
+        return None
+    if not rate_limit.allow("catch-all-domain-day", str(domain.id), config.CATCH_ALL_CREATIONS_PER_DOMAIN_DAY, DAY_SECONDS):
+        db.rollback()
+        return None
     try:
         _reserve_slot(db, key_obj)
     except HTTPException:
@@ -168,9 +180,9 @@ def create_catch_all_alias(db: Session, domain, recipient: str) -> Alias | None:
         destination_email=encrypted_dest,
         key_version=key_version,
         email_hmac=domain.catch_all_destination_hmac,
-        label="catch-all",
+        label=CATCH_ALL_LABEL,
         domain_id=domain.id,
-        status="active" if is_verified(db, key_obj.id, domain.catch_all_destination_hmac) else "pending",
+        status="active",
     )
     db.add(alias)
     try:

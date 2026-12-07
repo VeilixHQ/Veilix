@@ -213,3 +213,60 @@ def test_domaines_indisponibles_tant_que_non_actives(client, dns, monkeypatch):
 def test_disponibilite_annoncee_quand_activee(client, mailgun_domaines):
     cle = inscrire(client, plan="pack")
     assert client.get("/key/me", headers=entetes(cle)).json()["custom_domains_available"] is True
+
+
+def catch_all_actif(client, cle, emails, dns, confirmer=True):
+    if confirmer:
+        destination_confirmee(client, cle, emails)
+    else:
+        client.post("/alias", headers=entetes(cle), json={"destination_email": "alice@example.com"})
+        emails.clear()
+    domaine = domaine_verifie(client, cle, dns)
+    client.patch(f"/domains/{domaine['id']}/catch-all", headers=entetes(cle), json={"enabled": True, "destination_email": "alice@example.com"})
+    return domaine
+
+
+def alias_catch_all(db):
+    return db.query(Alias).filter(Alias.label == "catch-all").count()
+
+
+def test_catch_all_ne_cree_rien_pour_un_message_indesirable(client, emails, dns, mailgun_domaines, db):
+    cle = inscrire(client, plan="pack")
+    catch_all_actif(client, cle, emails, dns)
+    entetes_spam = [["X-Mailgun-Spf", "Pass"], ["X-Mailgun-Sflag", "Yes"], ["X-Mailgun-Sscore", "12.5"]]
+    assert recevoir(client, "spam1@exemple.fr", entetes_mailgun=entetes_spam).json() == {"status": "ignored"}
+    assert alias_catch_all(db) == 0
+
+
+def test_catch_all_ne_cree_rien_pour_un_expediteur_usurpe(client, emails, dns, mailgun_domaines, db):
+    cle = inscrire(client, plan="pack")
+    catch_all_actif(client, cle, emails, dns)
+    entetes_usurpes = [["X-Mailgun-Spf", "Fail"], ["X-Mailgun-Dkim-Check-Result", "Fail"]]
+    assert recevoir(client, "usurpe@exemple.fr", entetes_mailgun=entetes_usurpes).json() == {"status": "ignored"}
+    assert alias_catch_all(db) == 0
+
+
+def test_catch_all_ne_cree_rien_si_la_destination_n_est_pas_confirmee(client, emails, dns, mailgun_domaines, db):
+    cle = inscrire(client, plan="pack")
+    catch_all_actif(client, cle, emails, dns, confirmer=False)
+    assert recevoir(client, "attente@exemple.fr").json() == {"status": "ignored"}
+    assert alias_catch_all(db) == 0
+
+
+def test_catch_all_plafonne_par_domaine_et_par_jour(client, emails, dns, mailgun_domaines, db, monkeypatch):
+    monkeypatch.setattr(config, "CATCH_ALL_CREATIONS_PER_DOMAIN_DAY", 2)
+    cle = inscrire(client, plan="pack")
+    catch_all_actif(client, cle, emails, dns)
+    statuts = [recevoir(client, f"adresse{numero}@exemple.fr").json()["status"] for numero in range(3)]
+    assert statuts == ["forwarded", "forwarded", "ignored"]
+    assert alias_catch_all(db) == 2
+    assert recevoir(client, "adresse0@exemple.fr").json() == {"status": "forwarded"}
+
+
+def test_catch_all_plafonne_par_compte(client, emails, dns, mailgun_domaines, db, monkeypatch):
+    monkeypatch.setattr(config, "CATCH_ALL_MAX_ALIASES_PER_KEY", 1)
+    cle = inscrire(client, plan="pack")
+    catch_all_actif(client, cle, emails, dns)
+    assert recevoir(client, "premier@exemple.fr").json() == {"status": "forwarded"}
+    assert recevoir(client, "second@exemple.fr").json() == {"status": "ignored"}
+    assert alias_catch_all(db) == 1
