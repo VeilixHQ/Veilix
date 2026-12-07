@@ -309,6 +309,7 @@ export type CustomDomain = {
   verified: boolean
   verified_at: string | null
   last_checked_at: string | null
+  dns_failing: boolean
   catch_all: boolean
   catch_all_destination: string | null
   aliases: number

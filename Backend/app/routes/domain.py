@@ -20,6 +20,7 @@ def _response(db: Session, domain: CustomDomain) -> dict:
         "verified": domain.verified_at is not None,
         "verified_at": domain.verified_at,
         "last_checked_at": domain.last_checked_at,
+        "dns_failing": domain.verified_at is not None and (domain.dns_failures or 0) > 0,
         "catch_all": bool(domain.catch_all),
         "catch_all_destination": domain_service.catch_all_destination(domain) if domain.catch_all else None,
         "aliases": db.query(Alias).filter(Alias.domain_id == domain.id).count(),

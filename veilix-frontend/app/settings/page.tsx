@@ -16,7 +16,12 @@ import { NotificationsPanel } from '@/components/settings/NotificationsPanel'
 import { RecoveryPanel } from '@/components/settings/RecoveryPanel'
 import { DeleteAccount } from '@/components/BetaPanel'
 
-type TabType = 'billing' | 'recovery' | 'domains' | 'pgp' | 'security' | 'privacy' | 'danger'
+const TABS = ['billing', 'recovery', 'domains', 'pgp', 'security', 'privacy', 'danger'] as const
+type TabType = typeof TABS[number]
+
+function isTab(value: string): value is TabType {
+  return (TABS as readonly string[]).includes(value)
+}
 
 export default function SettingsPage() {
   const router = useRouter()
@@ -31,6 +36,21 @@ export default function SettingsPage() {
 
   const [billingStatus, setBillingStatus] = useState<BillingStatus | null>(null)
   const [openingPortal, setOpeningPortal] = useState(false)
+
+  useEffect(() => {
+    function syncTab() {
+      const hash = window.location.hash.slice(1)
+      if (isTab(hash)) setActiveTab(hash)
+    }
+    syncTab()
+    window.addEventListener('hashchange', syncTab)
+    return () => window.removeEventListener('hashchange', syncTab)
+  }, [])
+
+  function selectTab(tab: TabType) {
+    setActiveTab(tab)
+    window.history.replaceState(null, '', `#${tab}`)
+  }
 
 
   useEffect(() => {
@@ -150,7 +170,7 @@ export default function SettingsPage() {
           ].map(tab => (
             <button
               key={tab.id}
-              onClick={() => setActiveTab(tab.id as TabType)}
+              onClick={() => selectTab(tab.id as TabType)}
               style={{
                 padding: '10px 16px',
                 fontSize: 13,

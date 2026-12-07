@@ -336,7 +336,7 @@ def test_domaine_devient_non_verifie_apres_trois_echecs_dns(client, emails, dns,
     reverifier(db, 6)
     domaine = db.query(CustomDomain).one()
     assert domaine.verified_at is None
-    assert domaine.catch_all is False
+    assert recevoir(client, "nouveau@exemple.fr").json() == {"status": "ignored"}
 
 
 def test_dns_retabli_remet_le_compteur_a_zero(client, emails, dns, mailgun_domaines, db):
@@ -378,6 +378,7 @@ def test_domaine_devenu_non_verifie_ne_recoit_plus(client, emails, dns, mailgun_
     dns.clear()
     for jours in (2, 4, 6):
         reverifier(db, jours)
+    emails.clear()
     assert recevoir(client, alias["alias_email"]).json() == {"status": "ignored"}
     assert emails == []
 
@@ -394,15 +395,110 @@ def test_reclamation_non_verifiee_ancienne_supprimee(client, dns, mailgun_domain
     assert [d.domain for d in db.query(CustomDomain).all()] == ["recent.fr"]
 
 
-def test_domaine_devenu_non_verifie_retire_de_mailgun(client, emails, dns, mailgun_domaines, db):
-    cle = inscrire(client, plan="pack")
-    domaine_verifie(client, cle, dns)
+def perdre_le_dns(dns, db):
+    enregistrements = dict(dns)
     dns.clear()
     for jours in (2, 4, 6):
         reverifier(db, jours)
-    domaine = db.query(CustomDomain).one()
-    assert domaine.mailgun_registered is False and domaine.mailgun_records is None
-    assert ("DELETE", "/v3/domains/exemple.fr", None) in mailgun_domaines
+    return enregistrements
+
+
+def test_domaine_devenu_non_verifie_reste_enregistre_chez_mailgun(client, emails, dns, mailgun_domaines, db):
+    cle = inscrire(client, plan="pack")
+    domaine_verifie(client, cle, dns)
+    perdre_le_dns(dns, db)
+    assert db.query(CustomDomain).one().mailgun_registered is True
+    assert not any(appel[0] == "DELETE" for appel in mailgun_domaines)
+
+
+def test_catch_all_et_enregistrements_retablis_a_la_nouvelle_verification(client, emails, dns, mailgun_domaines, db):
+    cle = inscrire(client, plan="pack")
+    domaine = catch_all_actif(client, cle, emails, dns)
+    enregistrements = perdre_le_dns(dns, db)
+    dns.update(enregistrements)
+    emails.clear()
+    reverifie = client.post(f"/domains/{domaine['id']}/verify", headers=entetes(cle)).json()
+    assert reverifie["verified"] is True and reverifie["catch_all"] is True
+    assert reverifie["records"] == domaine["records"]
+    assert [appel for appel in mailgun_domaines if appel[0] == "POST"] == [("POST", "/v4/domains", {"name": "exemple.fr", "spam_action": "tag"})]
+    assert recevoir(client, "retour@exemple.fr").json() == {"status": "forwarded"}
+
+
+def test_nouveau_proprietaire_recupere_le_domaine_chez_mailgun(client, emails, dns, mailgun_domaines, db):
+    ancienne = inscrire(client, plan="pack")
+    domaine_verifie(client, ancienne, dns)
+    perdre_le_dns(dns, db)
+    nouvelle = inscrire(client, plan="pack")
+    domaine = domaine_verifie(client, nouvelle, dns)
+    assert domaine["verified"] is True
+    db.expire_all()
+    ancien = db.query(CustomDomain).filter(CustomDomain.id != domaine["id"]).one()
+    assert ancien.mailgun_registered is False and ancien.mailgun_records is None
+    operations = [appel[:2] for appel in mailgun_domaines]
+    assert operations.index(("DELETE", "/v3/domains/exemple.fr")) < len(operations) - 1 - operations[::-1].index(("POST", "/v4/domains"))
+
+
+def alertes(emails):
+    return [email for email in emails if "exemple.fr" in email["subject"]]
+
+
+def test_alerte_au_premier_echec_dns_puis_a_la_desactivation(client, emails, dns, mailgun_domaines, db):
+    cle = inscrire(client, plan="pack", contact_email="proprietaire@example.com")
+    domaine_verifie(client, cle, dns)
+    emails.clear()
+    dns.clear()
+    reverifier(db, 2)
+    assert [email["to"] for email in alertes(emails)] == ["proprietaire@example.com"]
+    assert "https://app.veilix.test/settings#domains" in alertes(emails)[0]["text"]
+    assert "TXT" in alertes(emails)[0]["text"] and "MX" in alertes(emails)[0]["text"]
+    reverifier(db, 4)
+    assert len(alertes(emails)) == 1
+    reverifier(db, 6)
+    assert len(alertes(emails)) == 2
+    assert alertes(emails)[1]["subject"] != alertes(emails)[0]["subject"]
+
+
+def test_alerte_precise_l_enregistrement_en_cause(client, emails, dns, mailgun_domaines, db):
+    cle = inscrire(client, plan="pack")
+    domaine_verifie(client, cle, dns)
+    emails.clear()
+    dns[("exemple.fr", "MX")] = ["mx.autre-fournisseur.fr"]
+    reverifier(db, 2)
+    texte = alertes(emails)[0]["text"].split("--")[0]
+    assert "MX" in texte and "TXT" not in texte
+
+
+def test_pas_d_alerte_quand_la_verification_manuelle_echoue(client, emails, dns, mailgun_domaines, db):
+    cle = inscrire(client, plan="pack")
+    domaine = domaine_verifie(client, cle, dns)
+    emails.clear()
+    dns.clear()
+    for _ in range(3):
+        client.post(f"/domains/{domaine['id']}/verify", headers=entetes(cle))
+    assert alertes(emails) == []
+
+
+def test_alerte_sans_adresse_de_contact_ignoree(client, emails, dns, mailgun_domaines, db):
+    from app.models.key import Key
+
+    cle = inscrire(client, plan="pack")
+    domaine_verifie(client, cle, dns)
+    db.query(Key).update({Key.contact_email: None})
+    db.commit()
+    emails.clear()
+    dns.clear()
+    reverifier(db, 2)
+    assert alertes(emails) == []
+    assert db.query(CustomDomain).one().dns_failures == 1
+
+
+def test_echec_dns_signale_dans_le_tableau_de_bord(client, emails, dns, mailgun_domaines, db):
+    cle = inscrire(client, plan="pack")
+    domaine_verifie(client, cle, dns)
+    assert client.get("/domains", headers=entetes(cle)).json()[0]["dns_failing"] is False
+    dns.clear()
+    reverifier(db, 2)
+    assert client.get("/domains", headers=entetes(cle)).json()[0]["dns_failing"] is True
 
 
 def test_reclamation_non_verifiee_ne_bloque_pas_les_destinations(client, emails, dns, mailgun_domaines):
@@ -411,3 +507,17 @@ def test_reclamation_non_verifiee_ne_bloque_pas_les_destinations(client, emails,
     cle = inscrire(client, plan="pack")
     reponse = client.post("/alias", headers=entetes(cle), json={"destination_email": "alice@example.com"})
     assert reponse.status_code == 200, reponse.text
+
+
+def test_pas_d_alerte_hors_offre_pack(client, emails, dns, mailgun_domaines, db):
+    from app.models.key import Key
+
+    cle = inscrire(client, plan="pack")
+    domaine_verifie(client, cle, dns)
+    db.query(Key).update({Key.plan: "pro"})
+    db.commit()
+    emails.clear()
+    dns.clear()
+    for jours in (2, 4, 6):
+        reverifier(db, jours)
+    assert alertes(emails) == []

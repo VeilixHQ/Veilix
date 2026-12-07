@@ -14,11 +14,12 @@ from sqlalchemy.orm import Session, object_session
 
 from app.core import config
 from app.core.encryption import hash_email
-from app.core.envelope import seal, unseal
+from app.core.envelope import contact_of, seal, unseal
 from app.models.alias import Alias
 from app.models.custom_domain import CustomDomain
 from app.models.key import Key
 from app.plans import get_effective_plan, has_pack_features
+from app.services import email_service
 
 logger = logging.getLogger("veilix.domains")
 
@@ -208,33 +209,68 @@ def verify_domain(db: Session, key: Key, domain_id: int) -> tuple[CustomDomain, 
     return domain, status
 
 
-def _apply_status(domain: CustomDomain, status: dict, now: datetime) -> None:
+def _release_previous_registration(domain: CustomDomain) -> None:
+    db = object_session(domain)
+    if db is None:
+        return
+    previous = (
+        db.query(CustomDomain)
+        .filter(CustomDomain.domain == domain.domain, CustomDomain.id != domain.id, CustomDomain.mailgun_registered.is_(True))
+        .all()
+    )
+    for other in previous:
+        unregister_from_mailgun(other)
+        other.mailgun_registered = False
+        other.mailgun_records = None
+
+
+def _apply_status(domain: CustomDomain, status: dict, now: datetime) -> str | None:
     domain.last_checked_at = now
     if status["lookup_failed"]:
-        return
+        return None
     if status["ownership"] and status["receiving"]:
         domain.dns_failures = 0
         if domain.verified_at is None:
             domain.verified_at = now
         if not domain.mailgun_registered:
+            _release_previous_registration(domain)
             _register_with_mailgun(domain)
         if domain.mailgun_registered:
             try:
                 _mailgun_request("PUT", f"/v4/domains/{domain.domain}/verify")
             except Exception as exc:
                 logger.error("Vérification Mailgun du domaine impossible : %s", type(exc).__name__)
-        return
+        return None
     if domain.verified_at is None:
-        return
+        return None
     domain.dns_failures = (domain.dns_failures or 0) + 1
     if domain.dns_failures >= DNS_FAILURES_BEFORE_UNVERIFY:
         domain.verified_at = None
-        domain.catch_all = False
         domain.dns_failures = 0
-        unregister_from_mailgun(domain)
-        domain.mailgun_registered = False
-        domain.mailgun_records = None
         logger.warning("Domaine personnalisé dévérifié : enregistrements DNS absents lors de trois contrôles consécutifs.")
+        return "unverified"
+    return "warning" if domain.dns_failures == 1 else None
+
+
+def _dns_problems(status: dict) -> list[str]:
+    return [problem for problem in ("ownership", "receiving") if not status[problem]]
+
+
+def _alert_owner(db: Session, domain: CustomDomain, event: str, status: dict) -> None:
+    owner = db.get(Key, domain.key_id)
+    if owner is None or not owner.contact_email or not pack_active(owner):
+        return
+    settings_url = f"{config.FRONTEND_URL}/settings#domains"
+    try:
+        recipient = contact_of(owner)
+        if not recipient:
+            return
+        if event == "warning":
+            email_service.send_domain_dns_warning(recipient, domain.domain, _dns_problems(status), settings_url)
+        else:
+            email_service.send_domain_unverified(recipient, domain.domain, settings_url)
+    except Exception as exc:
+        logger.error("Alerte DNS du domaine personnalisé non envoyée : %s", type(exc).__name__)
 
 
 def reverify_domains(db: Session, now: datetime | None = None) -> int:
@@ -250,8 +286,11 @@ def reverify_domains(db: Session, now: datetime | None = None) -> int:
         .all()
     )
     for domain in due:
-        _apply_status(domain, dns_status(domain), now)
+        status = dns_status(domain)
+        event = _apply_status(domain, status, now)
         db.commit()
+        if event:
+            _alert_owner(db, domain, event, status)
     _purge_stale_claims(db, now)
     return len(due)
 
