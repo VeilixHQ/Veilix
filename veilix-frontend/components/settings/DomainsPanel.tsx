@@ -73,12 +73,19 @@ export function DomainsPanel({ lang, plan, onToast }: { lang: Lang; plan: string
     try {
       const updated = await verifyDomain(domain.id)
       replace(updated)
-      onToast(updated.verified ? t.verifyOk : t.verifyKo, updated.verified ? 'success' : 'info')
+      if (updated.verified && !updated.dns_failing) onToast(t.verifyOk, 'success')
+      else onToast(verifyFeedback(updated), 'info')
     } catch (error) {
       fail(error)
     } finally {
       setBusy(null)
     }
+  }
+
+  function verifyFeedback(domain: CustomDomain) {
+    if (domain.lookup_failed) return t.verifyLookupFailed
+    const missing = [domain.ownership === false ? 'TXT' : null, domain.receiving === false ? 'MX' : null].filter((record): record is string => record !== null)
+    return missing.length ? t.verifyMissing(missing) : t.verifyKo
   }
 
   async function toggleCatchAll(domain: CustomDomain) {
@@ -125,10 +132,18 @@ export function DomainsPanel({ lang, plan, onToast }: { lang: Lang; plan: string
               <div style={{ fontSize: 15, fontWeight: 700, fontFamily: MONO, color: 'var(--c-f1f5f9)' }}>{domain.domain}</div>
               <div style={{ fontSize: 12, color: 'var(--c-64748b)', marginTop: 2 }}>{t.aliasesCount(domain.aliases)}</div>
             </div>
-            <span style={{ fontSize: 11, fontWeight: 600, padding: '4px 10px', borderRadius: 999, color: domain.verified ? 'var(--c-4ade80)' : 'var(--c-fbbf24)', background: domain.verified ? 'rgba(74,222,128,0.1)' : 'rgba(251,191,36,0.1)', border: `1px solid ${domain.verified ? 'rgba(74,222,128,0.25)' : 'rgba(251,191,36,0.28)'}` }}>
-              {domain.verified ? t.verified : t.pending}
-            </span>
+            {domain.dns_failing ? (
+              <span style={{ fontSize: 11, fontWeight: 600, padding: '4px 10px', borderRadius: 999, color: 'var(--c-f87171)', background: 'rgba(248,113,113,0.1)', border: '1px solid rgba(248,113,113,0.28)' }}>{t.dnsFailing}</span>
+            ) : (
+              <span style={{ fontSize: 11, fontWeight: 600, padding: '4px 10px', borderRadius: 999, color: domain.verified ? 'var(--c-4ade80)' : 'var(--c-fbbf24)', background: domain.verified ? 'rgba(74,222,128,0.1)' : 'rgba(251,191,36,0.1)', border: `1px solid ${domain.verified ? 'rgba(74,222,128,0.25)' : 'rgba(251,191,36,0.28)'}` }}>
+                {domain.verified ? t.verified : t.pending}
+              </span>
+            )}
           </div>
+
+          {domain.dns_failing && (
+            <p role="alert" style={{ fontSize: 12, lineHeight: 1.6, color: 'var(--c-fca5a5)', background: 'rgba(248,113,113,0.08)', border: '1px solid rgba(248,113,113,0.2)', borderRadius: 10, padding: '10px 12px', marginBottom: 14 }}>{t.dnsFailingDesc}</p>
+          )}
 
           <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--c-94a3b8)', marginBottom: 8 }}>{t.records}</div>
           <div style={{ border: '1px solid rgba(var(--ink),0.06)', borderRadius: 10, overflow: 'hidden', marginBottom: 14 }}>
@@ -149,6 +164,9 @@ export function DomainsPanel({ lang, plan, onToast }: { lang: Lang; plan: string
               </div>
             ))}
           </div>
+          {!domain.records.some(record => record.purpose === 'sending') && (
+            <p style={{ fontSize: 12, color: 'var(--c-64748b)', lineHeight: 1.6, marginTop: -6, marginBottom: 14 }}>{t.sendingAfterVerify}</p>
+          )}
 
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: domain.verified ? 18 : 0 }}>
             <button type="button" onClick={() => verify(domain)} disabled={busy === `verify-${domain.id}`} style={buttonStyle(domain.verified ? 'secondary' : 'primary')}>{t.verify}</button>
