@@ -6,11 +6,14 @@ import { articleJsonLd, pageMetadata } from '@/lib/seo'
 
 const PATH = '/adresse-mail-piratee'
 const TITLE = 'Comment savoir si mon adresse mail a été piratée, et que faire ?'
-const DESCRIPTION = 'Adresse dans une fuite de données ou boîte mail piratée : comment vérifier chaque cas gratuitement, les signes qui doivent alerter, et les gestes à faire tout de suite.'
+const DESCRIPTION = 'Pour savoir si votre adresse mail a été piratée : testez-la gratuitement sur Have I Been Pwned, repérez les 6 signes d’une boîte piratée et suivez les 6 gestes à faire tout de suite.'
 const PUBLISHED = '2026-11-29'
-const UPDATED = '2026-11-29'
+const UPDATED = '2026-12-07'
 
 const FAQ = [
+  { q: 'Comment savoir si mon adresse mail a été piratée ?', a: 'Deux vérifications. 1) Saisissez l’adresse sur Have I Been Pwned ou Mozilla Monitor pour savoir si elle figure dans une fuite de données. 2) Dans votre boîte, cherchez une connexion inconnue, des messages envoyés que vous n’avez pas écrits ou une règle de transfert ajoutée. Un seul de ces signes suffit pour changer le mot de passe.' },
+  { q: 'Comment savoir si mon mail a été piraté gratuitement ?', a: 'Have I Been Pwned et Mozilla Monitor sont gratuits : saisissez votre adresse pour voir les fuites connues qui la contiennent. Pour la boîte elle-même, consultez l’historique des connexions dans les paramètres de sécurité de votre messagerie.' },
+  { q: 'Que faire si mon adresse mail a été piratée ?', a: 'Changez le mot de passe pour un mot de passe long et unique, déconnectez tous les appareils, supprimez les règles de transfert inconnues, activez la double authentification, puis changez les mots de passe des comptes importants et prévenez vos contacts.' },
   { q: 'Comment savoir si mon adresse mail a fuité ?', a: 'Saisissez-la sur Have I Been Pwned ou Mozilla Monitor : ces services gratuits indiquent dans quelles fuites de données connues elle apparaît, avec la date et le type de données exposées.' },
   { q: 'Mon adresse est dans une fuite : ma boîte est-elle piratée ?', a: 'Pas forcément. Cela signifie qu’un site où vous aviez un compte a perdu ses données. Votre boîte n’est piratée que si quelqu’un s’y connecte : changez le mot de passe s’il a pu fuiter, et surveillez les signes décrits sur cette page.' },
   { q: 'Peut-on supprimer son adresse d’une fuite ?', a: 'Non : une fois copiées, les données circulent. On peut seulement rendre l’adresse moins utile aux pirates, avec un mot de passe unique et la double authentification, ou utiliser des adresses différentes pour chaque site à l’avenir.' },
@@ -18,7 +21,7 @@ const FAQ = [
   { q: 'Faut-il changer d’adresse mail ?', a: 'Rarement : c’est long et toutes vos inscriptions en dépendent. Il vaut mieux sécuriser la boîte actuelle et, pour les nouvelles inscriptions, donner un alias par site plutôt que votre adresse.' },
 ]
 
-export const metadata: Metadata = pageMetadata({ path: PATH, title: 'Adresse mail piratée : comment le savoir et que faire | Veilix', description: DESCRIPTION })
+export const metadata: Metadata = pageMetadata({ path: PATH, title: 'Comment savoir si mon adresse mail a été piratée ? | Veilix', description: DESCRIPTION })
 
 export default function AdresseMailPiratee() {
   return (
@@ -26,8 +29,8 @@ export default function AdresseMailPiratee() {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(articleJsonLd({ path: PATH, title: TITLE, description: DESCRIPTION, published: PUBLISHED, modified: UPDATED, breadcrumb: 'Adresse mail piratée', faq: FAQ })) }} />
 
       <h1>Comment savoir si mon adresse mail a été piratée, et que faire ?</h1>
-      <p className="lead">Il y a deux situations différentes. Votre adresse peut figurer dans une <strong>fuite de données</strong> : vous le vérifiez gratuitement sur Have I Been Pwned ou Mozilla Monitor. Ou votre <strong>boîte mail elle-même peut être piratée</strong>, quand quelqu&apos;un s&apos;y connecte : certains signes ne trompent pas. Voici comment vérifier chaque cas, puis quoi faire.</p>
-      <p className="updated">Mise à jour le 29 novembre 2026</p>
+      <p className="lead"><strong>Pour savoir si votre adresse mail a été piratée, saisissez-la sur Have I Been Pwned ou Mozilla Monitor (gratuit) : ils indiquent si elle figure dans une fuite de données.</strong> Si votre boîte elle-même est piratée, des signes ne trompent pas : connexion inconnue, messages envoyés que vous n&apos;avez pas écrits, règle de transfert ajoutée. Voici comment vérifier chaque cas, puis quoi faire.</p>
+      <p className="updated">Mise à jour le 7 décembre 2026</p>
 
       <h2 id="fuite">1. Vérifier si votre adresse figure dans une fuite</h2>
       <p>Deux services gratuits font référence :</p>
