@@ -4,15 +4,31 @@ import { SiteFooter } from '@/components/landing/SiteFooter'
 import { T } from '@/lib/translations'
 import { useLang } from '@/hooks/useLang'
 
-const CONTACT_EMAIL = 'contact@veilix.fr'
+const EDITOR_INFO = {
+  fr: {
+    name: "[Prénom NOM de l'éditeur]",
+    status: '[Statut : entrepreneur individuel (micro-entreprise)]',
+    address: '[Adresse de domiciliation]',
+    email: 'contact@veilix.fr',
+    siret: '[Numéro SIRET]',
+  },
+  en: {
+    name: '[Publisher first name and LAST NAME]',
+    status: '[Status: sole trader (micro-enterprise)]',
+    address: '[Registered address]',
+    email: 'contact@veilix.fr',
+    siret: '[SIRET number]',
+  },
+}
 
 export default function MentionsLegales() {
   const [lang, setLang] = useLang()
   const t = T[lang]
+  const editor = EDITOR_INFO[lang]
   const isFr = lang === 'fr'
   const pending = isFr
-    ? 'Entreprise en cours d’immatriculation. Les informations de l’éditeur seront publiées dès réception du numéro SIRET.'
-    : 'Company registration in progress. The publisher’s details will be published as soon as the SIRET number is issued.'
+    ? "Les informations relatives à l'éditeur seront publiées lors du lancement officiel de Veilix."
+    : 'Information about the publisher will be published at the official launch of Veilix.'
 
   return (
     <div className="content-shell">
@@ -27,7 +43,7 @@ export default function MentionsLegales() {
             {isFr ? 'Mentions légales' : 'Legal Notice'}
           </h1>
           <p className="doc-meta">
-            {isFr ? 'Dernière mise à jour : 8 décembre 2026' : 'Last updated: December 8, 2026'}
+            {isFr ? 'Dernière mise à jour : 16 novembre 2026' : 'Last updated: November 16, 2026'}
           </p>
         </div>
 
@@ -39,7 +55,7 @@ export default function MentionsLegales() {
             </h2>
             <div className="doc-body">
               <p>{pending}</p>
-              <p><strong>Email :</strong> {CONTACT_EMAIL}</p>
+              <p><strong>Email :</strong> {editor.email}</p>
             </div>
           </div>
 

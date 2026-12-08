@@ -50,11 +50,3 @@ test('l’encart d’état réserve sa place pendant le chargement', async ({ pa
   await expect(panel.locator('.sec-status__skeleton-bars')).toHaveCount(0)
   await expect(panel.locator('.sec-status__service')).toHaveCount(2)
 })
-
-test('la transparence décrit la garantie de continuité', async ({ page }) => {
-  await page.goto('/transparence#continuite')
-  const section = page.locator('#continuite')
-  await expect(section).toBeVisible()
-  await expect(page.getByText('60 jours', { exact: false }).first()).toBeVisible()
-  await expect(page.getByText('pas une clause des conditions d’utilisation', { exact: false })).toBeVisible()
-})

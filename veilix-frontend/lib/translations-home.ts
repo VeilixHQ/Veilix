@@ -133,13 +133,6 @@ export const HOME = {
         { text: 'Une clé de chiffrement propre à chaque compte', href: '/securite#chiffrement' },
         { text: '14 jours d’essai gratuit, prix garanti', href: '/pricing' },
       ],
-      commitments: {
-        label: 'Nos engagements',
-        items: [
-          { text: 'Exportez toutes vos données, à tout moment', href: '/transparence#continuite' },
-          { text: 'Prévenu 60 jours avant toute fermeture', href: '/transparence#continuite' },
-        ],
-      },
       code: {
         title: 'Code public',
         text: 'Le site et le serveur sont publiés sous licence AGPL‑3.0. Chacun peut relire ce qui tourne en production.',
@@ -290,13 +283,6 @@ export const HOME = {
         { text: 'An encryption key unique to each account', href: '/securite#chiffrement' },
         { text: '14-day free trial, price locked', href: '/pricing' },
       ],
-      commitments: {
-        label: 'Our commitments',
-        items: [
-          { text: 'Export all your data, at any time', href: '/transparence#continuite' },
-          { text: 'Notified 60 days before any shutdown', href: '/transparence#continuite' },
-        ],
-      },
       code: {
         title: 'Public code',
         text: 'The website and the server are published under the AGPL‑3.0 licence. Anyone can read what runs in production.',

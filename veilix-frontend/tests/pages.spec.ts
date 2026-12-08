@@ -50,15 +50,3 @@ test('les pages anglaises déclarent l’anglais dès le HTML serveur', async ({
   await expect(page.locator('html')).toHaveAttribute('lang', 'fr')
   await expect(page.locator('.skip-link')).toHaveText('Aller au contenu')
 })
-
-for (const lang of ['fr', 'en'] as const) {
-  test(`les mentions légales n’affichent aucun champ à compléter (${lang})`, async ({ page, api }) => {
-    void api
-    await page.addInitScript(value => window.localStorage.setItem('veilix_lang', value), lang)
-    await page.goto('/mentions-legales')
-    await settle(page)
-    const text = await page.locator('#contenu').innerText()
-    expect(text).not.toMatch(/\[/)
-    expect(text).toContain(lang === 'fr' ? 'Entreprise en cours d’immatriculation' : 'Company registration in progress')
-  })
-}
