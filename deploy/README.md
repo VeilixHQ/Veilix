@@ -98,7 +98,7 @@ Chaque pile a son fichier de variables dans `app/` (ignoré par git, droits `600
 cd /opt/veilix/deploy/app && cp env.example staging.env && chmod 600 staging.env
 ```
 
-Pour **staging**, changez au minimum : `COMPOSE_PROJECT_NAME=veilix-staging`, `STACK_ENV_FILE=staging.env`, `API_HOST=api.staging.veilix.fr`, `API_PORT=8001`, `WEB_PORT=3001`, `FRONTEND_URL` et `CORS_ORIGINS` à `https://staging.veilix.fr`, `BETA_SCHEDULER_ENABLED=false`, `LAUNCH_NOTIFY_ENABLED=false`, des `ENCRYPTION_KEY`, `HMAC_SECRET` et `POSTGRES_PASSWORD` propres à staging, et laissez vides les clés Mailgun : staging ne doit jamais écrire à de vrais utilisateurs.
+Pour **staging**, changez au minimum : `COMPOSE_PROJECT_NAME=veilix-staging`, `STACK_ENV_FILE=staging.env`, `API_HOST=api.staging.veilix.fr`, `API_PORT=8001`, `WEB_PORT=3001`, `FRONTEND_URL` et `CORS_ORIGINS` à `https://staging.veilix.fr`, `BETA_SCHEDULER_ENABLED=false`, `LAUNCH_NOTIFY_ENABLED=false`, des `ENCRYPTION_KEY`, `HMAC_SECRET` et `POSTGRES_PASSWORD` propres à staging, et des valeurs factices pour Mailgun (`MAILGUN_DOMAIN=staging.invalid`, `MAILGUN_API_KEY=staging-desactive`, `MAILGUN_SIGNING_KEY=staging-desactive`) : l'API démarre, mais tout envoi échoue, staging ne peut jamais écrire à de vrais utilisateurs. Sur un serveur à 4 Go, réduisez aussi les limites de mémoire de staging (`MEM_DB=256m`, `MEM_API=320m`, `MEM_WEB=256m`).
 
 Pour **prod** : `prod.env`, `COMPOSE_PROJECT_NAME=veilix-prod`, `STACK_ENV_FILE=prod.env`, et **les mêmes** `ENCRYPTION_KEY` et `HMAC_SECRET` que l'ancienne production.
 
