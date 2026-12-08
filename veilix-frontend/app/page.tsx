@@ -14,7 +14,7 @@ import { HowItWorks } from '@/components/home/HowItWorks'
 import { FinalCta } from '@/components/home/Sections'
 import { Journey } from '@/components/home/Journey'
 import { Proofs } from '@/components/home/Proofs'
-import { Timeline } from '@/components/home/Timeline'
+import { Features } from '@/components/home/Features'
 import { Showcase } from '@/components/home/Showcase'
 import '@/components/home/home.css'
 
@@ -39,7 +39,7 @@ export default function Home() {
       <main id="contenu">
         <Hero text={h.hero} veil={h.veil} startHref={href} startLabel={startLabel} />
         <HowItWorks text={h.how} signupOpen={signupOpen} startHref={href} />
-        <Timeline text={h.features} />
+        <Features text={h.features} />
         <Showcase lang={lang} startHref={href} startLabel={startLabel} />
         <Journey text={h.journey} />
         <Proofs text={h.proofs} lang={lang} />

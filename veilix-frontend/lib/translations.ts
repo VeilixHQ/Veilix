@@ -137,7 +137,7 @@ export const T = {
     ctaSub: 'Testez gratuitement pendant 14 jours et reprenez le contrôle de votre identité numérique.',
     ctaBtn: 'Essayer gratuitement 14 jours',
     backToTop: 'Retour en haut',
-    footerDesc: 'Protégez votre identité numérique avec des alias email instantanés.',
+    footerDesc: 'Protégez votre identité numérique avec des alias e-mail instantanés.',
     footerStar: 'Mettre une étoile sur GitHub',
     footerStarCount: 'étoiles sur GitHub',
     footerNewTab: 'nouvel onglet',

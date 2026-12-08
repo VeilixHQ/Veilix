@@ -104,7 +104,7 @@ export function Showcase({ lang, startHref, startLabel }: { lang: Lang; startHre
       <Container>
         <div className="showcase__grid">
           <div className="showcase__intro">
-            <h2 id="showcase-title" className="ui-h2">{text.title}</h2>
+            <h2 id="showcase-title" className="ui-h1">{text.title}</h2>
             <p className="showcase__sub">{text.sub}</p>
             <ul className="showcase__points">
               {text.points.map(point => <li key={point}>{point}</li>)}

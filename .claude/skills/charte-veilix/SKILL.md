@@ -56,7 +56,7 @@ Toujours réutiliser avant de créer :
 
 - `Button` / `ButtonLink` : variantes `primary | secondary | ghost | danger | danger-solid | success | glass | nav`, tailles `sm | md | lg`, prop `action` qui choisit l'icône et l'animation (generate, add, copy, save, edit, reply, back, login, signup, logout, search, filter, block, unblock, refresh, download, upload, send, pay, forward, external, confirm, reveal, key, close). États : `loading`, `pendingLabel`, `successLabel`, `errorLabel`.
 - `CopyButton`, `ConfirmButton`, `DeleteButton` (suppression, `open` dans une fenêtre de confirmation), `BackButton` (« Retour »).
-- `Switch` (interrupteur 3D, `size="sm"` dans les listes), `Checkbox` pour les consentements.
+- `Switch` (interrupteur sobre aux couleurs de la palette, `size="sm"` dans les listes), `Checkbox` pour les consentements.
 - `Input`, `Textarea`, `Select`, `EmailSubmitField` (champ e-mail + envoi).
 - `Dialog`, `Popover`, `Toast` / `Notification` (success, error, warning, info), `announce()` pour les lecteurs d'écran.
 - `Container`, `PageHeader`, `Panel`, `Notice`, `Status`, `Tag`, `Meter`, `Segmented`, `Tabs`, `Accordion`, `EmptyState`, `Spinner`, `Kbd`, `Logo`, `LogoMark`.
@@ -71,7 +71,7 @@ Une action = une interaction : un clic déclenche une seule chose, clairement no
 - Transition de page : `app/template.tsx` fait apparaître `#contenu` en fondu (`--dur-3`) après une navigation interne, jamais au premier affichage (pas d'impact sur le LCP), jamais sous `prefers-reduced-motion`. Opacité seule : une translation créerait un bloc conteneur pour les éléments `position: fixed` (notifications).
 - Le mouvement répond à une action ou guide l'attention une seule fois ; pas de « fondu-montée » sur chaque section.
 - Toujours respecter `prefers-reduced-motion` (règle globale dans `globals.css`, plus des replis spécifiques si une animation porte du sens).
-- Pas de bibliothèque d'animation lourde : CSS, `IntersectionObserver`, `requestAnimationFrame`.
+- Par défaut : CSS, `IntersectionObserver`, `requestAnimationFrame`. Motion seulement quand une animation retenue l'exige (ressorts, mise en page, sorties), GSAP jamais sans accord sur sa licence, et jamais deux systèmes pour la même animation. Règle de choix complète : skill `atelier-ui`, fichier `references/animations.md`.
 
 ## Accessibilité
 
