@@ -146,23 +146,31 @@ export function BetaPanel({ onFeedbackSent, lang = 'fr' }: { onFeedbackSent: () 
 
   return (
     <>
-      <div className="beta-status">
-        <Notice
-          tone={tone}
-          title={phaseLabel}
-          actions={!status.final_sent ? <Button size="sm" action="edit" onClick={() => setOpen(true)}>{text.give}</Button> : undefined}
-        >
-          <span role="status">{thanks ? text.sent : message}</span>
-        </Notice>
-        {status.final_sent && (
+      {tone === 'info' && !thanks ? (
+        <div className="beta-strip">
+          <span className="beta-strip__phase">{phaseLabel}</span>
+          <span className="beta-strip__msg" role="status">{message}</span>
+          <Button size="sm" variant="ghost" action="edit" onClick={() => setOpen(true)}>{text.give}</Button>
+        </div>
+      ) : (
+        <div className="beta-status">
           <Notice
-            title={text.shareTitle}
-            actions={<ButtonLink href={TRUSTPILOT_REVIEW_URL} variant="secondary" size="sm" action="external">{text.trustpilot}</ButtonLink>}
+            tone={tone}
+            title={phaseLabel}
+            actions={!status.final_sent ? <Button size="sm" action="edit" onClick={() => setOpen(true)}>{text.give}</Button> : undefined}
           >
-            {text.shareText}
+            <span role="status">{thanks ? text.sent : message}</span>
           </Notice>
-        )}
-      </div>
+          {status.final_sent && (
+            <Notice
+              title={text.shareTitle}
+              actions={<ButtonLink href={TRUSTPILOT_REVIEW_URL} variant="secondary" size="sm" action="external">{text.trustpilot}</ButtonLink>}
+            >
+              {text.shareText}
+            </Notice>
+          )}
+        </div>
+      )}
       {open && (
         <FeedbackForm
           status={status}

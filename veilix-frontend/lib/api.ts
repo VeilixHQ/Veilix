@@ -430,7 +430,10 @@ export type PackAvailability = { total: number; taken: number; remaining: number
 export async function getPackAvailability(): Promise<PackAvailability> {
   const res = await fetch(`${API_URL}/pack/availability`, { cache: 'no-store' })
   if (!res.ok) throw new ApiError(res.status, 'Compteur indisponible')
-  return res.json()
+  const data = await res.json() as Partial<PackAvailability> | null
+  const count = (value: unknown) => typeof value === 'number' && Number.isFinite(value) && value >= 0
+  if (!data || !count(data.total) || !count(data.remaining) || !count(data.taken)) throw new ApiError(502, 'Compteur indisponible')
+  return { total: data.total as number, taken: data.taken as number, remaining: data.remaining as number, plus_available: data.plus_available === true }
 }
 
 export async function pwnedPasswordRange(prefix: string): Promise<string> {

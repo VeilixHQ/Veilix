@@ -1,6 +1,6 @@
 'use client'
 import Link from 'next/link'
-import { Activity, ArrowRight, ArrowUpRight, Ban, CodeXml, KeyRound, LockKeyhole, Mail, Route, Server, ShieldAlert, UserX, type LucideIcon } from 'lucide-react'
+import { ArrowRight, ArrowUpRight } from 'lucide-react'
 import { SiteNav } from '@/components/landing/SiteNav'
 import { SiteFooter } from '@/components/landing/SiteFooter'
 import { T } from '@/lib/translations'
@@ -11,13 +11,10 @@ import { EmailFlow } from '@/components/security/EmailFlow'
 import { KeyChain } from '@/components/security/KeyChain'
 import '@/components/security/security.css'
 
-function Block({ id, icon: Icon, title, intro, children }: { id: string; icon: LucideIcon; title: string; intro?: string; children: React.ReactNode }) {
+function Block({ id, title, intro, children }: { id: string; title: string; intro?: string; children: React.ReactNode }) {
   return (
     <section id={id} aria-labelledby={`${id}-title`} className="sec-block">
-      <div className="sec-block__head">
-        <span className="sec-block__icon" aria-hidden><Icon /></span>
-        <h2 id={`${id}-title`} className="sec-block__title">{title}</h2>
-      </div>
+      <h2 id={`${id}-title`} className="sec-block__title">{title}</h2>
       {intro && <p className="sec-text sec-block__intro">{intro}</p>}
       {children}
     </section>
@@ -82,31 +79,31 @@ export default function Securite() {
           </nav>
 
           <div className="sec-blocks">
-            <Block id="etat" icon={Activity} title={x.status.title} intro={x.status.intro}>
+            <Block id="etat" title={x.status.title} intro={x.status.intro}>
               <StatusPanel lang={lang} />
             </Block>
 
-            <Block id="trajet" icon={Route} title={x.flow.title} intro={x.flow.intro}>
+            <Block id="trajet" title={x.flow.title} intro={x.flow.intro}>
               <EmailFlow lang={lang} />
             </Block>
 
-            <Block id="chiffrement" icon={LockKeyhole} title={x.rest.title} intro={x.rest.intro}>
+            <Block id="chiffrement" title={x.rest.title} intro={x.rest.intro}>
               <KeyChain lang={lang} />
             </Block>
 
-            <Block id="knows" icon={UserX} title={s.knows.title}>
+            <Block id="knows" title={s.knows.title}>
               <p className="sec-strong">{s.knows.lead}</p>
               <p className="sec-text">{s.knows.body}</p>
               <Link href="/confidentialite" className="sec-link">{s.knows.link}<ArrowRight aria-hidden /></Link>
             </Block>
 
-            <Block id="does-not" icon={Ban} title={s.doesNot.title}>
+            <Block id="does-not" title={s.doesNot.title}>
               <ul className="sec-list">
                 {s.doesNot.items.map(item => <li key={item}>{item}</li>)}
               </ul>
             </Block>
 
-            <Block id="key" icon={KeyRound} title={s.key.title}>
+            <Block id="key" title={s.key.title}>
               <ol className="sec-steps">
                 {s.key.steps.map((step, i) => (
                   <li key={step} data-last={i === s.key.steps.length - 1 || undefined}>{step}</li>
@@ -114,7 +111,7 @@ export default function Securite() {
               </ol>
             </Block>
 
-            <Block id="verify" icon={CodeXml} title={s.verify.title}>
+            <Block id="verify" title={s.verify.title}>
               <p className="sec-text">{s.verify.body}</p>
               <a href="https://github.com/VeilixHQ/Veilix" target="_blank" rel="noopener noreferrer" className="sec-link">
                 {s.verify.link}<ArrowUpRight aria-hidden />
@@ -122,7 +119,7 @@ export default function Securite() {
               </a>
             </Block>
 
-            <Block id="infra" icon={Server} title={s.infra.title}>
+            <Block id="infra" title={s.infra.title}>
               <p className="sec-strong">{s.infra.lead}</p>
               <dl className="sec-infra">
                 {s.infra.rows.map(row => (
@@ -135,7 +132,7 @@ export default function Securite() {
               <Link href="/confidentialite" className="sec-link">{s.infra.link}<ArrowRight aria-hidden /></Link>
             </Block>
 
-            <Block id="leaks" icon={ShieldAlert} title={x.leaks.title}>
+            <Block id="leaks" title={x.leaks.title}>
               <p className="sec-text">{x.leaks.body}</p>
               <div className="sec-links">
                 <Link href="/adresse-mail-piratee" className="sec-link">{x.leaks.mail}<ArrowRight aria-hidden /></Link>
@@ -143,7 +140,7 @@ export default function Securite() {
               </div>
             </Block>
 
-            <Block id="report" icon={Mail} title={s.report.title}>
+            <Block id="report" title={s.report.title}>
               <p className="sec-text">{s.report.body}</p>
               <p className="sec-commitment">{s.report.pending}</p>
               <a href="mailto:security@veilix.fr" className="ui-btn ui-btn--secondary sec-report">{s.report.cta}</a>

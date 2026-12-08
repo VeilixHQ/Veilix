@@ -55,6 +55,8 @@ Pour toute fonctionnalité ajoutée, écrire un test qui exerce le vrai parcours
 
 Pour chaque écran modifié, prendre une capture en 1280 px et en 390 px et la regarder réellement : alignements, hiérarchie, débordements, textes coupés, contraste, états survol / focus / désactivé / chargement / erreur / vide. Vérifier aussi la navigation au clavier (Tab, Entrée, Espace, Échap) et `prefers-reduced-motion`.
 
+Puis lancer le détecteur d'Impeccable (lecture seule, sans appel réseau) depuis `veilix-frontend` : `../.claude/skills/impeccable/scripts/impeccable detect app components`, et sur la page servie (`… detect http://localhost:3100/<page>`) quand un écran change beaucoup. Un nouveau signalement dans les fichiers modifiés se corrige ou se justifie dans le rapport. Signalements connus et assumés : les maquettes de produit de l’accueil (`div.demo-alias`, `div.showcase__app`), cartes dans un cadre parce qu’elles représentent une interface, et le voile du hero (`div.veil-under__label`), masquage voulu dont le texte reste lu par les lecteurs d’écran.
+
 ## 5. Accessibilité
 
 - Un seul `h1` par page, titres dans l'ordre, `lang` sur `html`.

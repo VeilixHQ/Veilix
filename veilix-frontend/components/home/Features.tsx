@@ -1,6 +1,4 @@
-'use client'
-import { useEffect, useRef } from 'react'
-import { ArrowDown, ArrowRight, Ban, FileKey, Globe, Inbox, Paperclip, Reply, ShieldAlert, Sparkles } from 'lucide-react'
+import { ArrowRight, Ban, FileKey, Globe, Inbox, Paperclip, Reply, ShieldAlert, Sparkles } from 'lucide-react'
 import type { HomeText } from '@/lib/translations-home'
 import { ButtonLink, Container, LogoMark } from '@/components/ui'
 
@@ -66,84 +64,40 @@ function Illustration({ kind, art }: { kind: string; art: Art }) {
   }
 }
 
-export function Timeline({ text }: { text: HomeText['features'] }) {
-  const rootRef = useRef<HTMLElement>(null)
-
-  useEffect(() => {
-    const root = rootRef.current
-    if (!root) return
-    const items = Array.from(root.querySelectorAll<HTMLElement>('.tl-item'))
-    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    if (reduce || !('IntersectionObserver' in window)) {
-      root.style.setProperty('--tl-p', '1')
-      items.forEach(item => { item.dataset.visible = 'true' })
-      return
-    }
-    items.forEach(item => { item.dataset.visible = 'false' })
-    const observer = new IntersectionObserver(entries => {
-      entries.forEach(entry => {
-        if (entry.isIntersecting) {
-          (entry.target as HTMLElement).dataset.visible = 'true'
-          observer.unobserve(entry.target)
-        }
-      })
-    }, { rootMargin: '0px 0px -18% 0px', threshold: 0.15 })
-    items.forEach(item => observer.observe(item))
-
-    const track = root.querySelector<HTMLElement>('.tl-list')
-    let frame = 0
-    const update = () => {
-      frame = 0
-      if (!track) return
-      const rect = track.getBoundingClientRect()
-      const anchor = window.innerHeight * 0.62
-      const p = Math.min(Math.max((anchor - rect.top) / rect.height, 0), 1)
-      root.style.setProperty('--tl-p', p.toFixed(4))
-    }
-    const onScroll = () => { if (!frame) frame = window.requestAnimationFrame(update) }
-    update()
-    window.addEventListener('scroll', onScroll, { passive: true })
-    window.addEventListener('resize', onScroll)
-    return () => {
-      observer.disconnect()
-      window.removeEventListener('scroll', onScroll)
-      window.removeEventListener('resize', onScroll)
-      if (frame) window.cancelAnimationFrame(frame)
-    }
-  }, [])
-
+export function Features({ text }: { text: HomeText['features'] }) {
   return (
-    <section ref={rootRef} className="home-section tl" aria-labelledby="home-features">
+    <section className="home-section features" aria-labelledby="home-features">
       <Container>
-        <header className="tl-head">
+        <div className="home-head">
           <h2 id="home-features" className="ui-h1">{text.title}</h2>
           <p>{text.sub}</p>
-        </header>
-        <div className="tl-list">
-          <div className="tl-line" aria-hidden>
-            <span className="tl-line__fill" />
-            <span className="tl-line__head"><ArrowDown /></span>
-          </div>
-          <ol>
-            {text.items.map((item, i) => (
-              <li key={item.title} className="tl-item" data-side={i % 2 === 0 ? 'left' : 'right'}>
-                <span className="tl-item__num" aria-hidden>{String(i + 1).padStart(2, '0')}</span>
-                <div className="tl-item__body">
-                  <span className="tl-item__index" aria-hidden>{String(i + 1).padStart(2, '0')}</span>
-                  <h3 className="ui-h3">
-                    {item.title}
-                    {'pack' in item && item.pack && <span className="ui-tag ui-tag--outline tl-item__pack">{text.pack}</span>}
-                  </h3>
-                  <p>{item.text}</p>
-                </div>
-                <div className="tl-item__art" aria-hidden>
-                  <Illustration kind={item.art} art={text.art} />
-                </div>
-              </li>
-            ))}
-          </ol>
         </div>
-        <div className="home-cta home-cta--center">
+        <div className="features__groups">
+          {text.groups.map(group => (
+            <section key={group.title} className="features__group" aria-labelledby={`features-${group.arts[0]}`}>
+              <h3 id={`features-${group.arts[0]}`} className="features__group-title">{group.title}</h3>
+              <ul className="features__list">
+                {group.arts.map(kind => {
+                  const item = text.items.find(entry => entry.art === kind)
+                  if (!item) return null
+                  return (
+                    <li key={item.title} className="features__item">
+                      <div className="features__art" aria-hidden>
+                        <Illustration kind={item.art} art={text.art} />
+                      </div>
+                      <h4 className="features__title">
+                        {item.title}
+                        {'pack' in item && item.pack && <span className="ui-tag ui-tag--outline features__pack">{text.pack}</span>}
+                      </h4>
+                      <p>{item.text}</p>
+                    </li>
+                  )
+                })}
+              </ul>
+            </section>
+          ))}
+        </div>
+        <div className="home-cta">
           <ButtonLink href={text.cta.href} variant="secondary" action="forward">{text.cta.label}</ButtonLink>
         </div>
       </Container>

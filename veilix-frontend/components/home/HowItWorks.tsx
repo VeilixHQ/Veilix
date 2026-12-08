@@ -204,7 +204,7 @@ export function HowItWorks({ text, signupOpen, startHref }: { text: HomeText['ho
             ) : null}
           </div>
         </div>
-        <div className="home-cta home-cta--center">
+        <div className="home-cta">
           {signupOpen
             ? <ButtonLink href={startHref} variant="secondary" action="signup">{text.cta.create}</ButtonLink>
             : <ButtonLink href="#vitrine" variant="secondary" action="forward">{text.cta.tryDemo}</ButtonLink>}

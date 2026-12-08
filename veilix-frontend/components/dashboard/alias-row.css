@@ -22,8 +22,8 @@
 .alias-note[data-empty] { color: var(--ink-3); }
 .alias-note__input { max-width: 300px; height: 34px; margin-top: 4px; font-size: var(--t-sm); }
 @media (max-width: 860px) {
-  .alias-row--compact { grid-template-columns: minmax(0, 1fr); }
-  .alias-row--compact .alias-row__actions { grid-column: 1; justify-content: space-between; }
+  .alias-row--compact { grid-template-columns: minmax(0, 1fr) auto; align-items: start; column-gap: var(--s-3); }
+  .alias-row--compact .alias-row__actions { grid-column: 2; flex-direction: column; justify-content: flex-start; gap: 0; margin-top: -8px; margin-right: -4px; padding-top: 0; border-top: 0; }
 }
 .alias-row { transition: opacity var(--dur-2) var(--ease), transform var(--dur-2) var(--ease), border-color var(--dur-1) var(--ease), box-shadow var(--dur-1) var(--ease); }
 .alias-row[data-leaving] { opacity: 0; transform: translateX(8px); pointer-events: none; }

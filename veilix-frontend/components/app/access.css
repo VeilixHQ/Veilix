@@ -65,6 +65,7 @@
 .seed-paste { display: flex; gap: 8px; }
 .seed-paste__input { flex: 1; min-width: 0; height: 44px; padding: 0 14px; border: 1px dashed var(--veil-6); border-radius: var(--r-md); background: var(--surface-sunken); color: var(--ink-2); font: inherit; font-size: var(--t-sm); outline: none; }
 .seed-paste__input:focus { border-style: solid; border-color: var(--ink); box-shadow: 0 0 0 4px var(--focus); }
+.seed-paste__input::placeholder { color: var(--ink-3); opacity: 1; }
 .seed-paste .ui-btn { --h: 44px; flex: none; }
 
 @media (max-width: 420px) {

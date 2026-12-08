@@ -16,13 +16,6 @@ Certains éléments de l’interface s’inspirent de composants publiés sur Ui
 - Licence : MIT, Copyright (c) AKAspidey01 (Sai Ganesh)
 - Fichiers : `components/ui/BackButton.tsx`, `components/ui/back-button.css`
 
-## Interrupteur 3D
-
-- Source : https://uiverse.io/r7chardgh/dry-rabbit-69
-- Auteur : r7chardgh (Richard Tsang)
-- Licence : MIT, Copyright (c) r7chardgh (Richard Tsang)
-- Fichiers : `components/ui/Switch.tsx`, `components/ui/switch.css`
-
 ## Bouton « Mettre une étoile sur GitHub »
 
 - Source : https://uiverse.io/elijahgummer/unlucky-rattlesnake-65

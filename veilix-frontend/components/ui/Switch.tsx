@@ -1,7 +1,3 @@
-/*
- * From Uiverse.io by r7chardgh - https://uiverse.io/r7chardgh/dry-rabbit-69
- * MIT License, Copyright (c) r7chardgh (Richard Tsang)
- */
 'use client'
 import './switch.css'
 
@@ -18,10 +14,10 @@ type SwitchProps = {
 
 export function Switch({ checked, onChange, label, busy, disabled, id, size = 'md', describedBy }: SwitchProps) {
   return (
-    <label className={`vx-switch vx-switch--${size}`} data-busy={busy || undefined} data-disabled={disabled || undefined}>
+    <label className={`ui-switch ui-switch--${size}`} data-busy={busy || undefined} data-disabled={disabled || undefined}>
       <input
         id={id}
-        className="vx-switch__cb"
+        className="ui-switch__cb"
         type="checkbox"
         role="switch"
         checked={checked}
@@ -32,9 +28,8 @@ export function Switch({ checked, onChange, label, busy, disabled, id, size = 'm
         disabled={disabled}
         onChange={e => { if (!busy) onChange(e.target.checked) }}
       />
-      <span className="vx-switch__toggle" aria-hidden>
-        <span className="vx-switch__left">off</span>
-        <span className="vx-switch__right">on</span>
+      <span className="ui-switch__track" aria-hidden>
+        <span className="ui-switch__thumb" />
       </span>
     </label>
   )

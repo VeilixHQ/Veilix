@@ -37,21 +37,24 @@ test('l’accueil suit l’ordre prévu avec un seul libellé principal', async 
   await page.goto('/')
   await settle(page)
   const order = await page.locator('main > section').evaluateAll(sections => sections.map(section => section.className.split(' ').find((name: string) => name !== 'home-section') ?? ''))
-  expect(order).toEqual(['home-hero', 'demo-section', 'tl', 'showcase', 'journey', 'proofs', 'final'])
+  expect(order).toEqual(['home-hero', 'demo-section', 'features', 'showcase', 'journey', 'proofs', 'final'])
   const primaries = page.locator('main a.ui-btn--primary')
   await expect(primaries).toHaveCount(3)
   expect(new Set(await primaries.allInnerTexts()).size).toBe(1)
 })
 
-test('la frise présente six fonctionnalités et mène aux offres', async ({ page, api }) => {
+test('les six fonctionnalités sont rangées en trois usages et mènent aux offres', async ({ page, api }) => {
   void api
   await page.goto('/')
   await settle(page)
-  const titles = page.locator('.tl-item h3')
+  const section = page.locator('.features')
+  expect(await section.locator('h3').allInnerTexts()).toEqual(['Protéger votre adresse', 'Maîtriser vos échanges', 'Garder le contrôle'])
+  const titles = section.locator('.features__item h4')
   await expect(titles).toHaveCount(6)
   const names = await titles.evaluateAll(nodes => nodes.map(node => node.firstChild?.textContent?.trim()))
-  expect(names).toEqual(['Un alias par site', 'Relais vers votre boîte', 'Répondre depuis l’alias', 'Garder le contrôle', 'Alertes de fuite', 'Chiffrement PGP'])
-  await expect(page.locator('.tl').getByRole('link', { name: 'Comparer les offres' })).toHaveAttribute('href', '/pricing')
+  expect(names).toEqual(['Un alias par site', 'Alertes de fuite', 'Relais vers votre boîte', 'Répondre depuis l’alias', 'Bloquer et désactiver', 'Chiffrement PGP'])
+  await expect(section.locator('.features__pack')).toHaveCount(2)
+  await expect(section.getByRole('link', { name: 'Comparer les offres' })).toHaveAttribute('href', '/pricing')
 })
 
 test('la démo propose de créer un alias quand l’inscription est ouverte', async ({ page, api }) => {
@@ -150,8 +153,10 @@ test('les preuves affichent les étoiles et l’état réels', async ({ page, ap
   await proofs.scrollIntoViewIfNeeded()
   await expect(proofs.getByText('4 étoiles sur GitHub')).toBeVisible()
   await expect(proofs.getByText('Tous les services fonctionnent')).toBeVisible()
-  await expect(proofs.getByRole('link', { name: 'Vérifier', exact: false })).toHaveCount(4)
-  const github = proofs.getByRole('link', { name: /Voir le code sur GitHub/ })
+  const claims = proofs.locator('.proofs__claim')
+  await expect(claims).toHaveCount(4)
+  expect(await claims.evaluateAll(links => links.map(link => link.getAttribute('href')))).toEqual(['/securite#key', '/securite#key', '/securite#chiffrement', '/pricing'])
+  const github = proofs.getByRole('link', { name: /VeilixHQ\/Veilix/ })
   await expect(github).toHaveAttribute('href', 'https://github.com/VeilixHQ/Veilix')
   await expect(github).toHaveAttribute('target', '_blank')
 })

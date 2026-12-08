@@ -76,7 +76,7 @@
 @media (max-width: 560px) {
   .ui-pref { grid-template-columns: minmax(0, 1fr) auto; }
   .ui-pref__tag { grid-column: 1; grid-row: 2; justify-self: start; }
-  .ui-pref .vx-switch { grid-column: 2; grid-row: 1 / span 2; }
+  .ui-pref .ui-switch { grid-column: 2; grid-row: 1 / span 2; }
 }
 .device-choice { display: flex; align-items: center; gap: 16px; padding: 12px 12px 12px 14px; border-radius: var(--r-md); border: 1px solid var(--line); background: var(--surface); }
 .device-choice__text { flex: 1; min-width: 0; font-size: 13px; font-weight: 600; color: var(--ink); line-height: 1.5; cursor: pointer; }
