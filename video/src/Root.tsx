@@ -5,6 +5,9 @@ import { CreerUnAlias } from './films/CreerUnAlias'
 import { CouperUnAlias } from './films/CouperUnAlias'
 import { Repondre } from './films/Repondre'
 import { AlerteDeFuite } from './films/AlerteDeFuite'
+import { Briques } from './hero/Briques'
+import { Essai } from './hero/Essai'
+import { HeroFilm } from './hero/HeroFilm'
 
 type Film = { id: string; seconds: number; component: ComponentType<{ lang: Lang }> }
 
@@ -35,6 +38,10 @@ export function Root() {
           defaultProps={{ lang: 'fr' as Lang }}
         />
       )))}
+      <Composition id="hero-fr" component={HeroFilm} durationInFrames={720} fps={30} width={1920} height={1080} defaultProps={{ lang: 'fr' as Lang }} />
+      <Composition id="hero-en" component={HeroFilm} durationInFrames={720} fps={30} width={1920} height={1080} defaultProps={{ lang: 'en' as Lang }} />
+      <Composition id="hero-essai-fr" component={Essai} durationInFrames={240} fps={30} width={1920} height={1080} defaultProps={{ lang: 'fr' as Lang }} />
+      <Composition id="hero-briques" component={Briques} durationInFrames={300} fps={30} width={1920} height={1080} defaultProps={{ lang: 'fr' as Lang }} />
     </>
   )
 }

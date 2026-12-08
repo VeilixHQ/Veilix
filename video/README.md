@@ -33,3 +33,29 @@ Le rendu utilise le Chromium installé par Playwright. Pour en utiliser un autre
 ## Licence de Remotion
 
 Remotion est gratuit pour les particuliers et les entreprises de trois salariés au plus. Au-delà, une licence entreprise est nécessaire : voir [remotion.pro](https://www.remotion.pro).
+
+## Plans utilisés dans le film d’accueil
+
+Tous les plans viennent de [Mixkit](https://mixkit.co) et sont sous « Mixkit Stock Video Free License » : usage commercial autorisé, sans attribution obligatoire. Le script `footage/fetch.mjs` refuse tout clip dont la page n’affiche pas cette licence. Les fichiers téléchargés (`public/footage/`) ne sont pas versionnés.
+
+| Clip | Page Mixkit | Moment du film |
+|---|---|---|
+| 100325 | person-talking-on-a-phone-looking-concerned-100325 | visages agacés |
+| 39790 | worried-and-sad-woman-during-a-phone-call-39790 | visages agacés |
+| 8744 | young-man-upset-and-frustrated-receiving-a-message-8744 | visages agacés |
+| 4517 | annoyed-woman-working-in-a-room-4517 | visages agacés |
+| 25575 | young-very-frustrated-woman-in-front-of-her-computer-25575 | l’héroïne |
+| 4939 | hands-of-a-woman-typing-on-a-laptop-4939 | les mains de l’héroïne |
+| 41171 | hands-typing-on-a-macbook-pro-41171 | tout le monde fait pareil |
+| 1787 | a-woman-writing-an-email-on-her-smartphone-1787 | tout le monde fait pareil |
+| 39774 | hands-of-a-young-woman-typing-on-her-smartphone-39774 | tout le monde fait pareil |
+| 42121 | man-and-woman-buying-online-on-a-laptop-42121 | remplaçant |
+| 100065 | a-young-smiling-woman-enjoys-her-morning-coffee-while-watching-100065 | visages soulagés |
+| 41174 | happy-man-texting-on-his-smartphone-41174 | visages soulagés |
+| 100053 | a-young-smiling-woman-sitting-on-a-comfy-couch-using-100053 | visages soulagés |
+
+Pages : `https://mixkit.co/free-stock-video/<page>/`. Les comédiens ne sont jamais présentés comme des clients de Veilix.
+
+```bash
+node footage/fetch.mjs
+```
