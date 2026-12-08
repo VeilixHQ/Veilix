@@ -281,11 +281,12 @@
 .proofs__label { padding-bottom: var(--s-3); border-bottom: 1px solid var(--ink); font-size: var(--t-md); font-weight: 600; color: var(--ink); }
 .proofs__claims ul { list-style: none; }
 .proofs__claims li { border-bottom: 1px solid var(--line); }
-.proofs__claim { display: flex; align-items: center; justify-content: space-between; gap: var(--s-4); min-height: 56px; padding: var(--s-3) 0; font-size: var(--t-md); color: var(--ink); text-decoration: none; }
-.proofs__claim svg { width: 16px; height: 16px; flex: none; color: var(--link); transition: transform var(--dur-2) var(--ease); }
-.proofs__claim:hover span { text-decoration: underline; text-decoration-color: var(--line-input); text-underline-offset: 4px; }
-.proofs__claim:hover svg { transform: translateX(3px); }
-.proofs__claim:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: var(--r-xs); }
+.proofs__commitments { margin-top: var(--s-8); }
+.proofs__claim, .proofs__commitment { display: flex; align-items: center; justify-content: space-between; gap: var(--s-4); min-height: 56px; padding: var(--s-3) 0; font-size: var(--t-md); color: var(--ink); text-decoration: none; }
+.proofs__claim svg, .proofs__commitment svg { width: 16px; height: 16px; flex: none; color: var(--link); transition: transform var(--dur-2) var(--ease); }
+.proofs__claim:hover span, .proofs__commitment:hover span { text-decoration: underline; text-decoration-color: var(--line-input); text-underline-offset: 4px; }
+.proofs__claim:hover svg, .proofs__commitment:hover svg { transform: translateX(3px); }
+.proofs__claim:focus-visible, .proofs__commitment:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: var(--r-xs); }
 .proofs__blocks { display: flex; flex-direction: column; }
 .proofs__block { display: flex; flex-direction: column; gap: var(--s-2); padding-block: var(--s-6); border-top: 1px solid var(--line); }
 .proofs__block:first-child { padding-top: 0; border-top: 0; }

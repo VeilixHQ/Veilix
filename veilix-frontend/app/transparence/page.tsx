@@ -65,6 +65,11 @@ export default function Transparence() {
       <h3>Anonymat : ce que voient les sites</h3>
       <p>Un site ne voit que votre alias, par exemple <code>x7k2m9pl4q@alias.veilix.fr</code>. Lorsque vous répondez depuis un alias, votre adresse e-mail personnelle est retirée du message avant son envoi. Les limites de cet anonymat sont décrites plus bas.</p>
 
+      <h3 id="continuite">Continuité : si Veilix devait fermer</h3>
+      <p>Si Veilix devait cesser son activité, vous seriez prévenu <strong>au moins 60 jours avant</strong> la date de fermeture, par un e-mail envoyé dans vos boîtes de destination, celles qui reçoivent déjà vos messages et le rapport hebdomadaire. Veilix n’a besoin d’aucune autre donnée pour vous joindre.</p>
+      <p>Jusqu’à cette date, vos alias continuent de relayer vos e-mails normalement. Vous gardez le temps de remplacer chaque alias sur les sites concernés, et vous pouvez exporter à tout moment la liste complète de vos alias, de leurs libellés et de leurs réglages depuis Paramètres.</p>
+      <p>C’est un engagement public, pas une clause des conditions d’utilisation. Il est publié ici pour que chacun puisse le vérifier et nous le rappeler.</p>
+
       <h2 id="donnees">Les données conservées, une par une</h2>
       <Table
         head={['Donnée', 'Pourquoi', 'Protection', 'Durée']}
