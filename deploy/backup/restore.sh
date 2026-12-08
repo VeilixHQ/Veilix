@@ -10,4 +10,4 @@ file="$1"
 key="$2"
 database_url="$3"
 
-age -d -i "$key" "$file" | pg_restore --clean --if-exists --no-owner --no-privileges -d "$database_url"
+age -d -i "$key" "$file" | docker run --rm -i --network host "${PG_IMAGE:-postgres:18-alpine}" pg_restore --clean --if-exists --no-owner --no-privileges -d "$database_url"
