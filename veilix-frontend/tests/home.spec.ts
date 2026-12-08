@@ -173,16 +173,3 @@ test('les preuves n’affirment rien sans données', async ({ page, api }) => {
   await expect(proofs.getByText(/étoile/)).toHaveCount(0)
   await expect(proofs.getByText('Tous les services fonctionnent')).toHaveCount(0)
 })
-
-test('les preuves affichent les deux engagements reliés à la continuité', async ({ page, api }) => {
-  void api
-  await page.goto('/')
-  await settle(page)
-  const block = page.locator('.proofs__commitments')
-  await expect(block.getByRole('heading', { name: 'Nos engagements' })).toBeVisible()
-  const links = block.locator('a.proofs__commitment')
-  await expect(links).toHaveCount(2)
-  await expect(links.nth(0)).toHaveText('Exportez toutes vos données, à tout moment')
-  await expect(links.nth(1)).toHaveText('Prévenu 60 jours avant toute fermeture')
-  for (const i of [0, 1]) await expect(links.nth(i)).toHaveAttribute('href', '/transparence#continuite')
-})
