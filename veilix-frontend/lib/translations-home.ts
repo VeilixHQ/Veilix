@@ -57,19 +57,14 @@ export const HOME = {
     },
     features: {
       title: 'Les fonctionnalités de Veilix.',
-      sub: 'Six fonctions, rangées selon ce qu’elles vous permettent de faire. Celles marquées « Pack de lancement » viennent avec cette offre.',
+      sub: 'Chaque fonctionnalité a un rôle précis : protéger votre adresse, maîtriser vos échanges et garder le contrôle de vos données.',
       pack: 'Pack de lancement',
-      groups: [
-        { title: 'Protéger votre adresse', arts: ['generate', 'alert'] },
-        { title: 'Maîtriser vos échanges', arts: ['relay', 'reply'] },
-        { title: 'Garder le contrôle', arts: ['control', 'pgp'] },
-      ],
       cta: { label: 'Comparer les offres', href: '/pricing' },
       items: [
         { title: 'Un alias par site', text: 'Générez une adresse aléatoire pour chaque site, avec un libellé pour facilement les retrouver.', art: 'generate' },
         { title: 'Relais vers votre boîte', text: 'Les messages sont transférés vers une ou plusieurs boîtes de destination, pièces jointes incluses.', art: 'relay' },
         { title: 'Répondre depuis l’alias', text: 'Répondez à vos interlocuteurs sans dévoiler votre adresse personnelle.', art: 'reply' },
-        { title: 'Bloquer et désactiver', text: 'Bloquez un expéditeur, un domaine ou ses sous-domaines. Désactivez un alias immédiatement et réactivez-le quand vous le souhaitez.', art: 'control' },
+        { title: 'Garder le contrôle', text: 'Bloquez un expéditeur, un domaine ou ses sous-domaines. Désactivez un alias immédiatement et réactivez-le quand vous le souhaitez.', art: 'control' },
         { title: 'Alertes de fuite', text: 'Soyez averti lorsqu’un alias semble avoir été exposé.', art: 'alert', pack: true },
         { title: 'Chiffrement PGP', text: 'Les e-mails relayés peuvent être chiffrés avec votre clé publique.', art: 'pgp', pack: true },
       ],
@@ -125,13 +120,13 @@ export const HOME = {
     },
     proofs: {
       title: 'Rien à croire sur parole.',
-      sub: 'Chaque affirmation de cette page se vérifie : chaque point renvoie à son explication, le code est public, l’état du service est en direct.',
-      claimsLabel: 'Ce que vous pouvez vérifier',
+      sub: 'Chaque affirmation de cette page se vérifie : les chiffres renvoient à leur explication, le code est public, l’état du service est en direct.',
+      verify: 'Vérifier',
       items: [
-        { text: 'Aucun mot de passe à retenir', href: '/securite#key' },
-        { text: 'Trois moyens de récupération : passkey, fichier ou phrase', href: '/securite#key' },
-        { text: 'Une clé de chiffrement propre à chaque compte', href: '/securite#chiffrement' },
-        { text: '14 jours d’essai gratuit, prix garanti', href: '/pricing' },
+        { n: '0', l: 'mot de passe à retenir', href: '/securite#key' },
+        { n: '3', l: 'moyens de récupération : passkey, fichier ou phrase', href: '/securite#key' },
+        { n: '1', l: 'clé de chiffrement propre à chaque compte', href: '/securite#chiffrement' },
+        { n: '14', l: 'jours d’essai gratuit', href: '/pricing' },
       ],
       code: {
         title: 'Code public',
@@ -145,6 +140,7 @@ export const HOME = {
         open: 'Ouvrir la page d’état',
         fallback: 'Consulter la page d’état',
       },
+      cta: 'Voir le code sur GitHub',
     },
     final: {
       title: 'Donnez un alias. Gardez votre adresse.',
@@ -207,19 +203,14 @@ export const HOME = {
     },
     features: {
       title: 'Veilix features.',
-      sub: 'Six features, grouped by what they let you do. Those marked “Launch Pack” come with that plan.',
+      sub: 'Each feature has a precise role: protect your address, stay in charge of your conversations and keep control of your data.',
       pack: 'Launch Pack',
-      groups: [
-        { title: 'Protect your address', arts: ['generate', 'alert'] },
-        { title: 'Manage your conversations', arts: ['relay', 'reply'] },
-        { title: 'Stay in control', arts: ['control', 'pgp'] },
-      ],
       cta: { label: 'Compare plans', href: '/pricing' },
       items: [
         { title: 'One alias per site', text: 'Generate a random address for every site, with a label to find it again easily.', art: 'generate' },
         { title: 'Forwarding to your inbox', text: 'Messages are forwarded to one or several destination inboxes, attachments included.', art: 'relay' },
         { title: 'Reply from the alias', text: 'Reply to people without revealing your personal address.', art: 'reply' },
-        { title: 'Block and disable', text: 'Block a sender, a domain or its subdomains. Disable an alias instantly and re-enable it whenever you want.', art: 'control' },
+        { title: 'Stay in control', text: 'Block a sender, a domain or its subdomains. Disable an alias instantly and re-enable it whenever you want.', art: 'control' },
         { title: 'Leak alerts', text: 'Be warned when an alias seems to have been exposed.', art: 'alert', pack: true },
         { title: 'PGP encryption', text: 'Forwarded emails can be encrypted with your public key.', art: 'pgp', pack: true },
       ],
@@ -275,13 +266,13 @@ export const HOME = {
     },
     proofs: {
       title: 'Nothing to take on trust.',
-      sub: 'Every claim on this page can be checked: each point links to its explanation, the code is public, the service status is live.',
-      claimsLabel: 'What you can check',
+      sub: 'Every claim on this page can be checked: the figures link to their explanation, the code is public, the service status is live.',
+      verify: 'Check',
       items: [
-        { text: 'No password to remember', href: '/securite#key' },
-        { text: 'Three recovery methods: passkey, file or phrase', href: '/securite#key' },
-        { text: 'An encryption key unique to each account', href: '/securite#chiffrement' },
-        { text: '14-day free trial, price locked', href: '/pricing' },
+        { n: '0', l: 'password to remember', href: '/securite#key' },
+        { n: '3', l: 'recovery methods: passkey, file or phrase', href: '/securite#key' },
+        { n: '1', l: 'encryption key unique to each account', href: '/securite#chiffrement' },
+        { n: '14', l: 'days of free trial', href: '/pricing' },
       ],
       code: {
         title: 'Public code',
@@ -295,6 +286,7 @@ export const HOME = {
         open: 'Open the status page',
         fallback: 'Check the status page',
       },
+      cta: 'See the code on GitHub',
     },
     final: {
       title: 'Give an alias. Keep your address.',
