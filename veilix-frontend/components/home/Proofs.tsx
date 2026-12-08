@@ -63,6 +63,19 @@ export function Proofs({ text, lang }: { text: HomeText['proofs']; lang: 'fr' | 
                 </li>
               ))}
             </ul>
+            <div className="proofs__commitments">
+              <h3 className="proofs__label">{text.commitments.label}</h3>
+              <ul>
+                {text.commitments.items.map(item => (
+                  <li key={item.text}>
+                    <Link href={item.href} className="proofs__commitment">
+                      <span>{item.text}</span>
+                      <ArrowRight aria-hidden />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
           </div>
           <div className="proofs__blocks">
             <article className="proofs__block">
