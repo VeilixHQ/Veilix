@@ -125,13 +125,13 @@ La première renvoie `"Veilix running"`, la seconde `404`.
 Lisez d'abord la version de l'ancienne base (adresse fournie par l'hébergeur) :
 
 ```bash
-docker run --rm postgres:16-alpine psql "$ANCIENNE_DATABASE_URL" -tAc "SHOW server_version"
+docker run --rm postgres:18-alpine psql "$ANCIENNE_DATABASE_URL" -tAc "SHOW server_version"
 ```
 
-Si elle commence par `16`, rien à changer. Si elle est plus récente, remplacez `postgres:16-alpine` par la même version majeure dans `app/compose.yml` **avant** le premier démarrage de la pile, et dans la commande ci-dessous. Puis :
+La pile utilise PostgreSQL 18, comme les bases Railway. Si la version affichée est plus récente, remplacez `postgres:18-alpine` par la même version majeure dans `app/compose.yml` **avant** le premier démarrage de la pile, et dans la commande ci-dessous. Puis :
 
 ```bash
-docker run --rm postgres:16-alpine pg_dump -Fc "$ANCIENNE_DATABASE_URL" > /run/user/$(id -u)/veilix.dump
+docker run --rm postgres:18-alpine pg_dump -Fc "$ANCIENNE_DATABASE_URL" > /run/user/$(id -u)/veilix.dump
 ```
 
 ```bash
@@ -190,7 +190,7 @@ Chaque fichier porte le numéro du jour de la semaine (`veilix-prod-db-3.age`) e
 
 ## 7. Restaurer
 
-Sur votre ordinateur, avec une base vide (par exemple un conteneur PostgreSQL 16) :
+Sur une machine avec Docker, vers une base vide en PostgreSQL 18 (le script utilise `pg_restore` de l'image `postgres:18-alpine`) :
 
 ```bash
 sftp -P 23 utilisateur@hôte:dossier/veilix-prod-db-3.age .
