@@ -33,7 +33,7 @@ export default function BlogIndex() {
       <h1>Fuites de données, piratages et protection de vos e-mails</h1>
       <p className="lead">Chaque article décrypte une fuite ou une attaque réelle à partir de ses sources officielles, explique ce qui a été exposé et donne les gestes concrets pour protéger votre adresse e-mail personnelle.</p>
       <p>Nous ne publions que lorsqu&apos;une actualité le justifie : pas d&apos;article de remplissage. Suivez le <a href="/blog/rss.xml">flux RSS</a> pour être prévenu. <Link href="/en/blog" hrefLang="en">English edition</Link>.</p>
-      <p>Nos guides pratiques : <Link href="/adresse-mail-piratee">savoir si votre adresse mail a été piratée</Link>, <Link href="/mot-de-passe-compromis">vérifier si un mot de passe est compromis</Link> et <Link href="/email-jetable">choisir entre email jetable et alias</Link>.</p>
+      <p>Nos guides pratiques : <Link href="/adresse-mail-piratee">savoir si votre adresse mail a été piratée</Link>, <Link href="/mot-de-passe-compromis">vérifier si un mot de passe est compromis</Link> et <Link href="/email-jetable">choisir entre email jetable et alias</Link>. Pour écrire sans révéler votre adresse, lisez notre guide pour <Link href="/blog/envoyer-un-mail-anonyme">envoyer un mail anonyme</Link>, et pour vérifier nos engagements la page <Link href="/faits-verifies">faits vérifiés</Link>.</p>
 
       {posts.length === 0 ? (
         <p>Les premiers articles arrivent dès la prochaine actualité importante. En attendant, découvrez <Link href="/alias-email-anonyme">comment fonctionne un alias email anonyme</Link>.</p>
