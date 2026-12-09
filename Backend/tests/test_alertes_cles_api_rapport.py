@@ -42,7 +42,7 @@ def test_alerte_quand_un_nouveau_domaine_ecrit_apres_l_apprentissage(client, ema
     vieillir(db, alias["id"])
     emails.clear()
     recevoir(client, alias["alias_email"], expediteur="Inconnu <promo@revendeur.com>")
-    assert emails[0]["subject"].startswith("[Fuite possible] ")
+    assert emails[0]["subject"].startswith("[Expéditeur inhabituel] ")
     assert "revendeur.com" in emails[0]["text"]
     donnees = next(a for a in client.get("/alias", headers=entetes(cle)).json() if a["id"] == alias["id"])
     assert donnees["leak_detected_at"]
@@ -54,7 +54,7 @@ def test_pas_d_alerte_pendant_l_apprentissage_ni_pour_un_domaine_connu(client, e
     recevoir(client, alias["alias_email"], expediteur="Partenaire <x@mailing.net>")
     vieillir(db, alias["id"])
     recevoir(client, alias["alias_email"], expediteur="Boutique <factures@sav.boutique.fr>")
-    assert not any(e["subject"].startswith("[Fuite possible]") for e in emails)
+    assert not any(e["subject"].startswith("[Expéditeur inhabituel]") for e in emails)
 
 
 def test_alerte_desactivable_et_reservee_au_pack(client, emails, db):
@@ -63,7 +63,7 @@ def test_alerte_desactivable_et_reservee_au_pack(client, emails, db):
     vieillir(db, alias["id"])
     emails.clear()
     recevoir(client, alias["alias_email"], expediteur="Inconnu <promo@revendeur.com>")
-    assert not emails[0]["subject"].startswith("[Fuite possible]")
+    assert not emails[0]["subject"].startswith("[Expéditeur inhabituel]")
 
 
 def test_ignorer_l_alerte(client, emails, db):

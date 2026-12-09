@@ -1,20 +1,14 @@
 'use client'
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Button } from '@/components/Button'
+import { Button, ButtonLink, DeleteButton, Dialog, Notice, Panel, Textarea } from '@/components/ui'
 import { BetaFeedback, BetaKeyStatus, deleteMyAccount, getMyBetaStatus, sendBetaFeedback } from '@/lib/api'
-import { TRUSTPILOT_REVIEW_URL, formatDate } from '@/lib/beta'
+import { TRUSTPILOT_REVIEW_URL, formatDate, isPast } from '@/lib/beta'
 import { forgetIdentity } from '@/lib/crypto'
+import { APP } from '@/lib/translations-app'
+import type { Lang } from '@/lib/translations'
 
-const FEATURES: { id: string; label: string }[] = [
-  { id: 'creation', label: "Création d'alias" },
-  { id: 'transfert', label: 'Réception des e-mails' },
-  { id: 'reponse', label: 'Réponse depuis un alias' },
-  { id: 'desactivation', label: 'Désactivation' },
-  { id: 'suppression', label: 'Suppression' },
-  { id: 'tags', label: 'Tags' },
-  { id: 'tableau_de_bord', label: 'Tableau de bord' },
-]
+const FEATURES = ['creation', 'transfert', 'reponse', 'desactivation', 'suppression', 'tags', 'tableau_de_bord']
 
 const EMPTY: BetaFeedback = {
   features_tried: [],
@@ -26,24 +20,25 @@ const EMPTY: BetaFeedback = {
   recommend_why: '',
 }
 
-const PANEL: React.CSSProperties = { background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink),0.06)', borderRadius: 12, padding: '16px 20px' }
-const FIELD_LABEL: React.CSSProperties = { display: 'block', fontSize: 13, fontWeight: 600, color: 'var(--c-cbd5e1)', marginBottom: 8 }
-const TEXTAREA: React.CSSProperties = { width: '100%', minHeight: 72, padding: '10px 12px', background: 'var(--c-0a0a0c)', border: '1px solid rgba(var(--ink),0.08)', borderRadius: 8, color: 'var(--c-f1f5f9)', fontSize: 13, fontFamily: 'Inter, sans-serif', resize: 'vertical', boxSizing: 'border-box' }
-
-function Choice({ name, value, options, onChange }: { name: string; value: string; options: [string, string][]; onChange: (v: string) => void }) {
+function Choice({ name, legend, value, options, onChange }: { name: string; legend: string; value: string; options: [string, string][]; onChange: (v: string) => void }) {
   return (
-    <div role="radiogroup" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-      {options.map(([id, label]) => (
-        <label key={id} htmlFor={`${name}-${id}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '6px 12px', borderRadius: 8, fontSize: 12.5, cursor: 'pointer', border: `1px solid ${value === id ? 'rgba(124,58,237,0.5)' : 'rgba(var(--ink),0.08)'}`, background: value === id ? 'rgba(124,58,237,0.12)' : 'transparent', color: value === id ? 'var(--c-c4b5fd)' : 'var(--c-94a3b8)' }}>
-          <input id={`${name}-${id}`} type="radio" name={name} value={id} checked={value === id} onChange={() => onChange(id)} style={{ accentColor: '#7c3aed' }} />
-          {label}
-        </label>
-      ))}
-    </div>
+    <fieldset className="choice">
+      <legend className="ui-label">{legend}</legend>
+      <div className="choice__options">
+        {options.map(([id, label]) => (
+          <label key={id} className="choice__option">
+            <input type="radio" name={name} value={id} checked={value === id} onChange={() => onChange(id)} />
+            <span>{label}</span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
   )
 }
 
-function FeedbackForm({ status, onClose, onSent }: { status: BetaKeyStatus; onClose: () => void; onSent: (s: BetaKeyStatus) => void }) {
+function FeedbackForm({ status, onClose, onSent, lang }: { status: BetaKeyStatus; onClose: () => void; onSent: (s: BetaKeyStatus) => void; lang: Lang }) {
+  const text = APP[lang].beta
+  const common = APP[lang].common
   const [form, setForm] = useState<BetaFeedback>(EMPTY)
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
@@ -59,70 +54,54 @@ function FeedbackForm({ status, onClose, onSent }: { status: BetaKeyStatus; onCl
     try {
       onSent(await sendBetaFeedback(form))
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Envoi impossible')
+      setError(err instanceof Error ? err.message : text.sendFailed)
     } finally {
       setSending(false)
     }
   }
 
   return (
-    <div role="dialog" aria-modal="true" aria-labelledby="feedback-title" style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.75)', zIndex: 220, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }} onClick={onClose}>
-      <form onSubmit={submit} onClick={e => e.stopPropagation()} style={{ background: 'var(--c-0e0e0e)', border: '1px solid rgba(var(--ink),0.08)', borderRadius: 16, padding: 24, width: '100%', maxWidth: 520, maxHeight: '90vh', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 18 }}>
-        <div>
-          <h2 id="feedback-title" style={{ fontSize: 17, fontWeight: 700, marginBottom: 4 }}>{status.final_window ? 'Mon retour final' : 'Mon retour sur la bêta'}</h2>
-          <p style={{ fontSize: 12.5, color: 'var(--c-64748b)' }}>Quelques minutes suffisent. Ne mettez aucune donnée personnelle ni contenu d&apos;e-mail.</p>
-        </div>
-
-        <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
-          <legend style={FIELD_LABEL}>Qu&apos;avez-vous essayé ?</legend>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            {FEATURES.map(f => (
-              <label key={f.id} htmlFor={`feature-${f.id}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '6px 12px', borderRadius: 8, fontSize: 12.5, cursor: 'pointer', border: '1px solid rgba(var(--ink),0.08)', color: form.features_tried.includes(f.id) ? 'var(--c-c4b5fd)' : 'var(--c-94a3b8)' }}>
-                <input id={`feature-${f.id}`} type="checkbox" checked={form.features_tried.includes(f.id)} onChange={() => toggleFeature(f.id)} style={{ accentColor: '#7c3aed' }} />
-                {f.label}
+    <Dialog
+      open
+      onClose={onClose}
+      wide
+      closeLabel={common.close}
+      title={status.final_window ? text.finalTitle : text.title}
+      description={text.description}
+    >
+      <form onSubmit={submit} className="form-stack">
+        <fieldset className="choice">
+          <legend className="ui-label">{text.tried}</legend>
+          <div className="choice__options">
+            {FEATURES.map(id => (
+              <label key={id} className="choice__option">
+                <input type="checkbox" checked={form.features_tried.includes(id)} onChange={() => toggleFeature(id)} />
+                <span>{text.features[id]}</span>
               </label>
             ))}
           </div>
         </fieldset>
-
-        <div>
-          <span style={FIELD_LABEL}>Avez-vous réussi à créer, utiliser et supprimer un alias ?</span>
-          <Choice name="lifecycle" value={form.alias_lifecycle} options={[['oui', 'Oui'], ['partiel', 'En partie'], ['non', 'Non']]} onChange={v => setForm(f => ({ ...f, alias_lifecycle: v as BetaFeedback['alias_lifecycle'] }))} />
+        <Choice name="lifecycle" legend={text.lifecycle} value={form.alias_lifecycle} options={[['oui', text.yes], ['partiel', text.partly], ['non', text.no]]} onChange={v => setForm(f => ({ ...f, alias_lifecycle: v as BetaFeedback['alias_lifecycle'] }))} />
+        <Choice name="forwarding" legend={text.forwarding} value={form.forwarding_ok} options={[['oui', text.yes], ['partiel', text.notAlways], ['non', text.no], ['pas_teste', text.notTested]]} onChange={v => setForm(f => ({ ...f, forwarding_ok: v as BetaFeedback['forwarding_ok'] }))} />
+        <Textarea label={text.problem} maxLength={2000} value={form.problem} onChange={e => setForm(f => ({ ...f, problem: e.target.value }))} />
+        <Textarea label={text.unclear} maxLength={2000} value={form.unclear} onChange={e => setForm(f => ({ ...f, unclear: e.target.value }))} />
+        <div className="ui-field">
+          <label htmlFor="feedback-recommend" className="ui-label">{text.recommend}<span className="ui-num feedback-score">{form.recommend} / 10</span></label>
+          <input id="feedback-recommend" type="range" min={0} max={10} value={form.recommend} onChange={e => setForm(f => ({ ...f, recommend: Number(e.target.value) }))} className="range" />
+          <Textarea aria-label={text.why} placeholder={text.why} maxLength={1000} value={form.recommend_why} onChange={e => setForm(f => ({ ...f, recommend_why: e.target.value }))} className="feedback-why" />
         </div>
-
-        <div>
-          <span style={FIELD_LABEL}>Les e-mails ont-ils été transférés correctement ?</span>
-          <Choice name="forwarding" value={form.forwarding_ok} options={[['oui', 'Oui'], ['partiel', 'Pas toujours'], ['non', 'Non'], ['pas_teste', 'Pas testé']]} onChange={v => setForm(f => ({ ...f, forwarding_ok: v as BetaFeedback['forwarding_ok'] }))} />
-        </div>
-
-        <div>
-          <label htmlFor="feedback-problem" style={FIELD_LABEL}>Une erreur ou une difficulté ? À quelle étape ?</label>
-          <textarea id="feedback-problem" maxLength={2000} value={form.problem} onChange={e => setForm(f => ({ ...f, problem: e.target.value }))} style={TEXTAREA} />
-        </div>
-
-        <div>
-          <label htmlFor="feedback-unclear" style={FIELD_LABEL}>Qu&apos;est-ce qui vous a paru peu clair ou à améliorer ?</label>
-          <textarea id="feedback-unclear" maxLength={2000} value={form.unclear} onChange={e => setForm(f => ({ ...f, unclear: e.target.value }))} style={TEXTAREA} />
-        </div>
-
-        <div>
-          <label htmlFor="feedback-recommend" style={FIELD_LABEL}>Recommanderiez-vous Veilix ? <span style={{ color: 'var(--c-a78bfa)' }}>{form.recommend} / 10</span></label>
-          <input id="feedback-recommend" type="range" min={0} max={10} value={form.recommend} onChange={e => setForm(f => ({ ...f, recommend: Number(e.target.value) }))} style={{ width: '100%', accentColor: '#7c3aed' }} />
-          <textarea aria-label="Pourquoi ?" placeholder="Pourquoi ?" maxLength={1000} value={form.recommend_why} onChange={e => setForm(f => ({ ...f, recommend_why: e.target.value }))} style={{ ...TEXTAREA, minHeight: 56, marginTop: 8 }} />
-        </div>
-
-        {error && <p role="alert" style={{ fontSize: 13, color: 'var(--c-f87171)' }}>{error}</p>}
-
-        <div style={{ display: 'flex', gap: 10 }}>
-          <Button type="button" variant="secondary" size="md" onClick={onClose} style={{ flex: 1 }}>Annuler</Button>
-          <Button type="submit" variant="primary" size="md" loading={sending} style={{ flex: 1 }}>Envoyer mon retour</Button>
+        {error && <Notice tone="err" role="alert">{error}</Notice>}
+        <div className="feedback-actions">
+          <Button variant="ghost" onClick={onClose}>{common.cancel}</Button>
+          <Button type="submit" action="send" loading={sending} pendingLabel={common.sending}>{text.send}</Button>
         </div>
       </form>
-    </div>
+    </Dialog>
   )
 }
 
-export function BetaPanel({ onFeedbackSent }: { onFeedbackSent: () => void }) {
+export function BetaPanel({ onFeedbackSent, lang = 'fr' }: { onFeedbackSent: () => void; lang?: Lang }) {
+  const text = APP[lang].beta
   const [status, setStatus] = useState<BetaKeyStatus | null>(null)
   const [open, setOpen] = useState(false)
   const [thanks, setThanks] = useState(false)
@@ -147,49 +126,55 @@ export function BetaPanel({ onFeedbackSent }: { onFeedbackSent: () => void }) {
   }, [])
 
   if (!status || !status.phase) return null
+  if (status.ends_at && isPast(status.ends_at) && !status.suspended_for_feedback) return null
 
-  const phaseLabel = status.phase === 'private' ? 'Bêta privée' : 'Bêta publique'
-  let tone = { color: 'var(--c-a78bfa)', border: 'rgba(124,58,237,0.25)', bg: 'rgba(124,58,237,0.06)' }
-  let message = status.feedback_due_at ? `Prochain retour attendu le ${formatDate(status.feedback_due_at)}.` : 'Merci pour vos retours.'
+  const phaseLabel = status.phase === 'private' ? text.private : text.public
+  let tone: 'info' | 'ok' | 'warn' | 'err' = 'info'
+  let message = status.feedback_due_at ? text.nextDue(formatDate(status.feedback_due_at, lang)) : text.thanks
   if (status.final_sent) {
-    message = 'Retour final reçu. Merci pour votre participation.'
+    tone = 'ok'
+    message = text.finalReceived
   } else if (status.suspended_for_feedback) {
-    tone = { color: 'var(--c-f87171)', border: 'rgba(248,113,113,0.35)', bg: 'rgba(248,113,113,0.06)' }
-    message = 'Accès suspendu faute de retour. Envoyez votre retour pour le réactiver immédiatement.'
+    tone = 'err'
+    message = text.suspended
   } else if (status.overdue) {
-    tone = { color: 'var(--c-fbbf24)', border: 'rgba(251,191,36,0.35)', bg: 'rgba(251,191,36,0.06)' }
-    message = `Retour en retard depuis le ${formatDate(status.feedback_due_at)}. ${status.reminded ? 'Sans retour 48 heures après le rappel, l’accès est suspendu.' : ''}`
+    tone = 'warn'
+    message = `${text.overdue(formatDate(status.feedback_due_at, lang))}${status.reminded ? text.reminded : ''}`
   } else if (status.final_window && status.ends_at) {
-    message = `Retour final attendu avant la clôture du ${formatDate(status.ends_at)}.`
+    message = text.finalDue(formatDate(status.ends_at, lang))
   }
 
   return (
     <>
-      <div style={{ ...PANEL, border: `1px solid ${tone.border}`, background: tone.bg, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap', marginBottom: 20 }}>
-        <div style={{ minWidth: 0, flex: '1 1 260px' }}>
-          <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: tone.color, marginBottom: 4 }}>{phaseLabel}</div>
-          <p style={{ fontSize: 13, color: 'var(--c-cbd5e1)', lineHeight: 1.55 }} role="status">{thanks ? 'Retour envoyé. Merci !' : message}</p>
+      {tone === 'info' && !thanks ? (
+        <div className="beta-strip">
+          <span className="beta-strip__phase">{phaseLabel}</span>
+          <span className="beta-strip__msg" role="status">{message}</span>
+          <Button size="sm" variant="ghost" action="edit" onClick={() => setOpen(true)}>{text.give}</Button>
         </div>
-        {!status.final_sent && (
-          <Button variant="primary" size="sm" onClick={() => setOpen(true)}>Donner mon retour</Button>
-        )}
-      </div>
-      {status.final_sent && (
-        <div style={{ ...PANEL, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap', marginTop: -8, marginBottom: 20 }}>
-          <div style={{ minWidth: 0, flex: '1 1 260px' }}>
-            <p style={{ fontSize: 13, fontWeight: 600, color: 'var(--c-cbd5e1)', marginBottom: 4 }}>Envie de partager votre expérience ?</p>
-            <p style={{ fontSize: 12.5, color: 'var(--c-64748b)', lineHeight: 1.6 }}>
-              Vous pouvez laisser un avis public sur Trustpilot, positif comme négatif. C&apos;est facultatif et sans aucune incidence sur votre accès ou votre offre.
-            </p>
-          </div>
-          <a href={TRUSTPILOT_REVIEW_URL} target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'none' }}>
-            <Button variant="secondary" size="sm">Laisser un avis sur Trustpilot</Button>
-          </a>
+      ) : (
+        <div className="beta-status">
+          <Notice
+            tone={tone}
+            title={phaseLabel}
+            actions={!status.final_sent ? <Button size="sm" action="edit" onClick={() => setOpen(true)}>{text.give}</Button> : undefined}
+          >
+            <span role="status">{thanks ? text.sent : message}</span>
+          </Notice>
+          {status.final_sent && (
+            <Notice
+              title={text.shareTitle}
+              actions={<ButtonLink href={TRUSTPILOT_REVIEW_URL} variant="secondary" size="sm" action="external">{text.trustpilot}</ButtonLink>}
+            >
+              {text.shareText}
+            </Notice>
+          )}
         </div>
       )}
       {open && (
         <FeedbackForm
           status={status}
+          lang={lang}
           onClose={() => setOpen(false)}
           onSent={next => {
             setStatus(next)
@@ -203,7 +188,8 @@ export function BetaPanel({ onFeedbackSent }: { onFeedbackSent: () => void }) {
   )
 }
 
-export function DeleteAccount() {
+export function DeleteAccount({ lang = 'fr' }: { lang?: Lang }) {
+  const text = APP[lang].beta
   const router = useRouter()
   const [confirming, setConfirming] = useState(false)
   const [deleting, setDeleting] = useState(false)
@@ -217,27 +203,27 @@ export function DeleteAccount() {
       await forgetIdentity()
       router.push('/')
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Suppression impossible')
+      setError(err instanceof Error ? err.message : text.deleteFailed)
       setDeleting(false)
     }
   }
 
   return (
-    <div style={{ ...PANEL, border: '1px solid rgba(248,113,113,0.18)' }}>
-      <h2 style={{ fontSize: 14, fontWeight: 700, marginBottom: 4 }}>Quitter Veilix</h2>
-      <p style={{ fontSize: 12.5, color: 'var(--c-64748b)', lineHeight: 1.6, marginBottom: 14 }}>
-        Supprime définitivement votre clé, vos alias, vos destinations et vos retours de bêta. Les e-mails envoyés à vos alias ne seront plus transférés.
-      </p>
+    <Panel
+      tone="danger"
+      title={text.leaveTitle}
+      description={text.leaveText}
+    >
       {confirming ? (
-        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-          <span style={{ fontSize: 13, color: 'var(--c-f87171)', fontWeight: 600 }}>Cette action est irréversible.</span>
-          <Button variant="secondary" size="sm" onClick={() => setConfirming(false)}>Annuler</Button>
-          <Button variant="danger" size="sm" loading={deleting} onClick={remove}>Supprimer définitivement</Button>
+        <div className="leave-confirm">
+          <span className="leave-confirm__warning">{text.irreversible}</span>
+          <Button variant="ghost" size="sm" onClick={() => setConfirming(false)}>{APP[lang].common.cancel}</Button>
+          <DeleteButton size="sm" label={text.deleteForever} openWidth={210} open loading={deleting} onClick={remove} />
         </div>
       ) : (
-        <Button variant="danger" size="sm" onClick={() => setConfirming(true)}>Supprimer mon compte et mes données</Button>
+        <DeleteButton label={text.deleteAll} openWidth={lang === 'fr' ? 300 : 250} onClick={() => setConfirming(true)} />
       )}
-      {error && <p role="alert" style={{ fontSize: 13, color: 'var(--c-f87171)', marginTop: 10 }}>{error}</p>}
-    </div>
+      {error && <div className="leave-error"><Notice tone="err" role="alert">{error}</Notice></div>}
+    </Panel>
   )
 }

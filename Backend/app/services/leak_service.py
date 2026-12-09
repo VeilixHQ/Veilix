@@ -14,11 +14,11 @@ MULTI_PART_SUFFIXES = {
     "co.uk", "org.uk", "ac.uk", "gov.uk", "me.uk", "com.au", "net.au", "org.au", "co.nz", "co.jp", "ne.jp",
     "com.br", "com.mx", "com.tr", "co.za", "com.cn", "com.hk", "co.in", "co.kr", "com.sg", "gouv.fr", "asso.fr",
 }
-SUBJECT_TAG = "[Fuite possible] "
+SUBJECT_TAG = "[Expéditeur inhabituel] "
 NOTICE = (
-    "[Veilix] Alerte fuite : cet alias reçoit pour la première fois des e-mails de {domain}, "
+    "[Veilix] Expéditeur inhabituel : cet alias reçoit pour la première fois des e-mails de {domain}, "
     "différent des expéditeurs habituels. Votre adresse a peut-être été partagée ou exposée. "
-    "Si ce message n'est pas légitime, coupez l'alias en un clic depuis votre tableau de bord."
+    "Si ce message n'est pas légitime, bloquez l'expéditeur ou coupez l'alias avec les liens en bas de ce message."
 )
 
 

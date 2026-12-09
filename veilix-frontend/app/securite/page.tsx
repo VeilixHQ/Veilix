@@ -1,135 +1,149 @@
 'use client'
-import { useState } from 'react'
 import Link from 'next/link'
-import { ArrowRight, ArrowUpRight, Ban, CodeXml, KeyRound, Mail, Server, ShieldAlert, UserX, type LucideIcon } from 'lucide-react'
+import { ArrowRight, ArrowUpRight } from 'lucide-react'
 import { SiteNav } from '@/components/landing/SiteNav'
 import { SiteFooter } from '@/components/landing/SiteFooter'
-import { T, Lang } from '@/lib/translations'
+import { T } from '@/lib/translations'
 import { PT } from '@/lib/translations-pages'
+import { useLang } from '@/hooks/useLang'
+import { StatusPanel } from '@/components/security/StatusPanel'
+import { EmailFlow } from '@/components/security/EmailFlow'
+import { KeyChain } from '@/components/security/KeyChain'
+import '@/components/security/security.css'
 
-const LINK: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 5, marginTop: 16, fontSize: 13, fontWeight: 600, color: 'var(--c-a78bfa)', textDecoration: 'none' }
-const TEXT: React.CSSProperties = { fontSize: 14, color: 'var(--c-94a3b8)', lineHeight: 1.8 }
-
-function Block({ id, icon: Icon, title, children }: { id: string; icon: LucideIcon; title: string; children: React.ReactNode }) {
+function Block({ id, title, intro, children }: { id: string; title: string; intro?: string; children: React.ReactNode }) {
   return (
-    <section id={id} aria-labelledby={`${id}-title`} style={{ scrollMarginTop: 96, background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink),0.06)', borderRadius: 14, padding: 28 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 18 }}>
-        <span style={{ width: 36, height: 36, borderRadius: 9, flexShrink: 0, background: 'rgba(124,58,237,0.1)', border: '1px solid rgba(124,58,237,0.25)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--c-a78bfa)' }}>
-          <Icon size={18} strokeWidth={2} aria-hidden />
-        </span>
-        <h2 id={`${id}-title`} style={{ fontSize: 17, fontWeight: 700, letterSpacing: '-0.3px', color: 'var(--c-f1f5f9)' }}>{title}</h2>
-      </div>
+    <section id={id} aria-labelledby={`${id}-title`} className="sec-block">
+      <h2 id={`${id}-title`} className="sec-block__title">{title}</h2>
+      {intro && <p className="sec-text sec-block__intro">{intro}</p>}
       {children}
     </section>
   )
 }
 
+const EXTRA = {
+  fr: {
+    updated: 'Mise à jour le 4 décembre 2026',
+    status: { title: 'État du service', intro: 'Mesuré en continu de l’extérieur. Si un incident survient, il apparaît ici et sur la page d’état, sans attendre notre communication.' },
+    flow: { title: 'Le trajet d’un e-mail', intro: 'Ce qui se passe, étape par étape, quand quelqu’un écrit à l’un de vos alias.' },
+    rest: { title: 'Le chiffrement au repos', intro: 'Ce que contient notre base de données, et pourquoi sa copie seule ne suffit pas à lire vos adresses.' },
+    leaks: { title: 'Vos comptes déjà exposés', body: "Veilix protège les adresses que vous donnerez demain. Pour celles déjà en circulation, vérifiez si elles figurent dans une fuite et si vos mots de passe sont connus des attaquants.", mail: 'Savoir si votre adresse mail a été piratée', password: 'Vérifier si un mot de passe est compromis' },
+  },
+  en: {
+    updated: 'Updated on 4 December 2026',
+    status: { title: 'Service status', intro: 'Measured continuously from the outside. If an incident occurs, it shows up here and on the status page, without waiting for our announcement.' },
+    flow: { title: 'The journey of an email', intro: 'What happens, step by step, when someone writes to one of your aliases.' },
+    rest: { title: 'Encryption at rest', intro: 'What our database contains, and why a copy of it alone is not enough to read your addresses.' },
+    leaks: { title: 'Accounts already exposed', body: 'Veilix protects the addresses you hand out from now on. For those already out there, check whether they appear in a breach and whether your passwords are known to attackers.', mail: 'Check if your email address was hacked (FR)', password: 'Check if a password is compromised (FR)' },
+  },
+} as const
+
 export default function Securite() {
-  const [lang, setLang] = useState<Lang>('fr')
+  const [lang, setLang] = useLang()
   const t = T[lang]
   const s = PT[lang].securite
-  const leaks = lang === 'fr'
-    ? { title: 'Vos comptes déjà exposés', body: "Veilix protège les adresses que vous donnerez demain. Pour celles déjà en circulation, vérifiez si elles figurent dans une fuite et si vos mots de passe sont connus des attaquants.", mail: 'Savoir si votre adresse mail a été piratée', password: 'Vérifier si un mot de passe est compromis' }
-    : { title: 'Accounts already exposed', body: 'Veilix protects the addresses you hand out from now on. For those already out there, check whether they appear in a breach and whether your passwords are known to attackers.', mail: 'Check if your email address was hacked (FR)', password: 'Check if a password is compromised (FR)' }
+  const x = EXTRA[lang]
   const toc: [string, string][] = [
+    ['etat', x.status.title],
+    ['trajet', x.flow.title],
+    ['chiffrement', x.rest.title],
     ['knows', s.knows.title],
     ['does-not', s.doesNot.title],
     ['key', s.key.title],
     ['verify', s.verify.title],
     ['infra', s.infra.title],
-    ['leaks', leaks.title],
+    ['leaks', x.leaks.title],
     ['report', s.report.title],
   ]
 
   return (
-    <div style={{ minHeight: '100vh', background: 'var(--c-060608)', color: 'var(--c-f1f5f9)', fontFamily: 'Inter, sans-serif' }}>
-      <style>{`
-        .sec-grid{display:grid;grid-template-columns:200px minmax(0,1fr);gap:40px;align-items:start}
-        .sec-toc a{display:block;padding:6px 8px;border-radius:7px;font-size:13px;color:var(--c-64748b);text-decoration:none;transition:color .15s,background .15s}
-        .sec-toc a:hover{color:var(--c-f1f5f9);background:rgba(var(--ink),0.03)}
-        .sec-link:hover{opacity:.85}
-        @media(max-width:860px){.sec-grid{grid-template-columns:1fr}.sec-toc{display:none}}
-      `}</style>
+    <div className="content-shell">
       <SiteNav t={t} lang={lang} setLang={setLang} mode="public" />
 
-      <main style={{ maxWidth: 960, margin: '0 auto', padding: '120px 24px 80px' }}>
-        <div style={{ marginBottom: 48 }}>
-          <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--c-a78bfa)', textTransform: 'uppercase', letterSpacing: '1.2px', marginBottom: 12 }}>{s.kicker}</div>
-          <h1 style={{ fontSize: 'clamp(28px, 4vw, 40px)', fontWeight: 900, letterSpacing: '-1.5px', lineHeight: 1.1, marginBottom: 16 }}>{s.title}</h1>
-          <p style={{ fontSize: 15, color: 'var(--c-64748b)', lineHeight: 1.7, maxWidth: 560 }}>{s.sub}</p>
+      <main id="contenu" className="page-wrap sec-page">
+        <div className="doc-head sec-head">
+          <div className="doc-eyebrow">{s.kicker}</div>
+          <h1 className="ui-h1">{s.title}</h1>
+          <p className="sec-lead">{s.sub}</p>
+          <p className="sec-text">
+            {lang === 'fr' ? 'Le détail, donnée par donnée, avec les prestataires et les limites : ' : 'Every piece of data in detail, with providers and limits: '}
+            <Link href="/transparence" className="doc-strong-link">{lang === 'fr' ? 'page Transparence' : 'Transparency page (FR)'}</Link>.
+          </p>
+          <p className="doc-meta">{x.updated}</p>
         </div>
 
         <div className="sec-grid">
-          <nav aria-label={s.nav} className="sec-toc" style={{ position: 'sticky', top: 96 }}>
-            <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--c-94a3b8)', textTransform: 'uppercase', letterSpacing: '0.8px', marginBottom: 10, padding: '0 8px' }}>{s.nav}</div>
+          <nav aria-label={s.nav} className="sec-toc">
+            <p className="sec-toc__title">{s.nav}</p>
             {toc.map(([id, label]) => <a key={id} href={`#${id}`}>{label}</a>)}
           </nav>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <Block id="knows" icon={UserX} title={s.knows.title}>
-              <p style={{ fontSize: 15, fontWeight: 600, color: 'var(--c-e2e8f0)', marginBottom: 10 }}>{s.knows.lead}</p>
-              <p style={TEXT}>{s.knows.body}</p>
-              <Link href="/confidentialite" className="sec-link" style={LINK}>{s.knows.link}<ArrowRight size={14} aria-hidden /></Link>
+          <div className="sec-blocks">
+            <Block id="etat" title={x.status.title} intro={x.status.intro}>
+              <StatusPanel lang={lang} />
             </Block>
 
-            <Block id="does-not" icon={Ban} title={s.doesNot.title}>
-              <ul style={{ listStyle: 'none', display: 'flex', flexDirection: 'column' }}>
-                {s.doesNot.items.map((item, i) => (
-                  <li key={item} style={{ display: 'flex', alignItems: 'flex-start', gap: 10, padding: '11px 0', borderTop: i === 0 ? 'none' : '1px solid rgba(var(--ink),0.05)', ...TEXT }}>
-                    <span aria-hidden style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--c-f87171)', flexShrink: 0, marginTop: 9 }} />
-                    {item}
-                  </li>
-                ))}
+            <Block id="trajet" title={x.flow.title} intro={x.flow.intro}>
+              <EmailFlow lang={lang} />
+            </Block>
+
+            <Block id="chiffrement" title={x.rest.title} intro={x.rest.intro}>
+              <KeyChain lang={lang} />
+            </Block>
+
+            <Block id="knows" title={s.knows.title}>
+              <p className="sec-strong">{s.knows.lead}</p>
+              <p className="sec-text">{s.knows.body}</p>
+              <Link href="/confidentialite" className="sec-link">{s.knows.link}<ArrowRight aria-hidden /></Link>
+            </Block>
+
+            <Block id="does-not" title={s.doesNot.title}>
+              <ul className="sec-list">
+                {s.doesNot.items.map(item => <li key={item}>{item}</li>)}
               </ul>
             </Block>
 
-            <Block id="key" icon={KeyRound} title={s.key.title}>
-              <ol style={{ listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <Block id="key" title={s.key.title}>
+              <ol className="sec-steps">
                 {s.key.steps.map((step, i) => (
-                  <li key={step} style={{ display: 'flex', alignItems: 'flex-start', gap: 12, ...TEXT, color: i === s.key.steps.length - 1 ? 'var(--c-e2e8f0)' : 'var(--c-94a3b8)', fontWeight: i === s.key.steps.length - 1 ? 600 : 400 }}>
-                    <span style={{ width: 24, height: 24, borderRadius: '50%', flexShrink: 0, background: 'rgba(124,58,237,0.1)', border: '1px solid rgba(124,58,237,0.25)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 700, color: 'var(--c-a78bfa)' }}>{i + 1}</span>
-                    {step}
-                  </li>
+                  <li key={step} data-last={i === s.key.steps.length - 1 || undefined}>{step}</li>
                 ))}
               </ol>
             </Block>
 
-            <Block id="verify" icon={CodeXml} title={s.verify.title}>
-              <p style={TEXT}>{s.verify.body}</p>
-              <a href="https://github.com/VeilixHQ/Veilix" target="_blank" rel="noopener noreferrer" className="sec-link" style={LINK}>
-                {s.verify.link}<ArrowUpRight size={14} aria-hidden />
-                <span style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>({s.newTab})</span>
+            <Block id="verify" title={s.verify.title}>
+              <p className="sec-text">{s.verify.body}</p>
+              <a href="https://github.com/VeilixHQ/Veilix" target="_blank" rel="noopener noreferrer" className="sec-link">
+                {s.verify.link}<ArrowUpRight aria-hidden />
+                <span className="sr-only"> ({s.newTab})</span>
               </a>
             </Block>
 
-            <Block id="infra" icon={Server} title={s.infra.title}>
-              <p style={{ fontSize: 14, fontWeight: 600, color: 'var(--c-e2e8f0)', marginBottom: 14 }}>{s.infra.lead}</p>
-              <dl style={{ border: '1px solid rgba(var(--ink),0.06)', borderRadius: 10, overflow: 'hidden' }}>
-                {s.infra.rows.map((row, i) => (
-                  <div key={row.name} style={{ display: 'grid', gridTemplateColumns: '110px 1fr', gap: 12, padding: '12px 16px', borderTop: i === 0 ? 'none' : '1px solid rgba(var(--ink),0.05)', fontSize: 13 }}>
-                    <dt style={{ fontWeight: 700, color: 'var(--c-e2e8f0)' }}>{row.name}</dt>
-                    <dd style={{ color: 'var(--c-94a3b8)' }}>{row.role}</dd>
+            <Block id="infra" title={s.infra.title}>
+              <p className="sec-strong">{s.infra.lead}</p>
+              <dl className="sec-infra">
+                {s.infra.rows.map(row => (
+                  <div key={row.name}>
+                    <dt>{row.name}</dt>
+                    <dd>{row.role}</dd>
                   </div>
                 ))}
               </dl>
-              <Link href="/confidentialite" className="sec-link" style={LINK}>{s.infra.link}<ArrowRight size={14} aria-hidden /></Link>
+              <Link href="/confidentialite" className="sec-link">{s.infra.link}<ArrowRight aria-hidden /></Link>
             </Block>
 
-            <Block id="leaks" icon={ShieldAlert} title={leaks.title}>
-              <p style={TEXT}>{leaks.body}</p>
-              <div style={{ display: 'flex', flexDirection: 'column' }}>
-                <Link href="/adresse-mail-piratee" className="sec-link" style={LINK}>{leaks.mail}<ArrowRight size={14} aria-hidden /></Link>
-                <Link href="/mot-de-passe-compromis" className="sec-link" style={{ ...LINK, marginTop: 10 }}>{leaks.password}<ArrowRight size={14} aria-hidden /></Link>
+            <Block id="leaks" title={x.leaks.title}>
+              <p className="sec-text">{x.leaks.body}</p>
+              <div className="sec-links">
+                <Link href="/adresse-mail-piratee" className="sec-link">{x.leaks.mail}<ArrowRight aria-hidden /></Link>
+                <Link href="/mot-de-passe-compromis" className="sec-link">{x.leaks.password}<ArrowRight aria-hidden /></Link>
               </div>
             </Block>
 
-            <Block id="report" icon={Mail} title={s.report.title}>
-              <p style={TEXT}>{s.report.body}</p>
-              <p style={{ display: 'flex', alignItems: 'flex-start', gap: 8, marginTop: 12, fontSize: 13, color: 'var(--c-4ade80)', lineHeight: 1.6 }}>
-                <span aria-hidden style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--c-4ade80)', flexShrink: 0, marginTop: 7 }} />
-                {s.report.pending}
-              </p>
-              <a href="mailto:security@veilix.fr" style={{ display: 'inline-block', marginTop: 18, padding: '9px 18px', borderRadius: 8, fontSize: 13, fontWeight: 600, color: 'var(--c-e2e8f0)', border: '1px solid rgba(var(--ink),0.1)', textDecoration: 'none' }}>{s.report.cta}</a>
+            <Block id="report" title={s.report.title}>
+              <p className="sec-text">{s.report.body}</p>
+              <p className="sec-commitment">{s.report.pending}</p>
+              <a href="mailto:security@veilix.fr" className="ui-btn ui-btn--secondary sec-report">{s.report.cta}</a>
             </Block>
           </div>
         </div>

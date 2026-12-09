@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { ContentShell } from '@/components/content/ContentShell'
 import { articleJsonLd, pageMetadata } from '@/lib/seo'
+import { TableScroll } from '@/components/content/TableScroll'
 
 const PATH = '/transparence'
 const TITLE = 'Transparence : ce que Veilix conserve et ne conserve pas'
@@ -10,7 +11,7 @@ const UPDATED = '2026-12-01'
 
 const FAQ = [
   { q: 'Veilix lit-il ou stocke-t-il mes e-mails ?', a: "Non. Le contenu des messages et leurs pièces jointes sont traités en mémoire le temps du relais, puis transmis à votre boîte. Veilix n'enregistre ni le contenu, ni l'historique des messages." },
-  { q: "Que signifie « No Logs » chez Veilix ?", a: "Veilix ne tient aucun journal d'activité : pas d'historique des messages, pas d'adresse IP de visiteur enregistrée en clair, pas de contenu. Sont conservés : des compteurs (nombre de messages transférés ou bloqués), des empreintes techniques à durée limitée et, pour les alertes de fuite et les réponses, l'empreinte du domaine de chaque nouvel expéditeur et l'adresse chiffrée des correspondants à qui vous répondez, effacées avec l'alias." },
+  { q: "Que signifie « No Logs » chez Veilix ?", a: "Veilix ne tient aucun journal d'activité : pas d'historique des messages, pas d'adresse IP de visiteur enregistrée en clair, pas de contenu. Sont conservés : des compteurs (nombre de messages transférés ou bloqués), des empreintes techniques à durée limitée et, pour le signalement des expéditeurs inhabituels et les réponses, l'empreinte du domaine de chaque nouvel expéditeur et l'adresse chiffrée des correspondants à qui vous répondez, effacées avec l'alias." },
   { q: 'Veilix connaît-il mon adresse e-mail personnelle ?', a: "Oui, il en a besoin pour vous relayer les messages, y compris quand vous n'êtes pas connecté. Elle est chiffrée en AES-256-GCM dans la base de données avec une clé propre à votre compte, et n'est déchiffrée qu'en mémoire, au moment du relais. C'est un chiffrement au repos, pas un chiffrement « zéro connaissance » : le serveur en fonctionnement peut la lire." },
   { q: 'Veilix est-il soumis au CLOUD Act ?', a: "Indirectement, oui. Nos serveurs sont dans l'Union européenne, mais Railway, Vercel, Mailgun et Stripe sont des sociétés américaines, que la loi américaine peut contraindre à livrer des données qu'elles hébergent, même en Europe. Vos adresses y sont chiffrées, mais Veilix ne revendique pas de souveraineté européenne complète tant que ces prestataires ne sont pas remplacés." },
   { q: 'Comment supprimer toutes mes données ?', a: "Depuis Paramètres, Actions dangereuses, la suppression du compte efface votre clé, vos alias, vos adresses de destination et les données associées." },
@@ -20,12 +21,12 @@ export const metadata: Metadata = pageMetadata({ path: PATH, title: 'Transparenc
 
 function Table({ head, rows }: { head: string[]; rows: string[][] }) {
   return (
-    <div className="table-wrap">
+    <TableScroll label={`Tableau : ${head.join(', ')}`}>
       <table>
         <thead><tr>{head.map(h => <th key={h}>{h}</th>)}</tr></thead>
         <tbody>{rows.map(r => <tr key={r[0]}>{r.map((c, i) => <td key={i}>{c}</td>)}</tr>)}</tbody>
       </table>
-    </div>
+    </TableScroll>
   )
 }
 
@@ -43,7 +44,7 @@ export default function Transparence() {
       <h2 id="engagements">Ce que veulent dire nos engagements</h2>
       <h3>No Logs : aucun journal d&apos;activité</h3>
       <p>Veilix n&apos;enregistre ni l&apos;historique de vos messages ni leur contenu : aucune liste des e-mails reçus, de leurs expéditeurs ou de leurs dates. Le journal d&apos;accès du serveur est désactivé, et les journaux techniques de l&apos;application ne contiennent que le type d&apos;événement (par exemple « message transféré »), sans adresse, sans adresse IP et sans contenu.</p>
-      <p>Ce qui est conservé : des <strong>compteurs</strong> (nombre de messages transférés et bloqués par alias), la <strong>date de dernière activité</strong> du compte et des <strong>empreintes techniques</strong> effacées automatiquement après quelques jours. Pour les alertes de fuite et les réponses depuis un alias, Veilix retient aussi l&apos;<strong>empreinte du domaine de chaque nouvel expéditeur</strong> et la date de sa première apparition, ainsi que l&apos;<strong>adresse chiffrée des correspondants à qui vous répondez</strong>. Ces données sont effacées avec l&apos;alias (détail ci-dessous).</p>
+      <p>Ce qui est conservé : des <strong>compteurs</strong> (nombre de messages transférés et bloqués par alias), la <strong>date de dernière activité</strong> du compte et des <strong>empreintes techniques</strong> effacées automatiquement après quelques jours. Pour le signalement des expéditeurs inhabituels et les réponses depuis un alias, Veilix retient aussi l&apos;<strong>empreinte du domaine de chaque nouvel expéditeur</strong> et la date de sa première apparition, ainsi que l&apos;<strong>adresse chiffrée des correspondants à qui vous répondez</strong>. Ces données sont effacées avec l&apos;alias (détail ci-dessous).</p>
 
       <h3>No Account : ni identifiant ni mot de passe</h3>
       <p>Votre accès repose sur une clé cryptographique générée dans votre navigateur, avec une phrase de récupération de 12 mots (norme BIP39). Cette phrase n&apos;est jamais envoyée à Veilix. Le serveur ne conserve qu&apos;une <strong>empreinte SHA-256</strong> de l&apos;identifiant de votre clé.</p>

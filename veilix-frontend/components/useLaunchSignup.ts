@@ -7,10 +7,14 @@ export function useLaunchSignup() {
   const [email, setEmail] = useState('')
   const [website, setWebsite] = useState('')
   const [accepted, setAccepted] = useState(false)
+  const [touched, setTouched] = useState(false)
   const [sending, setSending] = useState(false)
   const [sent, setSent] = useState(false)
   const [error, setError] = useState('')
-  const canSubmit = accepted && EMAIL_PATTERN.test(email.trim())
+  const emailValid = EMAIL_PATTERN.test(email.trim())
+  const canSubmit = accepted && emailValid
+  const emailInvalid = touched && email.trim() !== '' && !emailValid
+  const touchEmail = () => setTouched(true)
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
@@ -33,5 +37,5 @@ export function useLaunchSignup() {
     }
   }
 
-  return { email, setEmail, website, setWebsite, accepted, setAccepted, sending, sent, error, canSubmit, submit }
+  return { email, setEmail, website, setWebsite, accepted, setAccepted, sending, sent, error, canSubmit, emailInvalid, touchEmail, submit }
 }

@@ -1,14 +1,31 @@
 import type { Metadata } from 'next'
+import { headers } from 'next/headers'
 import { connection } from 'next/server'
-import '@fontsource/inter/300.css'
-import '@fontsource/inter/400.css'
-import '@fontsource/inter/500.css'
-import '@fontsource/inter/600.css'
-import '@fontsource/inter/700.css'
-import '@fontsource/inter/800.css'
-import '@fontsource/inter/900.css'
+import localFont from 'next/font/local'
 import './globals.css'
+import '@/components/ui/ui.css'
 import { ChannelCapture } from '@/components/ChannelCapture'
+import { SkipLink } from '@/components/SkipLink'
+
+const sans = localFont({
+  src: '../node_modules/@fontsource-variable/instrument-sans/files/instrument-sans-latin-wght-normal.woff2',
+  weight: '400 700',
+  style: 'normal',
+  display: 'swap',
+  preload: false,
+  variable: '--font-instrument',
+})
+
+const mono = localFont({
+  src: [
+    { path: '../node_modules/@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-400-normal.woff2', weight: '400', style: 'normal' },
+    { path: '../node_modules/@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-500-normal.woff2', weight: '500', style: 'normal' },
+  ],
+  display: 'swap',
+  preload: false,
+  adjustFontFallback: false,
+  variable: '--font-plex',
+})
 
 const SITE_URL = 'https://veilix.fr'
 const DESCRIPTION = "Un alias email par site, votre adresse personnelle reste privée. Sans e-mail ni mot de passe, sans journal d'activité, open source et hébergé en Europe."
@@ -111,9 +128,11 @@ const STRUCTURED_DATA = {
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   await connection()
+  const lang = (await headers()).get('x-veilix-lang') === 'en' ? 'en' : 'fr'
   return (
-    <html lang="fr" data-scroll-behavior="smooth">
+    <html lang={lang} data-scroll-behavior="smooth" className={`${sans.variable} ${mono.variable}`}>
       <body>
+        <SkipLink lang={lang} />
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(STRUCTURED_DATA) }} />
         <ChannelCapture />
         {children}

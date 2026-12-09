@@ -4,7 +4,8 @@ import Link from 'next/link'
 import { Preferences, getPreferences, savePreferences } from '@/lib/api'
 import { FT } from '@/lib/translations-features'
 import type { Lang } from '@/lib/translations'
-import { CARD, buttonStyle, isPack } from './shared'
+import { isPack } from './shared'
+import { Button, Switch } from '@/components/ui'
 
 export function NotificationsPanel({ lang, plan, onToast }: { lang: Lang; plan: string; onToast: (message: string, type: 'success' | 'error' | 'info') => void }) {
   const t = FT[lang].settings
@@ -33,26 +34,24 @@ export function NotificationsPanel({ lang, plan, onToast }: { lang: Lang; plan: 
 
   const pack = isPack(plan)
   return (
-    <form onSubmit={save} style={CARD}>
-      <h2 style={{ fontSize: 16, fontWeight: 700, marginBottom: 16 }}>{t.notifTitle}</h2>
+    <form onSubmit={save} className="ui-panel">
+      <h2 className="ui-h3 set-title set-title--spaced">{t.notifTitle}</h2>
       {prefs === null ? (
-        <p style={{ fontSize: 13, color: 'var(--c-64748b)' }}>{t.loading}</p>
+        <p role="status" className="set-muted">{t.loading}</p>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginBottom: 20 }}>
-          <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, fontSize: 13, cursor: pack ? 'pointer' : 'not-allowed', opacity: pack ? 1 : 0.65 }}>
-            <span style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-              <input type="checkbox" checked={pack && prefs.leak_alerts} disabled={!pack} onChange={e => setPrefs({ ...prefs, leak_alerts: e.target.checked })} />
-              <span>{t.leakAlerts}</span>
-            </span>
-            {!pack && <Link href="/pricing" style={{ fontSize: 11, fontWeight: 700, color: '#fff', background: '#7c3aed', padding: '5px 12px', borderRadius: 6, textDecoration: 'none', whiteSpace: 'nowrap' }}>{t.packBadge}</Link>}
-          </label>
-          <label style={{ display: 'flex', alignItems: 'center', gap: 12, fontSize: 13, cursor: 'pointer' }}>
-            <input type="checkbox" checked={prefs.weekly_digest} onChange={e => setPrefs({ ...prefs, weekly_digest: e.target.checked })} />
-            <span>{t.weeklyDigest}</span>
-          </label>
+        <div className="ui-pref-list">
+          <div className="ui-pref" data-locked={!pack || undefined}>
+            <label htmlFor="pref-leak-alerts" className="ui-pref__text">{t.leakAlerts}</label>
+            {!pack && <Link href="/pricing" className="ui-tag ui-tag--outline ui-pref__tag">{t.packBadge}</Link>}
+            <Switch id="pref-leak-alerts" checked={pack && prefs.leak_alerts} disabled={!pack} label={t.leakAlerts} onChange={next => setPrefs({ ...prefs, leak_alerts: next })} />
+          </div>
+          <div className="ui-pref">
+            <label htmlFor="pref-weekly-digest" className="ui-pref__text">{t.weeklyDigest}</label>
+            <Switch id="pref-weekly-digest" checked={prefs.weekly_digest} label={t.weeklyDigest} onChange={next => setPrefs({ ...prefs, weekly_digest: next })} />
+          </div>
         </div>
       )}
-      <button type="submit" disabled={busy || prefs === null} style={buttonStyle('secondary')}>{t.save}</button>
+      <Button variant="secondary" size="sm" action="save" type="submit" disabled={busy || prefs === null}>{t.save}</Button>
     </form>
   )
 }

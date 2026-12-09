@@ -3,9 +3,9 @@ import { FAQS } from '@/lib/pricing-faq'
 
 export const metadata: Metadata = {
   title: "Tarifs : alias email dès 5,99 € par mois, essai 14 jours",
-  description: "Tarifs de Veilix : offre Pro à 5,99 € par mois, Pack de lancement à 82,80 € par an ou alias à l'unité avec les crédits. Essai gratuit de 14 jours.",
+  description: "Tarifs de Veilix : offre Pro à 5,99 € par mois, Pack de lancement à 82,80 € par an, alias illimités. Essai gratuit de 14 jours.",
   alternates: { canonical: '/pricing' },
-  openGraph: { title: "Tarifs Veilix : alias email dès 5,99 € par mois, essai 14 jours", description: "Tarifs de Veilix : offre Pro à 5,99 € par mois, Pack de lancement à 82,80 € par an ou alias à l'unité avec les crédits. Essai gratuit de 14 jours.", siteName: 'Veilix', type: 'website', locale: 'fr_FR', images: [{ url: '/opengraph-image.png', width: 1200, height: 630 }], url: '/pricing' },
+  openGraph: { title: "Tarifs Veilix : alias email dès 5,99 € par mois, essai 14 jours", description: "Tarifs de Veilix : offre Pro à 5,99 € par mois, Pack de lancement à 82,80 € par an, alias illimités. Essai gratuit de 14 jours.", siteName: 'Veilix', type: 'website', locale: 'fr_FR', images: [{ url: '/opengraph-image.png', width: 1200, height: 630 }], url: '/pricing' },
 }
 
 const FAQ_JSON_LD = {

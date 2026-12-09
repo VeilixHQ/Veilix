@@ -5,9 +5,9 @@ export type BadgeId = 'pionnier' | 'eclaireur' | 'fondateur'
 export type AccountBadge = { id: BadgeId; number: number | null }
 
 const BADGE_INFO: Record<BadgeId, { name: string; detail: string }> = {
-  pionnier: { name: 'Pionnier', detail: 'Bêta privée · 15 exemplaires' },
-  eclaireur: { name: 'Éclaireur', detail: 'Bêta publique · 30 exemplaires' },
-  fondateur: { name: 'Fondateur', detail: 'Pack de lancement · 100 exemplaires' },
+  pionnier: { name: 'Pionnier', detail: 'Bêta privée, 15 exemplaires' },
+  eclaireur: { name: 'Éclaireur', detail: 'Bêta publique, 30 exemplaires' },
+  fondateur: { name: 'Fondateur', detail: 'Pack de lancement, 100 exemplaires' },
 }
 
 const FONT = 'Space Grotesk, Inter, sans-serif'
@@ -20,15 +20,15 @@ export function badgeTitle(badge: AccountBadge) {
 
 export function BadgeDefs() {
   return (
-    <svg width="0" height="0" style={{ position: 'absolute' }} aria-hidden="true" focusable="false">
+    <svg width="0" height="0" className="vx-badge-defs" aria-hidden="true" focusable="false">
       <defs>
-        <linearGradient id="vx-c-light" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#f5f3ff" /><stop offset="1" stopColor="#c4b5fd" /></linearGradient>
-        <linearGradient id="vx-c-light2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#ddd6fe" /><stop offset="1" stopColor="#a78bfa" /></linearGradient>
-        <linearGradient id="vx-c-mid" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#a5b4fc" /><stop offset="1" stopColor="#6d28d9" /></linearGradient>
-        <linearGradient id="vx-c-mid2" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor="#8b5cf6" /><stop offset="1" stopColor="#7c3aed" /></linearGradient>
-        <linearGradient id="vx-c-dark" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#5b21b6" /><stop offset="1" stopColor="#2e1065" /></linearGradient>
-        <linearGradient id="vx-c-dark2" x1="1" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#6d28d9" /><stop offset="1" stopColor="#3b0764" /></linearGradient>
-        <radialGradient id="vx-c-table" cx="0.4" cy="0.35" r="0.75"><stop offset="0" stopColor="#ede9fe" /><stop offset="0.35" stopColor="#a78bfa" /><stop offset="0.8" stopColor="#6d28d9" /><stop offset="1" stopColor="#4c1d95" /></radialGradient>
+        <linearGradient id="vx-c-light" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#edf2fb" /><stop offset="1" stopColor="#b6ccfe" /></linearGradient>
+        <linearGradient id="vx-c-light2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#d7e3fc" /><stop offset="1" stopColor="#2348c9" /></linearGradient>
+        <linearGradient id="vx-c-mid" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#abc4ff" /><stop offset="1" stopColor="var(--ink-hover)" /></linearGradient>
+        <linearGradient id="vx-c-mid2" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor="var(--ink)" /><stop offset="1" stopColor="var(--ink)" /></linearGradient>
+        <linearGradient id="vx-c-dark" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#1f3a8a" /><stop offset="1" stopColor="#0b1630" /></linearGradient>
+        <linearGradient id="vx-c-dark2" x1="1" y1="0" x2="0" y2="1"><stop offset="0" stopColor="var(--ink-hover)" /><stop offset="1" stopColor="#0b1630" /></linearGradient>
+        <radialGradient id="vx-c-table" cx="0.4" cy="0.35" r="0.75"><stop offset="0" stopColor="#e2eafc" /><stop offset="0.35" stopColor="#2348c9" /><stop offset="0.8" stopColor="var(--ink-hover)" /><stop offset="1" stopColor="#1f2d52" /></radialGradient>
 
         <linearGradient id="vx-s-body" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#bae6fd" /><stop offset="0.35" stopColor="#38bdf8" /><stop offset="0.75" stopColor="#0369a1" /><stop offset="1" stopColor="#0c4a6e" /></linearGradient>
         <linearGradient id="vx-s-inner" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#0c4a6e" /><stop offset="1" stopColor="#082f49" /></linearGradient>
@@ -43,7 +43,7 @@ export function BadgeDefs() {
 
         <symbol id="vx-b-pionnier" viewBox="0 0 200 200">
           <polygon points="100,20 174,63 174,149 100,192 26,149 26,63" fill="#1e0b3d" />
-          <polygon points="100,14 174,57 174,143 100,186 26,143 26,57" fill="#2e1065" stroke="#1e0b3d" strokeWidth="3" strokeLinejoin="round" />
+          <polygon points="100,14 174,57 174,143 100,186 26,143 26,57" fill="#0b1630" stroke="#1e0b3d" strokeWidth="3" strokeLinejoin="round" />
           <polygon points="100,14 174,57 143,75 100,50" fill="url(#vx-c-light2)" />
           <polygon points="174,57 174,143 143,125 143,75" fill="url(#vx-c-mid)" />
           <polygon points="174,143 100,186 100,150 143,125" fill="url(#vx-c-dark)" />
@@ -95,7 +95,7 @@ export function BadgeDefs() {
 export function BadgeIcon({ badge, size = 30 }: { badge: AccountBadge; size?: number }) {
   const number = badge.number ? String(badge.number).padStart(3, '0') : ''
   return (
-    <svg width={size} height={size} viewBox="0 0 200 200" aria-hidden="true" style={{ overflow: 'visible' }}>
+    <svg width={size} height={size} viewBox="0 0 200 200" aria-hidden="true" className="vx-badge-art">
       <use href={`#vx-b-${badge.id}`} />
       {badge.id === 'fondateur' && (
         <>
@@ -110,18 +110,21 @@ export function BadgeIcon({ badge, size = 30 }: { badge: AccountBadge; size?: nu
 export function BadgeRow({ badges }: { badges: AccountBadge[] }) {
   if (badges.length === 0) return null
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 8, paddingTop: 10 }}>
+    <div className="vx-badge-row">
       <style>{`
+        .vx-badge-art{overflow:visible}
+        .vx-badge-row{display:flex;align-items:center;gap:8px;padding-top:10px}
+        .vx-badge-row__label{margin-right:2px;font-size:12px;font-weight:600;color:var(--ink-2)}
         .vx-badge{position:relative;width:30px;height:30px;padding:0;border:0;background:none;border-radius:8px;cursor:default}
         .vx-badge svg{filter:drop-shadow(0 3px 4px rgba(0,0,0,.5));transition:transform .2s ease}
         .vx-badge:hover svg,.vx-badge:focus-visible svg{transform:translateY(-2px) scale(1.08)}
-        .vx-badge:focus-visible{outline:2px solid var(--c-a78bfa);outline-offset:3px}
-        .vx-badge-tip{position:absolute;bottom:calc(100% + 10px);left:50%;transform:translate(-50%,4px);width:max-content;max-width:200px;padding:7px 10px;border-radius:8px;background:var(--c-1a1a24);border:1px solid rgba(var(--ink),.1);font-size:11.5px;line-height:1.4;color:var(--c-f1f5f9);text-align:left;opacity:0;pointer-events:none;transition:opacity .15s,transform .15s;z-index:5}
-        .vx-badge-tip span{display:block;color:var(--c-94a3b8);font-size:11px}
+        .vx-badge:focus-visible{outline:2px solid var(--link);outline-offset:3px}
+        .vx-badge-tip{position:absolute;bottom:calc(100% + 10px);left:50%;transform:translate(-50%,4px);width:max-content;max-width:200px;padding:7px 10px;border-radius:8px;background:var(--veil-1);border:1px solid rgba(var(--ink-rgb),.1);font-size:11.5px;line-height:1.4;color:var(--ink);text-align:left;opacity:0;pointer-events:none;transition:opacity .15s,transform .15s;z-index:5}
+        .vx-badge-tip span{display:block;color:var(--ink-2);font-size:11px}
         .vx-badge:hover .vx-badge-tip,.vx-badge:focus-visible .vx-badge-tip{opacity:1;transform:translate(-50%,0)}
         @media (prefers-reduced-motion: reduce){.vx-badge svg,.vx-badge-tip{transition:none}}
       `}</style>
-      <span style={{ fontSize: 10.5, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--c-64748b)', marginRight: 2 }}>Badges</span>
+      <span className="vx-badge-row__label">Badges</span>
       {badges.map(badge => {
         const title = badgeTitle(badge)
         return (
