@@ -163,7 +163,7 @@ def process(db: Session, message: InboundMessage) -> dict:
     sender = sender_of(message)
     if not recipient or not sender:
         return dict(IGNORED)
-    if config.EMAIL_PROVIDER == "mailgun" and mailgun_settings.verdicts_disabled(recipient.rpartition("@")[2]):
+    if mailgun_settings.verdicts_disabled(recipient.rpartition("@")[2]):
         message.headers = sender_auth.without_verdicts(message.headers)
     token = reply_service.reply_token(recipient)
     if token is not None:

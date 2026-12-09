@@ -42,7 +42,6 @@ for (const lang of ['fr', 'en']) {
     if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors })
     return route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify(respond(request.method(), new URL(request.url()).pathname, state, lang)) })
   })
-  await context.route('**/_vercel/**', route => route.fulfill({ status: 200, body: '' }))
   await context.addInitScript(value => window.localStorage.setItem('veilix_lang', value), lang)
   const page = await context.newPage()
   await page.goto(BASE + '/robots.txt')

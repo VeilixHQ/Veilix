@@ -80,7 +80,7 @@ test('le trajet montre les cinq étapes réelles et ce qui est conservé', async
   await expect(steps).toHaveCount(5)
   expect(await journey.locator('.journey__who').allInnerTexts()).toEqual(['Expéditeur', 'Mailgun reçoit', 'Relais Veilix', 'Mailgun remet', 'Votre boîte'])
   await expect(journey.getByText('Ne connaît que votre alias.')).toBeVisible()
-  await expect(journey.getByText('Railway, Amsterdam')).toBeVisible()
+  await expect(journey.getByText('Hetzner, Helsinki')).toBeVisible()
   await expect(journey.getByRole('heading', { name: 'Jamais conservé' })).toBeVisible()
   await expect(journey.getByRole('heading', { name: 'Conservé, le strict nécessaire' })).toBeVisible()
   await expect(journey.getByRole('link', { name: 'Lire la page Transparence' })).toHaveAttribute('href', '/transparence')

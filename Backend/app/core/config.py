@@ -6,12 +6,6 @@ load_dotenv(encoding="utf-8-sig")
 DATABASE_URL        = os.getenv("DATABASE_URL")
 DOMAIN              = os.getenv("DOMAIN", "alias.veilix.fr")
 BRAND_DOMAIN        = os.getenv("BRAND_DOMAIN", "veilix.fr").strip().lower()
-EMAIL_PROVIDER      = os.getenv("EMAIL_PROVIDER", "mailgun").strip().lower()
-SES_REGION          = os.getenv("SES_REGION", "eu-west-1").strip()
-SES_INBOUND_BUCKET  = os.getenv("SES_INBOUND_BUCKET", "").strip()
-SES_INBOUND_TOPIC_ARN = os.getenv("SES_INBOUND_TOPIC_ARN", "").strip()
-SES_EVENTS_TOPIC_ARN = os.getenv("SES_EVENTS_TOPIC_ARN", "").strip()
-SES_CONFIGURATION_SET = os.getenv("SES_CONFIGURATION_SET", "").strip()
 MAILGUN_API_KEY     = os.getenv("MAILGUN_API_KEY")
 MAILGUN_DOMAIN      = os.getenv("MAILGUN_DOMAIN")
 MAILGUN_SIGNING_KEY = os.getenv("MAILGUN_SIGNING_KEY", "").strip()
@@ -54,12 +48,8 @@ if KEK_PROVIDER == "transit" and not (KEK_TRANSIT_ADDR and KEK_TRANSIT_TOKEN):
     raise RuntimeError("KEK_PROVIDER=transit nécessite KEK_TRANSIT_ADDR et KEK_TRANSIT_TOKEN.")
 if KEK_PROVIDER == "scaleway" and not (KEK_SCALEWAY_KEY_ID and KEK_SCALEWAY_SECRET_KEY):
     raise RuntimeError("KEK_PROVIDER=scaleway nécessite KEK_SCALEWAY_KEY_ID et KEK_SCALEWAY_SECRET_KEY.")
-if EMAIL_PROVIDER not in ("mailgun", "ses"):
-    raise RuntimeError("EMAIL_PROVIDER doit valoir « mailgun » ou « ses ».")
-if IS_PRODUCTION and EMAIL_PROVIDER == "mailgun" and not all((ENCRYPTION_KEY, HMAC_SECRET, MAILGUN_SIGNING_KEY, MAILGUN_API_KEY, MAILGUN_DOMAIN)):
+if IS_PRODUCTION and not all((ENCRYPTION_KEY, HMAC_SECRET, MAILGUN_SIGNING_KEY, MAILGUN_API_KEY, MAILGUN_DOMAIN)):
     raise RuntimeError("Configuration de production incomplète : ENCRYPTION_KEY, HMAC_SECRET et les variables Mailgun sont obligatoires.")
-if IS_PRODUCTION and EMAIL_PROVIDER == "ses" and not all((ENCRYPTION_KEY, HMAC_SECRET, MAILGUN_DOMAIN, SES_INBOUND_BUCKET, SES_INBOUND_TOPIC_ARN, SES_EVENTS_TOPIC_ARN)):
-    raise RuntimeError("Configuration de production incomplète : ENCRYPTION_KEY, HMAC_SECRET, MAILGUN_DOMAIN et les variables SES_* sont obligatoires.")
 
 
 def _public_https(url: str) -> bool:
