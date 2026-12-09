@@ -354,6 +354,7 @@ export type CustomDomain = {
   verified: boolean
   verified_at: string | null
   last_checked_at: string | null
+  dns_failing: boolean
   catch_all: boolean
   catch_all_destination: string | null
   aliases: number
@@ -383,7 +384,7 @@ export async function deleteDomain(id: number): Promise<void> {
   await jsonOrThrow(await fetchWithAuth(`/domains/${id}`, { method: 'DELETE' }), 'Suppression impossible')
 }
 
-export type PgpStatus = { configured: boolean; enabled: boolean; fingerprint: string | null; user_ids: string[]; expires_at: string | null }
+export type PgpStatus = { configured: boolean; enabled: boolean; protect_headers: boolean; fingerprint: string | null; user_ids: string[]; expires_at: string | null }
 
 export async function getPgp(): Promise<PgpStatus> {
   return jsonOrThrow(await fetchWithAuth('/pgp'), 'PGP indisponible')
@@ -395,6 +396,10 @@ export async function savePgpKey(public_key: string): Promise<PgpStatus> {
 
 export async function togglePgp(enabled: boolean): Promise<PgpStatus> {
   return jsonOrThrow(await fetchWithAuth('/pgp', { method: 'PATCH', body: JSON.stringify({ enabled }) }), 'Action impossible')
+}
+
+export async function setPgpProtectHeaders(protect_headers: boolean): Promise<PgpStatus> {
+  return jsonOrThrow(await fetchWithAuth('/pgp', { method: 'PATCH', body: JSON.stringify({ protect_headers }) }), 'Action impossible')
 }
 
 export async function deletePgp(): Promise<PgpStatus> {

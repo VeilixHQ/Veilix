@@ -321,3 +321,55 @@ def send_alias_disabled_after_complaint(to_email: str, alias_email: str, dashboa
         "To stop a sender, disable the alias instead of reporting the message. "
         f"You can re-enable it from your dashboard:\n{dashboard_url}"
     ))
+
+
+DOMAIN_PROBLEMS = {
+    "ownership": (
+        "l'enregistrement TXT de vérification ({host}) est introuvable",
+        "the TXT verification record ({host}) can no longer be found",
+    ),
+    "receiving": (
+        "les enregistrements MX ne pointent plus vers Veilix",
+        "the MX records no longer point to Veilix",
+    ),
+}
+
+
+def _domain_problems(domain: str, problems: list[str], language: int) -> str:
+    host = f"_veilix.{domain}"
+    return "\n".join(f"- {DOMAIN_PROBLEMS[problem][language].format(host=host)}" for problem in problems if problem in DOMAIN_PROBLEMS)
+
+
+def send_domain_dns_warning(to_email: str, domain: str, problems: list[str], settings_url: str) -> None:
+    _send_text(to_email, f"Problème DNS détecté sur votre domaine {domain}", (
+        "Bonjour,\n\n"
+        f"Lors de notre contrôle quotidien, la configuration DNS de votre domaine {domain} ne correspond plus à celle attendue par Veilix :\n\n"
+        f"{_domain_problems(domain, problems, 0)}\n\n"
+        "Votre domaine reste actif pour l'instant et vos alias continuent de recevoir vos messages. "
+        "Si le problème persiste lors des deux prochains contrôles (environ 48 heures), le domaine sera désactivé "
+        "et ses alias ne recevront plus rien jusqu'à sa nouvelle vérification.\n\n"
+        f"Les enregistrements attendus sont rappelés dans vos réglages :\n{settings_url}\n\n"
+        "Si vous venez de modifier votre DNS, attendez sa propagation : aucune action n'est nécessaire si tout rentre dans l'ordre.\n\n"
+        "--\n\n"
+        f"During our daily check, the DNS configuration of your domain {domain} no longer matches what Veilix expects:\n\n"
+        f"{_domain_problems(domain, problems, 1)}\n\n"
+        "Your domain stays active for now and your aliases keep receiving mail. "
+        "If the problem persists over the next two checks (about 48 hours), the domain will be deactivated "
+        "and its aliases will stop receiving mail until it is verified again.\n\n"
+        f"The expected records are listed in your settings:\n{settings_url}"
+    ))
+
+
+def send_domain_unverified(to_email: str, domain: str, settings_url: str) -> None:
+    _send_text(to_email, f"Votre domaine {domain} a été désactivé sur Veilix", (
+        "Bonjour,\n\n"
+        f"La configuration DNS de votre domaine {domain} est restée incorrecte lors de trois contrôles consécutifs. "
+        "Le domaine a donc été désactivé : ses alias ne reçoivent plus de messages.\n\n"
+        "Vos alias et vos réglages, catch-all compris, sont conservés. Pour réactiver le domaine, rétablissez "
+        f"les enregistrements DNS indiqués dans vos réglages puis cliquez sur « Vérifier » :\n{settings_url}\n\n"
+        "--\n\n"
+        f"The DNS configuration of your domain {domain} stayed incorrect over three consecutive checks, "
+        "so the domain has been deactivated: its aliases no longer receive mail.\n\n"
+        "Your aliases and settings, catch-all included, are kept. To reactivate the domain, restore "
+        f"the DNS records shown in your settings, then click “Verify”:\n{settings_url}"
+    ))

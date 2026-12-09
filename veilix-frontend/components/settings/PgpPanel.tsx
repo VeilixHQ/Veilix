@@ -1,10 +1,10 @@
 'use client'
 import { useEffect, useState } from 'react'
-import { ApiError, PgpStatus, deletePgp, getPgp, savePgpKey, togglePgp } from '@/lib/api'
+import { ApiError, PgpStatus, deletePgp, getPgp, savePgpKey, setPgpProtectHeaders, togglePgp } from '@/lib/api'
 import { FT, errorMessage } from '@/lib/translations-features'
 import type { Lang } from '@/lib/translations'
 import { PackUpsell, isPack } from './shared'
-import { Button, DeleteButton } from '@/components/ui'
+import { Button, DeleteButton, Switch } from '@/components/ui'
 
 export function PgpPanel({ lang, plan, onToast }: { lang: Lang; plan: string; onToast: (message: string, type: 'success' | 'error' | 'info') => void }) {
   const t = FT[lang].settings
@@ -14,7 +14,7 @@ export function PgpPanel({ lang, plan, onToast }: { lang: Lang; plan: string; on
 
   useEffect(() => {
     let alive = true
-    getPgp().then(value => { if (alive) setStatus(value) }).catch(() => { if (alive) setStatus({ configured: false, enabled: false, fingerprint: null, user_ids: [], expires_at: null }) })
+    getPgp().then(value => { if (alive) setStatus(value) }).catch(() => { if (alive) setStatus({ configured: false, enabled: false, protect_headers: true, fingerprint: null, user_ids: [], expires_at: null }) })
     return () => { alive = false }
   }, [])
 
@@ -51,7 +51,7 @@ export function PgpPanel({ lang, plan, onToast }: { lang: Lang; plan: string; on
     <div className="ui-panel">
       <h2 className="ui-h3 set-title">{t.pgpTitle}</h2>
       <p className="set-desc set-desc--tight">{t.pgpDesc}</p>
-      <p className="set-note">{t.pgpSubjectNote}</p>
+      {!status?.configured && <p className="set-note">{t.pgpProtectHeadersDefault}</p>}
 
       {status === null ? (
         <p role="status" className="set-muted">{t.loading}</p>
@@ -75,6 +75,20 @@ export function PgpPanel({ lang, plan, onToast }: { lang: Lang; plan: string; on
               )}
             </dl>
           </div>
+          <div className="ui-pref-list">
+            <div className="ui-pref">
+              <label htmlFor="pgp-protect-headers" className="ui-pref__text">{t.pgpProtectHeaders}</label>
+              <Switch
+                id="pgp-protect-headers"
+                checked={status.protect_headers}
+                busy={busy}
+                label={t.pgpProtectHeaders}
+                describedBy="pgp-protect-headers-desc"
+                onChange={protect => run(() => setPgpProtectHeaders(protect), protect ? t.pgpProtectHeadersEnabled : t.pgpProtectHeadersDisabled)}
+              />
+            </div>
+          </div>
+          <p id="pgp-protect-headers-desc" className="set-note">{status.protect_headers ? t.pgpProtectHeadersOn : t.pgpProtectHeadersOff}</p>
           <div className="set-actions">
             <Button variant="secondary" size="sm" type="button" disabled={busy} onClick={() => run(() => togglePgp(!status.enabled))}>{status.enabled ? t.pgpPause : t.pgpResume}</Button>
             <DeleteButton size="sm" label={t.pgpRemove} openWidth={150} disabled={busy} onClick={() => run(deletePgp)} />

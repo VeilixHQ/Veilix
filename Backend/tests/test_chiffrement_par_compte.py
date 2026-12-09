@@ -163,6 +163,7 @@ def test_migration_0018_convertit_les_anciennes_donnees_au_deploiement(client, d
     proprietaire.contact_email = encrypt("contact@example.com")[0]
     db.commit()
     assert remaining(db) == 2
+    db.rollback()
 
     import logging
 

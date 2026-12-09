@@ -4,7 +4,7 @@ import { ApiError, CustomDomain, addDomain, deleteDomain, getAccount, getAliases
 import { FT, errorMessage } from '@/lib/translations-features'
 import type { Lang } from '@/lib/translations'
 import { CopyButton, PackUpsell, isPack } from './shared'
-import { Button, DeleteButton, Status } from '@/components/ui'
+import { Button, DeleteButton, Notice, Status } from '@/components/ui'
 
 type Notify = (message: string, type: 'success' | 'error' | 'info') => void
 
@@ -74,12 +74,19 @@ export function DomainsPanel({ lang, plan, onToast }: { lang: Lang; plan: string
     try {
       const updated = await verifyDomain(domain.id)
       replace(updated)
-      onToast(updated.verified ? t.verifyOk : t.verifyKo, updated.verified ? 'success' : 'info')
+      if (updated.verified && !updated.dns_failing) onToast(t.verifyOk, 'success')
+      else onToast(verifyFeedback(updated), 'info')
     } catch (error) {
       fail(error)
     } finally {
       setBusy(null)
     }
+  }
+
+  function verifyFeedback(domain: CustomDomain) {
+    if (domain.lookup_failed) return t.verifyLookupFailed
+    const missing = [domain.ownership === false ? 'TXT' : null, domain.receiving === false ? 'MX' : null].filter((record): record is string => record !== null)
+    return missing.length ? t.verifyMissing(missing) : t.verifyKo
   }
 
   async function toggleCatchAll(domain: CustomDomain) {
@@ -126,8 +133,14 @@ export function DomainsPanel({ lang, plan, onToast }: { lang: Lang; plan: string
               <h3 className="set-domain__name">{domain.domain}</h3>
               <div className="set-domain__count">{t.aliasesCount(domain.aliases)}</div>
             </div>
-            <Status tone={domain.verified ? 'ok' : 'warn'}>{domain.verified ? t.verified : t.pending}</Status>
+            {domain.dns_failing
+              ? <Status tone="err">{t.dnsFailing}</Status>
+              : <Status tone={domain.verified ? 'ok' : 'warn'}>{domain.verified ? t.verified : t.pending}</Status>}
           </div>
+
+          {domain.dns_failing && (
+            <Notice tone="err" role="alert">{t.dnsFailingDesc}</Notice>
+          )}
 
           <div className="set-label">{t.records}</div>
           <div className="set-records">
@@ -148,6 +161,9 @@ export function DomainsPanel({ lang, plan, onToast }: { lang: Lang; plan: string
               </div>
             ))}
           </div>
+          {!domain.records.some(record => record.purpose === 'sending') && (
+            <p className="set-note">{t.sendingAfterVerify}</p>
+          )}
 
           <div className="set-actions">
             <Button variant={domain.verified ? 'secondary' : 'primary'} size="sm" action="refresh" type="button" onClick={() => verify(domain)} disabled={busy === `verify-${domain.id}`}>{t.verify}</Button>

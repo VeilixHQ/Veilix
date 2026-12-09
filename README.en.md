@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <a href="https://veilix.fr">veilix.fr</a> ·
+  <a href="https://veilix.fr/?utm_source=github">veilix.fr</a> ·
   <a href="https://veilix.fr/alias-email-anonyme">Anonymous email aliases</a> ·
   <a href="https://veilix.fr/transparence">Transparency</a> ·
   <a href="https://veilix.fr/securite">Security</a> ·
@@ -37,7 +37,7 @@
 Veilix gives you a different address for every site you sign up to, for example `x7k2m9pl4q@alias.veilix.fr`.
 Emails sent to that alias are forwarded to your personal inbox, which is never shared with the site. If an alias starts receiving spam or leaks, you disable it: your personal email address stays untouched.
 
-> Veilix is in **private beta**. It opens to everyone on **January 5, 2027** as a public beta with a 14-day trial, then launches officially on **February 1, 2027**. [Get notified when it opens](https://veilix.fr/beta).
+> Veilix is in **private beta** and opens to everyone on **February 1, 2027**. [Get notified at launch](https://veilix.fr/beta?utm_source=github).
 
 ## Features
 
@@ -47,16 +47,14 @@ Emails sent to that alias are forwarded to your personal inbox, which is never s
 | **Email forwarding** | Attachments included, to one or several destination inboxes |
 | **Reply from the alias** | Reply without revealing your personal address |
 | **Enable and disable** | A disabled alias stops forwarding |
-| **Inboxes** | Addresses confirmed once, default inbox, one-click alias creation |
-| **Sender blocking** | By address or by whole domain, subdomains included, and in one click from every forwarded email |
-| **Switch off from the email** | Every forwarded message carries a signed link to switch the alias off, with confirmation |
+| **Sender blocking** | By address or by whole domain, subdomains included |
 | **Per-alias statistics** | Forwarded and blocked messages |
-| **Unusual sender** | After 7 days, a new sender on an alias is flagged in the subject line and in the dashboard |
-| **PGP encryption** | Forwarded emails can be encrypted with your public key (PGP/MIME) |
+| **Leak alerts** | After a 7-day learning period, new unexpected sender domains are flagged |
+| **PGP encryption** | Forwarded emails can be encrypted with your public key (PGP/MIME), optionally including subject and sender (protected headers, RFC 9788) |
 | **API keys** | `vlx_…` tokens to create and manage aliases programmatically |
 | **Weekly report** | Summary of your aliases' activity, can be turned off |
 | **Data export** | GDPR export from the settings |
-| **Custom domains** | Coming soon |
+| **Custom domains** | Coming soon: aliases on your own domain, catch-all, daily DNS check with email alerts |
 
 ## Privacy and security
 
@@ -64,7 +62,7 @@ Emails sent to that alias are forwarded to your personal inbox, which is never s
 - **One encryption key per account.** Destination addresses, contact address, blocked senders and correspondents are encrypted with AES-256-GCM under a key unique to each account, itself encrypted by a master key kept outside the database (environment variable, or a key management service: OpenBao/Vault Transit or Scaleway Key Manager via `KEK_PROVIDER`).
 - **Encrypted at rest, not zero-knowledge.** To forward your emails while you are offline, the server must be able to read your destination address. A stolen copy of the database is not enough to read addresses, but a compromised running server could.
 - **Content not stored.** Emails are forwarded, not stored. No activity logs.
-- **No tracking cookies.** Audience measurement (Vercel Analytics, cookieless) only covers public pages; the dashboard, settings and signup are excluded.
+- **No tracking cookies**, no trackers.
 - **Servers in Europe, partial sovereignty**: API and database on Railway (Amsterdam), website on Vercel (served from Paris), email through Mailgun (EU region). These three providers are US companies subject to the CLOUD Act: server location alone does not guarantee European sovereignty. Moving to European providers is on the [roadmap](https://veilix.fr/feuille-de-route), and you can self-host Veilix.
 - **Public code**: everything running in production lives in this repository.
 
