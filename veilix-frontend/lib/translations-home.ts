@@ -94,7 +94,7 @@ export const HOME = {
       steps: [
         { who: 'Expéditeur', where: 'boutique.example', fact: 'Ne connaît que votre alias.' },
         { who: 'Mailgun reçoit', where: 'Région européenne', fact: 'Voit le message le temps de l’acheminement.' },
-        { who: 'Relais Veilix', where: 'Railway, Amsterdam', fact: 'Déchiffre votre adresse en mémoire, n’enregistre pas le contenu.' },
+        { who: 'Relais Veilix', where: 'Hetzner, Helsinki', fact: 'Déchiffre votre adresse en mémoire, n’enregistre pas le contenu.' },
         { who: 'Mailgun remet', where: 'Région européenne', fact: 'Garde un journal de remise : expéditeur, destinataire, statut.' },
         { who: 'Votre boîte', where: 'camille@exemple.fr', fact: 'Votre vraie adresse n’a jamais été donnée au site.' },
       ],
@@ -240,7 +240,7 @@ export const HOME = {
       steps: [
         { who: 'Sender', where: 'shop.example', fact: 'Only knows your alias.' },
         { who: 'Mailgun receives', where: 'EU region', fact: 'Sees the message while routing it.' },
-        { who: 'Veilix relay', where: 'Railway, Amsterdam', fact: 'Decrypts your address in memory, does not store the content.' },
+        { who: 'Veilix relay', where: 'Hetzner, Helsinki', fact: 'Decrypts your address in memory, does not store the content.' },
         { who: 'Mailgun delivers', where: 'EU region', fact: 'Keeps a delivery log: sender, recipient, status.' },
         { who: 'Your inbox', where: 'camille@example.com', fact: 'Your real address was never given to the site.' },
       ],
