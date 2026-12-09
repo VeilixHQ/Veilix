@@ -9,6 +9,7 @@ from sqlalchemy import or_, and_, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app import plans
 from app.core import config
 from app.core.encryption import decrypt, encrypt, hash_email
 from app.core.envelope import contact_of, forget
@@ -223,7 +224,13 @@ def signup(db: Session, phase: str, email: str, consent: bool, invite_token: str
             logger.error("Envoi de la confirmation de liste d'attente impossible : %s", type(exc).__name__)
 
 
+def is_admin_key(key: Key) -> bool:
+    return bool(key.is_admin) or key.key_id in plans.ADMIN_KEYS
+
+
 def phase_of_key(db: Session, key: Key) -> str | None:
+    if is_admin_key(key):
+        return None
     access = db.query(AccessCode).filter(AccessCode.key_id == key.id).first()
     return access.phase if access else None
 
@@ -328,7 +335,11 @@ def delete_account(db: Session, key: Key) -> None:
 
 
 def _beta_keys(db: Session):
-    return db.query(Key).join(AccessCode, AccessCode.key_id == Key.id)
+    return (
+        db.query(Key)
+        .join(AccessCode, AccessCode.key_id == Key.id)
+        .filter(Key.is_admin.is_(False), Key.key_id.notin_(plans.ADMIN_KEYS))
+    )
 
 
 def _contact(key: Key) -> str | None:
