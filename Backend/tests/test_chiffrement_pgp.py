@@ -150,7 +150,7 @@ def test_entetes_proteges_dans_la_partie_chiffree(client, emails, envois_mime, p
     exterieur, interieur = dechiffrer(paire[0], envois_mime[0][1])
     assert interieur.get_param("protected-headers") == "v1"
     assert interieur["Subject"] == "Facture de novembre"
-    assert "jean.dupont@exemple.org" in interieur["From"] and alias["alias_email"] in interieur["From"]
+    assert "jean.dupont at exemple.org" in interieur["From"] and alias["alias_email"] in interieur["From"]
     assert interieur["To"] == "alice@example.com"
     assert interieur["Reply-To"] == exterieur["Reply-To"]
 
@@ -186,7 +186,7 @@ def test_affichage_de_secours_pour_les_messageries_sans_support(client, emails, 
     assert texte.get_param("hp-legacy-display") == "1" and html.get_param("hp-legacy-display") == "1"
     contenu = texte.get_content().replace("\r\n", "\n")
     assert contenu.startswith("Subject: Prix <promo> & remise\nFrom: ")
-    assert "jean.dupont@exemple.org" in contenu.split("\n\n", 1)[0]
+    assert "jean.dupont at exemple.org" in contenu.split("\n\n", 1)[0]
     assert contenu.split("\n\n", 1)[1].startswith("Bonjour, voici la facture.")
     assert html.get_content().startswith('<div class="header-protection-legacy-display"><pre>Subject: Prix &lt;promo&gt; &amp; remise')
 
@@ -210,7 +210,7 @@ def test_objet_visible_si_l_utilisateur_le_choisit(client, emails, envois_mime, 
     recevoir(client, alias["alias_email"])
     exterieur, interieur = dechiffrer(paire[0], envois_mime[0][1])
     assert exterieur["Subject"] == "Facture de novembre"
-    assert "jean.dupont@exemple.org" in exterieur["From"]
+    assert "jean.dupont at exemple.org" in exterieur["From"]
     assert interieur["Subject"] == "Facture de novembre"
     assert all(part.get_param("hp-legacy-display") is None for part in parties_texte(interieur).values())
     assert parties_texte(interieur)["text/plain"].get_content().startswith("Bonjour")

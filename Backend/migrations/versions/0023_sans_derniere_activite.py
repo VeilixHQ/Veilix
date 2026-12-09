@@ -3,8 +3,8 @@ from typing import Sequence, Union
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0022_sans_derniere_activite"
-down_revision: Union[str, Sequence[str], None] = "0021_contact_non_unique"
+revision: str = "0023_sans_derniere_activite"
+down_revision: Union[str, Sequence[str], None] = "0022_contact_non_unique"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

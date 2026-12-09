@@ -2,8 +2,8 @@ from typing import Sequence, Union
 
 from alembic import op
 
-revision: str = "0021_contact_non_unique"
-down_revision: Union[str, Sequence[str], None] = "0020_reclamation_domaines"
+revision: str = "0022_contact_non_unique"
+down_revision: Union[str, Sequence[str], None] = "0021_reclamation_domaines"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
