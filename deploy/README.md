@@ -138,20 +138,12 @@ Lisez d'abord la version de l'ancienne base (adresse fournie par l'hébergeur) :
 docker run --rm postgres:18-alpine psql "$ANCIENNE_DATABASE_URL" -tAc "SHOW server_version"
 ```
 
-La pile utilise PostgreSQL 18, comme les bases Railway. Si la version affichée est plus récente, remplacez `postgres:18-alpine` par la même version majeure dans `app/compose.yml` **avant** le premier démarrage de la pile, et dans la commande ci-dessous. Puis :
+La pile utilise PostgreSQL 18, comme les bases Railway. Si la version affichée est plus récente, remplacez `postgres:18-alpine` par la même version majeure dans `app/compose.yml` **avant** le premier démarrage de la pile, et lancez le script avec `PG_IMAGE` à la même version.
+
+Le script lit l'adresse de l'ancienne base sur l'entrée standard (elle n'apparaît ni dans l'historique ni dans la liste des processus de l'hôte), copie la base dans le conteneur cible, puis compare le nombre de lignes de **toutes** les tables des deux côtés. Il échoue à la moindre différence. La copie transite en mémoire (`/dev/shm`) et est effacée à la fin.
 
 ```bash
-docker run --rm postgres:18-alpine pg_dump -Fc "$ANCIENNE_DATABASE_URL" > /run/user/$(id -u)/veilix.dump
-```
-
-```bash
-docker exec -i veilix-prod-db-1 pg_restore --clean --if-exists --no-owner --no-privileges -U veilix -d veilix < /run/user/$(id -u)/veilix.dump && rm /run/user/$(id -u)/veilix.dump
-```
-
-Comparez ensuite le nombre de lignes des tables principales des deux côtés :
-
-```bash
-docker exec veilix-prod-db-1 psql -tA -U veilix -d veilix -c "SELECT 'keys', count(*) FROM keys UNION ALL SELECT 'aliases', count(*) FROM aliases UNION ALL SELECT 'destinations', count(*) FROM destinations"
+/opt/veilix/deploy/app/copy-db.sh veilix-prod-db-1
 ```
 
 ## 5. Bascule de la production

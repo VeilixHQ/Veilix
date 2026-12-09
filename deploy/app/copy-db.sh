@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+
+target="${1:-veilix-prod-db-1}"
+image="${PG_IMAGE:-postgres:18-alpine}"
+dump="$(mktemp -p /dev/shm veilix-dump.XXXXXX)"
+trap 'rm -f "$dump" "$dump.src" "$dump.dst"' EXIT
+
+IFS= read -r SRC
+export SRC
+
+echo "Source : PostgreSQL $(docker run --rm -e SRC "$image" sh -c 'psql "$SRC" -tAc "SHOW server_version"')"
+docker run --rm -e SRC "$image" sh -c 'pg_dump -Fc "$SRC"' > "$dump"
+echo "Copie : $(stat -c %s "$dump") octets"
+docker exec -i "$target" pg_restore --clean --if-exists --no-owner --no-privileges --exit-on-error -U veilix -d veilix < "$dump"
+
+query="SELECT string_agg(format('SELECT %L, count(*) FROM %I.%I', table_name, table_schema, table_name), ' UNION ALL ') FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'"
+sql="$(docker exec "$target" psql -U veilix -d veilix -tAc "$query")"
+docker run --rm -e SRC -e SQL="$sql" "$image" sh -c 'psql "$SRC" -tAF " " -c "$SQL"' | LC_ALL=C sort > "$dump.src"
+docker exec "$target" psql -U veilix -d veilix -tAF " " -c "$sql" | LC_ALL=C sort > "$dump.dst"
+
+if diff "$dump.src" "$dump.dst" > /dev/null; then
+	echo "Comptes identiques sur $(wc -l < "$dump.dst") tables."
+else
+	echo "Comptes différents :" >&2
+	diff "$dump.src" "$dump.dst" >&2
+	exit 1
+fi
