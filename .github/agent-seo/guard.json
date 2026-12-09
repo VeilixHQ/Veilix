@@ -45,11 +45,11 @@
   ],
   "allowed_paths": [
     "veilix-frontend/app/",
-    "veilix-frontend/components/",
+    "veilix-frontend/components/landing/",
+    "veilix-frontend/components/content/",
     "veilix-frontend/lib/seo.ts",
     "veilix-frontend/lib/translations-pages.ts",
     "veilix-frontend/lib/translations.ts",
-    "veilix-frontend/public/llms.txt",
     "veilix-frontend/public/"
   ],
   "denied_paths": [
@@ -68,7 +68,14 @@
     "veilix-frontend/app/admin/",
     "veilix-frontend/app/access/",
     "veilix-frontend/app/confirm/",
-    "veilix-frontend/app/api/"
+    "veilix-frontend/app/api/",
+    "veilix-frontend/app/layout.tsx",
+    "veilix-frontend/app/beta/",
+    "veilix-frontend/components/settings/",
+    "veilix-frontend/lib/recovery.ts",
+    "veilix-frontend/hooks/",
+    ".claude/",
+    "CLAUDE.md"
   ],
   "max_files": 20,
   "max_changed_lines": 2500

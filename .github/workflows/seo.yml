@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: seo
@@ -19,12 +19,15 @@ concurrency:
 jobs:
   sitemap:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: main
+          persist-credentials: false
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: '3.12'
 
@@ -32,6 +35,8 @@ jobs:
         run: python .github/scripts/sitemap_dates.py
 
       - name: Commit des dates
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           if git diff --quiet; then
             echo "Aucun changement"
@@ -41,7 +46,8 @@ jobs:
           git config user.email unknown.13kr@gmail.com
           git add veilix-frontend/app/sitemap.ts .github/sitemap-hashes.json
           git commit -m "Mise à jour des dates du sitemap"
-          git push origin HEAD:main
+          AUTH=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          git -c http.https://github.com/.extraheader="AUTHORIZATION: basic $AUTH" push "https://github.com/${GITHUB_REPOSITORY}.git" HEAD:main
 
   indexnow:
     needs: sitemap
