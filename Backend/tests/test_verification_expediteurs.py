@@ -43,10 +43,11 @@ def test_adresse_reelle_de_l_expediteur_toujours_visible(client_reel, mailgun, a
     recevoir(client_reel, alias["alias_email"], expediteur="x@evil.example")
     recevoir(client_reel, alias["alias_email"], expediteur='"x@evil.example" <x@evil.example>')
     affiches = [str(make_header(decode_header(parseaddr(envoi.data["from"])[0]))) for envoi in mailgun.messages]
-    assert affiches[0] == "service@paypal.com (x@evil.example) via Veilix"
-    assert affiches[1].endswith("… (x@evil.example) via Veilix") and len(affiches[1]) < 80
-    assert affiches[2] == "x@evil.example via Veilix"
-    assert affiches[3] == "x@evil.example via Veilix"
+    assert affiches[0] == "service at paypal.com (x at evil.example) via Veilix"
+    assert affiches[1].endswith("… (x at evil.example) via Veilix") and len(affiches[1]) < 80
+    assert affiches[2] == "x at evil.example via Veilix"
+    assert affiches[3] == "x at evil.example via Veilix"
+    assert all("@" not in nom for nom in affiches)
     assert all(parseaddr(envoi.data["from"])[1] == alias["alias_email"] for envoi in mailgun.messages)
 
 

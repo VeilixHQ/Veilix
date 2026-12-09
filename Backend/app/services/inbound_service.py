@@ -74,13 +74,17 @@ def sender_of(message: InboundMessage) -> str:
     return normalize_address(message.from_header) or normalize_address(message.envelope_sender)
 
 
+def without_at_sign(value: str) -> str:
+    return " ".join(value.replace("@", " at ").split())
+
+
 def display_name(from_header: str, sender: str) -> str:
     name = clean(parseaddr(from_header or "")[0])
     if not name or name.lower() == sender:
-        return sender
+        return without_at_sign(sender)
     if len(name) > MAX_DISPLAY_NAME:
         name = name[:MAX_DISPLAY_NAME - 1].rstrip() + "…"
-    return f"{name} ({sender})"
+    return without_at_sign(f"{name} ({sender})")
 
 
 def destination_of(alias: Alias) -> str:

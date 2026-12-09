@@ -175,7 +175,7 @@ def test_transfert_puis_reponse_par_amazon_ses(client_reel, mailgun, alias, aws)
     assert aws.envois[0]["Destination"] == {"ToAddresses": [ADRESSE_REELLE]}
     transfere = aws.message()
     assert transfere["Subject"] == "Relevé de compte"
-    assert parseaddr(str(transfere["From"])) == ("Banque (securite@banque.example) via Veilix", alias["alias_email"])
+    assert parseaddr(str(transfere["From"])) == ("Banque (securite at banque.example) via Veilix", alias["alias_email"])
     assert [partie.get_filename() for partie in transfere.iter_attachments()] == ["releve.pdf"]
     retour = parseaddr(str(transfere["Reply-To"]))[1]
     assert retour.startswith("reply+")
