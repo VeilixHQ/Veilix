@@ -57,6 +57,7 @@ export default function AliasEmailAnonyme() {
         <li><strong>Moins de spam</strong> : si un alias reçoit des messages indésirables, vous le désactivez sans toucher à votre adresse personnelle.</li>
         <li><strong>Savoir qui revend votre adresse</strong> : un alias par site permet d&apos;identifier immédiatement l&apos;origine d&apos;une fuite ou d&apos;une revente.</li>
         <li><strong>Limiter l&apos;impact des fuites de données</strong> : si un site est piraté, seul l&apos;alias est exposé. Pour savoir si votre adresse actuelle a déjà fuité, suivez notre guide <Link href="/adresse-mail-piratee">adresse mail piratée</Link>.</li>
+        <li><strong>Écrire sans révéler votre adresse</strong> : notre guide détaille comment <Link href="/blog/envoyer-un-mail-anonyme">envoyer un mail anonyme</Link> et ce qui peut encore vous identifier.</li>
         <li><strong>Éviter le pistage entre sites</strong> : votre adresse personnelle ne sert plus d&apos;identifiant commun à tous vos comptes.</li>
         <li><strong>Garder le contrôle</strong> : vous coupez un alias quand vous voulez, au lieu de dépendre d&apos;un lien de désinscription.</li>
       </ul>

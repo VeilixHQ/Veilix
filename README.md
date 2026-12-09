@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <a href="https://veilix.fr">veilix.fr</a> ·
+  <a href="https://veilix.fr/?utm_source=github">veilix.fr</a> ·
   <a href="https://veilix.fr/alias-email-anonyme">Alias email anonyme</a> ·
   <a href="https://veilix.fr/transparence">Transparence</a> ·
   <a href="https://veilix.fr/securite">Sécurité</a> ·
@@ -38,7 +38,7 @@ Une [étoile sur GitHub](https://github.com/VeilixHQ/Veilix) aide d'autres perso
 Veilix vous donne une adresse différente pour chaque site où vous vous inscrivez, par exemple `x7k2m9pl4q@alias.veilix.fr`.
 Les e-mails reçus sur cet alias sont relayés vers votre boîte e-mail personnelle, qui n'est jamais communiquée au site. Si un alias reçoit du spam ou fuite, vous le désactivez : votre adresse e-mail personnelle reste intacte.
 
-> Veilix est en **bêta privée** et ouvre à tous le **1er février 2027**. [Être prévenu du lancement](https://veilix.fr/beta).
+> Veilix est en **bêta privée** et ouvre à tous le **1er février 2027**. [Être prévenu du lancement](https://veilix.fr/beta?utm_source=github).
 
 ## Fonctionnalités
 
