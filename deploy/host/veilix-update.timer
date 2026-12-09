@@ -1,0 +1,9 @@
+[Unit]
+Description=Mise à jour hebdomadaire des images de Veilix
+
+[Timer]
+OnCalendar=Sun *-*-* 04:30:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

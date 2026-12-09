@@ -10,6 +10,15 @@ services:
       - db:/var/lib/postgresql
     shm_size: 256mb
     mem_limit: ${MEM_DB:?}
+    pids_limit: 256
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETGID
+      - SETUID
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U veilix -d veilix"]
       interval: 5s
@@ -29,7 +38,7 @@ services:
     env_file:
       - ${STACK_ENV_FILE:?}
     environment:
-      DATABASE_URL: postgresql://veilix:${POSTGRES_PASSWORD}@db:5432/veilix
+      DATABASE_URL: postgresql://veilix_app:${DB_APP_PASSWORD:?}@db:5432/veilix
       CLIENT_IP_HEADER: X-Real-IP
     ports:
       - "127.0.0.1:${API_PORT:?}:8000"

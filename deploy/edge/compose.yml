@@ -5,6 +5,11 @@ services:
     image: caddy:2-alpine
     restart: unless-stopped
     network_mode: host
+    pids_limit: 256
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ./sites-enabled:/etc/caddy/sites-enabled:ro

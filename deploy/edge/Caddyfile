@@ -5,6 +5,7 @@
 }
 
 (site) {
+	header -Server
 	encode zstd gzip
 	reverse_proxy 127.0.0.1:{args[0]}
 }
@@ -12,8 +13,10 @@
 (api) {
 	@stalwart path /email/inbound/stalwart /email/inbound/stalwart/*
 	respond @stalwart 404
+	header -Server
 	reverse_proxy 127.0.0.1:{args[0]} {
 		header_up X-Real-IP {remote_host}
+		header_down -Server
 	}
 }
 

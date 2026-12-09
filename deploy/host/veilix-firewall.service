@@ -1,0 +1,13 @@
+[Unit]
+Description=Pare-feu local de Veilix
+Wants=network-pre.target
+Before=network-pre.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /opt/veilix/deploy/host/firewall.nft
+ExecStop=/usr/sbin/nft delete table inet veilix
+
+[Install]
+WantedBy=multi-user.target

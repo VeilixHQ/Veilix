@@ -1,0 +1,11 @@
+[Unit]
+Description=Mise à jour des images Docker de Veilix
+Wants=network-online.target
+After=network-online.target docker.service veilix-backup.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=-/opt/veilix/deploy/host/update.env
+ExecStart=/opt/veilix/deploy/host/update-images.sh
+TimeoutStartSec=1h
+Nice=10
