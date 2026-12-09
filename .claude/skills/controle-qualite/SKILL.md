@@ -27,7 +27,7 @@ Avant de livrer, lancer aussi `npm run build` dans `veilix-frontend`.
   cd veilix-frontend && NODE_USE_ENV_PROXY=1 npx next dev -p 3100
   ```
   Après une modification de CSS importé globalement, redémarrer le serveur et supprimer `.next/dev`.
-- L'API n'est jamais appelée réellement : `tests/fixtures.ts` intercepte `http://127.0.0.1:8000`, `/api/github-stars`, `/api/status` et `/_vercel/insights/*` (présent seulement une fois déployé sur Vercel), garde un état en mémoire (alias, offre) et enregistre chaque appel dans `api.calls` pour vérifier ce qui est envoyé. `api.failures.set('/alias', 1)` simule une panne sur le prochain appel.
+- L'API n'est jamais appelée réellement : `tests/fixtures.ts` intercepte `http://127.0.0.1:8000`, `/api/github-stars` et `/api/status`, garde un état en mémoire (alias, offre) et enregistre chaque appel dans `api.calls` pour vérifier ce qui est envoyé. `api.failures.set('/alias', 1)` simule une panne sur le prochain appel.
 - `signIn(page)` crée une identité locale de test dans IndexedDB (base `veilix`, magasin `identity`, clé `current`), sans clé secrète.
 - `pageErrors` collecte erreurs JavaScript et erreurs console : chaque test doit finir avec un tableau vide.
 
@@ -47,7 +47,7 @@ Pour toute fonctionnalité ajoutée, écrire un test qui exerce le vrai parcours
   cd veilix-frontend && npm run test:visual:update
   ```
   Sans Docker : lancer le workflow « Frontend » depuis l'onglet Actions sur la branche, case « Régénérer les captures » cochée. Il enregistre les nouvelles images sur la branche (jamais sur `main`) ; les relire dans le diff de la pull request.
-- Les données variables viennent des fixtures (alias, offre, état du service, étoiles GitHub, script Vercel Analytics simulé) : rien d'aléatoire ni de dépendant de l'heure n'apparaît dans les captures.
+- Les données variables viennent des fixtures (alias, offre, état du service, étoiles GitHub) : rien d'aléatoire ni de dépendant de l'heure n'apparaît dans les captures.
 - En CI (`.github/workflows/frontend.yml`) : types, lint, puis toute la suite Playwright, captures comprises, à chaque push touchant le frontend. En cas d'échec, l'artefact `rapport-playwright` contient pour chaque capture l'image attendue, l'image obtenue et la différence.
 - Monter `@playwright/test` impose de monter la même version dans l'image Docker (workflow et scripts `test:visual*`), puis de régénérer les références.
 

@@ -156,7 +156,7 @@ Lisez d'abord la version de l'ancienne base (adresse fournie par l'hébergeur) :
 docker run --rm postgres:18-alpine psql "$ANCIENNE_DATABASE_URL" -tAc "SHOW server_version"
 ```
 
-La pile utilise PostgreSQL 18, comme les bases Railway. Si la version affichée est plus récente, remplacez `postgres:18-alpine` par la même version majeure dans `app/compose.yml` **avant** le premier démarrage de la pile, et lancez le script avec `PG_IMAGE` à la même version.
+La pile utilise PostgreSQL 18. Si la version affichée est plus récente, remplacez `postgres:18-alpine` par la même version majeure dans `app/compose.yml` **avant** le premier démarrage de la pile, et lancez le script avec `PG_IMAGE` à la même version.
 
 Le script lit l'adresse de l'ancienne base sur l'entrée standard (elle n'apparaît ni dans l'historique ni dans la liste des processus de l'hôte), copie la base dans le conteneur cible, puis compare le nombre de lignes de **toutes** les tables des deux côtés. Il échoue à la moindre différence. La copie transite en mémoire (`/dev/shm`) et est effacée à la fin.
 

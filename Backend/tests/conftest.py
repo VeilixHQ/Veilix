@@ -34,7 +34,6 @@ os.environ.update({
     "MAILGUN_API_KEY": "cle-de-test",
     "MAILGUN_DOMAIN": "mg.veilix-tests.fr",
     "MAILGUN_API_URL": "https://mailgun.invalid",
-    "EMAIL_PROVIDER": "mailgun",
     "DOMAIN": "alias.veilix-tests.fr",
     "FRONTEND_URL": "https://app.veilix.test",
     "CORS_ORIGINS": "https://app.veilix.test",
