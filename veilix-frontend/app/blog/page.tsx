@@ -1,7 +1,6 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { ContentShell } from '@/components/content/ContentShell'
-import { InlineWaitlist } from '@/components/InlineWaitlist'
 import { CATEGORY_LABELS, formatDate, getAllPosts } from '@/lib/blog'
 import { SITE_URL, pageMetadata } from '@/lib/seo'
 
@@ -38,22 +37,19 @@ export default function BlogIndex() {
       {posts.length === 0 ? (
         <p>Les premiers articles arrivent dès la prochaine actualité importante. En attendant, découvrez <Link href="/alias-email-anonyme">comment fonctionne un alias email anonyme</Link>.</p>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 18, marginTop: 28 }}>
+        <div className="blog-list">
           {posts.map(post => (
-            <article key={post.slug} style={{ border: '1px solid rgba(var(--ink),0.08)', borderRadius: 14, padding: '20px 22px' }}>
-              <p style={{ fontSize: 12, color: 'var(--c-a78bfa)', textTransform: 'uppercase', letterSpacing: '0.8px', fontWeight: 700, margin: '0 0 8px' }}>
-                {CATEGORY_LABELS[post.category]} · <time dateTime={post.published}>{formatDate(post.published)}</time>
+            <article key={post.slug} className="blog-card">
+              <p className="blog-card__meta">
+                <span>{CATEGORY_LABELS[post.category]}</span>
+                <time dateTime={post.published}>{formatDate(post.published)}</time>
               </p>
-              <h2 style={{ margin: '0 0 8px', fontSize: 20 }}><Link href={`/blog/${post.slug}`}>{post.title}</Link></h2>
-              <p style={{ margin: 0 }}>{post.summary}</p>
+              <h2 className="blog-card__title"><Link href={`/blog/${post.slug}`}>{post.title}</Link></h2>
+              <p className="blog-card__summary">{post.summary}</p>
             </article>
           ))}
         </div>
       )}
-
-      <h2 id="essayer">Protéger votre adresse dès maintenant</h2>
-      <p>Avec un alias différent pour chaque site, une fuite n&apos;expose que l&apos;alias concerné : vous le désactivez et votre adresse personnelle reste privée.</p>
-      <InlineWaitlist />
     </ContentShell>
   )
 }

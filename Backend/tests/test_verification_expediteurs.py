@@ -81,7 +81,7 @@ def test_fuite_evaluee_uniquement_sur_les_expediteurs_authentifies(client_reel, 
     assert sujets(mailgun) == [ETIQUETTE, ETIQUETTE]
     assert "revendeur.example" not in mailgun.messages[0].data["text"]
     recevoir(client_reel, alias["alias_email"], expediteur="promo@revendeur.example")
-    assert mailgun.messages[2].data["subject"] == f"[Fuite possible] {SUJET}"
+    assert mailgun.messages[2].data["subject"] == f"[Expéditeur inhabituel] {SUJET}"
     assert "revendeur.example" in mailgun.messages[2].data["text"]
 
 

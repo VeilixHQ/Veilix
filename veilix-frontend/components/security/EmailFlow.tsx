@@ -1,0 +1,56 @@
+import { Inbox, Send, Server, ShieldCheck } from 'lucide-react'
+
+const COPY = {
+  fr: {
+    caption: 'Le trajet d’un e-mail envoyé à votre alias',
+    steps: [
+      { icon: Send, title: 'L’expéditeur', where: 'Un site, une boutique, une lettre d’information', text: 'Il écrit à votre alias. Il ne connaît que cette adresse.' },
+      { icon: Server, title: 'Réception', where: 'Mailgun, région européenne', text: 'Le message arrive sur les serveurs d’acheminement.' },
+      { icon: ShieldCheck, title: 'Relais Veilix', where: 'Railway, Amsterdam', checks: ['Retrouve l’alias et applique vos blocages', 'Contrôle SPF, DKIM, DMARC et anti-spam', 'Déchiffre votre adresse, en mémoire seulement', 'Chiffre le message en PGP si vous l’avez activé'] },
+      { icon: Inbox, title: 'Votre boîte', where: 'Gmail, Outlook, Proton…', text: 'Vous recevez le message. Votre vraie adresse n’a jamais été révélée.' },
+    ],
+    stored: 'Le contenu de vos e-mails n’est pas stocké par Veilix : il est relayé puis oublié.',
+    limit: 'Limite à connaître : sans PGP, l’e-mail n’est pas chiffré de bout en bout, comme tout e-mail classique.',
+  },
+  en: {
+    caption: 'The journey of an email sent to your alias',
+    steps: [
+      { icon: Send, title: 'The sender', where: 'A website, a shop, a newsletter', text: 'They write to your alias. That is the only address they know.' },
+      { icon: Server, title: 'Reception', where: 'Mailgun, EU region', text: 'The message reaches the delivery servers.' },
+      { icon: ShieldCheck, title: 'Veilix relay', where: 'Railway, Amsterdam', checks: ['Finds the alias and applies your blocks', 'Checks SPF, DKIM, DMARC and spam', 'Decrypts your address, in memory only', 'Encrypts the message with PGP if enabled'] },
+      { icon: Inbox, title: 'Your inbox', where: 'Gmail, Outlook, Proton…', text: 'You receive the message. Your real address was never revealed.' },
+    ],
+    stored: 'Veilix does not store the content of your emails: it relays them, then forgets them.',
+    limit: 'Worth knowing: without PGP, email is not end-to-end encrypted, like any regular email.',
+  },
+} as const
+
+export function EmailFlow({ lang }: { lang: 'fr' | 'en' }) {
+  const x = COPY[lang]
+  return (
+    <figure className="sec-flow">
+      <figcaption className="sr-only">{x.caption}</figcaption>
+      <ol className="sec-flow__steps">
+        {x.steps.map((step, i) => {
+          const Icon = step.icon
+          const relay = 'checks' in step
+          return (
+            <li key={step.title} className="sec-flow__step" data-relay={relay || undefined}>
+              {i > 0 && <span className="sec-flow__arrow" aria-hidden />}
+              <span className="sec-flow__icon" aria-hidden><Icon /></span>
+              <span className="sec-flow__title">{step.title}</span>
+              <span className="sec-flow__where">{step.where}</span>
+              {relay
+                ? <ul className="sec-flow__checks">{step.checks.map(c => <li key={c}>{c}</li>)}</ul>
+                : <span className="sec-flow__text">{step.text}</span>}
+            </li>
+          )
+        })}
+      </ol>
+      <div className="sec-flow__notes">
+        <p className="sec-flow__note" data-tone="ok">{x.stored}</p>
+        <p className="sec-flow__note">{x.limit}</p>
+      </div>
+    </figure>
+  )
+}

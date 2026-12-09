@@ -55,7 +55,8 @@ def test_transfert_complet_avec_html_et_pieces_jointes(client, emails, alias_act
     assert envoye["to"] == "alice@example.com"
     assert envoye["from"] == f"\"Jean Dupont (jean.dupont at exemple.org) via Veilix\" <{alias_actif['alias_email']}>"
     assert envoye["subject"] == "Facture de novembre"
-    assert envoye["html"] == "<p>Bonjour, voici la facture.</p>"
+    assert envoye["html"].startswith("<p>Bonjour, voici la facture.</p>")
+    assert "Bloquer cet expéditeur" in envoye["html"] and "Désactiver cet alias" in envoye["html"]
     assert envoye["o:tracking"] == "no"
     assert adresse_de_reponse(envoye).startswith("reply+") and adresse_de_reponse(envoye).endswith("@mg.veilix-tests.fr")
     assert [nom for _, (nom, _, _) in envoye["_files"]] == ["facture.pdf", "photo.png"]

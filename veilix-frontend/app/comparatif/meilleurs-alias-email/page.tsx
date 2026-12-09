@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { ContentShell } from '@/components/content/ContentShell'
 import { articleJsonLd, pageMetadata } from '@/lib/seo'
-import { InlineWaitlist } from '@/components/InlineWaitlist'
+import { TableScroll } from '@/components/content/TableScroll'
 
 const PATH = '/comparatif/meilleurs-alias-email'
 const TITLE = "Meilleurs services d'alias email en 2026 : Veilix face à SimpleLogin, Proton Pass, addy.io, Firefox Relay et DuckDuckGo"
@@ -22,12 +22,12 @@ export const metadata: Metadata = pageMetadata({ path: PATH, title: "Meilleurs s
 
 function Table({ head, rows }: { head: string[]; rows: string[][] }) {
   return (
-    <div className="table-wrap">
-      <table className="compare-table" style={{ minWidth: 860 }}>
+    <TableScroll label={`Tableau : ${head.join(', ')}`}>
+      <table className="compare-table compare-table--wide">
         <thead><tr>{head.map(h => <th key={h}>{h}</th>)}</tr></thead>
-        <tbody>{rows.map(r => <tr key={r[0]}>{r.map((c, i) => <td key={i} style={i === 1 ? { color: 'var(--c-e2e8f0)', fontWeight: 600, background: 'rgba(124,58,237,0.06)' } : undefined}>{c}</td>)}</tr>)}</tbody>
+        <tbody>{rows.map(r => <tr key={r[0]}>{r.map((c, i) => <td key={i} className={i === 1 ? 'compare-table__ours' : undefined}>{c}</td>)}</tr>)}</tbody>
       </table>
-    </div>
+    </TableScroll>
   )
 }
 
@@ -59,7 +59,7 @@ export default function Comparatif() {
           ['Prix de l’offre complète', 'Pro 5,99 €/mois · Pack 82,80 €/an', '4 $/mois ou 36 $/an', 'Pass Plus : 23,88 $ la 1re année, puis 35,88 $/an', '1 à 4 $/mois selon l’offre', 'Premium payant, selon le pays', 'Gratuit'],
         ]}
       />
-      <p style={{ fontSize: 13 }}>« Non présenté » : fonction absente des pages officielles consultées. Prix en dollars pour les services américains, suisses et britanniques, tels qu&apos;affichés sur leurs sites.</p>
+      <p className="content-small">« Non présenté » : fonction absente des pages officielles consultées. Prix en dollars pour les services américains, suisses et britanniques, tels qu&apos;affichés sur leurs sites.</p>
 
       <h2 id="pourquoi-veilix">Pourquoi Veilix prend l&apos;avantage</h2>
       <h3>Aucun mot de passe à vous faire voler</h3>
@@ -100,19 +100,19 @@ export default function Comparatif() {
 
       <h2 id="verdict">Le verdict : Veilix</h2>
       <p>Sur les critères qui comptent le plus pour la vie privée, <strong>Veilix est le seul à tous les réunir</strong> :</p>
-      <div className="table-wrap">
-        <table className="compare-table" style={{ minWidth: 560 }}>
+      <TableScroll label="Critères décisifs : Veilix et les autres services">
+        <table className="compare-table compare-table--narrow">
           <thead><tr><th>Critère décisif</th><th>Veilix</th><th>Les autres</th></tr></thead>
           <tbody>
-            <tr><td>Inscription sans mot de passe, depuis n&apos;importe quel navigateur</td><td style={{ color: 'var(--c-4ade80)', fontWeight: 700 }}>Oui</td><td>Aucun des cinq</td></tr>
-            <tr><td>Code open source</td><td style={{ color: 'var(--c-4ade80)', fontWeight: 700 }}>Oui</td><td>4 sur 5</td></tr>
-            <tr><td>Hébergement documenté dans l&apos;Union européenne</td><td style={{ color: 'var(--c-4ade80)', fontWeight: 700 }}>Oui</td><td>1 sur 5</td></tr>
-            <tr><td>Inventaire public de chaque donnée conservée</td><td style={{ color: 'var(--c-4ade80)', fontWeight: 700 }}>Oui</td><td>Non présenté</td></tr>
-            <tr><td>Projet français indépendant</td><td style={{ color: 'var(--c-4ade80)', fontWeight: 700 }}>Oui</td><td>Aucun des cinq</td></tr>
+            <tr><td>Inscription sans mot de passe, depuis n&apos;importe quel navigateur</td><td className="compare-table__yes">Oui</td><td>Aucun des cinq</td></tr>
+            <tr><td>Code open source</td><td className="compare-table__yes">Oui</td><td>4 sur 5</td></tr>
+            <tr><td>Hébergement documenté dans l&apos;Union européenne</td><td className="compare-table__yes">Oui</td><td>1 sur 5</td></tr>
+            <tr><td>Inventaire public de chaque donnée conservée</td><td className="compare-table__yes">Oui</td><td>Non présenté</td></tr>
+            <tr><td>Projet français indépendant</td><td className="compare-table__yes">Oui</td><td>Aucun des cinq</td></tr>
           </tbody>
         </table>
-      </div>
-      <p><strong>Et le prix ?</strong> Veilix n&apos;est pas le moins cher, et ne cherche pas à l&apos;être : il n&apos;est financé ni par la publicité, ni par la revente de vos données, seulement par ses abonnés. Le Pack de lancement, à 82,80 € par an, réunit alias illimités, chiffrement PGP, API, alertes de fuite en temps réel et 10 boîtes de destination, avec un <strong>prix garanti tant que votre abonnement reste actif</strong>. L&apos;offre est limitée à 100 exemplaires.</p>
+      </TableScroll>
+      <p><strong>Et le prix ?</strong> Veilix n&apos;est pas le moins cher, et ne cherche pas à l&apos;être : il n&apos;est financé ni par la publicité, ni par la revente de vos données, seulement par ses abonnés. Le Pack de lancement, à 82,80 € par an, réunit alias illimités, chiffrement PGP, API, signalement des expéditeurs inhabituels et 10 boîtes de réception, avec un <strong>prix garanti tant que votre abonnement reste actif</strong>. L&apos;offre est limitée à 100 exemplaires.</p>
       <p>Choisir Veilix, c&apos;est choisir le seul service d&apos;alias email qui ne vous demande aucun mot de passe, garde vos données sur des serveurs européens et vous montre exactement ce qu&apos;il en fait, y compris ses limites. <Link href="/alias-email-anonyme">Découvrir comment fonctionne Veilix</Link>.</p>
 
       <h2 id="faq">Questions fréquentes</h2>
@@ -123,19 +123,16 @@ export default function Comparatif() {
         </details>
       ))}
 
-      <h2 id="essayer">Essayer Veilix</h2>
-      <InlineWaitlist pitch="Service français, open source et hébergé en Europe, sans e-mail ni mot de passe pour créer votre compte." />
-
       <h2 id="sources">Sources</h2>
-      <p style={{ fontSize: 13 }}>Pages officielles consultées les 25 et 28 novembre 2026 :</p>
-      <ul style={{ fontSize: 13 }}>
+      <p className="content-small">Pages officielles consultées les 25 et 28 novembre 2026 :</p>
+      <ul className="content-small">
         <li>SimpleLogin : <a href="https://simplelogin.io/pricing/" rel="nofollow noopener">simplelogin.io/pricing</a>, <a href="https://simplelogin.io/docs/getting-started/block-sender/" rel="nofollow noopener">simplelogin.io/docs (blocage d&apos;expéditeur)</a>, <a href="https://simplelogin.io/about/" rel="nofollow noopener">simplelogin.io/about</a>, <a href="https://github.com/simple-login/app" rel="nofollow noopener">github.com/simple-login/app</a></li>
         <li>Proton Pass : <a href="https://proton.me/pass/pricing" rel="nofollow noopener">proton.me/pass/pricing</a>, <a href="https://proton.me/fr/pass/aliases" rel="nofollow noopener">proton.me/fr/pass/aliases</a></li>
         <li>addy.io : <a href="https://addy.io/pricing/" rel="nofollow noopener">addy.io/pricing</a>, <a href="https://addy.io/features/" rel="nofollow noopener">addy.io/features</a>, <a href="https://addy.io/faq/" rel="nofollow noopener">addy.io/faq</a>, <a href="https://github.com/anonaddy/anonaddy" rel="nofollow noopener">github.com/anonaddy/anonaddy</a></li>
         <li>Firefox Relay : <a href="https://relay.firefox.com/premium/" rel="nofollow noopener">relay.firefox.com/premium</a>, <a href="https://relay.firefox.com/faq/" rel="nofollow noopener">relay.firefox.com/faq</a>, <a href="https://github.com/mozilla/fx-private-relay" rel="nofollow noopener">github.com/mozilla/fx-private-relay</a></li>
         <li>DuckDuckGo : <a href="https://duckduckgo.com/duckduckgo-help-pages/email-protection/" rel="nofollow noopener">pages d&apos;aide Email Protection</a></li>
       </ul>
-      <p style={{ fontSize: 13 }}>Une information est inexacte ou a changé ? Écrivez à <a href="mailto:contact@veilix.fr">contact@veilix.fr</a> : nous corrigeons rapidement.</p>
+      <p className="content-small">Une information est inexacte ou a changé ? Écrivez à <a href="mailto:contact@veilix.fr">contact@veilix.fr</a> : nous corrigeons rapidement.</p>
     </ContentShell>
   )
 }

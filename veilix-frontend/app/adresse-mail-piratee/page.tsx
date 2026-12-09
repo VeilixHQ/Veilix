@@ -1,7 +1,6 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { ContentShell } from '@/components/content/ContentShell'
-import { InlineWaitlist } from '@/components/InlineWaitlist'
 import { articleJsonLd, pageMetadata } from '@/lib/seo'
 
 const PATH = '/adresse-mail-piratee'
@@ -85,9 +84,6 @@ export default function AdresseMailPiratee() {
         <li><a href="https://haveibeenpwned.com/" rel="noopener">Have I Been Pwned</a> (Troy Hunt)</li>
         <li><a href="https://monitor.mozilla.org/" rel="noopener">Mozilla Monitor</a> (Mozilla)</li>
       </ul>
-
-      <h2 id="essayer">Ne plus donner votre vraie adresse</h2>
-      <InlineWaitlist pitch="Un alias par site : la prochaine fuite n’exposera qu’un alias, que vous coupez en un clic." />
     </ContentShell>
   )
 }

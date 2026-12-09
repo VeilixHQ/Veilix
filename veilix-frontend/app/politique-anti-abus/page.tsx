@@ -56,7 +56,7 @@ export default function PolitiqueAntiAbus() {
       <h2 id="traitement">Notre traitement</h2>
       <p>Chaque signalement est examiné. En cas d&apos;abus confirmé, l&apos;alias concerné est <strong>désactivé</strong> et la clé du compte peut être <strong>suspendue</strong>, si possible après avertissement. Un alias désactivé ne relaie plus aucun message.</p>
       <div className="note">
-        <p style={{ marginBottom: 0 }}>Veilix ne connaît pas l&apos;identité de ses utilisateurs et ne peut donc pas la révéler. Seules les données décrites sur la page <Link href="/transparence">Transparence</Link> peuvent être transmises, et uniquement sur réquisition judiciaire.</p>
+        <p>Veilix ne connaît pas l&apos;identité de ses utilisateurs et ne peut donc pas la révéler. Seules les données décrites sur la page <Link href="/transparence">Transparence</Link> peuvent être transmises, et uniquement sur réquisition judiciaire.</p>
       </div>
 
       <h2 id="autorites">Signalement aux autorités</h2>

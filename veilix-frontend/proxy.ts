@@ -42,6 +42,7 @@ export function proxy(request: NextRequest) {
 
   const requestHeaders = new Headers(request.headers)
   requestHeaders.set('x-nonce', nonce)
+  requestHeaders.set('x-veilix-lang', /^\/en(\/|$)/.test(request.nextUrl.pathname) ? 'en' : 'fr')
   requestHeaders.set('Content-Security-Policy', contentSecurityPolicy)
 
   const response = NextResponse.next({

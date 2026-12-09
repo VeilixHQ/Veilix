@@ -12,7 +12,7 @@ from app.core.encryption import is_encrypted
 from app.core.envelope import unseal
 from app.models.alias import Alias
 from app.models.key import Key
-from app.services import alias_service, domain_service, email_service, leak_service, mailgun_settings, pgp_service, privacy, reply_service, sender_auth, sender_block_service
+from app.services import action_service, alias_service, domain_service, email_service, leak_service, mailgun_settings, pgp_service, privacy, reply_service, sender_auth, sender_block_service
 from app.services.destination_service import is_verified
 
 logger = logging.getLogger("veilix.inbound")
@@ -248,6 +248,7 @@ def _forward(db: Session, recipient: str, sender: str, message: InboundMessage) 
         for index, (name, content, content_type) in enumerate(message.attachments[:MAX_ATTACHMENTS], start=1)
     ]
     reply_allowed = authenticated or not config.REPLY_REQUIRE_AUTHENTICATED_SENDER
+    reply_address = None
     if reply_allowed:
         reply_address = reply_service.reply_address(db, alias, sender)
         data["h:Reply-To"] = reply_address
@@ -260,6 +261,7 @@ def _forward(db: Session, recipient: str, sender: str, message: InboundMessage) 
         _with_notice(data, leak_service.NOTICE.format(domain=leaked_from))
     if not reply_allowed:
         _with_notice(data, NO_REPLY_NOTICE)
+    action_service.add_footer(data, alias, reply_address)
     sending_domain = domain_service.sending_domain_for(db, alias)
     cert = pgp_service.active_cert(owner_key)
     if cert is not None:
@@ -320,8 +322,8 @@ def _reply(db: Session, token: str, sender: str, message: InboundMessage) -> dic
     outbound_id = _outbound_id(message.dedupe_key, "reply")
     if outbound_id:
         data["h:Message-Id"] = outbound_id
-    html, fallback = scrubber.html(message.html)
-    files = _content(scrubber.text(message.text) or fallback, html, attachments, data)
+    html, fallback = scrubber.html(action_service.strip_links(message.html))
+    files = _content(scrubber.text(action_service.strip_links(message.text)) or fallback, html, attachments, data)
     if removed:
         _with_notice(data, REMOVED_ATTACHMENT_NOTICE)
         logger.warning("Réponse : %d pièce(s) jointe(s) retirée(s), elles contenaient l'adresse réelle du titulaire.", len(removed))

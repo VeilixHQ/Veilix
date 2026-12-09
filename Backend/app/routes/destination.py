@@ -1,15 +1,70 @@
+from datetime import datetime
+from typing import Optional
+
 from fastapi import APIRouter, Depends
+from pydantic import BaseModel, EmailStr
 from sqlalchemy.orm import Session
 
-from app.core.rate_limit import ip_limit
+from app.core.rate_limit import enforce_daily_limit, ip_limit
+from app.core.security import get_current_key, get_current_key_id_str
 from app.db.session import get_db
+from app.models.key import Key
+from app.plans import destination_limit, get_effective_plan
 from app.schemas.destination import ConfirmDestinationRequest, ConfirmDestinationResponse
+from app.services import destination_service
 from app.services.destination_service import confirm_destination
 
 router = APIRouter(tags=["Destination"])
+
+
+class DestinationResponse(BaseModel):
+    id: str
+    email: str
+    verified: bool
+    is_default: bool
+    aliases: int
+    created_at: Optional[datetime] = None
+
+
+class AddDestinationRequest(BaseModel):
+    email: EmailStr
 
 
 @router.post("/destination/confirm", response_model=ConfirmDestinationResponse, dependencies=[Depends(ip_limit("confirm", 30, 3600))])
 def confirm(body: ConfirmDestinationRequest, db: Session = Depends(get_db)):
     activated = confirm_destination(db, body.token)
     return ConfirmDestinationResponse(status="confirmed", activated_aliases=activated)
+
+
+@router.get("/destinations", response_model=list[DestinationResponse])
+def list_all(key: Key = Depends(get_current_key), db: Session = Depends(get_db)):
+    return [DestinationResponse(**item) for item in destination_service.list_destinations(db, key.id)]
+
+
+@router.post("/destinations", response_model=list[DestinationResponse])
+def add(body: AddDestinationRequest, key: Key = Depends(get_current_key), key_id_str: str = Depends(get_current_key_id_str), db: Session = Depends(get_db)):
+    enforce_daily_limit(key_id_str)
+    plan = get_effective_plan(key.key_id, key.plan, key.is_admin)
+    destination_service.add_destination(db, key.id, str(body.email), destination_limit(plan))
+    return list_all(key, db)
+
+
+@router.post("/destinations/{destination_id}/default", response_model=list[DestinationResponse])
+def make_default(destination_id: str, key: Key = Depends(get_current_key), key_id_str: str = Depends(get_current_key_id_str), db: Session = Depends(get_db)):
+    enforce_daily_limit(key_id_str)
+    destination_service.set_default(db, key.id, destination_id)
+    return list_all(key, db)
+
+
+@router.post("/destinations/{destination_id}/resend")
+def resend(destination_id: str, key: Key = Depends(get_current_key), key_id_str: str = Depends(get_current_key_id_str), db: Session = Depends(get_db)):
+    enforce_daily_limit(key_id_str)
+    destination_service.resend(db, key.id, destination_id)
+    return {"status": "sent"}
+
+
+@router.delete("/destinations/{destination_id}", response_model=list[DestinationResponse])
+def remove(destination_id: str, key: Key = Depends(get_current_key), key_id_str: str = Depends(get_current_key_id_str), db: Session = Depends(get_db)):
+    enforce_daily_limit(key_id_str)
+    destination_service.remove_destination(db, key.id, destination_id)
+    return list_all(key, db)

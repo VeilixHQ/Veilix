@@ -1,0 +1,14 @@
+/*
+ * From Uiverse.io by AKAspidey01 - https://uiverse.io/AKAspidey01/orange-donkey-78
+ * MIT License, Copyright (c) AKAspidey01 (Sai Ganesh)
+ */
+.vx-back { position: relative; display: inline-flex; align-items: center; justify-content: center; height: 48px; min-width: 168px; padding: 0 22px 0 58px; border-radius: 16px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font-size: var(--t-md); font-weight: 600; text-decoration: none; cursor: pointer; overflow: hidden; box-shadow: 0 1px 2px rgba(var(--ink-rgb), 0.05); -webkit-tap-highlight-color: transparent; transition: box-shadow var(--dur-2) var(--ease), transform var(--dur-1) var(--ease); }
+.vx-back--sm { height: 40px; min-width: 136px; padding-left: 50px; border-radius: 14px; font-size: var(--t-sm); }
+.vx-back--block { width: 100%; }
+.vx-back__fill { position: absolute; z-index: 1; left: 4px; top: 4px; bottom: 4px; width: 25%; min-width: 40px; display: flex; align-items: center; justify-content: center; border-radius: 12px; background: var(--veil-7); color: var(--ink); transition: width var(--dur-4) var(--ease-in-out), background-color var(--dur-4) var(--ease); }
+.vx-back--sm .vx-back__fill { min-width: 34px; border-radius: 10px; }
+.vx-back__fill svg { width: 20px; height: 20px; }
+.vx-back__label { position: relative; transform: translateX(4px); }
+.vx-back:hover .vx-back__fill, .vx-back:focus-visible .vx-back__fill { width: calc(100% - 8px); background: var(--veil-6); }
+.vx-back:hover { box-shadow: 0 6px 16px rgba(var(--ink-rgb), 0.08); }
+.vx-back:active { transform: scale(0.98); }
