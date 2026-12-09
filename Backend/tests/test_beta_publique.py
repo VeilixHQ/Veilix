@@ -87,3 +87,10 @@ def test_tableau_admin_suit_la_beta_publique(client, db, beta_publique, stripe):
     assert vue["public_beta"]["signups"] == 2
     assert vue["public_beta"]["awaiting_card"] == 2
     assert vue["public_beta"]["paying"] == 0
+
+
+def test_inscription_ouverte_ne_revele_pas_une_adresse_deja_connue(client, db, beta_publique, stripe):
+    corps = {"accept_terms": True, "contact_email": "meme@example.com"}
+    premiere = client.post("/key/register", json={**corps, "key_id": nouvelle_cle()})
+    doublon = client.post("/key/register", json={**corps, "key_id": nouvelle_cle()})
+    assert premiere.status_code == doublon.status_code == 200

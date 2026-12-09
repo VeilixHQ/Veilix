@@ -27,6 +27,7 @@ class DomainResponse(BaseModel):
     verified: bool
     verified_at: Optional[datetime] = None
     last_checked_at: Optional[datetime] = None
+    dns_failing: bool = False
     catch_all: bool
     catch_all_destination: Optional[str] = None
     aliases: int

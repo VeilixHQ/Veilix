@@ -128,3 +128,97 @@ def test_retour_au_pack_reactive_le_chiffrement(client, emails, envois_mime, pai
     db.commit()
     recevoir(client, alias["alias_email"])
     assert emails == [] and len(envois_mime) == 1
+
+
+def test_enveloppe_exterieure_ne_revele_ni_sujet_ni_expediteur(client, emails, envois_mime, paire):
+    cle, alias = alias_pack(client, emails)
+    client.put("/pgp", headers=entetes(cle), json={"public_key": paire[1]})
+    recevoir(client, alias["alias_email"])
+    _, mime, _ = envois_mime[0]
+    assert b"Facture de novembre" not in mime
+    assert b"jean.dupont" not in mime and b"Jean Dupont" not in mime
+    exterieur, _ = dechiffrer(paire[0], mime)
+    assert exterieur["Subject"] == "[...]"
+    assert exterieur["From"] == alias["alias_email"]
+    assert exterieur["Reply-To"].startswith("reply+")
+
+
+def test_entetes_proteges_dans_la_partie_chiffree(client, emails, envois_mime, paire):
+    cle, alias = alias_pack(client, emails)
+    client.put("/pgp", headers=entetes(cle), json={"public_key": paire[1]})
+    recevoir(client, alias["alias_email"])
+    exterieur, interieur = dechiffrer(paire[0], envois_mime[0][1])
+    assert interieur.get_param("protected-headers") == "v1"
+    assert interieur["Subject"] == "Facture de novembre"
+    assert "jean.dupont@exemple.org" in interieur["From"] and alias["alias_email"] in interieur["From"]
+    assert interieur["To"] == "alice@example.com"
+    assert interieur["Reply-To"] == exterieur["Reply-To"]
+
+
+def parties_texte(message):
+    return {part.get_content_type(): part for part in message.walk() if part.get_content_type() in ("text/plain", "text/html")}
+
+
+def test_objet_chiffre_par_defaut_pour_une_nouvelle_cle(client, emails, paire):
+    cle, _ = alias_pack(client, emails)
+    assert client.put("/pgp", headers=entetes(cle), json={"public_key": paire[1]}).json()["protect_headers"] is True
+
+
+def test_entetes_proteges_au_format_rfc_9788(client, emails, envois_mime, paire):
+    cle, alias = alias_pack(client, emails)
+    client.put("/pgp", headers=entetes(cle), json={"public_key": paire[1]})
+    recevoir(client, alias["alias_email"])
+    exterieur, interieur = dechiffrer(paire[0], envois_mime[0][1])
+    assert interieur.get_param("hp") == "cipher"
+    exterieurs = interieur.get_all("HP-Outer")
+    assert "Subject: [...]" in exterieurs
+    assert f"From: {alias['alias_email']}" in exterieurs
+    assert f"Date: {exterieur['Date']}" in exterieurs
+
+
+def test_affichage_de_secours_pour_les_messageries_sans_support(client, emails, envois_mime, paire):
+    cle, alias = alias_pack(client, emails)
+    client.put("/pgp", headers=entetes(cle), json={"public_key": paire[1]})
+    recevoir(client, alias["alias_email"], **{"subject": "Prix <promo> & remise"})
+    _, interieur = dechiffrer(paire[0], envois_mime[0][1])
+    parties = parties_texte(interieur)
+    texte, html = parties["text/plain"], parties["text/html"]
+    assert texte.get_param("hp-legacy-display") == "1" and html.get_param("hp-legacy-display") == "1"
+    contenu = texte.get_content().replace("\r\n", "\n")
+    assert contenu.startswith("Subject: Prix <promo> & remise\nFrom: ")
+    assert "jean.dupont@exemple.org" in contenu.split("\n\n", 1)[0]
+    assert contenu.split("\n\n", 1)[1].startswith("Bonjour, voici la facture.")
+    assert html.get_content().startswith('<div class="header-protection-legacy-display"><pre>Subject: Prix &lt;promo&gt; &amp; remise')
+
+
+def test_affichage_de_secours_place_dans_le_corps_html(client, emails, envois_mime, paire):
+    cle, alias = alias_pack(client, emails)
+    client.put("/pgp", headers=entetes(cle), json={"public_key": paire[1]})
+    recevoir(client, alias["alias_email"], **{"body-html": "<html><head><title>x</title></head><body class='m'><p>Bonjour</p></body></html>"})
+    _, interieur = dechiffrer(paire[0], envois_mime[0][1])
+    html = parties_texte(interieur)["text/html"].get_content()
+    assert "<body class='m'><div class=\"header-protection-legacy-display\">" in html
+    assert html.index("<head>") < html.index("header-protection-legacy-display")
+
+
+def test_objet_visible_si_l_utilisateur_le_choisit(client, emails, envois_mime, paire):
+    cle, alias = alias_pack(client, emails)
+    client.put("/pgp", headers=entetes(cle), json={"public_key": paire[1]})
+    reponse = client.patch("/pgp", headers=entetes(cle), json={"protect_headers": False})
+    assert reponse.status_code == 200 and reponse.json()["protect_headers"] is False
+    assert reponse.json()["enabled"] is True
+    recevoir(client, alias["alias_email"])
+    exterieur, interieur = dechiffrer(paire[0], envois_mime[0][1])
+    assert exterieur["Subject"] == "Facture de novembre"
+    assert "jean.dupont@exemple.org" in exterieur["From"]
+    assert interieur["Subject"] == "Facture de novembre"
+    assert all(part.get_param("hp-legacy-display") is None for part in parties_texte(interieur).values())
+    assert parties_texte(interieur)["text/plain"].get_content().startswith("Bonjour")
+
+
+def test_mise_en_pause_conserve_le_choix_de_l_objet(client, emails, paire):
+    cle, _ = alias_pack(client, emails)
+    client.put("/pgp", headers=entetes(cle), json={"public_key": paire[1]})
+    client.patch("/pgp", headers=entetes(cle), json={"protect_headers": False})
+    reponse = client.patch("/pgp", headers=entetes(cle), json={"enabled": False}).json()
+    assert reponse["enabled"] is False and reponse["protect_headers"] is False

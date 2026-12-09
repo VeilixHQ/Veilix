@@ -792,8 +792,8 @@ function AccessContent() {
 
                 <Notice title={lang === 'fr' ? 'Comment elle est protégée' : 'How it is protected'}>
                   {lang === 'fr'
-                    ? "Elle est chiffrée en AES-256-GCM avant d'être enregistrée, avec une clé propre à votre compte, elle-même chiffrée par une clé conservée à part de la base de données. Une empreinte HMAC-SHA256 permet de vérifier qu'elle n'est pas déjà utilisée sans la lire. Le serveur la déchiffre uniquement pour vous envoyer un message. Elle n'est jamais gardée dans votre navigateur."
-                    : 'It is encrypted with AES-256-GCM before being stored, with a key unique to your account, itself encrypted by a key kept apart from the database. An HMAC-SHA256 fingerprint checks it is not already in use without reading it. The server only decrypts it to send you a message. It is never kept in your browser.'}
+                    ? "Elle est chiffrée en AES-256-GCM avant d'être enregistrée, avec une clé propre à votre compte, elle-même chiffrée par une clé conservée à part de la base de données. Le serveur la déchiffre uniquement pour vous envoyer un message. Elle n'est jamais gardée dans votre navigateur."
+                    : 'It is encrypted with AES-256-GCM before being stored, with a key unique to your account, itself encrypted by a key kept apart from the database. The server only decrypts it to send you a message. It is never kept in your browser.'}
                 </Notice>
 
                 <Button variant="primary" size="lg" action="signup" block loading={loading} onClick={() => handleFinalize()} disabled={!EMAIL_PATTERN.test(contactEmail.trim())}>
