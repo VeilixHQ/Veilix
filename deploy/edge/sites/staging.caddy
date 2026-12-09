@@ -1,7 +1,16 @@
 staging.veilix.fr {
-	import site 3001
-}
-
-api.staging.veilix.fr {
-	import api 8001
+	import private
+	handle /robots.txt {
+		respond "User-agent: *
+Disallow: /
+" 200
+	}
+	handle_path /api/* {
+		reverse_proxy 127.0.0.1:8001 {
+			header_up X-Real-IP {remote_host}
+		}
+	}
+	handle {
+		import site 3001
+	}
 }

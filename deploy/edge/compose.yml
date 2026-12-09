@@ -8,6 +8,7 @@ services:
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ./sites-enabled:/etc/caddy/sites-enabled:ro
+      - ./auth:/etc/caddy/auth:ro
       - caddy-data:/data
       - caddy-config:/config
 

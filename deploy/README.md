@@ -82,7 +82,13 @@ Vérifications : `ssh root@<ip>` est refusé, `docker info | grep "Logging Drive
 cd /opt/veilix/deploy/edge && docker compose up -d
 ```
 
-Les sites servis sont ceux copiés dans `edge/sites-enabled/`. Pour activer staging :
+Les sites servis sont ceux copiés dans `edge/sites-enabled/`. Staging est privé : mot de passe demandé sur tout le site, en-tête `X-Robots-Tag: noindex` et `robots.txt` qui interdit tout. L'API de staging est servie sous `https://staging.veilix.fr/api`, derrière le même mot de passe. Créez d'abord le fichier des accès (ignoré par git) :
+
+```bash
+cd /opt/veilix/deploy/edge && umask 077 && printf 'veilix %s\n' "$(docker exec -i veilix-edge-caddy-1 caddy hash-password)" > auth/users
+```
+
+La commande lit le mot de passe au clavier. Puis activez staging :
 
 ```bash
 cp /opt/veilix/deploy/edge/sites/staging.caddy /opt/veilix/deploy/edge/sites-enabled/ && docker exec veilix-edge-caddy-1 caddy reload --config /etc/caddy/Caddyfile
@@ -98,7 +104,7 @@ Chaque pile a son fichier de variables dans `app/` (ignoré par git, droits `600
 cd /opt/veilix/deploy/app && cp env.example staging.env && chmod 600 staging.env
 ```
 
-Pour **staging**, changez au minimum : `COMPOSE_PROJECT_NAME=veilix-staging`, `STACK_ENV_FILE=staging.env`, `API_HOST=api.staging.veilix.fr`, `API_PORT=8001`, `WEB_PORT=3001`, `FRONTEND_URL` et `CORS_ORIGINS` à `https://staging.veilix.fr`, `BETA_SCHEDULER_ENABLED=false`, `LAUNCH_NOTIFY_ENABLED=false`, des `ENCRYPTION_KEY`, `HMAC_SECRET` et `POSTGRES_PASSWORD` propres à staging, et des valeurs factices pour Mailgun (`MAILGUN_DOMAIN=staging.invalid`, `MAILGUN_API_KEY=staging-desactive`, `MAILGUN_SIGNING_KEY=staging-desactive`) : l'API démarre, mais tout envoi échoue, staging ne peut jamais écrire à de vrais utilisateurs. Sur un serveur à 4 Go, réduisez aussi les limites de mémoire de staging (`MEM_DB=256m`, `MEM_API=320m`, `MEM_WEB=256m`).
+Pour **staging**, changez au minimum : `COMPOSE_PROJECT_NAME=veilix-staging`, `STACK_ENV_FILE=staging.env`, `API_HOST=staging.veilix.fr/api`, `DOMAIN` et `REPLY_DOMAIN` à `alias.staging.veilix.fr` (domaine sans réception d'e-mails, pour ne jamais créer d'adresse de production), `API_PORT=8001`, `WEB_PORT=3001`, `FRONTEND_URL` et `CORS_ORIGINS` à `https://staging.veilix.fr`, `BETA_SCHEDULER_ENABLED=false`, `LAUNCH_NOTIFY_ENABLED=false`, des `ENCRYPTION_KEY`, `HMAC_SECRET` et `POSTGRES_PASSWORD` propres à staging, et des valeurs factices pour Mailgun (`MAILGUN_DOMAIN=staging.invalid`, `MAILGUN_API_KEY=staging-desactive`, `MAILGUN_SIGNING_KEY=staging-desactive`) : l'API démarre, mais tout envoi échoue, staging ne peut jamais écrire à de vrais utilisateurs. Sur un serveur à 4 Go, réduisez aussi les limites de mémoire de staging (`MEM_DB=256m`, `MEM_API=320m`, `MEM_WEB=256m`).
 
 Pour **prod** : `prod.env`, `COMPOSE_PROJECT_NAME=veilix-prod`, `STACK_ENV_FILE=prod.env`, et **les mêmes** `ENCRYPTION_KEY` et `HMAC_SECRET` que l'ancienne production.
 
@@ -111,14 +117,18 @@ docker compose --env-file staging.env up -d --build
 Vérifications :
 
 ```bash
-curl -s https://api.staging.veilix.fr/
+curl -s -o /dev/null -w '%{http_code}\n' https://staging.veilix.fr/
 ```
 
 ```bash
-curl -s -o /dev/null -w '%{http_code}\n' -X POST https://api.staging.veilix.fr/email/inbound/stalwart
+curl -s -u veilix https://staging.veilix.fr/api/
 ```
 
-La première renvoie `"Veilix running"`, la seconde `404`.
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' -X POST https://api.veilix.fr/email/inbound/stalwart
+```
+
+La première renvoie `401`, la deuxième `"Veilix running"` après saisie du mot de passe, la troisième `404` une fois la production en place.
 
 ## 4. Copier une base
 

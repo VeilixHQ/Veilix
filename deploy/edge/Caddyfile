@@ -17,4 +17,12 @@
 	}
 }
 
+(private) {
+	header X-Robots-Tag "noindex, nofollow, noarchive, nosnippet"
+	@protected not path /robots.txt
+	basic_auth @protected {
+		import /etc/caddy/auth/users
+	}
+}
+
 import /etc/caddy/sites-enabled/*.caddy
