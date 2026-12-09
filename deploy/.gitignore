@@ -4,3 +4,4 @@ app/*.env
 backup/backup.env
 edge/auth/*
 !edge/auth/.gitkeep
+host/update.env

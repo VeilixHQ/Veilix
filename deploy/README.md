@@ -88,7 +88,13 @@ Les sites servis sont ceux copiés dans `edge/sites-enabled/`. Staging est priv�
 cd /opt/veilix/deploy/edge && umask 077 && printf 'veilix %s\n' "$(docker exec -i veilix-edge-caddy-1 caddy hash-password)" > auth/users
 ```
 
-La commande lit le mot de passe au clavier. Puis activez staging :
+La commande lit le mot de passe au clavier. Caddy tourne sans le droit de lire les fichiers des autres utilisateurs : donnez-lui ce fichier.
+
+```bash
+sudo chown root:root /opt/veilix/deploy/edge/auth/users
+```
+
+Puis activez staging :
 
 ```bash
 cp /opt/veilix/deploy/edge/sites/staging.caddy /opt/veilix/deploy/edge/sites-enabled/ && docker exec veilix-edge-caddy-1 caddy reload --config /etc/caddy/Caddyfile
@@ -108,9 +114,21 @@ Pour **staging**, changez au minimum : `COMPOSE_PROJECT_NAME=veilix-staging`, `S
 
 Pour **prod** : `prod.env`, `COMPOSE_PROJECT_NAME=veilix-prod`, `STACK_ENV_FILE=prod.env`, et **les mêmes** `ENCRYPTION_KEY` et `HMAC_SECRET` que l'ancienne production.
 
+L'API se connecte avec le compte `veilix_app`, propriétaire de la base mais sans aucun privilège d'administration : une faille dans l'API ne permet ni d'exécuter des commandes, ni de lire des fichiers du conteneur. `veilix` reste le superutilisateur, utilisable seulement depuis l'intérieur du conteneur (sauvegardes, maintenance). Renseignez `DB_APP_PASSWORD` (au moins 32 caractères alphanumériques), démarrez la base seule, créez le compte, puis lancez toute la pile :
+
+```bash
+docker compose --env-file staging.env up -d db
+```
+
+```bash
+grep '^DB_APP_PASSWORD=' staging.env | cut -d= -f2- | ./db-roles.sh veilix-staging-db-1
+```
+
 ```bash
 docker compose --env-file staging.env up -d --build
 ```
+
+Le script est idempotent : relancez-le après chaque restauration ou copie de base faite autrement qu'avec `copy-db.sh`.
 
 `NEXT_PUBLIC_API_URL` est figée dans le site à la compilation : après un changement d'`API_HOST`, relancez avec `--build`.
 
@@ -202,6 +220,8 @@ sftp -P 23 utilisateur@hôte:dossier/veilix-prod-db-3.age .
 ./restore.sh veilix-prod-db-3.age veilix-backup.key postgresql://veilix:motdepasse@127.0.0.1:5432/veilix
 ```
 
+Puis recréez le compte de l'API (section 3) avec `db-roles.sh`.
+
 Si la clé maîtresse est chez Scaleway (`KEK_PROVIDER=scaleway`), la base restaurée ne se lit qu'avec l'accès à cette clé : testez la restauration avec une API branchée sur Scaleway.
 
 ## 8. Tester les sauvegardes
@@ -211,3 +231,26 @@ Si la clé maîtresse est chez Scaleway (`KEK_PROVIDER=scaleway`), la base resta
 ```
 
 Le test crée deux bases jetables, sauvegarde, vérifie que le fichier est chiffré et qu'aucune donnée n'y est lisible, restaure, compte les lignes, puis vérifie qu'une source introuvable fait échouer la sauvegarde sans rien envoyer.
+
+## 9. Durcissement de l'hôte
+
+Pare-feu local, en plus de celui de Hetzner : tout est refusé sauf le web (80, 443) et le ping.
+
+```bash
+sudo install -m 644 /opt/veilix/deploy/host/veilix-firewall.service /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now veilix-firewall
+```
+
+SSH n'écoute plus qu'en interne (`127.0.0.1`), seul l'utilisateur `veilix` peut se connecter, par clé, sans redirection :
+
+```bash
+sudo install -m 644 /opt/veilix/deploy/host/sshd-veilix.conf /etc/ssh/sshd_config.d/10-veilix.conf && sudo sshd -t && sudo systemctl daemon-reload && sudo systemctl restart ssh.socket
+```
+
+Pour ouvrir un accès SSH direct, retirez `ListenAddress` de ce fichier, autorisez le port 22 dans `host/firewall.nft` et dans le pare-feu Hetzner, limité à votre adresse IP. En cas de perte d'accès : mode de secours dans la console Hetzner.
+
+Mise à jour des images chaque dimanche à 4 h 30 UTC (PostgreSQL et Caddy dans leur version majeure actuelle, images de l'API et du site reconstruites sur des bases à jour). Staging passe en premier : en cas d'échec, la production n'est pas touchée. Si une pile ne répond plus après la mise à jour, elle revient aux images précédentes. Une URL de battement de cœur (`HEARTBEAT_URL` dans `host/update.env`, droits `600`) alerte si la mise à jour échoue ou ne passe pas :
+
+```bash
+sudo install -m 644 /opt/veilix/deploy/host/veilix-update.service /opt/veilix/deploy/host/veilix-update.timer /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now veilix-update.timer
+```
+
