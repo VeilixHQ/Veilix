@@ -6,7 +6,7 @@ const COPY = {
     steps: [
       { icon: Send, title: 'L’expéditeur', where: 'Un site, une boutique, une lettre d’information', text: 'Il écrit à votre alias. Il ne connaît que cette adresse.' },
       { icon: Server, title: 'Réception', where: 'Mailgun, région européenne', text: 'Le message arrive sur les serveurs d’acheminement.' },
-      { icon: ShieldCheck, title: 'Relais Veilix', where: 'Railway, Amsterdam', checks: ['Retrouve l’alias et applique vos blocages', 'Contrôle SPF, DKIM, DMARC et anti-spam', 'Déchiffre votre adresse, en mémoire seulement', 'Chiffre le message en PGP si vous l’avez activé'] },
+      { icon: ShieldCheck, title: 'Relais Veilix', where: 'Hetzner, Helsinki', checks: ['Retrouve l’alias et applique vos blocages', 'Contrôle SPF, DKIM, DMARC et anti-spam', 'Déchiffre votre adresse, en mémoire seulement', 'Chiffre le message en PGP si vous l’avez activé'] },
       { icon: Inbox, title: 'Votre boîte', where: 'Gmail, Outlook, Proton…', text: 'Vous recevez le message. Votre vraie adresse n’a jamais été révélée.' },
     ],
     stored: 'Le contenu de vos e-mails n’est pas stocké par Veilix : il est relayé puis oublié.',
@@ -17,7 +17,7 @@ const COPY = {
     steps: [
       { icon: Send, title: 'The sender', where: 'A website, a shop, a newsletter', text: 'They write to your alias. That is the only address they know.' },
       { icon: Server, title: 'Reception', where: 'Mailgun, EU region', text: 'The message reaches the delivery servers.' },
-      { icon: ShieldCheck, title: 'Veilix relay', where: 'Railway, Amsterdam', checks: ['Finds the alias and applies your blocks', 'Checks SPF, DKIM, DMARC and spam', 'Decrypts your address, in memory only', 'Encrypts the message with PGP if enabled'] },
+      { icon: ShieldCheck, title: 'Veilix relay', where: 'Hetzner, Helsinki', checks: ['Finds the alias and applies your blocks', 'Checks SPF, DKIM, DMARC and spam', 'Decrypts your address, in memory only', 'Encrypts the message with PGP if enabled'] },
       { icon: Inbox, title: 'Your inbox', where: 'Gmail, Outlook, Proton…', text: 'You receive the message. Your real address was never revealed.' },
     ],
     stored: 'Veilix does not store the content of your emails: it relays them, then forgets them.',

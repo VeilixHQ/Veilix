@@ -85,7 +85,7 @@ export default function TempMail() {
           ['Répondre', 'Rarement', 'Oui, depuis l’alias'],
           ['Récupérer le compte plus tard', 'Impossible après expiration', 'Oui'],
           ['Couper les messages', 'L’adresse expire seule', 'Désactivation en un clic'],
-          ['Prix', 'Gratuit', 'Dès 2,39 € les 10 alias, ou 5,99 € par mois'],
+          ['Prix', 'Gratuit', '4,50 € par mois ou 36 € par an'],
         ]}
       />
 

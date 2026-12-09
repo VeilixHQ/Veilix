@@ -14,7 +14,7 @@ const REPO = 'https://github.com/VeilixHQ/Veilix'
 const FAQ = [
   { q: 'Veilix est-il open source ?', a: "Oui. Le code de Veilix, côté serveur comme côté site, est publié sur GitHub sous licence AGPL-3.0. Chacun peut le lire, l'auditer et vérifier ce que le service fait des données." },
   { q: 'Veilix propose-t-il le chiffrement PGP ?', a: "Oui. Vous enregistrez votre clé publique et Veilix chiffre chaque e-mail relayé en PGP/MIME avant de le remettre dans votre boîte. Cette option est incluse dans le Pack de lancement." },
-  { q: "Où sont hébergées les données de Veilix ?", a: "L'API et la base de données sont chez Railway à Amsterdam, dans l'Union européenne, et les e-mails transitent par la région européenne de Mailgun. La page Transparence détaille chaque prestataire et ce qu'il peut journaliser." },
+  { q: "Où sont hébergées les données de Veilix ?", a: "Le site, l'API et la base de données sont sur un serveur Hetzner à Helsinki (Finlande), la clé maîtresse chez Scaleway à Paris, et les e-mails transitent par la région européenne de Mailgun. La page Transparence détaille chaque prestataire et ce qu'il peut journaliser." },
   { q: 'Veilix permet-il d’utiliser mon propre nom de domaine ?', a: "Pas encore. Les domaines personnalisés sont annoncés dans la feuille de route, mais ne sont pas disponibles aujourd'hui." },
   { q: "Veilix est-il le même service que l'application « Veilix: Veiled Online » ?", a: "Non. Veilix (veilix.fr) est un service français d'alias email, sans lien avec l'application américaine du même nom qui propose un VPN et de la surveillance d'identité." },
 ]
@@ -58,7 +58,7 @@ export default function FaitsVerifies() {
         <li><strong>Open source :</strong> licence AGPL-3.0, dépôt public sur <a href={REPO} rel="noopener">GitHub</a>.</li>
         <li><strong>Sans mot de passe :</strong> inscription par clé générée dans le navigateur, récupérable par passkey, fichier de récupération ou phrase de 12 mots (norme BIP39).</li>
         <li><strong>Chiffrement PGP/MIME :</strong> les e-mails relayés sont chiffrés avec votre clé publique avant d&apos;arriver dans votre boîte, avec le Pack de lancement.</li>
-        <li><strong>Serveurs en Europe, prestataires en partie américains :</strong> API et base de données à Amsterdam, e-mails via la région européenne de Mailgun, site servi depuis Paris. Railway, Vercel et Mailgun étant des sociétés américaines soumises au CLOUD Act, Veilix ne revendique pas de souveraineté européenne complète (<Link href="/transparence#souverainete">détail</Link>).</li>
+        <li><strong>Serveur européen, acheminement des e-mails américain :</strong> site, API et base de données chez Hetzner (Allemagne) à Helsinki, clé maîtresse chez Scaleway (France), e-mails via la région européenne de Mailgun. Mailgun étant une société américaine soumise au CLOUD Act, Veilix ne revendique pas de souveraineté européenne complète (<Link href="/transparence#souverainete">détail</Link>).</li>
       </ul>
       <p>Pour le détail de ce qui est conservé et de ce que voient les prestataires, consultez la page <Link href="/transparence">Transparence</Link>. Pour la protection des comptes et l&apos;infrastructure, la page <Link href="/securite">Sécurité</Link>.</p>
 

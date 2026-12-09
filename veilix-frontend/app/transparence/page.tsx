@@ -13,7 +13,7 @@ const FAQ = [
   { q: 'Veilix lit-il ou stocke-t-il mes e-mails ?', a: "Non. Le contenu des messages et leurs pièces jointes sont traités en mémoire le temps du relais, puis transmis à votre boîte. Veilix n'enregistre ni le contenu, ni l'historique des messages." },
   { q: "Que signifie « No Logs » chez Veilix ?", a: "Veilix ne tient aucun journal d'activité : pas d'historique des messages, pas d'adresse IP de visiteur enregistrée en clair, pas de contenu. Sont conservés : des compteurs (nombre de messages transférés ou bloqués), des empreintes techniques à durée limitée et, pour le signalement des expéditeurs inhabituels et les réponses, l'empreinte du domaine de chaque nouvel expéditeur et l'adresse chiffrée des correspondants à qui vous répondez, effacées avec l'alias." },
   { q: 'Veilix connaît-il mon adresse e-mail personnelle ?', a: "Oui, il en a besoin pour vous relayer les messages, y compris quand vous n'êtes pas connecté. Elle est chiffrée en AES-256-GCM dans la base de données avec une clé propre à votre compte, et n'est déchiffrée qu'en mémoire, au moment du relais. C'est un chiffrement au repos, pas un chiffrement « zéro connaissance » : le serveur en fonctionnement peut la lire." },
-  { q: 'Veilix est-il soumis au CLOUD Act ?', a: "Indirectement, oui. Nos serveurs sont dans l'Union européenne, mais Railway, Vercel, Mailgun et Stripe sont des sociétés américaines, que la loi américaine peut contraindre à livrer des données qu'elles hébergent, même en Europe. Vos adresses y sont chiffrées, mais Veilix ne revendique pas de souveraineté européenne complète tant que ces prestataires ne sont pas remplacés." },
+  { q: 'Veilix est-il soumis au CLOUD Act ?', a: "En partie. Le serveur (Hetzner, société allemande) et la clé maîtresse (Scaleway, société française) ne relèvent pas du droit américain. En revanche, Mailgun, qui achemine les e-mails, et Stripe, qui traitera les paiements, sont des sociétés américaines, que la loi américaine peut contraindre à livrer des données qu'elles traitent, même en Europe. Veilix ne revendique donc pas de souveraineté européenne complète tant que l'acheminement des e-mails n'est pas remplacé." },
   { q: 'Comment supprimer toutes mes données ?', a: "Depuis Paramètres, Actions dangereuses, la suppression du compte efface votre clé, vos alias, vos adresses de destination et les données associées." },
 ]
 
@@ -60,7 +60,7 @@ export default function Transparence() {
       <h3 id="chiffrement">Chiffré au repos, pas « zéro connaissance »</h3>
       <p>Veilix doit relayer vos e-mails même quand vous n&apos;êtes pas connecté. Le serveur doit donc pouvoir lire votre adresse de destination à tout moment : un chiffrement que seul votre navigateur saurait ouvrir rendrait le relais impossible. Nous parlons donc de <strong>données chiffrées au repos</strong>, et non de chiffrement de bout en bout ou « zéro connaissance ».</p>
       <p>Concrètement, chaque compte possède <strong>sa propre clé de chiffrement</strong> (AES-256-GCM), qui protège ses adresses de destination, son adresse de contact, ses expéditeurs bloqués et ses correspondants. Cette clé de compte est elle-même chiffrée par une clé maîtresse, gardée hors de la base de données. Une copie volée de la base ne suffit donc pas à lire les adresses, et le chiffré d&apos;un compte ne s&apos;ouvre pas avec la clé d&apos;un autre.</p>
-      <p>La limite, en toute honnêteté : un attaquant qui prendrait le contrôle du serveur <em>en fonctionnement</em> pourrait demander le déchiffrement des adresses, comme le fait le relais. Aujourd&apos;hui, la clé maîtresse est une variable d&apos;environnement du serveur, chez Railway. Le code permet déjà de la confier à un service de gestion de clés séparé, qui journalise et limite chaque déchiffrement (OpenBao auto-hébergé, ou Scaleway Key Manager, d&apos;une société française) : c&apos;est la prochaine étape prévue.</p>
+      <p>La limite, en toute honnêteté : un attaquant qui prendrait le contrôle du serveur <em>en fonctionnement</em> pourrait demander le déchiffrement des adresses, comme le fait le relais. La clé maîtresse n&apos;est pas sur le serveur : elle reste dans Scaleway Key Manager, un service de gestion de clés d&apos;une société française, à Paris. Le serveur lui demande de déchiffrer la clé d&apos;un compte quand il en a besoin, et ne peut pas l&apos;exporter. Un vol du disque ou d&apos;une sauvegarde ne suffit donc pas à lire les adresses.</p>
 
       <h3>Anonymat : ce que voient les sites</h3>
       <p>Un site ne voit que votre alias, par exemple <code>x7k2m9pl4q@alias.veilix.fr</code>. Lorsque vous répondez depuis un alias, votre adresse e-mail personnelle est retirée du message avant son envoi. Les limites de cet anonymat sont décrites plus bas.</p>
@@ -104,7 +104,7 @@ export default function Transparence() {
       <h2 id="parcours">Le parcours d&apos;un e-mail</h2>
       <ol>
         <li>Un expéditeur écrit à votre alias. Mailgun, notre prestataire d&apos;acheminement, reçoit le message dans sa région européenne.</li>
-        <li>Mailgun le transmet à l&apos;API de Veilix, hébergée à Amsterdam, avec une signature que Veilix vérifie.</li>
+        <li>Mailgun le transmet à l&apos;API de Veilix, hébergée à Helsinki (Finlande), avec une signature que Veilix vérifie.</li>
         <li>Veilix retrouve l&apos;alias, applique vos blocages, les contrôles anti-usurpation (SPF, DKIM, DMARC) et anti-spam, puis déchiffre votre adresse de destination en mémoire.</li>
         <li>Si vous avez ajouté une clé PGP, le message est chiffré (PGP/MIME) avant d&apos;être relayé.</li>
         <li>Mailgun remet le message à votre boîte. Veilix ne garde que les compteurs et une empreinte anti-doublon de 3 jours.</li>
@@ -115,8 +115,8 @@ export default function Transparence() {
       <Table
         head={['Prestataire', 'Rôle', 'Serveurs', 'Société', 'Ce qu’il peut journaliser']}
         rows={[
-          ['Railway', 'API et base de données', 'Union européenne (Amsterdam)', 'Américaine', 'Requêtes HTTP (adresse IP, page demandée, navigateur), pour une durée fixée par Railway'],
-          ['Vercel', 'Site veilix.fr', 'Fonctions à Paris, fichiers statiques servis par son réseau mondial', 'Américaine', 'Requêtes vers le site, pour une durée fixée par Vercel, et statistiques de visite des pages publiques, sans cookie'],
+          ['Hetzner', 'Serveur : site, API, base de données et sauvegardes chiffrées', 'Union européenne (Helsinki, Finlande)', 'Allemande', 'Aucun journal des requêtes : seules les erreurs techniques sont enregistrées'],
+          ['Scaleway', 'Clé maîtresse (Key Manager)', 'Union européenne (Paris)', 'Française', 'Demandes de déchiffrement des clés de compte, sans les adresses'],
           ['Mailgun', 'Réception et envoi des e-mails', 'Région européenne', 'Américaine', 'Messages le temps de leur remise, et événements (expéditeur, destinataire, statut) pour une durée fixée par son offre'],
           ['Stripe', 'Paiements', 'Selon Stripe', 'Américaine', 'Données de paiement, que Veilix ne voit pas'],
           ['OVH', 'Nom de domaine et DNS', 'Union européenne', 'Française', 'Résolution DNS'],
@@ -124,12 +124,11 @@ export default function Transparence() {
       />
 
       <h2 id="souverainete">Hébergé en Europe ne veut pas dire souverain</h2>
-      <p>Les serveurs de Veilix sont dans l&apos;Union européenne. Mais Railway, Vercel, Mailgun et Stripe sont des <strong>sociétés américaines</strong>. Le <strong>CLOUD Act</strong> permet aux autorités américaines d&apos;exiger d&apos;une société américaine les données qu&apos;elle contrôle, où que se trouvent ses serveurs. La localisation des serveurs ne protège donc pas, à elle seule, de cette législation.</p>
+      <p>Le serveur de Veilix et sa clé maîtresse sont chez des sociétés européennes. Mais Mailgun et Stripe sont des <strong>sociétés américaines</strong>. Le <strong>CLOUD Act</strong> permet aux autorités américaines d&apos;exiger d&apos;une société américaine les données qu&apos;elle contrôle, où que se trouvent ses serveurs. La localisation des serveurs ne protège donc pas, à elle seule, de cette législation.</p>
       <p>Ce que cela signifie pour vous, concrètement :</p>
       <ul>
-        <li><strong>Base de données (Railway)</strong> : vos adresses y sont chiffrées avec la clé de votre compte. Tant que la clé maîtresse est une variable d&apos;environnement chez Railway, un hébergeur contraint pourrait en théorie accéder aux deux. Confier cette clé à un service européen distinct supprime ce risque : c&apos;est notre prochaine étape.</li>
+        <li><strong>Base de données (Hetzner)</strong> : vos adresses y sont chiffrées avec la clé de votre compte, elle-même protégée par la clé maîtresse conservée chez Scaleway. Ni l&apos;un ni l&apos;autre n&apos;est soumis au CLOUD Act.</li>
         <li><strong>Acheminement (Mailgun)</strong> : Mailgun voit le contenu des e-mails et votre adresse de destination le temps de la remise, comme tout service de relais. Le chiffrement PGP protège le contenu, pas les adresses.</li>
-        <li><strong>Site (Vercel)</strong> : Vercel voit les requêtes vers les pages, pas vos adresses, qui transitent directement entre votre navigateur et l&apos;API.</li>
       </ul>
       <p>Nous préférons le dire clairement plutôt que d&apos;afficher une souveraineté européenne que nous n&apos;avons pas encore. Le passage à des prestataires européens (hébergement, envoi des e-mails, gestion des clés) est inscrit à la <Link href="/feuille-de-route">feuille de route</Link>. Le code étant open source, vous pouvez aussi <a href="https://github.com/VeilixHQ/Veilix">héberger Veilix vous-même</a> chez le prestataire de votre choix.</p>
 

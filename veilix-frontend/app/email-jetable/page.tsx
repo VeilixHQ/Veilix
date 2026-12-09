@@ -14,7 +14,7 @@ const FAQ = [
   { q: 'Comment créer une adresse mail jetable ?', a: "Il suffit d'ouvrir un service d'email temporaire : une adresse est générée immédiatement, sans inscription. Elle expire ensuite, ou reste accessible à quiconque connaît son nom selon le service. Pour un compte que vous comptez garder, préférez un alias." },
   { q: 'Une adresse mail jetable est-elle sécurisée ?', a: "Elle protège votre adresse personnelle, mais pas vos messages : sur de nombreux services, la boîte n'a pas de mot de passe et toute personne qui connaît l'adresse peut la lire. N'y recevez jamais de code de connexion, de facture ou de document personnel." },
   { q: 'Peut-on transformer une adresse jetable en vraie adresse ?', a: "Non. Une adresse jetable dépend du service qui l'a créée et de sa durée de vie. Si un compte important y est rattaché, changez l'adresse du compte dès que possible pour un alias ou votre adresse habituelle." },
-  { q: 'Un alias est-il gratuit ?', a: "Certains services proposent quelques alias gratuits. Veilix est payant : 5,99 € par mois pour 100 alias actifs, avec un essai gratuit de 14 jours." },
+  { q: 'Un alias est-il gratuit ?', a: "Certains services proposent quelques alias gratuits. Veilix est payant : 4,50 € par mois ou 36 € par an pour 100 alias actifs, avec un essai gratuit de 14 jours." },
   { q: 'Un site peut-il refuser un alias ?', a: "C'est possible : certains sites refusent les domaines d'alias ou d'adresses jetables qu'ils connaissent. Dans ce cas, utilisez votre adresse habituelle. Les domaines personnalisés, qui contournent ce problème, sont bientôt disponibles avec le Pack de lancement de Veilix." },
 ]
 
@@ -81,7 +81,7 @@ export default function EmailJetable() {
           ['Répondre', 'Rarement', 'Oui, depuis votre adresse réelle', 'Oui, depuis l’alias'],
           ['Récupérer un compte', 'Impossible après expiration', 'Oui', 'Oui'],
           ['Couper les messages', 'Inutile, l’adresse expire', 'Par filtres', 'Désactivation en un clic'],
-          ['Prix', 'Gratuit', 'Gratuit', 'Dès 2,39 € les 10 alias, ou 5,99 € par mois'],
+          ['Prix', 'Gratuit', 'Gratuit', '4,50 € par mois ou 36 € par an'],
         ]}
       />
       <p>Les services d&apos;email temporaire répondent bien au besoin ponctuel. Ils ne sont pas conçus pour les comptes que vous gardez : banque, administration, achats, réseaux sociaux.</p>
@@ -92,7 +92,7 @@ export default function EmailJetable() {
         <li><strong>Compte que vous garderez</strong> (boutique, newsletter, service en ligne) : un alias, pour pouvoir le couper plus tard sans perdre l&apos;accès.</li>
         <li><strong>Comptes sensibles</strong> (banque, impôts, santé) : votre adresse habituelle, protégée par un mot de passe fort et la double authentification.</li>
       </ol>
-      <p>Les différences entre services d&apos;alias, dont SimpleLogin, Proton Pass et Firefox Relay, sont détaillées dans notre <Link href="/comparatif/meilleurs-alias-email">comparatif</Link>. Les prix de Veilix sont sur la page <Link href="/pricing">Tarifs</Link> : pour quelques comptes seulement, les crédits sans abonnement sont souvent le plus adapté.</p>
+      <p>Les différences entre services d&apos;alias, dont SimpleLogin, Proton Pass et Firefox Relay, sont détaillées dans notre <Link href="/comparatif/meilleurs-alias-email">comparatif</Link>. Les prix de Veilix sont sur la page <Link href="/pricing">Tarifs</Link>, avec un essai gratuit de 14 jours.</p>
 
       <h2 id="faq">Questions fréquentes</h2>
       {FAQ.map(item => (

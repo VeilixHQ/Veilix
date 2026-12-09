@@ -52,7 +52,7 @@ export default function KitMedia() {
               ['Site', 'veilix.fr'],
               ['Catégorie', "Service d'alias email (relais)"],
               ['Statut', 'Bêta privée sur invitation à partir du 1er décembre 2026, bêta publique ouverte à tous le 5 janvier 2027, lancement officiel le 1er février 2027'],
-              ['Hébergement', 'Union européenne : Railway (Amsterdam), Vercel (Paris), Mailgun (région UE)'],
+              ['Hébergement', 'Union européenne : Hetzner (Helsinki), Scaleway (Paris), Mailgun (région UE)'],
               ['Code source', 'Open source, licence AGPL-3.0'],
               ['Engagements', 'No Account, No Logs, Open Source'],
             ].map(([k, v]) => <tr key={k}><td className="kit-key"><strong>{k}</strong></td><td>{v}</td></tr>)}
