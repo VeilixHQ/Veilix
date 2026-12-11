@@ -12,8 +12,23 @@ MAILGUN_API_KEY     = os.getenv("MAILGUN_API_KEY")
 MAILGUN_DOMAIN      = os.getenv("MAILGUN_DOMAIN")
 MAILGUN_SIGNING_KEY = os.getenv("MAILGUN_SIGNING_KEY", "").strip()
 MAILGUN_API_URL     = os.getenv("MAILGUN_API_URL", "https://api.eu.mailgun.net").rstrip("/")
-REPLY_DOMAIN        = (os.getenv("REPLY_DOMAIN") or MAILGUN_DOMAIN or DOMAIN).strip().lower()
-INTERNAL_DOMAINS    = {d.strip().lower() for d in (DOMAIN, MAILGUN_DOMAIN, REPLY_DOMAIN) if d and d.strip()}
+EMAIL_PROVIDER      = os.getenv("EMAIL_PROVIDER", "mailgun").strip().lower() or "mailgun"
+EMAIL_PROVIDERS     = ("mailgun", "stalwart")
+STALWART_SMTP_HOST  = os.getenv("STALWART_SMTP_HOST", "").strip()
+STALWART_SMTP_PORT  = int(os.getenv("STALWART_SMTP_PORT", "587"))
+STALWART_SMTP_USER  = os.getenv("STALWART_SMTP_USER", "").strip()
+STALWART_SMTP_PASSWORD = os.getenv("STALWART_SMTP_PASSWORD", "").strip()
+STALWART_INBOUND_SECRET = os.getenv("STALWART_INBOUND_SECRET", "").strip()
+STALWART_INBOUND_HOST = os.getenv("STALWART_INBOUND_HOST", "").strip()
+STALWART_INBOUND_PORT = int(os.getenv("STALWART_INBOUND_PORT", "2525"))
+STALWART_INBOUND_MEMORY_MB = int(os.getenv("STALWART_INBOUND_MEMORY_MB", "480"))
+STALWART_INBOUND_MEMORY_MIN_MB = 16
+STALWART_AUTHSERV_ID = os.getenv("STALWART_AUTHSERV_ID", "").strip().lower()
+STALWART_INBOUND_SECRET_MIN_LENGTH = 32
+BOUNCE_ADDRESS      = os.getenv("BOUNCE_ADDRESS", "").strip().lower()
+REPLY_DOMAIN        = (os.getenv("REPLY_DOMAIN") or (MAILGUN_DOMAIN if EMAIL_PROVIDER == "mailgun" else None) or DOMAIN).strip().lower()
+SENDING_DOMAIN      = (MAILGUN_DOMAIN if EMAIL_PROVIDER == "mailgun" else BOUNCE_ADDRESS.rpartition("@")[2]) or DOMAIN
+INTERNAL_DOMAINS    = {d.strip().lower() for d in (DOMAIN, MAILGUN_DOMAIN, REPLY_DOMAIN, SENDING_DOMAIN) if d and d.strip()}
 STATS_API_TOKEN = os.getenv("STATS_API_TOKEN", "").strip()
 CUSTOM_DOMAINS_ENABLED = os.getenv("CUSTOM_DOMAINS_ENABLED", "false").strip().lower() in ("1", "true", "yes")
 FRONTEND_URL        = os.getenv("FRONTEND_URL", "http://localhost:3000").rstrip("/")
@@ -55,8 +70,38 @@ if KEK_PROVIDER == "scaleway" and not (KEK_SCALEWAY_KEY_ID and KEK_SCALEWAY_SECR
     raise RuntimeError("KEK_PROVIDER=scaleway nécessite KEK_SCALEWAY_KEY_ID et KEK_SCALEWAY_SECRET_KEY.")
 if APP_ENV == "production" and KEK_PROVIDER == "local":
     raise RuntimeError("En production, la clé maîtresse doit rester hors du serveur : KEK_PROVIDER doit valoir « scaleway » ou « transit ».")
-if IS_PRODUCTION and not all((ENCRYPTION_KEY, HMAC_SECRET, MAILGUN_SIGNING_KEY, MAILGUN_API_KEY, MAILGUN_DOMAIN)):
-    raise RuntimeError("Configuration de production incomplète : ENCRYPTION_KEY, HMAC_SECRET et les variables Mailgun sont obligatoires.")
+if EMAIL_PROVIDER not in EMAIL_PROVIDERS:
+    raise RuntimeError("EMAIL_PROVIDER doit valoir « mailgun » ou « stalwart ».")
+if EMAIL_PROVIDER == "stalwart" and CUSTOM_DOMAINS_ENABLED:
+    raise RuntimeError("CUSTOM_DOMAINS_ENABLED=true n'est pas pris en charge avec EMAIL_PROVIDER=stalwart : Stalwart ne reçoit que les domaines d'alias de Veilix. Remettez CUSTOM_DOMAINS_ENABLED=false.")
+if IS_PRODUCTION and not all((ENCRYPTION_KEY, HMAC_SECRET)):
+    raise RuntimeError("Configuration de production incomplète : ENCRYPTION_KEY et HMAC_SECRET sont obligatoires.")
+if IS_PRODUCTION and EMAIL_PROVIDER == "mailgun" and not all((MAILGUN_SIGNING_KEY, MAILGUN_API_KEY, MAILGUN_DOMAIN)):
+    raise RuntimeError("Configuration de production incomplète : les variables Mailgun sont obligatoires.")
+
+
+def _stalwart_problem() -> str | None:
+    domain = (DOMAIN or "").strip().lower()
+    local, _, bounce_domain = BOUNCE_ADDRESS.partition("@")
+    if not (STALWART_SMTP_HOST and STALWART_SMTP_USER and STALWART_SMTP_PASSWORD):
+        return "STALWART_SMTP_HOST, STALWART_SMTP_USER et STALWART_SMTP_PASSWORD sont obligatoires."
+    if len(STALWART_INBOUND_SECRET) < STALWART_INBOUND_SECRET_MIN_LENGTH:
+        return f"STALWART_INBOUND_SECRET doit contenir au moins {STALWART_INBOUND_SECRET_MIN_LENGTH} caractères."
+    if not STALWART_INBOUND_HOST:
+        return "STALWART_INBOUND_HOST est obligatoire."
+    if STALWART_INBOUND_MEMORY_MB < STALWART_INBOUND_MEMORY_MIN_MB:
+        return f"STALWART_INBOUND_MEMORY_MB doit valoir au moins {STALWART_INBOUND_MEMORY_MIN_MB}."
+    if not STALWART_AUTHSERV_ID:
+        return "STALWART_AUTHSERV_ID est obligatoire."
+    if not local or "+" in local or bounce_domain != domain:
+        return f"BOUNCE_ADDRESS doit être une adresse sans « + » du domaine {domain}."
+    if REPLY_DOMAIN != domain:
+        return f"REPLY_DOMAIN doit valoir {domain}."
+    return None
+
+
+if IS_PRODUCTION and EMAIL_PROVIDER == "stalwart" and (_problem := _stalwart_problem()):
+    raise RuntimeError("Configuration de production incomplète : " + _problem)
 
 
 def _master_key_bytes(raw: str | None) -> int:

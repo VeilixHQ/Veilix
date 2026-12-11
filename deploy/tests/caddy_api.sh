@@ -28,6 +28,7 @@ http://:8081 {
 	import api 18998
 }
 CADDY
+cp "$here/edge/sites/mail.caddy" "$tmp/sites-enabled/"
 
 cat > "$tmp/amont.py" <<'PY'
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -55,7 +56,7 @@ class Amont(BaseHTTPRequestHandler):
 ThreadingHTTPServer(("127.0.0.1", 18999), Amont).serve_forever()
 PY
 
-docker run -d --name "$name" -p 127.0.0.1:58080:8080 -p 127.0.0.1:58081:8081 \
+docker run -d --name "$name" -p 127.0.0.1:58080:8080 -p 127.0.0.1:58081:8081 -p 127.0.0.1:58082:80 \
 	-v "$here/edge/Caddyfile:/etc/caddy/Caddyfile:ro" \
 	-v "$tmp/sites-enabled:/etc/caddy/sites-enabled:ro" \
 	-v "$tmp/auth:/etc/caddy/auth:ro" \
@@ -84,6 +85,10 @@ head -c $((3 * 1024 * 1024)) /dev/zero > "$tmp/3mio"
 [ "$(status -X POST -H 'Content-Type: application/json' --data-binary @"$tmp/3mio" http://127.0.0.1:58080/email/inbound)" = "413" ] || fail "JSON de 3 Mio accepté"
 [ "$(status -X POST -H 'Content-Type: application/json' --data-binary '{"a":1}' http://127.0.0.1:58080/email/events)" = "200" ] || fail "petit JSON refusé"
 
+[ "$(status -X POST --data-binary '{}' -H 'Content-Type: application/json' http://127.0.0.1:58080/email/inbound/stalwart)" = "404" ] || fail "hook Stalwart joignable depuis l'extérieur"
+[ "$(status -H 'Host: mx.veilix.fr' http://127.0.0.1:58082/)" = "404" ] || fail "site mx.veilix.fr ouvert au-delà du défi ACME"
+[ "$(status -H 'Host: mx.veilix.fr' http://127.0.0.1:58082/.well-known/acme-challenge/jeton)" != "404" ] || fail "défi ACME de mx.veilix.fr non transmis à Stalwart"
+
 status -H 'X-Veilix-Key-Id: canari-identifiant' -H 'Authorization: Bearer canari-jeton' "http://127.0.0.1:58081/aliases?q=canari-requete" >/dev/null
 sleep 1
 logs="$(docker logs "$name" 2>&1)"
@@ -91,4 +96,4 @@ grep -q '"status":502' <<<"$logs" || fail "erreur 502 absente du journal"
 if grep -q 'canari' <<<"$logs"; then fail "le journal contient l'URI ou un en-tête de la requête"; fi
 if grep -qE '"(remote_ip|client_ip|remote_port)"' <<<"$logs"; then fail "le journal contient l'adresse du client"; fi
 
-echo "OK : corps limités (40 Mio acceptés, 43 Mio et JSON de 3 Mio refusés), journal d'erreurs sans IP, URI ni en-têtes"
+echo "OK : corps limités (40 Mio acceptés, 43 Mio et JSON de 3 Mio refusés), hook Stalwart fermé, seul le défi ACME de mx.veilix.fr transmis, journal d'erreurs sans IP, URI ni en-têtes"

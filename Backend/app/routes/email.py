@@ -27,7 +27,6 @@ BAD_SIGNATURE_SCOPE = "webhook-bad-signature"
 BAD_SIGNATURE_WINDOW = 3600
 BUSY_RETRY_SECONDS = 120
 DEFERRED_RETRY_SECONDS = 600
-DELIVERED_STATUSES = ("forwarded", "replied")
 FORM_SPOOL_BYTES = 128 * 1024 * 1024
 MAX_CONCURRENT_FORMS = FORM_SPOOL_BYTES // MAX_BODY_BYTES
 
@@ -122,32 +121,6 @@ async def _authenticate(request: Request, data: dict) -> str:
     return token
 
 
-def _process_once(db: Session, message: InboundMessage) -> dict:
-    key = message.dedupe_key
-    if key:
-        state = mailgun.claim_message(key)
-        if state == mailgun.DONE:
-            return {"status": "duplicate"}
-        if state == mailgun.BUSY:
-            raise inbound_service.Deferred()
-    try:
-        result = inbound_service.process(db, message)
-    except inbound_service.Rejected:
-        if key:
-            mailgun.complete_message(key, "rejected")
-        raise
-    except BaseException:
-        if key:
-            mailgun.release_message(key)
-        raise
-    if key:
-        if result["status"] in DELIVERED_STATUSES:
-            mailgun.complete_message(key, result["status"])
-        else:
-            mailgun.release_message(key)
-    return result
-
-
 async def _receive(request: Request) -> tuple[str, InboundMessage]:
     data, uploads, form = await _read_payload(request, MAX_BODY_BYTES, allow_json=False)
     try:
@@ -194,7 +167,7 @@ async def inbound(request: Request, db: Session = Depends(get_db)):
         _form_slots.release()
 
     try:
-        result = await run_in_threadpool(_process_once, db, message)
+        result = await run_in_threadpool(inbound_service.process_once, db, message)
     except inbound_service.Deferred:
         await run_in_threadpool(mailgun.release_token, token)
         logger.info("Message différé : limite de débit atteinte ou traitement concurrent.")

@@ -13,3 +13,4 @@ python-multipart==0.0.33
 pysequoia==0.1.36
 pydantic==2.13.4
 publicsuffixlist==1.1.2.20261130
+aiosmtpd==1.4.6

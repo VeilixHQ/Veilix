@@ -2,7 +2,9 @@ import logging
 from urllib.parse import quote
 
 import httpx
+from app.core import config
 from app.core.config import MAILGUN_API_KEY, MAILGUN_API_URL, MAILGUN_DOMAIN, TRUSTPILOT_REVIEW_URL
+from app.services import stalwart_service
 
 logger = logging.getLogger("veilix.mailgun")
 
@@ -18,7 +20,27 @@ class MailgunRejected(MailgunError):
     pass
 
 
+def _stalwart(send, *args) -> None:
+    try:
+        send(*args)
+    except stalwart_service.SendRejected as exc:
+        raise MailgunRejected(str(exc)) from None
+    except stalwart_service.SendError as exc:
+        raise MailgunError(str(exc)) from None
+
+
+def _uses_stalwart() -> bool:
+    return config.EMAIL_PROVIDER == "stalwart"
+
+
+def _noreply() -> str:
+    return f"Veilix <noreply@{config.SENDING_DOMAIN}>"
+
+
 def send_message(data: dict, files: list | None = None, domain: str | None = None) -> None:
+    if _uses_stalwart():
+        _stalwart(stalwart_service.send_message, data, files)
+        return
     if domain:
         _post_mailgun(data, files, domain=domain)
     else:
@@ -26,6 +48,9 @@ def send_message(data: dict, files: list | None = None, domain: str | None = Non
 
 
 def send_mime(to: str, mime: bytes, domain: str | None = None) -> None:
+    if _uses_stalwart():
+        _stalwart(stalwart_service.send_mime, to, mime)
+        return
     _post_mailgun_mime(to, mime, domain)
 
 
@@ -46,7 +71,7 @@ def _post_mailgun_mime(to: str, mime: bytes, domain: str | None = None) -> None:
 
 def send_destination_confirmation(to_email: str, confirm_url: str):
     send_message({
-        "from":       f"Veilix <noreply@{MAILGUN_DOMAIN}>",
+        "from":       _noreply(),
         "to":         to_email,
         "subject":    "Confirmez votre adresse de destination Veilix",
         "text":       _confirmation_text(confirm_url),
@@ -97,6 +122,8 @@ def _delete_mailgun(path: str) -> None:
 
 
 def clear_suppression(address: str, lists: tuple[str, ...] = SUPPRESSION_LISTS) -> None:
+    if _uses_stalwart():
+        return
     for name in lists:
         try:
             _delete_mailgun(f"{name}/{quote(address, safe='')}")
@@ -110,7 +137,7 @@ SIGNATURE = "\n\nL'équipe Veilix"
 
 def _send_text(to_email: str, subject: str, text: str) -> None:
     send_message({
-        "from":       f"Veilix <noreply@{MAILGUN_DOMAIN}>",
+        "from":       _noreply(),
         "to":         to_email,
         "subject":    subject,
         "text":       text + SIGNATURE,

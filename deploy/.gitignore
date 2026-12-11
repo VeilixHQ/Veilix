@@ -1,6 +1,7 @@
 edge/sites-enabled/*
 !edge/sites-enabled/.gitkeep
 app/*.env
+mail/*.env
 backup/backup.env
 edge/auth/*
 !edge/auth/.gitkeep
