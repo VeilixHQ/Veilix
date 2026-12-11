@@ -1,23 +1,45 @@
 'use client'
 import { useEffect, useRef, useState, useCallback } from 'react'
-import { forgetIdentity, getDeviceMode } from '@/lib/crypto'
+import { SHARED_IDLE_LIMIT_MS, clearTabIdentity, forgetIdentity, getDeviceMode, onSessionChange, recordActivity } from '@/lib/crypto'
 
-const TIMEOUT_MS = 15 * 60 * 1000
 const COUNTDOWN_S = 30
+const ACTIVITY_SHARE_INTERVAL_MS = 10 * 1000
 
-export function useInactivityTimeout() {
+type Options = {
+  shared?: boolean
+  onExpire?: () => void
+}
+
+export function useInactivityTimeout({ shared, onExpire }: Options = {}) {
   const warningTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const countdownRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  const lastSharedActivity = useRef(0)
+  const onExpireRef = useRef(onExpire)
 
   const [showWarning, setShowWarning] = useState(false)
   const [countdown, setCountdown] = useState(COUNTDOWN_S)
   const [sessionExpired, setSessionExpired] = useState(false)
 
-  const expireSession = useCallback(async () => {
-    setShowWarning(false)
-    await forgetIdentity()
-    setSessionExpired(true)
+  useEffect(() => {
+    onExpireRef.current = onExpire
+  }, [onExpire])
+
+  const stopTimers = useCallback(() => {
+    if (warningTimer.current) clearTimeout(warningTimer.current)
+    if (countdownRef.current) clearInterval(countdownRef.current)
   }, [])
+
+  const endSession = useCallback(() => {
+    stopTimers()
+    setShowWarning(false)
+    onExpireRef.current?.()
+    setSessionExpired(true)
+  }, [stopTimers])
+
+  const expireSession = useCallback(async () => {
+    await forgetIdentity()
+    endSession()
+  }, [endSession])
 
   const startCountdown = useCallback(() => {
     setCountdown(COUNTDOWN_S)
@@ -35,26 +57,42 @@ export function useInactivityTimeout() {
 
   const reset = useCallback(() => {
     if (sessionExpired) return
-    if (warningTimer.current) clearTimeout(warningTimer.current)
-    if (countdownRef.current) clearInterval(countdownRef.current)
+    stopTimers()
     setShowWarning(false)
     setCountdown(COUNTDOWN_S)
-    warningTimer.current = setTimeout(startCountdown, TIMEOUT_MS)
-  }, [startCountdown, sessionExpired])
+    warningTimer.current = setTimeout(startCountdown, SHARED_IDLE_LIMIT_MS)
+  }, [startCountdown, stopTimers, sessionExpired])
 
-  const stayConnected = useCallback(() => { reset() }, [reset])
+  const handleActivity = useCallback(() => {
+    reset()
+    const now = Date.now()
+    if (now - lastSharedActivity.current < ACTIVITY_SHARE_INTERVAL_MS) return
+    lastSharedActivity.current = now
+    recordActivity()
+  }, [reset])
+
+  const stayConnected = useCallback(() => { handleActivity() }, [handleActivity])
 
   useEffect(() => {
-    if (sessionExpired || getDeviceMode() !== 'shared') return
+    const active = shared ?? getDeviceMode() === 'shared'
+    if (sessionExpired || !active) return
     const events = ['mousemove', 'keydown', 'click', 'scroll', 'touchstart']
-    events.forEach(e => window.addEventListener(e, reset, { passive: true }))
-    warningTimer.current = setTimeout(startCountdown, TIMEOUT_MS)
+    events.forEach(e => window.addEventListener(e, handleActivity, { passive: true }))
+    const stopListening = onSessionChange(change => {
+      if (change === 'activity') {
+        reset()
+        return
+      }
+      clearTabIdentity()
+      endSession()
+    })
+    warningTimer.current = setTimeout(startCountdown, SHARED_IDLE_LIMIT_MS)
     return () => {
-      events.forEach(e => window.removeEventListener(e, reset))
-      if (warningTimer.current) clearTimeout(warningTimer.current)
-      if (countdownRef.current) clearInterval(countdownRef.current)
+      events.forEach(e => window.removeEventListener(e, handleActivity))
+      stopListening()
+      stopTimers()
     }
-  }, [reset, startCountdown, sessionExpired])
+  }, [shared, handleActivity, reset, endSession, startCountdown, stopTimers, sessionExpired])
 
   return { showWarning, countdown, stayConnected, sessionExpired, setSessionExpired }
 }

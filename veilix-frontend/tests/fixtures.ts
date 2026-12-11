@@ -117,6 +117,33 @@ export async function signIn(page: Page) {
   }))
 }
 
+export const SAMPLE_KEY_ID = 'a3f9c2d1e8b7461c9d0e5f2a7b3c1c2d'
+
+export async function signInShared(page: Page, { idleFor = 0 }: { idleFor?: number } = {}) {
+  await signIn(page)
+  await page.evaluate(({ keyId, idleFor }) => {
+    const now = Date.now()
+    window.localStorage.setItem('veilix_device', 'shared')
+    window.localStorage.setItem('veilix_activity', String(now - idleFor))
+    window.sessionStorage.setItem('veilix_session', '1')
+    window.sessionStorage.setItem('veilix_identity', JSON.stringify({ keyId, createdAt: now - idleFor, savedAt: now - idleFor }))
+  }, { keyId: SAMPLE_KEY_ID, idleFor })
+}
+
+export async function storedKeyIds(page: Page) {
+  return page.evaluate(() => new Promise<{ indexedDb: string | null; tab: string | null }>((resolve, reject) => {
+    const tab = window.sessionStorage.getItem('veilix_identity')
+    const request = indexedDB.open('veilix', 1)
+    request.onupgradeneeded = () => request.result.createObjectStore('identity')
+    request.onerror = () => reject(request.error)
+    request.onsuccess = () => {
+      const read = request.result.transaction('identity', 'readonly').objectStore('identity').get('current')
+      read.onsuccess = () => resolve({ indexedDb: read.result?.keyId ?? null, tab: tab ? JSON.parse(tab).keyId : null })
+      read.onerror = () => reject(read.error)
+    }
+  }))
+}
+
 export async function settle(page: Page) {
   await page.waitForLoadState('networkidle')
   await page.evaluate(() => document.fonts.ready)

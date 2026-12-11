@@ -9,10 +9,13 @@ import { SiteFooter } from '@/components/landing/SiteFooter'
 import { Button, ButtonLink } from '@/components/Button'
 import { Toast, useToast } from '@/components/Toast'
 import { Modal } from '@/components/Modal'
+import { InactivityWarning } from '@/components/InactivityWarning'
+import { SessionExpiredModal } from '@/components/SessionExpiredModal'
 import { UserMenu } from '@/components/UserMenu'
 import { BadgeDefs, BadgeRow } from '@/components/Badges'
 import { T } from '@/lib/translations'
 import { useLang } from '@/hooks/useLang'
+import { useInactivityTimeout } from '@/hooks/useInactivityTimeout'
 import { planLabel } from '@/lib/plans'
 import { APP } from '@/lib/translations-app'
 import { PgpPanel } from '@/components/settings/PgpPanel'
@@ -65,6 +68,13 @@ export default function SettingsPage() {
   const [exporting, setExporting] = useState(false)
   const [device, setDevice] = useState<DeviceMode>('personal')
   const [showKey, setShowKey] = useState(false)
+  const { showWarning, countdown, stayConnected, sessionExpired, setSessionExpired } = useInactivityTimeout({
+    shared: device === 'shared',
+    onExpire: () => {
+      setShowKey(false)
+      setKeyId(null)
+    },
+  })
 
   useEffect(() => {
     getIdentity().then(id => {
@@ -118,10 +128,14 @@ export default function SettingsPage() {
     }
   }
 
-  function changeDevice(mode: DeviceMode) {
-    setDeviceMode(mode)
+  async function changeDevice(mode: DeviceMode) {
     setDevice(mode)
+    await setDeviceMode(mode)
     showToast(mode === 'shared' ? text.deviceShared : text.devicePersonal, 'success')
+  }
+
+  if (sessionExpired) {
+    return <div className="app-shell set-loading"><SessionExpiredModal onClose={() => setSessionExpired(false)} lang={lang} /></div>
   }
 
   if (!keyId) {
@@ -134,6 +148,7 @@ export default function SettingsPage() {
 
   return (
     <div className="app-shell app-shell--flex">
+      {showWarning && <InactivityWarning countdown={countdown} onStay={stayConnected} lang={lang} />}
       {toast && <Toast key={toast.id} message={toast.message} type={toast.type} title={toast.title} onClose={hideToast} lang={lang} />}
       <SiteNav t={t} lang={lang} setLang={setLang} mode="app" rightSlot={<UserMenu plan={planLabel(account?.plan, lang)} lang={lang} />} />
       <main id="contenu" className="app-main">
