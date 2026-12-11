@@ -1,3 +1,5 @@
+import base64
+import binascii
 import os
 from dotenv import load_dotenv
 
@@ -50,6 +52,22 @@ if KEK_PROVIDER == "scaleway" and not (KEK_SCALEWAY_KEY_ID and KEK_SCALEWAY_SECR
     raise RuntimeError("KEK_PROVIDER=scaleway nécessite KEK_SCALEWAY_KEY_ID et KEK_SCALEWAY_SECRET_KEY.")
 if IS_PRODUCTION and not all((ENCRYPTION_KEY, HMAC_SECRET, MAILGUN_SIGNING_KEY, MAILGUN_API_KEY, MAILGUN_DOMAIN)):
     raise RuntimeError("Configuration de production incomplète : ENCRYPTION_KEY, HMAC_SECRET et les variables Mailgun sont obligatoires.")
+
+
+def _master_key_bytes(raw: str | None) -> int:
+    value = (raw or "").strip()
+    try:
+        return len(base64.urlsafe_b64decode(value + "=" * (-len(value) % 4)))
+    except (binascii.Error, ValueError):
+        return 0
+
+
+if IS_PRODUCTION and _master_key_bytes(ENCRYPTION_KEY) != 32:
+    raise RuntimeError("Configuration de production incomplète : ENCRYPTION_KEY doit contenir 32 octets encodés en base64 url-safe.")
+if IS_PRODUCTION and KEK_PROVIDER == "transit" and not KEK_TRANSIT_ADDR.startswith("https://"):
+    raise RuntimeError("Configuration de production incomplète : KEK_TRANSIT_ADDR doit être une adresse https.")
+if IS_PRODUCTION and KEK_PROVIDER == "scaleway" and not KEK_SCALEWAY_API.startswith("https://"):
+    raise RuntimeError("Configuration de production incomplète : KEK_SCALEWAY_API doit être une adresse https.")
 
 
 def _public_https(url: str) -> bool:
