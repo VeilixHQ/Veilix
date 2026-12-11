@@ -1,0 +1,333 @@
+import asyncio
+import hmac
+import logging
+import warnings
+
+from aiosmtpd.smtp import SMTP, AuthResult, LoginPassword, syntax
+from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
+
+from app.core import config, mailgun
+from app.db.session import SessionLocal
+from app.services import delivery_service, inbound_service, sender_auth, stalwart_service
+from app.services.inbound_service import InboundMessage
+
+logger = logging.getLogger("veilix.smtp")
+logging.getLogger("mail.log").setLevel(logging.CRITICAL)
+warnings.filterwarnings("ignore", message="Requiring AUTH while not requiring TLS")
+
+MAX_MESSAGE_BYTES = 41 * 1024 * 1024
+COST_PER_BYTE = 11
+COST_PER_LINE = 64
+MEMORY_BUDGET_BYTES = config.STALWART_INBOUND_MEMORY_MB * 1024 * 1024
+RESERVATION_STEP_BYTES = 1024 * 1024
+READ_LIMIT_BYTES = 64 * 1024
+YIELD_EVERY_LINES = 4096
+MAX_CONNECTIONS = 16
+MAX_RECIPIENTS = 100
+IDLE_TIMEOUT_SECONDS = 300
+AUTH_USER = "stalwart"
+GREETING_HOSTNAME = "veilix-api"
+
+ACCEPTED = "250 2.0.0 Message accepte"
+DEFERRED = "451 4.3.0 Traitement differe, nouvel essai plus tard"
+OVER_BUDGET = "452 4.3.1 Capacite atteinte, nouvel essai plus tard"
+TOO_MANY_RECIPIENTS = "452 4.5.3 Trop de destinataires"
+TOO_BIG = "552 5.3.4 Message trop volumineux"
+TOO_COMPLEX = "552 5.3.4 Message trop complexe"
+TOO_MANY_CONNECTIONS = b"421 4.3.2 Trop de connexions, nouvel essai plus tard\r\n"
+
+
+class _Budget:
+    def __init__(self) -> None:
+        self.used = 0
+        self.connections = 0
+
+    def reserve(self, size: int) -> bool:
+        if self.used and self.used + size > MEMORY_BUDGET_BYTES:
+            return False
+        self.used += size
+        return True
+
+    def resize(self, reserved: int, cost: int) -> bool:
+        others = max(0, self.used - reserved)
+        if others and others + cost > MEMORY_BUDGET_BYTES:
+            return False
+        self.used = others + cost
+        return True
+
+    def release(self, size: int) -> None:
+        self.used = max(0, self.used - size)
+
+
+def _cost(size: int, lines: int) -> int:
+    return size * COST_PER_BYTE + lines * COST_PER_LINE
+
+
+def _declared_size(mail_options: list[str]) -> int:
+    for option in mail_options:
+        name, _, value = option.partition("=")
+        if name.upper() == "SIZE" and value.isdigit():
+            return min(int(value), MAX_MESSAGE_BYTES)
+    return MAX_MESSAGE_BYTES
+
+
+def _authenticate(server, session, envelope, mechanism, auth_data) -> AuthResult:
+    secret = config.STALWART_INBOUND_SECRET
+    if not isinstance(auth_data, LoginPassword) or not secret:
+        logger.warning("Authentification de Stalwart refusée sur la réception interne.")
+        return AuthResult(success=False, handled=False)
+    login_ok = hmac.compare_digest(auth_data.login, AUTH_USER.encode())
+    password_ok = hmac.compare_digest(auth_data.password, secret.encode())
+    if not (login_ok and password_ok):
+        logger.warning("Authentification de Stalwart refusée sur la réception interne.")
+    return AuthResult(success=login_ok and password_ok, handled=False)
+
+
+def _delivery_message(delivery: stalwart_service.Delivery, recipient: str) -> InboundMessage:
+    verdicts = delivery.verdicts
+    headers = sender_auth.without_verdicts(delivery.headers)
+    if verdicts.trusted:
+        headers = sender_auth.with_trusted_verdicts(headers, verdicts.spf, verdicts.dkim, verdicts.spam, verdicts.score)
+    parsed = delivery.parsed
+    message = InboundMessage(
+        recipient=recipient,
+        from_header=parsed.from_header,
+        envelope_sender=delivery.envelope_sender,
+        subject=parsed.subject,
+        text=parsed.text,
+        html=parsed.html,
+        attachments=list(parsed.attachments),
+        headers=headers,
+        dmarc_domain=verdicts.dmarc_domain if verdicts.trusted and verdicts.dmarc == "pass" else None,
+        trusted_verdicts=True,
+        from_address=delivery.from_address,
+    )
+    message.dedupe_key = mailgun.message_key(
+        sender_auth.message_id(headers),
+        inbound_service.normalize_address(recipient),
+        inbound_service.sender_of(message),
+        inbound_service.sender_verified(message),
+    )
+    return message
+
+
+def _process_dsn(db: Session, delivery: stalwart_service.Delivery, recipient: str, token: str) -> dict:
+    events = stalwart_service.dsn_events(delivery.parsed.message, delivery.raw, token)
+    if not events:
+        return {"status": "ignored"}
+    key = mailgun.message_key(sender_auth.message_id(delivery.headers), recipient, "dsn", False)
+    state = mailgun.claim_message(key)
+    if state == mailgun.DONE:
+        return {"status": "duplicate"}
+    if state == mailgun.BUSY:
+        raise inbound_service.Deferred()
+    try:
+        for event in events:
+            delivery_service.handle_event(db, event)
+    except BaseException:
+        mailgun.release_message(key)
+        raise
+    mailgun.complete_message(key, "dsn")
+    return {"status": "dsn"}
+
+
+def _process_recipient(db: Session, delivery: stalwart_service.Delivery, recipient: str) -> dict:
+    token = stalwart_service.bounce_token(recipient)
+    if token is not None:
+        if not token:
+            logger.info("Message adressé à l'adresse de rebond sans jeton : ignoré.")
+            return {"status": "ignored"}
+        return _process_dsn(db, delivery, recipient, token)
+    if not delivery.envelope_sender and delivery.parsed.message.get_content_type() == "multipart/report":
+        logger.info("Avis de non-remise adressé à un alias : ignoré.")
+        return {"status": "ignored"}
+    return inbound_service.process_once(db, _delivery_message(delivery, recipient))
+
+
+def deliver(envelope_sender: str, recipients: list[str], raw: bytes) -> bool:
+    delivery = stalwart_service.parse_delivery(envelope_sender, recipients, raw)
+    deferred = False
+    with SessionLocal() as db:
+        for recipient in dict.fromkeys(delivery.recipients):
+            try:
+                _process_recipient(db, delivery, recipient)
+            except inbound_service.Deferred:
+                deferred = True
+                logger.info("Message différé : limite de débit atteinte ou traitement concurrent.")
+            except inbound_service.Rejected:
+                logger.error("Message abandonné : refus définitif du service d'envoi.")
+            except Exception as exc:
+                deferred = True
+                db.rollback()
+                logger.error("Echec du traitement du message : %s", type(exc).__name__)
+    return deferred
+
+
+class _Handler:
+    def __init__(self, budget: _Budget) -> None:
+        self.budget = budget
+
+    def release(self, server) -> None:
+        self.budget.release(getattr(server, "reserved", 0))
+        server.reserved = 0
+
+    async def handle_MAIL(self, server, session, envelope, address, mail_options):
+        self.release(server)
+        cost = _cost(_declared_size(mail_options), 0)
+        if not self.budget.reserve(cost):
+            logger.info("Réception interne saturée : message différé.")
+            return OVER_BUDGET
+        server.reserved = cost
+        envelope.mail_from = address
+        envelope.mail_options.extend(mail_options)
+        return "250 2.1.0 OK"
+
+    async def handle_RCPT(self, server, session, envelope, address, rcpt_options):
+        if len(envelope.rcpt_tos) >= MAX_RECIPIENTS:
+            return TOO_MANY_RECIPIENTS
+        envelope.rcpt_tos.append(address)
+        envelope.rcpt_options.extend(rcpt_options)
+        return "250 2.1.5 OK"
+
+    async def handle_RSET(self, server, session, envelope):
+        self.release(server)
+        return "250 2.0.0 OK"
+
+    async def handle_DATA(self, server, session, envelope):
+        content = envelope.original_content
+        cost = _cost(len(content), content.count(b"\n"))
+        if not self.budget.resize(server.reserved, cost):
+            self.release(server)
+            logger.info("Réception interne saturée : message différé.")
+            return OVER_BUDGET
+        server.reserved = cost
+        try:
+            deferred = await run_in_threadpool(deliver, envelope.mail_from, list(envelope.rcpt_tos), envelope.original_content)
+        except Exception as exc:
+            logger.error("Echec de la lecture du message : %s", type(exc).__name__)
+            deferred = True
+        finally:
+            self.release(server)
+        return DEFERRED if deferred else ACCEPTED
+
+
+class _Receiver(SMTP):
+    line_length_limit = READ_LIMIT_BYTES
+
+    def __init__(self, handler: _Handler, loop: asyncio.AbstractEventLoop) -> None:
+        super().__init__(
+            handler,
+            loop=loop,
+            hostname=GREETING_HOSTNAME,
+            data_size_limit=MAX_MESSAGE_BYTES,
+            enable_SMTPUTF8=True,
+            decode_data=False,
+            timeout=IDLE_TIMEOUT_SECONDS,
+            auth_required=True,
+            auth_require_tls=False,
+            authenticator=_authenticate,
+        )
+        self.handler = handler
+        self.reserved = 0
+        self.counted = False
+
+    @syntax("DATA")
+    async def smtp_DATA(self, arg: str) -> None:
+        if await self.check_helo_needed() or await self.check_auth_needed("DATA"):
+            return
+        if not self.envelope.rcpt_tos:
+            await self.push("503 5.5.1 RCPT manquant")
+            return
+        if arg:
+            await self.push("501 5.5.4 Syntaxe : DATA")
+            return
+        await self.push("354 Fin des donnees par <CR><LF>.<CR><LF>")
+        content, refusal = await self._read_data()
+        if refusal:
+            self.handler.release(self)
+            status = refusal
+        else:
+            self.envelope.content = self.envelope.original_content = content
+            status = await self._call_handler_hook("DATA")
+        self._set_post_data_state()
+        await self.push(status)
+
+    async def _read_data(self) -> tuple[bytes, str | None]:
+        data = bytearray()
+        lines = 0
+        refusal = None
+        line_start = True
+        while True:
+            try:
+                piece = await self._reader.readuntil(b"\r\n")
+            except asyncio.LimitOverrunError as error:
+                piece = await self._reader.readexactly(error.consumed)
+            if line_start:
+                if piece == b".\r\n":
+                    break
+                lines += 1
+                if lines % YIELD_EVERY_LINES == 0:
+                    await asyncio.sleep(0)
+                if piece.startswith(b"."):
+                    piece = piece[1:]
+            line_start = piece.endswith(b"\r\n")
+            if refusal:
+                continue
+            if len(data) + len(piece) > self.data_size_limit:
+                refusal = TOO_BIG
+            elif _cost(len(data) + len(piece), lines) > MEMORY_BUDGET_BYTES:
+                refusal = TOO_COMPLEX
+                logger.warning("Message trop complexe pour la réception interne : refusé.")
+            elif not self._grow_reservation(_cost(len(data) + len(piece), lines)):
+                refusal = OVER_BUDGET
+                logger.info("Réception interne saturée : message différé.")
+            if refusal:
+                data = bytearray()
+                continue
+            data += piece
+        return bytes(data), refusal
+
+    def _grow_reservation(self, cost: int) -> bool:
+        if cost <= self.reserved:
+            return True
+        budget = self.handler.budget
+        for target in (min(MEMORY_BUDGET_BYTES, max(cost, self.reserved + RESERVATION_STEP_BYTES)), cost):
+            if budget.resize(self.reserved, target):
+                self.reserved = target
+                return True
+        return False
+
+    def connection_made(self, transport: asyncio.BaseTransport) -> None:
+        budget = self.handler.budget
+        if not self.counted and budget.connections >= MAX_CONNECTIONS:
+            logger.info("Réception interne : trop de connexions, nouvel essai demandé.")
+            transport.write(TOO_MANY_CONNECTIONS)
+            transport.close()
+            return
+        if not self.counted:
+            budget.connections += 1
+            self.counted = True
+        super().connection_made(transport)
+
+    def connection_lost(self, error: Exception | None) -> None:
+        if not self.counted:
+            return
+        self.counted = False
+        self.handler.budget.connections -= 1
+        self.handler.release(self)
+        super().connection_lost(error)
+
+
+def enabled() -> bool:
+    return config.EMAIL_PROVIDER == "stalwart" and bool(config.STALWART_INBOUND_HOST)
+
+
+async def start(host: str | None = None, port: int | None = None) -> asyncio.AbstractServer:
+    loop = asyncio.get_running_loop()
+    handler = _Handler(_Budget())
+    return await loop.create_server(
+        lambda: _Receiver(handler, loop),
+        host=host or config.STALWART_INBOUND_HOST,
+        port=config.STALWART_INBOUND_PORT if port is None else port,
+    )

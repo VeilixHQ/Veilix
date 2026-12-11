@@ -1,0 +1,2 @@
+{"@type":"upsert","object":"AcmeProvider","matchOn":["directory"],"value":{"acme":{"directory":"https://acme-v02.api.letsencrypt.org/directory","challengeType":"Http01","contact":{"${ACME_CONTACT}":true},"renewBefore":"R23"}}}
+{"@type":"upsert","object":"Domain","matchOn":["name"],"value":{"dom-prod":{"name":"${PROD_DOMAIN}","certificateManagement":{"@type":"Automatic","acmeProviderId":"#acme","subjectAlternativeNames":{"${MAIL_HOSTNAME}":true}}}}}

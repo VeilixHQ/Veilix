@@ -41,6 +41,7 @@ services:
       DATABASE_URL: postgresql://veilix_app:${DB_APP_PASSWORD:?}@db:5432/veilix
       APP_ENV: ${APP_ENV:?}
       CLIENT_IP_HEADER: X-Real-IP
+      STALWART_INBOUND_HOST: ${COMPOSE_PROJECT_NAME:?}-api
     ports:
       - "127.0.0.1:${API_PORT:?}:8000"
     mem_limit: ${MEM_API:?}
@@ -50,7 +51,10 @@ services:
     cap_drop:
       - ALL
     networks:
-      - internal
+      internal:
+      mail:
+        aliases:
+          - ${COMPOSE_PROJECT_NAME:?}-api
 
   web:
     build:
@@ -78,3 +82,6 @@ volumes:
 
 networks:
   internal:
+  mail:
+    name: ${COMPOSE_PROJECT_NAME:?}-mail
+    internal: true
