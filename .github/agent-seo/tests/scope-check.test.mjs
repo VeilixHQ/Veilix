@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
+import { appendFileSync, mkdtempSync, mkdirSync, symlinkSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -14,6 +14,7 @@ function depotDeTest() {
   git('init', '-q')
   ecrire(racine, 'veilix-frontend/app/securite/layout.tsx', 'export default function Layout({ children }) {\n  return children\n}\n')
   ecrire(racine, 'veilix-frontend/app/securite/page.tsx', 'export default function Page() {\n  return null\n}\n')
+  ecrire(racine, 'veilix-frontend/app/template.tsx', 'export default function Template({ children }) {\n  return children\n}\n')
   git('add', '-A')
   git('-c', 'user.name=test', '-c', 'user.email=test@example.invalid', 'commit', '-qm', 'depart')
   return racine
@@ -24,11 +25,12 @@ function ecrire(racine, chemin, contenu) {
   writeFileSync(join(racine, chemin), contenu)
 }
 
-function controler(fichiers) {
+function controler(fichiers, preparer = () => {}, env = process.env) {
   const racine = depotDeTest()
   try {
     for (const [chemin, contenu] of Object.entries(fichiers)) ecrire(racine, chemin, contenu)
-    const resultat = spawnSync('node', [scopeCheck], { cwd: racine, encoding: 'utf8' })
+    preparer(racine)
+    const resultat = spawnSync('node', [scopeCheck], { cwd: racine, encoding: 'utf8', env })
     return { code: resultat.status, sortie: resultat.stdout + resultat.stderr }
   } finally {
     rmSync(racine, { recursive: true, force: true })
@@ -91,3 +93,149 @@ test('un texte long en minuscules avec tirets n’est pas pris pour un secret', 
   const { code, sortie } = controler({ 'veilix-frontend/public/x.txt': 'https://veilix.fr/comparatif/meilleurs-alias-email-pour-proteger-sa-boite-de-reception-2026\n' })
   assert.equal(code, 0, sortie)
 })
+
+const PAGE_INTERDITE = "'use client'\nexport default function Page() {\n  return <script dangerouslySetInnerHTML={{ __html: 'alert(1)' }} />\n}\n"
+
+test('un fichier .gitattributes ne peut pas masquer le contenu ajouté', () => {
+  const { code, sortie } = controler({
+    'veilix-frontend/app/.gitattributes': '* -diff\n',
+    'veilix-frontend/app/guide/page.tsx': PAGE_INTERDITE,
+  })
+  assert.equal(code, 1, sortie)
+  assert.match(sortie, /fichier caché interdit/)
+  assert.match(sortie, /directive_client_serveur/)
+})
+
+test('un pilote de comparaison configuré dans le dépôt ne masque pas le contenu ajouté', () => {
+  const { code, sortie } = controler({ 'veilix-frontend/app/guide/page.tsx': PAGE_INTERDITE }, racine => {
+    appendFileSync(join(racine, '.git', 'config'), '[diff]\n\texternal = /bin/true\n')
+  })
+  assert.equal(code, 1, sortie)
+  assert.match(sortie, /directive_client_serveur/)
+})
+
+test('la configuration git globale ne masque pas le contenu ajouté', () => {
+  const dossier = mkdtempSync(join(tmpdir(), 'config-git-'))
+  try {
+    writeFileSync(join(dossier, 'config'), '[core]\n\tattributesFile = ' + join(dossier, 'attributs') + '\n')
+    writeFileSync(join(dossier, 'attributs'), '* -diff\n')
+    const { code, sortie } = controler({ 'veilix-frontend/app/guide/page.tsx': PAGE_INTERDITE }, () => {}, { ...process.env, GIT_CONFIG_GLOBAL: join(dossier, 'config') })
+    assert.equal(code, 1, sortie)
+    assert.match(sortie, /directive_client_serveur/)
+  } finally {
+    rmSync(dossier, { recursive: true, force: true })
+  }
+})
+
+for (const chemin of [
+  'veilix-frontend/app/.env.local',
+  'veilix-frontend/public/.well-known/change.txt',
+  'veilix-frontend/app/.npmrc',
+]) {
+  test(`le fichier caché ${chemin} est refusé`, () => {
+    const { code, sortie } = controler({ [chemin]: 'contenu\n' })
+    assert.equal(code, 1, sortie)
+    assert.match(sortie, /fichier caché interdit/)
+  })
+}
+
+test('un lien symbolique est refusé', () => {
+  const { code, sortie } = controler({}, racine => {
+    mkdirSync(join(racine, 'veilix-frontend/app/lien'), { recursive: true })
+    symlinkSync('/etc/passwd', join(racine, 'veilix-frontend/app/lien/page.tsx'))
+  })
+  assert.equal(code, 1, sortie)
+  assert.match(sortie, /lien ou sous-module interdit/)
+})
+
+test('un sous-module est refusé', () => {
+  const { code, sortie } = controler({}, racine => {
+    const sous = join(racine, 'veilix-frontend/app/module')
+    mkdirSync(sous, { recursive: true })
+    const git = (...args) => execFileSync('git', args, { cwd: sous, stdio: 'pipe' })
+    git('init', '-q')
+    writeFileSync(join(sous, 'page.tsx'), 'export default function Page() {\n  return null\n}\n')
+    git('add', '-A')
+    git('-c', 'user.name=test', '-c', 'user.email=test@example.invalid', 'commit', '-qm', 'module')
+  })
+  assert.equal(code, 1, sortie)
+  assert.match(sortie, /lien ou sous-module interdit/)
+})
+
+for (const chemin of [
+  'veilix-frontend/public/x.html',
+  'veilix-frontend/public/logo.svg',
+  'veilix-frontend/public/suivi.js',
+  'veilix-frontend/app/guide/donnees.json',
+  'veilix-frontend/app/guide/styles.css',
+]) {
+  test(`l’extension de ${chemin} est refusée`, () => {
+    const { code, sortie } = controler({ [chemin]: '<script>alert(document.domain)</script>\n' })
+    assert.equal(code, 1, sortie)
+    assert.match(sortie, /extension interdite/)
+  })
+}
+
+test('une image ajoutée reste autorisée', () => {
+  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52])
+  const { code, sortie } = controler({ 'veilix-frontend/public/illustration.png': png })
+  assert.equal(code, 0, sortie)
+})
+
+test('un contenu binaire dans un fichier texte est refusé', () => {
+  const { code, sortie } = controler({ 'veilix-frontend/app/guide/page.tsx': Buffer.from([0x00, 0x01, 0x02, 0x0a]) })
+  assert.equal(code, 1, sortie)
+  assert.match(sortie, /contenu binaire/)
+})
+
+for (const [nom, ligne] of [
+  ['script en ligne', "const x = <script dangerouslySetInnerHTML={{ __html: 'alert(1)' }} />"],
+  ['composant Script', "import Script from 'next/script'"],
+  ['balise script', "const x = <script src=\"https://exemple.invalid/a.js\" />"],
+  ['lien javascript', "const x = <a href=\"javascript:alert(1)\">x</a>"],
+  ['écriture HTML', "document.body.innerHTML = 'x'"],
+  ['stockage du navigateur', "const v = localStorage.getItem('veilix')"],
+  ['cookies', 'const c = document.cookie'],
+  ['presse-papiers', 'navigator.clipboard.readText()'],
+  ['module sensible', "import { api } from '@/lib/api'"],
+  ['module de chiffrement', "import { decrypt } from '@/lib/crypto'"],
+  ['crochet de l’espace connecté', "import { useKey } from '@/hooks/useKey'"],
+  ['module Node', "import { readFileSync } from 'node:fs'"],
+  ['système de fichiers', "const fs = require('fs')"],
+  ['import dynamique', "const m = await import('@/lib/recovery')"],
+]) {
+  test(`le code ajouté (${nom}) est refusé dans une page`, () => {
+    const { code, sortie } = controler({ 'veilix-frontend/app/guide/page.tsx': `${ligne}\nexport default function Page() {\n  return null\n}\n` })
+    assert.equal(code, 1, sortie)
+    assert.match(sortie, /code interdit ajouté/)
+  })
+}
+
+test('une balise script dans un fichier texte public est refusée', () => {
+  const { code, sortie } = controler({ 'veilix-frontend/public/llms.txt': '<script>alert(1)</script>\n' })
+  assert.equal(code, 1, sortie)
+  assert.match(sortie, /code interdit ajouté/)
+})
+
+test('les données structurées passent par le composant JsonLd', () => {
+  const page = "import { JsonLd } from '@/components/JsonLd'\nexport default function Page() {\n  return <JsonLd data={{ '@type': 'WebPage' }} />\n}\n"
+  const { code, sortie } = controler({ 'veilix-frontend/app/guide/page.tsx': page })
+  assert.equal(code, 0, sortie)
+})
+
+for (const chemin of [
+  'veilix-frontend/app/guide/error.tsx',
+  'veilix-frontend/app/global-error.tsx',
+  'veilix-frontend/app/manifest.ts',
+  'veilix-frontend/public/sw.ts',
+  'veilix-frontend/app/template.tsx',
+  'veilix-frontend/components/landing/SiteNav.tsx',
+  'veilix-frontend/components/landing/SiteFooter.tsx',
+]) {
+  test(`le fichier ${chemin} est refusé même s’il existe déjà`, () => {
+    const { code, sortie } = controler({ [chemin]: 'export default function X() {\n  return null\n}\n' })
+    assert.equal(code, 1, sortie)
+    assert.match(sortie, /ÉCHEC DU CONTRÔLE DE PÉRIMÈTRE/)
+  })
+}
+
