@@ -111,3 +111,9 @@ def test_destinataire_insensible_a_la_casse(client, emails, alias_actif, db):
     assert db.query(Alias).one().alias_email == alias_actif["alias_email"]
     reponse = client.post("/email/inbound", data=message(alias_actif["alias_email"].upper(), **signature_mailgun()))
     assert reponse.json() == {"status": "forwarded"}
+
+
+def test_signature_datee_dans_le_futur_refusee(client, emails, alias_actif):
+    future = signature_mailgun(timestamp=str(int(time.time()) + 13 * 3600))
+    assert client.post("/email/inbound", data=message(alias_actif["alias_email"], **future)).status_code == 403
+    assert emails == []

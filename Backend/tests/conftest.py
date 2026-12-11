@@ -6,7 +6,6 @@ import secrets
 import time
 from pathlib import Path
 
-from dotenv import dotenv_values
 from sqlalchemy.engine import make_url
 
 BACKEND = Path(__file__).resolve().parent.parent
@@ -15,12 +14,11 @@ TEST_DB_NAME = "veilix_test"
 
 def _test_database_url() -> str:
     explicit = os.environ.get("TEST_DATABASE_URL")
-    if explicit:
-        return explicit
-    source = os.environ.get("DATABASE_URL") or dotenv_values(BACKEND.parent / ".env", encoding="utf-8-sig").get("DATABASE_URL")
-    if not source:
-        raise RuntimeError("Définir TEST_DATABASE_URL ou DATABASE_URL pour lancer les tests.")
-    return make_url(source).set(database=TEST_DB_NAME).render_as_string(hide_password=False)
+    if not explicit:
+        raise RuntimeError("Définir TEST_DATABASE_URL pour lancer les tests.")
+    if make_url(explicit).database != TEST_DB_NAME:
+        raise RuntimeError(f"TEST_DATABASE_URL doit désigner la base {TEST_DB_NAME}.")
+    return explicit
 
 
 TEST_SIGNING_KEY = secrets.token_hex(32)
@@ -44,6 +42,21 @@ os.environ.update({
     "BETA_PRIVATE_SIGNUPS_CLOSE_AT": "",
     "BETA_PRIVATE_ENDS_AT": "",
     "PUBLIC_BETA_AT": "",
+    "KEK_PROVIDER": "local",
+    "KEK_TRANSIT_ADDR": "",
+    "KEK_TRANSIT_TOKEN": "",
+    "KEK_SCALEWAY_KEY_ID": "",
+    "KEK_SCALEWAY_SECRET_KEY": "",
+    "STRIPE_SECRET_KEY": "",
+    "STRIPE_WEBHOOK_SECRET": "",
+    "STRIPE_API_URL": "https://stripe.invalid",
+    "SES_INBOUND_BUCKET": "",
+    "SES_INBOUND_TOPIC_ARN": "",
+    "SES_EVENTS_TOPIC_ARN": "",
+    "CLIENT_IP_HEADER": "",
+    "ADMIN_ALLOWED_IPS": "",
+    "STATS_API_TOKEN": "",
+    "CUSTOM_DOMAINS_ENABLED": "false",
 })
 
 import pytest
