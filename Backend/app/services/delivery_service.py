@@ -10,6 +10,7 @@ from app.models.alias import Alias
 from app.models.delivery import DestinationHealth
 from app.models.destination import DestinationVerification
 from app.models.key import Key
+from app.models.reply_complaint import ReplyComplaint
 from app.models.reply_route import ReplyRoute
 from app.services import email_service, reply_service
 from app.services.inbound_service import destination_of, normalize_address
@@ -128,13 +129,27 @@ def _destination_event(db: Session, name: str, severity: str, reason: str, recip
     return _soft_failure(db, email_hmac, now)
 
 
-def _reply_complaint(db: Session, alias: Alias, recipient: str) -> str:
+def _new_complainant(db: Session, key: Key, recipient: str, now: datetime) -> bool:
+    correspondent_hmac = hash_email(recipient)
+    previous = db.query(ReplyComplaint).filter(ReplyComplaint.key_id == key.id, ReplyComplaint.correspondent_hmac == correspondent_hmac).first()
+    if previous is None:
+        db.add(ReplyComplaint(key_id=key.id, correspondent_hmac=correspondent_hmac, complained_at=now))
+        return True
+    if now - previous.complained_at <= COMPLAINT_WINDOW:
+        return False
+    previous.complained_at = now
+    return True
+
+
+def _reply_complaint(db: Session, alias: Alias, recipient: str, complained: bool) -> str:
     now = _now()
     token_hash = reply_service.route_hash(alias.id, recipient)
     db.query(ReplyRoute).filter(ReplyRoute.alias_id == alias.id, ReplyRoute.token_hash == token_hash).delete(synchronize_session=False)
     key = db.query(Key).filter(Key.id == alias.key_id).with_for_update().first()
     if not key:
         return "ignored"
+    if not complained or not _new_complainant(db, key, recipient, now):
+        return "route_removed"
     if key.reply_complaints_since is None or now - key.reply_complaints_since > COMPLAINT_WINDOW:
         key.reply_complaints_since = now
         key.reply_complaints = 0
@@ -184,7 +199,7 @@ def handle_event(db: Session, event: dict) -> dict:
     if to_owner:
         outcome = _destination_event(db, name, severity, reason, recipient, alias)
     elif name == "complained" or reason == "suppress-complaint":
-        outcome = _reply_complaint(db, alias, recipient)
+        outcome = _reply_complaint(db, alias, recipient, complained=name == "complained")
     elif name == "failed":
         outcome = _reply_failure(db, alias, recipient, severity)
     else:
