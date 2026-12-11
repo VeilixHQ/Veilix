@@ -34,6 +34,10 @@ NO_SUBJECT = "(sans objet)"
 IGNORED = {"status": "ignored"}
 BLOCKED = {"status": "blocked"}
 UNAUTHENTICATED_ORIGIN = "non-authentifie"
+MISSING_VERDICT_HINT = {
+    "mailgun": ", activer « Mark spam with MIME headers » dans Mailgun",
+    "stalwart": ", vérifier STALWART_AUTHSERV_ID et l'en-tête Authentication-Results ajouté par Stalwart",
+}
 
 
 class Deferred(Exception):
@@ -56,6 +60,7 @@ class InboundMessage:
     headers: list[tuple[str, str]] = field(default_factory=list)
     dedupe_key: str | None = None
     dmarc_pass: bool = False
+    trusted_verdicts: bool = False
 
 
 def normalize_address(value: str) -> str:
@@ -132,7 +137,7 @@ def _outbound_id(dedupe_key: str | None, kind: str) -> str | None:
     if not dedupe_key or not config.HMAC_SECRET:
         return None
     digest = hmac.new(config.HMAC_SECRET.encode(), f"outbound:{kind}:{dedupe_key}".encode(), hashlib.sha256).hexdigest()
-    return f"<{digest[:40]}@{config.MAILGUN_DOMAIN or config.DOMAIN}>"
+    return f"<{digest[:40]}@{config.SENDING_DOMAIN or config.DOMAIN}>"
 
 
 def _send(data: dict, files: list, domain: str | None = None) -> int:
@@ -185,6 +190,11 @@ def _forward_limits(alias: Alias, sender: str, authenticated: bool) -> tuple[tup
 
 
 def _drop_untrusted_verdicts(message: InboundMessage) -> None:
+    if message.trusted_verdicts:
+        return
+    if config.EMAIL_PROVIDER != "mailgun":
+        message.headers = sender_auth.without_verdicts(message.headers)
+        return
     recipient = normalize_address(message.recipient)
     if recipient and mailgun_settings.verdicts_disabled(recipient.rpartition("@")[2]):
         message.headers = sender_auth.without_verdicts(message.headers)
@@ -275,7 +285,7 @@ def _forward(db: Session, recipient: str, sender: str, message: InboundMessage) 
         _count_blocked(db, alias)
         return dict(IGNORED)
     if trust == sender_auth.UNKNOWN:
-        logger.error("Verdict SPF/DKIM absent : message transféré comme non vérifié, activer « Mark spam with MIME headers » dans Mailgun.")
+        logger.error("Verdict SPF/DKIM absent : message transféré comme non vérifié%s.", MISSING_VERDICT_HINT.get(config.EMAIL_PROVIDER, ""))
     if alias is None:
         if flagged or trust != sender_auth.AUTHENTICATED:
             logger.info("Catch-all : aucun alias créé pour un message indésirable ou un expéditeur non authentifié.")
@@ -361,7 +371,7 @@ def _reply(db: Session, token: str, sender: str, message: InboundMessage) -> dic
         if sender_auth.has_verdict(message.headers):
             logger.warning("Réponse refusée : expéditeur non authentifié par SPF ou DKIM.")
         else:
-            logger.warning("Réponse refusée : verdict SPF/DKIM absent, activer « Mark spam with MIME headers » dans Mailgun.")
+            logger.warning("Réponse refusée : verdict SPF/DKIM absent%s.", MISSING_VERDICT_HINT.get(config.EMAIL_PROVIDER, ""))
         return dict(IGNORED)
     if sender_auth.auto_submitted(message.headers):
         logger.info("Réponse automatique non relayée.")

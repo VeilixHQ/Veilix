@@ -67,6 +67,18 @@ def without_verdicts(headers: list[tuple[str, str]]) -> list[tuple[str, str]]:
     return [(key, value) for key, value in headers if key.strip().lower() not in VERDICT_HEADERS]
 
 
+def with_trusted_verdicts(headers: list[tuple[str, str]], spf: str | None, dkim: str | None, spam: bool = False, score: float | None = None) -> list[tuple[str, str]]:
+    trusted = without_verdicts(headers)
+    if spf:
+        trusted.append((SPF_HEADER, spf))
+    if dkim:
+        trusted.append((DKIM_RESULT_HEADER, dkim))
+    trusted.append(("x-mailgun-sflag", "Yes" if spam else "No"))
+    if score is not None:
+        trusted.append(("x-mailgun-sscore", f"{score:.2f}"))
+    return trusted
+
+
 def has_verdict(headers: list[tuple[str, str]]) -> bool:
     return bool(_values(headers, SPF_HEADER) or _values(headers, DKIM_RESULT_HEADER))
 
