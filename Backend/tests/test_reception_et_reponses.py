@@ -317,15 +317,7 @@ def test_transfert_maintenu_si_pas_d_usurpation_avere(client, emails, alias_acti
     assert reponse.json() == {"status": "forwarded"}
 
 
-def test_entetes_en_json_natif_acceptes(client, emails, alias_actif):
-    retour = preparer_reponse(client, emails, alias_actif)
-    corps = {
-        "signature": signature_mailgun(),
-        "recipient": retour,
-        "from": "alice@example.com",
-        "sender": "alice@example.com",
-        "subject": "Re",
-        "body-plain": "ok",
-        "message-headers": SPF_OK,
-    }
-    assert client.post("/email/inbound", json=corps).json() == {"status": "replied"}
+def test_entetes_en_liste_native_acceptes():
+    from app.services import sender_auth
+
+    assert sender_auth.parse_headers(SPF_OK) == [("X-Mailgun-Spf", "Pass")]

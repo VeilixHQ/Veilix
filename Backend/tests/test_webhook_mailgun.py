@@ -65,9 +65,23 @@ def test_sans_cle_de_signature_tout_est_refuse(client, emails, alias_actif, monk
     assert emails == []
 
 
-def test_signature_en_json_acceptee(client, emails, alias_actif):
+def test_corps_json_refuse_sans_etre_deserialise(client, emails, alias_actif, monkeypatch):
+    from starlette.requests import Request
+
+    async def interdit(self):
+        raise AssertionError("corps JSON désérialisé")
+
+    monkeypatch.setattr(Request, "json", interdit)
+    corps = '{"a": [' + ",".join(["{}"] * 700_000) + "]}"
+    reponse = client.post("/email/inbound", content=corps, headers={"Content-Type": "application/json"})
+    assert reponse.status_code == 415
+    assert emails == []
+
+
+def test_message_signe_en_json_refuse(client, emails, alias_actif):
     corps = {"signature": signature_mailgun(), **message(alias_actif["alias_email"])}
-    assert client.post("/email/inbound", json=corps).json() == {"status": "forwarded"}
+    assert client.post("/email/inbound", json=corps).status_code == 415
+    assert emails == []
 
 
 def test_alias_en_attente_ne_recoit_rien(client, emails):
