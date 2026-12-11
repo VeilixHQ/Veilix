@@ -11,6 +11,10 @@ from app.plans import get_effective_plan, has_pack_features
 from app.services import sender_auth
 
 LEARNING_DAYS = 7
+LEGACY_MULTI_PART_SUFFIXES = {
+    "co.uk", "org.uk", "ac.uk", "gov.uk", "me.uk", "com.au", "net.au", "org.au", "co.nz", "co.jp", "ne.jp",
+    "com.br", "com.mx", "com.tr", "co.za", "com.cn", "com.hk", "co.in", "co.kr", "com.sg", "gouv.fr", "asso.fr",
+}
 SUBJECT_TAG = "[Expéditeur inhabituel] "
 NOTICE = (
     "[Veilix] Expéditeur inhabituel : cet alias reçoit pour la première fois des e-mails de {domain}, "
@@ -27,6 +31,38 @@ def registrable_domain(sender: str) -> str | None:
     return sender_auth.organizational_domain((sender or "").rpartition("@")[2])
 
 
+def _legacy_registrable_domain(sender: str) -> str | None:
+    domain = (sender or "").rpartition("@")[2].strip().lower().rstrip(".")
+    labels = [label for label in domain.split(".") if label]
+    if len(labels) < 2:
+        return None
+    if len(labels) >= 3 and ".".join(labels[-2:]) in LEGACY_MULTI_PART_SUFFIXES:
+        return ".".join(labels[-3:])
+    return ".".join(labels[-2:])
+
+
+def _domain_hmac(domain: str) -> str:
+    return hash_email(f"sender-domain:{domain}")
+
+
+def _adopt_legacy(db: Session, alias: Alias, sender: str, domain_hmac: str) -> bool:
+    legacy = _legacy_registrable_domain(sender)
+    if legacy is None:
+        return False
+    legacy_hmac = _domain_hmac(legacy)
+    if legacy_hmac == domain_hmac:
+        return False
+    known = db.query(AliasSender).filter(AliasSender.alias_id == alias.id, AliasSender.domain_hmac == legacy_hmac).first()
+    if known is None:
+        return False
+    known.domain_hmac = domain_hmac
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+    return True
+
+
 def _naive(value: datetime | None) -> datetime | None:
     if value is None:
         return None
@@ -38,8 +74,10 @@ def observe(db: Session, alias: Alias, sender: str, now: datetime | None = None)
     domain = registrable_domain(sender)
     if domain is None:
         return None
-    domain_hmac = hash_email(f"sender-domain:{domain}")
+    domain_hmac = _domain_hmac(domain)
     if db.query(AliasSender.id).filter(AliasSender.alias_id == alias.id, AliasSender.domain_hmac == domain_hmac).first():
+        return None
+    if _adopt_legacy(db, alias, sender, domain_hmac):
         return None
     had_senders = db.query(AliasSender.id).filter(AliasSender.alias_id == alias.id).first() is not None
     db.add(AliasSender(alias_id=alias.id, domain_hmac=domain_hmac, first_seen_at=now))

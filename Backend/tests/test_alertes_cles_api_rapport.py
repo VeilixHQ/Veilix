@@ -2,7 +2,9 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
+from app.core.encryption import hash_email
 from app.models.alias import Alias
+from app.models.alias_sender import AliasSender
 from app.models.api_token import ApiToken
 from app.models.key import Key
 from app.services import digest_service, leak_service
@@ -62,6 +64,25 @@ def test_pas_d_alerte_pendant_l_apprentissage_ni_pour_un_domaine_connu(client, e
     vieillir(db, alias["id"])
     recevoir(client, alias["alias_email"], expediteur="Boutique <factures@sav.boutique.fr>")
     assert not any(e["subject"].startswith("[Expéditeur inhabituel]") for e in emails)
+
+
+@pytest.mark.parametrize("expediteur, ancien_domaine, domaine", [
+    ("Ministère <info@ministere.gov.au>", "gov.au", "ministere.gov.au"),
+    ("Boutique <news@toko.co.id>", "co.id", "toko.co.id"),
+    ("Tienda <ventas@tienda.com.ar>", "com.ar", "tienda.com.ar"),
+])
+def test_expediteur_appris_avec_l_ancienne_regle_reste_connu(client, emails, db, expediteur, ancien_domaine, domaine):
+    cle, alias = alias_confirme(client, emails)
+    db.add(AliasSender(alias_id=alias["id"], domain_hmac=hash_email(f"sender-domain:{ancien_domaine}"), first_seen_at=maintenant() - timedelta(days=30)))
+    db.commit()
+    vieillir(db, alias["id"])
+    assert recevoir(client, alias["alias_email"], expediteur=expediteur).json() == {"status": "forwarded"}
+    assert emails and not any(e["subject"].startswith("[Expéditeur inhabituel]") for e in emails)
+    db.expire_all()
+    connus = [ligne.domain_hmac for ligne in db.query(AliasSender).filter(AliasSender.alias_id == alias["id"]).all()]
+    assert connus == [hash_email(f"sender-domain:{domaine}")]
+    donnees = next(a for a in client.get("/alias", headers=entetes(cle)).json() if a["id"] == alias["id"])
+    assert not donnees["leak_detected_at"]
 
 
 def test_alerte_desactivable_et_reservee_au_pack(client, emails, db):
