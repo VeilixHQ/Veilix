@@ -67,7 +67,7 @@ jobs:
           URL="${BRIEF_URL_INPUT:-$BRIEF_URL_SECRET}"
           [ -z "$URL" ] && exit 0
           if [ "$URL" = "$BRIEF_URL_SECRET" ]; then
-            curl -fsS -m 60 --proto '=https' -H "Authorization: Bearer $BRIEF_TOKEN" "$URL" -o .agent-seo/brief.json || echo "Brief indisponible, l'agent travaille sur son propre audit"
+            printf 'header = "Authorization: Bearer %s"\n' "$BRIEF_TOKEN" | curl -fsS -m 60 --proto '=https' -K - "$URL" -o .agent-seo/brief.json || echo "Brief indisponible, l'agent travaille sur son propre audit"
           else
             curl -fsS -m 60 --proto '=https' "$URL" -o .agent-seo/brief.json || echo "Brief indisponible, l'agent travaille sur son propre audit"
           fi
