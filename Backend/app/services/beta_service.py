@@ -18,7 +18,7 @@ from app.models.alias import Alias
 from app.models.beta import BetaFeedback, BetaSignup
 from app.models.destination import DestinationVerification
 from app.models.key import Key
-from app.services import email_service
+from app.services import destination_service, email_service
 from app.services.access_service import create_code
 
 logger = logging.getLogger("veilix.beta")
@@ -315,6 +315,7 @@ def delete_account(db: Session, key: Key) -> None:
 
     for domain in domain_service.list_domains(db, key):
         domain_service.unregister_from_mailgun(domain)
+    destination_service.forget_delivery_health(db, key.id)
     db.query(Alias).filter(Alias.key_id == key.id).delete(synchronize_session=False)
     db.query(DestinationVerification).filter(DestinationVerification.key_id == key.id).delete(synchronize_session=False)
     db.query(BetaFeedback).filter(BetaFeedback.key_id == key.id).delete(synchronize_session=False)
