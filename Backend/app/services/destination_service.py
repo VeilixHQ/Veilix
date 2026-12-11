@@ -8,6 +8,7 @@ from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core import rate_limit
 from app.core.config import FRONTEND_URL, INTERNAL_DOMAINS
 from app.core.encryption import hash_email, is_encrypted
 from app.core.envelope import seal, unseal
@@ -20,10 +21,15 @@ logger = logging.getLogger("veilix.destination")
 
 TOKEN_TTL = timedelta(hours=48)
 SEND_WINDOW = timedelta(hours=24)
+SEND_WINDOW_SECONDS = int(SEND_WINDOW.total_seconds())
 RESEND_COOLDOWN = timedelta(minutes=2)
 MAX_SENDS_PER_KEY_AND_DESTINATION = 3
 MAX_SENDS_PER_DESTINATION = 6
 MAX_PENDING_DESTINATIONS_PER_KEY = 5
+REMOVED_PENDING_SCOPE = "dest-pending-removed"
+SENDS_PER_KEY_AND_DESTINATION_SCOPE = "dest-confirm-key"
+SENDS_PER_DESTINATION_SCOPE = "dest-confirm"
+TOO_MANY_SENDS = "Trop d'e-mails de confirmation envoyés à cette adresse. Réessayez demain."
 
 def _now() -> datetime:
     return datetime.now(timezone.utc).replace(tzinfo=None)
@@ -87,7 +93,8 @@ def request_confirmation(db: Session, key_id: int, destination_email: str, email
             )
             .count()
         )
-        if pending >= MAX_PENDING_DESTINATIONS_PER_KEY:
+        removed_pending = rate_limit.count(REMOVED_PENDING_SCOPE, str(key_id), SEND_WINDOW_SECONDS)
+        if pending + removed_pending >= MAX_PENDING_DESTINATIONS_PER_KEY:
             raise HTTPException(status_code=429, detail="Trop d'adresses en attente de confirmation. Réessayez plus tard.")
         record = DestinationVerification(key_id=key_id, email_hmac=email_hmac, sent_in_window=0, created_at=now)
         db.add(record)
@@ -100,7 +107,7 @@ def request_confirmation(db: Session, key_id: int, destination_email: str, email
         record.sent_in_window = 0
 
     if record.sent_in_window >= MAX_SENDS_PER_KEY_AND_DESTINATION:
-        raise HTTPException(status_code=429, detail="Trop d'e-mails de confirmation envoyés à cette adresse. Réessayez demain.")
+        raise HTTPException(status_code=429, detail=TOO_MANY_SENDS)
 
     sent_to_destination = (
         db.query(func.coalesce(func.sum(DestinationVerification.sent_in_window), 0))
@@ -111,7 +118,10 @@ def request_confirmation(db: Session, key_id: int, destination_email: str, email
         .scalar()
     )
     if sent_to_destination >= MAX_SENDS_PER_DESTINATION:
-        raise HTTPException(status_code=429, detail="Trop d'e-mails de confirmation envoyés à cette adresse. Réessayez demain.")
+        raise HTTPException(status_code=429, detail=TOO_MANY_SENDS)
+    if not _sending_allowed(key_id, email_hmac):
+        db.rollback()
+        raise HTTPException(status_code=429, detail=TOO_MANY_SENDS)
 
     health = db.query(DestinationHealth).filter(DestinationHealth.email_hmac == email_hmac).first()
     if health and health.state == "suspended":
@@ -135,6 +145,13 @@ def request_confirmation(db: Session, key_id: int, destination_email: str, email
     except IntegrityError:
         db.rollback()
         raise HTTPException(status_code=429, detail="Un e-mail de confirmation vient d'être envoyé. Patientez quelques minutes.")
+
+def _sending_allowed(key_id: int, email_hmac: str) -> bool:
+    return (
+        rate_limit.allow(SENDS_PER_KEY_AND_DESTINATION_SCOPE, f"{key_id}:{email_hmac}", MAX_SENDS_PER_KEY_AND_DESTINATION, SEND_WINDOW_SECONDS)
+        and rate_limit.allow(SENDS_PER_DESTINATION_SCOPE, email_hmac, MAX_SENDS_PER_DESTINATION, SEND_WINDOW_SECONDS)
+    )
+
 
 def confirm_destination(db: Session, token: str) -> int:
     record = (
@@ -256,6 +273,8 @@ def remove_destination(db: Session, key_id: int, email_hmac: str) -> None:
     record = _find(db, key_id, email_hmac)
     if not record:
         raise HTTPException(status_code=404, detail="DESTINATION_NOT_FOUND")
+    if record.verified_at is None and record.created_at > _now() - SEND_WINDOW:
+        rate_limit.record(REMOVED_PENDING_SCOPE, str(key_id), SEND_WINDOW_SECONDS)
     db.delete(record)
     db.commit()
 
