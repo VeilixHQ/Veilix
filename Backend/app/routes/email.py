@@ -280,8 +280,9 @@ def _hook_message(hook: stalwart_service.HookMessage, recipient: str) -> Inbound
         html=parsed.html,
         attachments=list(parsed.attachments),
         headers=headers,
-        dmarc_pass=verdicts.trusted and verdicts.dmarc == "pass",
+        dmarc_domain=verdicts.dmarc_domain if verdicts.trusted and verdicts.dmarc == "pass" else None,
         trusted_verdicts=True,
+        from_address=hook.from_address,
     )
     message.dedupe_key = mailgun.message_key(
         sender_auth.message_id(headers),

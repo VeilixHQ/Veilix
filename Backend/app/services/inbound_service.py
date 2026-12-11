@@ -34,6 +34,7 @@ NO_SUBJECT = "(sans objet)"
 IGNORED = {"status": "ignored"}
 BLOCKED = {"status": "blocked"}
 UNAUTHENTICATED_ORIGIN = "non-authentifie"
+UNREADABLE_SENDER = "Expéditeur illisible"
 MISSING_VERDICT_HINT = {
     "mailgun": ", activer « Mark spam with MIME headers » dans Mailgun",
     "stalwart": ", vérifier STALWART_AUTHSERV_ID et l'en-tête Authentication-Results ajouté par Stalwart",
@@ -59,8 +60,9 @@ class InboundMessage:
     attachments: list[tuple[str, bytes, str]] = field(default_factory=list)
     headers: list[tuple[str, str]] = field(default_factory=list)
     dedupe_key: str | None = None
-    dmarc_pass: bool = False
+    dmarc_domain: str | None = None
     trusted_verdicts: bool = False
+    from_address: str | None = None
 
 
 def normalize_address(value: str) -> str:
@@ -76,7 +78,17 @@ def is_internal(address: str) -> bool:
 
 
 def sender_of(message: InboundMessage) -> str:
+    if message.from_address is not None:
+        return message.from_address
     return normalize_address(message.from_header) or normalize_address(message.envelope_sender)
+
+
+def _auth_from(message: InboundMessage) -> str:
+    return message.from_address if message.from_address is not None else message.from_header
+
+
+def _unreadable_from(message: InboundMessage) -> bool:
+    return message.from_address == ""
 
 
 def without_at_sign(value: str) -> str:
@@ -84,6 +96,8 @@ def without_at_sign(value: str) -> str:
 
 
 def display_name(from_header: str, sender: str) -> str:
+    if not sender:
+        return UNREADABLE_SENDER
     name = clean(parseaddr(from_header or "")[0])
     if not name or name.lower() == sender:
         return without_at_sign(sender)
@@ -202,13 +216,13 @@ def _drop_untrusted_verdicts(message: InboundMessage) -> None:
 
 def sender_verified(message: InboundMessage) -> bool:
     _drop_untrusted_verdicts(message)
-    return sender_auth.sender_authenticated(message.headers, message.from_header, message.envelope_sender, message.dmarc_pass)
+    return sender_auth.sender_authenticated(message.headers, _auth_from(message), message.envelope_sender, message.dmarc_domain)
 
 
 def process(db: Session, message: InboundMessage) -> dict:
     recipient = normalize_address(message.recipient)
     sender = sender_of(message)
-    if not recipient or not sender:
+    if not recipient or not (sender or _unreadable_from(message)):
         return dict(IGNORED)
     _drop_untrusted_verdicts(message)
     token = reply_service.reply_token(recipient)
@@ -279,7 +293,7 @@ def _forward(db: Session, recipient: str, sender: str, message: InboundMessage) 
         _count_blocked(db, alias)
         return dict(IGNORED)
     policy_of = dmarc.policy if config.DMARC_ENFORCEMENT else None
-    trust = sender_auth.forward_trust(headers, message.from_header, message.envelope_sender, policy_of, message.dmarc_pass)
+    trust = sender_auth.forward_trust(headers, _auth_from(message), message.envelope_sender, policy_of, message.dmarc_domain)
     if trust == sender_auth.REJECTED:
         logger.warning("Message refusé : expéditeur usurpé (échec SPF, DKIM ou DMARC).")
         _count_blocked(db, alias)
@@ -331,7 +345,7 @@ def _relay(db: Session, alias: Alias, destination: str, sender: str, message: In
         (privacy.safe_filename(name, f"piece-{index}"), content, content_type)
         for index, (name, content, content_type) in enumerate(message.attachments[:MAX_ATTACHMENTS], start=1)
     ]
-    reply_allowed = authenticated or not config.REPLY_REQUIRE_AUTHENTICATED_SENDER
+    reply_allowed = bool(sender) and (authenticated or not config.REPLY_REQUIRE_AUTHENTICATED_SENDER)
     reply_address = None
     if reply_allowed:
         reply_address = reply_service.reply_address(db, alias, sender)
@@ -367,7 +381,7 @@ def _reply(db: Session, token: str, sender: str, message: InboundMessage) -> dic
     if not owner or sender != owner:
         logger.warning("Réponse refusée : expéditeur non autorisé.")
         return dict(IGNORED)
-    if not sender_auth.sender_authenticated(message.headers, message.from_header, message.envelope_sender, message.dmarc_pass):
+    if not sender_auth.sender_authenticated(message.headers, _auth_from(message), message.envelope_sender, message.dmarc_domain):
         if sender_auth.has_verdict(message.headers):
             logger.warning("Réponse refusée : expéditeur non authentifié par SPF ou DKIM.")
         else:

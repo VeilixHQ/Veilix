@@ -1,6 +1,7 @@
 import json
 import logging
-from email.utils import parseaddr
+import re
+from email.utils import getaddresses, parseaddr
 
 from publicsuffixlist import PublicSuffixList
 
@@ -8,6 +9,8 @@ SPF_HEADER = "x-mailgun-spf"
 DKIM_RESULT_HEADER = "x-mailgun-dkim-check-result"
 DKIM_SIGNATURE_HEADER = "dkim-signature"
 VERDICT_HEADERS = (SPF_HEADER, DKIM_RESULT_HEADER, "x-mailgun-sflag", "x-mailgun-sscore")
+
+DOMAIN_FORM = re.compile(r"^[a-z0-9_-]+(\.[a-z0-9_-]+)*$")
 
 logger = logging.getLogger("veilix.sender_auth")
 _SUFFIXES = PublicSuffixList()
@@ -34,6 +37,34 @@ def _values(headers: list[tuple[str, str]], name: str) -> list[str]:
 
 def _domain(address: str) -> str:
     return parseaddr(address or "")[1].strip().lower().rpartition("@")[2]
+
+
+def comparable_domain(domain: str) -> str:
+    domain = (domain or "").strip().rstrip(".").lower()
+    if not domain:
+        return ""
+    try:
+        domain = domain.encode("idna").decode("ascii").lower()
+    except UnicodeError:
+        return ""
+    return domain if DOMAIN_FORM.match(domain) else ""
+
+
+def single_address(value: str) -> str:
+    pairs = getaddresses([value or ""])
+    if len(pairs) != 1:
+        return ""
+    address = pairs[0][1].strip()
+    local, at, domain = address.rpartition("@")
+    if not at or not local or not comparable_domain(domain):
+        return ""
+    return address.lower()
+
+
+def dmarc_aligned(from_address: str, dmarc_domain: str | None) -> bool:
+    address = single_address(from_address) if dmarc_domain else ""
+    domain = comparable_domain(address.rpartition("@")[2]) if address else ""
+    return bool(domain) and domain == comparable_domain(dmarc_domain or "")
 
 
 def organizational_domain(domain: str) -> str | None:
@@ -110,8 +141,8 @@ def _authenticated(headers: list[tuple[str, str]], from_address: str, envelope_s
     return bool(aligned) and (all(aligned) if every_signature else any(aligned))
 
 
-def sender_authenticated(headers: list[tuple[str, str]], from_address: str, envelope_sender: str, dmarc_pass: bool = False) -> bool:
-    if dmarc_pass:
+def sender_authenticated(headers: list[tuple[str, str]], from_address: str, envelope_sender: str, dmarc_domain: str | None = None) -> bool:
+    if dmarc_aligned(from_address, dmarc_domain):
         return True
     return _authenticated(headers, from_address, envelope_sender, every_signature=True)
 
@@ -187,8 +218,8 @@ def loosely_authenticated(headers: list[tuple[str, str]], from_address: str, env
     return _authenticated(headers, from_address, envelope_sender, every_signature=False)
 
 
-def forward_trust(headers: list[tuple[str, str]], from_address: str, envelope_sender: str, policy_of, dmarc_pass: bool = False) -> str:
-    if dmarc_pass:
+def forward_trust(headers: list[tuple[str, str]], from_address: str, envelope_sender: str, policy_of, dmarc_domain: str | None = None) -> str:
+    if dmarc_aligned(from_address, dmarc_domain):
         return AUTHENTICATED
     if not has_verdict(headers):
         return UNKNOWN
