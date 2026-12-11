@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { ContentShell } from '@/components/content/ContentShell'
 import { PasswordCheck } from '@/components/tools/PasswordCheck'
 import { articleJsonLd, pageMetadata } from '@/lib/seo'
+import { JsonLd } from '@/components/JsonLd'
 
 const PATH = '/mot-de-passe-compromis'
 const TITLE = 'Mot de passe compromis : vérifiez s’il a fuité, sans jamais l’envoyer'
@@ -23,7 +24,7 @@ export const metadata: Metadata = pageMetadata({ path: PATH, title: 'Mot de pass
 export default function MotDePasseCompromis() {
   return (
     <ContentShell breadcrumb="Mot de passe compromis">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(articleJsonLd({ path: PATH, title: TITLE, description: DESCRIPTION, published: PUBLISHED, modified: UPDATED, breadcrumb: 'Mot de passe compromis', faq: FAQ })) }} />
+      <JsonLd data={articleJsonLd({ path: PATH, title: TITLE, description: DESCRIPTION, published: PUBLISHED, modified: UPDATED, breadcrumb: 'Mot de passe compromis', faq: FAQ })} />
 
       <h1>Mot de passe compromis : vérifiez s&apos;il a fuité, sans jamais l&apos;envoyer</h1>
       <p className="lead">Un mot de passe compromis est un mot de passe qui figure dans une fuite de données connue. Testez le vôtre ci-dessous : la vérification se fait dans votre navigateur, et votre mot de passe n&apos;est transmis à personne, pas même à Veilix.</p>

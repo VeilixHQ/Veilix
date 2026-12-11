@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { ContentShell } from '@/components/content/ContentShell'
 import { articleJsonLd, pageMetadata } from '@/lib/seo'
 import { TableScroll } from '@/components/content/TableScroll'
+import { JsonLd } from '@/components/JsonLd'
 
 const PATH = '/temp-mail'
 const TITLE = 'Temp mail : les services d’email temporaire comparés, et quand préférer un alias'
@@ -34,7 +35,7 @@ function Table({ head, rows }: { head: string[]; rows: string[][] }) {
 export default function TempMail() {
   return (
     <ContentShell breadcrumb="Temp mail">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(articleJsonLd({ path: PATH, title: TITLE, description: DESCRIPTION, published: PUBLISHED, modified: UPDATED, breadcrumb: 'Temp mail', faq: FAQ })) }} />
+      <JsonLd data={articleJsonLd({ path: PATH, title: TITLE, description: DESCRIPTION, published: PUBLISHED, modified: UPDATED, breadcrumb: 'Temp mail', faq: FAQ })} />
 
       <h1>Temp mail : les services d&apos;email temporaire comparés, et quand préférer un alias</h1>
       <p className="lead">Un temp mail (on dit aussi tempmail, temporary mail, email temporaire ou 10 minute mail) est une adresse créée en un clic pour recevoir un message sans donner la vôtre. C&apos;est parfait pour un code ou un lien de confirmation. C&apos;est risqué pour tout compte que vous comptez garder.</p>

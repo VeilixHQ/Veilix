@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import { FAQS } from '@/lib/pricing-faq'
+import { JsonLd } from '@/components/JsonLd'
 
 export const metadata: Metadata = {
   title: "Tarifs : alias email dès 4,50 € par mois, essai 14 jours",
@@ -17,7 +18,7 @@ const FAQ_JSON_LD = {
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
     <>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(FAQ_JSON_LD) }} />
+      <JsonLd data={FAQ_JSON_LD} />
       {children}
     </>
   )

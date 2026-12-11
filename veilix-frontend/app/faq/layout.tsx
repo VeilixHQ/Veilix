@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import { PT } from '@/lib/translations-pages'
+import { JsonLd } from '@/components/JsonLd'
 
 export const metadata: Metadata = {
   title: "Questions fréquentes sur les alias email",
@@ -21,7 +22,7 @@ const FAQ_DATA = {
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
     <>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(FAQ_DATA) }} />
+      <JsonLd data={FAQ_DATA} />
       {children}
     </>
   )
