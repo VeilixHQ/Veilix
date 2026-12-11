@@ -50,6 +50,12 @@ def test_signature_trop_ancienne_refusee(client, emails, alias_actif):
     assert emails == []
 
 
+def test_signature_datee_dans_le_futur_refusee(client, emails, alias_actif):
+    future = signature_mailgun(timestamp=str(int(time.time()) + 13 * 3600))
+    assert client.post("/email/inbound", data=message(alias_actif["alias_email"], **future)).status_code == 403
+    assert emails == []
+
+
 def test_rejeu_du_meme_message_refuse(client, emails, alias_actif):
     signature = signature_mailgun()
     assert client.post("/email/inbound", data=message(alias_actif["alias_email"], **signature)).status_code == 200

@@ -156,7 +156,7 @@ Le site est sur `http://localhost:3000` et l'API sur `http://localhost:8000`, jo
 
 ## Tests
 
-Les tests de l'API utilisent une base PostgreSQL dédiée, dont le nom doit contenir `test` :
+Les tests de l'API utilisent une base PostgreSQL dédiée, désignée par `TEST_DATABASE_URL` (obligatoire), dont le nom doit commencer par `veilix_test` :
 
 ```bash
 cd Backend && TEST_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/veilix_test python -m pytest -q
