@@ -103,12 +103,6 @@ def count(scope: str, identifier: str, window_seconds: int) -> int:
     return hits or 0
 
 
-def blocked(scope: str, identifier: str, limit: int, window_seconds: int) -> bool:
-    with engine.connect() as conn:
-        hits = conn.execute(_PEEK, {"bucket": _bucket(scope, identifier), "window": window_seconds}).scalar()
-    return hits is not None and hits >= limit
-
-
 def hit(scope: str, identifier: str, limit: int, window_seconds: int, detail: str) -> None:
     hits, remaining = _record(scope, identifier, window_seconds)
     if hits > limit:
