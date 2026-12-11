@@ -1,0 +1,55 @@
+{
+  "includeCoAuthoredBy": false,
+  "attribution": {
+    "commit": "",
+    "pr": ""
+  },
+  "permissions": {
+    "allow": [
+      "Read(./veilix-frontend/**)",
+      "Read(./.agent-seo/**)",
+      "Edit(./veilix-frontend/**)",
+      "Write(./veilix-frontend/**)",
+      "Write(./.agent-seo/summary.md)",
+      "Edit(./.agent-seo/summary.md)",
+      "Glob",
+      "Grep"
+    ],
+    "deny": [
+      "Bash",
+      "WebFetch",
+      "WebSearch",
+      "NotebookEdit",
+      "Task",
+      "Read(./.git/**)",
+      "Read(./.github/**)",
+      "Read(./Backend/**)",
+      "Read(./deploy/**)",
+      "Read(//proc/**)",
+      "Read(//sys/**)",
+      "Read(//dev/**)",
+      "Read(//etc/**)",
+      "Read(//opt/**)",
+      "Read(//root/**)",
+      "Read(//run/**)",
+      "Read(//tmp/**)",
+      "Read(//var/**)",
+      "Read(//usr/**)",
+      "Read(//snap/**)",
+      "Read(//home/seo-build/**)",
+      "Read(~/.claude/**)",
+      "Read(~/.claude.json)",
+      "Read(~/.config/**)",
+      "Read(~/.npm/**)",
+      "Read(~/.ssh/**)",
+      "Read(~/.gitconfig)",
+      "Read(~/runners/**)",
+      "Read(~/work/_temp/**)",
+      "Read(~/work/_actions/**)",
+      "Edit(~/.claude/**)",
+      "Write(~/.claude/**)",
+      "Edit(./.git/**)",
+      "Write(./.git/**)"
+    ]
+  }
+}
