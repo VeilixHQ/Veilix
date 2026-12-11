@@ -75,6 +75,16 @@ def _request(method: str, path: str, data: dict | None = None, idempotency: str 
     return response.json()
 
 
+CANCELLABLE_STATUSES = ("trialing", "active", "past_due", "unpaid", "incomplete", "paused")
+
+
+def cancel_subscription(key: Key) -> None:
+    if not key.stripe_subscription_id or key.subscription_status not in CANCELLABLE_STATUSES:
+        return
+    _request("DELETE", f"subscriptions/{key.stripe_subscription_id}", idempotency=f"veilix-cancel-{key.stripe_subscription_id}")
+    key.subscription_status = "canceled"
+
+
 def is_beta_tester(db: Session, key: Key) -> bool:
     query = db.query(AccessCode.id).filter(AccessCode.key_id == key.id, AccessCode.phase == "private", AccessCode.status == "used")
     return query.first() is not None

@@ -201,3 +201,29 @@ def test_offre_plus_refusee(client, db, lance, stripe):
     cle, _ = inscrire_sans_code(client)
     assert "plus_available" not in client.get("/pack/availability").json()
     assert client.post("/billing/checkout", headers=entetes(cle), json={"plan": "plus"}).status_code == 422
+
+
+def test_suppression_du_compte_resilie_l_abonnement(client, db, lance, stripe):
+    cle, _ = inscrire_sans_code(client)
+    client.post("/billing/checkout", headers=entetes(cle), json={"plan": "pro", "interval": "monthly"})
+    identifiant = cle_en_base(db, cle).id
+    stripe.abonnement("sub_1", "cus_1", PRIX["pro_mensuel"], statut="active")
+    envoyer_evenement(client, "checkout.session.completed", {"client_reference_id": str(identifiant), "customer": "cus_1", "subscription": "sub_1"})
+
+    stripe.en_panne = True
+    assert client.delete("/key/me", headers=entetes(cle)).status_code == 502
+    db.expire_all()
+    assert db.get(Key, identifiant) is not None
+
+    stripe.en_panne = False
+    assert client.delete("/key/me", headers=entetes(cle)).status_code == 204
+    assert ("DELETE", "subscriptions/sub_1", {}) in stripe.appels
+    assert stripe.abonnements["sub_1"]["status"] == "canceled"
+    db.expire_all()
+    assert db.get(Key, identifiant) is None
+
+
+def test_suppression_sans_abonnement_n_appelle_pas_stripe(client, db, lance, stripe):
+    cle, _ = inscrire_sans_code(client)
+    assert client.delete("/key/me", headers=entetes(cle)).status_code == 204
+    assert not [appel for appel in stripe.appels if appel[0] == "DELETE"]

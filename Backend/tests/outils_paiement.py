@@ -15,10 +15,13 @@ class FauxStripe:
     appels: list[tuple[str, str, dict]] = field(default_factory=list)
     abonnements: dict[str, dict] = field(default_factory=dict)
     clients: int = 0
+    en_panne: bool = False
 
     def request(self, method, url, auth=None, data=None, headers=None, timeout=None):
         chemin = url.split("/v1/", 1)[1]
         self.appels.append((method, chemin, dict(data or {})))
+        if self.en_panne:
+            return httpx.Response(500, json={"error": {"message": "panne"}})
         if chemin == "customers":
             self.clients += 1
             return httpx.Response(200, json={"id": f"cus_{self.clients}"})
@@ -30,6 +33,8 @@ class FauxStripe:
             abonnement = self.abonnements.get(chemin.split("/", 1)[1])
             if abonnement is None:
                 return httpx.Response(404, json={"error": {"message": "inconnu"}})
+            if method == "DELETE":
+                abonnement["status"] = "canceled"
             return httpx.Response(200, json=abonnement)
         return httpx.Response(400, json={"error": {"message": "chemin inconnu"}})
 

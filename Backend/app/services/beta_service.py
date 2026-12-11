@@ -309,9 +309,11 @@ def submit_feedback(db: Session, key: Key, answers: dict, now: datetime | None =
 
 
 def delete_account(db: Session, key: Key) -> None:
+    from app.services import billing_service, domain_service
+
+    billing_service.cancel_subscription(key)
     access = db.query(AccessCode).filter(AccessCode.key_id == key.id).first()
     phase = access.phase if access else None
-    from app.services import domain_service
 
     for domain in domain_service.list_domains(db, key):
         domain_service.unregister_from_mailgun(domain)
