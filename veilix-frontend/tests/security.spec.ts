@@ -73,7 +73,7 @@ test.describe('données hostiles renvoyées par l’API', () => {
 })
 
 test.describe('politique de sécurité du contenu', () => {
-  for (const path of ['/', '/dashboard', '/settings', '/access', '/confirm', '/transparence', '/page-inexistante']) {
+  for (const path of ['/', '/dashboard', '/settings', '/access', '/confirm', '/transparence', '/page-inexistante', '/api/inexistant', '/apiculture']) {
     test(`la page ${path} est servie avec une politique stricte`, async ({ request }) => {
       const response = await request.get(path)
       const policy = response.headers()['content-security-policy'] ?? ''
