@@ -77,6 +77,53 @@
     ".claude/",
     "CLAUDE.md"
   ],
+  "denied_names": [
+    "^(claude|agents)\\.md$",
+    "^\\.claude$",
+    "^\\.git$",
+    "^route\\.[cm]?[jt]sx?$",
+    "^(middleware|instrumentation|instrumentation-client|proxy)\\.[cm]?[jt]sx?$"
+  ],
+  "denied_new_names": [
+    "^(layout|template|default)\\.[cm]?[jt]sx?$"
+  ],
+  "code_files": "\\.[cm]?[jt]sx?$",
+  "forbidden_code": [
+    {
+      "id": "directive_client_serveur",
+      "pattern": "['\"]use (client|server)['\"]"
+    },
+    {
+      "id": "appel_reseau",
+      "pattern": "\\b(fetch|sendBeacon|importScripts)\\s*\\(|XMLHttpRequest|new\\s+(WebSocket|EventSource|Worker|Function)\\b"
+    },
+    {
+      "id": "execution_dynamique",
+      "pattern": "\\beval\\s*\\(|child_process|process\\.env"
+    }
+  ],
+  "secrets": [
+    {
+      "id": "cle_anthropic",
+      "pattern": "sk-ant-[\\w-]{8,}"
+    },
+    {
+      "id": "jeton_github",
+      "pattern": "\\bgh[pousr]_[A-Za-z0-9]{20,}|github_pat_\\w{20,}"
+    },
+    {
+      "id": "cle_privee",
+      "pattern": "-----BEGIN [A-Z ]*PRIVATE KEY-----"
+    },
+    {
+      "id": "cle_aws",
+      "pattern": "\\bAKIA[0-9A-Z]{16}\\b"
+    },
+    {
+      "id": "chaine_aleatoire",
+      "pattern": "(?<![\\w+/=-])(?=[\\w+/=-]*\\d)(?=[\\w+/=-]*[A-Z])(?=[\\w+/=-]*[a-z])[\\w+/=-]{40,}"
+    }
+  ],
   "max_files": 20,
   "max_changed_lines": 2500
 }

@@ -1,6 +1,6 @@
 services:
   db:
-    image: postgres:18-alpine
+    image: postgres:18-alpine@sha256:4239b4eefbca93fc6c8acc998198c6fdccfdf74d1c05f4aebf882998bdc01411
     restart: unless-stopped
     environment:
       POSTGRES_USER: veilix
@@ -45,6 +45,8 @@ services:
       - "127.0.0.1:${API_PORT:?}:8000"
     mem_limit: ${MEM_API:?}
     pids_limit: 256
+    tmpfs:
+      - /tmp:size=128m
     cap_drop:
       - ALL
     networks:
@@ -62,6 +64,10 @@ services:
       - "127.0.0.1:${WEB_PORT:?}:3000"
     mem_limit: ${MEM_WEB:?}
     pids_limit: 256
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+      - /app/.next/cache:size=128m,uid=1000,gid=1000
     cap_drop:
       - ALL
     networks:

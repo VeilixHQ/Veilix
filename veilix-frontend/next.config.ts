@@ -10,6 +10,10 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  output: "standalone",
+  experimental: {
+    isrFlushToDisk: false,
+  },
   poweredByHeader: false,
   async headers() {
     return [

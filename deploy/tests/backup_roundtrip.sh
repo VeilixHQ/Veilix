@@ -5,6 +5,7 @@ here="$(cd "$(dirname "$0")/.." && pwd)"
 tmp="$(mktemp -d)"
 src=veilix-bt-db-1
 dst=veilix-bt-restore-1
+image="$(sed -n 's/^[[:space:]]*image: //p' "$here/app/compose.yml")"
 
 cleanup() {
 	docker rm -f "$src" "$dst" >/dev/null 2>&1 || true
@@ -25,8 +26,9 @@ wait_db() {
 	fail "base $1 indisponible"
 }
 
-docker run -d --name "$src" -e POSTGRES_USER=veilix -e POSTGRES_PASSWORD=veilix -e POSTGRES_DB=veilix postgres:18-alpine >/dev/null
-docker run -d --name "$dst" -p 127.0.0.1:55432:5432 -e POSTGRES_USER=veilix -e POSTGRES_PASSWORD=veilix -e POSTGRES_DB=veilix postgres:18-alpine >/dev/null
+docker run -d --name "$src" -e POSTGRES_USER=veilix -e POSTGRES_PASSWORD=veilix -e POSTGRES_DB=veilix "$image" >/dev/null
+restore_password="restauration-$(head -c 12 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+docker run -d --name "$dst" -p 127.0.0.1:55432:5432 -e POSTGRES_USER=veilix -e POSTGRES_PASSWORD="$restore_password" -e POSTGRES_DB=veilix "$image" >/dev/null
 wait_db "$src"
 wait_db "$dst"
 sleep 2
@@ -48,7 +50,15 @@ head -c 21 "$file" | grep -q "age-encryption.org/v1" || fail "fichier non chiffr
 if grep -aq "alpha-confidentiel" "$file"; then fail "donnée lisible en clair"; fi
 [ -z "$(ls -A "$tmp/work")" ] || fail "copie locale non supprimée"
 
-"$here/backup/restore.sh" "$file" "$tmp/key.txt" "postgresql://veilix:veilix@127.0.0.1:55432/veilix"
+printf 'postgresql://veilix:%s@127.0.0.1:55432/veilix\n' "$restore_password" | "$here/backup/restore.sh" "$file" "$tmp/key.txt" &
+restore_pid=$!
+while kill -0 "$restore_pid" 2>/dev/null; do
+	if ps -eo args | grep -v grep | grep -qF "$restore_password"; then
+		kill "$restore_pid" 2>/dev/null || true
+		fail "mot de passe de la base visible dans la liste des processus"
+	fi
+done
+wait "$restore_pid" || fail "restauration en échec"
 count="$(docker exec "$dst" psql -tA -U veilix -d veilix -c "SELECT count(*) FROM secrets")"
 [ "$count" = "3" ] || fail "restauration incomplète : $count ligne(s)"
 
