@@ -120,6 +120,19 @@ def test_verdicts_retires_si_la_configuration_mailgun_est_illisible(monkeypatch)
     assert appels == ["alias.veilix-tests.fr"]
 
 
+def test_domaine_personnalise_jamais_ecrit_dans_les_journaux(monkeypatch, caplog):
+    actions = {"maboutique.example": "disabled", "monatelier.example": None}
+    monkeypatch.setattr(config, "MAILGUN_SETTINGS_CHECK", True)
+    monkeypatch.setattr(mailgun_settings, "_spam_action", lambda domaine: actions[domaine])
+    with caplog.at_level("DEBUG"):
+        assert mailgun_settings.verdicts_disabled("MaBoutique.example") is True
+        assert mailgun_settings.verdicts_disabled("monatelier.example") is True
+    assert "Filtre Mailgun inactif" in caplog.text
+    assert "Configuration Mailgun illisible" in caplog.text
+    assert "boutique" not in caplog.text.lower()
+    assert "atelier" not in caplog.text.lower()
+
+
 def test_verdict_injecte_ignore_si_mailgun_injoignable(client_reel, mailgun, alias, monkeypatch, caplog):
     import httpx
 
