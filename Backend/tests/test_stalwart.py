@@ -336,6 +336,12 @@ def test_avis_de_non_remise(client_stalwart, stalwart, alias, db):
     assert stalwart.remises == []
 
 
+def test_avis_de_non_remise_au_format_de_stalwart(client_stalwart, stalwart, alias, db):
+    _rebond(client_stalwart, stalwart, alias, statut="5.1.0", mta_rapporteur=AUTHSERV_ID, message_complet=True)
+    assert statut_alias(db, alias) == "pending"
+    assert sante(db).reason == "hard_bounce"
+
+
 def test_avis_de_non_remise_temporaire_degrade(client_stalwart, stalwart, alias, db):
     _rebond(client_stalwart, stalwart, alias, statut="4.2.2")
     assert statut_alias(db, alias) == "active"
