@@ -75,17 +75,20 @@
     "veilix-frontend/lib/recovery.ts",
     "veilix-frontend/hooks/",
     ".claude/",
-    "CLAUDE.md"
+    "CLAUDE.md",
+    "veilix-frontend/components/landing/SiteNav.tsx",
+    "veilix-frontend/components/landing/SiteFooter.tsx"
   ],
   "denied_names": [
     "^(claude|agents)\\.md$",
     "^\\.claude$",
     "^\\.git$",
     "^route\\.[cm]?[jt]sx?$",
-    "^(middleware|instrumentation|instrumentation-client|proxy)\\.[cm]?[jt]sx?$"
+    "^(middleware|instrumentation|instrumentation-client|proxy)\\.[cm]?[jt]sx?$",
+    "^(template|error|global-error|manifest|sw|service-worker)\\.[a-z]+$"
   ],
   "denied_new_names": [
-    "^(layout|template|default)\\.[cm]?[jt]sx?$"
+    "^(layout|default)\\.[cm]?[jt]sx?$"
   ],
   "code_files": "\\.[cm]?[jt]sx?$",
   "forbidden_code": [
@@ -100,6 +103,24 @@
     {
       "id": "execution_dynamique",
       "pattern": "\\beval\\s*\\(|child_process|process\\.env"
+    },
+    {
+      "id": "html_brut",
+      "pattern": "dangerouslySetInnerHTML|\\b(inner|outer)HTML\\b|insertAdjacentHTML|document\\.write",
+      "all_files": true
+    },
+    {
+      "id": "script",
+      "pattern": "<script\\b|next/script|javascript:",
+      "all_files": true
+    },
+    {
+      "id": "donnees_navigateur",
+      "pattern": "\\b(localStorage|sessionStorage|indexedDB)\\b|document\\.cookie|navigator\\.(credentials|clipboard)"
+    },
+    {
+      "id": "import_sensible",
+      "pattern": "(\\bfrom\\s*|\\bimport\\s*\\(\\s*|\\brequire\\s*\\(\\s*|^\\s*import\\s*)['\"](@/lib/(api|crypto|hooks|beta|recovery|launch)(['\"/.]|$)|@/hooks/|@/components/settings/|node:|(child_process|fs|net|http|https|os|vm|worker_threads)(['\"/]))"
     }
   ],
   "secrets": [
@@ -125,5 +146,22 @@
     }
   ],
   "max_files": 20,
-  "max_changed_lines": 2500
+  "max_changed_lines": 2500,
+  "allowed_extensions": [
+    ".tsx",
+    ".ts",
+    ".txt",
+    ".png",
+    ".jpg",
+    ".jpeg",
+    ".webp",
+    ".avif"
+  ],
+  "binary_extensions": [
+    ".png",
+    ".jpg",
+    ".jpeg",
+    ".webp",
+    ".avif"
+  ]
 }

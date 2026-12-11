@@ -1,12 +1,15 @@
 import { execFileSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { lstatSync, readFileSync } from 'node:fs'
 
 const guard = JSON.parse(readFileSync(new URL('./guard.json', import.meta.url), 'utf8'))
-const git = (...args) => execFileSync('git', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
+const env = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_ATTR_NOSYSTEM: '1' }
+const SAFE = ['-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false', '-c', 'core.attributesFile=/dev/null', '-c', 'diff.external=', '-c', 'core.quotePath=false']
+const DIFF = ['diff', '--no-renames', '--no-ext-diff', '--no-textconv', '--text']
+const git = (...args) => execFileSync('git', [...SAFE, ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, env })
 const errors = []
 
-execFileSync('git', ['add', '--intent-to-add', '--all'])
-const files = git('diff', '--no-renames', '--name-only', 'HEAD').split('\n').filter(Boolean)
+git('add', '--intent-to-add', '--all')
+const files = git(...DIFF, '--name-only', 'HEAD').split('\n').filter(Boolean)
 if (files.length === 0) {
   console.log('AUCUN CHANGEMENT')
   process.exit(0)
@@ -15,26 +18,43 @@ if (files.length > guard.max_files) errors.push(`${files.length} fichiers modifi
 
 const deniedNames = guard.denied_names.map(p => new RegExp(p, 'iu'))
 const deniedNewNames = guard.denied_new_names.map(p => new RegExp(p, 'iu'))
-const newFiles = new Set(git('diff', '--no-renames', '--name-only', '--diff-filter=A', 'HEAD').split('\n').filter(Boolean))
+const newFiles = new Set(git(...DIFF, '--name-only', '--diff-filter=A', 'HEAD').split('\n').filter(Boolean))
 const segmentsOf = file => file.split('/')
+const hasExtension = (file, extensions) => extensions.some(extension => file.toLowerCase().endsWith(extension))
+const hasBinaryContent = file => {
+  try {
+    return lstatSync(file).isFile() && readFileSync(file).includes(0)
+  } catch {
+    return false
+  }
+}
 
 for (const file of files) {
   if (guard.denied_paths.some(p => file.startsWith(p))) errors.push(`fichier interdit : ${file}`)
   else if (!guard.allowed_paths.some(p => file.startsWith(p))) errors.push(`fichier hors périmètre : ${file}`)
   else if (segmentsOf(file).some(segment => deniedNames.some(rule => rule.test(segment)))) errors.push(`type de fichier interdit : ${file}`)
   else if (newFiles.has(file) && deniedNewNames.some(rule => rule.test(segmentsOf(file).at(-1)))) errors.push(`création de fichier interdite : ${file}`)
+  else if (segmentsOf(file).some(segment => segment.startsWith('.'))) errors.push(`fichier caché interdit : ${file}`)
+  else if (!hasExtension(file, guard.allowed_extensions)) errors.push(`extension interdite : ${file}`)
+}
+
+for (const line of git(...DIFF, '--raw', 'HEAD').split('\n').filter(Boolean)) {
+  const [meta, file] = line.split('\t')
+  const modes = meta.replace(/^:/, '').split(' ').slice(0, 2)
+  if (modes.some(mode => mode === '120000' || mode === '160000')) errors.push(`lien ou sous-module interdit : ${file}`)
 }
 
 let changed = 0
-for (const line of git('diff', '--no-renames', '--numstat', 'HEAD').split('\n').filter(Boolean)) {
-  const [added, removed] = line.split('\t')
+for (const line of git(...DIFF, '--numstat', 'HEAD').split('\n').filter(Boolean)) {
+  const [added, removed, file] = line.split('\t')
+  if ((added === '-' || removed === '-' || hasBinaryContent(file)) && !hasExtension(file, guard.binary_extensions)) errors.push(`contenu binaire interdit : ${file}`)
   changed += (Number(added) || 0) + (Number(removed) || 0)
 }
 if (changed > guard.max_changed_lines) errors.push(`${changed} lignes modifiées (maximum ${guard.max_changed_lines})`)
 
 const addedByFile = new Map()
 let currentFile = null
-for (const line of git('diff', '--no-renames', '--unified=0', 'HEAD').split('\n')) {
+for (const line of git(...DIFF, '--unified=0', 'HEAD').split('\n')) {
   if (line.startsWith('+++ ')) {
     currentFile = line.startsWith('+++ b/') ? line.slice(6) : null
     if (currentFile) addedByFile.set(currentFile, [])
@@ -45,8 +65,8 @@ for (const line of git('diff', '--no-renames', '--unified=0', 'HEAD').split('\n'
 const added = [...addedByFile.values()].flat().join('\n')
 const codeFiles = new RegExp(guard.code_files, 'iu')
 for (const [file, lines] of addedByFile) {
-  if (!codeFiles.test(file)) continue
   for (const rule of guard.forbidden_code) {
+    if (!rule.all_files && !codeFiles.test(file)) continue
     if (lines.some(l => new RegExp(rule.pattern, 'u').test(l))) errors.push(`code interdit ajouté (${rule.id}) : ${file}`)
   }
 }
