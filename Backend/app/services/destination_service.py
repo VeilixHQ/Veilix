@@ -9,7 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import FRONTEND_URL, INTERNAL_DOMAINS
-from app.core.encryption import hash_email, is_encrypted
+from app.core.encryption import hash_email
 from app.core.envelope import seal, unseal
 from app.models.alias import Alias
 from app.models.delivery import DestinationHealth
@@ -156,8 +156,7 @@ def _alias_email(db: Session, key_id: int, email_hmac: str) -> str | None:
     alias = db.query(Alias).filter(Alias.key_id == key_id, Alias.email_hmac == email_hmac).first()
     if not alias:
         return None
-    stored = alias.destination_email
-    return unseal(db, key_id, stored, alias.key_version) if stored and is_encrypted(stored) else stored
+    return unseal(db, key_id, alias.destination_email, alias.key_version)
 
 
 def _email_of(db: Session, key_id: int, record: DestinationVerification | None, email_hmac: str) -> str | None:

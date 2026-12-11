@@ -10,7 +10,6 @@ from fastapi import HTTPException
 from sqlalchemy.orm import Session, object_session
 
 from app.core import config, kek
-from app.core.encryption import decrypt as legacy_decrypt
 from app.models.key import Key
 
 V3_PREFIX = "v3:"
@@ -113,7 +112,7 @@ def unseal(db: Session, owner_id: int, value: str | None, version: int = 1) -> s
     if not value:
         return value
     if not value.startswith(V3_PREFIX):
-        return legacy_decrypt(value, version)
+        raise HTTPException(status_code=500, detail="Erreur de déchiffrement — format de données non reconnu.")
     dek = _dek(db, owner_id, create=False)
     if dek is None:
         raise HTTPException(status_code=500, detail="Erreur de déchiffrement — clé du compte absente.")

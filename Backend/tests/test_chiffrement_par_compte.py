@@ -11,7 +11,8 @@ from app.core.keys import stored_key_id
 from app.models.alias import Alias
 from app.models.key import Key
 from app.services.reencryption_service import convert, remaining
-from tests.conftest import entetes, inscrire
+from tests.conftest import entetes, inscrire, jeton_de, lien_de_confirmation
+from tests.test_reception_et_reponses import recevoir
 
 
 def cle_en_base(db, cle):
@@ -46,13 +47,13 @@ def test_donnee_d_un_compte_illisible_avec_la_cle_d_un_autre(client, db):
     assert "alice" not in str(erreur.value.detail)
 
 
-def test_anciennes_donnees_v2_restent_lisibles_et_sont_converties(client, db):
+def test_anciennes_donnees_v2_refusees_a_la_lecture_et_converties(client, db):
     cle = inscrire(client)
     client.post("/alias", headers=entetes(cle), json={"destination_email": "alice@example.com"})
     alias = db.query(Alias).one()
     alias.destination_email, alias.key_version = encrypt("alice@example.com")
     db.commit()
-    assert client.get("/alias", headers=entetes(cle)).json()[0]["destination_email"] == "alice@example.com"
+    assert client.get("/alias", headers=entetes(cle)).status_code == 500
 
     assert remaining(db) >= 1
     assert convert(db) >= 1
@@ -63,6 +64,29 @@ def test_anciennes_donnees_v2_restent_lisibles_et_sont_converties(client, db):
     assert client.get("/alias", headers=entetes(cle)).json()[0]["destination_email"] == "alice@example.com"
     assert remaining(db) == 0
     assert convert(db) == 0
+
+
+@pytest.mark.parametrize("stockee", ["autre@example.test", encrypt("autre@example.test")[0]], ids=["en_clair", "v2_sans_lien_au_compte"])
+def test_valeur_hors_enveloppe_du_compte_refusee(client, db, stockee):
+    proprietaire = cle_en_base(db, inscrire(client))
+    with pytest.raises(HTTPException) as erreur:
+        envelope.unseal(db, proprietaire.id, stockee, 2)
+    assert erreur.value.status_code == 500
+    assert "autre" not in str(erreur.value.detail)
+
+
+@pytest.mark.parametrize("stockee", ["autre@example.test", encrypt("autre@example.test")[0]], ids=["en_clair", "v2_sans_lien_au_compte"])
+def test_destination_remplacee_en_base_hors_enveloppe_jamais_utilisee(client, emails, db, stockee):
+    cle = inscrire(client)
+    alias = client.post("/alias", headers=entetes(cle), json={"destination_email": "alice@example.com"}).json()
+    client.post("/destination/confirm", json={"token": jeton_de(lien_de_confirmation(emails[0]))})
+    emails.clear()
+    enregistrement = db.query(Alias).one()
+    enregistrement.destination_email = stockee
+    db.commit()
+    reponse = recevoir(client, alias["alias_email"])
+    assert reponse.json() != {"status": "forwarded"}
+    assert not [envoi for envoi in emails if "autre@example.test" in str(envoi.get("to"))]
 
 
 def test_cle_creee_puis_annulee_n_est_jamais_reutilisee(client, db):
