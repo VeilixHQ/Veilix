@@ -36,6 +36,10 @@ trap cleanup EXIT
 
 fail() {
 	echo "ÉCHEC : $1" >&2
+	for conteneur in "$prefix-api" "$project-stalwart-1" "$prefix-relay"; do
+		echo "--- $conteneur" >&2
+		docker logs --tail 60 "$conteneur" >&2 2>&1 || true
+	done
 	exit 1
 }
 
