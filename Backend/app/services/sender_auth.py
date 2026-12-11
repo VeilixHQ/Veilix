@@ -82,6 +82,12 @@ def ambiguous_verdict(headers: list[tuple[str, str]]) -> bool:
     return _verdicts(headers) is None
 
 
+def _worst_case_spoofed(headers: list[tuple[str, str]]) -> bool:
+    spf = [value.lower() for value in _values(headers, SPF_HEADER)]
+    dkim = [value.lower() for value in _values(headers, DKIM_RESULT_HEADER)]
+    return "fail" in spf and not (dkim and all(value == "pass" for value in dkim))
+
+
 def _authenticated(headers: list[tuple[str, str]], from_address: str, envelope_sender: str, every_signature: bool) -> bool:
     verdicts = _verdicts(headers)
     if verdicts is None:
@@ -174,7 +180,7 @@ def forward_trust(headers: list[tuple[str, str]], from_address: str, envelope_se
     policy = policy_of(_domain(from_address)) if policy_of else None
     if ambiguous_verdict(headers):
         logger.warning("Verdict SPF/DKIM en double : en-tête d'authentification probablement injecté par l'expéditeur.")
-        return REJECTED if policy == "reject" else SUSPECT
+        return REJECTED if policy == "reject" or _worst_case_spoofed(headers) else SUSPECT
     if loosely_authenticated(headers, from_address, envelope_sender):
         logger.info("Expéditeur non vérifié : signatures DKIM mixtes, alignée et non alignée (politique DMARC : %s).", policy or "aucune")
         return SUSPECT

@@ -357,14 +357,15 @@ def test_fausse_signature_dkim_alignee_ne_blanchit_pas_l_usurpation(client_reel,
 def test_verdict_spf_injecte_ne_masque_pas_l_usurpation(client_reel, mailgun, alias, dns_hors_ligne, caplog):
     echec = [["X-Mailgun-Spf", "Fail"], ["X-Mailgun-Dkim-Check-Result", "Fail"]]
     injecte = echec + [["X-Mailgun-Spf", "Pass"]]
+    double_injection = injecte + [["X-Mailgun-Dkim-Check-Result", "Pass"]]
     assert usurpation(client_reel, alias, "boutique.example", echec).json() == {"status": "ignored"}
     with caplog.at_level("WARNING", logger="veilix.sender_auth"):
-        assert usurpation(client_reel, alias, "boutique.example", injecte).json() == {"status": "forwarded"}
-    assert mailgun.messages[0].data["subject"] == "[Expéditeur non vérifié] Facture de novembre"
+        assert usurpation(client_reel, alias, "boutique.example", injecte).json() == {"status": "ignored"}
+        assert usurpation(client_reel, alias, "boutique.example", double_injection).json() == {"status": "ignored"}
     assert "Verdict SPF/DKIM en double" in caplog.text
     dns_hors_ligne["banque.example"] = "reject"
     assert usurpation(client_reel, alias, "banque.example", injecte).json() == {"status": "ignored"}
-    assert len(mailgun.messages) == 1
+    assert mailgun.messages == []
     assert sender_auth.obviously_spoofed([tuple(entete) for entete in injecte])
 
 
