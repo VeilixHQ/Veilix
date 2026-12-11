@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from app.core import config, mailgun, rate_limit
 from app.core.limiter import rate_bucket
 from app.db.session import get_db
-from app.services import delivery_service, inbound_service, sender_auth
+from app.services import delivery_service, inbound_service, sender_auth, stalwart_service
 from app.services.inbound_service import InboundMessage
 
 logger = logging.getLogger("veilix.email")
@@ -32,6 +32,11 @@ FORM_SPOOL_BYTES = 128 * 1024 * 1024
 MAX_CONCURRENT_FORMS = FORM_SPOOL_BYTES // MAX_BODY_BYTES
 
 _form_slots = asyncio.Semaphore(MAX_CONCURRENT_FORMS)
+
+MAX_HOOK_BYTES = 48 * 1024 * 1024
+MAX_CONCURRENT_HOOKS = 2
+HOOK_DISCARD = {"action": "discard"}
+_hook_slots = asyncio.Semaphore(MAX_CONCURRENT_HOOKS)
 
 
 def _capped(request: Request, limit: int) -> Request:
@@ -234,3 +239,117 @@ async def events(request: Request, db: Session = Depends(get_db)):
     finally:
         if form is not None:
             await form.close()
+
+
+async def _refuse_bad_secret(request: Request) -> None:
+    address = rate_bucket(request)
+    limit = config.WEBHOOK_BAD_SIGNATURES_PER_HOUR
+    if not await run_in_threadpool(rate_limit.allow, BAD_SIGNATURE_SCOPE, address, limit, BAD_SIGNATURE_WINDOW):
+        raise HTTPException(status_code=429, detail="Trop de requêtes. Réessayez plus tard.")
+    raise HTTPException(status_code=401, detail="Secret invalide")
+
+
+async def _read_hook(request: Request) -> stalwart_service.HookMessage:
+    if "application/json" not in request.headers.get("content-type", ""):
+        raise HTTPException(status_code=415, detail="Format non pris en charge")
+    announced = request.headers.get("content-length", "")
+    if announced.isdigit() and int(announced) > MAX_HOOK_BYTES:
+        raise HTTPException(status_code=413, detail="Message trop volumineux")
+    try:
+        payload = await _capped(request, MAX_HOOK_BYTES).json()
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Requete invalide")
+    try:
+        return await run_in_threadpool(stalwart_service.parse_hook, payload)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Requete invalide")
+
+
+def _hook_message(hook: stalwart_service.HookMessage, recipient: str) -> InboundMessage:
+    verdicts = hook.verdicts
+    headers = sender_auth.without_verdicts(hook.headers)
+    if verdicts.trusted:
+        headers = sender_auth.with_trusted_verdicts(headers, verdicts.spf, verdicts.dkim, verdicts.spam, verdicts.score)
+    parsed = hook.parsed
+    message = InboundMessage(
+        recipient=recipient,
+        from_header=parsed.from_header,
+        envelope_sender=hook.envelope_sender,
+        subject=parsed.subject,
+        text=parsed.text,
+        html=parsed.html,
+        attachments=list(parsed.attachments),
+        headers=headers,
+        dmarc_pass=verdicts.trusted and verdicts.dmarc == "pass",
+        trusted_verdicts=True,
+    )
+    message.dedupe_key = mailgun.message_key(
+        sender_auth.message_id(headers),
+        inbound_service.normalize_address(recipient),
+        inbound_service.sender_of(message),
+        inbound_service.sender_verified(message),
+    )
+    return message
+
+
+def _process_dsn(db: Session, hook: stalwart_service.HookMessage, recipient: str, token: str) -> dict:
+    events = stalwart_service.dsn_events(hook.parsed.message, hook.raw, token)
+    if not events:
+        return {"status": "ignored"}
+    key = mailgun.message_key(sender_auth.message_id(hook.headers), recipient, "dsn", False)
+    state = mailgun.claim_message(key)
+    if state == mailgun.DONE:
+        return {"status": "duplicate"}
+    if state == mailgun.BUSY:
+        raise inbound_service.Deferred()
+    try:
+        for event in events:
+            delivery_service.handle_event(db, event)
+    except BaseException:
+        mailgun.release_message(key)
+        raise
+    mailgun.complete_message(key, "dsn")
+    return {"status": "dsn"}
+
+
+def _process_recipient(db: Session, hook: stalwart_service.HookMessage, recipient: str) -> dict:
+    token = stalwart_service.bounce_token(recipient)
+    if token is not None:
+        if not token:
+            logger.info("Message adressé à l'adresse de rebond sans jeton : ignoré.")
+            return {"status": "ignored"}
+        return _process_dsn(db, hook, recipient, token)
+    if not hook.envelope_sender and hook.parsed.message.get_content_type() == "multipart/report":
+        logger.info("Avis de non-remise adressé à un alias : ignoré.")
+        return {"status": "ignored"}
+    return _process_once(db, _hook_message(hook, recipient))
+
+
+@router.post("/email/inbound/stalwart")
+async def stalwart_inbound(request: Request, db: Session = Depends(get_db)):
+    if config.EMAIL_PROVIDER != "stalwart":
+        raise HTTPException(status_code=404, detail="Not Found")
+    if not stalwart_service.authorized(request.headers.get("authorization")):
+        logger.warning("Secret du hook Stalwart invalide.")
+        await _refuse_bad_secret(request)
+    if _hook_slots.locked():
+        logger.warning("Trop de messages Stalwart en cours de traitement : message différé.")
+        raise HTTPException(status_code=503, detail="Service occupé", headers={"Retry-After": str(BUSY_RETRY_SECONDS)})
+    async with _hook_slots:
+        hook = await _read_hook(request)
+        deferred = False
+        for recipient in dict.fromkeys(hook.recipients):
+            try:
+                await run_in_threadpool(_process_recipient, db, hook, recipient)
+            except inbound_service.Deferred:
+                deferred = True
+                logger.info("Message différé : limite de débit atteinte ou traitement concurrent.")
+            except inbound_service.Rejected:
+                logger.error("Message abandonné : refus définitif du service d'envoi.")
+            except Exception as exc:
+                deferred = True
+                db.rollback()
+                logger.error("Echec du traitement du message : %s", type(exc).__name__)
+    if deferred:
+        raise HTTPException(status_code=503, detail="Message différé", headers={"Retry-After": str(DEFERRED_RETRY_SECONDS)})
+    return HOOK_DISCARD
