@@ -298,7 +298,7 @@ async function adminRequest(path: string, method: 'GET' | 'POST' = 'GET') {
   return res.json()
 }
 
-export type BillingPlan = 'pro' | 'pack' | 'plus'
+export type BillingPlan = 'pro' | 'pack'
 export type BillingInterval = 'monthly' | 'yearly'
 export type BillingStatus = { open: boolean; subscription_status: string | null; period_end: string | null; can_manage: boolean }
 
@@ -430,7 +430,7 @@ export async function revokeApiToken(id: number): Promise<void> {
   await jsonOrThrow(await fetchWithAuth(`/api-tokens/${id}`, { method: 'DELETE' }), 'Révocation impossible')
 }
 
-export type PackAvailability = { total: number; taken: number; remaining: number; plus_available?: boolean }
+export type PackAvailability = { total: number; taken: number; remaining: number }
 
 export async function getPackAvailability(): Promise<PackAvailability> {
   const res = await fetch(`${API_URL}/pack/availability`, { cache: 'no-store' })
@@ -438,7 +438,7 @@ export async function getPackAvailability(): Promise<PackAvailability> {
   const data = await res.json() as Partial<PackAvailability> | null
   const count = (value: unknown) => typeof value === 'number' && Number.isFinite(value) && value >= 0
   if (!data || !count(data.total) || !count(data.remaining) || !count(data.taken)) throw new ApiError(502, 'Compteur indisponible')
-  return { total: data.total as number, taken: data.taken as number, remaining: data.remaining as number, plus_available: data.plus_available === true }
+  return { total: data.total as number, taken: data.taken as number, remaining: data.remaining as number }
 }
 
 export async function pwnedPasswordRange(prefix: string): Promise<string> {
