@@ -89,11 +89,11 @@ def release_token(token: str) -> None:
         conn.execute(_RELEASE_TOKEN, {"token_hash": _token_hash(token)})
 
 
-def message_key(message_id: str, recipient: str, sender: str) -> str | None:
+def message_key(message_id: str, recipient: str, sender: str, authenticated: bool) -> str | None:
     identifier = "".join((message_id or "").split())
     if not identifier or not HMAC_SECRET:
         return None
-    material = "\x00".join((identifier, recipient, sender))
+    material = "\x00".join((identifier, recipient, sender, "authentifie" if authenticated else "non-authentifie"))
     return hmac.new(HMAC_SECRET.encode(), f"inbound:{material}".encode(), hashlib.sha256).hexdigest()
 
 

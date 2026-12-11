@@ -72,7 +72,7 @@ def test_reprise_apres_arret_brutal_du_worker(client_reel, mailgun, alias):
 
 
 def test_message_en_cours_par_un_autre_worker_puis_bail_expire(client_reel, mailgun, alias):
-    cle = jetons.message_key("<commande-7781@exemple.org>", alias["alias_email"], "jean.dupont@exemple.org")
+    cle = jetons.message_key("<commande-7781@exemple.org>", alias["alias_email"], "jean.dupont@exemple.org", True)
     assert jetons.claim_message(cle) == jetons.CLAIMED
 
     signature = signature_mailgun()
@@ -83,6 +83,25 @@ def test_message_en_cours_par_un_autre_worker_puis_bail_expire(client_reel, mail
     vieillir("inbound_messages", "claimed_at", 6)
     assert recevoir(client_reel, alias["alias_email"], signature=signature, entetes_mailgun=SPF_OK + IDENTIFIANT).json() == {"status": "forwarded"}
     assert len(mailgun.messages) == 1
+
+
+def test_faux_message_rejete_ne_consomme_pas_l_identifiant_du_vrai(client_reel, mailgun, alias):
+    identifiant = [["Message-Id", "<m-1@boutique.example>"]]
+    faux = [["X-Mailgun-Spf", "Fail"]] + identifiant
+    assert recevoir(client_reel, alias["alias_email"], expediteur="noreply@boutique.example", sender="rebond@attaquant.example", entetes_mailgun=faux).json() == {"status": "ignored"}
+    vrai = recevoir(client_reel, alias["alias_email"], expediteur="noreply@boutique.example", entetes_mailgun=SPF_OK + identifiant)
+    assert vrai.json() == {"status": "forwarded"}
+    assert len(mailgun.messages) == 1
+
+
+def test_faux_message_transfere_ne_consomme_pas_l_identifiant_du_vrai(client_reel, mailgun, alias):
+    identifiant = [["Message-Id", "<m-2@boutique.example>"]]
+    faux = [["X-Mailgun-Spf", "SoftFail"]] + identifiant
+    assert recevoir(client_reel, alias["alias_email"], expediteur="noreply@boutique.example", sender="rebond@attaquant.example", entetes_mailgun=faux).json() == {"status": "forwarded"}
+    vrai = recevoir(client_reel, alias["alias_email"], expediteur="noreply@boutique.example", entetes_mailgun=SPF_OK + identifiant)
+    assert vrai.json() == {"status": "forwarded"}
+    assert recevoir(client_reel, alias["alias_email"], expediteur="noreply@boutique.example", entetes_mailgun=SPF_OK + identifiant).json() == {"status": "duplicate"}
+    assert len(mailgun.messages) == 2
 
 
 def test_identifiant_sortant_stable_pour_dedoublonner_chez_le_destinataire(client_reel, mailgun, alias):

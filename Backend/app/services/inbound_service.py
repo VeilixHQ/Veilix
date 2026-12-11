@@ -185,13 +185,23 @@ def _forward_limits(alias: Alias, sender: str, authenticated: bool) -> tuple[tup
     )
 
 
+def _drop_untrusted_verdicts(message: InboundMessage) -> None:
+    recipient = normalize_address(message.recipient)
+    if recipient and mailgun_settings.verdicts_disabled(recipient.rpartition("@")[2]):
+        message.headers = sender_auth.without_verdicts(message.headers)
+
+
+def sender_verified(message: InboundMessage) -> bool:
+    _drop_untrusted_verdicts(message)
+    return sender_auth.sender_authenticated(message.headers, message.from_header, message.envelope_sender, message.dmarc_pass)
+
+
 def process(db: Session, message: InboundMessage) -> dict:
     recipient = normalize_address(message.recipient)
     sender = sender_of(message)
     if not recipient or not sender:
         return dict(IGNORED)
-    if mailgun_settings.verdicts_disabled(recipient.rpartition("@")[2]):
-        message.headers = sender_auth.without_verdicts(message.headers)
+    _drop_untrusted_verdicts(message)
     token = reply_service.reply_token(recipient)
     if token is not None:
         return _reply(db, token, sender, message)
