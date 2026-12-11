@@ -211,3 +211,37 @@ def test_pre_vol_cors_garde_les_en_tetes_de_securite(client):
     assert reponse.headers["x-content-type-options"] == "nosniff"
     assert reponse.headers["cache-control"] == "no-store"
     assert reponse.headers["x-frame-options"] == "DENY"
+
+
+REGLAGES_REELS = {
+    "KEK_PROVIDER": "scaleway",
+    "KEK_SCALEWAY_KEY_ID": "cle-reelle",
+    "KEK_SCALEWAY_SECRET_KEY": "secret-reel",
+    "KEK_TRANSIT_ADDR": "https://coffre.example",
+    "KEK_TRANSIT_TOKEN": "jeton-reel",
+    "STRIPE_SECRET_KEY": "sk_live_reelle",
+    "STRIPE_WEBHOOK_SECRET": "whsec_reel",
+    "STRIPE_API_URL": "https://api.stripe.com",
+    "CLIENT_IP_HEADER": "X-Real-IP",
+    "CUSTOM_DOMAINS_ENABLED": "true",
+    "MAILGUN_SETTINGS_CHECK": "true",
+}
+
+
+def test_les_tests_ignorent_les_reglages_reels_d_un_fichier_env(tmp_path):
+    (tmp_path / ".env").write_text("".join(f"{nom}={valeur}\n" for nom, valeur in REGLAGES_REELS.items()), encoding="utf-8")
+    script = (
+        "import tests.conftest\n"
+        "from app.core import config\n"
+        "print(config.KEK_PROVIDER, bool(config.KEK_SCALEWAY_SECRET_KEY or config.KEK_TRANSIT_TOKEN), bool(config.STRIPE_SECRET_KEY or config.STRIPE_WEBHOOK_SECRET))\n"
+        "print(config.STRIPE_API_URL, repr(config.CLIENT_IP_HEADER), config.CUSTOM_DOMAINS_ENABLED, config.MAILGUN_SETTINGS_CHECK)\n"
+    )
+    env = {nom: valeur for nom, valeur in os.environ.items() if nom not in REGLAGES_REELS}
+    env["PYTHONPATH"] = str(BACKEND)
+    resultat = subprocess.run([sys.executable, "-c", script], cwd=tmp_path, env=env, capture_output=True, text=True, timeout=60)
+    assert resultat.returncode == 0, resultat.stderr
+    cle, secrets_cle, secrets_paiement = resultat.stdout.splitlines()[0].split()
+    assert (cle, secrets_cle, secrets_paiement) == ("local", "False", "False")
+    url_stripe, entete_ip, domaines, controle_mailgun = resultat.stdout.splitlines()[1].split()
+    assert url_stripe.endswith(".invalid")
+    assert (entete_ip, domaines, controle_mailgun) == ("''", "False", "False")
