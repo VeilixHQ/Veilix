@@ -4,6 +4,7 @@ import Image from 'next/image'
 import { ContentShell } from '@/components/content/ContentShell'
 import { articleJsonLd, pageMetadata } from '@/lib/seo'
 import { TableScroll } from '@/components/content/TableScroll'
+import { JsonLd } from '@/components/JsonLd'
 
 const PATH = '/kit-media'
 const TITLE = 'Kit média de Veilix'
@@ -32,7 +33,7 @@ export const metadata: Metadata = pageMetadata({ path: PATH, title: 'Kit média 
 export default function KitMedia() {
   return (
     <ContentShell breadcrumb="Kit média">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(articleJsonLd({ path: PATH, title: TITLE, description: DESCRIPTION, published: UPDATED, modified: UPDATED, breadcrumb: 'Kit média' })) }} />
+      <JsonLd data={articleJsonLd({ path: PATH, title: TITLE, description: DESCRIPTION, published: UPDATED, modified: UPDATED, breadcrumb: 'Kit média' })} />
 
       <h1>Kit média</h1>
       <p className="lead">Tout ce qu&apos;il faut pour parler de Veilix : présentation, faits clés, logos et couleurs. Vous pouvez les utiliser librement dans un article, un comparatif ou une vidéo consacrés au service.</p>

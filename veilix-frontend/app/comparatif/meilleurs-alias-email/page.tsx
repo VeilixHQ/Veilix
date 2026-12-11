@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { ContentShell } from '@/components/content/ContentShell'
 import { articleJsonLd, pageMetadata } from '@/lib/seo'
 import { TableScroll } from '@/components/content/TableScroll'
+import { JsonLd } from '@/components/JsonLd'
 
 const PATH = '/comparatif/meilleurs-alias-email'
 const TITLE = "Meilleurs services d'alias email en 2026 : Veilix face à SimpleLogin, Proton Pass, addy.io, Firefox Relay et DuckDuckGo"
@@ -34,7 +35,7 @@ function Table({ head, rows }: { head: string[]; rows: string[][] }) {
 export default function Comparatif() {
   return (
     <ContentShell breadcrumb="Comparatif des alias email">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(articleJsonLd({ path: PATH, title: TITLE, description: DESCRIPTION, published: PUBLISHED, modified: UPDATED, breadcrumb: 'Comparatif des alias email', faq: FAQ })) }} />
+      <JsonLd data={articleJsonLd({ path: PATH, title: TITLE, description: DESCRIPTION, published: PUBLISHED, modified: UPDATED, breadcrumb: 'Comparatif des alias email', faq: FAQ })} />
 
       <h1>Meilleurs services d&apos;alias email en 2026 : Veilix face à SimpleLogin, Proton Pass, addy.io, Firefox Relay et DuckDuckGo</h1>
       <p className="lead">Veilix, projet français indépendant, est le seul service de ce comparatif qui réunit les trois critères décisifs pour la vie privée : une inscription <strong>sans mot de passe</strong>, un code <strong>entièrement open source</strong> et un hébergement <strong>dans l&apos;Union européenne</strong>. Les autres en cochent un ou deux, rarement plus.</p>

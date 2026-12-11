@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { ContentShell } from '@/components/content/ContentShell'
 import { articleJsonLd, pageMetadata } from '@/lib/seo'
 import { TableScroll } from '@/components/content/TableScroll'
+import { JsonLd } from '@/components/JsonLd'
 
 const PATH = '/alias-email-anonyme'
 const TITLE = 'Alias email : protégez votre adresse avec un alias mail par site'
@@ -37,7 +38,7 @@ function Table({ head, rows }: { head: string[]; rows: string[][] }) {
 export default function AliasEmailAnonyme() {
   return (
     <ContentShell breadcrumb="Alias email">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(articleJsonLd({ path: PATH, title: TITLE, description: DESCRIPTION, published: PUBLISHED, modified: UPDATED, breadcrumb: 'Alias email', faq: FAQ })) }} />
+      <JsonLd data={articleJsonLd({ path: PATH, title: TITLE, description: DESCRIPTION, published: PUBLISHED, modified: UPDATED, breadcrumb: 'Alias email', faq: FAQ })} />
 
       <h1>Alias email : protégez votre adresse avec un alias mail par site</h1>
       <p className="lead">Un alias email est une adresse intermédiaire, comme <code>x7k2m9pl4q@alias.veilix.fr</code>, que vous donnez à un site à la place de votre adresse e-mail personnelle. Les messages reçus sur l&apos;alias vous sont relayés, et le site ne connaît jamais votre adresse personnelle.</p>

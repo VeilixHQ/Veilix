@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { ContentShell } from '@/components/content/ContentShell'
 import { CATEGORY_LABELS, CATEGORY_LABELS_EN, formatDate, type BlogLang, type BlogPost } from '@/lib/blog'
 import { Markdown } from '@/lib/markdown'
+import { JsonLd } from '@/components/JsonLd'
 
 const TEXT = {
   fr: {
@@ -23,7 +24,7 @@ export function BlogArticle({ post, lang, related, alternateSlug, jsonLd }: { po
   const labels = lang === 'en' ? CATEGORY_LABELS_EN : CATEGORY_LABELS
   return (
     <ContentShell breadcrumb={t.blog} lang={lang}>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+      <JsonLd data={jsonLd} />
       <p className="eyebrow">
         <Link href={t.blogHref}>{t.blog}</Link>, {labels[post.category]}
       </p>
