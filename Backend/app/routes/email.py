@@ -24,6 +24,7 @@ BAD_SIGNATURE_SCOPE = "webhook-bad-signature"
 BAD_SIGNATURE_WINDOW = 3600
 BUSY_RETRY_SECONDS = 120
 DEFERRED_RETRY_SECONDS = 600
+DELIVERED_STATUSES = ("forwarded", "replied")
 
 
 def _capped(request: Request, limit: int) -> Request:
@@ -114,7 +115,10 @@ def _process_once(db: Session, message: InboundMessage) -> dict:
             mailgun.release_message(key)
         raise
     if key:
-        mailgun.complete_message(key, result["status"])
+        if result["status"] in DELIVERED_STATUSES:
+            mailgun.complete_message(key, result["status"])
+        else:
+            mailgun.release_message(key)
     return result
 
 
@@ -145,6 +149,7 @@ async def inbound(request: Request, db: Session = Depends(get_db)):
             sender_auth.message_id(headers) or str(data.get("Message-Id") or ""),
             inbound_service.normalize_address(message.recipient),
             inbound_service.sender_of(message),
+            await run_in_threadpool(inbound_service.sender_verified, message),
         )
 
         try:
