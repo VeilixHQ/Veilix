@@ -142,7 +142,7 @@ def message_id(headers: list[tuple[str, str]]) -> str:
 def hops(headers: list[tuple[str, str]]) -> int:
     counted = 0
     for value in _values(headers, HOPS_HEADER):
-        counted = max(counted, min(int(value), MAX_COUNTED_HOPS) if value.isdigit() else 1)
+        counted = max(counted, min(int(value), MAX_COUNTED_HOPS) if value.isascii() and value.isdigit() else 1)
     return counted
 
 

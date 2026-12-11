@@ -1,6 +1,9 @@
+import time
 from datetime import timedelta, timezone
 
+import httpx
 import pytest
+from fastapi import HTTPException
 
 from app.core import config
 from app.core.keys import stored_key_id
@@ -99,7 +102,7 @@ def test_pack_attribue_au_paiement_et_refuse_s_il_est_epuise(client, db, lance, 
     assert client.post("/billing/checkout", headers=entetes(cle), json={"plan": "pack", "interval": "monthly"}).status_code == 200
     assert stripe.derniere_session()["line_items[0][price]"] == PRIX["pack"]
     identifiant = cle_en_base(db, cle).id
-    stripe.abonnement("sub_2", "cus_1", PRIX["pack"])
+    stripe.abonnement("sub_2", "cus_1", PRIX["pack"], statut="active")
     envoyer_evenement(client, "checkout.session.completed", {"client_reference_id": str(identifiant), "customer": "cus_1", "subscription": "sub_2"})
     payee = cle_en_base(db, cle)
     assert payee.plan == "pack" and payee.founder_number == 1 and payee.status == "active"
@@ -201,3 +204,98 @@ def test_offre_plus_refusee(client, db, lance, stripe):
     cle, _ = inscrire_sans_code(client)
     assert "plus_available" not in client.get("/pack/availability").json()
     assert client.post("/billing/checkout", headers=entetes(cle), json={"plan": "plus"}).status_code == 422
+
+
+@pytest.mark.parametrize("signature", ["t=²²²²²²²²²²,v1=00", "t={maintenant},v1=éé", "t={maintenant},v1=00,v1=²"])
+def test_webhook_refuse_une_signature_non_ascii_sans_erreur_interne(stripe, signature):
+    entete = signature.format(maintenant=int(time.time()))
+    with pytest.raises(HTTPException) as refus:
+        billing_service.verify_event(b'{"type": "checkout.session.completed"}', entete)
+    assert refus.value.status_code == 400
+
+
+def test_essai_du_pack_sans_paiement_ne_reserve_aucun_numero(client, db, lance, stripe):
+    cle, _ = inscrire_sans_code(client)
+    client.post("/billing/checkout", headers=entetes(cle), json={"plan": "pack"})
+    identifiant = cle_en_base(db, cle).id
+    stripe.abonnement("sub_7", "cus_1", PRIX["pack"], statut="trialing")
+    envoyer_evenement(client, "checkout.session.completed", {"client_reference_id": str(identifiant), "customer": "cus_1", "subscription": "sub_7"})
+    en_essai = cle_en_base(db, cle)
+    assert en_essai.status == "active" and en_essai.plan == "pack" and en_essai.founder_number is None
+    assert pack_service.availability(db)["remaining"] == pack_service.PACK_TOTAL
+
+    stripe.abonnements["sub_7"]["status"] = "canceled"
+    envoyer_evenement(client, "customer.subscription.deleted", {"id": "sub_7", "customer": "cus_1", "metadata": {}})
+    assert cle_en_base(db, cle).founder_number is None
+    assert pack_service.availability(db)["remaining"] == pack_service.PACK_TOTAL
+
+
+def test_numero_du_pack_attribue_au_premier_paiement_apres_l_essai(client, db, lance, stripe):
+    cle, _ = inscrire_sans_code(client)
+    client.post("/billing/checkout", headers=entetes(cle), json={"plan": "pack"})
+    identifiant = cle_en_base(db, cle).id
+    stripe.abonnement("sub_8", "cus_1", PRIX["pack"], statut="trialing")
+    envoyer_evenement(client, "checkout.session.completed", {"client_reference_id": str(identifiant), "customer": "cus_1", "subscription": "sub_8"})
+    stripe.abonnements["sub_8"]["status"] = "active"
+    envoyer_evenement(client, "customer.subscription.updated", {"id": "sub_8", "customer": "cus_1", "metadata": {"veilix_key": str(identifiant)}})
+    assert cle_en_base(db, cle).founder_number == 1
+    stripe.abonnements["sub_8"]["status"] = "past_due"
+    envoyer_evenement(client, "customer.subscription.updated", {"id": "sub_8", "customer": "cus_1", "metadata": {"veilix_key": str(identifiant)}})
+    assert cle_en_base(db, cle).founder_number == 1
+
+
+def abonne_actif(client, db, stripe, abonnement="sub_6"):
+    cle, _ = inscrire_sans_code(client)
+    client.post("/billing/checkout", headers=entetes(cle), json={"plan": "pro"})
+    identifiant = cle_en_base(db, cle).id
+    stripe.abonnement(abonnement, "cus_1", PRIX["pro_annuel"], statut="active")
+    envoyer_evenement(client, "checkout.session.completed", {"client_reference_id": str(identifiant), "customer": "cus_1", "subscription": abonnement})
+    assert cle_en_base(db, cle).subscription_status == "active"
+    return cle
+
+
+def test_suppression_du_compte_resilie_l_abonnement(client, db, lance, stripe):
+    cle = abonne_actif(client, db, stripe)
+    assert client.delete("/key/me", headers=entetes(cle)).status_code == 204
+    assert ("DELETE", "subscriptions/sub_6", {}) in stripe.appels
+    db.expire_all()
+    assert db.query(Key).filter(Key.key_id == stored_key_id(cle)).first() is None
+
+
+def test_suppression_du_compte_refusee_si_stripe_ne_resilie_pas(client, db, lance, stripe, monkeypatch):
+    cle = abonne_actif(client, db, stripe)
+    repondre = stripe.request
+
+    def resiliation_en_panne(method, url, **options):
+        if method == "DELETE":
+            return httpx.Response(500, json={"error": {"message": "panne"}})
+        return repondre(method, url, **options)
+
+    monkeypatch.setattr(billing_service.httpx, "request", resiliation_en_panne)
+    assert client.delete("/key/me", headers=entetes(cle)).status_code == 502
+    assert cle_en_base(db, cle).status == "active"
+
+
+def test_suppression_sans_appel_si_l_abonnement_est_deja_termine(client, db, lance, stripe):
+    cle = abonne_actif(client, db, stripe)
+    stripe.abonnements["sub_6"]["status"] = "canceled"
+    assert client.delete("/key/me", headers=entetes(cle)).status_code == 204
+    assert not [appel for appel in stripe.appels if appel[0] == "DELETE"]
+
+
+def test_compte_non_paye_conserve_si_la_resiliation_echoue(client, db, stripe, monkeypatch):
+    cle = nouvelle_cle()
+    assert client.post("/key/register", json=corps_d_inscription(cle, code_d_acces("public"))).status_code == 200
+    compte = cle_en_base(db, cle)
+    compte.status = "pending_payment"
+    compte.stripe_subscription_id = "sub_impaye"
+    db.commit()
+    stripe.abonnement("sub_impaye", "cus_1", PRIX["pro_mensuel"], statut="incomplete")
+    monkeypatch.setattr(billing_service.httpx, "request", lambda method, url, **options: httpx.Response(503, json={}))
+    plus_tard = beta_service.now_utc() + timedelta(days=30)
+    assert beta_service.release_unpaid(db, plus_tard) == 0
+    assert cle_en_base(db, cle).stripe_subscription_id == "sub_impaye"
+
+    monkeypatch.setattr(billing_service.httpx, "request", stripe.request)
+    assert beta_service.release_unpaid(db, plus_tard) == 1
+    assert ("DELETE", "subscriptions/sub_impaye", {}) in stripe.appels

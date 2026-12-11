@@ -19,6 +19,7 @@ logger = logging.getLogger("veilix.billing")
 
 SIGNATURE_TOLERANCE_SECONDS = 300
 ACCESS_STATUSES = ("trialing", "active", "past_due")
+ENDED_STATUSES = ("canceled", "incomplete_expired")
 INTERVALS = ("monthly", "yearly")
 PLANS = ("pro", "pack")
 SUBSCRIPTION_EVENTS = ("customer.subscription.created", "customer.subscription.updated", "customer.subscription.deleted")
@@ -144,6 +145,14 @@ def portal_url(key: Key) -> str:
     return session["url"]
 
 
+def cancel_subscription(key: Key) -> None:
+    if not key.stripe_subscription_id:
+        return
+    subscription = _request("GET", f"subscriptions/{key.stripe_subscription_id}")
+    if subscription.get("status") not in ENDED_STATUSES:
+        _request("DELETE", f"subscriptions/{key.stripe_subscription_id}")
+
+
 def verify_event(payload: bytes, header: str | None, now: float | None = None) -> dict:
     if not config.STRIPE_WEBHOOK_SECRET:
         raise HTTPException(status_code=503, detail=CLOSED)
@@ -155,12 +164,12 @@ def verify_event(payload: bytes, header: str | None, now: float | None = None) -
             timestamp = value
         elif name == "v1":
             signatures.append(value)
-    if not timestamp or not timestamp.isdigit() or not signatures:
+    if not timestamp or not (timestamp.isascii() and timestamp.isdigit()) or not signatures:
         raise HTTPException(status_code=400, detail="Signature invalide")
     if abs((now if now is not None else time.time()) - int(timestamp)) > SIGNATURE_TOLERANCE_SECONDS:
         raise HTTPException(status_code=400, detail="Signature expirée")
     expected = hmac.new(config.STRIPE_WEBHOOK_SECRET.encode(), timestamp.encode() + b"." + payload, hashlib.sha256).hexdigest()
-    if not any(hmac.compare_digest(expected, signature) for signature in signatures):
+    if not any(hmac.compare_digest(expected.encode(), signature.encode()) for signature in signatures):
         raise HTTPException(status_code=400, detail="Signature invalide")
     try:
         event = json.loads(payload)
@@ -173,7 +182,7 @@ def verify_event(payload: bytes, header: str | None, now: float | None = None) -
 
 def _key_for(db: Session, reference, customer: str | None) -> Key | None:
     key = None
-    if str(reference or "").isdigit():
+    if str(reference or "").isascii() and str(reference or "").isdigit():
         key = db.get(Key, int(reference))
     if key is None and customer:
         key = db.query(Key).filter(Key.stripe_customer_id == customer).first()
@@ -198,6 +207,17 @@ def _price_of(subscription: dict) -> str | None:
     return (items[0].get("price") or {}).get("id")
 
 
+def _apply_pack(db: Session, key: Key, paid: bool) -> None:
+    if not paid and key.founder_number is None:
+        key.plan = "pack"
+        return
+    try:
+        pack_service.grant_pack(db, key)
+    except pack_service.PackSoldOut:
+        logger.error("Pack de lancement payé alors qu'il est épuisé : remboursement manuel à prévoir.")
+        key.plan = "pro"
+
+
 def apply_subscription(db: Session, key: Key, subscription: dict) -> None:
     status = str(subscription.get("status") or "")
     key.stripe_subscription_id = subscription.get("id") or key.stripe_subscription_id
@@ -207,11 +227,7 @@ def apply_subscription(db: Session, key: Key, subscription: dict) -> None:
     if status in ACCESS_STATUSES:
         plan = plan_of_price(_price_of(subscription))
         if plan == "pack":
-            try:
-                pack_service.grant_pack(db, key)
-            except pack_service.PackSoldOut:
-                logger.error("Pack de lancement payé alors qu'il est épuisé : remboursement manuel à prévoir.")
-                key.plan = "pro"
+            _apply_pack(db, key, paid=status == "active")
         elif plan == "pro":
             key.plan = "pro"
         if key.status == "pending_payment":

@@ -4,7 +4,7 @@ import logging
 from datetime import datetime, timedelta, timezone
 from urllib.parse import quote
 
-from fastapi import HTTPException
+from fastapi import BackgroundTasks, HTTPException
 from sqlalchemy import or_, and_, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -13,6 +13,7 @@ from app import plans
 from app.core import config
 from app.core.encryption import decrypt, encrypt, hash_email
 from app.core.envelope import contact_of, forget
+from app.db.session import SessionLocal
 from app.models.access_code import AccessCode
 from app.models.alias import Alias
 from app.models.beta import BetaFeedback, BetaSignup
@@ -184,7 +185,22 @@ def process_queue(db: Session, phase: str, now: datetime | None = None) -> int:
     return invited
 
 
-def signup(db: Session, phase: str, email: str, consent: bool, invite_token: str | None = None) -> None:
+def _place_in_queue(phase: str, signup_id: int, address: str, now: datetime) -> None:
+    db = SessionLocal()
+    try:
+        process_queue(db, phase, now)
+        record = db.get(BetaSignup, signup_id)
+        if record is None or record.status != "waiting":
+            return
+        try:
+            email_service.send_beta_waitlist(address, phase, waiting_position(db, record))
+        except Exception as exc:
+            logger.error("Envoi de la confirmation de liste d'attente impossible : %s", type(exc).__name__)
+    finally:
+        db.close()
+
+
+def signup(db: Session, phase: str, email: str, consent: bool, tasks: BackgroundTasks, invite_token: str | None = None) -> None:
     if not consent:
         raise HTTPException(status_code=400, detail="Les conditions de participation doivent être acceptées.")
     if phase == "private":
@@ -214,14 +230,7 @@ def signup(db: Session, phase: str, email: str, consent: bool, invite_token: str
     except IntegrityError:
         db.rollback()
         return
-
-    process_queue(db, phase, now)
-    db.refresh(record)
-    if record.status == "waiting":
-        try:
-            email_service.send_beta_waitlist(address, phase, waiting_position(db, record))
-        except Exception as exc:
-            logger.error("Envoi de la confirmation de liste d'attente impossible : %s", type(exc).__name__)
+    tasks.add_task(_place_in_queue, phase, record.id, address, now)
 
 
 def is_admin_key(key: Key) -> bool:
@@ -309,9 +318,11 @@ def submit_feedback(db: Session, key: Key, answers: dict, now: datetime | None =
 
 
 def delete_account(db: Session, key: Key) -> None:
+    from app.services import billing_service, domain_service
+
+    billing_service.cancel_subscription(key)
     access = db.query(AccessCode).filter(AccessCode.key_id == key.id).first()
     phase = access.phase if access else None
-    from app.services import domain_service
 
     for domain in domain_service.list_domains(db, key):
         domain_service.unregister_from_mailgun(domain)
@@ -372,9 +383,16 @@ def release_unpaid(db: Session, now: datetime) -> int:
         .filter(AccessCode.phase == "public", Key.status == "pending_payment", Key.terms_accepted_at <= limit)
         .all()
     )
+    released = 0
     for key in stale:
-        delete_account(db, key)
-    return len(stale)
+        try:
+            delete_account(db, key)
+        except HTTPException:
+            db.rollback()
+            logger.error("Résiliation Stripe impossible : compte non payé conservé jusqu'au prochain passage.")
+            continue
+        released += 1
+    return released
 
 
 def release_abandoned_signups(db: Session, now: datetime) -> int:

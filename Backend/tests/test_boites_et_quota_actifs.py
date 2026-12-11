@@ -134,3 +134,24 @@ def test_modifier_la_note_d_un_alias(client):
     assert client.patch(f"/alias/{alias['id']}", headers=entetes(cle), json={"label": ""}).json()["label"] is None
     autre = inscrire(client)
     assert client.patch(f"/alias/{alias['id']}", headers=entetes(autre), json={"label": "x"}).status_code == 404
+
+
+def test_boite_d_un_autre_compte_inutilisable(client, emails, db):
+    premiere = inscrire(client)
+    seconde = inscrire(client)
+    boite = client.post("/destinations", headers=entetes(premiere), json={"email": "alice@example.com"}).json()[0]["id"]
+    client.post("/destination/confirm", json={"token": jeton_de(lien_de_confirmation(emails[-1]))})
+    emails.clear()
+
+    alias = client.post("/alias", headers=entetes(seconde), json={"destination_id": boite})
+    assert alias.status_code == 404 and "alice" not in alias.text
+    for reponse in (
+        client.post(f"/destinations/{boite}/default", headers=entetes(seconde)),
+        client.post(f"/destinations/{boite}/resend", headers=entetes(seconde)),
+        client.delete(f"/destinations/{boite}", headers=entetes(seconde)),
+    ):
+        assert reponse.status_code == 404 and "alice" not in reponse.text
+    assert emails == []
+    assert boites(client, seconde) == []
+    assert db.query(Alias).count() == 0
+    assert [(b["id"], b["verified"], b["is_default"]) for b in boites(client, premiere)] == [(boite, True, True)]

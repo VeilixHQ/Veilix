@@ -27,8 +27,8 @@ MAX_DOMAINS_PER_KEY = 3
 VERIFICATION_PREFIX = "veilix-verification="
 VERIFICATION_HOST = "_veilix"
 LOOKUP_LIFETIME_SECONDS = 4.0
-_LABEL = re.compile(r"^(?!-)[a-z0-9-]{1,63}(?<!-)$")
-_LOCAL_PART = re.compile(r"^[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$")
+_LABEL = re.compile(r"(?!-)[a-z0-9-]{1,63}(?<!-)")
+_LOCAL_PART = re.compile(r"[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?")
 RESERVED_LOCAL_PARTS = {"postmaster", "abuse"}
 DNS_FAILURES_BEFORE_UNVERIFY = 3
 REVERIFY_AFTER = timedelta(hours=24)
@@ -57,7 +57,7 @@ def normalize_domain(raw: str) -> str:
     except UnicodeError:
         raise HTTPException(status_code=400, detail="INVALID_DOMAIN")
     labels = value.split(".")
-    if len(value) > 253 or len(labels) < 2 or not all(_LABEL.match(label) for label in labels) or labels[-1].isdigit():
+    if len(value) > 253 or len(labels) < 2 or not all(_LABEL.fullmatch(label) for label in labels) or labels[-1].isdigit():
         raise HTTPException(status_code=400, detail="INVALID_DOMAIN")
     return value
 
@@ -73,6 +73,11 @@ def pack_active(key: Key) -> bool:
 def _require_pack(key: Key) -> None:
     if not has_pack_features(get_effective_plan(key.key_id, key.plan, key.is_admin)):
         raise HTTPException(status_code=403, detail="PACK_REQUIRED")
+
+
+def _require_enabled() -> None:
+    if not config.CUSTOM_DOMAINS_ENABLED:
+        raise HTTPException(status_code=503, detail="CUSTOM_DOMAINS_UNAVAILABLE")
 
 
 def _mailgun_request(method: str, path: str, data: dict | None = None) -> dict | None:
@@ -168,8 +173,7 @@ def get_domain(db: Session, key: Key, domain_id: int) -> CustomDomain:
 
 def add_domain(db: Session, key: Key, raw: str) -> CustomDomain:
     _require_pack(key)
-    if not config.CUSTOM_DOMAINS_ENABLED:
-        raise HTTPException(status_code=503, detail="CUSTOM_DOMAINS_UNAVAILABLE")
+    _require_enabled()
     name = normalize_domain(raw)
     if is_internal_domain(name):
         raise HTTPException(status_code=400, detail="INVALID_DOMAIN")
@@ -195,6 +199,7 @@ def _verified_elsewhere(db: Session, name: str, key_id: int) -> bool:
 
 def verify_domain(db: Session, key: Key, domain_id: int) -> tuple[CustomDomain, dict]:
     _require_pack(key)
+    _require_enabled()
     domain = get_domain(db, key, domain_id)
     status = dns_status(domain)
     if domain.verified_at is None and status["ownership"] and status["receiving"] and _verified_elsewhere(db, domain.domain, key.id):
@@ -274,6 +279,8 @@ def _alert_owner(db: Session, domain: CustomDomain, event: str, status: dict) ->
 
 
 def reverify_domains(db: Session, now: datetime | None = None) -> int:
+    if not config.CUSTOM_DOMAINS_ENABLED:
+        return 0
     now = now or _utc_now()
     due = (
         db.query(CustomDomain)
@@ -312,6 +319,7 @@ def configure_catch_all(db: Session, key: Key, domain_id: int, enabled: bool, de
         domain.catch_all = False
         db.commit()
         return domain
+    _require_enabled()
     if domain.verified_at is None:
         raise HTTPException(status_code=409, detail="DOMAIN_NOT_VERIFIED")
     if not destination:
@@ -348,6 +356,7 @@ def remove_domain(db: Session, key: Key, domain_id: int) -> None:
 
 def verified_domain_for(db: Session, key: Key, domain_id: int) -> CustomDomain:
     _require_pack(key)
+    _require_enabled()
     domain = get_domain(db, key, domain_id)
     if domain.verified_at is None:
         raise HTTPException(status_code=409, detail="DOMAIN_NOT_VERIFIED")
@@ -368,7 +377,7 @@ def is_customer_domain(db: Session, name: str) -> bool:
 
 def normalize_local_part(raw: str) -> str:
     value = (raw or "").strip().lower()
-    if not _LOCAL_PART.match(value) or ".." in value or value in RESERVED_LOCAL_PARTS:
+    if not _LOCAL_PART.fullmatch(value) or ".." in value or value in RESERVED_LOCAL_PARTS:
         raise HTTPException(status_code=400, detail="INVALID_LOCAL_PART")
     return value
 

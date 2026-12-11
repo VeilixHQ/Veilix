@@ -1,9 +1,9 @@
 import argparse
 
 from app.db.session import SessionLocal
+from app.models.key import Key
 from app.plans import STORED_PLANS
 from app.services import pack_service
-from app.services.key_service import get_key_by_id
 
 
 def _describe(key) -> str:
@@ -12,7 +12,7 @@ def _describe(key) -> str:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--key-id", required=True)
+    parser.add_argument("--id", type=int, required=True, help="Numéro du compte (colonne « clé » de beta_codes.py list ou de l'administration), jamais la clé secrète")
     parser.add_argument("--plan", choices=STORED_PLANS)
     parser.add_argument("--status", choices=["active", "suspended", "pending_payment"])
     parser.add_argument("--add-credits", type=int, help="Nombre de crédits à ajouter (négatif pour en retirer)")
@@ -21,7 +21,7 @@ def main() -> None:
 
     db = SessionLocal()
     try:
-        key = get_key_by_id(db, args.key_id)
+        key = db.get(Key, args.id)
         if not key:
             print("Clé introuvable.")
             return
