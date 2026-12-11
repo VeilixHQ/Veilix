@@ -4,6 +4,8 @@ from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import PlainTextResponse
+from starlette.middleware.base import BaseHTTPMiddleware
 from app.routes import action, admin, alias, beta, billing, destination, domain, email, export, key, launch, pack, pgp, preferences, recovery, stats, tools
 from app.core import scheduler
 from app.core.config import BETA_SCHEDULER_ENABLED, CORS_ORIGINS, IS_PRODUCTION
@@ -39,9 +41,7 @@ SECURITY_HEADERS = {
 API_CSP = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
 DOCS_PATHS = ("/docs", "/redoc", "/openapi.json")
 
-@app.middleware("http")
-async def add_security_headers(request: Request, call_next):
-    response = await call_next(request)
+def with_security_headers(request: Request, response):
     for header, value in SECURITY_HEADERS.items():
         response.headers.setdefault(header, value)
     if not request.url.path.startswith(DOCS_PATHS):
@@ -50,6 +50,16 @@ async def add_security_headers(request: Request, call_next):
         response.headers.setdefault("Strict-Transport-Security", "max-age=31536000")
     return response
 
+
+async def add_security_headers(request: Request, call_next):
+    return with_security_headers(request, await call_next(request))
+
+
+async def internal_error(request: Request, _: Exception):
+    return with_security_headers(request, PlainTextResponse("Internal Server Error", status_code=500))
+
+
+app.add_exception_handler(Exception, internal_error)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=CORS_ORIGINS,
@@ -57,6 +67,7 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Content-Type", "X-Veilix-Key-Id", "X-Client-Source"],
 )
+app.add_middleware(BaseHTTPMiddleware, dispatch=add_security_headers)
 
 app.include_router(key.router)
 app.include_router(recovery.router)

@@ -185,3 +185,29 @@ def test_api_renvoie_une_csp_qui_interdit_tout(client):
     assert "default-src 'none'" in csp
     assert "frame-ancestors 'none'" in csp
     assert reponse.headers["x-content-type-options"] == "nosniff"
+
+
+def test_erreur_interne_garde_les_en_tetes_de_securite(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+    from app.services import pwned_service
+
+    def panne(prefixe):
+        raise RuntimeError("panne")
+
+    monkeypatch.setattr(pwned_service, "password_range", panne)
+    reponse = TestClient(app, raise_server_exceptions=False).get("/tools/pwned-passwords/ABCDE")
+    assert reponse.status_code == 500
+    assert reponse.text == "Internal Server Error"
+    assert reponse.headers["x-content-type-options"] == "nosniff"
+    assert reponse.headers["cache-control"] == "no-store"
+    assert "default-src 'none'" in reponse.headers["content-security-policy"]
+
+
+def test_pre_vol_cors_garde_les_en_tetes_de_securite(client):
+    reponse = client.options("/key/verify", headers={"Origin": "https://app.veilix.test", "Access-Control-Request-Method": "POST"})
+    assert reponse.status_code == 200
+    assert reponse.headers["x-content-type-options"] == "nosniff"
+    assert reponse.headers["cache-control"] == "no-store"
+    assert reponse.headers["x-frame-options"] == "DENY"
