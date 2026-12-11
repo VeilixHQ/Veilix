@@ -156,7 +156,7 @@ Lisez d'abord la version de l'ancienne base (adresse fournie par l'hébergeur) :
 docker run --rm postgres:18-alpine psql "$ANCIENNE_DATABASE_URL" -tAc "SHOW server_version"
 ```
 
-La pile utilise PostgreSQL 18. Si la version affichée est plus récente, remplacez `postgres:18-alpine` par la même version majeure dans `app/compose.yml` **avant** le premier démarrage de la pile, et lancez le script avec `PG_IMAGE` à la même version.
+La pile utilise PostgreSQL 18 (image épinglée par empreinte dans `app/compose.yml`, que `copy-db.sh` et `restore.sh` reprennent). Si la version affichée est plus récente, remplacez l'image de `app/compose.yml` par la même version majeure, avec son empreinte (`docker buildx imagetools inspect postgres:<version>-alpine`), **avant** le premier démarrage de la pile.
 
 Le script lit l'adresse de l'ancienne base sur l'entrée standard (elle n'apparaît ni dans l'historique ni dans la liste des processus de l'hôte), copie la base dans le conteneur cible, puis compare le nombre de lignes de **toutes** les tables des deux côtés. Il échoue à la moindre différence. La copie transite en mémoire (`/dev/shm`) et est effacée à la fin.
 
@@ -210,7 +210,7 @@ Chaque fichier porte le numéro du jour de la semaine (`veilix-prod-db-3.age`) e
 
 ## 7. Restaurer
 
-Sur une machine avec Docker, vers une base vide en PostgreSQL 18 (le script utilise `pg_restore` de l'image `postgres:18-alpine`) :
+Sur une machine avec Docker, vers une base vide en PostgreSQL 18 (le script utilise `pg_restore` de l'image définie dans `app/compose.yml`) :
 
 ```bash
 sftp -P 23 utilisateur@hôte:dossier/veilix-prod-db-3.age .
@@ -248,7 +248,13 @@ sudo install -m 644 /opt/veilix/deploy/host/sshd-veilix.conf /etc/ssh/sshd_confi
 
 Pour ouvrir un accès SSH direct, retirez `ListenAddress` de ce fichier, autorisez le port 22 dans `host/firewall.nft` et dans le pare-feu Hetzner, limité à votre adresse IP. En cas de perte d'accès : mode de secours dans la console Hetzner.
 
-Mise à jour des images chaque dimanche à 4 h 30 UTC (PostgreSQL et Caddy dans leur version majeure actuelle, images de l'API et du site reconstruites sur des bases à jour). Staging passe en premier : en cas d'échec, la production n'est pas touchée. Si une pile ne répond plus après la mise à jour, elle revient aux images précédentes. Une URL de battement de cœur (`HEARTBEAT_URL` dans `host/update.env`, droits `600`) alerte si la mise à jour échoue ou ne passe pas :
+Toutes les images de base (PostgreSQL, Caddy, Python, Node) sont épinglées par empreinte `@sha256` dans les fichiers compose et les Dockerfile : une image republiée en amont, même piégée, n'entre jamais en production sans relecture. Dependabot ouvre chaque lundi une demande de fusion par empreinte à monter (images, actions GitHub, dépendances Python). Après fusion, sur le serveur :
+
+```bash
+cd /opt/veilix && git pull --ff-only && sudo systemctl start veilix-update.service
+```
+
+Le minuteur du dimanche à 4 h 30 UTC fait la même chose sans `git pull` : il tire les empreintes du dépôt et reconstruit l'API et le site, staging en premier ; en cas d'échec, la production n'est pas touchée. Si une pile ne répond plus après la mise à jour, l'API et le site reviennent aux images précédentes (pour une empreinte de PostgreSQL ou de Caddy, le retour arrière se fait par `git revert` puis le même service). Une URL de battement de cœur (`HEARTBEAT_URL` dans `host/update.env`, droits `600`) alerte si la mise à jour échoue ou ne passe pas :
 
 ```bash
 sudo install -m 644 /opt/veilix/deploy/host/veilix-update.service /opt/veilix/deploy/host/veilix-update.timer /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now veilix-update.timer

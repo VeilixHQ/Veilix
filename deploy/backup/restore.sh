@@ -9,5 +9,6 @@ fi
 file="$1"
 key="$2"
 database_url="$3"
+image="${PG_IMAGE:-$(sed -n 's/^[[:space:]]*image: //p' "$(dirname "$0")/../app/compose.yml")}"
 
-age -d -i "$key" "$file" | docker run --rm -i --network host "${PG_IMAGE:-postgres:18-alpine}" pg_restore --clean --if-exists --no-owner --no-privileges -d "$database_url"
+age -d -i "$key" "$file" | docker run --rm -i --network host "$image" pg_restore --clean --if-exists --no-owner --no-privileges -d "$database_url"
