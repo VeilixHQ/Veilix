@@ -58,7 +58,7 @@ def test_panne_du_relais_sortant_puis_reprise_sans_perte_ni_doublon(client_reel,
 
 def test_reprise_apres_arret_brutal_du_worker(client_reel, mailgun, alias):
     signature = signature_mailgun()
-    assert jetons.claim_token(signature["token"]) is True
+    assert jetons.claim_token(signature["token"], None) is True
 
     en_cours = recevoir(client_reel, alias["alias_email"], signature=signature)
     assert en_cours.status_code == 503
