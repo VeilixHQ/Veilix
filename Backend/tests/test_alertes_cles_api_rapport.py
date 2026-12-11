@@ -189,3 +189,16 @@ def test_jeton_api_refuse_sur_les_routes_reservees_a_la_cle(client, db, stripe, 
     assert db.query(RecoveryMethod).count() == 1
     assert db.query(ApiToken).count() == 1
     assert not [appel for appel in stripe.appels if appel[1] in ("checkout/sessions", "billing_portal/sessions")]
+
+
+def test_limite_quotidienne_partagee_entre_cles_api_et_identifiant(client, monkeypatch):
+    from app.core import rate_limit
+
+    monkeypatch.setattr(rate_limit, "DAILY_LIMIT", 4)
+    cle = inscrire(client, plan="pack")
+    jetons = [client.post("/api-tokens", headers=entetes(cle), json={"name": f"Script {n}"}).json()["token"] for n in range(2)]
+    premier, second = ({"Authorization": f"Bearer {jeton}"} for jeton in jetons)
+    assert client.patch("/alias/999999/disable", headers=premier).status_code == 404
+    assert client.patch("/alias/999999/disable", headers=second).status_code == 404
+    assert client.patch("/alias/999999/disable", headers=premier).status_code == 429
+    assert client.patch("/alias/999999/disable", headers=entetes(cle)).status_code == 429
