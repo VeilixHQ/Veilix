@@ -318,9 +318,11 @@ def submit_feedback(db: Session, key: Key, answers: dict, now: datetime | None =
 
 
 def delete_account(db: Session, key: Key) -> None:
+    from app.services import billing_service, domain_service
+
+    billing_service.cancel_subscription(key)
     access = db.query(AccessCode).filter(AccessCode.key_id == key.id).first()
     phase = access.phase if access else None
-    from app.services import domain_service
 
     for domain in domain_service.list_domains(db, key):
         domain_service.unregister_from_mailgun(domain)
@@ -381,9 +383,16 @@ def release_unpaid(db: Session, now: datetime) -> int:
         .filter(AccessCode.phase == "public", Key.status == "pending_payment", Key.terms_accepted_at <= limit)
         .all()
     )
+    released = 0
     for key in stale:
-        delete_account(db, key)
-    return len(stale)
+        try:
+            delete_account(db, key)
+        except HTTPException:
+            db.rollback()
+            logger.error("Résiliation Stripe impossible : compte non payé conservé jusqu'au prochain passage.")
+            continue
+        released += 1
+    return released
 
 
 def release_abandoned_signups(db: Session, now: datetime) -> int:

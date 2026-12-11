@@ -19,6 +19,7 @@ logger = logging.getLogger("veilix.billing")
 
 SIGNATURE_TOLERANCE_SECONDS = 300
 ACCESS_STATUSES = ("trialing", "active", "past_due")
+ENDED_STATUSES = ("canceled", "incomplete_expired")
 INTERVALS = ("monthly", "yearly")
 PLANS = ("pro", "pack")
 SUBSCRIPTION_EVENTS = ("customer.subscription.created", "customer.subscription.updated", "customer.subscription.deleted")
@@ -142,6 +143,14 @@ def portal_url(key: Key) -> str:
         raise HTTPException(status_code=404, detail="Aucun abonnement à gérer.")
     session = _request("POST", "billing_portal/sessions", {"customer": key.stripe_customer_id, "return_url": f"{config.FRONTEND_URL}/dashboard"})
     return session["url"]
+
+
+def cancel_subscription(key: Key) -> None:
+    if not key.stripe_subscription_id:
+        return
+    subscription = _request("GET", f"subscriptions/{key.stripe_subscription_id}")
+    if subscription.get("status") not in ENDED_STATUSES:
+        _request("DELETE", f"subscriptions/{key.stripe_subscription_id}")
 
 
 def verify_event(payload: bytes, header: str | None, now: float | None = None) -> dict:
