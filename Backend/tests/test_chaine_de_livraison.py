@@ -185,3 +185,9 @@ def test_le_code_servi_par_le_site_n_est_pas_modifiable_par_le_processus_next():
     web = _service((DEPOT / "deploy" / "app" / "compose.yml").read_text(), "web")
     assert "read_only: true" in web
     assert "/app/.next/cache" in web
+
+
+def test_les_pieces_jointes_mises_en_attente_par_l_api_restent_en_memoire():
+    api = _service((DEPOT / "deploy" / "app" / "compose.yml").read_text(), "api")
+    assert re.search(r"^\s*-\s*/tmp:size=\d+m", api, re.MULTILINE)
+    assert "TMPDIR" not in (DEPOT / "Backend" / "docker" / "Dockerfile").read_text()
