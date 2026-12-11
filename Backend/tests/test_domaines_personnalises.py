@@ -286,6 +286,21 @@ def test_catch_all_ne_cree_rien_pour_un_expediteur_usurpe(client, emails, dns, m
     assert alias_catch_all(db) == 0
 
 
+@pytest.mark.parametrize("entetes_douteux", [
+    [["X-Mailgun-Spf", "Neutral"]],
+    [["X-Mailgun-Spf", "SoftFail"]],
+    [["X-Mailgun-Spf", "Pass"], ["X-Mailgun-Sflag", "Yes"], ["X-Mailgun-Sscore", "5"]],
+    [],
+])
+def test_catch_all_ne_cree_rien_pour_un_expediteur_non_authentifie_ou_signale(client, emails, dns, mailgun_domaines, db, entetes_douteux):
+    cle = inscrire(client, plan="pack")
+    catch_all_actif(client, cle, emails, dns)
+    emails.clear()
+    assert recevoir(client, "nouveau@exemple.fr", entetes_mailgun=entetes_douteux).json() == {"status": "ignored"}
+    assert alias_catch_all(db) == 0
+    assert emails == []
+
+
 def test_catch_all_ne_cree_rien_si_la_destination_n_est_pas_confirmee(client, emails, dns, mailgun_domaines, db):
     cle = inscrire(client, plan="pack")
     catch_all_actif(client, cle, emails, dns, confirmer=False)
