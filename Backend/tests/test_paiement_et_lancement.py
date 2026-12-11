@@ -1,6 +1,8 @@
+import time
 from datetime import timedelta, timezone
 
 import pytest
+from fastapi import HTTPException
 
 from app.core import config
 from app.core.keys import stored_key_id
@@ -201,3 +203,11 @@ def test_offre_plus_refusee(client, db, lance, stripe):
     cle, _ = inscrire_sans_code(client)
     assert "plus_available" not in client.get("/pack/availability").json()
     assert client.post("/billing/checkout", headers=entetes(cle), json={"plan": "plus"}).status_code == 422
+
+
+@pytest.mark.parametrize("signature", ["t=²²²²²²²²²²,v1=00", "t={maintenant},v1=éé", "t={maintenant},v1=00,v1=²"])
+def test_webhook_refuse_une_signature_non_ascii_sans_erreur_interne(stripe, signature):
+    entete = signature.format(maintenant=int(time.time()))
+    with pytest.raises(HTTPException) as refus:
+        billing_service.verify_event(b'{"type": "checkout.session.completed"}', entete)
+    assert refus.value.status_code == 400

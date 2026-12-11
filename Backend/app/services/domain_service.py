@@ -27,8 +27,8 @@ MAX_DOMAINS_PER_KEY = 3
 VERIFICATION_PREFIX = "veilix-verification="
 VERIFICATION_HOST = "_veilix"
 LOOKUP_LIFETIME_SECONDS = 4.0
-_LABEL = re.compile(r"^(?!-)[a-z0-9-]{1,63}(?<!-)$")
-_LOCAL_PART = re.compile(r"^[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$")
+_LABEL = re.compile(r"(?!-)[a-z0-9-]{1,63}(?<!-)")
+_LOCAL_PART = re.compile(r"[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?")
 RESERVED_LOCAL_PARTS = {"postmaster", "abuse"}
 DNS_FAILURES_BEFORE_UNVERIFY = 3
 REVERIFY_AFTER = timedelta(hours=24)
@@ -57,7 +57,7 @@ def normalize_domain(raw: str) -> str:
     except UnicodeError:
         raise HTTPException(status_code=400, detail="INVALID_DOMAIN")
     labels = value.split(".")
-    if len(value) > 253 or len(labels) < 2 or not all(_LABEL.match(label) for label in labels) or labels[-1].isdigit():
+    if len(value) > 253 or len(labels) < 2 or not all(_LABEL.fullmatch(label) for label in labels) or labels[-1].isdigit():
         raise HTTPException(status_code=400, detail="INVALID_DOMAIN")
     return value
 
@@ -368,7 +368,7 @@ def is_customer_domain(db: Session, name: str) -> bool:
 
 def normalize_local_part(raw: str) -> str:
     value = (raw or "").strip().lower()
-    if not _LOCAL_PART.match(value) or ".." in value or value in RESERVED_LOCAL_PARTS:
+    if not _LOCAL_PART.fullmatch(value) or ".." in value or value in RESERVED_LOCAL_PARTS:
         raise HTTPException(status_code=400, detail="INVALID_LOCAL_PART")
     return value
 

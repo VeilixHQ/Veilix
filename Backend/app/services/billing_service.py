@@ -155,12 +155,12 @@ def verify_event(payload: bytes, header: str | None, now: float | None = None) -
             timestamp = value
         elif name == "v1":
             signatures.append(value)
-    if not timestamp or not timestamp.isdigit() or not signatures:
+    if not timestamp or not (timestamp.isascii() and timestamp.isdigit()) or not signatures:
         raise HTTPException(status_code=400, detail="Signature invalide")
     if abs((now if now is not None else time.time()) - int(timestamp)) > SIGNATURE_TOLERANCE_SECONDS:
         raise HTTPException(status_code=400, detail="Signature expirée")
     expected = hmac.new(config.STRIPE_WEBHOOK_SECRET.encode(), timestamp.encode() + b"." + payload, hashlib.sha256).hexdigest()
-    if not any(hmac.compare_digest(expected, signature) for signature in signatures):
+    if not any(hmac.compare_digest(expected.encode(), signature.encode()) for signature in signatures):
         raise HTTPException(status_code=400, detail="Signature invalide")
     try:
         event = json.loads(payload)
@@ -173,7 +173,7 @@ def verify_event(payload: bytes, header: str | None, now: float | None = None) -
 
 def _key_for(db: Session, reference, customer: str | None) -> Key | None:
     key = None
-    if str(reference or "").isdigit():
+    if str(reference or "").isascii() and str(reference or "").isdigit():
         key = db.get(Key, int(reference))
     if key is None and customer:
         key = db.query(Key).filter(Key.stripe_customer_id == customer).first()
