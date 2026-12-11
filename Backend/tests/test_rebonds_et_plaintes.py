@@ -178,10 +178,10 @@ def test_plainte_d_un_correspondant_retire_la_route_puis_suspend_la_cle(client_r
     assert refus.json() == {"status": "ignored"}
 
     for i in range(3):
-        evenement(client_reel, "complained", f"plaignant-{i}@exemple.org", alias["alias_email"])
+        evenement(client_reel, "complained", f"plaignant@exemple-{i}.org", alias["alias_email"])
     db.expire_all()
     assert db.query(Key).one().status == "active"
-    assert evenement(client_reel, "complained", "plaignant-9@exemple.org", alias["alias_email"]).json() == {"status": "key_suspended"}
+    assert evenement(client_reel, "complained", "plaignant@exemple-9.org", alias["alias_email"]).json() == {"status": "key_suspended"}
     db.expire_all()
     cle = db.query(Key).one()
     assert cle.status == "suspended" and cle.suspension_reason == "abuse"
@@ -196,6 +196,15 @@ def test_plaintes_repetees_d_un_meme_correspondant_ne_suspendent_pas_la_cle(clie
     db.expire_all()
     assert db.query(Key).one().status == "active"
     assert db.query(Key).one().reply_complaints == 1
+
+
+def test_plaintes_d_un_meme_domaine_comptent_une_seule_fois(client_reel, mailgun, alias, db):
+    plaignants = [f"plaignant-{i}@exemple.org" for i in range(4)] + ["service@mail.exemple.org", "autre@EXEMPLE.org"]
+    for plaignant in plaignants:
+        assert evenement(client_reel, "complained", plaignant, alias["alias_email"]).json() == {"status": "route_removed"}
+    db.expire_all()
+    cle = db.query(Key).one()
+    assert cle.status == "active" and cle.reply_complaints == 1
 
 
 def test_reponses_vers_des_correspondants_deja_supprimes_ne_comptent_pas_comme_plaintes(client_reel, mailgun, alias, db):
