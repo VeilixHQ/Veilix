@@ -405,8 +405,7 @@ def test_lecture_des_politiques_dmarc(monkeypatch):
     assert len(appels) == avant
 
 
-def test_route_de_reponse_reservee_aux_expediteurs_authentifies_si_active(client_reel, mailgun, alias, monkeypatch, db):
-    monkeypatch.setattr(config, "REPLY_REQUIRE_AUTHENTICATED_SENDER", True)
+def test_route_de_reponse_reservee_aux_expediteurs_authentifies_par_defaut(client_reel, mailgun, alias, db):
     recevoir(client_reel, alias["alias_email"], entetes_mailgun=[["X-Mailgun-Spf", "SoftFail"]])
     douteux = mailgun.messages[0]
     assert douteux.message["Reply-To"] is None
@@ -418,16 +417,11 @@ def test_route_de_reponse_reservee_aux_expediteurs_authentifies_si_active(client
     assert db.query(ReplyRoute).count() == 1
 
 
-def test_fabrication_d_une_route_vers_une_victime_bornee_par_les_quotas(client_reel, mailgun, alias, monkeypatch):
-    monkeypatch.setattr(config, "REPLY_LIMIT_PER_KEY_HOUR", 1)
-    retours = []
+def test_aucune_route_vers_une_victime_depuis_un_expediteur_non_authentifie(client_reel, mailgun, alias, db):
     for victime in ("victime-1@cible.example", "victime-2@cible.example"):
         recevoir(client_reel, alias["alias_email"], expediteur=victime, sender="rebond@attaquant.example", entetes_mailgun=[["X-Mailgun-Spf", "SoftFail"]])
-        retours.append(parseaddr(mailgun.messages[-1].message["Reply-To"])[1])
-    mailgun.vider()
-    assert repondre(client_reel, retours[0]).json() == {"status": "replied"}
-    assert repondre(client_reel, retours[1]).status_code == 503
-    assert [envoi.data["to"] for envoi in mailgun.messages] == ["victime-1@cible.example"]
+        assert mailgun.messages[-1].message["Reply-To"] is None
+    assert db.query(ReplyRoute).count() == 0
 
 
 def test_nettoyage_de_l_adresse_reelle_insensible_a_la_casse_et_aux_encodages():
