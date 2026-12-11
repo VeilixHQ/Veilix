@@ -50,3 +50,14 @@ jobs:
         with:
           node-version: '22'
       - run: node --test .github/agent-seo/tests/*.test.mjs
+
+  deploiement:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends age
+      - run: ./deploy/tests/backup_roundtrip.sh
+      - run: ./deploy/tests/db_roles_search_path.sh
+      - run: ./deploy/tests/caddy_api.sh

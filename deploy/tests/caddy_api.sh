@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+here="$(cd "$(dirname "$0")/.." && pwd)"
+image="$(sed -n 's/^[[:space:]]*image: //p' "$here/edge/compose.yml")"
+python_image="$(sed -n 's/^FROM //p' "$here/../Backend/docker/Dockerfile")"
+name=veilix-caddy-test
+tmp="$(mktemp -d)"
+
+cleanup() {
+	docker rm -f "$name" "$name-amont" >/dev/null 2>&1 || true
+	rm -rf "$tmp"
+}
+trap cleanup EXIT
+
+fail() {
+	echo "ÉCHEC : $1" >&2
+	exit 1
+}
+
+mkdir -p "$tmp/sites-enabled" "$tmp/auth"
+cat > "$tmp/sites-enabled/test.caddy" <<'CADDY'
+http://:8080 {
+	import api 18999
+}
+
+http://:8081 {
+	import api 18998
+}
+CADDY
+
+cat > "$tmp/amont.py" <<'PY'
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+
+class Amont(BaseHTTPRequestHandler):
+    def do_POST(self):
+        if self.headers.get("Transfer-Encoding", "").lower() == "chunked":
+            while True:
+                taille = int(self.rfile.readline().split(b";")[0], 16)
+                self.rfile.read(taille + 2)
+                if taille == 0:
+                    break
+        else:
+            self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        self.send_response(200)
+        self.send_header("Content-Length", "2")
+        self.end_headers()
+        self.wfile.write(b"ok")
+
+    def log_message(self, *args):
+        pass
+
+
+ThreadingHTTPServer(("127.0.0.1", 18999), Amont).serve_forever()
+PY
+
+docker run -d --name "$name" -p 127.0.0.1:58080:8080 -p 127.0.0.1:58081:8081 \
+	-v "$here/edge/Caddyfile:/etc/caddy/Caddyfile:ro" \
+	-v "$tmp/sites-enabled:/etc/caddy/sites-enabled:ro" \
+	-v "$tmp/auth:/etc/caddy/auth:ro" \
+	"$image" >/dev/null
+docker run -d --name "$name-amont" --network "container:$name" -v "$tmp/amont.py:/amont.py:ro" "$python_image" python /amont.py >/dev/null
+for _ in $(seq 1 30); do
+	curl -s -o /dev/null http://127.0.0.1:58080/ && break
+	sleep 1
+done
+
+status() {
+	curl -s -o /dev/null -w '%{http_code}' "$@"
+}
+
+for _ in $(seq 1 30); do
+	[ "$(status -X POST --data-binary 'petit' http://127.0.0.1:58080/email/inbound)" = "200" ] && break
+	sleep 1
+done
+[ "$(status -X POST --data-binary 'petit' http://127.0.0.1:58080/email/inbound)" = "200" ] || fail "petite requête refusée"
+head -c $((40 * 1024 * 1024)) /dev/zero > "$tmp/40mio"
+[ "$(status -X POST -H 'Content-Type: multipart/form-data; boundary=x' --data-binary @"$tmp/40mio" http://127.0.0.1:58080/email/inbound)" = "200" ] || fail "message de 40 Mio refusé"
+head -c $((43 * 1024 * 1024)) /dev/zero > "$tmp/43mio"
+[ "$(status -X POST -H 'Content-Type: multipart/form-data; boundary=x' --data-binary @"$tmp/43mio" http://127.0.0.1:58080/email/inbound)" = "413" ] || fail "corps de 43 Mio accepté"
+[ "$(status -X POST -H 'Transfer-Encoding: chunked' -H 'Content-Type: multipart/form-data; boundary=x' --data-binary @"$tmp/43mio" http://127.0.0.1:58080/email/inbound)" = "413" ] || fail "corps de 43 Mio sans longueur annoncée accepté"
+head -c $((3 * 1024 * 1024)) /dev/zero > "$tmp/3mio"
+[ "$(status -X POST -H 'Content-Type: application/json' --data-binary @"$tmp/3mio" http://127.0.0.1:58080/email/inbound)" = "413" ] || fail "JSON de 3 Mio accepté"
+[ "$(status -X POST -H 'Content-Type: application/json' --data-binary '{"a":1}' http://127.0.0.1:58080/email/events)" = "200" ] || fail "petit JSON refusé"
+
+status -H 'X-Veilix-Key-Id: canari-identifiant' -H 'Authorization: Bearer canari-jeton' "http://127.0.0.1:58081/aliases?q=canari-requete" >/dev/null
+sleep 1
+logs="$(docker logs "$name" 2>&1)"
+grep -q '"status":502' <<<"$logs" || fail "erreur 502 absente du journal"
+if grep -q 'canari' <<<"$logs"; then fail "le journal contient l'URI ou un en-tête de la requête"; fi
+if grep -qE '"(remote_ip|client_ip|remote_port)"' <<<"$logs"; then fail "le journal contient l'adresse du client"; fi
+
+echo "OK : corps limités (40 Mio acceptés, 43 Mio et JSON de 3 Mio refusés), journal d'erreurs sans IP, URI ni en-têtes"

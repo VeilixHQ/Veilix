@@ -15,6 +15,8 @@ deploy/
 
 - Caddy tourne en réseau hôte : il voit l'adresse réelle des visiteurs, en IPv4 comme en IPv6, et la transmet à l'API dans `X-Real-IP` en écrasant toute valeur envoyée par le client.
 - Les piles n'exposent leurs ports que sur `127.0.0.1` : `prod` sur 3000 (site) et 8000 (API), `staging` sur 3001 et 8001. Chaque pile a son propre réseau et sa propre base.
+- Aucun journal d'accès HTTP. Le journal d'erreurs de Caddy est filtré : ni adresse IP, ni URI, ni en-têtes de requête.
+- Caddy refuse vers l'API les corps de plus de 41 Mio (2 Mio pour le JSON) avant qu'ils n'atteignent l'application.
 - Aucun journal d'accès HTTP. Les journaux des conteneurs passent par journald, gardé en mémoire et effacé au redémarrage.
 - Les sauvegardes sont chiffrées sur le serveur avec la clé publique age. La clé privée reste hors du serveur.
 
@@ -230,19 +232,27 @@ Puis recréez le compte de l'API (section 3) avec `db-roles.sh`.
 
 Si la clé maîtresse est chez Scaleway (`KEK_PROVIDER=scaleway`), la base restaurée ne se lit qu'avec l'accès à cette clé : testez la restauration avec une API branchée sur Scaleway.
 
-## 8. Tester les sauvegardes
+## 8. Tester les sauvegardes et les scripts
 
 ```bash
 ./deploy/tests/backup_roundtrip.sh
 ```
 
-Le test crée deux bases jetables, sauvegarde, vérifie que le fichier est chiffré et qu'aucune donnée n'y est lisible, restaure, compte les lignes, puis vérifie qu'une source introuvable fait échouer la sauvegarde sans rien envoyer.
+Le test crée deux bases jetables, sauvegarde, vérifie que le fichier est chiffré et qu'aucune donnée n'y est lisible, restaure en passant l'adresse sur l'entrée standard (le mot de passe ne doit jamais apparaître dans la liste des processus), compte les lignes, puis vérifie qu'une source introuvable fait échouer la sauvegarde sans rien envoyer.
 
 ```bash
 ./deploy/tests/db_roles_search_path.sh
 ```
 
-Ce second test vérifie que `db-roles.sh` reste sûr quand `veilix_app` a placé des fonctions ou des opérateurs piégés dans la base : le script et `copy-db.sh` ne cherchent les fonctions que dans `pg_catalog`, le superutilisateur n'exécute donc jamais de code créé par l'API.
+Ce test vérifie que `db-roles.sh` reste sûr quand `veilix_app` a placé des fonctions ou des opérateurs piégés dans la base : le script et `copy-db.sh` ne cherchent les fonctions que dans `pg_catalog`, le superutilisateur n'exécute donc jamais de code créé par l'API.
+
+```bash
+./deploy/tests/caddy_api.sh
+```
+
+Ce test lance Caddy avec le `Caddyfile` du dépôt devant un faux service : un message de 40 Mio passe, un corps de 43 Mio (annoncé ou non) et un JSON de 3 Mio sont refusés en `413`, et l'erreur `502` d'un service arrêté est journalisée sans IP, URI ni en-têtes.
+
+Les trois tests tournent aussi dans la CI (job `deploiement` de `tests.yml`).
 
 ## 9. Durcissement de l'hôte
 
