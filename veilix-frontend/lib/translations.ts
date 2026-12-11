@@ -26,7 +26,7 @@ export const T = {
     access: {
       badge: 'Sans compte, sans journal d’activité',
       title: 'Accédez à Veilix',
-      subtitle: 'Ni e-mail ni mot de passe : une clé générée dans votre navigateur, qui vous appartient.',
+      subtitle: 'Sans e-mail de connexion ni mot de passe : une clé générée dans votre navigateur, qui vous appartient.',
       generateBtn: 'Générer ma clé',
       keyWhy: "Comme la clé d'un coffre : personne, pas même Veilix, ne peut la remplacer. Vous choisirez ensuite comment la retrouver : passkey, fichier de récupération ou phrase de 12 mots.",
       restoreBtn: "J'ai déjà une clé",
@@ -63,7 +63,7 @@ export const T = {
     sub2: 'Votre adresse e-mail personnelle reste privée pour toujours.',
     cta1: 'Essayer gratuitement 14 jours',
     cta2: 'Découvrir le fonctionnement',
-    proofLine: 'Open source, hébergé en Europe, sans e-mail ni mot de passe',
+    proofLine: 'Open source, hébergé en Europe, sans e-mail de connexion ni mot de passe',
     demoLabel: 'Alias actifs',
     demoUrl: 'veilix.fr : Mes alias',
     active: 'ACTIF',
@@ -76,7 +76,7 @@ export const T = {
       {
         n: '1',
         title: 'Générez votre clé',
-        desc: "Pas d'email ni de mot de passe.\nUne clé cryptographique unique générée localement.",
+        desc: "Pas d'email de connexion ni de mot de passe.\nUne clé cryptographique unique générée localement.",
       },
       {
         n: '2',
@@ -214,7 +214,7 @@ export const T = {
     access: {
       badge: 'No account, no activity logs',
       title: 'Access Veilix',
-      subtitle: 'No email, no password: a key generated in your browser that belongs to you.',
+      subtitle: 'No login email, no password: a key generated in your browser that belongs to you.',
       generateBtn: 'Generate my key',
       keyWhy: 'Like the key to a safe: nobody, not even Veilix, can replace it. You will then choose how to get it back: passkey, recovery file or 12-word phrase.',
       restoreBtn: 'I already have a key',
@@ -251,7 +251,7 @@ export const T = {
     sub2: 'Your personal email address stays private for good.',
     cta1: 'Start 14-day free trial',
     cta2: 'How it works',
-    proofLine: 'Open source, hosted in Europe, no email, no password',
+    proofLine: 'Open source, hosted in Europe, no login email, no password',
     demoLabel: 'Active aliases',
     demoUrl: 'veilix.fr : My aliases',
     active: 'ACTIVE',
@@ -261,7 +261,7 @@ export const T = {
     howKicker: 'How it works',
     howTitle: 'Simple by design.',
     howSteps: [
-      { n: '1', title: 'Generate a key', desc: 'No email or password required.\nA unique cryptographic key generated locally.' },
+      { n: '1', title: 'Generate a key', desc: 'No login email or password required.\nA unique cryptographic key generated locally.' },
       { n: '2', title: 'Create aliases', desc: 'Generate your aliases in one click.\nKeep your personal email address private and send attachments (PDFs, docs...).' },
       { n: '3', title: 'Block in one click', desc: 'Reply to incoming emails directly from your alias without revealing your real address.\nSpam? Block with one click.' },
     ],
