@@ -31,9 +31,16 @@ def vieillir(db, alias_id, jours=10):
     ("a@news.boutique.fr", "boutique.fr"),
     ("a@mail.shop.co.uk", "shop.co.uk"),
     ("a@localhost", None),
+    ("a@boutique.com.ar", "boutique.com.ar"),
+    ("a@projet.github.io", "projet.github.io"),
+    ("a@News.Boutique.FR.", "boutique.fr"),
 ])
 def test_domaine_enregistrable(expediteur, attendu):
     assert leak_service.registrable_domain(expediteur) == attendu
+
+
+def test_domaines_distincts_sous_un_suffixe_a_plusieurs_niveaux():
+    assert leak_service.registrable_domain("a@boutique.com.ar") != leak_service.registrable_domain("b@autre.com.ar")
 
 
 def test_alerte_quand_un_nouveau_domaine_ecrit_apres_l_apprentissage(client, emails, db):

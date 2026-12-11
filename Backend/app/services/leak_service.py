@@ -8,12 +8,9 @@ from app.models.alias import Alias
 from app.models.alias_sender import AliasSender
 from app.models.key import Key
 from app.plans import get_effective_plan, has_pack_features
+from app.services import sender_auth
 
 LEARNING_DAYS = 7
-MULTI_PART_SUFFIXES = {
-    "co.uk", "org.uk", "ac.uk", "gov.uk", "me.uk", "com.au", "net.au", "org.au", "co.nz", "co.jp", "ne.jp",
-    "com.br", "com.mx", "com.tr", "co.za", "com.cn", "com.hk", "co.in", "co.kr", "com.sg", "gouv.fr", "asso.fr",
-}
 SUBJECT_TAG = "[Expéditeur inhabituel] "
 NOTICE = (
     "[Veilix] Expéditeur inhabituel : cet alias reçoit pour la première fois des e-mails de {domain}, "
@@ -27,13 +24,7 @@ def _utc_now() -> datetime:
 
 
 def registrable_domain(sender: str) -> str | None:
-    domain = (sender or "").rpartition("@")[2].strip().lower().rstrip(".")
-    labels = [label for label in domain.split(".") if label]
-    if len(labels) < 2:
-        return None
-    if len(labels) >= 3 and ".".join(labels[-2:]) in MULTI_PART_SUFFIXES:
-        return ".".join(labels[-3:])
-    return ".".join(labels[-2:])
+    return sender_auth.organizational_domain((sender or "").rpartition("@")[2])
 
 
 def _naive(value: datetime | None) -> datetime | None:
