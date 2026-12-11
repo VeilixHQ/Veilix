@@ -256,7 +256,7 @@ Les trois tests tournent aussi dans la CI (job `deploiement` de `tests.yml`).
 
 ## 9. Durcissement de l'hôte
 
-Pare-feu local, en plus de celui de Hetzner : tout est refusé sauf le web (80, 443) et le ping.
+Pare-feu local, en plus de celui de Hetzner : tout est refusé en entrée sauf le web (80, 443) et le ping. Ce pare-feu ne voit pas les ports publiés par Docker, qui passent par la chaîne `forward` après une redirection : c'est pourquoi `host/daemon.json` publie par défaut sur `127.0.0.1` (`"ip"`), et un port ouvert sur Internet doit être écrit explicitement (`0.0.0.0:port:port`) et autorisé dans le pare-feu Hetzner, qui reste la seule barrière pour ces ports.
 
 ```bash
 sudo install -m 644 /opt/veilix/deploy/host/veilix-firewall.service /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now veilix-firewall

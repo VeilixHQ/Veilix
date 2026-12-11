@@ -3,6 +3,7 @@
   "log-opts": {
     "tag": "{{.Name}}"
   },
+  "ip": "127.0.0.1",
   "live-restore": true,
   "no-new-privileges": true
 }

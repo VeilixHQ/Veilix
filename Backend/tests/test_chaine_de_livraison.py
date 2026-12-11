@@ -204,3 +204,16 @@ def test_aucun_serveur_mcp_distant_n_est_declare_dans_le_depot():
         if serveur.get("type") in ("http", "sse") or "url" in serveur
     ]
     assert distants == []
+
+
+def _reglages(fichier):
+    return dict(
+        ligne.split("=", 1)
+        for ligne in (DEPOT / "deploy" / "host" / fichier).read_text().splitlines()
+        if "=" in ligne and not ligne.startswith(("#", "["))
+    )
+
+
+def test_docker_ne_publie_par_defaut_que_sur_la_boucle_locale():
+    assert json.loads((DEPOT / "deploy" / "host" / "daemon.json").read_text()).get("ip") == "127.0.0.1"
+
