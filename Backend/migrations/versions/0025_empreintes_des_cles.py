@@ -5,8 +5,8 @@ from alembic import op
 
 from app.core.keys import STORED_KEY_PREFIX, stored_key_id
 
-revision: str = "0019_empreintes_des_cles"
-down_revision: Union[str, Sequence[str], None] = "0018_conversion_par_compte"
+revision: str = "0025_empreintes_des_cles"
+down_revision: Union[str, Sequence[str], None] = "0024_objet_pgp_protege"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
