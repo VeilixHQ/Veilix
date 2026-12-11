@@ -52,7 +52,11 @@ if [ "${values[ACME]:-false}" = "true" ]; then
 	plan+=$'\n'"$(render "$here/plan-tls.ndjson")"
 fi
 
-compose=(docker compose --project-directory "$here" -f "$here/compose.yml" --env-file "$env_file")
+compose=(docker compose --project-directory "$here" -f "$here/compose.yml")
+if [ -n "${2:-}" ]; then
+	compose+=(-f "$(realpath "$2")")
+fi
+compose+=(--env-file "$env_file")
 "${compose[@]}" up -d --wait --wait-timeout 120 stalwart
 printf '%s\n' "$plan" | "${compose[@]}" --profile outils run --rm -T cli --no-color apply --stdin --quiet
 "${compose[@]}" restart stalwart
