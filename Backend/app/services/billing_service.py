@@ -56,7 +56,17 @@ def plan_of_price(price_id: str | None) -> str | None:
     return None
 
 
-def _request(method: str, path: str, data: dict | None = None, idempotency: str | None = None) -> dict:
+def _missing(response: httpx.Response) -> bool:
+    if response.status_code == 404:
+        return True
+    try:
+        error = response.json().get("error") or {}
+    except (ValueError, AttributeError):
+        return False
+    return response.status_code < 500 and isinstance(error, dict) and error.get("code") == "resource_missing"
+
+
+def _request(method: str, path: str, data: dict | None = None, idempotency: str | None = None, missing_ok: bool = False) -> dict | None:
     headers = {"Idempotency-Key": idempotency} if idempotency else None
     try:
         response = httpx.request(
@@ -70,6 +80,8 @@ def _request(method: str, path: str, data: dict | None = None, idempotency: str 
     except httpx.HTTPError as exc:
         logger.error("Stripe injoignable : %s", type(exc).__name__)
         raise HTTPException(status_code=502, detail=UNAVAILABLE)
+    if missing_ok and _missing(response):
+        return None
     if response.status_code >= 400:
         logger.error("Stripe a refusé la requête %s (HTTP %d).", path.split("/")[0], response.status_code)
         raise HTTPException(status_code=502, detail=UNAVAILABLE)
@@ -148,9 +160,13 @@ def portal_url(key: Key) -> str:
 def cancel_subscription(key: Key) -> None:
     if not key.stripe_subscription_id:
         return
-    subscription = _request("GET", f"subscriptions/{key.stripe_subscription_id}")
-    if subscription.get("status") not in ENDED_STATUSES:
-        _request("DELETE", f"subscriptions/{key.stripe_subscription_id}")
+    path = f"subscriptions/{key.stripe_subscription_id}"
+    subscription = _request("GET", path, missing_ok=True)
+    if subscription is None:
+        logger.warning("Abonnement Stripe introuvable : considéré comme déjà résilié.")
+        return
+    if subscription.get("status") not in ENDED_STATUSES and _request("DELETE", path, missing_ok=True) is None:
+        logger.warning("Abonnement Stripe disparu pendant la résiliation : considéré comme déjà résilié.")
 
 
 def verify_event(payload: bytes, header: str | None, now: float | None = None) -> dict:

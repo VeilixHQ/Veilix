@@ -276,6 +276,54 @@ def test_suppression_du_compte_refusee_si_stripe_ne_resilie_pas(client, db, lanc
     assert cle_en_base(db, cle).status == "active"
 
 
+def test_suppression_du_compte_si_stripe_ne_connait_pas_l_abonnement(client, db, lance, stripe):
+    cle = abonne_actif(client, db, stripe)
+    del stripe.abonnements["sub_6"]
+    assert client.delete("/key/me", headers=entetes(cle)).status_code == 204
+    assert not [appel for appel in stripe.appels if appel[0] == "DELETE"]
+    db.expire_all()
+    assert db.query(Key).filter(Key.key_id == stored_key_id(cle)).first() is None
+
+
+def test_suppression_du_compte_si_l_abonnement_disparait_pendant_la_resiliation(client, db, lance, stripe, monkeypatch):
+    cle = abonne_actif(client, db, stripe)
+    repondre = stripe.request
+
+    def abonnement_disparu(method, url, **options):
+        if method == "DELETE":
+            return httpx.Response(400, json={"error": {"code": "resource_missing", "message": "No such subscription"}})
+        return repondre(method, url, **options)
+
+    monkeypatch.setattr(billing_service.httpx, "request", abonnement_disparu)
+    assert client.delete("/key/me", headers=entetes(cle)).status_code == 204
+    db.expire_all()
+    assert db.query(Key).filter(Key.key_id == stored_key_id(cle)).first() is None
+
+
+@pytest.mark.parametrize("panne", [httpx.ConnectError("injoignable"), httpx.Response(503, json={})])
+def test_suppression_du_compte_refusee_si_stripe_est_en_panne(client, db, lance, stripe, monkeypatch, panne):
+    cle = abonne_actif(client, db, stripe)
+
+    def stripe_en_panne(method, url, **options):
+        if isinstance(panne, Exception):
+            raise panne
+        return panne
+
+    monkeypatch.setattr(billing_service.httpx, "request", stripe_en_panne)
+    assert client.delete("/key/me", headers=entetes(cle)).status_code == 502
+    assert cle_en_base(db, cle).status == "active"
+
+
+def test_suppression_sans_stripe_configure_ni_abonnement(client, db, monkeypatch):
+    monkeypatch.setattr(config, "STRIPE_SECRET_KEY", "")
+    monkeypatch.setattr(billing_service.httpx, "request", lambda *args, **options: pytest.fail("Stripe ne doit pas être appelé"))
+    cle = nouvelle_cle()
+    assert client.post("/key/register", json=corps_d_inscription(cle, code_d_acces("public"))).status_code == 200
+    assert client.delete("/key/me", headers=entetes(cle)).status_code == 204
+    db.expire_all()
+    assert db.query(Key).filter(Key.key_id == stored_key_id(cle)).first() is None
+
+
 def test_suppression_sans_appel_si_l_abonnement_est_deja_termine(client, db, lance, stripe):
     cle = abonne_actif(client, db, stripe)
     stripe.abonnements["sub_6"]["status"] = "canceled"
