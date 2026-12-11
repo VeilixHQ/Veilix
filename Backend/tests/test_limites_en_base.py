@@ -131,6 +131,27 @@ def test_empreintes_d_ip_effacees_a_chaque_passage_du_planificateur(client, monk
     assert len(compartiments) == 2
 
 
+def test_purge_des_empreintes_d_ip_malgre_l_echec_d_une_autre_tache(monkeypatch, caplog):
+    from app.core import scheduler
+    from app.services import beta_service, digest_service
+
+    def en_panne(*args, **kwargs):
+        raise RuntimeError("panne")
+
+    monkeypatch.setattr(rate_limit, "PURGE_ONE_IN", 10**9)
+    monkeypatch.setattr(beta_service, "tick", en_panne)
+    monkeypatch.setattr(digest_service, "send_due", en_panne)
+    with engine.begin() as conn:
+        conn.execute(text("INSERT INTO rate_limits (bucket, window_start, hits) VALUES ('verify:ancienne', now() - interval '49 hours', 3)"))
+    with caplog.at_level("ERROR"):
+        rapport = scheduler.run_once()
+    assert rapport["rate_limits_purged"] == 1
+    assert "domains" in rapport
+    assert lignes("rate_limits") == []
+    assert "Échec des tâches bêta : RuntimeError" in caplog.text
+    assert "Échec des rapports hebdomadaires : RuntimeError" in caplog.text
+
+
 def test_reservations_simultanees_plafonnees_et_rendues():
     with ThreadPoolExecutor(max_workers=12) as executeur:
         reservations = list(executeur.map(lambda _: rate_limit.reserve("fwd-test", "alias-1", 5, 3600), range(30)))

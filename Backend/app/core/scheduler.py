@@ -12,9 +12,18 @@ logger = logging.getLogger("veilix.scheduler")
 LOCK_ID = 7_402_917
 
 
-def run_once() -> dict | None:
+def _tasks(db) -> tuple:
     from app.services import beta_service, digest_service, domain_service
 
+    return (
+        (None, "des tâches bêta", lambda: beta_service.tick(db)),
+        ("digests", "des rapports hebdomadaires", lambda: digest_service.send_due(db)),
+        ("domains", "de la revérification des domaines", lambda: domain_service.reverify_domains(db)),
+        ("rate_limits_purged", "de la purge des compteurs de limitation", rate_limit.purge_expired),
+    )
+
+
+def run_once() -> dict | None:
     with engine.connect() as conn:
         acquired = conn.execute(text("SELECT pg_try_advisory_lock(:id)"), {"id": LOCK_ID}).scalar()
         if not acquired:
@@ -22,21 +31,18 @@ def run_once() -> dict | None:
         try:
             db = SessionLocal()
             try:
-                report = beta_service.tick(db)
-                try:
-                    report["digests"] = digest_service.send_due(db)
-                except Exception as exc:
-                    db.rollback()
-                    logger.error("Échec des rapports hebdomadaires : %s", type(exc).__name__)
-                try:
-                    report["domains"] = domain_service.reverify_domains(db)
-                except Exception as exc:
-                    db.rollback()
-                    logger.error("Échec de la revérification des domaines : %s", type(exc).__name__)
-                try:
-                    report["rate_limits_purged"] = rate_limit.purge_expired()
-                except Exception as exc:
-                    logger.error("Échec de la purge des compteurs de limitation : %s", type(exc).__name__)
+                report = {}
+                for name, label, task in _tasks(db):
+                    try:
+                        result = task()
+                    except Exception as exc:
+                        db.rollback()
+                        logger.error("Échec %s : %s", label, type(exc).__name__)
+                        continue
+                    if name is None:
+                        report.update(result or {})
+                    else:
+                        report[name] = result
                 return report
             finally:
                 db.close()
