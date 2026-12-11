@@ -12,7 +12,7 @@ from app.models.destination import DestinationVerification
 from app.models.key import Key
 from app.models.reply_complaint import ReplyComplaint
 from app.models.reply_route import ReplyRoute
-from app.services import email_service, reply_service
+from app.services import email_service, leak_service, reply_service
 from app.services.inbound_service import destination_of, normalize_address
 
 logger = logging.getLogger("veilix.delivery")
@@ -129,8 +129,13 @@ def _destination_event(db: Session, name: str, severity: str, reason: str, recip
     return _soft_failure(db, email_hmac, now)
 
 
+def _complainant_hmac(recipient: str) -> str:
+    domain = leak_service.registrable_domain(recipient) or recipient.rpartition("@")[2] or recipient
+    return hash_email(f"reply-complaint-domain:{domain}")
+
+
 def _new_complainant(db: Session, key: Key, recipient: str, now: datetime) -> bool:
-    correspondent_hmac = hash_email(recipient)
+    correspondent_hmac = _complainant_hmac(recipient)
     previous = db.query(ReplyComplaint).filter(ReplyComplaint.key_id == key.id, ReplyComplaint.correspondent_hmac == correspondent_hmac).first()
     if previous is None:
         db.add(ReplyComplaint(key_id=key.id, correspondent_hmac=correspondent_hmac, complained_at=now))
