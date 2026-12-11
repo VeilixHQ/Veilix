@@ -73,22 +73,21 @@ async def _read_attachments(uploads: list[UploadFile]) -> list[tuple[str, bytes,
     return attachments
 
 
-async def _refuse_flooders(request: Request) -> str:
+async def _refuse_bad_signature(request: Request) -> None:
     address = client_ip(request)
     limit = config.WEBHOOK_BAD_SIGNATURES_PER_HOUR
-    if await run_in_threadpool(rate_limit.blocked, BAD_SIGNATURE_SCOPE, address, limit, BAD_SIGNATURE_WINDOW):
+    if not await run_in_threadpool(rate_limit.allow, BAD_SIGNATURE_SCOPE, address, limit, BAD_SIGNATURE_WINDOW):
         raise HTTPException(status_code=429, detail="Trop de requêtes. Réessayez plus tard.")
-    return address
+    raise HTTPException(status_code=403, detail="Signature invalide")
 
 
-async def _authenticate(data: dict, address: str) -> str:
+async def _authenticate(request: Request, data: dict) -> str:
     timestamp = str(data.get("timestamp") or "")
     token = str(data.get("token") or "")
     signature = str(data.get("signature") or "")
     if not mailgun.verify_signature(timestamp, token, signature):
-        await run_in_threadpool(rate_limit.allow, BAD_SIGNATURE_SCOPE, address, config.WEBHOOK_BAD_SIGNATURES_PER_HOUR, BAD_SIGNATURE_WINDOW)
         logger.warning("Signature Mailgun invalide.")
-        raise HTTPException(status_code=403, detail="Signature invalide")
+        await _refuse_bad_signature(request)
     return token
 
 
@@ -117,10 +116,9 @@ def _process_once(db: Session, message: InboundMessage) -> dict:
 
 @router.post("/email/inbound")
 async def inbound(request: Request, db: Session = Depends(get_db)):
-    address = await _refuse_flooders(request)
     data, uploads, form = await _read_payload(request, MAX_BODY_BYTES)
     try:
-        token = await _authenticate(data, address)
+        token = await _authenticate(request, data)
         if not await run_in_threadpool(mailgun.claim_token, token):
             if await run_in_threadpool(mailgun.token_completed, token):
                 logger.warning("Webhook Mailgun rejoue.")
@@ -167,10 +165,9 @@ async def inbound(request: Request, db: Session = Depends(get_db)):
 
 @router.post("/email/events")
 async def events(request: Request, db: Session = Depends(get_db)):
-    address = await _refuse_flooders(request)
     data, _, form = await _read_payload(request, MAX_EVENT_BYTES)
     try:
-        token = await _authenticate(data, address)
+        token = await _authenticate(request, data)
         event = data.get("event-data")
         if not isinstance(event, dict):
             raise HTTPException(status_code=400, detail="Requete invalide")
