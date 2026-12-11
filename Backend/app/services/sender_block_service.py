@@ -1,3 +1,4 @@
+import idna
 from email_validator import EmailNotValidError, validate_email
 from fastapi import HTTPException
 from sqlalchemy import update
@@ -31,8 +32,18 @@ def normalize_pattern(raw: str) -> str:
     return f"@{domain}"
 
 
-def _domain_patterns(sender: str) -> list[str]:
-    domain = sender.rpartition("@")[2]
+def _domain_forms(domain: str) -> list[str]:
+    domain = domain.rstrip(".")
+    forms = [domain]
+    try:
+        ascii_domain = idna.encode(domain, uts46=True).decode("ascii")
+        forms += [ascii_domain, idna.decode(ascii_domain)]
+    except UnicodeError:
+        pass
+    return list(dict.fromkeys(forms))
+
+
+def _domain_patterns(domain: str) -> list[str]:
     labels = domain.split(".")
     return [f"@{'.'.join(labels[i:])}" for i in range(len(labels) - 1)]
 
@@ -41,7 +52,11 @@ def candidates(sender: str) -> list[str]:
     sender = (sender or "").strip().lower()
     if "@" not in sender:
         return []
-    return [hash_email(sender)] + [hash_email(pattern) for pattern in _domain_patterns(sender)]
+    local, _, domain = sender.rpartition("@")
+    patterns = []
+    for form in _domain_forms(domain):
+        patterns += [f"{local}@{form}", *_domain_patterns(form)]
+    return [hash_email(pattern) for pattern in dict.fromkeys(patterns)]
 
 
 def matching_block(db: Session, alias_id: int, sender: str) -> BlockedSender | None:
