@@ -1,4 +1,5 @@
 import json
+import quopri
 import secrets
 import smtplib
 from dataclasses import dataclass, field
@@ -198,6 +199,7 @@ def avis_de_non_remise(
     action: str = "failed",
     mta_rapporteur: str = "mx.exemple.net",
     avec_entetes: bool = True,
+    message_complet: bool = False,
 ) -> bytes:
     limite = "limite-" + secrets.token_hex(6)
     lignes = [
@@ -225,7 +227,16 @@ def avis_de_non_remise(
         f"Diagnostic-Code: smtp; {statut.replace('.', '')[0]}50 {statut} utilisateur inconnu",
         "",
     ]
-    if avec_entetes:
+    if message_complet:
+        renvoye = f"From: {origine}\r\nTo: {destinataire_en_echec}\r\nSubject: Facture de novembre\r\n\r\nBonjour\r\n".encode()
+        lignes += [
+            f"--{limite}",
+            'Content-Type: message/rfc822; charset="utf-8"',
+            "Content-Transfer-Encoding: quoted-printable",
+            "",
+            quopri.encodestring(renvoye).decode(),
+        ]
+    elif avec_entetes:
         lignes += [
             f"--{limite}",
             "Content-Type: text/rfc822-headers",
