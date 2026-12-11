@@ -86,3 +86,11 @@ def test_liens_retires_des_reponses(client, emails, alias_actif):
     envoye = emails[1]
     assert "/action#t=" not in envoye["text"]
     assert "/action#t=" not in envoye.get("html", "")
+
+
+@pytest.mark.parametrize("jeton", ["off.1.-.1.ééééééééé", "off.²².-.99999999999.abc", "off.1.-.²²²²²²²²²².abcdef", "block.1.-.1.0123456789abcdef0123456789abcdef"])
+def test_jeton_d_action_mal_forme_refuse_sans_erreur_interne(client, jeton):
+    for chemin in ("/action/preview", "/action/apply"):
+        reponse = client.post(chemin, json={"token": jeton})
+        assert reponse.status_code == 400
+        assert reponse.json()["detail"] == "ACTION_INVALID"

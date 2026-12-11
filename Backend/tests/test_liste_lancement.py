@@ -110,3 +110,8 @@ def test_inscription_comptee_par_canal_une_seule_fois(client, emails, db, lancem
     inscrire_liste(client, "pub@example.com", channel="googleads")
     lignes = {(r.channel, r.event): r.count for r in db.query(AcquisitionDaily).all()}
     assert lignes == {("chatgpt", "waitlist"): 1, ("googleads", "waitlist"): 1}
+
+
+@pytest.mark.parametrize("jeton", ["²²²", "1.é", "١.0123456789abcdef0123456789abcdef", "1.0123456789abcdef0123456789abcdef\n"])
+def test_retrait_refuse_un_jeton_non_ascii_sans_erreur_interne(client, jeton):
+    assert client.post("/launch/leave", json={"token": jeton}).status_code == 404

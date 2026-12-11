@@ -1,6 +1,7 @@
 import hashlib
 import hmac
 import logging
+import re
 from datetime import datetime
 
 from fastapi import HTTPException
@@ -16,6 +17,7 @@ from app.services.beta_service import _day_fr, now_utc, seat_identity
 logger = logging.getLogger("veilix.launch")
 
 BATCH_SIZE = 300
+LEAVE_TOKEN_PATTERN = re.compile(r"([0-9]{1,12})\.[0-9a-f]{32}")
 
 
 def opens_at() -> datetime | None:
@@ -94,10 +96,10 @@ def signup(db: Session, email: str, consent: bool) -> bool:
 
 
 def leave(db: Session, token: str) -> bool:
-    ident, _, _ = (token or "").partition(".")
-    if not ident.isdigit():
+    match = LEAVE_TOKEN_PATTERN.fullmatch(token or "")
+    if not match:
         return False
-    record = db.get(LaunchSignup, int(ident))
+    record = db.get(LaunchSignup, int(match.group(1)))
     if not record or not hmac.compare_digest(leave_token(record), token):
         return False
     db.delete(record)

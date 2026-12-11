@@ -3,7 +3,7 @@ import re
 import httpx
 
 RANGE_URL = "https://api.pwnedpasswords.com/range/{}"
-PREFIX_PATTERN = re.compile(r"^[0-9A-F]{5}$")
+PREFIX_PATTERN = re.compile(r"[0-9A-F]{5}")
 
 
 class PwnedUnavailable(Exception):
@@ -12,7 +12,7 @@ class PwnedUnavailable(Exception):
 
 def valid_prefix(prefix: str) -> str | None:
     value = (prefix or "").upper()
-    return value if PREFIX_PATTERN.match(value) else None
+    return value if PREFIX_PATTERN.fullmatch(value) else None
 
 
 def fetch_range(prefix: str) -> str:

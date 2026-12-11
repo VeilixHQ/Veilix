@@ -1,4 +1,5 @@
 import pytest
+from fastapi import HTTPException
 
 from app.core import config
 from app.models.alias import Alias
@@ -521,3 +522,10 @@ def test_pas_d_alerte_hors_offre_pack(client, emails, dns, mailgun_domaines, db)
     for jours in (2, 4, 6):
         reverifier(db, jours)
     assert alertes(emails) == []
+
+
+@pytest.mark.parametrize("brut", ["a\n.example.com", "exemple\n.fr"])
+def test_domaine_avec_saut_de_ligne_refuse(brut):
+    with pytest.raises(HTTPException) as refus:
+        domain_service.normalize_domain(brut)
+    assert refus.value.detail == "INVALID_DOMAIN"

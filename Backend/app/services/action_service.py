@@ -12,8 +12,8 @@ from app.models.alias import Alias
 from app.services import reply_service, sender_block_service
 
 TOKEN_TTL_SECONDS = 60 * 24 * 3600
-KINDS = ("off", "block")
 SIGNATURE_LENGTH = 32
+TOKEN_PATTERN = re.compile(rf"(off|block)\.([0-9]{{1,12}})\.(-|[0-9a-f]{{32}})\.([0-9]{{1,12}})\.([0-9a-f]{{{SIGNATURE_LENGTH}}})")
 
 
 def _secret() -> bytes:
@@ -37,13 +37,11 @@ def make_token(kind: str, alias_id: int, route_token: str | None = None, now: in
 
 
 def _parse(token: str, now: int | None = None) -> tuple[str, int, str | None]:
-    parts = (token or "").strip().split(".")
-    if len(parts) != 5:
+    match = TOKEN_PATTERN.fullmatch((token or "").strip())
+    if not match:
         raise HTTPException(status_code=400, detail="ACTION_INVALID")
-    kind, alias_id, route_token, expires, signature = parts
-    payload = ".".join(parts[:4])
-    if kind not in KINDS or not alias_id.isdigit() or not expires.isdigit():
-        raise HTTPException(status_code=400, detail="ACTION_INVALID")
+    kind, alias_id, route_token, expires, signature = match.groups()
+    payload = ".".join((kind, alias_id, route_token, expires))
     if not hmac.compare_digest(_sign(payload), signature):
         raise HTTPException(status_code=400, detail="ACTION_INVALID")
     if int(expires) < (now if now is not None else _now()):
