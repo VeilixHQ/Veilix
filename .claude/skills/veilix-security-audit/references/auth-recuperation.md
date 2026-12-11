@@ -5,7 +5,7 @@ Modèle de Veilix : le navigateur dérive d'une graine un `keyId` de 64 caractè
 Pour chaque contrôle : lire le code cité, suivre les appels jusqu'au bout, et ne conclure qu'avec une preuve dans le code.
 
 ## AUTH-01 Entropie et dérivation du keyId
-- Vérifier : la graine vient de `crypto.getRandomValues` avec au moins 256 bits, la dérivation (HKDF ou PBKDF2) sépare les usages (keyId, clé de signature) par des `info` distincts, et la troncature `slice(0, 32)` ne réduit pas l'entropie.
+- Vérifier : la graine vient de `crypto.getRandomValues` avec au moins 128 bits (12 mots BIP39), la dérivation (HKDF ou PBKDF2) sépare les usages (keyId, clé de signature) par des `info` distincts, et la troncature `slice(0, 32)` ne réduit pas l'entropie.
 - Où : `veilix-frontend/lib/crypto.ts`, `veilix-frontend/lib/recovery.ts`.
 - Faille si : graine courte, `Math.random`, même matériau réutilisé pour deux usages, phrase BIP39 sans checksum vérifié.
 
