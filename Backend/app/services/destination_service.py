@@ -120,21 +120,17 @@ def request_confirmation(db: Session, key_id: int, destination_email: str, email
     )
     if sent_to_destination >= MAX_SENDS_PER_DESTINATION:
         raise HTTPException(status_code=429, detail=TOO_MANY_SENDS)
-    if not _sending_allowed(key_id, email_hmac):
+    reservations = _reserve_sending(key_id, email_hmac)
+    if reservations is None:
         db.rollback()
         raise HTTPException(status_code=429, detail=TOO_MANY_SENDS)
 
-    health = db.query(DestinationHealth).filter(DestinationHealth.email_hmac == email_hmac).first()
-    if health and health.state == "suspended":
-        email_service.clear_suppression(destination_email)
-
     token = secrets.token_urlsafe(32)
     try:
-        email_service.send_destination_confirmation(destination_email, f"{FRONTEND_URL}/confirm#token={token}")
-    except Exception as exc:
-        db.rollback()
-        logger.error("Echec de l'envoi de confirmation : %s", type(exc).__name__)
-        raise HTTPException(status_code=502, detail="Envoi de l'e-mail de confirmation impossible. Réessayez plus tard.")
+        _send_confirmation(db, destination_email, email_hmac, token)
+    except BaseException:
+        rate_limit.release(reservations)
+        raise
 
     _remember_email(db, record, key_id, destination_email)
     record.token_hash = _hash_token(token)
@@ -147,11 +143,27 @@ def request_confirmation(db: Session, key_id: int, destination_email: str, email
         db.rollback()
         raise HTTPException(status_code=429, detail="Un e-mail de confirmation vient d'être envoyé. Patientez quelques minutes.")
 
-def _sending_allowed(key_id: int, email_hmac: str) -> bool:
-    return (
-        rate_limit.allow(SENDS_PER_KEY_AND_DESTINATION_SCOPE, f"{key_id}:{email_hmac}", MAX_SENDS_PER_KEY_AND_DESTINATION, SEND_WINDOW_SECONDS)
-        and rate_limit.allow(SENDS_PER_DESTINATION_SCOPE, email_hmac, MAX_SENDS_PER_DESTINATION, SEND_WINDOW_SECONDS)
-    )
+def _send_confirmation(db: Session, destination_email: str, email_hmac: str, token: str) -> None:
+    health = db.query(DestinationHealth).filter(DestinationHealth.email_hmac == email_hmac).first()
+    if health and health.state == "suspended":
+        email_service.clear_suppression(destination_email)
+    try:
+        email_service.send_destination_confirmation(destination_email, f"{FRONTEND_URL}/confirm#token={token}")
+    except Exception as exc:
+        db.rollback()
+        logger.error("Echec de l'envoi de confirmation : %s", type(exc).__name__)
+        raise HTTPException(status_code=502, detail="Envoi de l'e-mail de confirmation impossible. Réessayez plus tard.")
+
+
+def _reserve_sending(key_id: int, email_hmac: str) -> list | None:
+    per_key = rate_limit.reserve(SENDS_PER_KEY_AND_DESTINATION_SCOPE, f"{key_id}:{email_hmac}", MAX_SENDS_PER_KEY_AND_DESTINATION, SEND_WINDOW_SECONDS)
+    if per_key is None:
+        return None
+    per_destination = rate_limit.reserve(SENDS_PER_DESTINATION_SCOPE, email_hmac, MAX_SENDS_PER_DESTINATION, SEND_WINDOW_SECONDS)
+    if per_destination is None:
+        rate_limit.release([per_key])
+        return None
+    return [per_key, per_destination]
 
 
 def confirm_destination(db: Session, token: str) -> int:

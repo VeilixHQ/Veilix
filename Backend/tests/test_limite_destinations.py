@@ -1,4 +1,8 @@
+from sqlalchemy import text
+
+from app.db.session import engine
 from app.models.key import Key
+from app.services import email_service
 from tests.conftest import entetes, inscrire
 
 
@@ -99,3 +103,35 @@ def test_boites_en_attente_retirees_comptees_dans_le_plafond(client, emails):
     assert refus.status_code == 429
     assert refus.json()["detail"] == "Trop d'adresses en attente de confirmation. Réessayez plus tard."
     assert confirmations_envoyees_a(emails, "cible5@example.com") == 0
+
+
+def test_envoi_de_confirmation_en_echec_ne_consomme_pas_de_renvoi(client, emails, monkeypatch):
+    cle = inscrire(client)
+    capturer = email_service._post_mailgun
+    pannes = [3]
+
+    def relais_en_panne(data, files=None, domain=None):
+        if pannes[0] > 0:
+            pannes[0] -= 1
+            raise email_service.MailgunError("HTTP 503")
+        capturer(data, files, domain)
+
+    monkeypatch.setattr(email_service, "_post_mailgun", relais_en_panne)
+    echecs = [client.post("/destinations", headers=entetes(cle), json={"email": "victime@example.com"}).status_code for _ in range(3)]
+    assert echecs == [502] * 3
+    codes = [ajouter_puis_retirer(client, cle, "victime@example.com").status_code for _ in range(4)]
+    assert codes == [200, 200, 200, 429]
+    assert confirmations_envoyees_a(emails, "victime@example.com") == 3
+
+
+def test_refus_par_le_plafond_de_l_adresse_ne_consomme_pas_le_plafond_du_compte(client, emails):
+    for _ in range(3):
+        cle = inscrire(client)
+        for _ in range(2):
+            assert ajouter_puis_retirer(client, cle, "victime@example.com").status_code == 200
+    dernier = inscrire(client)
+    assert [ajouter_puis_retirer(client, dernier, "victime@example.com").status_code for _ in range(3)] == [429] * 3
+    with engine.begin() as conn:
+        conn.execute(text("UPDATE rate_limits SET window_start = window_start - interval '25 hours' WHERE bucket LIKE 'dest-confirm:%'"))
+    codes = [ajouter_puis_retirer(client, dernier, "victime@example.com").status_code for _ in range(4)]
+    assert codes == [200, 200, 200, 429]
