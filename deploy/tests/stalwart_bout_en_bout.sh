@@ -1,0 +1,302 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+here="$(cd "$(dirname "$0")/.." && pwd)"
+backend="$here/../Backend"
+db_image="$(sed -n 's/^[[:space:]]*image: //p' "$here/app/compose.yml")"
+relay_image=ghcr.io/axllent/mailpit:v1.35.0@sha256:e8e223dffcee725fc0e54371980e4c640a8994bcc38426a381f71988ef0749ec
+python_image="$(sed -n 's/^FROM //p' "$backend/docker/Dockerfile")"
+api_image="${API_IMAGE:-}"
+prefix=veilix-sbe
+project="$prefix-mail"
+prod_net="$prefix-prod-mail"
+staging_net="$prefix-staging-mail"
+ext_net="$prefix-ext"
+mail_net="${project}_default"
+tmp="$(mktemp -d)"
+hostname=mx.veilix.test
+domain=alias.veilix.test
+staging_domain=alias.staging.veilix.test
+hook_secret="$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+smtp_password="$(head -c 18 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+
+cleanup() {
+	docker rm -f "$prefix-api" "$prefix-db" "$prefix-relay" >/dev/null 2>&1 || true
+	if [ -f "$tmp/mail.env" ]; then
+		docker compose --project-directory "$here/mail" -f "$here/mail/compose.yml" --env-file "$tmp/mail.env" down -v >/dev/null 2>&1 || true
+	fi
+	docker network rm "$mail_net" "$prod_net" "$staging_net" "$ext_net" >/dev/null 2>&1 || true
+	if [ -z "${API_IMAGE:-}" ]; then
+		docker rmi "$prefix-api:essai" >/dev/null 2>&1 || true
+	fi
+	rm -rf "$tmp"
+}
+trap cleanup EXIT
+
+fail() {
+	echo "ÉCHEC : $1" >&2
+	exit 1
+}
+
+if [ -z "$api_image" ]; then
+	api_image="$prefix-api:essai"
+	docker build -q -f "$backend/docker/Dockerfile" -t "$api_image" "$backend" >/dev/null
+fi
+
+docker network create --internal "$prod_net" >/dev/null
+docker network create --internal "$staging_net" >/dev/null
+docker network create "$ext_net" >/dev/null
+docker run -d --name "$prefix-db" --network "$ext_net" --network-alias db \
+	-e POSTGRES_USER=veilix -e POSTGRES_PASSWORD=veilix -e POSTGRES_DB=veilix "$db_image" >/dev/null
+docker run -d --name "$prefix-relay" --network "$ext_net" --network-alias relay "$relay_image" \
+	--smtp-auth-accept-any --smtp-auth-allow-insecure >/dev/null
+
+cat > "$tmp/mail.env" <<ENV
+COMPOSE_PROJECT_NAME=$project
+SMTP_PUBLISH=127.0.0.1:55025
+ADMIN_PORT=58025
+MEM_STALWART=512m
+PROD_MAIL_NETWORK=$prod_net
+STAGING_MAIL_NETWORK=$staging_net
+STALWART_ADMIN_PASSWORD=$(head -c 18 /dev/urandom | od -An -tx1 | tr -d ' \n')
+MAIL_HOSTNAME=$hostname
+PROD_DOMAIN=$domain
+STAGING_DOMAIN=$staging_domain
+BOUNCE_LOCAL_PART=bounces
+PROD_HOOK_URL=http://$prefix-prod-api:8000/email/inbound/stalwart
+STAGING_HOOK_URL=http://$prefix-staging-api:8000/email/inbound/stalwart
+HOOK_SECRET_PROD=$hook_secret
+HOOK_SECRET_STAGING=$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')
+SMTP_PASSWORD_PROD=$smtp_password
+SMTP_PASSWORD_STAGING=$(head -c 18 /dev/urandom | od -An -tx1 | tr -d ' \n')
+RELAY_HOST=relay
+RELAY_PORT=1025
+RELAY_STARTTLS=optional
+RELAY_INVALID_CERTS=true
+RELAY_USER_PROD=relais-prod
+RELAY_PASSWORD_PROD=relais-prod-secret
+RELAY_USER_STAGING=relais-staging
+RELAY_PASSWORD_STAGING=relais-staging-secret
+ACME=false
+ENV
+
+"$here/mail/apply.sh" "$tmp/mail.env" >/dev/null
+docker network connect "$mail_net" "$prefix-relay" --alias relay
+
+docker run -d --name "$prefix-api" --network "$ext_net" \
+	-e DATABASE_URL=postgresql://veilix:veilix@db:5432/veilix \
+	-e APP_ENV=development \
+	-e DOMAIN="$domain" -e REPLY_DOMAIN="$domain" -e BRAND_DOMAIN=veilix.test \
+	-e FRONTEND_URL=https://app.veilix.test -e CORS_ORIGINS=https://app.veilix.test \
+	-e ENCRYPTION_KEY="$(head -c 32 /dev/urandom | base64 | tr '+/' '-_')" \
+	-e HMAC_SECRET="$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')" \
+	-e KEK_PROVIDER=local \
+	-e EMAIL_PROVIDER=stalwart \
+	-e STALWART_SMTP_HOST=stalwart -e STALWART_SMTP_PORT=587 \
+	-e STALWART_SMTP_USER="bounces@$domain" -e STALWART_SMTP_PASSWORD="$smtp_password" \
+	-e STALWART_HOOK_SECRET="$hook_secret" -e STALWART_AUTHSERV_ID="$hostname" \
+	-e BOUNCE_ADDRESS="bounces@$domain" \
+	-e BETA_SCHEDULER_ENABLED=false -e BETA_PRIVATE_OPENS_AT= -e BETA_PRIVATE_SIGNUPS_CLOSE_AT= \
+	-e BETA_PRIVATE_ENDS_AT= -e PUBLIC_BETA_AT= -e DMARC_ENFORCEMENT=false \
+	"$api_image" >/dev/null
+docker network connect "$prod_net" "$prefix-api" --alias "$prefix-prod-api"
+for _ in $(seq 1 60); do
+	docker exec "$prefix-api" python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/')" >/dev/null 2>&1 && break
+	sleep 1
+done
+docker exec "$prefix-api" python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/')" >/dev/null 2>&1 || fail "API indisponible"
+
+cat > "$tmp/alias.py" <<'PY'
+import json
+import secrets
+import sys
+import time
+import urllib.request
+
+from fastapi.testclient import TestClient
+
+from app.core.keys import stored_key_id
+from app.db.session import SessionLocal
+from app.main import app
+from app.models.key import Key
+from app.services.access_service import generate_codes
+
+destination = sys.argv[1]
+session = SessionLocal()
+code = generate_codes(session, "private", 1, 30)[0]
+key_id = secrets.token_hex(32)
+client = TestClient(app)
+reponse = client.post("/key/register", json={"key_id": key_id, "access_code": code, "contact_email": f"contact-{secrets.token_hex(4)}@example.com", "accept_terms": True})
+assert reponse.status_code == 200, reponse.text
+session.query(Key).filter(Key.key_id == stored_key_id(key_id)).update({Key.plan: "pro", Key.status: "active"})
+session.commit()
+alias = client.post("/alias", headers={"X-Veilix-Key-Id": key_id}, json={"destination_email": destination}).json()
+jeton = None
+for _ in range(60):
+    trouves = json.load(urllib.request.urlopen(f"http://relay:8025/api/v1/search?query=to:{destination}"))["messages"]
+    if trouves:
+        texte = json.load(urllib.request.urlopen(f"http://relay:8025/api/v1/message/{trouves[0]['ID']}"))["Text"]
+        jeton = texte.split("#token=", 1)[1].split()[0]
+        break
+    time.sleep(1)
+assert jeton, "confirmation non reçue"
+assert client.post("/destination/confirm", json={"token": jeton}).status_code == 200
+print(alias["alias_email"])
+PY
+docker cp "$tmp/alias.py" "$prefix-api:/tmp/alias.py"
+alias_email="$(docker exec -w /app -e PYTHONPATH=/app "$prefix-api" python -W ignore /tmp/alias.py alice@example.com)" || fail "création de l'alias impossible"
+
+cat > "$tmp/scenarios.py" <<'PY'
+import json
+import smtplib
+import sys
+import time
+import urllib.request
+from email.message import EmailMessage
+from email.utils import parseaddr
+
+alias, domaine, hote = sys.argv[1:4]
+RELAIS = "http://relay:8025/api/v1"
+destination = "alice@example.com"
+
+
+def echec(message):
+    print(f"ÉCHEC : {message}", file=sys.stderr)
+    sys.exit(1)
+
+
+def api(chemin):
+    return json.load(urllib.request.urlopen(f"{RELAIS}/{chemin}"))
+
+
+def brut(identifiant):
+    return urllib.request.urlopen(f"{RELAIS}/message/{identifiant}/raw").read()
+
+
+def attendre(sujet, presents=1, delai=60):
+    for _ in range(delai):
+        trouves = [m for m in api("messages?limit=200")["messages"] if sujet in m["Subject"]]
+        if len(trouves) >= presents:
+            return trouves
+        time.sleep(1)
+    return []
+
+
+def message(expediteur, destinataire, sujet, entetes=(), corps="Bonjour depuis l'extérieur."):
+    m = EmailMessage()
+    for nom, valeur in entetes:
+        m[nom] = valeur
+    m["From"] = expediteur
+    m["To"] = destinataire
+    m["Subject"] = sujet
+    m["Message-ID"] = f"<{sujet.replace(' ', '-')}@example.org>"
+    m.set_content(corps)
+    return m.as_bytes()
+
+
+def envoyer(enveloppe, destinataires, donnees):
+    with smtplib.SMTP("stalwart", 25, local_hostname="mta.example.org", timeout=120) as smtp:
+        return smtp.sendmail(enveloppe, destinataires, donnees)
+
+
+def refuse(enveloppe, destinataires, donnees, code):
+    try:
+        envoyer(enveloppe, destinataires, donnees)
+    except smtplib.SMTPRecipientsRefused as exc:
+        return all(c == code for c, _ in exc.recipients.values())
+    except (smtplib.SMTPSenderRefused, smtplib.SMTPDataError) as exc:
+        return exc.smtp_code == code
+    return False
+
+
+faux_resultats = f"{hote}; dkim=pass header.d=example.org; spf=pass smtp.mailfrom=jean@example.org; dmarc=pass header.from=example.org"
+envoyer("jean@example.org", [alias], message("Jean <jean@example.org>", alias, "Relais simple", [("Authentication-Results", faux_resultats)]))
+[relaye] = attendre("Relais simple") or echec("message non relayé vers la destination")
+contenu = brut(relaye["ID"])
+recu = api(f"message/{relaye['ID']}")
+if [a["Address"] for a in recu["To"]] != [destination]:
+    echec("mauvais destinataire")
+if parseaddr(recu["From"]["Address"])[1] != alias or "via Veilix" not in recu["From"]["Name"]:
+    echec("expéditeur relayé incorrect")
+if not recu["Subject"].startswith("[Expéditeur non vérifié] "):
+    echec("le faux Authentication-Results a été cru")
+if recu["ReplyTo"]:
+    echec("réponse proposée pour un expéditeur non authentifié")
+retour = recu["ReturnPath"]
+if not (retour.startswith("bounces+") and retour.endswith(f"@{domaine}")):
+    echec(f"enveloppe de rebond incorrecte : {retour}")
+if f"d={domaine};".encode() not in contenu.replace(b" ", b""):
+    echec("signature DKIM absente ou d= incorrect")
+for interdit in (b"jean@example.org>\r\nReceived", b"mta.example.org", b"Authentication-Results"):
+    if interdit in contenu:
+        echec(f"en-tête d'origine conservé : {interdit!r}")
+
+envoyer("jean@example.org", [f"inconnu@{domaine}"], message("jean@example.org", f"inconnu@{domaine}", "Alias inconnu"))
+if not refuse("jean@example.org", ["quelqu.un@example.net"], message("jean@example.org", "quelqu.un@example.net", "Relais ouvert"), 550):
+    echec("relais ouvert")
+if not refuse("jean@example.org", ["x@domaine-inconnu.test"], message("jean@example.org", "x@domaine-inconnu.test", "Domaine inconnu"), 550):
+    echec("domaine inconnu accepté")
+if not refuse(f"usurpe@{domaine}", ["victime@example.net"], message(f"usurpe@{domaine}", "victime@example.net", "Usurpation"), 550):
+    echec("envoi sans authentification au nom du domaine accepté")
+gros = message("jean@example.org", alias, "Trop gros", corps="x" * 100 + "\n" + ("y" * 76 + "\n") * (42 * 1024 * 1024 // 77))
+if not refuse("jean@example.org", [alias], gros, 552):
+    echec("message de plus de 40 Mio accepté")
+
+rapport = "\r\n".join([
+    "From: Mail Delivery System <MAILER-DAEMON@mta.example.org>",
+    f"To: <{retour}>",
+    "Subject: Undelivered Mail Returned to Sender",
+    "Message-ID: <rebond-1@mta.example.org>",
+    "MIME-Version: 1.0",
+    'Content-Type: multipart/report; report-type=delivery-status; boundary="limite"',
+    "",
+    "--limite",
+    "Content-Type: text/plain",
+    "",
+    "Remise impossible.",
+    "--limite",
+    "Content-Type: message/delivery-status",
+    "",
+    "Reporting-MTA: dns; mta.example.org",
+    "",
+    f"Final-Recipient: rfc822; {destination}",
+    "Action: failed",
+    "Status: 5.1.1",
+    "",
+    "--limite",
+    "Content-Type: text/rfc822-headers",
+    "",
+    f"From: {recu['From']['Name']} <{alias}>",
+    f"To: {destination}",
+    "",
+    "--limite--",
+    "",
+]).encode()
+envoyer("", [retour], rapport)
+
+time.sleep(5)
+sujets = [m["Subject"] for m in api("messages?limit=200")["messages"]]
+for sujet in ("Alias inconnu", "Relais ouvert", "Domaine inconnu", "Usurpation", "Trop gros", "Undelivered"):
+    if any(sujet in s for s in sujets):
+        echec(f"message inattendu remis : {sujet}")
+for resume in api("messages?limit=200")["messages"]:
+    if f"d={domaine};".encode() not in brut(resume["ID"]).replace(b" ", b""):
+        echec(f"message sortant sans signature DKIM du domaine : {resume['Subject']}")
+print("ok")
+PY
+docker run --rm --network "$mail_net" -v "$tmp/scenarios.py:/scenarios.py:ro" "$python_image" python -I /scenarios.py "$alias_email" "$domain" "$hostname" || fail "scénarios SMTP"
+
+state=""
+for _ in $(seq 1 30); do
+	state="$(docker exec "$prefix-api" python -c "from app.db.session import SessionLocal; from app.models.delivery import DestinationHealth; print(','.join(h.state for h in SessionLocal().query(DestinationHealth).all()))")"
+	[ "$state" = "suspended" ] && break
+	sleep 1
+done
+[ "$state" = "suspended" ] || fail "avis de non-remise non traité (état : ${state:-aucun})"
+
+logs="$(docker compose --project-directory "$here/mail" -f "$here/mail/compose.yml" --env-file "$tmp/mail.env" logs --no-color stalwart 2>&1)"
+for fragment in example.org example.com "$alias_email" "$domain" 172. 127.0.0.1; do
+	if grep -qF "$fragment" <<<"$logs"; then fail "le journal de Stalwart contient « $fragment »"; fi
+done
+
+echo "OK : relais vers un alias actif, alias inconnu ignoré, relais ouvert, domaine inconnu, usurpation et message de plus de 40 Mio refusés, faux Authentication-Results ignoré, avis de non-remise traité, DKIM d=$domain, journal sans adresse ni IP"

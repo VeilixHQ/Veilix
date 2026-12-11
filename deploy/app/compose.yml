@@ -50,7 +50,10 @@ services:
     cap_drop:
       - ALL
     networks:
-      - internal
+      internal:
+      mail:
+        aliases:
+          - ${COMPOSE_PROJECT_NAME:?}-api
 
   web:
     build:
@@ -78,3 +81,6 @@ volumes:
 
 networks:
   internal:
+  mail:
+    name: ${COMPOSE_PROJECT_NAME:?}-mail
+    internal: true

@@ -6,15 +6,17 @@ Ce dossier contient tout ce qui fait tourner Veilix en production sur un seul se
 deploy/
 ├── edge/       Caddy : TLS, redirections, IP réelle des visiteurs, aucun journal d'accès
 ├── app/        pile API + site + PostgreSQL, utilisée pour prod et staging
+├── mail/       Stalwart : réception SMTP (port 25), signature DKIM, envoi par le relais
 ├── backup/     sauvegarde chiffrée avec age vers une Storage Box, restauration
 ├── host/       réglages Docker, journald et minuteur systemd
-└── tests/      test de sauvegarde et restauration
+└── tests/      tests de sauvegarde, de Caddy et de la messagerie de bout en bout
 ```
 
 ## Principes
 
 - Caddy tourne en réseau hôte : il voit l'adresse réelle des visiteurs, en IPv4 comme en IPv6, et la transmet à l'API dans `X-Real-IP` en écrasant toute valeur envoyée par le client.
 - Les piles n'exposent leurs ports que sur `127.0.0.1` : `prod` sur 3000 (site) et 8000 (API), `staging` sur 3001 et 8001. Chaque pile a son propre réseau et sa propre base.
+- Seul Stalwart publie un port hors Caddy : le 25 (réception SMTP). Son interface d'administration reste sur `127.0.0.1:8080`.
 - Aucun journal d'accès HTTP. Le journal d'erreurs de Caddy est filtré : ni adresse IP, ni URI, ni en-têtes de requête.
 - Caddy refuse vers l'API les corps de plus de 41 Mio (2 Mio pour le JSON) avant qu'ils n'atteignent l'application.
 - Aucun journal d'accès HTTP. Les journaux système et ceux des conteneurs passent par journald, conservés sur disque 7 jours au plus (256 Mo au maximum) : assez pour enquêter après un incident ou un redémarrage, sans historique au-delà. Ils ne contiennent aucune donnée de visiteur : pas de journal d'accès, journal d'erreurs de Caddy filtré, journal d'accès de l'API désactivé.
@@ -74,7 +76,7 @@ sudo cp /opt/veilix/deploy/host/daemon.json /etc/docker/daemon.json && sudo mkdi
 sudo systemctl restart systemd-journald docker && sudo apt -y purge rsyslog
 ```
 
-N'activez pas `ufw` : Docker le contourne. Le pare-feu se règle dans la console Hetzner : en entrée, seulement 80 et 443 TCP et 443 UDP, plus 22 TCP **limité à votre adresse IP** le temps de l'installation. Retirez cette règle 22 une fois la section 9 appliquée (SSH n'écoute alors plus qu'en interne). Le port 25 reste fermé : la réception des e-mails passe par Mailgun.
+N'activez pas `ufw` : Docker le contourne. Le pare-feu se règle dans la console Hetzner : en entrée, seulement 80 et 443 TCP et 443 UDP, plus 22 TCP **limité à votre adresse IP** le temps de l'installation. Retirez cette règle 22 une fois la section 9 appliquée (SSH n'écoute alors plus qu'en interne). Le port 25 reste fermé tant que la réception passe par Mailgun ; il s'ouvre avec Stalwart (section 10).
 
 Vérifications : `ssh root@<ip>` est refusé, `docker info | grep "Logging Driver"` affiche `journald`, `journalctl --disk-usage` répond et `/var/log/journal` existe (journal conservé 7 jours).
 
@@ -272,13 +274,19 @@ Ce test vérifie que `db-roles.sh` reste sûr quand `veilix_app` a placé des fo
 ./deploy/tests/caddy_api.sh
 ```
 
-Ce test lance Caddy avec le `Caddyfile` du dépôt devant un faux service : un message de 40 Mio passe, un corps de 43 Mio (annoncé ou non) et un JSON de 3 Mio sont refusés en `413`, et l'erreur `502` d'un service arrêté est journalisée sans IP, URI ni en-têtes.
+Ce test lance Caddy avec le `Caddyfile` du dépôt devant un faux service : un message de 40 Mio passe, un corps de 43 Mio (annoncé ou non) et un JSON de 3 Mio sont refusés en `413`, le hook de Stalwart répond `404` depuis l'extérieur, le site `mx.veilix.fr` ne transmet que le défi ACME, et l'erreur `502` d'un service arrêté est journalisée sans IP, URI ni en-têtes.
 
-Les trois tests tournent aussi dans la CI (job `deploiement` de `tests.yml`).
+```bash
+./deploy/tests/stalwart_bout_en_bout.sh
+```
+
+Ce test monte la pile `mail` du dépôt (même `compose.yml`, même plan, même `apply.sh`) avec un vrai Stalwart, l'API construite depuis `Backend/`, une base jetable et un faux relais (Mailpit). Il vérifie : relais vers un alias actif (expéditeur réécrit, enveloppe de rebond `bounces+…`, signature DKIM `d=` du domaine, aucun en-tête d'origine), alias inconnu ignoré, relais ouvert, domaine inconnu et usurpation du domaine refusés en `550`, message de plus de 40 Mio refusé en `552`, faux `Authentication-Results` ignoré, avis de non-remise traité (destination suspendue), et journal de Stalwart sans adresse ni IP. Pour réutiliser une image de l'API déjà construite : `API_IMAGE=<image> ./deploy/tests/stalwart_bout_en_bout.sh`.
+
+Les quatre tests tournent aussi dans la CI (job `deploiement` de `tests.yml`).
 
 ## 9. Durcissement de l'hôte
 
-Pare-feu local, en plus de celui de Hetzner : tout est refusé en entrée sauf le web (80, 443) et le ping. Ce pare-feu ne voit pas les ports publiés par Docker, qui passent par la chaîne `forward` après une redirection : c'est pourquoi `host/daemon.json` publie par défaut sur `127.0.0.1` (`"ip"`), et un port ouvert sur Internet doit être écrit explicitement (`0.0.0.0:port:port`) et autorisé dans le pare-feu Hetzner, qui reste la seule barrière pour ces ports.
+Pare-feu local, en plus de celui de Hetzner : tout est refusé en entrée sauf le web (80, 443), le SMTP (25) et le ping. Ce pare-feu ne voit pas les ports publiés par Docker, qui passent par la chaîne `forward` après une redirection : c'est pourquoi `host/daemon.json` publie par défaut sur `127.0.0.1` (`"ip"`), et un port ouvert sur Internet doit être écrit explicitement (`0.0.0.0:port:port`) et autorisé dans le pare-feu Hetzner, qui reste la seule barrière pour ces ports.
 
 ```bash
 sudo install -m 644 /opt/veilix/deploy/host/veilix-firewall.service /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now veilix-firewall
@@ -304,3 +312,113 @@ Le minuteur du dimanche à 4 h 30 UTC fait la même chose sans `git pull` : il t
 sudo install -m 644 /opt/veilix/deploy/host/veilix-update.service /opt/veilix/deploy/host/veilix-update.timer /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now veilix-update.timer
 ```
 
+
+## 10. Messagerie avec Stalwart
+
+Stalwart remplace Mailgun pour la réception et l'envoi. Mailgun reste le mode par défaut (`EMAIL_PROVIDER=mailgun`) : rien ne change tant qu'une pile n'est pas passée à `EMAIL_PROVIDER=stalwart`.
+
+**Une seule instance pour prod et staging.** Le serveur n'a qu'une adresse IPv4 et le port 25 ne s'ouvre qu'une fois ; deux instances demanderaient une seconde IP et le double de mémoire. L'isolement passe par la configuration : un domaine, un compte d'envoi, un hook et un secret par environnement. Chaque API ne voit Stalwart que par son réseau `veilix-<pile>-mail`, interne (sans accès à Internet), créé par sa pile ; le compte d'envoi d'une pile ne peut envoyer qu'avec une adresse de son propre domaine.
+
+**Réception.** Le port 25 vérifie SPF, DKIM et DMARC, passe le filtre anti-spam et ajoute en tête du message son `Authentication-Results` (identifiant `mx.veilix.fr`) et `X-Spam-Score`. Le message est mis en file, puis remis à une écoute interne (`127.0.0.1:2525` pour `alias.veilix.fr`, `2526` pour `alias.staging.veilix.fr`) qui appelle le hook de la bonne API. L'API répond toujours `discard` : Stalwart ne garde aucune copie. Si l'API ne répond pas, Stalwart garde le message et réessaie pendant 3 jours. L'API ne croit que le premier `Authentication-Results` du bloc de tête, et seulement s'il porte l'identifiant `STALWART_AUTHSERV_ID` : un en-tête glissé par l'expéditeur est ignoré. Un domaine inconnu est refusé en `550` dès la commande `RCPT`, comme tout relais sans authentification.
+
+**Envoi et DMARC strict.** `alias.veilix.fr` publie `p=reject; adkim=s; aspf=s`. L'API envoie en SMTP authentifié sur le port 587 de son réseau interne ; Stalwart signe en DKIM avec `d=alias.veilix.fr` (le domaine exact de l'expéditeur : alignement strict) et l'enveloppe est `bounces+<jeton>@alias.veilix.fr` (alignement SPF strict), puis le message part par le relais Scaleway TEM sur le port 587, STARTTLS obligatoire. Le jeton est un HMAC de l'alias et du destinataire : un avis de non-remise revient au port 25, passe par le hook, et n'est pris en compte que si le jeton correspond au destinataire en échec.
+
+**Plaintes.** TEM ne transmet aucune plainte de destinataire (pas de boucle de rétroaction) : ses webhooks, en bêta, passent par Topics and Events et ne signalent que remises, rebonds et blocages. Aucune route n'est donc branchée ; les plaintes ne remontent plus une fois Mailgun quitté.
+
+**Certificat de `mx.veilix.fr`.** Stalwart obtient le sien auprès de Let's Encrypt (défi HTTP-01) : Caddy transmet seulement `http://mx.veilix.fr/.well-known/acme-challenge/` à `127.0.0.1:8080` (`edge/sites/mail.caddy`). Réutiliser le certificat de Caddy aurait demandé de lire ses clés privées, propriété de `root`, depuis un autre conteneur, et de recharger Stalwart à chaque renouvellement.
+
+### Installer
+
+Les piles `prod` et `staging` doivent tourner avec la version du dépôt qui crée `veilix-prod-mail` et `veilix-staging-mail` :
+
+```bash
+cd /opt/veilix/deploy/app && docker compose --env-file staging.env up -d && docker compose --env-file prod.env up -d
+```
+
+Les variables de Stalwart (ignorées par git, droits `600`) :
+
+```bash
+cd /opt/veilix/deploy/mail && cp env.example mail.env && chmod 600 mail.env
+```
+
+Renseignez `STALWART_ADMIN_PASSWORD`, `HOOK_SECRET_PROD`, `HOOK_SECRET_STAGING`, `SMTP_PASSWORD_PROD` et `SMTP_PASSWORD_STAGING` avec des valeurs tirées au hasard (`openssl rand -hex 32` pour chacune), puis les accès TEM de chaque environnement : `RELAY_USER_*` est l'identifiant du projet Scaleway, `RELAY_PASSWORD_*` la clé secrète d'une clé d'API limitée à TEM. Laissez `ACME=false` pour le premier lancement. Puis :
+
+```bash
+./apply.sh
+```
+
+Le script démarre Stalwart, applique `plan.ndjson` (avec `plan-tls.ndjson` si `ACME=true`) par la CLI de Stalwart, puis le redémarre. Il se relance sans risque après chaque modification de `mail.env` ou du plan.
+
+Certificat : activez le site de Caddy, puis renseignez dans `mail.env` `ACME_CONTACT` (adresse de contact du compte Let's Encrypt, de préférence une adresse de rôle) et `ACME=true`, et relancez `./apply.sh` :
+
+```bash
+cp /opt/veilix/deploy/edge/sites/mail.caddy /opt/veilix/deploy/edge/sites-enabled/ && docker exec veilix-edge-caddy-1 caddy reload --config /etc/caddy/Caddyfile
+```
+
+Pare-feu : autorisez le port 25 en TCP entrant dans la console Hetzner, puis rechargez le pare-feu local. Ce dernier ne voit pas les ports publiés par Docker (section 9) : la console Hetzner reste la vraie barrière.
+
+```bash
+sudo systemctl restart veilix-firewall
+```
+
+Clé DKIM à publier (une par domaine ; ne publiez que la ligne `._domainkey`, pas le reste de la zone proposée) :
+
+```bash
+docker compose --env-file mail.env --profile outils run --rm -T cli query Domain --json --where name=alias.staging.veilix.fr --fields dnsZoneFile
+```
+
+Sauvegarde : ajoutez le volume de Stalwart (clés DKIM, file d'attente) à `BACKUP_PATHS` dans `backup/backup.env` :
+
+```bash
+BACKUP_PATHS=stalwart=/var/lib/docker/volumes/veilix-mail_data/_data
+```
+
+La copie est faite à chaud : si une restauration de ce volume échouait, Stalwart repart d'un volume vide, avec de nouvelles clés DKIM à republier (`./apply.sh`, puis la commande ci-dessus) ; seuls les messages en attente à cet instant seraient perdus.
+
+### DNS d'un domaine d'alias
+
+Pour `alias.staging.veilix.fr` d'abord, puis `alias.veilix.fr`. `mx.veilix.fr` a déjà son A et son PTR ; ne lui donnez **pas** d'AAAA : Docker ne publie le port 25 qu'en IPv4.
+
+| Nom | Type | Valeur |
+| --- | --- | --- |
+| `alias.staging.veilix.fr` | MX | `10 mx.veilix.fr.` |
+| `alias.staging.veilix.fr` | TXT | `v=spf1 include:<SPF indiqué par TEM> -all` |
+| `<sélecteur>._domainkey.alias.staging.veilix.fr` | TXT | clé DKIM de Stalwart (commande ci-dessus) |
+| `<sélecteur TEM>._domainkey.alias.staging.veilix.fr` | TXT | clé DKIM indiquée par la console TEM |
+| `_dmarc.alias.staging.veilix.fr` | TXT | `v=DMARC1; p=none; adkim=s; aspf=s; rua=mailto:<adresse des rapports>` |
+
+Pour `alias.veilix.fr`, mêmes enregistrements, DMARC inchangé (`p=reject; adkim=s; aspf=s`). Publiez SPF et DKIM **avant** de changer le MX, et gardez les enregistrements de Mailgun jusqu'à la fin de la période de retour arrière.
+
+### Basculer une pile
+
+Dans `staging.env` (pour la production : `prod.env`, domaine `alias.veilix.fr`, secrets `*_PROD`) :
+
+```bash
+EMAIL_PROVIDER=stalwart
+REPLY_DOMAIN=alias.staging.veilix.fr
+STALWART_SMTP_USER=bounces@alias.staging.veilix.fr
+STALWART_SMTP_PASSWORD=<SMTP_PASSWORD_STAGING de mail.env>
+STALWART_HOOK_SECRET=<HOOK_SECRET_STAGING de mail.env>
+STALWART_AUTHSERV_ID=mx.veilix.fr
+BOUNCE_ADDRESS=bounces@alias.staging.veilix.fr
+```
+
+```bash
+cd /opt/veilix/deploy/app && docker compose --env-file staging.env up -d api
+```
+
+Avec `APP_ENV` à `staging` ou `production`, l'API refuse de démarrer si une de ces valeurs manque, si le secret du hook fait moins de 32 caractères ou si `BOUNCE_ADDRESS` et `REPLY_DOMAIN` ne sont pas dans `DOMAIN`. Changez ensuite le MX du domaine.
+
+Vérifications : un message envoyé depuis Gmail vers un alias arrive en boîte de réception avec un expéditeur réécrit ; la réponse depuis l'alias arrive avec `dkim=pass header.d=alias.…` et `dmarc=pass` ; un envoi vers une adresse inexistante met la destination en attente ; `journalctl CONTAINER_NAME=veilix-mail-stalwart-1` ne contient aucune adresse ni IP ; depuis l'extérieur, `nc -z mx.veilix.fr 8080` échoue.
+
+### Revenir à Mailgun
+
+1. Remettre le MX du domaine sur Mailgun (`mxa.eu.mailgun.org` et `mxb.eu.mailgun.org`) et l'`include` de Mailgun dans le SPF.
+2. Attendre l'expiration du TTL, puis vérifier que la file de Stalwart est vide (sinon attendre : le hook ne répond plus une fois l'API repassée sur Mailgun) :
+
+```bash
+cd /opt/veilix/deploy/mail && docker compose --env-file mail.env --profile outils run --rm -T cli query QueuedMessage --json
+```
+
+3. `EMAIL_PROVIDER=mailgun` dans le fichier de la pile (les variables Mailgun y sont restées), puis `docker compose --env-file prod.env up -d api`.
+4. Stalwart peut rester démarré ; pour l'arrêter : `docker compose --env-file mail.env down` (le volume, donc les clés DKIM, est conservé).
