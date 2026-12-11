@@ -4,7 +4,8 @@ import pytest
 from fastapi import HTTPException
 from sqlalchemy.exc import IntegrityError
 
-from app.core.encryption import encrypt, hash_email
+from app.core.encryption import hash_email
+from app.core.envelope import seal
 from app.core.rate_limit import DAILY_LIMIT, enforce_daily_limit
 from app.models.alias import Alias
 from app.models.destination import DestinationVerification
@@ -112,7 +113,7 @@ def test_trop_de_destinations_en_attente_bloquees(client, emails):
 def test_quota_du_plan_pro(client, db):
     cle = inscrire(client)
     proprietaire = db.query(Key).one()
-    chiffre, version = encrypt("alice@example.com")
+    chiffre, version = seal(db, proprietaire.id, "alice@example.com")
     db.add_all([
         Alias(key_id=proprietaire.id, alias_email=f"a{i}@alias.veilix-tests.fr", destination_email=chiffre,
               key_version=version, email_hmac=hash_email("alice@example.com"), status="active")

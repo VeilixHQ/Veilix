@@ -11,7 +11,8 @@ from app.core.keys import stored_key_id
 from app.models.alias import Alias
 from app.models.key import Key
 from app.services.reencryption_service import convert, remaining
-from tests.conftest import entetes, inscrire
+from tests.conftest import entetes, inscrire, jeton_de, lien_de_confirmation
+from tests.test_reception_et_reponses import recevoir
 
 
 def cle_en_base(db, cle):
@@ -46,13 +47,13 @@ def test_donnee_d_un_compte_illisible_avec_la_cle_d_un_autre(client, db):
     assert "alice" not in str(erreur.value.detail)
 
 
-def test_anciennes_donnees_v2_restent_lisibles_et_sont_converties(client, db):
+def test_anciennes_donnees_v2_refusees_a_la_lecture_et_converties(client, db):
     cle = inscrire(client)
     client.post("/alias", headers=entetes(cle), json={"destination_email": "alice@example.com"})
     alias = db.query(Alias).one()
     alias.destination_email, alias.key_version = encrypt("alice@example.com")
     db.commit()
-    assert client.get("/alias", headers=entetes(cle)).json()[0]["destination_email"] == "alice@example.com"
+    assert client.get("/alias", headers=entetes(cle)).status_code == 500
 
     assert remaining(db) >= 1
     assert convert(db) >= 1
@@ -63,6 +64,29 @@ def test_anciennes_donnees_v2_restent_lisibles_et_sont_converties(client, db):
     assert client.get("/alias", headers=entetes(cle)).json()[0]["destination_email"] == "alice@example.com"
     assert remaining(db) == 0
     assert convert(db) == 0
+
+
+@pytest.mark.parametrize("stockee", ["autre@example.test", encrypt("autre@example.test")[0]], ids=["en_clair", "v2_sans_lien_au_compte"])
+def test_valeur_hors_enveloppe_du_compte_refusee(client, db, stockee):
+    proprietaire = cle_en_base(db, inscrire(client))
+    with pytest.raises(HTTPException) as erreur:
+        envelope.unseal(db, proprietaire.id, stockee, 2)
+    assert erreur.value.status_code == 500
+    assert "autre" not in str(erreur.value.detail)
+
+
+@pytest.mark.parametrize("stockee", ["autre@example.test", encrypt("autre@example.test")[0]], ids=["en_clair", "v2_sans_lien_au_compte"])
+def test_destination_remplacee_en_base_hors_enveloppe_jamais_utilisee(client, emails, db, stockee):
+    cle = inscrire(client)
+    alias = client.post("/alias", headers=entetes(cle), json={"destination_email": "alice@example.com"}).json()
+    client.post("/destination/confirm", json={"token": jeton_de(lien_de_confirmation(emails[0]))})
+    emails.clear()
+    enregistrement = db.query(Alias).one()
+    enregistrement.destination_email = stockee
+    db.commit()
+    reponse = recevoir(client, alias["alias_email"])
+    assert reponse.json() != {"status": "forwarded"}
+    assert not [envoi for envoi in emails if "autre@example.test" in str(envoi.get("to"))]
 
 
 def test_cle_creee_puis_annulee_n_est_jamais_reutilisee(client, db):
@@ -139,6 +163,74 @@ def test_fournisseur_transit_et_reenveloppement(client, db, monkeypatch):
     envelope.forget()
     assert envelope.unseal(db, cle.id, scelle, version) == "alice@example.com"
     assert envelope.rewrap(db, cle, "transit") is False
+
+
+class FauxScaleway:
+    def __init__(self):
+        self.coffre = {}
+        self.panne = False
+
+    def post(self, url, headers=None, json=None, timeout=None):
+        assert headers == {"X-Auth-Token": "jeton-scw"}
+        assert url.startswith("https://api.scaleway.invalid/key-manager/v1alpha1/regions/fr-par/keys/cle-1/")
+        if self.panne:
+            return httpx.Response(500, json={"message": "jeton-scw refusé"})
+        if url.endswith("/cle-1/encrypt"):
+            chiffre = "scw-" + secrets.token_hex(8)
+            self.coffre[chiffre] = json["plaintext"]
+            return httpx.Response(200, json={"ciphertext": chiffre})
+        if url.endswith("/cle-1/decrypt"):
+            return httpx.Response(200, json={"plaintext": self.coffre[json["ciphertext"]]})
+        return httpx.Response(404)
+
+
+@pytest.fixture
+def scaleway(monkeypatch):
+    faux = FauxScaleway()
+    monkeypatch.setattr(kek.httpx, "post", faux.post)
+    monkeypatch.setattr(config, "KEK_SCALEWAY_API", "https://api.scaleway.invalid")
+    monkeypatch.setattr(config, "KEK_SCALEWAY_REGION", "fr-par")
+    monkeypatch.setattr(config, "KEK_SCALEWAY_KEY_ID", "cle-1")
+    monkeypatch.setattr(config, "KEK_SCALEWAY_SECRET_KEY", "jeton-scw")
+    return faux
+
+
+def test_fournisseur_scaleway_et_reenveloppement(client, db, scaleway):
+    cle = cle_en_base(db, inscrire(client))
+    scelle, version = envelope.seal(db, cle.id, "alice@example.com")
+    db.commit()
+    db.refresh(cle)
+    dek = kek.unwrap(cle.dek_wrapped)
+
+    assert envelope.rewrap(db, cle, "scaleway") is True
+    db.commit()
+    db.refresh(cle)
+    assert cle.dek_wrapped.startswith(kek.SCALEWAY_PREFIX)
+    assert base64.b64decode(scaleway.coffre[cle.dek_wrapped[len(kek.SCALEWAY_PREFIX):]]) == dek
+    envelope.forget()
+    assert envelope.unseal(db, cle.id, scelle, version) == "alice@example.com"
+    assert envelope.rewrap(db, cle, "scaleway") is False
+
+
+def test_nouveau_compte_enveloppe_par_scaleway(client, db, scaleway, monkeypatch):
+    monkeypatch.setattr(config, "KEK_PROVIDER", "scaleway")
+    cle = inscrire(client)
+    client.post("/alias", headers=entetes(cle), json={"destination_email": "alice@example.com"})
+    assert cle_en_base(db, cle).dek_wrapped.startswith(kek.SCALEWAY_PREFIX)
+    envelope.forget()
+    assert client.get("/alias", headers=entetes(cle)).json()[0]["destination_email"] == "alice@example.com"
+
+
+def test_panne_scaleway_renvoie_503_sans_rien_divulguer(client, db, scaleway, monkeypatch):
+    monkeypatch.setattr(config, "KEK_PROVIDER", "scaleway")
+    cle = inscrire(client)
+    client.post("/alias", headers=entetes(cle), json={"destination_email": "alice@example.com"})
+    envelope.forget()
+    scaleway.panne = True
+    reponse = client.get("/alias", headers=entetes(cle))
+    assert reponse.status_code == 503
+    assert "jeton-scw" not in reponse.text
+    assert "alice" not in reponse.text
 
 
 def test_suppression_du_compte_efface_la_cle(client, db):

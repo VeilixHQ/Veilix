@@ -9,8 +9,8 @@ from sqlalchemy.orm import Session
 
 from app import plans
 from app.core.config import HMAC_SECRET
-from app.core.encryption import decrypt, hash_email
-from app.core.envelope import seal
+from app.core.encryption import hash_email
+from app.core.envelope import BETA_SIGNUP_EMAIL, seal, unseal_service
 from app.core.keys import stored_key_id
 from app.models.access_code import AccessCode
 from app.models.beta import BetaSignup
@@ -145,7 +145,7 @@ def register_with_code(db: Session, key_id: str, code: str, contact_email: str |
 
     signup = db.query(BetaSignup).filter(BetaSignup.id == access.signup_id).first() if access.signup_id else None
     if signup:
-        contact = decrypt(signup.email, 2)
+        contact = unseal_service(db, BETA_SIGNUP_EMAIL, signup.email)
     elif contact_email and contact_email.strip():
         contact = contact_email.strip()
     else:
