@@ -1,3 +1,4 @@
+import json
 import re
 import shutil
 import subprocess
@@ -191,3 +192,15 @@ def test_les_pieces_jointes_mises_en_attente_par_l_api_restent_en_memoire():
     api = _service((DEPOT / "deploy" / "app" / "compose.yml").read_text(), "api")
     assert re.search(r"^\s*-\s*/tmp:size=\d+m", api, re.MULTILINE)
     assert "TMPDIR" not in (DEPOT / "Backend" / "docker" / "Dockerfile").read_text()
+
+
+def test_aucun_serveur_mcp_distant_n_est_declare_dans_le_depot():
+    declarations = [DEPOT / ".mcp.json", *(DEPOT / ".claude").glob("*.json")]
+    distants = [
+        f"{fichier.name}:{nom}"
+        for fichier in declarations
+        if fichier.exists()
+        for nom, serveur in json.loads(fichier.read_text()).get("mcpServers", {}).items()
+        if serveur.get("type") in ("http", "sse") or "url" in serveur
+    ]
+    assert distants == []
