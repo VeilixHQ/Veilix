@@ -6,7 +6,7 @@ from email.utils import formataddr, parseaddr
 
 from sqlalchemy.orm import Session, object_session
 
-from app.core import config, dmarc, rate_limit
+from app.core import config, dmarc, mailgun, rate_limit
 from app.core.config import INTERNAL_DOMAINS
 from app.core.envelope import unseal
 from app.models.alias import Alias
@@ -31,6 +31,7 @@ MAX_DISPLAY_NAME = 40
 SPAM_TAG = "[Spam ?] "
 SUSPECT_TAG = "[Expéditeur non vérifié] "
 NO_SUBJECT = "(sans objet)"
+DELIVERED_STATUSES = ("forwarded", "replied")
 IGNORED = {"status": "ignored"}
 BLOCKED = {"status": "blocked"}
 UNAUTHENTICATED_ORIGIN = "non-authentifie"
@@ -229,6 +230,32 @@ def process(db: Session, message: InboundMessage) -> dict:
     if token is not None:
         return _reply(db, token, sender, message)
     return _forward(db, recipient, sender, message)
+
+
+def process_once(db: Session, message: InboundMessage) -> dict:
+    key = message.dedupe_key
+    if key:
+        state = mailgun.claim_message(key)
+        if state == mailgun.DONE:
+            return {"status": "duplicate"}
+        if state == mailgun.BUSY:
+            raise Deferred()
+    try:
+        result = process(db, message)
+    except Rejected:
+        if key:
+            mailgun.complete_message(key, "rejected")
+        raise
+    except BaseException:
+        if key:
+            mailgun.release_message(key)
+        raise
+    if key:
+        if result["status"] in DELIVERED_STATUSES:
+            mailgun.complete_message(key, result["status"])
+        else:
+            mailgun.release_message(key)
+    return result
 
 
 def _catch_all_domain(db: Session, recipient: str):

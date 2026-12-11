@@ -9,6 +9,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from app.routes import action, admin, alias, beta, billing, destination, domain, email, export, key, launch, pack, pgp, preferences, recovery, stats, tools
 from app.core import scheduler
 from app.db.session import SessionLocal
+from app.services import smtp_inbound
 from app.services.access_service import revoke_removed_admins
 from app.core.config import BETA_SCHEDULER_ENABLED, CORS_ORIGINS, IS_PRODUCTION
 
@@ -19,7 +20,11 @@ async def lifespan(_: FastAPI):
     with SessionLocal() as db:
         revoke_removed_admins(db)
     task = asyncio.create_task(scheduler.run_forever()) if BETA_SCHEDULER_ENABLED else None
+    receiver = await smtp_inbound.start() if smtp_inbound.enabled() else None
     yield
+    if receiver:
+        receiver.close()
+        await receiver.wait_closed()
     if task:
         task.cancel()
         with suppress(asyncio.CancelledError):
