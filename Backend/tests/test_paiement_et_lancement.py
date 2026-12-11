@@ -221,7 +221,7 @@ def test_essai_du_pack_sans_paiement_ne_reserve_aucun_numero(client, db, lance, 
     stripe.abonnement("sub_7", "cus_1", PRIX["pack"], statut="trialing")
     envoyer_evenement(client, "checkout.session.completed", {"client_reference_id": str(identifiant), "customer": "cus_1", "subscription": "sub_7"})
     en_essai = cle_en_base(db, cle)
-    assert en_essai.status == "active" and en_essai.plan == "pack" and en_essai.founder_number is None
+    assert en_essai.status == "active" and en_essai.plan == "pro" and en_essai.founder_number is None
     assert pack_service.availability(db)["remaining"] == pack_service.PACK_TOTAL
 
     stripe.abonnements["sub_7"]["status"] = "canceled"
@@ -241,7 +241,42 @@ def test_numero_du_pack_attribue_au_premier_paiement_apres_l_essai(client, db, l
     assert cle_en_base(db, cle).founder_number == 1
     stripe.abonnements["sub_8"]["status"] = "past_due"
     envoyer_evenement(client, "customer.subscription.updated", {"id": "sub_8", "customer": "cus_1", "metadata": {"veilix_key": str(identifiant)}})
-    assert cle_en_base(db, cle).founder_number == 1
+    en_retard = cle_en_base(db, cle)
+    assert en_retard.founder_number == 1 and en_retard.plan == "pack"
+
+
+def remplir_le_pack(db):
+    for numero in range(1, pack_service.PACK_TOTAL + 1):
+        db.add(Key(key_id=stored_key_id(nouvelle_cle()), plan="pack", status="active", founder_number=numero))
+    db.commit()
+
+
+def test_pack_jamais_accorde_sans_numero(client, db, lance, stripe):
+    cle, _ = inscrire_sans_code(client)
+    client.post("/billing/checkout", headers=entetes(cle), json={"plan": "pack"})
+    identifiant = cle_en_base(db, cle).id
+    stripe.abonnement("sub_9", "cus_1", PRIX["pack"], statut="trialing")
+    envoyer_evenement(client, "checkout.session.completed", {"client_reference_id": str(identifiant), "customer": "cus_1", "subscription": "sub_9"})
+    assert cle_en_base(db, cle).plan == "pro"
+
+    remplir_le_pack(db)
+    stripe.abonnements["sub_9"]["status"] = "past_due"
+    envoyer_evenement(client, "customer.subscription.updated", {"id": "sub_9", "customer": "cus_1", "metadata": {"veilix_key": str(identifiant)}})
+    en_retard = cle_en_base(db, cle)
+    assert en_retard.plan == "pro" and en_retard.founder_number is None
+
+    stripe.abonnements["sub_9"]["status"] = "active"
+    envoyer_evenement(client, "customer.subscription.updated", {"id": "sub_9", "customer": "cus_1", "metadata": {"veilix_key": str(identifiant)}})
+    payee = cle_en_base(db, cle)
+    assert payee.plan == "pro" and payee.founder_number is None
+
+
+def test_paiement_du_pack_refuse_quand_il_ne_reste_aucun_numero(client, db, lance, stripe):
+    remplir_le_pack(db)
+    cle, _ = inscrire_sans_code(client)
+    reponse = client.post("/billing/checkout", headers=entetes(cle), json={"plan": "pack"})
+    assert reponse.status_code == 409
+    assert not [appel for appel in stripe.appels if appel[1] == "checkout/sessions"]
 
 
 def abonne_actif(client, db, stripe, abonnement="sub_6"):
