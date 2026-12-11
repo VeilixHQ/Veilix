@@ -4,7 +4,7 @@ import logging
 from sqlalchemy import text
 from starlette.concurrency import run_in_threadpool
 
-from app.core import config
+from app.core import config, rate_limit
 from app.db.session import SessionLocal, engine
 
 logger = logging.getLogger("veilix.scheduler")
@@ -33,6 +33,10 @@ def run_once() -> dict | None:
                 except Exception as exc:
                     db.rollback()
                     logger.error("Échec de la revérification des domaines : %s", type(exc).__name__)
+                try:
+                    report["rate_limits_purged"] = rate_limit.purge_expired()
+                except Exception as exc:
+                    logger.error("Échec de la purge des compteurs de limitation : %s", type(exc).__name__)
                 return report
             finally:
                 db.close()
