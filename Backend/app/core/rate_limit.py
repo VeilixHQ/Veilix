@@ -7,7 +7,7 @@ from fastapi import HTTPException, Request
 from sqlalchemy import text
 
 from app.core.config import HMAC_SECRET
-from app.core.limiter import client_ip
+from app.core.limiter import rate_bucket
 from app.db.session import engine
 
 DAILY_LIMIT = 100
@@ -78,5 +78,5 @@ def enforce_daily_limit(key_id: str) -> None:
 
 def ip_limit(scope: str, limit: int, window_seconds: int):
     def dependency(request: Request) -> None:
-        hit(scope, client_ip(request), limit, window_seconds, "Trop de requêtes. Réessayez plus tard.")
+        hit(scope, rate_bucket(request), limit, window_seconds, "Trop de requêtes. Réessayez plus tard.")
     return dependency

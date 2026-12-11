@@ -143,3 +143,15 @@ def test_api_renvoie_une_csp_qui_interdit_tout(client):
     assert "default-src 'none'" in csp
     assert "frame-ancestors 'none'" in csp
     assert reponse.headers["x-content-type-options"] == "nosniff"
+
+
+def test_ipv6_d_un_meme_reseau_partage_un_compartiment(monkeypatch):
+    from app.core import limiter
+
+    monkeypatch.setattr(limiter, "CLIENT_IP_HEADER", "X-Real-IP")
+    premier = limiter.rate_bucket(_requete([("x-real-ip", "2001:db8:1:2::1")]))
+    second = limiter.rate_bucket(_requete([("x-real-ip", "2001:db8:1:2:ffff::9")]))
+    autre = limiter.rate_bucket(_requete([("x-real-ip", "2001:db8:1:3::1")]))
+    assert premier == second == "2001:db8:1:2::/64"
+    assert autre != premier
+    assert limiter.rate_bucket(_requete([("x-real-ip", "203.0.113.7")])) == "203.0.113.7"
