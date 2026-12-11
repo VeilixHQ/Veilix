@@ -50,6 +50,16 @@ def allow(scope: str, identifier: str, limit: int, window_seconds: int) -> bool:
     return _record(scope, identifier, window_seconds)[0] <= limit
 
 
+def record(scope: str, identifier: str, window_seconds: int) -> int:
+    return _record(scope, identifier, window_seconds)[0]
+
+
+def count(scope: str, identifier: str, window_seconds: int) -> int:
+    with engine.connect() as conn:
+        hits = conn.execute(_PEEK, {"bucket": _bucket(scope, identifier), "window": window_seconds}).scalar()
+    return hits or 0
+
+
 def blocked(scope: str, identifier: str, limit: int, window_seconds: int) -> bool:
     with engine.connect() as conn:
         hits = conn.execute(_PEEK, {"bucket": _bucket(scope, identifier), "window": window_seconds}).scalar()
