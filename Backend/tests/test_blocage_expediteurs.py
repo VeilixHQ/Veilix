@@ -77,3 +77,14 @@ def test_supprimer_l_alias_supprime_ses_blocages(client, alias_actif, db):
     bloquer(client, alias_actif, "a@b.fr")
     client.delete(f"/alias/{alias_actif['id']}", headers=entetes(alias_actif["cle"]))
     assert db.query(BlockedSender).count() == 0
+
+
+def test_blocage_resiste_au_point_final_et_aux_ecritures_idn(client, emails, alias_actif):
+    from app.services import sender_block_service
+
+    bloquer(client, alias_actif, "exemple.org")
+    assert recevoir(client, alias_actif["alias_email"], expediteur="Promo <promo@exemple.org.>").json() == {"status": "blocked"}
+    bloquer(client, alias_actif, "@bücher.example")
+    assert recevoir(client, alias_actif["alias_email"], expediteur="Offre <offre@xn--bcher-kva.example>").json() == {"status": "blocked"}
+    assert recevoir(client, alias_actif["alias_email"], expediteur="Offre <offre@BÜCHER.example>").json() == {"status": "blocked"}
+    assert sender_block_service.normalize_pattern("Jean@Bücher.Example") == sender_block_service.normalize_pattern("jean@xn--bcher-kva.example")

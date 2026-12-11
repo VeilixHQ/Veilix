@@ -1,3 +1,4 @@
+import idna
 from email_validator import EmailNotValidError, validate_email
 from fastapi import HTTPException
 from sqlalchemy import update
@@ -12,16 +13,29 @@ MAX_BLOCKED_PER_ALIAS = 200
 MAX_DOMAIN_LENGTH = 253
 
 
+def canonical_domain(domain: str) -> str:
+    value = (domain or "").strip().lower().rstrip(".")
+    try:
+        return idna.encode(value, uts46=True).decode("ascii")
+    except (idna.IDNAError, UnicodeError):
+        return value
+
+
+def canonical_address(address: str) -> str:
+    local, _, domain = (address or "").strip().rpartition("@")
+    return f"{local.lower()}@{canonical_domain(domain)}"
+
+
 def normalize_pattern(raw: str) -> str:
     value = (raw or "").strip().lower()
     if not value:
         raise HTTPException(status_code=400, detail="INVALID_SENDER")
     if "@" in value and not value.startswith("@"):
         try:
-            return validate_email(value, check_deliverability=False).normalized.lower()
+            return canonical_address(validate_email(value, check_deliverability=False).normalized)
         except EmailNotValidError:
             raise HTTPException(status_code=400, detail="INVALID_SENDER")
-    domain = value.lstrip("@").rstrip(".")
+    domain = canonical_domain(value.lstrip("@"))
     labels = domain.split(".")
     if len(domain) > MAX_DOMAIN_LENGTH or len(labels) < 2 or not all(
         label and len(label) <= 63 and all(ch.isalnum() or ch == "-" for ch in label) and not label.startswith("-") and not label.endswith("-")
@@ -41,6 +55,7 @@ def candidates(sender: str) -> list[str]:
     sender = (sender or "").strip().lower()
     if "@" not in sender:
         return []
+    sender = canonical_address(sender)
     return [hash_email(sender)] + [hash_email(pattern) for pattern in _domain_patterns(sender)]
 
 
