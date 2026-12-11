@@ -151,3 +151,44 @@ def test_libelle_trop_long_refuse(client):
     cle = inscrire(client)
     reponse = client.post("/alias", headers=entetes(cle), json={"destination_email": "alice@example.com", "label": "x" * 65})
     assert reponse.status_code == 422
+
+
+
+def test_envois_de_confirmation_paralleles_respectent_la_limite(client, monkeypatch):
+    import threading
+    import time as horloge
+
+    from app.core.encryption import hash_email
+    from app.core.keys import stored_key_id
+    from app.db.session import SessionLocal
+    from app.models.key import Key
+    from app.services import destination_service, email_service
+
+    cle = inscrire(client)
+    session = SessionLocal()
+    identifiant = session.query(Key).filter(Key.key_id == stored_key_id(cle)).one().id
+    session.close()
+    envoyes = []
+
+    def envoi_lent(destination, lien):
+        horloge.sleep(0.3)
+        envoyes.append(destination)
+
+    monkeypatch.setattr(email_service, "send_destination_confirmation", envoi_lent)
+    destination = "cible@example.com"
+
+    def demande():
+        db = SessionLocal()
+        try:
+            destination_service.request_confirmation(db, identifiant, destination, hash_email(destination))
+        except Exception:
+            db.rollback()
+        finally:
+            db.close()
+
+    fils = [threading.Thread(target=demande) for _ in range(5)]
+    for fil in fils:
+        fil.start()
+    for fil in fils:
+        fil.join()
+    assert len(envoyes) == 1

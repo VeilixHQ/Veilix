@@ -4,7 +4,7 @@ import secrets
 from datetime import datetime, timedelta, timezone
 
 from fastapi import HTTPException
-from sqlalchemy import func
+from sqlalchemy import func, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -24,6 +24,8 @@ RESEND_COOLDOWN = timedelta(minutes=2)
 MAX_SENDS_PER_KEY_AND_DESTINATION = 3
 MAX_SENDS_PER_DESTINATION = 6
 MAX_PENDING_DESTINATIONS_PER_KEY = 5
+KEY_LOCK_SPACE = 7340120
+DESTINATION_LOCK_SPACE = 7340121
 
 def _now() -> datetime:
     return datetime.now(timezone.utc).replace(tzinfo=None)
@@ -68,7 +70,13 @@ def mark_verified(db: Session, key_id: int, email_hmac: str) -> int:
     db.commit()
     return activated
 
+def _serialize(db: Session, key_id: int, email_hmac: str) -> None:
+    db.execute(text("SELECT pg_advisory_xact_lock(:space, :id)"), {"space": KEY_LOCK_SPACE, "id": key_id})
+    db.execute(text("SELECT pg_advisory_xact_lock(:space, hashtext(:hmac))"), {"space": DESTINATION_LOCK_SPACE, "hmac": email_hmac})
+
+
 def request_confirmation(db: Session, key_id: int, destination_email: str, email_hmac: str) -> None:
+    _serialize(db, key_id, email_hmac)
     now = _now()
     window_start = now - SEND_WINDOW
     record = _find(db, key_id, email_hmac)
