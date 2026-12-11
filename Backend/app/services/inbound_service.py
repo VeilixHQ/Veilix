@@ -8,7 +8,6 @@ from sqlalchemy.orm import Session, object_session
 
 from app.core import config, dmarc, rate_limit
 from app.core.config import INTERNAL_DOMAINS
-from app.core.encryption import is_encrypted
 from app.core.envelope import unseal
 from app.models.alias import Alias
 from app.models.key import Key
@@ -88,8 +87,7 @@ def display_name(from_header: str, sender: str) -> str:
 
 
 def destination_of(alias: Alias) -> str:
-    stored = alias.destination_email
-    return (unseal(object_session(alias), alias.key_id, stored, alias.key_version) if is_encrypted(stored) else stored).strip().lower()
+    return unseal(object_session(alias), alias.key_id, alias.destination_email, alias.key_version).strip().lower()
 
 
 def _deliverable(db: Session, alias: Alias | None) -> str | None:
