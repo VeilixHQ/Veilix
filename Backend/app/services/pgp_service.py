@@ -66,18 +66,19 @@ def _stored_public_key(key: Key) -> str:
 def describe(key: Key) -> dict:
     if not key.pgp_public_key:
         return {"configured": False, "enabled": False, "protect_headers": bool(key.pgp_protect_headers), "fingerprint": None, "user_ids": [], "expires_at": None}
-    armored = _stored_public_key(key)
+    fingerprint, user_ids, expires_at = None, [], None
     try:
-        cert = _sequoia().Cert.from_bytes(armored.encode())
+        fingerprint = unseal(object_session(key), key.id, key.pgp_fingerprint)
+        cert = _sequoia().Cert.from_bytes(_stored_public_key(key).encode())
         user_ids = [str(uid.value) if hasattr(uid, "value") else str(uid) for uid in cert.user_ids]
         expires_at = cert.expiration
-    except Exception:
-        user_ids, expires_at = [], None
+    except Exception as exc:
+        logger.error("Lecture de la clé PGP impossible : %s", type(exc).__name__)
     return {
         "configured": True,
         "enabled": bool(key.pgp_enabled),
         "protect_headers": bool(key.pgp_protect_headers),
-        "fingerprint": unseal(object_session(key), key.id, key.pgp_fingerprint),
+        "fingerprint": fingerprint,
         "user_ids": user_ids,
         "expires_at": expires_at,
     }

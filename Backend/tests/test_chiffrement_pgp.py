@@ -5,7 +5,7 @@ from email import policy
 import pytest
 from sqlalchemy import text
 
-from app.core import envelope
+from app.core import envelope, kek
 from app.core.keys import stored_key_id
 from app.models.key import Key
 from app.services import email_service
@@ -58,6 +58,22 @@ def test_cle_publique_acceptee_et_decrite(client, emails, paire):
     assert donnees["configured"] and donnees["enabled"]
     assert len(donnees["fingerprint"]) == 40
     assert any("alice@example.com" in uid for uid in donnees["user_ids"])
+
+
+def test_panneau_pgp_affiche_meme_si_le_fournisseur_de_cles_est_en_panne(client, emails, paire, monkeypatch):
+    cle, _ = alias_pack(client, emails)
+    assert client.put("/pgp", headers=entetes(cle), json={"public_key": paire[1]}).status_code == 200
+    envelope.forget()
+
+    def fournisseur_en_panne(enveloppe):
+        raise kek.KekError("Service de gestion des clés injoignable.")
+
+    monkeypatch.setattr(kek, "unwrap", fournisseur_en_panne)
+    reponse = client.get("/pgp", headers=entetes(cle))
+    assert reponse.status_code == 200, reponse.text
+    donnees = reponse.json()
+    assert donnees["configured"] and donnees["enabled"]
+    assert donnees["fingerprint"] is None and donnees["user_ids"] == [] and donnees["expires_at"] is None
 
 
 def cle_pgp_en_base(db, cle):
