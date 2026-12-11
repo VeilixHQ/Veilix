@@ -48,13 +48,14 @@ jobs:
           sudo cp .git/config /opt/agent-seo/git-config
           sudo chown -R root:root /opt/agent-seo
           sudo chmod -R a+rX,go-w /opt/agent-seo
-          mkdir -p ~/.claude
 
-      - name: Utilisateur isolé pour la compilation
+      - name: Utilisateurs isolés pour l'agent et la compilation
         run: |
+          sudo useradd --system --create-home --shell /usr/sbin/nologin seo-agent
           sudo useradd --system --create-home --shell /usr/sbin/nologin seo-build
           sudo mkdir -p /home/seo-build/site
           sudo chown -R seo-build:seo-build /home/seo-build
+          sudo chmod 700 /home/seo-agent /home/seo-build
 
       - name: Brief de l'agent Data
         env:
