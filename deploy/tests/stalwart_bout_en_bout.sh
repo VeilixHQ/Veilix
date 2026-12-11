@@ -340,6 +340,33 @@ done
 docker logs "$prefix-api" 2>&1 | grep -q "trop complexe" || fail "message de 30 Mio à lignes très courtes non refusé par la réception interne"
 [ "$(docker inspect -f '{{.State.OOMKilled}} {{.State.Running}}' "$prefix-api")" = "false true" ] || fail "API arrêtée par manque de mémoire"
 
+cat > "$tmp/admin.py" <<'PY'
+import sys
+import urllib.error
+import urllib.request
+
+
+def statut(url):
+    try:
+        return urllib.request.urlopen(url, timeout=10).status
+    except urllib.error.HTTPError as exc:
+        return exc.code
+    except OSError:
+        return 0
+
+
+base = sys.argv[1]
+for chemin in ("/healthz/live", "/api/principal", "/login", "/"):
+    if statut(base + chemin) not in (0, 403):
+        sys.exit(f"ÉCHEC : administration de Stalwart joignable ({base}{chemin})")
+if statut(base + "/.well-known/acme-challenge/essai") in (0, 403):
+    sys.exit(f"ÉCHEC : défi ACME bloqué ({base})")
+PY
+for net in "$prod_net" "$staging_net"; do
+	docker run --rm --network "$net" -v "$tmp/admin.py:/admin.py:ro" "$python_image" python -I /admin.py http://stalwart:8080 || fail "administration de Stalwart joignable depuis $net"
+done
+docker run --rm --network host -v "$tmp/admin.py:/admin.py:ro" "$python_image" python -I /admin.py http://127.0.0.1:58025 || fail "administration de Stalwart joignable par le port publié"
+
 cat > "$tmp/reception.py" <<'PY'
 import smtplib
 import sys
@@ -383,4 +410,4 @@ for fragment in example.org attaquant.example banque.example "$alias_email" 172.
 	if grep -qF "$fragment" <<<"$api_logs"; then fail "le journal de l'API contient « $fragment »"; fi
 done
 
-echo "OK : relais vers un alias actif, message 8 bits iso-8859-1 intact, From illisible non vérifié, alias inconnu ignoré, relais ouvert, domaine inconnu, usurpation, enveloppe à guillemets, message de plus de 40 Mio et message à lignes très courtes refusés sans dépasser 768 Mo, faux Authentication-Results ignoré (port 25 et autre pile), réception interne authentifiée et fermée hors du réseau de messagerie, avis de non-remise traité, DKIM d=$domain, journaux sans adresse ni IP"
+echo "OK : relais vers un alias actif, message 8 bits iso-8859-1 intact, From illisible non vérifié, alias inconnu ignoré, relais ouvert, domaine inconnu, usurpation, enveloppe à guillemets, message de plus de 40 Mio et message à lignes très courtes refusés sans dépasser 768 Mo, faux Authentication-Results ignoré (port 25 et autre pile), réception interne authentifiée et fermée hors du réseau de messagerie, administration de Stalwart fermée aux API et au port publié (défi ACME seul), avis de non-remise traité, DKIM d=$domain, journaux sans adresse ni IP"
