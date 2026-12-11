@@ -68,3 +68,14 @@ def has_pack_features(plan: str) -> bool:
 
 def limit_detail(plan: str) -> str:
     return LIMIT_DETAILS.get(plan, "LIMIT_REACHED")
+
+
+def sync_admins(db) -> int:
+    from app.models.key import Key
+
+    query = db.query(Key).filter(Key.is_admin.is_(True))
+    if ADMIN_KEYS:
+        query = query.filter(Key.key_id.notin_(ADMIN_KEYS))
+    revoked = query.update({Key.is_admin: False}, synchronize_session=False)
+    db.commit()
+    return revoked

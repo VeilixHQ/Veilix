@@ -155,3 +155,48 @@ def test_ipv6_d_un_meme_reseau_partage_un_compartiment(monkeypatch):
     assert premier == second == "2001:db8:1:2::/64"
     assert autre != premier
     assert limiter.rate_bucket(_requete([("x-real-ip", "203.0.113.7")])) == "203.0.113.7"
+
+
+def test_en_tetes_de_securite_sur_les_pre_vols_cors(client):
+    reponse = client.options("/key/verify", headers={"Origin": "https://app.veilix.test", "Access-Control-Request-Method": "POST"})
+    assert reponse.headers["x-content-type-options"] == "nosniff"
+    assert reponse.headers["content-security-policy"].startswith("default-src 'none'")
+
+
+def test_en_tetes_de_securite_sur_les_erreurs_500():
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from app.main import SecurityHeadersMiddleware
+
+    application = FastAPI()
+
+    @application.get("/panne")
+    def panne():
+        raise RuntimeError("panne")
+
+    application.add_middleware(SecurityHeadersMiddleware)
+    reponse = TestClient(application, raise_server_exceptions=False).get("/panne")
+    assert reponse.status_code == 500
+    assert reponse.headers["x-frame-options"] == "DENY"
+    assert reponse.headers["cache-control"] == "no-store"
+
+
+@pytest.mark.parametrize("valeur", ["prod", "prodution", "staging"])
+def test_app_env_inconnu_refuse(valeur):
+    env = dict(os.environ, APP_ENV=valeur)
+    resultat = subprocess.run([sys.executable, "-c", "import app.core.config"], cwd=BACKEND, env=env, capture_output=True, text=True, timeout=60)
+    assert resultat.returncode != 0
+    assert "APP_ENV" in resultat.stderr
+
+
+@pytest.mark.parametrize("reglages, message", [
+    ({"KEK_PROVIDER": "transit", "KEK_TRANSIT_ADDR": "http://vault.interne:8200", "KEK_TRANSIT_TOKEN": "t"}, "KEK_TRANSIT_ADDR"),
+    ({"KEK_PROVIDER": "scaleway", "KEK_SCALEWAY_API": "http://api.scaleway.com", "KEK_SCALEWAY_KEY_ID": "k", "KEK_SCALEWAY_SECRET_KEY": "s"}, "KEK_SCALEWAY_API"),
+])
+def test_production_exige_https_pour_le_service_de_cles(reglages, message):
+    env = dict(os.environ, APP_ENV="production", CLIENT_IP_HEADER="X-Real-IP", FRONTEND_URL="https://veilix.fr", CORS_ORIGINS="https://veilix.fr")
+    env.update(reglages)
+    resultat = subprocess.run([sys.executable, "-c", "import app.core.config"], cwd=BACKEND, env=env, capture_output=True, text=True, timeout=60)
+    assert resultat.returncode != 0
+    assert message in resultat.stderr

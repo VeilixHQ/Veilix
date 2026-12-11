@@ -398,3 +398,17 @@ def test_inscriptions_effacees_a_la_fin_de_la_phase(client, beta, emails, db):
     assert db.query(BetaSignup).count() == 0
     assert db.query(AccessCode).filter(AccessCode.signup_id.isnot(None)).count() == 0
     assert cle_en_base(db, cle).contact_email
+
+
+def test_admin_retire_de_la_configuration_perd_ses_droits(client, db):
+    from app.plans import sync_admins
+    from tests.conftest import inscrire
+
+    ancien = nouvelle_cle()
+    inscrire(client, key_id=ancien)
+    db.query(Key).filter(Key.key_id == stored_key_id(ancien)).update({Key.is_admin: True})
+    db.commit()
+    assert client.get("/admin/beta", headers=entetes(ancien)).status_code == 200
+    sync_admins(db)
+    db.expire_all()
+    assert client.get("/admin/beta", headers=entetes(ancien)).status_code == 404

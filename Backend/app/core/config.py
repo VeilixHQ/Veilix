@@ -38,6 +38,8 @@ CORS_ORIGINS        = [
     if origin.strip()
 ]
 
+if APP_ENV not in ("production", "development", "test"):
+    raise RuntimeError("APP_ENV doit valoir « production », « development » ou « test ».")
 if not DATABASE_URL:
     raise RuntimeError("DATABASE_URL manquante dans les variables d'environnement (.env).")
 if DATABASE_URL.startswith("postgres://"):
@@ -58,6 +60,10 @@ def _public_https(url: str) -> bool:
 
 if IS_PRODUCTION and not (_public_https(FRONTEND_URL) and CORS_ORIGINS and all(_public_https(origin) for origin in CORS_ORIGINS)):
     raise RuntimeError("Configuration de production incomplète : FRONTEND_URL et CORS_ORIGINS doivent être des adresses https publiques.")
+if IS_PRODUCTION and KEK_PROVIDER == "transit" and not KEK_TRANSIT_ADDR.startswith("https://"):
+    raise RuntimeError("Configuration de production incomplète : KEK_TRANSIT_ADDR doit être une adresse https.")
+if IS_PRODUCTION and KEK_PROVIDER == "scaleway" and not KEK_SCALEWAY_API.startswith("https://"):
+    raise RuntimeError("Configuration de production incomplète : KEK_SCALEWAY_API doit être une adresse https.")
 if IS_PRODUCTION and not CLIENT_IP_HEADER:
     raise RuntimeError("Configuration de production incomplète : CLIENT_IP_HEADER est obligatoire derrière le proxy de l'hébergeur.")
 
