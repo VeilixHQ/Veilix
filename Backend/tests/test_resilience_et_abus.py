@@ -419,6 +419,7 @@ def test_route_de_reponse_reservee_aux_expediteurs_authentifies_si_active(client
 
 
 def test_fabrication_d_une_route_vers_une_victime_bornee_par_les_quotas(client_reel, mailgun, alias, monkeypatch):
+    monkeypatch.setattr(config, "REPLY_REQUIRE_AUTHENTICATED_SENDER", False)
     monkeypatch.setattr(config, "REPLY_LIMIT_PER_KEY_HOUR", 1)
     retours = []
     for victime in ("victime-1@cible.example", "victime-2@cible.example"):
@@ -443,3 +444,10 @@ def test_boucle_comptee_meme_avec_un_en_tete_forge():
     assert sender_auth.hops([["X-Veilix-Hops", "2"], ["x-veilix-hops", "abc"]]) == 2
     assert sender_auth.hops([["X-Veilix-Hops", "999999999999"]]) == 99
     assert sender_auth.hops([]) == 0
+
+
+def test_route_de_reponse_refusee_par_defaut_pour_un_expediteur_non_authentifie(client_reel, mailgun, alias, db):
+    recevoir(client_reel, alias["alias_email"], expediteur="victime@cible.example", sender="rebond@attaquant.example", entetes_mailgun=[["X-Mailgun-Spf", "Pass"]])
+    envoye = mailgun.messages[0]
+    assert envoye.message["Reply-To"] is None
+    assert db.query(ReplyRoute).count() == 0
