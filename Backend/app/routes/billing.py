@@ -20,7 +20,7 @@ MAX_WEBHOOK_BYTES = 1024 * 1024
 
 
 class CheckoutRequest(BaseModel):
-    plan: Literal["pro", "pack", "plus"] = "pro"
+    plan: Literal["pro", "pack"] = "pro"
     interval: Literal["monthly", "yearly"] = "yearly"
 
 

@@ -32,33 +32,6 @@ type PlanData = {
   planned?: string
 }
 
-const PLUS: Record<'fr' | 'en', PlanData> = {
-  fr: {
-    name: 'Plus',
-    desc: 'Toutes les fonctions avancées, au prix public.',
-    lead: 'Tout le plan Pro, plus :',
-    yearly: { price: '99 €', period: '/ an', sub: 'soit 8,25 € / mois' },
-    features: ['Alias illimités', '10 boîtes de réception', 'Chiffrement PGP des e-mails transférés', "API et clés d'accès", 'Signalement des expéditeurs inhabituels'],
-    planned: "Prévu, inclus sans supplément : domaines personnalisés (jusqu'à 3) et catch-all.",
-    cta: 'Essayer 14 jours',
-    href: '/access?mode=new&plan=plus',
-    reassure: "Période d'essai gratuite, annulable à tout moment",
-    highlight: true,
-  },
-  en: {
-    name: 'Plus',
-    desc: 'Every advanced feature, at the public price.',
-    lead: 'Everything in Pro, plus:',
-    yearly: { price: '€99', period: '/ year', sub: 'that is €8.25 / month' },
-    features: ['Unlimited aliases', '10 inboxes', 'PGP encryption of forwarded emails', 'API and access keys', 'Unusual sender flags'],
-    planned: 'Planned, included at no extra cost: custom domains (up to 3) and catch-all.',
-    cta: 'Try 14 days',
-    href: '/access?mode=new&plan=plus',
-    reassure: 'Free trial period, cancel anytime',
-    highlight: true,
-  },
-}
-
 const PLANS: Record<'fr' | 'en', PlanData[]> = {
   fr: [
     {
@@ -191,7 +164,7 @@ export default function Pricing() {
   const [proYearly, setProYearly] = useState(true)
   const t = T[lang]
   const pt = PT[lang].pricing
-  const basePlans = (PLANS as Record<string, PlanData[]>)[lang] ?? PLANS.fr
+  const plans = (PLANS as Record<string, PlanData[]>)[lang] ?? PLANS.fr
   const tx = (TEXT as Record<string, typeof TEXT.fr>)[lang] ?? TEXT.fr
   const faqs = (FAQS as Record<string, { q: string; a: string }[]>)[lang] ?? FAQS.fr
   const why = (WHY as Record<string, typeof WHY.fr>)[lang] ?? WHY.fr
@@ -228,8 +201,6 @@ export default function Pricing() {
     }
   }
   const soldOut = pack !== null && pack.remaining <= 0
-  const showPlus = soldOut && !!pack?.plus_available
-  const plans = showPlus ? [basePlans[0], PLUS[lang]] : basePlans
 
   async function openPortal() {
     setPaying('portal')
@@ -292,8 +263,8 @@ export default function Pricing() {
             <div className="plans">
               {plans.map(plan => {
                 const highlight = !!plan.highlight
-                const isPack = highlight && !showPlus
-                const planId = showPlus && highlight ? 'plus' : isPack ? 'pack' : 'pro'
+                const isPack = highlight
+                const planId = isPack ? 'pack' : 'pro'
                 const hasToggle = !!plan.monthly
                 const cur = hasToggle && !proYearly ? plan.monthly! : plan.yearly
                 const href = !signupOpen ? startHref(signupOpen) : hasToggle ? `${plan.href}&billing=${proYearly ? 'yearly' : 'monthly'}` : plan.href
