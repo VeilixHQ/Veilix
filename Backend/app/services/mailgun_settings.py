@@ -57,11 +57,13 @@ def verdicts_disabled(domain: str) -> bool:
     with _lock:
         cached = _cache.get(domain)
     if cached and cached[0] > now:
-        return cached[1] is False
+        return cached[1] is not True
     tagging = _tagging(domain)
+    if tagging is None:
+        logger.error("Configuration Mailgun illisible pour %s : verdicts SPF/DKIM ignorés par précaution.", domain)
     with _lock:
         _cache[domain] = (now + (RETRY_SECONDS if tagging is None else CACHE_SECONDS), tagging)
-    return tagging is False
+    return tagging is not True
 
 
 def clear_cache() -> None:
