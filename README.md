@@ -172,7 +172,7 @@ Toutes les variables de l'API sont listées dans [`Backend/.env.example`](Backen
 | Variable | Rôle |
 |---|---|
 | `DATABASE_URL` | Connexion PostgreSQL |
-| `APP_ENV` | `production` active les contrôles de configuration au démarrage |
+| `APP_ENV` | `development`, `test`, `staging` ou `production` ; `staging` et `production` activent les contrôles de configuration au démarrage, et `production` exige une clé maîtresse hors du serveur |
 | `DOMAIN`, `REPLY_DOMAIN` | Domaine des alias et des adresses de réponse |
 | `MAILGUN_API_KEY`, `MAILGUN_DOMAIN`, `MAILGUN_SIGNING_KEY`, `MAILGUN_API_URL` | Accès Mailgun (`https://api.eu.mailgun.net` pour la région UE) |
 | `ENCRYPTION_KEY` | Clé maîtresse locale, utilisée quand `KEK_PROVIDER=local` |
