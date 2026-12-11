@@ -86,7 +86,14 @@ RELAY_PASSWORD_STAGING=relais-staging-secret
 ACME=false
 ENV
 
-"$here/mail/apply.sh" "$tmp/mail.env" >/dev/null
+cat > "$tmp/sans-dns.yml" <<'YML'
+services:
+  stalwart:
+    dns:
+      - 127.0.0.1
+YML
+
+"$here/mail/apply.sh" "$tmp/mail.env" "$tmp/sans-dns.yml" >/dev/null
 docker network connect "$mail_net" "$prefix-relay" --alias relay
 
 docker create --name "$prefix-api" --memory 768m --network "$prod_net" --network-alias "$prefix-prod-api" \
