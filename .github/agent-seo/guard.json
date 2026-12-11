@@ -75,8 +75,57 @@
     "veilix-frontend/lib/recovery.ts",
     "veilix-frontend/hooks/",
     ".claude/",
-    "CLAUDE.md"
+    "CLAUDE.md",
+    "veilix-frontend/components/landing/SiteNav.tsx",
+    "veilix-frontend/components/landing/SiteFooter.tsx"
   ],
   "max_files": 20,
-  "max_changed_lines": 2500
+  "max_changed_lines": 2500,
+  "denied_names": [
+    "^(route|middleware|proxy|instrumentation|template|error|global-error|default|manifest|sw|service-worker)\\.[a-z]+$"
+  ],
+  "forbidden_code": [
+    {
+      "id": "html_brut",
+      "pattern": "dangerouslySetInnerHTML|innerHTML|outerHTML|insertAdjacentHTML|document\\.write",
+      "reason": "utiliser le composant JsonLd pour les données structurées"
+    },
+    {
+      "id": "script",
+      "pattern": "<script|next/script|javascript:",
+      "reason": "aucun script ajouté par l'agent"
+    },
+    {
+      "id": "evaluation",
+      "pattern": "\\beval\\s*\\(|new\\s+Function\\s*\\(",
+      "reason": "exécution dynamique"
+    },
+    {
+      "id": "donnees_navigateur",
+      "pattern": "localStorage|sessionStorage|indexedDB|document\\.cookie|navigator\\.(credentials|clipboard|sendBeacon)",
+      "reason": "les pages de contenu ne lisent pas les données du navigateur"
+    },
+    {
+      "id": "reseau",
+      "pattern": "\\bfetch\\s*\\(|XMLHttpRequest|WebSocket|EventSource|['\"]use server['\"]|server-only|process\\.env",
+      "reason": "les pages de contenu n'appellent aucun service"
+    },
+    {
+      "id": "import_sensible",
+      "pattern": "from\\s+['\"](@/lib/(api|crypto|hooks|beta|recovery|launch)|@/hooks/|node:|child_process|fs['\"])",
+      "reason": "module hors du périmètre du contenu"
+    }
+  ],
+  "allowed_extensions": [
+    ".tsx",
+    ".ts",
+    ".md",
+    ".mdx",
+    ".txt",
+    ".png",
+    ".jpg",
+    ".jpeg",
+    ".webp",
+    ".avif"
+  ]
 }

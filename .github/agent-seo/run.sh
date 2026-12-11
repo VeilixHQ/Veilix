@@ -6,6 +6,10 @@ WORK="$ROOT/.agent-seo"
 TRUSTED="${AGENT_SEO_DIR:?AGENT_SEO_DIR doit désigner la copie protégée des scripts}"
 BUILDER="${AGENT_SEO_BUILDER:-seo-build}"
 SITE="/home/$BUILDER/site"
+AGENT="${AGENT_SEO_USER:-seo-agent}"
+AGENT_HOME="/home/$AGENT"
+AGENT_REPO="$AGENT_HOME/repo"
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 MAX_ATTEMPTS=${AGENT_MAX_ATTEMPTS:-3}
 PORT=3123
 GIT_SAFE=(-c core.hooksPath=/dev/null -c core.fsmonitor=false)
@@ -31,9 +35,36 @@ restore_environment() {
   sudo chown "$(id -u):$(id -g)" "$ROOT/.git/config"
   find "$ROOT/.git/hooks" -type f -delete 2>/dev/null
   rm -f "$ROOT/.git/info/attributes"
-  cp "$TRUSTED/claude-settings.json" "$HOME/.claude/settings.json"
   git "${GIT_SAFE[@]}" checkout -q HEAD -- .claude 2>/dev/null
   git "${GIT_SAFE[@]}" clean -fdxq -- .claude CLAUDE.md 2>/dev/null
+}
+
+prepare_agent() {
+  sudo pkill -u "$AGENT" > /dev/null 2>&1 || true
+  sudo rm -rf "$AGENT_REPO" "$AGENT_HOME/.claude" "$AGENT_HOME/.claude.json"
+  sudo mkdir -p "$AGENT_REPO/.agent-seo" "$AGENT_HOME/.claude"
+  sudo rsync -a --no-links --exclude node_modules --exclude .next "$ROOT/veilix-frontend/" "$AGENT_REPO/veilix-frontend/"
+  for f in brief.json audit.txt; do
+    [ -f "$WORK/$f" ] && sudo cp "$WORK/$f" "$AGENT_REPO/.agent-seo/$f"
+  done
+  sudo cp "$TRUSTED/claude-settings.json" "$AGENT_HOME/.claude/settings.json"
+  sudo chown -R "$AGENT:$AGENT" "$AGENT_HOME"
+}
+
+run_agent() {
+  sudo -u "$AGENT" env -i PATH="$PATH" HOME="$AGENT_HOME" ANTHROPIC_API_KEY="$ANTHROPIC_API_KEY" "${RESEAU[@]}" \
+    bash -c 'cd "$0" && exec "$@"' "$AGENT_REPO" claude "$@"
+}
+
+collect_agent() {
+  sudo pkill -u "$AGENT" > /dev/null 2>&1 || true
+  sudo rsync -a --delete --no-links --no-specials --no-devices --exclude node_modules --exclude .next \
+    "$AGENT_REPO/veilix-frontend/" "$ROOT/veilix-frontend/"
+  sudo chown -R "$(id -u):$(id -g)" "$ROOT/veilix-frontend"
+  rm -f "$WORK/summary.md"
+  if sudo test -f "$AGENT_REPO/.agent-seo/summary.md" && ! sudo test -L "$AGENT_REPO/.agent-seo/summary.md"; then
+    sudo cat "$AGENT_REPO/.agent-seo/summary.md" | head -c 8000 > "$WORK/summary.md"
+  fi
 }
 
 start_site() {
@@ -102,12 +133,14 @@ $FEEDBACK"
   fi
   MODEL_ARGS=()
   [ -n "${AGENT_MODEL:-}" ] && MODEL_ARGS=(--model "$AGENT_MODEL")
-  claude -p "$PROMPT" "${MODEL_ARGS[@]}" \
+  prepare_agent
+  run_agent -p "$PROMPT" "${MODEL_ARGS[@]}" \
     --permission-mode acceptEdits \
     --allowedTools "Read" "Edit" "Write" "Glob" "Grep" \
     --disallowedTools "Bash" "WebFetch" "WebSearch" "NotebookEdit" "Task" \
     --max-turns "${AGENT_MAX_TURNS:-80}" > "$WORK/agent-$attempt.log" 2>&1
   tail -n 30 "$WORK/agent-$attempt.log"
+  collect_agent
   restore_environment
 
   if scope_check | grep -q "AUCUN CHANGEMENT"; then
