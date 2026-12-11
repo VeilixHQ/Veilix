@@ -12,7 +12,7 @@ from email.message import Message
 from email.utils import parseaddr
 
 from app.core import config
-from app.services import mime_service
+from app.services import mime_service, sender_auth
 
 logger = logging.getLogger("veilix.stalwart")
 
@@ -42,6 +42,7 @@ class Verdicts:
     spam: bool = False
     score: float | None = None
     trusted: bool = False
+    dmarc_domain: str | None = None
 
 
 @dataclass
@@ -52,6 +53,7 @@ class HookMessage:
     raw: bytes
     headers: list[tuple[str, str]]
     verdicts: Verdicts
+    from_address: str | None = None
 
 
 def authorized(header: str | None) -> bool:
@@ -281,19 +283,29 @@ def trusted_verdicts(raw_headers: list[tuple[str, str]]) -> Verdicts:
     except ValueError:
         return _unauthenticated(verdicts)
     spf = [result for method, result, props in results if method == "spf" and "smtp.mailfrom" in props]
-    dmarc = [result for method, result, _ in results if method == "dmarc"]
+    dmarc = [(result, props.get("header.from")) for method, result, props in results if method == "dmarc"]
     if authserv != config.STALWART_AUTHSERV_ID or len(spf) > 1 or len(dmarc) > 1:
         return _unauthenticated(verdicts)
     dkim = [result for method, result, _ in results if method == "dkim"]
     verdicts.dkim = "pass" if "pass" in dkim else ("fail" if "fail" in dkim else "none")
     verdicts.spf = spf[0] if spf else "none"
-    verdicts.dmarc = dmarc[0] if dmarc else "none"
+    verdicts.dmarc, verdicts.dmarc_domain = dmarc[0] if dmarc else ("none", None)
     return verdicts
 
 
 def _rebuild(headers: list, contents: str) -> bytes:
     head = "".join(f"{name}:{value}" for name, value in headers)
     return (head + "\r\n" + contents).encode("utf-8", "replace")
+
+
+def from_address(message: Message) -> str | None:
+    values = [value for name, value in message.raw_items() if name.strip().lower() == "from"]
+    if not values:
+        return None
+    if len(values) > 1:
+        return ""
+    raw = _unfold(str(values[0])).encode("utf-8", "surrogateescape").decode("utf-8", "replace")
+    return sender_auth.single_address(raw)
 
 
 def parse_hook(payload) -> HookMessage:
@@ -315,13 +327,15 @@ def parse_hook(payload) -> HookMessage:
             raise ValueError("en-tête invalide")
         headers.append((item[0], item[1]))
     raw = _rebuild(headers, contents)
+    parsed = mime_service.parse_message(raw)
     return HookMessage(
         envelope_sender=_normalize(str(sender.get("address") or "")),
         recipients=[address for address in (_normalize(str(item.get("address") or "")) for item in recipients if isinstance(item, dict)) if address],
-        parsed=mime_service.parse_message(raw),
+        parsed=parsed,
         raw=raw,
         headers=[(name.strip(), _unfold(value)) for name, value in headers],
         verdicts=trusted_verdicts(headers),
+        from_address=from_address(parsed.message),
     )
 
 

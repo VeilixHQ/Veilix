@@ -1,6 +1,7 @@
 import asyncio
 import json
 import os
+import secrets
 import smtplib
 import subprocess
 import sys
@@ -11,6 +12,7 @@ import pytest
 
 from app.models.alias import Alias
 from app.models.delivery import DestinationHealth
+from tests.conftest import entetes, inscrire, jeton_de
 from tests.outils_stalwart import (
     ADRESSE_DE_REBOND,
     ADRESSE_REELLE,
@@ -625,3 +627,88 @@ def test_resultats_ambigus_gardent_le_score_de_spam(client_stalwart, stalwart, a
     resultats = "spf=pass smtp.mailfrom=jean.dupont@exemple.org; dmarc=pass header.from=exemple.org; dmarc=pass header.from=exemple.org"
     envoyer_hook(client_stalwart, requete_hook(alias["alias_email"], message_brut(alias["alias_email"]), resultats=resultats, score_spam="spam, score=12.00"))
     assert stalwart.remises == []
+
+
+RESULTATS_DMARC_SEUL = "dkim=none; spf=none smtp.mailfrom=jean.dupont@exemple.org; dmarc=pass header.from={domaine}"
+RESULTATS_USURPATION = "dkim=pass header.d=attaquant.example header.s=s1; spf=fail smtp.mailfrom=pdg@banque.example; dmarc=pass header.from=attaquant.example"
+
+
+def _brut_avec_from(destinataire, champs_from, sujet="Virement urgent"):
+    lignes = [f"From: {valeur}" for valeur in champs_from]
+    lignes += [f"To: {destinataire}", f"Subject: {sujet}", f"Message-ID: <{secrets.token_hex(8)}@attaquant.example>", "Date: Fri, 11 Dec 2026 10:00:00 +0000", "", "Payez.", ""]
+    return "\r\n".join(lignes).encode()
+
+
+@pytest.mark.parametrize("champs_from", [
+    ["a@attaquant.example, b@attaquant.example"],
+    ["pdg@banque.example <a@attaquant.example>"],
+    ["a@attaquant.example", "pdg@banque.example"],
+    ["Groupe: a@attaquant.example, b@attaquant.example;"],
+    ["pas une adresse"],
+])
+def test_from_illisible_ou_multiple_non_verifie_sans_repli_sur_l_enveloppe(client_stalwart, stalwart, alias, champs_from):
+    brut = _brut_avec_from(alias["alias_email"], champs_from)
+    reponse = envoyer_hook(client_stalwart, requete_hook(alias["alias_email"], brut, enveloppe="pdg@banque.example", resultats=RESULTATS_USURPATION))
+    assert reponse.json() == DISCARD
+    [remise] = stalwart.remises
+    assert remise.message["Subject"].startswith("[Expéditeur non vérifié] ")
+    assert remise.message["Reply-To"] is None
+    nom, adresse = parseaddr(remise.message["From"])
+    assert adresse == alias["alias_email"]
+    assert "banque" not in nom
+
+
+def test_dmarc_pass_d_un_autre_domaine_non_retenu(client_stalwart, stalwart, alias):
+    transferer(client_stalwart, alias, resultats=RESULTATS_DMARC_SEUL.format(domaine="attaquant.example"))
+    [remise] = stalwart.remises
+    assert remise.message["Subject"].startswith("[Expéditeur non vérifié] ")
+    assert remise.message["Reply-To"] is None
+
+
+@pytest.mark.parametrize("expediteur, domaine", [
+    ("Jean Dupont <jean.dupont@exemple.org>", "exemple.org"),
+    ("Jean Dupont <jean.dupont@Exemple.ORG>", "EXEMPLE.org."),
+    ("Jean <jean@café.example>", "xn--caf-dma.example"),
+    ("Jean <jean@xn--caf-dma.example>", "café.example"),
+])
+def test_dmarc_pass_du_domaine_affiche_retenu(client_stalwart, stalwart, alias, expediteur, domaine):
+    brut = _brut_avec_from(alias["alias_email"], [expediteur], sujet="Facture de novembre")
+    envoyer_hook(client_stalwart, requete_hook(alias["alias_email"], brut, resultats=RESULTATS_DMARC_SEUL.format(domaine=domaine)))
+    [remise] = stalwart.remises
+    assert remise.message["Subject"] == "Facture de novembre"
+    assert remise.message["Reply-To"].startswith("reply+")
+
+
+def test_reponse_refusee_si_from_illisible_meme_avec_enveloppe_du_titulaire(client_stalwart, stalwart, alias):
+    transferer(client_stalwart, alias)
+    adresse_de_reponse = stalwart.remises[-1].message["Reply-To"]
+    stalwart.vider()
+    for champs in (["a@attaquant.example, alice@example.com"], ["alice@example.com <a@attaquant.example>"]):
+        brut = _brut_avec_from(adresse_de_reponse, champs, sujet="Re: Facture")
+        resultats = "dkim=pass header.d=attaquant.example; spf=pass smtp.mailfrom=alice@example.com; dmarc=pass header.from=attaquant.example"
+        assert envoyer_hook(client_stalwart, requete_hook(adresse_de_reponse, brut, enveloppe=ADRESSE_REELLE, resultats=resultats)).json() == DISCARD
+    assert stalwart.remises == []
+
+
+def test_mode_mailgun_inchange_pour_un_from_multiple(client, emails):
+    from tests.conftest import signature_mailgun
+
+    cle = inscrire(client)
+    alias = client.post("/alias", headers=entetes(cle), json={"destination_email": "dest@example.com"}).json()
+    lien = [e for e in emails if e["to"] == "dest@example.com"][-1]["text"]
+    debut = lien.index("https://app.veilix.test/confirm")
+    assert client.post("/destination/confirm", json={"token": jeton_de(lien[debut:].split()[0])}).status_code == 200
+    emails.clear()
+    data = {
+        **signature_mailgun(),
+        "recipient": alias["alias_email"],
+        "from": "a@attaquant.example, b@attaquant.example",
+        "sender": "pdg@banque.example",
+        "message-headers": json.dumps([["X-Mailgun-Spf", "None"], ["X-Mailgun-Dkim-Check-Result", "Fail"]]),
+        "subject": "Virement urgent",
+        "body-plain": "Payez.",
+    }
+    assert client.post("/email/inbound", data=data).json() == {"status": "forwarded"}
+    [envoye] = emails
+    assert envoye["from"].startswith('"pdg at banque.example via Veilix"')
+    assert envoye["subject"].startswith("[Expéditeur non vérifié] ")
