@@ -129,3 +129,14 @@ def test_empreintes_d_ip_effacees_a_chaque_passage_du_planificateur(client, monk
     assert "verify:ancienne" not in compartiments
     assert "verify:recente" in compartiments
     assert len(compartiments) == 2
+
+
+def test_reservations_simultanees_plafonnees_et_rendues():
+    with ThreadPoolExecutor(max_workers=12) as executeur:
+        reservations = list(executeur.map(lambda _: rate_limit.reserve("fwd-test", "alias-1", 5, 3600), range(30)))
+    accordees = [item for item in reservations if item is not None]
+    assert len(accordees) == 5
+    assert rate_limit.count("fwd-test", "alias-1", 3600) == 5
+    rate_limit.release(accordees[:2])
+    assert rate_limit.count("fwd-test", "alias-1", 3600) == 3
+    assert rate_limit.reserve("fwd-test", "alias-1", 5, 3600) is not None

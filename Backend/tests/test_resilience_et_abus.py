@@ -6,9 +6,9 @@ import pytest
 from sqlalchemy import text
 
 from app.core import config, dmarc, mailgun as jetons
-from app.db.session import engine
+from app.db.session import SessionLocal, engine
 from app.models.reply_route import ReplyRoute
-from app.services import privacy, sender_auth
+from app.services import inbound_service, privacy, sender_auth
 from tests.conftest import signature_mailgun
 from tests.outils_email import ADRESSE_REELLE, SPF_OK, creer_alias, recevoir
 
@@ -285,6 +285,52 @@ def test_messages_differes_non_comptes_dans_le_plafond_du_compte(client_reel, ma
     assert statuts == [200, 200] + [503] * 6
     assert recevoir(client_reel, autre["alias_email"], expediteur="alertes@banque.example").json() == {"status": "forwarded"}
     assert recevoir(client_reel, alias["alias_email"], expediteur="alertes@banque.example").status_code == 503
+
+
+def message_direct(alias, expediteur):
+    return inbound_service.InboundMessage(
+        recipient=alias["alias_email"],
+        from_header=expediteur,
+        envelope_sender=expediteur,
+        subject="Promotion",
+        text="Bonjour",
+        html="",
+        headers=[("X-Mailgun-Spf", "Pass")],
+    )
+
+
+def test_messages_simultanes_ne_depassent_pas_le_plafond(client_reel, mailgun, alias, monkeypatch):
+    monkeypatch.setattr(config, "FORWARD_LIMIT_PER_ALIAS_HOUR", 1)
+    envoi = mailgun.post
+    concurrents = []
+
+    def envoi_pendant_qu_un_autre_arrive(url, **options):
+        if not concurrents:
+            concurrents.append("en cours")
+            session = SessionLocal()
+            try:
+                inbound_service.process(session, message_direct(alias, "promo@concurrent.example"))
+                concurrents[0] = "transfere"
+            except inbound_service.Deferred:
+                concurrents[0] = "differe"
+            finally:
+                session.close()
+        return envoi(url, **options)
+
+    monkeypatch.setattr(httpx, "post", envoi_pendant_qu_un_autre_arrive)
+    assert recevoir(client_reel, alias["alias_email"]).json() == {"status": "forwarded"}
+    assert concurrents == ["differe"]
+    assert len(mailgun.messages) == 1
+
+
+def test_message_non_remis_rend_sa_place_dans_le_plafond(client_reel, mailgun, alias, monkeypatch):
+    monkeypatch.setattr(config, "FORWARD_LIMIT_PER_ALIAS_HOUR", 1)
+    mailgun.pannes = [503, 400]
+    assert recevoir(client_reel, alias["alias_email"]).status_code == 502
+    assert recevoir(client_reel, alias["alias_email"]).status_code == 406
+    assert recevoir(client_reel, alias["alias_email"]).json() == {"status": "forwarded"}
+    assert recevoir(client_reel, alias["alias_email"]).status_code == 503
+    assert len(mailgun.messages) == 1
 
 
 def test_expediteurs_non_authentifies_partagent_un_meme_plafond(client_reel, mailgun, alias, monkeypatch):
