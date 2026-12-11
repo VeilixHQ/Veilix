@@ -756,6 +756,20 @@ def test_reception_demarree_avec_l_api_en_mode_stalwart(stalwart, monkeypatch, m
         SMTP_REEL("127.0.0.1", port, timeout=2)
 
 
+@pytest.mark.parametrize("app_env", ["development", "production"])
+def test_domaines_personnalises_refuses_avec_stalwart(app_env):
+    resultat = demarrer(APP_ENV=app_env, CUSTOM_DOMAINS_ENABLED="true")
+    assert resultat.returncode != 0
+    assert "CUSTOM_DOMAINS_ENABLED" in resultat.stderr and "stalwart" in resultat.stderr
+
+
+def test_domaines_personnalises_toujours_possibles_avec_mailgun():
+    env = dict(os.environ, APP_ENV="development", EMAIL_PROVIDER="mailgun", CUSTOM_DOMAINS_ENABLED="true")
+    resultat = subprocess.run([sys.executable, "-c", "from app.core import config; print(config.CUSTOM_DOMAINS_ENABLED)"], cwd=BACKEND, env=env, capture_output=True, text=True, timeout=60)
+    assert resultat.returncode == 0, resultat.stderr
+    assert resultat.stdout.strip() == "True"
+
+
 def test_fournisseur_inconnu_refuse_meme_en_developpement():
     resultat = demarrer(APP_ENV="development", EMAIL_PROVIDER="ses")
     assert resultat.returncode != 0
