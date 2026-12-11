@@ -232,6 +232,12 @@ Si la clé maîtresse est chez Scaleway (`KEK_PROVIDER=scaleway`), la base resta
 
 Le test crée deux bases jetables, sauvegarde, vérifie que le fichier est chiffré et qu'aucune donnée n'y est lisible, restaure, compte les lignes, puis vérifie qu'une source introuvable fait échouer la sauvegarde sans rien envoyer.
 
+```bash
+./deploy/tests/db_roles_search_path.sh
+```
+
+Ce second test vérifie que `db-roles.sh` reste sûr quand `veilix_app` a placé des fonctions ou des opérateurs piégés dans la base : le script et `copy-db.sh` ne cherchent les fonctions que dans `pg_catalog`, le superutilisateur n'exécute donc jamais de code créé par l'API.
+
 ## 9. Durcissement de l'hôte
 
 Pare-feu local, en plus de celui de Hetzner : tout est refusé sauf le web (80, 443) et le ping.
