@@ -225,7 +225,8 @@ def _price_of(subscription: dict) -> str | None:
 
 def _apply_pack(db: Session, key: Key, paid: bool) -> None:
     if not paid and key.founder_number is None:
-        key.plan = "pack"
+        if key.plan == "pack":
+            key.plan = "pro"
         return
     try:
         pack_service.grant_pack(db, key)
