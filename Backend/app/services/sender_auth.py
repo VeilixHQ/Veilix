@@ -112,6 +112,17 @@ def obviously_spoofed(headers: list[tuple[str, str]]) -> bool:
     return spf == "fail" and dkim != "pass"
 
 
+def _worst_verdict(headers: list[tuple[str, str]], name: str) -> str | None:
+    values = [value.lower() for value in _values(headers, name)]
+    if "fail" in values:
+        return "fail"
+    return next((value for value in values if value != "pass"), values[0] if values else None)
+
+
+def spoofed_despite_injection(headers: list[tuple[str, str]]) -> bool:
+    return _worst_verdict(headers, SPF_HEADER) == "fail" and _worst_verdict(headers, DKIM_RESULT_HEADER) != "pass"
+
+
 AUTO_PRECEDENCE = ("bulk", "junk", "auto_reply")
 MAX_COUNTED_HOPS = 99
 HOPS_HEADER = "x-veilix-hops"
@@ -174,7 +185,7 @@ def forward_trust(headers: list[tuple[str, str]], from_address: str, envelope_se
     policy = policy_of(_domain(from_address)) if policy_of else None
     if ambiguous_verdict(headers):
         logger.warning("Verdict SPF/DKIM en double : en-tête d'authentification probablement injecté par l'expéditeur.")
-        return REJECTED if policy == "reject" else SUSPECT
+        return REJECTED if policy == "reject" or spoofed_despite_injection(headers) else SUSPECT
     if loosely_authenticated(headers, from_address, envelope_sender):
         logger.info("Expéditeur non vérifié : signatures DKIM mixtes, alignée et non alignée (politique DMARC : %s).", policy or "aucune")
         return SUSPECT
