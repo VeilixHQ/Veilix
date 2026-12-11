@@ -15,7 +15,9 @@ deploy/
 
 - Caddy tourne en réseau hôte : il voit l'adresse réelle des visiteurs, en IPv4 comme en IPv6, et la transmet à l'API dans `X-Real-IP` en écrasant toute valeur envoyée par le client.
 - Les piles n'exposent leurs ports que sur `127.0.0.1` : `prod` sur 3000 (site) et 8000 (API), `staging` sur 3001 et 8001. Chaque pile a son propre réseau et sa propre base.
-- Aucun journal d'accès HTTP. Les journaux des conteneurs passent par journald, gardé en mémoire et effacé au redémarrage.
+- Aucun journal d'accès HTTP. Le journal d'erreurs de Caddy est filtré : ni adresse IP, ni URI, ni en-têtes de requête.
+- Caddy refuse vers l'API les corps de plus de 41 Mio (2 Mio pour le JSON) avant qu'ils n'atteignent l'application.
+- Aucun journal d'accès HTTP. Les journaux système et ceux des conteneurs passent par journald, conservés sur disque 7 jours au plus (256 Mo au maximum) : assez pour enquêter après un incident ou un redémarrage, sans historique au-delà. Ils ne contiennent aucune donnée de visiteur : pas de journal d'accès, journal d'erreurs de Caddy filtré, journal d'accès de l'API désactivé.
 - Les sauvegardes sont chiffrées sur le serveur avec la clé publique age. La clé privée reste hors du serveur.
 
 ## 1. Préparer le serveur (Ubuntu 24.04)
@@ -69,12 +71,12 @@ sudo cp /opt/veilix/deploy/host/daemon.json /etc/docker/daemon.json && sudo mkdi
 ```
 
 ```bash
-sudo rm -rf /var/log/journal && sudo systemctl restart systemd-journald docker && sudo apt -y purge rsyslog
+sudo systemctl restart systemd-journald docker && sudo apt -y purge rsyslog
 ```
 
-N'activez pas `ufw` : Docker le contourne. Le pare-feu se règle dans la console Hetzner (entrées 22, 25, 80, 443 TCP et 443 UDP).
+N'activez pas `ufw` : Docker le contourne. Le pare-feu se règle dans la console Hetzner : en entrée, seulement 80 et 443 TCP et 443 UDP, plus 22 TCP **limité à votre adresse IP** le temps de l'installation. Retirez cette règle 22 une fois la section 9 appliquée (SSH n'écoute alors plus qu'en interne). Le port 25 reste fermé : la réception des e-mails passe par Mailgun.
 
-Vérifications : `ssh root@<ip>` est refusé, `docker info | grep "Logging Driver"` affiche `journald`, `/var/log/journal` n'existe pas.
+Vérifications : `ssh root@<ip>` est refusé, `docker info | grep "Logging Driver"` affiche `journald`, `journalctl --disk-usage` répond et `/var/log/journal` existe (journal conservé 7 jours).
 
 ## 2. Lancer Caddy
 
@@ -160,9 +162,9 @@ Lisez d'abord la version de l'ancienne base (adresse fournie par l'hébergeur) :
 docker run --rm postgres:18-alpine psql "$ANCIENNE_DATABASE_URL" -tAc "SHOW server_version"
 ```
 
-La pile utilise PostgreSQL 18. Si la version affichée est plus récente, remplacez `postgres:18-alpine` par la même version majeure dans `app/compose.yml` **avant** le premier démarrage de la pile, et lancez le script avec `PG_IMAGE` à la même version.
+La pile utilise PostgreSQL 18 (image épinglée par empreinte dans `app/compose.yml`, que `copy-db.sh` et `restore.sh` reprennent). Si la version affichée est plus récente, remplacez l'image de `app/compose.yml` par la même version majeure, avec son empreinte (`docker buildx imagetools inspect postgres:<version>-alpine`), **avant** le premier démarrage de la pile.
 
-Le script lit l'adresse de l'ancienne base sur l'entrée standard (elle n'apparaît ni dans l'historique ni dans la liste des processus de l'hôte), copie la base dans le conteneur cible, puis compare le nombre de lignes de **toutes** les tables des deux côtés. Il échoue à la moindre différence. La copie transite en mémoire (`/dev/shm`) et est effacée à la fin.
+Le script lit l'adresse de l'ancienne base sur l'entrée standard (elle n'apparaît ni dans l'historique ni dans la liste des processus de l'hôte : le mot de passe passe aux conteneurs par une variable d'environnement), copie la base dans le conteneur cible, puis compare le nombre de lignes de **toutes** les tables des deux côtés. Il échoue à la moindre différence. La copie transite en mémoire (`/dev/shm`) et est effacée à la fin.
 
 ```bash
 /opt/veilix/deploy/app/copy-db.sh veilix-prod-db-1
@@ -194,10 +196,16 @@ Gardez ce fichier dans un gestionnaire de mots de passe et sur papier. Sur le se
 cd /opt/veilix/deploy/backup && cp backup.env.example backup.env && chmod 600 backup.env
 ```
 
-Renseignez `AGE_RECIPIENT`, `STORAGEBOX_TARGET` (`utilisateur@hôte:dossier`, port 23), `BACKUP_SOURCES` (`projet:service:base:utilisateur`, séparés par des espaces) et, si besoin, `BACKUP_PATHS` (`nom=/chemin/du/dossier`) et `HEARTBEAT_URL`. La clé SSH du serveur doit être autorisée sur la Storage Box :
+Renseignez `AGE_RECIPIENT`, `STORAGEBOX_TARGET` (`utilisateur@hôte:dossier`, port 23), `BACKUP_SOURCES` (`projet:service:base:utilisateur`, séparés par des espaces) et, si besoin, `BACKUP_PATHS` (`nom=/chemin/du/dossier`) et `HEARTBEAT_URL`. Utilisez un **sous-compte** de la Storage Box limité au dossier des sauvegardes : les identifiants du compte principal ne vont jamais sur le serveur.
+
+Le service de sauvegarde tourne en `root` (il lit les bases par `docker exec` et écrit dans `/run`) : c'est donc la clé SSH de `root` qui doit être autorisée sur la Storage Box, et l'empreinte de l'hôte enregistrée dans `/root/.ssh/known_hosts` (répondez `yes` à la première connexion) :
 
 ```bash
-ssh-keygen -t ed25519 -N "" -f ~/.ssh/id_ed25519 && cat ~/.ssh/id_ed25519.pub | ssh -p 23 utilisateur@hôte install-ssh-key
+sudo ssh-keygen -t ed25519 -N "" -f /root/.ssh/id_ed25519
+```
+
+```bash
+sudo sh -c 'cat /root/.ssh/id_ed25519.pub | ssh -p 23 utilisateur@hôte install-ssh-key'
 ```
 
 ```bash
@@ -210,35 +218,67 @@ Lancer une sauvegarde tout de suite :
 sudo systemctl start veilix-backup.service && systemctl status veilix-backup.service --no-pager
 ```
 
-Chaque fichier porte le numéro du jour de la semaine (`veilix-prod-db-3.age`) et remplace celui de la semaine précédente : la rétention est de 7 jours sans script de purge. Désactivez les instantanés automatiques de la Storage Box, sinon des données supprimées survivraient au-delà.
+Chaque fichier porte le numéro du jour de la semaine (`veilix-prod-db-3.age`) et remplace celui de la semaine précédente, sans script de purge.
+
+**Copie que le serveur ne peut pas effacer.** La clé SSH du serveur peut écrire, donc aussi effacer ou écraser, les fichiers de la Storage Box : un attaquant devenu `root` (ou un rançongiciel) pourrait détruire les 7 sauvegardes. Activez donc les **instantanés automatiques** de la Storage Box dans la console Hetzner (Storage Box, Snapshots, instantané automatique quotidien à 05:00, 7 instantanés conservés). Les instantanés sont en lecture seule et ne se gèrent que depuis la console ou l'API Hetzner avec les identifiants du compte, jamais avec la clé SSH d'un sous-compte : une suppression faite depuis le serveur reste récupérable pendant 7 jours. Conséquence assumée : une donnée effacée de la base peut subsister jusqu'à 14 jours dans les sauvegardes (7 fichiers tournants, puis 7 jours d'instantanés), toujours chiffrée avec la clé age gardée hors du serveur.
+
+Vérification, à refaire après tout changement de la Storage Box : depuis le serveur, déposez un fichier de test, attendez l'instantané suivant, supprimez-le, puis vérifiez qu'il est toujours présent dans l'instantané depuis la console Hetzner (ou par `sftp` avec le compte principal, dossier `/.zfs/snapshot`).
+
+```bash
+echo test | sudo sh -c 'cat > /tmp/veilix-test-instantane && printf "put /tmp/veilix-test-instantane dossier/veilix-test-instantane\n" | sftp -q -P 23 -b - utilisateur@hôte'
+```
+
+```bash
+printf 'rm dossier/veilix-test-instantane\n' | sudo sftp -q -P 23 -b - utilisateur@hôte
+```
 
 ## 7. Restaurer
 
-Sur une machine avec Docker, vers une base vide en PostgreSQL 18 (le script utilise `pg_restore` de l'image `postgres:18-alpine`) :
+Sur une machine avec Docker, vers une base vide en PostgreSQL 18 (le script utilise `pg_restore` de l'image définie dans `app/compose.yml`) :
+
+Travaillez dans un dossier hors du dépôt : la sauvegarde et la clé privée ne doivent jamais se retrouver dans un clone git.
 
 ```bash
-sftp -P 23 utilisateur@hôte:dossier/veilix-prod-db-3.age .
+mkdir -m 700 -p ~/restauration && cd ~/restauration && sftp -P 23 utilisateur@hôte:dossier/veilix-prod-db-3.age .
 ```
 
+Copiez-y `veilix-backup.key` depuis le gestionnaire de mots de passe, puis lancez le script du dépôt. Il lit l'adresse de la base (`postgresql://veilix:motdepasse@127.0.0.1:5432/veilix`) au clavier sans l'afficher : elle n'apparaît ni dans l'historique, ni dans la liste des processus, le mot de passe passant au conteneur par une variable d'environnement.
+
 ```bash
-./restore.sh veilix-prod-db-3.age veilix-backup.key postgresql://veilix:motdepasse@127.0.0.1:5432/veilix
+/opt/veilix/deploy/backup/restore.sh ~/restauration/veilix-prod-db-3.age ~/restauration/veilix-backup.key
 ```
+
+Effacez ensuite le dossier : `rm -rf ~/restauration`.
 
 Puis recréez le compte de l'API (section 3) avec `db-roles.sh`.
 
 Si la clé maîtresse est chez Scaleway (`KEK_PROVIDER=scaleway`), la base restaurée ne se lit qu'avec l'accès à cette clé : testez la restauration avec une API branchée sur Scaleway.
 
-## 8. Tester les sauvegardes
+## 8. Tester les sauvegardes et les scripts
 
 ```bash
 ./deploy/tests/backup_roundtrip.sh
 ```
 
-Le test crée deux bases jetables, sauvegarde, vérifie que le fichier est chiffré et qu'aucune donnée n'y est lisible, restaure, compte les lignes, puis vérifie qu'une source introuvable fait échouer la sauvegarde sans rien envoyer.
+Le test crée deux bases jetables, sauvegarde, vérifie que le fichier est chiffré et qu'aucune donnée n'y est lisible, restaure en passant l'adresse sur l'entrée standard (le mot de passe ne doit jamais apparaître dans la liste des processus), compte les lignes, puis vérifie qu'une source introuvable fait échouer la sauvegarde sans rien envoyer.
+
+```bash
+./deploy/tests/db_roles_search_path.sh
+```
+
+Ce test vérifie que `db-roles.sh` reste sûr quand `veilix_app` a placé des fonctions ou des opérateurs piégés dans la base : le script et `copy-db.sh` ne cherchent les fonctions que dans `pg_catalog`, le superutilisateur n'exécute donc jamais de code créé par l'API.
+
+```bash
+./deploy/tests/caddy_api.sh
+```
+
+Ce test lance Caddy avec le `Caddyfile` du dépôt devant un faux service : un message de 40 Mio passe, un corps de 43 Mio (annoncé ou non) et un JSON de 3 Mio sont refusés en `413`, et l'erreur `502` d'un service arrêté est journalisée sans IP, URI ni en-têtes.
+
+Les trois tests tournent aussi dans la CI (job `deploiement` de `tests.yml`).
 
 ## 9. Durcissement de l'hôte
 
-Pare-feu local, en plus de celui de Hetzner : tout est refusé sauf le web (80, 443) et le ping.
+Pare-feu local, en plus de celui de Hetzner : tout est refusé en entrée sauf le web (80, 443) et le ping. Ce pare-feu ne voit pas les ports publiés par Docker, qui passent par la chaîne `forward` après une redirection : c'est pourquoi `host/daemon.json` publie par défaut sur `127.0.0.1` (`"ip"`), et un port ouvert sur Internet doit être écrit explicitement (`0.0.0.0:port:port`) et autorisé dans le pare-feu Hetzner, qui reste la seule barrière pour ces ports.
 
 ```bash
 sudo install -m 644 /opt/veilix/deploy/host/veilix-firewall.service /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now veilix-firewall
@@ -252,7 +292,13 @@ sudo install -m 644 /opt/veilix/deploy/host/sshd-veilix.conf /etc/ssh/sshd_confi
 
 Pour ouvrir un accès SSH direct, retirez `ListenAddress` de ce fichier, autorisez le port 22 dans `host/firewall.nft` et dans le pare-feu Hetzner, limité à votre adresse IP. En cas de perte d'accès : mode de secours dans la console Hetzner.
 
-Mise à jour des images chaque dimanche à 4 h 30 UTC (PostgreSQL et Caddy dans leur version majeure actuelle, images de l'API et du site reconstruites sur des bases à jour). Staging passe en premier : en cas d'échec, la production n'est pas touchée. Si une pile ne répond plus après la mise à jour, elle revient aux images précédentes. Une URL de battement de cœur (`HEARTBEAT_URL` dans `host/update.env`, droits `600`) alerte si la mise à jour échoue ou ne passe pas :
+Toutes les images de base (PostgreSQL, Caddy, Python, Node) sont épinglées par empreinte `@sha256` dans les fichiers compose et les Dockerfile : une image republiée en amont, même piégée, n'entre jamais en production sans relecture. Dependabot ouvre chaque lundi une demande de fusion par empreinte à monter (images, actions GitHub, dépendances Python). Après fusion, sur le serveur :
+
+```bash
+cd /opt/veilix && git pull --ff-only && sudo systemctl start veilix-update.service
+```
+
+Le minuteur du dimanche à 4 h 30 UTC fait la même chose sans `git pull` : il tire les empreintes du dépôt et reconstruit l'API et le site, staging en premier ; en cas d'échec, la production n'est pas touchée. Si une pile ne répond plus après la mise à jour, l'API et le site reviennent aux images précédentes (pour une empreinte de PostgreSQL ou de Caddy, le retour arrière se fait par `git revert` puis le même service). Une URL de battement de cœur (`HEARTBEAT_URL` dans `host/update.env`, droits `600`) alerte si la mise à jour échoue ou ne passe pas :
 
 ```bash
 sudo install -m 644 /opt/veilix/deploy/host/veilix-update.service /opt/veilix/deploy/host/veilix-update.timer /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now veilix-update.timer

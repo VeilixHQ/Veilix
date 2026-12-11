@@ -5,3 +5,5 @@ backup/backup.env
 edge/auth/*
 !edge/auth/.gitkeep
 host/update.env
+backup/*.key
+backup/*.age

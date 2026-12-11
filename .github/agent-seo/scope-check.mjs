@@ -13,9 +13,16 @@ if (files.length === 0) {
 }
 if (files.length > guard.max_files) errors.push(`${files.length} fichiers modifiés (maximum ${guard.max_files})`)
 
+const deniedNames = guard.denied_names.map(p => new RegExp(p, 'iu'))
+const deniedNewNames = guard.denied_new_names.map(p => new RegExp(p, 'iu'))
+const newFiles = new Set(git('diff', '--no-renames', '--name-only', '--diff-filter=A', 'HEAD').split('\n').filter(Boolean))
+const segmentsOf = file => file.split('/')
+
 for (const file of files) {
   if (guard.denied_paths.some(p => file.startsWith(p))) errors.push(`fichier interdit : ${file}`)
   else if (!guard.allowed_paths.some(p => file.startsWith(p))) errors.push(`fichier hors périmètre : ${file}`)
+  else if (segmentsOf(file).some(segment => deniedNames.some(rule => rule.test(segment)))) errors.push(`type de fichier interdit : ${file}`)
+  else if (newFiles.has(file) && deniedNewNames.some(rule => rule.test(segmentsOf(file).at(-1)))) errors.push(`création de fichier interdite : ${file}`)
 }
 
 let changed = 0
@@ -25,7 +32,27 @@ for (const line of git('diff', '--no-renames', '--numstat', 'HEAD').split('\n').
 }
 if (changed > guard.max_changed_lines) errors.push(`${changed} lignes modifiées (maximum ${guard.max_changed_lines})`)
 
-const added = git('diff', '--no-renames', '--unified=0', 'HEAD').split('\n').filter(l => l.startsWith('+') && !l.startsWith('+++')).join('\n')
+const addedByFile = new Map()
+let currentFile = null
+for (const line of git('diff', '--no-renames', '--unified=0', 'HEAD').split('\n')) {
+  if (line.startsWith('+++ ')) {
+    currentFile = line.startsWith('+++ b/') ? line.slice(6) : null
+    if (currentFile) addedByFile.set(currentFile, [])
+  } else if (currentFile && line.startsWith('+')) {
+    addedByFile.get(currentFile).push(line.slice(1))
+  }
+}
+const added = [...addedByFile.values()].flat().join('\n')
+const codeFiles = new RegExp(guard.code_files, 'iu')
+for (const [file, lines] of addedByFile) {
+  if (!codeFiles.test(file)) continue
+  for (const rule of guard.forbidden_code) {
+    if (lines.some(l => new RegExp(rule.pattern, 'u').test(l))) errors.push(`code interdit ajouté (${rule.id}) : ${file}`)
+  }
+}
+for (const rule of guard.secrets) {
+  if (new RegExp(rule.pattern, 'u').test(added)) errors.push(`secret probable ajouté (${rule.id}), contenu masqué`)
+}
 for (const rule of guard.forbidden) {
   const match = added.match(new RegExp(rule.pattern, 'iu'))
   if (match) errors.push(`affirmation interdite ajoutée (${rule.id}) : « ${match[0]} »`)

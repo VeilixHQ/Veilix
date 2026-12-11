@@ -33,7 +33,15 @@ restore_environment() {
   rm -f "$ROOT/.git/info/attributes"
   cp "$TRUSTED/claude-settings.json" "$HOME/.claude/settings.json"
   git "${GIT_SAFE[@]}" checkout -q HEAD -- .claude 2>/dev/null
-  git "${GIT_SAFE[@]}" clean -fdxq -- .claude CLAUDE.md 2>/dev/null
+  git "${GIT_SAFE[@]}" clean -fdxq -- .claude CLAUDE.md ':(glob)**/CLAUDE.md' ':(glob)**/AGENTS.md' ':(glob)**/.claude/**' 2>/dev/null
+}
+
+isolate_builder_network() {
+  RESEAU=()
+  local table
+  for table in iptables ip6tables; do
+    sudo "$table" -I OUTPUT 1 -m owner --uid-owner "$BUILDER" ! -o lo -j REJECT || return 1
+  done
 }
 
 start_site() {
@@ -80,6 +88,7 @@ echo "== État de départ"
 restore_environment
 sync_site
 as_builder npm ci --no-audit --no-fund > "$WORK/npm.log" 2>&1 || { tail -n 40 "$WORK/npm.log"; exit 1; }
+isolate_builder_network || { echo "Impossible de couper le réseau du compte de compilation"; exit 1; }
 build_site || exit 1
 start_site || exit 1
 node "$TRUSTED/seo-check.mjs" "http://127.0.0.1:$PORT" https://veilix.fr --write-baseline "$WORK/baseline.json" > "$WORK/audit.txt"
@@ -104,7 +113,7 @@ $FEEDBACK"
   [ -n "${AGENT_MODEL:-}" ] && MODEL_ARGS=(--model "$AGENT_MODEL")
   claude -p "$PROMPT" "${MODEL_ARGS[@]}" \
     --permission-mode acceptEdits \
-    --allowedTools "Read" "Edit" "Write" "Glob" "Grep" \
+    --allowedTools "Read(./veilix-frontend/**)" "Read(./.agent-seo/**)" "Edit(./veilix-frontend/**)" "Write(./veilix-frontend/**)" "Write(./.agent-seo/summary.md)" "Glob" "Grep" \
     --disallowedTools "Bash" "WebFetch" "WebSearch" "NotebookEdit" "Task" \
     --max-turns "${AGENT_MAX_TURNS:-80}" > "$WORK/agent-$attempt.log" 2>&1
   tail -n 30 "$WORK/agent-$attempt.log"
