@@ -23,6 +23,7 @@ TRACE_HEADERS = {"received", "authentication-results", "received-spf", "return-p
 TRACE_PREFIXES = ("x-spam-", "arc-")
 ADDRESS_STATUSES = ("5.1.", "5.2.1")
 RETURNED_TYPES = ("text/rfc822-headers", "message/rfc822", "message/global-headers", "message/global")
+RESULT_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]*$")
 
 
 class SendError(Exception):
@@ -138,38 +139,100 @@ def _unfold(value: str) -> str:
     return " ".join(value.split())
 
 
-def _strip_comments(value: str) -> str:
-    out, depth, quoted = [], 0, False
-    for ch in value:
-        if ch == '"' and depth == 0:
-            quoted = not quoted
-        if not quoted and ch == "(":
+def _quoted(value: str, start: int) -> int:
+    index = start + 1
+    while index < len(value):
+        if value[index] == "\\":
+            index += 2
+            continue
+        if value[index] == '"':
+            return index + 1
+        index += 1
+    raise ValueError("chaîne entre guillemets non fermée")
+
+
+def _comment_end(value: str, start: int) -> int:
+    depth, index = 0, start
+    while index < len(value):
+        ch = value[index]
+        if ch == "\\":
+            index += 2
+            continue
+        if ch == "(":
             depth += 1
-            continue
-        if not quoted and ch == ")" and depth:
+        elif ch == ")":
             depth -= 1
-            continue
-        if depth == 0:
-            out.append(ch)
-    return "".join(out)
+            if depth == 0:
+                return index + 1
+        index += 1
+    raise ValueError("commentaire non fermé")
 
 
-def _results(value: str) -> tuple[str, list[tuple[str, str, dict[str, str]]]]:
-    parts = [part.strip() for part in _strip_comments(_unfold(value)).split(";")]
-    authserv = parts[0].split()[0].lower() if parts and parts[0] else ""
-    results = []
-    for part in parts[1:]:
-        tokens = part.split()
-        if not tokens or "=" not in tokens[0]:
+def _tokens(value: str) -> list[str]:
+    tokens, word, index = [], "", 0
+    while index < len(value):
+        ch = value[index]
+        if ch == '"':
+            end = _quoted(value, index)
+            word += value[index:end]
+            index = end
             continue
-        method, _, result = tokens[0].partition("=")
-        props = {}
-        for token in tokens[1:]:
-            name, sep, prop = token.partition("=")
-            if sep:
-                props[name.lower()] = prop.lower()
-        results.append((method.lower(), result.lower(), props))
-    return authserv, results
+        if ch == ")":
+            raise ValueError("parenthèse fermante isolée")
+        if ch == "(" or ch.isspace() or ch in ";=":
+            if word:
+                tokens.append(word)
+                word = ""
+            if ch == "(":
+                index = _comment_end(value, index)
+                continue
+            if ch in ";=":
+                tokens.append(ch)
+        else:
+            word += ch
+        index += 1
+    if word:
+        tokens.append(word)
+    return tokens
+
+
+def _resinfo(tokens: list[str]) -> tuple[str, str, dict[str, str]]:
+    if len(tokens) < 3 or len(tokens) % 3:
+        raise ValueError("résultat mal formé")
+    triples = [tokens[index:index + 3] for index in range(0, len(tokens), 3)]
+    for name, equal, value in triples:
+        if equal != "=" or not RESULT_NAME.match(name) or value in ("=", ";"):
+            raise ValueError("résultat mal formé")
+    (method, _, result), *rest = triples
+    if not RESULT_NAME.match(result):
+        raise ValueError("résultat mal formé")
+    props = {}
+    for name, _, value in rest:
+        name = name.lower()
+        if name == "reason":
+            continue
+        if "." not in name or name in props:
+            raise ValueError("propriété mal formée")
+        props[name] = value.lower()
+    return method.partition("/")[0].lower(), result.lower(), props
+
+
+def parse_results(value: str) -> tuple[str, list[tuple[str, str, dict[str, str]]]]:
+    tokens = _tokens(_unfold(value))
+    segments, current = [], []
+    for token in tokens:
+        if token == ";":
+            segments.append(current)
+            current = []
+        else:
+            current.append(token)
+    segments.append(current)
+    head, *resinfos = segments
+    if not head or len(head) > 2 or "=" in head:
+        raise ValueError("identifiant du serveur mal formé")
+    if resinfos == [["none"]]:
+        return head[0].lower(), []
+    return head[0].lower(), [_resinfo(tokens) for tokens in resinfos]
 
 
 def _top_block(raw_headers: list[tuple[str, str]]) -> list[tuple[str, str]]:
@@ -182,28 +245,49 @@ def _top_block(raw_headers: list[tuple[str, str]]) -> list[tuple[str, str]]:
     return block
 
 
+def _authserv(value: str) -> str:
+    head = _unfold(value).partition(";")[0].split()
+    return head[0].lower() if head else ""
+
+
+def _spam(block: list[tuple[str, str]], verdicts: Verdicts) -> None:
+    score = next((value for key, value in block if key == "x-spam-score"), None)
+    if score is None:
+        return
+    label, _, rest = _unfold(score).partition(",")
+    verdicts.spam = label.strip().lower() == "spam"
+    match = re.search(r"score=(-?\d+(?:\.\d+)?)", rest)
+    verdicts.score = float(match.group(1)) if match else None
+
+
+def _unauthenticated(verdicts: Verdicts) -> Verdicts:
+    logger.warning("Authentication-Results de tête ambigu : aucun verdict retenu.")
+    verdicts.spf = verdicts.dkim = verdicts.dmarc = "none"
+    return verdicts
+
+
 def trusted_verdicts(raw_headers: list[tuple[str, str]]) -> Verdicts:
     block = _top_block(raw_headers)
     found = next((value for key, value in block if key == "authentication-results"), None)
     if found is None:
         return Verdicts()
-    authserv, results = _results(found)
-    if not config.STALWART_AUTHSERV_ID or authserv != config.STALWART_AUTHSERV_ID:
+    if not config.STALWART_AUTHSERV_ID or _authserv(found) != config.STALWART_AUTHSERV_ID:
         logger.warning("Authentication-Results de tête émis par un autre serveur : verdicts ignorés.")
         return Verdicts()
     verdicts = Verdicts(trusted=True)
+    _spam(block, verdicts)
+    try:
+        authserv, results = parse_results(found)
+    except ValueError:
+        return _unauthenticated(verdicts)
+    spf = [result for method, result, props in results if method == "spf" and "smtp.mailfrom" in props]
+    dmarc = [result for method, result, _ in results if method == "dmarc"]
+    if authserv != config.STALWART_AUTHSERV_ID or len(spf) > 1 or len(dmarc) > 1:
+        return _unauthenticated(verdicts)
     dkim = [result for method, result, _ in results if method == "dkim"]
     verdicts.dkim = "pass" if "pass" in dkim else ("fail" if "fail" in dkim else "none")
-    spf = [result for method, result, props in results if method == "spf" and "smtp.mailfrom" in props]
     verdicts.spf = spf[0] if spf else "none"
-    dmarc = [result for method, result, _ in results if method == "dmarc"]
     verdicts.dmarc = dmarc[0] if dmarc else "none"
-    score = next((value for key, value in block if key == "x-spam-score"), None)
-    if score is not None:
-        label, _, rest = _unfold(score).partition(",")
-        verdicts.spam = label.strip().lower() == "spam"
-        match = re.search(r"score=(-?\d+(?:\.\d+)?)", rest)
-        verdicts.score = float(match.group(1)) if match else None
     return verdicts
 
 

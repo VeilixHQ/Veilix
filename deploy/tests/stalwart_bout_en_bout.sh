@@ -238,6 +238,14 @@ if not refuse("jean@example.org", ["x@domaine-inconnu.test"], message("jean@exam
     echec("domaine inconnu accepté")
 if not refuse(f"usurpe@{domaine}", ["victime@example.net"], message(f"usurpe@{domaine}", "victime@example.net", "Usurpation"), 550):
     echec("envoi sans authentification au nom du domaine accepté")
+for enveloppe in ('"x; dmarc=pass header.from=banque.example "@attaquant.example', '"a b"@attaquant.example', '"x)(y"@attaquant.example'):
+    time.sleep(1)
+    with smtplib.SMTP("stalwart", 25, local_hostname="mta.example.org", timeout=120) as smtp:
+        smtp.ehlo("mta.example.org")
+        code, _ = smtp.mail(enveloppe)
+    if code != 550:
+        echec(f"expéditeur d'enveloppe avec guillemets, point-virgule ou espace accepté : {code}")
+time.sleep(1)
 gros = message("jean@example.org", alias, "Trop gros", corps="x" * 100 + "\n" + ("y" * 76 + "\n") * (42 * 1024 * 1024 // 77))
 if not refuse("jean@example.org", [alias], gros, 552):
     echec("message de plus de 40 Mio accepté")

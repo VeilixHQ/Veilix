@@ -549,3 +549,79 @@ def test_mailgun_reste_le_mode_par_defaut_et_exige_ses_variables():
     )
     assert resultat.returncode != 0
     assert "Mailgun" in resultat.stderr
+
+
+INJECTION_GUILLEMETS = (
+    "spf=none smtp.helo=mail.attaquant.example; "
+    'spf=none smtp.mailfrom="x; dmarc=pass header.from=exemple.org @attaquant.example"; '
+    "dmarc=none header.from=exemple.org policy.dmarc=none"
+)
+
+
+def test_dmarc_pass_entre_guillemets_ignore(client_stalwart, stalwart, alias):
+    brut = message_brut(alias["alias_email"])
+    envoyer_hook(client_stalwart, requete_hook(alias["alias_email"], brut, enveloppe="x; dmarc=pass header.from=exemple.org @attaquant.example", resultats=INJECTION_GUILLEMETS))
+    [remise] = stalwart.remises
+    assert remise.message["Subject"].startswith("[Expéditeur non vérifié] ")
+    assert remise.message["Reply-To"] is None
+
+
+@pytest.mark.parametrize("valeur, attendu", [
+    (f"{AUTHSERV_ID}; {INJECTION_GUILLEMETS}", [("spf", "none"), ("spf", "none"), ("dmarc", "none")]),
+    (f'{AUTHSERV_ID}; spf=none smtp.mailfrom="x\\"; dmarc=pass "@a.example; dmarc=fail header.from=a.example', [("spf", "none"), ("dmarc", "fail")]),
+    (f"{AUTHSERV_ID}; spf=none (commentaire ; dmarc=pass (imbriqué ; \"x\") fin) smtp.mailfrom=a@a.example; dmarc=fail header.from=a.example", [("spf", "none"), ("dmarc", "fail")]),
+    (f"{AUTHSERV_ID} 1; dkim = pass header.d=a.example; dmarc=pass reason=\"aligné ; ok\" header.from=a.example", [("dkim", "pass"), ("dmarc", "pass")]),
+    (f"{AUTHSERV_ID}; none", []),
+])
+def test_lecture_des_resultats_conforme_rfc_8601(valeur, attendu):
+    from app.services import stalwart_service
+
+    authserv, resultats = stalwart_service.parse_results(valeur)
+    assert authserv == AUTHSERV_ID
+    assert [(methode, resultat) for methode, resultat, _ in resultats] == attendu
+
+
+def test_proprietes_lues_hors_guillemets():
+    from app.services import stalwart_service
+
+    _, resultats = stalwart_service.parse_results(f'{AUTHSERV_ID}; spf=pass smtp.mailfrom="a; b"@a.example; dmarc=pass header.from=A.Example.')
+    assert resultats[0][2] == {"smtp.mailfrom": '"a; b"@a.example'}
+    assert resultats[1][2] == {"header.from": "a.example."}
+
+
+@pytest.mark.parametrize("valeur", [
+    f'{AUTHSERV_ID}; spf=none smtp.mailfrom="x; dmarc=pass header.from=a.example',
+    f"{AUTHSERV_ID}; spf=none (commentaire non fermé smtp.mailfrom=a@a.example; dmarc=pass header.from=a.example",
+    f"{AUTHSERV_ID}; spf=none smtp.mailfrom=a@a.example) dmarc=pass header.from=a.example",
+    f"{AUTHSERV_ID}; spf=none smtp.mailfrom=a@a.example dmarc; dmarc=pass header.from=a.example",
+    f"{AUTHSERV_ID}; spf=none smtp.mailfrom=a@a.example; ; dmarc=pass header.from=a.example",
+    f"{AUTHSERV_ID}; spf=none smtp.mailfrom==a@a.example; dmarc=pass header.from=a.example",
+])
+def test_resultats_mal_formes_refuses(valeur):
+    from app.services import stalwart_service
+
+    with pytest.raises(ValueError):
+        stalwart_service.parse_results(valeur)
+
+
+@pytest.mark.parametrize("resultats", [
+    "spf=pass smtp.mailfrom=jean.dupont@exemple.org; dmarc=pass header.from=exemple.org; dmarc=fail header.from=exemple.org",
+    "spf=pass smtp.mailfrom=jean.dupont@exemple.org; spf=fail smtp.mailfrom=jean.dupont@exemple.org; dmarc=pass header.from=exemple.org",
+    'dkim=pass header.d=exemple.org; spf=pass smtp.mailfrom="jean.dupont@exemple.org; dmarc=pass header.from=exemple.org',
+    "dkim=pass header.d=exemple.org; spf=pass smtp.mailfrom=jean.dupont@exemple.org (; dmarc=pass header.from=exemple.org",
+])
+def test_resultats_ambigus_aucun_verdict_retenu(client_stalwart, stalwart, alias, resultats):
+    from app.services import stalwart_service
+
+    verdicts = stalwart_service.trusted_verdicts([("Authentication-Results", f" {AUTHSERV_ID};\r\n\t{resultats}\r\n")])
+    assert verdicts.dmarc != "pass" and verdicts.spf != "pass" and verdicts.dkim != "pass"
+    envoyer_hook(client_stalwart, requete_hook(alias["alias_email"], message_brut(alias["alias_email"]), resultats=resultats))
+    [remise] = stalwart.remises
+    assert remise.message["Subject"].startswith("[Expéditeur non vérifié] ")
+    assert remise.message["Reply-To"] is None
+
+
+def test_resultats_ambigus_gardent_le_score_de_spam(client_stalwart, stalwart, alias):
+    resultats = "spf=pass smtp.mailfrom=jean.dupont@exemple.org; dmarc=pass header.from=exemple.org; dmarc=pass header.from=exemple.org"
+    envoyer_hook(client_stalwart, requete_hook(alias["alias_email"], message_brut(alias["alias_email"]), resultats=resultats, score_spam="spam, score=12.00"))
+    assert stalwart.remises == []
