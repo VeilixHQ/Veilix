@@ -22,3 +22,9 @@ updates:
     schedule:
       interval: weekly
       day: monday
+
+  - package-ecosystem: pip
+    directory: /Backend
+    schedule:
+      interval: weekly
+      day: monday

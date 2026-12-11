@@ -37,7 +37,7 @@ jobs:
           python-version-file: Backend/.python-version
           cache: pip
           cache-dependency-path: Backend/requirements-dev.txt
-      - run: pip install -r requirements-dev.txt
+      - run: pip install --require-hashes -r requirements-dev.txt
       - run: python -m pytest -q
 
   agent-seo:

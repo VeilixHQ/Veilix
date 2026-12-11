@@ -136,3 +136,23 @@ def test_les_empreintes_sont_tenues_a_jour_par_des_demandes_de_fusion_relues():
     configuration = (DEPOT / ".github" / "dependabot.yml").read_text()
     for ecosysteme in ("github-actions", "docker", "docker-compose"):
         assert f"package-ecosystem: {ecosysteme}\n" in configuration
+
+
+def _exigences(fichier):
+    logique = (DEPOT / "Backend" / fichier).read_text().replace("\\\n", " ")
+    return [ligne.strip() for ligne in logique.splitlines() if ligne.strip() and not ligne.strip().startswith(("#", "-"))]
+
+
+def test_chaque_dependance_python_porte_son_empreinte():
+    for fichier in ("requirements.txt", "requirements-dev.txt"):
+        exigences = _exigences(fichier)
+        assert len(exigences) >= 20
+        assert [e.split()[0] for e in exigences if "==" not in e or "--hash=sha256:" not in e] == []
+
+
+def test_les_dependances_python_sont_installees_en_verifiant_les_empreintes():
+    dockerfile = (DEPOT / "Backend" / "docker" / "Dockerfile").read_text()
+    integration = (DEPOT / ".github" / "workflows" / "tests.yml").read_text()
+    assert re.search(r"pip install --require-hashes .*-r requirements\.txt", dockerfile)
+    assert re.search(r"pip install --require-hashes .*-r requirements-dev\.txt", integration)
+    assert "package-ecosystem: pip\n" in (DEPOT / ".github" / "dependabot.yml").read_text()
