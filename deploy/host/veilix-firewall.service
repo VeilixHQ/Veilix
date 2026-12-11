@@ -1,7 +1,10 @@
 [Unit]
 Description=Pare-feu local de Veilix
+DefaultDependencies=no
 Wants=network-pre.target
-Before=network-pre.target
+Before=network-pre.target shutdown.target
+After=local-fs.target
+Conflicts=shutdown.target
 
 [Service]
 Type=oneshot

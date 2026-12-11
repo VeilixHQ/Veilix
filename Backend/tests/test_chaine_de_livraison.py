@@ -217,3 +217,11 @@ def _reglages(fichier):
 def test_docker_ne_publie_par_defaut_que_sur_la_boucle_locale():
     assert json.loads((DEPOT / "deploy" / "host" / "daemon.json").read_text()).get("ip") == "127.0.0.1"
 
+
+def test_le_pare_feu_se_charge_avant_le_reseau_sans_cycle_au_demarrage():
+    unite = _reglages("veilix-firewall.service")
+    assert unite.get("DefaultDependencies") == "no"
+    assert "network-pre.target" in unite.get("Before", "").split()
+    assert "shutdown.target" in unite.get("Conflicts", "").split()
+    assert "sysinit.target" not in unite.get("After", "")
+
