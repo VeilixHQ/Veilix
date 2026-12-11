@@ -152,3 +152,70 @@ def test_libelle_trop_long_refuse(client):
     cle = inscrire(client)
     reponse = client.post("/alias", headers=entetes(cle), json={"destination_email": "alice@example.com", "label": "x" * 65})
     assert reponse.status_code == 422
+
+
+def _demandes_paralleles(appel, nombre=5):
+    import threading
+
+    from app.db.session import SessionLocal
+
+    def demande():
+        db = SessionLocal()
+        try:
+            appel(db)
+        except HTTPException:
+            db.rollback()
+        finally:
+            db.close()
+
+    fils = [threading.Thread(target=demande) for _ in range(nombre)]
+    for fil in fils:
+        fil.start()
+    for fil in fils:
+        fil.join()
+
+
+def _envois_lents(monkeypatch):
+    import time as horloge
+
+    from app.services import email_service
+
+    envoyes = []
+
+    def envoi_lent(destination, lien):
+        horloge.sleep(0.3)
+        envoyes.append(destination)
+
+    monkeypatch.setattr(email_service, "send_destination_confirmation", envoi_lent)
+    return envoyes
+
+
+def _identifiant(db, cle):
+    from app.core.keys import stored_key_id
+
+    return db.query(Key).filter(Key.key_id == stored_key_id(cle)).one().id
+
+
+def test_envois_de_confirmation_paralleles_vers_une_nouvelle_adresse(client, db, monkeypatch):
+    from app.services import destination_service
+
+    identifiant = _identifiant(db, inscrire(client))
+    envoyes = _envois_lents(monkeypatch)
+    destination = "cible@example.com"
+    _demandes_paralleles(lambda session: destination_service.request_confirmation(session, identifiant, destination, hash_email(destination)))
+    assert envoyes == [destination]
+
+
+def test_renvois_paralleles_respectent_le_delai_entre_deux_envois(client, db, monkeypatch):
+    from app.services import destination_service
+
+    identifiant = _identifiant(db, inscrire(client))
+    envoyes = _envois_lents(monkeypatch)
+    destination = "cible@example.com"
+    empreinte = hash_email(destination)
+    destination_service.request_confirmation(db, identifiant, destination, empreinte)
+    db.query(DestinationVerification).update({DestinationVerification.last_sent_at: datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(minutes=10)})
+    db.commit()
+    envoyes.clear()
+    _demandes_paralleles(lambda session: destination_service.resend(session, identifiant, empreinte))
+    assert envoyes == [destination]
