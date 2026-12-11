@@ -162,9 +162,16 @@ def test_signatures_invalides_en_rafale_bloquent_l_adresse(client_reel, mailgun,
     fausse = {"timestamp": "1", "token": "x", "signature": "0" * 64}
     statuts = [recevoir(client_reel, alias["alias_email"], signature=fausse).status_code for _ in range(4)]
     assert statuts == [403, 403, 403, 429]
-    assert recevoir(client_reel, alias["alias_email"]).status_code == 429
-    assert client_reel.post("/email/events", json={"signature": signature_mailgun(), "event-data": {}}).status_code == 429
     assert mailgun.appels == 0
+
+
+def test_requete_signee_acceptee_meme_depuis_une_adresse_bloquee(client_reel, mailgun, alias, monkeypatch):
+    monkeypatch.setattr(config, "WEBHOOK_BAD_SIGNATURES_PER_HOUR", 2)
+    fausse = {"timestamp": "1", "token": "x", "signature": "0" * 64}
+    statuts = [recevoir(client_reel, alias["alias_email"], signature=fausse).status_code for _ in range(3)]
+    assert statuts == [403, 403, 429]
+    assert recevoir(client_reel, alias["alias_email"]).json() == {"status": "forwarded"}
+    assert client_reel.post("/email/events", json={"signature": signature_mailgun(), "event-data": {}}).status_code == 200
 
 
 def test_message_sans_texte_transfere_avec_ses_pieces(client_reel, mailgun, alias):
