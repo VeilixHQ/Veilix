@@ -945,3 +945,29 @@ def test_mode_mailgun_inchange_pour_un_from_multiple(client, emails):
     [envoye] = emails
     assert envoye["from"].startswith('"pdg at banque.example via Veilix"')
     assert envoye["subject"].startswith("[Expéditeur non vérifié] ")
+
+
+def test_reservation_agrandie_pendant_la_lecture(monkeypatch):
+    from app.services import smtp_inbound
+
+    monkeypatch.setattr(smtp_inbound, "MEMORY_BUDGET_BYTES", 1_000_000 * smtp_inbound.COST_PER_BYTE)
+    monkeypatch.setattr(smtp_inbound, "RESERVATION_STEP_BYTES", 10_000)
+
+    async def lire(occupe: int, contenu: bytes):
+        budget = smtp_inbound._Budget()
+        budget.reserve(occupe)
+        recepteur = smtp_inbound._Receiver(smtp_inbound._Handler(budget), asyncio.get_running_loop())
+        recepteur._reader = asyncio.StreamReader()
+        recepteur._reader.feed_data(contenu + b".\r\n")
+        recepteur._reader.feed_eof()
+        _, refus = await recepteur._read_data()
+        return refus, budget.used, recepteur.reserved
+
+    corps = (b"y" * 998 + b"\r\n") * 300
+    refus, utilise, reserve = asyncio.run(lire(800_000 * smtp_inbound.COST_PER_BYTE, corps))
+    assert refus == smtp_inbound.OVER_BUDGET
+    assert utilise <= smtp_inbound.MEMORY_BUDGET_BYTES
+    refus, utilise, reserve = asyncio.run(lire(0, corps))
+    assert refus is None
+    assert reserve >= smtp_inbound._cost(len(corps), 300)
+    assert utilise == reserve
