@@ -225,3 +225,10 @@ def test_le_pare_feu_se_charge_avant_le_reseau_sans_cycle_au_demarrage():
     assert "shutdown.target" in unite.get("Conflicts", "").split()
     assert "sysinit.target" not in unite.get("After", "")
 
+
+def test_le_journal_systeme_survit_au_redemarrage_pour_une_duree_courte():
+    journal = _reglages("journald.conf")
+    assert journal.get("Storage") == "persistent"
+    assert re.fullmatch(r"([1-9]|1[0-4])day", journal.get("MaxRetentionSec", ""))
+    assert journal.get("SystemMaxUse")
+    assert journal.get("ForwardToSyslog") == "no"
