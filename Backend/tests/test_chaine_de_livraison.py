@@ -156,3 +156,12 @@ def test_les_dependances_python_sont_installees_en_verifiant_les_empreintes():
     assert re.search(r"pip install --require-hashes .*-r requirements\.txt", dockerfile)
     assert re.search(r"pip install --require-hashes .*-r requirements-dev\.txt", integration)
     assert "package-ecosystem: pip\n" in (DEPOT / ".github" / "dependabot.yml").read_text()
+
+
+def test_l_environnement_local_n_est_publie_que_sur_la_boucle_locale_et_suit_le_fichier_env():
+    compose = (DEPOT / "docker-compose.yml").read_text()
+    ports = re.findall(r'^\s*-\s*"([^"]+)"\s*$', compose, re.MULTILINE)
+    assert ports and all(port.startswith("127.0.0.1:") for port in ports)
+    assert "APP_ENV: ${APP_ENV:-development}" in compose
+    assert "${POSTGRES_PASSWORD:-" not in compose
+    assert re.search(r"^POSTGRES_PASSWORD=$", (DEPOT / ".env.example").read_text(), re.MULTILINE)
