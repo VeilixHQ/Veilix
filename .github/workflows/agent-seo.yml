@@ -44,9 +44,8 @@ jobs:
       - name: Copie protégée des scripts et réglages
         run: |
           sudo mkdir -p /opt/agent-seo
-          sudo cp .github/agent-seo/run.sh .github/agent-seo/scope-check.mjs .github/agent-seo/seo-check.mjs .github/agent-seo/guard.json .github/agent-seo/prompt.md /opt/agent-seo/
+          sudo cp .github/agent-seo/run.sh .github/agent-seo/scope-check.mjs .github/agent-seo/seo-check.mjs .github/agent-seo/guard.json .github/agent-seo/prompt.md .github/agent-seo/claude-settings.json /opt/agent-seo/
           sudo cp .git/config /opt/agent-seo/git-config
-          echo '{"includeCoAuthoredBy": false, "attribution": {"commit": "", "pr": ""}}' | sudo tee /opt/agent-seo/claude-settings.json > /dev/null
           sudo chown -R root:root /opt/agent-seo
           sudo chmod -R a+rX,go-w /opt/agent-seo
           mkdir -p ~/.claude
