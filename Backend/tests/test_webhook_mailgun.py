@@ -1,9 +1,13 @@
+import asyncio
+import re
 import secrets
 import time
+from pathlib import Path
 
 import pytest
 
 from app.models.alias import Alias
+from app.routes import email as route_email
 from tests.conftest import entetes, inscrire, jeton_de, lien_de_confirmation, signature_mailgun
 
 
@@ -88,6 +92,39 @@ def test_message_signe_en_json_refuse(client, emails, alias_actif):
     corps = {"signature": signature_mailgun(), **message(alias_actif["alias_email"])}
     assert client.post("/email/inbound", json=corps).status_code == 415
     assert emails == []
+
+
+def test_lectures_simultanees_plafonnees_sans_lire_le_corps(client, emails, alias_actif, monkeypatch):
+    from starlette.requests import Request
+
+    async def interdit(self, **options):
+        raise AssertionError("formulaire lu malgré la saturation")
+
+    monkeypatch.setattr(route_email, "_form_slots", asyncio.Semaphore(0), raising=False)
+    monkeypatch.setattr(Request, "form", interdit)
+    piece = {"attachment-1": ("piece.bin", b"x" * 2048, "application/octet-stream")}
+    reponse = client.post("/email/inbound", data=message(alias_actif["alias_email"], **signature_mailgun()), files=piece)
+    assert reponse.status_code == 503
+    assert reponse.headers["Retry-After"]
+    assert client.post("/email/inbound", json=message(alias_actif["alias_email"])).status_code == 415
+    assert emails == []
+
+
+def test_places_de_lecture_rendues_apres_chaque_requete(client, emails, alias_actif):
+    piece = {"attachment-1": ("piece.bin", b"x" * 2048, "application/octet-stream")}
+    fausse = {"timestamp": str(int(time.time())), "token": secrets.token_hex(25), "signature": "0" * 64}
+    for _ in range(route_email.MAX_CONCURRENT_FORMS + 2):
+        assert client.post("/email/inbound", data=message(alias_actif["alias_email"], **fausse), files=piece).status_code == 403
+    reponse = client.post("/email/inbound", data=message(alias_actif["alias_email"], **signature_mailgun()), files=piece)
+    assert reponse.json() == {"status": "forwarded"}
+    assert not route_email._form_slots.locked()
+
+
+def test_lectures_simultanees_tiennent_dans_le_tmpfs_de_l_api():
+    compose = (Path(__file__).resolve().parents[2] / "deploy" / "app" / "compose.yml").read_text()
+    taille = int(re.search(r"-\s*/tmp:size=(\d+)m", compose).group(1)) * 1024 * 1024
+    assert route_email.MAX_CONCURRENT_FORMS >= 1
+    assert route_email.MAX_CONCURRENT_FORMS * route_email.MAX_BODY_BYTES <= taille
 
 
 def test_alias_en_attente_ne_recoit_rien(client, emails):
