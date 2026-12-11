@@ -31,6 +31,7 @@ REMOVED_PENDING_SCOPE = "dest-pending-removed"
 SENDS_PER_KEY_AND_DESTINATION_SCOPE = "dest-confirm-key"
 SENDS_PER_DESTINATION_SCOPE = "dest-confirm"
 TOO_MANY_SENDS = "Trop d'e-mails de confirmation envoyés à cette adresse. Réessayez demain."
+BOUNCE_SUSPENSIONS = ("hard_bounce", "soft_bounces")
 KEY_LOCK_SPACE = 7340120
 DESTINATION_LOCK_SPACE = 7340121
 
@@ -82,8 +83,19 @@ def _serialize(db: Session, key_id: int, email_hmac: str) -> None:
     db.execute(text("SELECT pg_advisory_xact_lock(:space, hashtext(:hmac))"), {"space": DESTINATION_LOCK_SPACE, "hmac": email_hmac})
 
 
+def _suspension(db: Session, email_hmac: str) -> str | None:
+    health = db.query(DestinationHealth).filter(DestinationHealth.email_hmac == email_hmac).first()
+    if not health or health.state != "suspended":
+        return None
+    return health.reason or "unknown"
+
+
 def request_confirmation(db: Session, key_id: int, destination_email: str, email_hmac: str) -> None:
     _serialize(db, key_id, email_hmac)
+    suspension = _suspension(db, email_hmac)
+    if suspension is not None and suspension not in BOUNCE_SUSPENSIONS:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="DESTINATION_COMPLAINED")
     now = _now()
     window_start = now - SEND_WINDOW
     record = _find(db, key_id, email_hmac)
@@ -137,7 +149,7 @@ def request_confirmation(db: Session, key_id: int, destination_email: str, email
 
     token = secrets.token_urlsafe(32)
     try:
-        _send_confirmation(db, destination_email, email_hmac, token)
+        _send_confirmation(db, destination_email, token, suspension is not None)
     except BaseException:
         rate_limit.release(reservations)
         raise
@@ -153,10 +165,9 @@ def request_confirmation(db: Session, key_id: int, destination_email: str, email
         db.rollback()
         raise HTTPException(status_code=429, detail="Un e-mail de confirmation vient d'être envoyé. Patientez quelques minutes.")
 
-def _send_confirmation(db: Session, destination_email: str, email_hmac: str, token: str) -> None:
-    health = db.query(DestinationHealth).filter(DestinationHealth.email_hmac == email_hmac).first()
-    if health and health.state == "suspended":
-        email_service.clear_suppression(destination_email)
+def _send_confirmation(db: Session, destination_email: str, token: str, bounced: bool) -> None:
+    if bounced:
+        email_service.clear_suppression(destination_email, ("bounces",))
     try:
         email_service.send_destination_confirmation(destination_email, f"{FRONTEND_URL}/confirm#token={token}")
     except Exception as exc:
