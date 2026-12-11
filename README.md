@@ -6,7 +6,7 @@
 
 <p align="center">
   <strong>Un alias e-mail par site. Votre adresse personnelle reste privée.</strong><br>
-  Sans e-mail ni mot de passe, sans journal d'activité, open source et hébergé en Europe.
+  Sans mot de passe, sans journal d'activité, open source et hébergé en Europe. Pendant la bêta, une adresse de contact est demandée à l'inscription.
 </p>
 
 <p align="center">
@@ -36,7 +36,7 @@ Calendrier : bêta privée sur invitation depuis le 1er décembre 2026, bêta pu
 | **Alias en un clic** | Une adresse aléatoire par site, avec une note pour savoir qui l'utilise |
 | **Boîtes de réception** | Plusieurs adresses de destination confirmées, dont une par défaut |
 | **Relais des e-mails** | Pièces jointes incluses |
-| **Réponse depuis l'alias** | Vous répondez sans dévoiler votre adresse personnelle |
+| **Réponse depuis l'alias** | Vous répondez sans dévoiler votre adresse personnelle, aux expéditeurs authentifiés (SPF, DKIM ou DMARC) |
 | **Blocage d'expéditeurs** | Par adresse ou par domaine entier, et en un clic depuis chaque e-mail transféré |
 | **Coupure depuis l'e-mail** | Un lien en bas de chaque message désactive l'alias, après confirmation |
 | **Statistiques** | Messages transférés et bloqués par alias, signalement d'un expéditeur inhabituel |
@@ -59,9 +59,10 @@ Essai gratuit de 14 jours, moyen de paiement requis. Il n'y a pas d'offre gratui
 ## Confidentialité et sécurité
 
 - **Aucun mot de passe.** Votre navigateur génère une clé. Pour la retrouver sur un autre appareil, vous choisissez une **passkey** (WebAuthn, extension PRF), un **fichier de récupération** ou une **phrase de 12 mots** (BIP39), cumulables. Le serveur ne garde qu'un bloc chiffré qu'il ne peut pas ouvrir. Il n'existe pas de récupération par e-mail.
-- **Une clé de chiffrement par compte.** Adresses de destination, expéditeurs bloqués et correspondants sont chiffrés en AES-256-GCM avec une clé propre à chaque compte. Cette clé est elle-même chiffrée par une clé maîtresse qui reste dans **Scaleway Key Manager** (société française, Paris) : le serveur ne peut pas l'exporter.
-- **Chiffré au repos, pas « zéro connaissance ».** Pour relayer vos e-mails, le serveur doit pouvoir lire votre adresse de destination. Une copie volée de la base ou d'une sauvegarde ne suffit pas à lire les adresses, mais un serveur compromis en fonctionnement le pourrait.
-- **Contenu non conservé, aucun journal des requêtes.** Les e-mails sont relayés, pas stockés. Le serveur n'enregistre que les erreurs techniques.
+- **Une adresse de contact pendant la bêta.** Pendant la bêta, une adresse e-mail de contact est demandée à l'inscription. Elle est chiffrée avec la clé du compte, ne sert jamais à se connecter et est supprimée avec le compte.
+- **Une clé de chiffrement par compte.** Adresses de destination, adresse de contact, expéditeurs bloqués, correspondants et clé PGP publique sont chiffrés en AES-256-GCM avec une clé propre à chaque compte. Cette clé est elle-même chiffrée par une clé maîtresse qui reste dans **Scaleway Key Manager** (société française, Paris) : le serveur ne peut pas l'exporter.
+- **Chiffré au repos, pas « zéro connaissance ».** Pour relayer vos e-mails, le serveur doit pouvoir lire votre adresse de destination. Une copie volée de la base ou d'une sauvegarde ne suffit pas à lire les adresses, mais un serveur compromis en fonctionnement ou une image complète de son disque le permettraient.
+- **Contenu non conservé, aucun journal des requêtes.** Les e-mails sont relayés, pas stockés. Les journaux techniques du serveur ne contiennent ni adresse e-mail, ni adresse IP, ni contenu : ils notent des erreurs et des événements comme un message refusé.
 - **Hébergement européen.** Site, API et base de données sur un serveur **Hetzner** (société allemande) à Helsinki, en Finlande, avec sauvegardes chiffrées chaque nuit. Les e-mails passent encore par **Mailgun** (région UE), une société américaine soumise au CLOUD Act : la souveraineté n'est donc pas complète, et son remplacement est sur la [feuille de route](https://veilix.fr/feuille-de-route).
 - **Code public.** Tout ce qui tourne en production est dans ce dépôt.
 
@@ -84,7 +85,7 @@ Essai gratuit de 14 jours, moyen de paiement requis. Il n'y a pas d'offre gratui
 
 <img src=".github/architecture/infrastructure.png" alt="Votre navigateur parle en HTTPS au serveur Hetzner. Caddy y sert veilix.fr (site Next.js) et api.veilix.fr (API FastAPI), avec PostgreSQL. La clé maîtresse est chez Scaleway, les sauvegardes chiffrées sur une Storage Box Hetzner, les e-mails passent par Mailgun." width="100%">
 
-Le site ne fait qu'afficher l'interface : votre navigateur parle directement à l'API, avec la clé qu'il a générée. Un seul serveur fait tourner deux piles Docker (production et préproduction) derrière Caddy, avec un pare-feu qui n'ouvre que les ports 80 et 443, des mises à jour hebdomadaires automatiques et une sauvegarde chiffrée chaque nuit. Tout est décrit dans [`deploy/`](deploy/README.md).
+Le site ne fait qu'afficher l'interface : votre navigateur parle directement à l'API, avec la clé qu'il a générée. Un seul serveur fait tourner deux piles Docker (production et préproduction) derrière Caddy, avec un pare-feu qui n'accepte en entrée que le web (ports 80 et 443) et le ping, SSH n'écoutant qu'en interne, des mises à jour hebdomadaires automatiques et une sauvegarde chiffrée chaque nuit. Tout est décrit dans [`deploy/`](deploy/README.md).
 
 ## Pile technique
 

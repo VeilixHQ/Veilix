@@ -24,7 +24,7 @@ export const T = {
       sub: 'Veilix ouvre à tous le 5 janvier 2027 en bêta publique, avec 14 jours d’essai gratuit. Laissez votre adresse : nous vous écrirons ce jour-là, une seule fois.',
     },
     access: {
-      badge: 'Sans compte, sans journal',
+      badge: 'Sans compte, sans journal d’activité',
       title: 'Accédez à Veilix',
       subtitle: 'Ni e-mail ni mot de passe : une clé générée dans votre navigateur, qui vous appartient.',
       generateBtn: 'Générer ma clé',
@@ -212,7 +212,7 @@ export const T = {
       sub: 'Veilix opens to everyone on January 5, 2027 as a public beta, with a 14-day free trial. Leave your address: we will write to you that day, only once.',
     },
     access: {
-      badge: 'No account, no logs',
+      badge: 'No account, no activity logs',
       title: 'Access Veilix',
       subtitle: 'No email, no password: a key generated in your browser that belongs to you.',
       generateBtn: 'Generate my key',
