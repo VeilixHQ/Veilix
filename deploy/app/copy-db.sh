@@ -8,6 +8,22 @@ dump="$(mktemp -p /dev/shm veilix-dump.XXXXXX)"
 trap 'rm -f "$dump" "$dump.src" "$dump.dst"' EXIT
 safe_path="-c search_path=pg_catalog,pg_temp"
 
+url_decode() {
+	local rest="$1" decoded="" byte
+	while [[ "$rest" == *%* ]]; do
+		decoded+="${rest%%"%"*}"
+		rest="${rest#*"%"}"
+		if [[ "$rest" =~ ^[0-9A-Fa-f]{2} ]]; then
+			printf -v byte '%b' "\\x${rest:0:2}"
+			decoded+="$byte"
+			rest="${rest:2}"
+		else
+			decoded+="%"
+		fi
+	done
+	printf -v "$2" '%s' "$decoded$rest"
+}
+
 IFS= read -r source_url
 if [[ ! "$source_url" =~ ^(postgres(ql)?://[^:/@]+):([^@]*)@(.+)$ ]]; then
 	echo "Adresse refusée : postgresql://utilisateur:motdepasse@hôte:port/base attendue." >&2
@@ -15,7 +31,7 @@ if [[ ! "$source_url" =~ ^(postgres(ql)?://[^:/@]+):([^@]*)@(.+)$ ]]; then
 fi
 SRC="${BASH_REMATCH[1]}@${BASH_REMATCH[4]}"
 encoded_password="${BASH_REMATCH[3]}"
-printf -v PGPASSWORD '%b' "${encoded_password//%/\\x}"
+url_decode "$encoded_password" PGPASSWORD
 export SRC PGPASSWORD
 
 echo "Source : PostgreSQL $(docker run --rm -e SRC -e PGPASSWORD -e PGOPTIONS="$safe_path" "$image" sh -c 'psql "$SRC" -tAc "SHOW server_version"')"
