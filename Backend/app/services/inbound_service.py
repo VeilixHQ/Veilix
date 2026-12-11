@@ -157,14 +157,15 @@ def _throttle(limits: tuple[tuple[str, str, int, int], ...]) -> None:
             raise Deferred()
 
 
-def _defer_if_exhausted(limits: tuple[tuple[str, str, int, int], ...]) -> None:
-    if any(rate_limit.blocked(scope, identifier, limit, window) for scope, identifier, limit, window in limits):
-        raise Deferred()
-
-
-def _count_usage(limits: tuple[tuple[str, str, int, int], ...]) -> None:
+def _reserve(limits: tuple[tuple[str, str, int, int], ...]) -> list:
+    reservations = []
     for scope, identifier, limit, window in limits:
-        rate_limit.allow(scope, identifier, limit, window)
+        reservation = rate_limit.reserve(scope, identifier, limit, window)
+        if reservation is None:
+            rate_limit.release(reservations)
+            raise Deferred()
+        reservations.append(reservation)
+    return reservations
 
 
 def _sender_origin(sender: str, authenticated: bool) -> str:
@@ -286,9 +287,18 @@ def _forward(db: Session, recipient: str, sender: str, message: InboundMessage) 
         if refusal is not None:
             return refusal
     authenticated = trust == sender_auth.AUTHENTICATED
-    limits = _forward_limits(alias, sender, authenticated)
-    _defer_if_exhausted(limits)
+    reservations = _reserve(_forward_limits(alias, sender, authenticated))
+    try:
+        sent = _relay(db, alias, destination, sender, message, hops, flagged, authenticated)
+    except BaseException:
+        rate_limit.release(reservations)
+        raise
+    sender_block_service.count_forwarded(db, alias.id)
+    logger.info("Message transféré (%d pièce(s) jointe(s)).", sent)
+    return {"status": "forwarded"}
 
+
+def _relay(db: Session, alias: Alias, destination: str, sender: str, message: InboundMessage, hops: int, flagged: bool, authenticated: bool) -> int:
     leaked_from = leak_service.observe(db, alias, sender) if authenticated else None
     owner_key = db.get(Key, alias.key_id)
     leak_alert = leaked_from is not None and leak_service.alerts_enabled(owner_key)
@@ -333,13 +343,8 @@ def _forward(db: Session, recipient: str, sender: str, message: InboundMessage) 
             email_service.send_mime(destination, pgp_service.encrypted_mime(data, files, cert, owner_key.pgp_protect_headers), sending_domain)
         except email_service.MailgunRejected:
             raise Rejected()
-        sent = len(files)
-    else:
-        sent = _send(data, files, sending_domain)
-    _count_usage(limits)
-    sender_block_service.count_forwarded(db, alias.id)
-    logger.info("Message transféré (%d pièce(s) jointe(s)).", sent)
-    return {"status": "forwarded"}
+        return len(files)
+    return _send(data, files, sending_domain)
 
 
 def _reply(db: Session, token: str, sender: str, message: InboundMessage) -> dict:
