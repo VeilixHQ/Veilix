@@ -4,8 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
 from app.core import config
-from app.core.encryption import decrypt
-from app.core.envelope import contact_of
+from app.core.envelope import BETA_FEEDBACK_ANSWERS, BETA_SIGNUP_EMAIL, contact_of, unseal_service
 from app.core.limiter import client_ip
 from app.core.rate_limit import ip_limit
 from app.db.session import get_db
@@ -86,7 +85,7 @@ def overview(admin: Key = Depends(require_admin), db: Session = Depends(get_db))
         if key and key.contact_email:
             contact = contact_of(key)
         elif signup:
-            contact = decrypt(signup.email, 2)
+            contact = unseal_service(db, BETA_SIGNUP_EMAIL, signup.email)
         testers.append({
             "code_id": access.id,
             "phase": access.phase,
@@ -124,7 +123,7 @@ def feedback(admin: Key = Depends(require_admin), db: Session = Depends(get_db))
             "key_id": row.key_id,
             "submitted_at": _iso(row.submitted_at),
             "is_final": row.is_final,
-            "answers": json.loads(decrypt(row.answers, 2)),
+            "answers": json.loads(unseal_service(db, BETA_FEEDBACK_ANSWERS, row.answers)),
         }
         for row in rows
     ]

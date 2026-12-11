@@ -2,7 +2,18 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.core.encryption import decrypt
-from app.core.envelope import V3_VERSION, is_sealed, seal, unseal
+from app.core.envelope import (
+    BETA_FEEDBACK_ANSWERS,
+    BETA_SIGNUP_EMAIL,
+    LAUNCH_SIGNUP_EMAIL,
+    V3_VERSION,
+    is_sealed,
+    is_service_sealed,
+    seal,
+    seal_service,
+    unseal,
+    unseal_service,
+)
 
 FIELDS = (
     ("keys", "contact_email", None, "SELECT id, id, contact_email, 2 FROM keys WHERE contact_email IS NOT NULL AND contact_email NOT LIKE 'v3:%'"),
@@ -15,6 +26,12 @@ FIELDS = (
 CLEAR_FIELDS = (
     ("keys", "pgp_public_key", None, "SELECT id, id, pgp_public_key, 3 FROM keys WHERE pgp_public_key IS NOT NULL AND pgp_public_key NOT LIKE 'v3:%'"),
     ("keys", "pgp_fingerprint", None, "SELECT id, id, pgp_fingerprint, 3 FROM keys WHERE pgp_fingerprint IS NOT NULL AND pgp_fingerprint NOT LIKE 'v3:%'"),
+)
+
+SERVICE_FIELDS = (
+    ("beta_signups", "email", BETA_SIGNUP_EMAIL),
+    ("launch_signups", "email", LAUNCH_SIGNUP_EMAIL),
+    ("beta_feedback", "answers", BETA_FEEDBACK_ANSWERS),
 )
 
 
@@ -58,3 +75,26 @@ def _convert_field(db: Session, table: str, column: str, version_column: str | N
 
 def remaining(db: Session) -> int:
     return sum(len(db.execute(text(query)).all()) for fields, _ in SOURCES for _, _, _, query in fields)
+
+
+def _service_pending_query(table: str, column: str) -> str:
+    return f"SELECT id, {column} FROM {table} WHERE {column} NOT LIKE 's1:%'"
+
+
+def convert_service(db: Session) -> int:
+    changed = 0
+    for table, column, purpose in SERVICE_FIELDS:
+        for row_id, stored in db.execute(text(_service_pending_query(table, column))).all():
+            if not stored or is_service_sealed(stored):
+                continue
+            plain = decrypt(stored, 2)
+            sealed = seal_service(db, purpose, plain)
+            if unseal_service(db, purpose, sealed) != plain:
+                raise VerificationError(f"Relecture impossible pour {table}.{column} #{row_id}")
+            db.execute(text(f"UPDATE {table} SET {column} = :value WHERE id = :id"), {"value": sealed, "id": row_id})
+            changed += 1
+    return changed
+
+
+def remaining_service(db: Session) -> int:
+    return sum(len(db.execute(text(_service_pending_query(table, column))).all()) for table, column, _ in SERVICE_FIELDS)

@@ -175,7 +175,7 @@ def test_rappel_puis_suspension_puis_reactivation(client, beta, emails, db):
     assert "réactivé" in envoyes_a(emails, "t@example.com")[-1]["subject"]
 
     retour = db.query(BetaFeedback).one()
-    assert retour.answers.startswith("v2:")
+    assert retour.answers.startswith("s1:")
     assert "tags" not in retour.answers
     nouvelle = cle_en_base(db, cle).feedback_due_at
     assert nouvelle > beta_service.now_utc() + timedelta(days=6)
