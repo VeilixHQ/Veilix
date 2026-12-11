@@ -17,7 +17,7 @@ deploy/
 - Les piles n'exposent leurs ports que sur `127.0.0.1` : `prod` sur 3000 (site) et 8000 (API), `staging` sur 3001 et 8001. Chaque pile a son propre réseau et sa propre base.
 - Aucun journal d'accès HTTP. Le journal d'erreurs de Caddy est filtré : ni adresse IP, ni URI, ni en-têtes de requête.
 - Caddy refuse vers l'API les corps de plus de 41 Mio (2 Mio pour le JSON) avant qu'ils n'atteignent l'application.
-- Aucun journal d'accès HTTP. Les journaux des conteneurs passent par journald, gardé en mémoire et effacé au redémarrage.
+- Aucun journal d'accès HTTP. Les journaux système et ceux des conteneurs passent par journald, conservés sur disque 7 jours au plus (256 Mo au maximum) : assez pour enquêter après un incident ou un redémarrage, sans historique au-delà. Ils ne contiennent aucune donnée de visiteur : pas de journal d'accès, journal d'erreurs de Caddy filtré, journal d'accès de l'API désactivé.
 - Les sauvegardes sont chiffrées sur le serveur avec la clé publique age. La clé privée reste hors du serveur.
 
 ## 1. Préparer le serveur (Ubuntu 24.04)
@@ -71,12 +71,12 @@ sudo cp /opt/veilix/deploy/host/daemon.json /etc/docker/daemon.json && sudo mkdi
 ```
 
 ```bash
-sudo rm -rf /var/log/journal && sudo systemctl restart systemd-journald docker && sudo apt -y purge rsyslog
+sudo systemctl restart systemd-journald docker && sudo apt -y purge rsyslog
 ```
 
 N'activez pas `ufw` : Docker le contourne. Le pare-feu se règle dans la console Hetzner (entrées 22, 25, 80, 443 TCP et 443 UDP).
 
-Vérifications : `ssh root@<ip>` est refusé, `docker info | grep "Logging Driver"` affiche `journald`, `/var/log/journal` n'existe pas.
+Vérifications : `ssh root@<ip>` est refusé, `docker info | grep "Logging Driver"` affiche `journald`, `journalctl --disk-usage` répond et `/var/log/journal` existe (journal conservé 7 jours).
 
 ## 2. Lancer Caddy
 
