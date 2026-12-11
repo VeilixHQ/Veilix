@@ -61,6 +61,3 @@ def key_for_token(db: Session, token: str) -> Key:
     _require_pack(key)
     return key
 
-
-def rate_identity(token: str) -> str:
-    return "token:" + _hash(token)[:32]
