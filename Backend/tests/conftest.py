@@ -7,21 +7,19 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
-from dotenv import dotenv_values
 from sqlalchemy.engine import make_url
 
 BACKEND = Path(__file__).resolve().parent.parent
-TEST_DB_NAME = "veilix_test"
+TEST_DB_PREFIX = "veilix_test"
 
 
 def _test_database_url() -> str:
-    explicit = os.environ.get("TEST_DATABASE_URL")
-    if explicit:
-        return explicit
-    source = os.environ.get("DATABASE_URL") or dotenv_values(BACKEND.parent / ".env", encoding="utf-8-sig").get("DATABASE_URL")
-    if not source:
-        raise RuntimeError("Définir TEST_DATABASE_URL ou DATABASE_URL pour lancer les tests.")
-    return make_url(source).set(database=TEST_DB_NAME).render_as_string(hide_password=False)
+    explicit = os.environ.get("TEST_DATABASE_URL", "").strip()
+    if not explicit:
+        raise RuntimeError("Définir TEST_DATABASE_URL pour lancer les tests.")
+    if not (make_url(explicit).database or "").startswith(TEST_DB_PREFIX):
+        raise RuntimeError(f"TEST_DATABASE_URL doit désigner une base dont le nom commence par « {TEST_DB_PREFIX} ».")
+    return explicit
 
 
 TEST_SIGNING_KEY = secrets.token_hex(32)
@@ -58,6 +56,8 @@ os.environ.update({
     "STRIPE_PRICE_PRO_YEARLY": "",
     "STRIPE_PRICE_PACK_YEARLY": "",
     "CLIENT_IP_HEADER": "",
+    "ADMIN_ALLOWED_IPS": "",
+    "STATS_API_TOKEN": "",
     "CUSTOM_DOMAINS_ENABLED": "false",
     "MAILGUN_SETTINGS_CHECK": "false",
 })
@@ -72,8 +72,8 @@ from sqlalchemy import create_engine, text
 @pytest.fixture(scope="session", autouse=True)
 def base_de_test():
     url = make_url(os.environ["DATABASE_URL"])
-    if "test" not in (url.database or ""):
-        raise RuntimeError(f"Refus de lancer les tests sur la base « {url.database} » : son nom doit contenir « test ».")
+    if not (url.database or "").startswith(TEST_DB_PREFIX):
+        raise RuntimeError(f"Refus de lancer les tests sur la base « {url.database} » : son nom doit commencer par « {TEST_DB_PREFIX} ».")
     admin = create_engine(url.set(database="postgres"), isolation_level="AUTOCOMMIT")
     with admin.connect() as conn:
         conn.execute(text(f'DROP DATABASE IF EXISTS "{url.database}" WITH (FORCE)'))

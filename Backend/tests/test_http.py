@@ -259,6 +259,8 @@ REGLAGES_REELS = {
     "STRIPE_WEBHOOK_SECRET": "whsec_reel",
     "STRIPE_API_URL": "https://api.stripe.com",
     "CLIENT_IP_HEADER": "X-Real-IP",
+    "ADMIN_ALLOWED_IPS": "198.51.100.7",
+    "STATS_API_TOKEN": "jeton-statistiques-reel",
     "CUSTOM_DOMAINS_ENABLED": "true",
     "MAILGUN_SETTINGS_CHECK": "true",
 }
@@ -271,6 +273,7 @@ def test_les_tests_ignorent_les_reglages_reels_d_un_fichier_env(tmp_path):
         "from app.core import config\n"
         "print(config.KEK_PROVIDER, bool(config.KEK_SCALEWAY_SECRET_KEY or config.KEK_TRANSIT_TOKEN), bool(config.STRIPE_SECRET_KEY or config.STRIPE_WEBHOOK_SECRET))\n"
         "print(config.STRIPE_API_URL, repr(config.CLIENT_IP_HEADER), config.CUSTOM_DOMAINS_ENABLED, config.MAILGUN_SETTINGS_CHECK)\n"
+        "print(len(config.ADMIN_ALLOWED_IPS), repr(config.STATS_API_TOKEN))\n"
     )
     env = {nom: valeur for nom, valeur in os.environ.items() if nom not in REGLAGES_REELS}
     env["PYTHONPATH"] = str(BACKEND)
@@ -281,3 +284,28 @@ def test_les_tests_ignorent_les_reglages_reels_d_un_fichier_env(tmp_path):
     url_stripe, entete_ip, domaines, controle_mailgun = resultat.stdout.splitlines()[1].split()
     assert url_stripe.endswith(".invalid")
     assert (entete_ip, domaines, controle_mailgun) == ("''", "False", "False")
+    assert resultat.stdout.splitlines()[2].split() == ["0", "''"]
+
+
+def _charger_les_reglages_de_test(**reglages):
+    env = {nom: valeur for nom, valeur in os.environ.items() if nom not in ("TEST_DATABASE_URL", "DATABASE_URL")}
+    env.update(reglages, PYTHONPATH=str(BACKEND))
+    return subprocess.run([sys.executable, "-c", "import tests.conftest"], cwd=BACKEND, env=env, capture_output=True, text=True, timeout=60)
+
+
+def test_les_tests_exigent_une_base_explicite():
+    resultat = _charger_les_reglages_de_test(DATABASE_URL="postgresql://veilix:secret@db.example:5432/veilix")
+    assert resultat.returncode != 0
+    assert "TEST_DATABASE_URL" in resultat.stderr
+
+
+@pytest.mark.parametrize("base", ["veilix", "production_test", "test"])
+def test_les_tests_refusent_une_base_hors_de_l_espace_de_test(base):
+    resultat = _charger_les_reglages_de_test(TEST_DATABASE_URL=f"postgresql://veilix:secret@127.0.0.1:5432/{base}")
+    assert resultat.returncode != 0
+    assert "veilix_test" in resultat.stderr
+
+
+@pytest.mark.parametrize("base", ["veilix_test", "veilix_test_comp", "veilix_test_gw1"])
+def test_les_tests_acceptent_les_bases_veilix_test(base):
+    assert _charger_les_reglages_de_test(TEST_DATABASE_URL=f"postgresql://veilix:secret@127.0.0.1:5432/{base}").returncode == 0

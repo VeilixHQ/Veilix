@@ -202,3 +202,19 @@ def test_limite_quotidienne_partagee_entre_cles_api_et_identifiant(client, monke
     assert client.patch("/alias/999999/disable", headers=second).status_code == 404
     assert client.patch("/alias/999999/disable", headers=premier).status_code == 429
     assert client.patch("/alias/999999/disable", headers=entetes(cle)).status_code == 429
+
+
+@pytest.mark.parametrize("methode, chemin", [
+    ("get", "/recovery"),
+    ("post", "/recovery"),
+    ("delete", "/recovery/1"),
+    ("get", "/api-tokens"),
+    ("post", "/api-tokens"),
+    ("delete", "/api-tokens/1"),
+])
+def test_cle_api_refusee_sur_les_routes_reservees_a_la_cle(client, methode, chemin):
+    cle = inscrire(client, plan="pack")
+    jeton = client.post("/api-tokens", headers=entetes(cle), json={"name": "Script"}).json()["token"]
+    reponse = client.request(methode.upper(), chemin, headers={"Authorization": f"Bearer {jeton}"}, json={})
+    assert reponse.status_code == 403
+    assert reponse.json()["detail"] == "KEY_REQUIRED"
