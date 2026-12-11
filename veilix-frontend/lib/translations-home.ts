@@ -8,7 +8,7 @@ export const HOME = {
       how: 'Voir le fonctionnement',
       facts: [
         { k: 'No Logs', v: 'Aucun historique de vos e‑mails : ni contenu, ni expéditeurs, ni dates.' },
-        { k: 'No Account', v: 'Ni e‑mail ni mot de passe pour commencer : une clé créée sur votre appareil suffit.' },
+        { k: 'No Account', v: 'Ni e‑mail de connexion ni mot de passe : une clé créée sur votre appareil vous identifie.' },
         { k: 'Open Source', v: 'Le code du site et du serveur est public, sous licence AGPL‑3.0. Chacun peut le vérifier.' },
       ],
     },
@@ -154,7 +154,7 @@ export const HOME = {
       how: 'See how it works',
       facts: [
         { k: 'No Logs', v: 'No history of your emails: no content, no senders, no dates.' },
-        { k: 'No Account', v: 'No email or password to get started: a key created on your device is enough.' },
+        { k: 'No Account', v: 'No login email, no password: a key created on your device identifies you.' },
         { k: 'Open Source', v: 'The code of the website and the server is public, under the AGPL‑3.0 licence. Anyone can check it.' },
       ],
     },

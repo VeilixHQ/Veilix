@@ -24,7 +24,7 @@ export const PT = {
         title: 'Ce que Veilix ne fait pas',
         items: [
           'Il ne lit pas et ne stocke pas le contenu de vos e-mails : il les relaie.',
-          "Il ne vous demande ni e-mail ni mot de passe pour accéder au service.",
+          "Il ne vous demande ni e-mail de connexion ni mot de passe pour accéder au service.",
           'Il ne dépose aucun cookie de suivi et ne mesure pas l’audience du site.',
           "Il ne tient pas de journal de votre activité.",
           "Il ne fait pas de vous le produit.",
@@ -173,7 +173,7 @@ export const PT = {
       title: 'Construire la privacy accessible à tous.',
       intro: "Veilix (veilix.fr) est un service d'alias email anonymes, open source et hébergé en Europe. Il est né d'un constat simple : protéger son identité numérique ne devrait pas être réservé aux experts en sécurité.",
       origin: { title: "L'origine du projet", content: "Veilix a été créé en 2026 par un développeur passionné de cybersécurité et de privacy. Fatigué de voir son email envahi de spam après chaque inscription en ligne, il a voulu construire une solution simple, radicalement privée, et sans compromis." },
-      philosophy: { title: 'Notre philosophie', content: "Veilix ne vend pas des alias email. Veilix vend du contrôle, de la séparation d'identité, et de la protection numérique.", points: ['No Account : Aucun email ni mot de passe requis', 'No Logs : Vos emails ne sont jamais lus ni stockés', "No Tracking : Vous n'êtes pas le produit", 'Open Source : le code du site et du serveur est public, sous licence AGPL-3.0'] },
+      philosophy: { title: 'Notre philosophie', content: "Veilix ne vend pas des alias email. Veilix vend du contrôle, de la séparation d'identité, et de la protection numérique.", points: ['No Account : Aucun email de connexion ni mot de passe requis', 'No Logs : Vos emails ne sont jamais lus ni stockés', "No Tracking : Vous n'êtes pas le produit", 'Open Source : le code du site et du serveur est public, sous licence AGPL-3.0'] },
       architecture: { title: 'Architecture No Account', content: "Votre accès repose sur une clé générée dans votre navigateur, avec la norme BIP39 utilisée par les portefeuilles crypto. Vous la retrouvez avec une passkey, un fichier de récupération ou une phrase de 12 mots." },
       ctaTitle: 'Prêt à reprendre le contrôle ?',
       ctaSub: 'Essayez Veilix pendant 14 jours, annulable à tout moment.',
@@ -182,7 +182,7 @@ export const PT = {
     access: {
       badge: 'Sans compte, sans journal d’activité',
       choiceTitle: 'Accédez à Veilix',
-      choiceSub: "Ni e-mail ni mot de passe pour vous connecter. Une clé générée localement dans votre navigateur, qui vous appartient entièrement.",
+      choiceSub: "Ni e-mail de connexion ni mot de passe. Une clé générée localement dans votre navigateur, qui vous appartient entièrement.",
       generateBtn: 'Générer ma clé',
       restoreBtn: "J'ai déjà une clé",
       reassurance: [
@@ -241,7 +241,7 @@ export const PT = {
         title: 'What Veilix does not do',
         items: [
           'It does not read or store the content of your emails: it relays them.',
-          'It does not ask for an email or a password to access the service.',
+          'It does not ask for a login email or a password to access the service.',
           'It sets no tracking cookies and does not measure site audience.',
           'It keeps no log of your activity.',
           'It does not make you the product.',
@@ -390,7 +390,7 @@ export const PT = {
       title: 'Building privacy accessible to everyone.',
       intro: 'Veilix (veilix.fr) is an anonymous email alias service, open source and hosted in Europe. It was born from a simple observation: protecting your digital identity should not be reserved for security experts.',
       origin: { title: 'The origin of the project', content: 'Veilix was created in 2026 by a developer passionate about cybersecurity and privacy. Tired of seeing his email flooded with spam after every online sign-up, he wanted to build a simple, radically private, uncompromising solution.' },
-      philosophy: { title: 'Our philosophy', content: 'Veilix does not sell email aliases. Veilix sells control, identity separation, and digital protection.', points: ['No Account: No email or password required', 'No Logs: Your emails are never read or stored', 'No Tracking: You are not the product', 'Open Source: the code of the website and the server is public, under the AGPL-3.0 licence'] },
+      philosophy: { title: 'Our philosophy', content: 'Veilix does not sell email aliases. Veilix sells control, identity separation, and digital protection.', points: ['No Account: No login email or password required', 'No Logs: Your emails are never read or stored', 'No Tracking: You are not the product', 'Open Source: the code of the website and the server is public, under the AGPL-3.0 licence'] },
       architecture: { title: 'No Account Architecture', content: 'Your access relies on a key generated in your browser, with the BIP39 standard used by crypto wallets. You get it back with a passkey, a recovery file or a 12-word phrase.' },
       ctaTitle: 'Ready to take back control?',
       ctaSub: 'Try Veilix for 14 days, cancel anytime.',
@@ -399,7 +399,7 @@ export const PT = {
     access: {
       badge: 'No account, no activity logs',
       choiceTitle: 'Access Veilix',
-      choiceSub: 'No email or password to sign in. A key generated locally in your browser, that belongs entirely to you.',
+      choiceSub: 'No login email, no password. A key generated locally in your browser, that belongs entirely to you.',
       generateBtn: 'Generate my key',
       restoreBtn: 'I already have a key',
       reassurance: [

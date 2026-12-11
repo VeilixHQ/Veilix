@@ -75,3 +75,21 @@ test('l’adresse de contact demandée pendant la bêta est annoncée partout', 
   expect(description).toContain('Adresse de contact demandée en bêta')
   expect(description).not.toContain('Sans e-mail ni mot de passe')
 })
+
+test('l’absence d’e-mail ne vise que la connexion', () => {
+  const texts = [
+    'veilix-frontend/lib/translations-home.ts',
+    'veilix-frontend/lib/translations.ts',
+    'veilix-frontend/lib/translations-pages.ts',
+    'veilix-frontend/app/a-propos/page.tsx',
+    'veilix-frontend/app/layout.tsx',
+  ].map(read).join('\n')
+  expect(texts).not.toMatch(/ni e.?mail ni mot de passe/i)
+  expect(texts).not.toMatch(/aucun e.?mail ni mot de passe/i)
+  expect(texts).not.toMatch(/pas d.e.?mail ni de mot de passe/i)
+  expect(texts).not.toMatch(/no e.?mail(,| or) (no )?password/i)
+  expect(texts).not.toMatch(/ask for an email or a password/i)
+  expect(texts).not.toMatch(/aucune inscription requise|no sign-up required/i)
+  expect(texts).toContain('Ni e‑mail de connexion ni mot de passe')
+  expect(texts).toContain('No login email, no password')
+})

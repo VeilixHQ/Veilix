@@ -37,7 +37,7 @@ export default function APropos() {
             <p className="doc-body">{pt.philosophy.content}</p>
             <ul className="about-pillars">
               {[
-                { label: lang === 'fr' ? 'Sans compte : aucune inscription requise' : 'No account: no sign-up required', tone: 'blue' },
+                { label: lang === 'fr' ? 'Sans compte : ni e-mail de connexion ni mot de passe' : 'No account: no login email, no password', tone: 'blue' },
                 { label: lang === 'fr' ? 'Sans journaux : vos e-mails ne sont jamais lus ni stockés' : 'No logs: your emails are never read or stored', tone: 'white' },
                 { label: lang === 'fr' ? 'Open source : code entièrement auditable publiquement' : 'Open source: code entirely publicly auditable', tone: 'red' },
               ].map(item => (
