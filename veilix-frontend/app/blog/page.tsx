@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { ContentShell } from '@/components/content/ContentShell'
 import { CATEGORY_LABELS, formatDate, getAllPosts } from '@/lib/blog'
 import { SITE_URL, pageMetadata } from '@/lib/seo'
+import { JsonLd } from '@/components/JsonLd'
 
 const TITLE = 'Blog Veilix : fuites de données, piratages et protection e-mail'
 const DESCRIPTION = "Les fuites de données et piratages qui exposent vos e-mails, expliqués avec leurs sources officielles, et les bons réflexes pour protéger votre adresse personnelle."
@@ -28,7 +29,7 @@ export default function BlogIndex() {
 
   return (
     <ContentShell breadcrumb="Blog">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+      <JsonLd data={jsonLd} />
       <h1>Fuites de données, piratages et protection de vos e-mails</h1>
       <p className="lead">Chaque article décrypte une fuite ou une attaque réelle à partir de ses sources officielles, explique ce qui a été exposé et donne les gestes concrets pour protéger votre adresse e-mail personnelle.</p>
       <p>Nous ne publions que lorsqu&apos;une actualité le justifie : pas d&apos;article de remplissage. Suivez le <a href="/blog/rss.xml">flux RSS</a> pour être prévenu. <Link href="/en/blog" hrefLang="en">English edition</Link>.</p>

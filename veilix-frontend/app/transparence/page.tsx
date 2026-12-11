@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { ContentShell } from '@/components/content/ContentShell'
 import { articleJsonLd, pageMetadata } from '@/lib/seo'
 import { TableScroll } from '@/components/content/TableScroll'
+import { JsonLd } from '@/components/JsonLd'
 
 const PATH = '/transparence'
 const TITLE = 'Transparence : ce que Veilix conserve et ne conserve pas'
@@ -33,7 +34,7 @@ function Table({ head, rows }: { head: string[]; rows: string[][] }) {
 export default function Transparence() {
   return (
     <ContentShell breadcrumb="Transparence">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(articleJsonLd({ path: PATH, title: TITLE, description: DESCRIPTION, published: UPDATED, modified: UPDATED, breadcrumb: 'Transparence', faq: FAQ })) }} />
+      <JsonLd data={articleJsonLd({ path: PATH, title: TITLE, description: DESCRIPTION, published: UPDATED, modified: UPDATED, breadcrumb: 'Transparence', faq: FAQ })} />
 
       <h1>Transparence : ce que Veilix conserve, et ce qu&apos;il ne conserve pas</h1>
       <p className="lead">Veilix ne lit pas et ne stocke pas le contenu de vos e-mails, et ne tient aucun journal d&apos;activité. Pour faire fonctionner vos alias, il conserve uniquement les données nécessaires, chiffrées ou réduites à une empreinte dès que c&apos;est possible.</p>

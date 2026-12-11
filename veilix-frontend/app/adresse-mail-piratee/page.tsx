@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { ContentShell } from '@/components/content/ContentShell'
 import { articleJsonLd, pageMetadata } from '@/lib/seo'
+import { JsonLd } from '@/components/JsonLd'
 
 const PATH = '/adresse-mail-piratee'
 const TITLE = 'Comment savoir si mon adresse mail a été piratée, et que faire ?'
@@ -25,7 +26,7 @@ export const metadata: Metadata = pageMetadata({ path: PATH, title: 'Comment sav
 export default function AdresseMailPiratee() {
   return (
     <ContentShell breadcrumb="Adresse mail piratée">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(articleJsonLd({ path: PATH, title: TITLE, description: DESCRIPTION, published: PUBLISHED, modified: UPDATED, breadcrumb: 'Adresse mail piratée', faq: FAQ })) }} />
+      <JsonLd data={articleJsonLd({ path: PATH, title: TITLE, description: DESCRIPTION, published: PUBLISHED, modified: UPDATED, breadcrumb: 'Adresse mail piratée', faq: FAQ })} />
 
       <h1>Comment savoir si mon adresse mail a été piratée, et que faire ?</h1>
       <p className="lead"><strong>Pour savoir si votre adresse mail a été piratée, saisissez-la sur Have I Been Pwned ou Mozilla Monitor (gratuit) : ils indiquent si elle figure dans une fuite de données.</strong> Si votre boîte elle-même est piratée, des signes ne trompent pas : connexion inconnue, messages envoyés que vous n&apos;avez pas écrits, règle de transfert ajoutée. Voici comment vérifier chaque cas, puis quoi faire.</p>

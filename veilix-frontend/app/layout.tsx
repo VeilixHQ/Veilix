@@ -6,6 +6,7 @@ import './globals.css'
 import '@/components/ui/ui.css'
 import { ChannelCapture } from '@/components/ChannelCapture'
 import { SkipLink } from '@/components/SkipLink'
+import { JsonLd } from '@/components/JsonLd'
 
 const sans = localFont({
   src: '../node_modules/@fontsource-variable/instrument-sans/files/instrument-sans-latin-wght-normal.woff2',
@@ -133,7 +134,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     <html lang={lang} data-scroll-behavior="smooth" className={`${sans.variable} ${mono.variable}`}>
       <body>
         <SkipLink lang={lang} />
-        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(STRUCTURED_DATA) }} />
+        <JsonLd data={STRUCTURED_DATA} />
         <ChannelCapture />
         {children}
       </body>
