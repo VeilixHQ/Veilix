@@ -248,6 +248,37 @@ def test_inondation_d_un_alias_differee(client_reel, mailgun, alias, monkeypatch
     assert recevoir(client_reel, autre["alias_email"]).status_code == 200
 
 
+def test_inondation_par_un_expediteur_ne_bloque_pas_les_autres(client_reel, mailgun, alias, monkeypatch):
+    monkeypatch.setattr(config, "FORWARD_LIMIT_PER_SENDER_HOUR", 3)
+    monkeypatch.setattr(config, "FORWARD_LIMIT_PER_ALIAS_HOUR", 4)
+    statuts = [recevoir(client_reel, alias["alias_email"], expediteur=f"pub-{numero}@attaquant.example").status_code for numero in range(10)]
+    assert statuts == [200] * 3 + [503] * 7
+    legitime = recevoir(client_reel, alias["alias_email"], expediteur="Banque <alertes@banque.example>")
+    assert legitime.json() == {"status": "forwarded"}
+    assert len(mailgun.messages) == 4
+
+
+def test_messages_differes_non_comptes_dans_le_plafond_du_compte(client_reel, mailgun, alias, monkeypatch):
+    monkeypatch.setattr(config, "FORWARD_LIMIT_PER_SENDER_DAY", 2)
+    monkeypatch.setattr(config, "FORWARD_LIMIT_PER_KEY_DAY", 3)
+    autre = creer_alias(client_reel, mailgun, cle=alias["cle"])
+    statuts = [recevoir(client_reel, cible["alias_email"], expediteur="pub@attaquant.example").status_code for cible in (alias, autre) * 4]
+    assert statuts == [200, 200] + [503] * 6
+    assert recevoir(client_reel, autre["alias_email"], expediteur="alertes@banque.example").json() == {"status": "forwarded"}
+    assert recevoir(client_reel, alias["alias_email"], expediteur="alertes@banque.example").status_code == 503
+
+
+def test_expediteurs_non_authentifies_partagent_un_meme_plafond(client_reel, mailgun, alias, monkeypatch):
+    monkeypatch.setattr(config, "FORWARD_LIMIT_PER_SENDER_HOUR", 2)
+    douteux = [["X-Mailgun-Spf", "SoftFail"]]
+    statuts = [
+        recevoir(client_reel, alias["alias_email"], expediteur=f"x@domaine-{numero}.example", sender="rebond@attaquant.example", entetes_mailgun=douteux).status_code
+        for numero in range(3)
+    ]
+    assert statuts == [200, 200, 503]
+    assert recevoir(client_reel, alias["alias_email"]).json() == {"status": "forwarded"}
+
+
 @pytest.mark.parametrize("entetes_auto", [
     [["Auto-Submitted", "auto-replied"]],
     [["Auto-Submitted", "auto-generated; reason=oof"]],
