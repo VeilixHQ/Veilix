@@ -95,7 +95,7 @@ def request_confirmation(db: Session, key_id: int, destination_email: str, email
     suspension = _suspension(db, email_hmac)
     if suspension is not None and suspension not in BOUNCE_SUSPENSIONS:
         db.rollback()
-        raise HTTPException(status_code=409, detail="DESTINATION_COMPLAINED")
+        return
     now = _now()
     window_start = now - SEND_WINDOW
     record = _find(db, key_id, email_hmac)

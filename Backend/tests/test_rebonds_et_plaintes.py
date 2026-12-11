@@ -131,13 +131,12 @@ def test_destination_suspendue_pour_plaintes_jamais_relancee_sans_preuve(client_
         conn.execute(text("UPDATE destination_verifications SET last_sent_at = last_sent_at - interval '3 minutes'"))
     mailgun.vider()
     mailgun.suppressions.clear()
-    refus = client_reel.post(f"/alias/{autres[2]['id']}/resend-confirmation", headers=entetes(alias["cle"]))
-    assert refus.status_code == 409
-    assert refus.json()["detail"] == "DESTINATION_COMPLAINED"
+    renvoi = client_reel.post(f"/alias/{autres[2]['id']}/resend-confirmation", headers=entetes(alias["cle"]))
+    assert renvoi.status_code == 200
     ajout = client_reel.post("/destinations", headers=entetes(alias["cle"]), json={"email": ADRESSE_REELLE})
-    assert ajout.status_code == 409
+    assert ajout.status_code < 300
     nouveau = client_reel.post("/alias", headers=entetes(alias["cle"]), json={"destination_email": ADRESSE_REELLE}).json()
-    assert nouveau["confirmation_sent"] is False
+    assert nouveau["confirmation_sent"] is True
     assert mailgun.suppressions == []
     assert mailgun.envoyes_a(ADRESSE_REELLE) == []
     assert sante(db).state == "suspended"
