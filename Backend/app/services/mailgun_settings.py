@@ -5,6 +5,7 @@ import time
 import httpx
 
 from app.core import config
+from app.core.encryption import hash_email
 
 logger = logging.getLogger("veilix.mailgun")
 
@@ -14,6 +15,12 @@ RETRY_SECONDS = 300
 
 _lock = threading.Lock()
 _cache: dict[str, tuple[float, bool | None]] = {}
+
+
+def _label(domain: str) -> str:
+    if domain in config.INTERNAL_DOMAINS:
+        return domain
+    return f"le domaine personnalisé {hash_email(f'log-domain:{domain}')[:12]}"
 
 
 def _spam_action(domain: str) -> str | None:
@@ -42,7 +49,7 @@ def _tagging(domain: str) -> bool | None:
     if action != TAGGING_ACTION:
         logger.error(
             "Filtre Mailgun inactif sur %s (%s) : verdicts SPF/DKIM ignorés, activer « Mark spam with MIME headers ».",
-            domain,
+            _label(domain),
             action or "inconnu",
         )
         return False
@@ -60,7 +67,7 @@ def verdicts_disabled(domain: str) -> bool:
         return cached[1] is not True
     tagging = _tagging(domain)
     if tagging is None:
-        logger.error("Configuration Mailgun illisible pour %s : verdicts SPF/DKIM ignorés par précaution.", domain)
+        logger.error("Configuration Mailgun illisible pour %s : verdicts SPF/DKIM ignorés par précaution.", _label(domain))
     with _lock:
         _cache[domain] = (now + (RETRY_SECONDS if tagging is None else CACHE_SECONDS), tagging)
     return tagging is not True
