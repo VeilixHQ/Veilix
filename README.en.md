@@ -149,6 +149,8 @@ docker compose up -d --build
 
 The website runs on `http://localhost:3000` and the API on `http://localhost:8000`. The database and migrations are handled automatically. Without the Mailgun variables, the interface and alias creation work, but no email is forwarded.
 
+These ports are only open on the local machine. For production, use the stack in [`deploy/`](deploy/README.md).
+
 ## Tests
 
 The API tests use a dedicated PostgreSQL database whose name must contain `test`:

@@ -23,7 +23,9 @@ services:
       db:
         condition: service_healthy
     environment:
-      APP_ENV: development
+      APP_ENV: ${APP_ENV:-development}
+      CLIENT_IP_HEADER: ${CLIENT_IP_HEADER:-}
+      ADMIN_ALLOWED_IPS: ${ADMIN_ALLOWED_IPS:-}
       DATABASE_URL: postgresql://veilix:${POSTGRES_PASSWORD:-veilix}@db:5432/veilix
       ENCRYPTION_KEY: ${ENCRYPTION_KEY:?Renseignez ENCRYPTION_KEY dans .env}
       HMAC_SECRET: ${HMAC_SECRET:?Renseignez HMAC_SECRET dans .env}
@@ -46,7 +48,7 @@ services:
       BETA_SCHEDULER_ENABLED: "false"
       CUSTOM_DOMAINS_ENABLED: "false"
     ports:
-      - "8000:8000"
+      - "${BIND_ADDRESS:-127.0.0.1}:8000:8000"
 
   web:
     build:
@@ -57,7 +59,7 @@ services:
     depends_on:
       - api
     ports:
-      - "3000:3000"
+      - "${BIND_ADDRESS:-127.0.0.1}:3000:3000"
 
 volumes:
   veilix-db:
