@@ -27,7 +27,8 @@ wait_db() {
 }
 
 docker run -d --name "$src" -e POSTGRES_USER=veilix -e POSTGRES_PASSWORD=veilix -e POSTGRES_DB=veilix "$image" >/dev/null
-restore_password="restauration-$(head -c 12 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+restore_secret="$(head -c 12 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+restore_password="restau\\ration\\n@\\x41%-$restore_secret"
 docker run -d --name "$dst" -p 127.0.0.1:55432:5432 -e POSTGRES_USER=veilix -e POSTGRES_PASSWORD="$restore_password" -e POSTGRES_DB=veilix "$image" >/dev/null
 wait_db "$src"
 wait_db "$dst"
@@ -50,10 +51,11 @@ head -c 21 "$file" | grep -q "age-encryption.org/v1" || fail "fichier non chiffr
 if grep -aq "alpha-confidentiel" "$file"; then fail "donnée lisible en clair"; fi
 [ -z "$(ls -A "$tmp/work")" ] || fail "copie locale non supprimée"
 
-printf 'postgresql://veilix:%s@127.0.0.1:55432/veilix\n' "$restore_password" | "$here/backup/restore.sh" "$file" "$tmp/key.txt" &
+encoded_password="${restore_password//%/%25}"
+printf 'postgresql://veilix:%s@127.0.0.1:55432/veilix\n' "${encoded_password//@/%40}" | "$here/backup/restore.sh" "$file" "$tmp/key.txt" &
 restore_pid=$!
 while kill -0 "$restore_pid" 2>/dev/null; do
-	if ps -eo args | grep -v grep | grep -qF "$restore_password"; then
+	if pgrep -f -- "$restore_secret" >/dev/null; then
 		kill "$restore_pid" 2>/dev/null || true
 		fail "mot de passe de la base visible dans la liste des processus"
 	fi
