@@ -1,6 +1,17 @@
 {
 	log default {
 		level ERROR
+		format filter {
+			wrap json
+			fields {
+				request>remote_ip delete
+				request>remote_port delete
+				request>client_ip delete
+				request>uri delete
+				request>headers delete
+				request>tls delete
+			}
+		}
 	}
 }
 
@@ -10,9 +21,20 @@
 	reverse_proxy 127.0.0.1:{args[0]}
 }
 
+(body_limit) {
+	@json header Content-Type *json*
+	request_body @json {
+		max_size 2MiB
+	}
+	request_body {
+		max_size 41MiB
+	}
+}
+
 (api) {
 	@stalwart path /email/inbound/stalwart /email/inbound/stalwart/*
 	respond @stalwart 404
+	import body_limit
 	header -Server
 	reverse_proxy 127.0.0.1:{args[0]} {
 		header_up X-Real-IP {remote_host}
