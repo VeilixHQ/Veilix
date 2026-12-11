@@ -166,6 +166,24 @@ def test_plainte_d_un_correspondant_retire_la_route_puis_suspend_la_cle(client_r
     assert client_reel.get("/alias", headers=entetes(alias["cle"])).status_code == 403
 
 
+def test_plaintes_repetees_d_un_meme_correspondant_ne_suspendent_pas_la_cle(client_reel, mailgun, alias, db):
+    for _ in range(6):
+        recevoir(client_reel, alias["alias_email"])
+        assert evenement(client_reel, "complained", CORRESPONDANT, alias["alias_email"]).json() == {"status": "route_removed"}
+    db.expire_all()
+    assert db.query(Key).one().status == "active"
+    assert db.query(Key).one().reply_complaints == 1
+
+
+def test_reponses_vers_des_correspondants_deja_supprimes_ne_comptent_pas_comme_plaintes(client_reel, mailgun, alias, db):
+    for i in range(6):
+        reponse = evenement(client_reel, "failed", f"supprime-{i}@exemple.org", alias["alias_email"], gravite="permanent", raison="suppress-complaint")
+        assert reponse.json() == {"status": "route_removed"}
+    db.expire_all()
+    cle = db.query(Key).one()
+    assert cle.status == "active" and cle.reply_complaints == 0
+
+
 def test_evenement_non_signe_refuse_et_rejeu_sans_effet(client_reel, mailgun, alias, db):
     fausse = {"timestamp": "1", "token": "x", "signature": "0" * 64}
     assert evenement(client_reel, "failed", ADRESSE_REELLE, transfert_de(alias), gravite="permanent", raison="bounce", signature=fausse).status_code == 403

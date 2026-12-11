@@ -1,7 +1,9 @@
 import secrets
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 from fastapi import HTTPException
 from app.models.alias import Alias
+from app.models.deleted_alias import DeletedAlias
 from app.models.key import Key
 from app.core import config, rate_limit
 from app.core.config import DOMAIN, INTERNAL_DOMAINS
@@ -158,9 +160,18 @@ def delete_alias(db: Session, key_arg, alias_id: int):
     alias = db.query(Alias).filter(Alias.id == alias_id, Alias.key_id == key_obj.id).first()
     if not alias:
         raise HTTPException(status_code=404, detail="Alias introuvable")
+    if alias.domain_id is not None:
+        db.execute(
+            insert(DeletedAlias)
+            .values(domain_id=alias.domain_id, address_hmac=hash_email(alias.alias_email))
+            .on_conflict_do_nothing(constraint="uq_deleted_aliases_domain_address")
+        )
     db.delete(alias)
     db.commit()
     return {"ok": True}
+
+def was_deleted(db: Session, domain_id: int, address: str) -> bool:
+    return db.query(DeletedAlias.id).filter(DeletedAlias.domain_id == domain_id, DeletedAlias.address_hmac == hash_email(address)).first() is not None
 
 def create_catch_all_alias(db: Session, domain, recipient: str) -> Alias | None:
     destination = domain_service.catch_all_destination(domain)

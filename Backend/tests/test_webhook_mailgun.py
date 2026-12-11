@@ -65,9 +65,23 @@ def test_sans_cle_de_signature_tout_est_refuse(client, emails, alias_actif, monk
     assert emails == []
 
 
-def test_signature_en_json_acceptee(client, emails, alias_actif):
+def test_corps_json_refuse_sans_etre_deserialise(client, emails, alias_actif, monkeypatch):
+    from starlette.requests import Request
+
+    async def interdit(self):
+        raise AssertionError("corps JSON désérialisé")
+
+    monkeypatch.setattr(Request, "json", interdit)
+    corps = '{"a": [' + ",".join(["{}"] * 700_000) + "]}"
+    reponse = client.post("/email/inbound", content=corps, headers={"Content-Type": "application/json"})
+    assert reponse.status_code == 415
+    assert emails == []
+
+
+def test_message_signe_en_json_refuse(client, emails, alias_actif):
     corps = {"signature": signature_mailgun(), **message(alias_actif["alias_email"])}
-    assert client.post("/email/inbound", json=corps).json() == {"status": "forwarded"}
+    assert client.post("/email/inbound", json=corps).status_code == 415
+    assert emails == []
 
 
 def test_alias_en_attente_ne_recoit_rien(client, emails):
@@ -105,6 +119,41 @@ def test_echec_d_envoi_libere_le_jeton_pour_la_nouvelle_tentative(client, emails
     monkeypatch.setattr(email_service, "_post_mailgun", lambda data, files=None: emails.append(dict(data)))
     assert client.post("/email/inbound", data=message(alias_actif["alias_email"], **signature)).json() == {"status": "forwarded"}
     assert len(emails) == 1
+
+
+def test_jeton_libere_inutilisable_avec_un_autre_contenu(client, emails, alias_actif, monkeypatch):
+    from app.services import email_service
+
+    def panne(data, files=None):
+        raise email_service.MailgunError("HTTP 500")
+
+    autre = client.post("/alias", headers=entetes(alias_actif["cle"]), json={"destination_email": "alice@example.com"}).json()
+    signature = signature_mailgun()
+    monkeypatch.setattr(email_service, "_post_mailgun", panne)
+    assert client.post("/email/inbound", data=message(alias_actif["alias_email"], **signature)).status_code == 502
+
+    monkeypatch.setattr(email_service, "_post_mailgun", lambda data, files=None: emails.append(dict(data)))
+    assert client.post("/email/inbound", data=message(autre["alias_email"], **signature)).status_code == 403
+    assert client.post("/email/inbound", data={**message(alias_actif["alias_email"], **signature), "body-plain": "Contenu forgé"}).status_code == 403
+    assert emails == []
+    assert client.post("/email/inbound", data=message(alias_actif["alias_email"], **signature)).json() == {"status": "forwarded"}
+    assert len(emails) == 1
+
+
+def test_evenement_libere_inutilisable_avec_un_autre_contenu(client, emails, alias_actif, monkeypatch):
+    from app.services import delivery_service
+
+    signature = signature_mailgun()
+    evenement = {"event": "failed", "severity": "permanent", "reason": "bounce", "recipient": "alice@example.com"}
+
+    def panne(db, event):
+        raise RuntimeError("panne")
+
+    monkeypatch.setattr(delivery_service, "handle_event", panne)
+    assert client.post("/email/events", json={"signature": signature, "event-data": evenement}).status_code == 502
+    monkeypatch.undo()
+    forge = {**evenement, "recipient": "autre@example.com"}
+    assert client.post("/email/events", json={"signature": signature, "event-data": forge}).status_code == 403
 
 
 def test_destinataire_insensible_a_la_casse(client, emails, alias_actif, db):
