@@ -44,6 +44,21 @@ os.environ.update({
     "BETA_PRIVATE_SIGNUPS_CLOSE_AT": "",
     "BETA_PRIVATE_ENDS_AT": "",
     "PUBLIC_BETA_AT": "",
+    "KEK_PROVIDER": "local",
+    "KEK_SCALEWAY_API": "https://scaleway.invalid",
+    "KEK_SCALEWAY_KEY_ID": "",
+    "KEK_SCALEWAY_SECRET_KEY": "",
+    "KEK_TRANSIT_ADDR": "",
+    "KEK_TRANSIT_TOKEN": "",
+    "STRIPE_API_URL": "https://stripe.invalid",
+    "STRIPE_SECRET_KEY": "",
+    "STRIPE_WEBHOOK_SECRET": "",
+    "STRIPE_PRICE_PRO_MONTHLY": "",
+    "STRIPE_PRICE_PRO_YEARLY": "",
+    "STRIPE_PRICE_PACK_YEARLY": "",
+    "CLIENT_IP_HEADER": "",
+    "CUSTOM_DOMAINS_ENABLED": "false",
+    "MAILGUN_SETTINGS_CHECK": "false",
 })
 
 import pytest
