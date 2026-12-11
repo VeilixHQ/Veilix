@@ -20,6 +20,7 @@ MAX_MESSAGE_BYTES = 41 * 1024 * 1024
 COST_PER_BYTE = 11
 COST_PER_LINE = 64
 MEMORY_BUDGET_BYTES = config.STALWART_INBOUND_MEMORY_MB * 1024 * 1024
+RESERVATION_STEP_BYTES = 1024 * 1024
 READ_LIMIT_BYTES = 64 * 1024
 YIELD_EVERY_LINES = 4096
 MAX_CONNECTIONS = 16
@@ -278,11 +279,24 @@ class _Receiver(SMTP):
             elif _cost(len(data) + len(piece), lines) > MEMORY_BUDGET_BYTES:
                 refusal = TOO_COMPLEX
                 logger.warning("Message trop complexe pour la réception interne : refusé.")
+            elif not self._grow_reservation(_cost(len(data) + len(piece), lines)):
+                refusal = OVER_BUDGET
+                logger.info("Réception interne saturée : message différé.")
             if refusal:
                 data = bytearray()
                 continue
             data += piece
         return bytes(data), refusal
+
+    def _grow_reservation(self, cost: int) -> bool:
+        if cost <= self.reserved:
+            return True
+        budget = self.handler.budget
+        for target in (min(MEMORY_BUDGET_BYTES, max(cost, self.reserved + RESERVATION_STEP_BYTES)), cost):
+            if budget.resize(self.reserved, target):
+                self.reserved = target
+                return True
+        return False
 
     def connection_made(self, transport: asyncio.BaseTransport) -> None:
         budget = self.handler.budget
