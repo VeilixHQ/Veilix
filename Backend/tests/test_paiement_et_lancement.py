@@ -227,3 +227,29 @@ def test_suppression_sans_abonnement_n_appelle_pas_stripe(client, db, lance, str
     cle, _ = inscrire_sans_code(client)
     assert client.delete("/key/me", headers=entetes(cle)).status_code == 204
     assert not [appel for appel in stripe.appels if appel[0] == "DELETE"]
+
+
+def test_place_du_pack_liberee_si_l_essai_se_termine_sans_paiement(client, db, lance, stripe):
+    cle, _ = inscrire_sans_code(client)
+    client.post("/billing/checkout", headers=entetes(cle), json={"plan": "pack"})
+    identifiant = cle_en_base(db, cle).id
+    stripe.abonnement("sub_3", "cus_1", PRIX["pack"])
+    envoyer_evenement(client, "checkout.session.completed", {"client_reference_id": str(identifiant), "customer": "cus_1", "subscription": "sub_3"})
+    assert cle_en_base(db, cle).founder_number == 1
+
+    stripe.abonnements["sub_3"]["status"] = "canceled"
+    envoyer_evenement(client, "customer.subscription.deleted", {"id": "sub_3", "customer": "cus_1", "metadata": {}})
+    liberee = cle_en_base(db, cle)
+    assert liberee.founder_number is None and liberee.plan == "pro"
+    assert pack_service.availability(db)["remaining"] == pack_service.PACK_TOTAL
+
+
+def test_place_du_pack_conservee_apres_un_paiement(client, db, lance, stripe):
+    cle, _ = inscrire_sans_code(client)
+    client.post("/billing/checkout", headers=entetes(cle), json={"plan": "pack"})
+    identifiant = cle_en_base(db, cle).id
+    stripe.abonnement("sub_4", "cus_1", PRIX["pack"], statut="active")
+    envoyer_evenement(client, "checkout.session.completed", {"client_reference_id": str(identifiant), "customer": "cus_1", "subscription": "sub_4"})
+    stripe.abonnements["sub_4"]["status"] = "canceled"
+    envoyer_evenement(client, "customer.subscription.deleted", {"id": "sub_4", "customer": "cus_1", "metadata": {}})
+    assert cle_en_base(db, cle).founder_number == 1

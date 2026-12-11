@@ -210,6 +210,7 @@ def _price_of(subscription: dict) -> str | None:
 
 def apply_subscription(db: Session, key: Key, subscription: dict) -> None:
     status = str(subscription.get("status") or "")
+    ended_unpaid = key.subscription_status == "trialing" and status not in ACCESS_STATUSES
     key.stripe_subscription_id = subscription.get("id") or key.stripe_subscription_id
     key.stripe_customer_id = key.stripe_customer_id or subscription.get("customer")
     key.subscription_status = status
@@ -226,8 +227,11 @@ def apply_subscription(db: Session, key: Key, subscription: dict) -> None:
             key.plan = "pro"
         if key.status == "pending_payment":
             key.status = "active"
-    elif key.status == "active":
-        key.status = "pending_payment"
+    else:
+        if ended_unpaid and key.founder_number is not None and not is_beta_tester(db, key):
+            pack_service.release_pack(db, key)
+        if key.status == "active":
+            key.status = "pending_payment"
     db.commit()
 
 
