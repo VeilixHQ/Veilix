@@ -15,6 +15,7 @@ class Key(Base):
         CheckConstraint("credits >= 0", name="ck_keys_credits_positifs"),
         CheckConstraint("status IN ('active', 'suspended', 'pending_payment')", name="ck_keys_status"),
         CheckConstraint("founder_number BETWEEN 1 AND 100", name="ck_keys_founder_number"),
+        CheckConstraint("key_id LIKE 'h:%' AND length(key_id) = 66", name="ck_keys_key_id_hache"),
     )
 
     id = Column(Integer, primary_key=True, index=True)
