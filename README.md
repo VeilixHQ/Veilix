@@ -180,7 +180,7 @@ Toutes les variables de l'API sont listées dans [`Backend/.env.example`](Backen
 | `APP_ENV` | `development`, `test`, `staging` ou `production` ; `staging` et `production` activent les contrôles de configuration au démarrage, et `production` exige une clé maîtresse hors du serveur |
 | `DOMAIN`, `REPLY_DOMAIN` | Domaine des alias et des adresses de réponse |
 | `MAILGUN_API_KEY`, `MAILGUN_DOMAIN`, `MAILGUN_SIGNING_KEY`, `MAILGUN_API_URL` | Accès Mailgun (`https://api.eu.mailgun.net` pour la région UE) |
-| `ENCRYPTION_KEY` | Clé maîtresse locale, utilisée quand `KEK_PROVIDER=local` |
+| `ENCRYPTION_KEY` | Obligatoire en staging et en production, quel que soit `KEK_PROVIDER`. Clé maîtresse quand `KEK_PROVIDER=local` ; sinon, elle sert encore à ouvrir les clés de compte enveloppées localement (`local1:`) et à déchiffrer les anciennes valeurs v1 et v2 lors de leur conversion au chiffrement par compte |
 | `KEK_PROVIDER` | Où vit la clé maîtresse : `local`, `transit` (OpenBao ou Vault) ou `scaleway` (Scaleway Key Manager) |
 | `HMAC_SECRET` | Secret de signature des jetons et des adresses de réponse |
 | `FRONTEND_URL`, `CORS_ORIGINS` | Adresse publique du site |

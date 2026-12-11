@@ -180,7 +180,7 @@ Every API variable is listed in [`Backend/.env.example`](Backend/.env.example), 
 | `APP_ENV` | `development`, `test`, `staging` or `production`; `staging` and `production` turn on configuration checks at startup, and `production` requires the master key to live off the server |
 | `DOMAIN`, `REPLY_DOMAIN` | Domain of the aliases and of the reply addresses |
 | `MAILGUN_API_KEY`, `MAILGUN_DOMAIN`, `MAILGUN_SIGNING_KEY`, `MAILGUN_API_URL` | Mailgun access (`https://api.eu.mailgun.net` for the EU region) |
-| `ENCRYPTION_KEY` | Local master key, used when `KEK_PROVIDER=local` |
+| `ENCRYPTION_KEY` | Required in staging and production, whatever `KEK_PROVIDER` is. Master key when `KEK_PROVIDER=local`; otherwise, it is still used to open account keys wrapped locally (`local1:`) and to decrypt old v1 and v2 values when they are converted to per-account encryption |
 | `KEK_PROVIDER` | Where the master key lives: `local`, `transit` (OpenBao or Vault) or `scaleway` (Scaleway Key Manager) |
 | `HMAC_SECRET` | Signing secret for tokens and reply addresses |
 | `FRONTEND_URL`, `CORS_ORIGINS` | Public address of the website |
