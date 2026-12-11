@@ -72,6 +72,8 @@ if APP_ENV == "production" and KEK_PROVIDER == "local":
     raise RuntimeError("En production, la clé maîtresse doit rester hors du serveur : KEK_PROVIDER doit valoir « scaleway » ou « transit ».")
 if EMAIL_PROVIDER not in EMAIL_PROVIDERS:
     raise RuntimeError("EMAIL_PROVIDER doit valoir « mailgun » ou « stalwart ».")
+if EMAIL_PROVIDER == "stalwart" and CUSTOM_DOMAINS_ENABLED:
+    raise RuntimeError("CUSTOM_DOMAINS_ENABLED=true n'est pas pris en charge avec EMAIL_PROVIDER=stalwart : Stalwart ne reçoit que les domaines d'alias de Veilix. Remettez CUSTOM_DOMAINS_ENABLED=false.")
 if IS_PRODUCTION and not all((ENCRYPTION_KEY, HMAC_SECRET)):
     raise RuntimeError("Configuration de production incomplète : ENCRYPTION_KEY et HMAC_SECRET sont obligatoires.")
 if IS_PRODUCTION and EMAIL_PROVIDER == "mailgun" and not all((MAILGUN_SIGNING_KEY, MAILGUN_API_KEY, MAILGUN_DOMAIN)):
