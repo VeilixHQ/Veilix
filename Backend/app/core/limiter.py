@@ -37,3 +37,14 @@ def client_ip(request: Request) -> str:
     if request.client:
         return _normalize(request.client.host) or request.client.host
     return "inconnu"
+
+
+def rate_bucket(request: Request) -> str:
+    address = client_ip(request)
+    try:
+        ip = ipaddress.ip_address(address)
+    except ValueError:
+        return address
+    if isinstance(ip, ipaddress.IPv6Address):
+        return str(ipaddress.ip_network(f"{ip}/64", strict=False))
+    return address

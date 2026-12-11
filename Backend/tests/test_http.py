@@ -108,6 +108,33 @@ def test_variation_d_ecriture_d_une_ip_ne_change_pas_de_compartiment(monkeypatch
     assert limiter.client_ip(_requete([("x-real-ip", "::ffff:203.0.113.7")])) == "203.0.113.7"
 
 
+def test_ipv6_d_un_meme_reseau_partage_un_compartiment(monkeypatch):
+    from app.core import limiter
+
+    monkeypatch.setattr(limiter, "CLIENT_IP_HEADER", "X-Real-IP")
+    premier = limiter.rate_bucket(_requete([("x-real-ip", "2001:db8:1:2::1")]))
+    second = limiter.rate_bucket(_requete([("x-real-ip", "2001:db8:1:2:ffff::9")]))
+    autre = limiter.rate_bucket(_requete([("x-real-ip", "2001:db8:1:3::1")]))
+    assert premier == second == "2001:db8:1:2::/64"
+    assert autre != premier
+    assert limiter.rate_bucket(_requete([("x-real-ip", "203.0.113.7")])) == "203.0.113.7"
+    assert limiter.rate_bucket(_requete([("x-real-ip", "::ffff:203.0.113.7")])) == "203.0.113.7"
+
+
+def test_limite_par_ip_partagee_par_les_adresses_d_un_meme_reseau_ipv6(client, monkeypatch):
+    from fastapi import HTTPException
+
+    from app.core import limiter, rate_limit
+
+    monkeypatch.setattr(limiter, "CLIENT_IP_HEADER", "X-Real-IP")
+    limite = rate_limit.ip_limit("essai-ipv6", 1, 60)
+    limite(_requete([("x-real-ip", "2001:db8:1:2::1")]))
+    limite(_requete([("x-real-ip", "2001:db8:1:3::1")]))
+    with pytest.raises(HTTPException) as refus:
+        limite(_requete([("x-real-ip", "2001:db8:1:2:abcd::7")]))
+    assert refus.value.status_code == 429
+
+
 def test_production_refuse_de_demarrer_sans_secrets():
     env = {k: v for k, v in os.environ.items() if k not in ("HMAC_SECRET",)}
     env.update(APP_ENV="production", HMAC_SECRET="", **CLE_MAITRESSE_SCALEWAY)

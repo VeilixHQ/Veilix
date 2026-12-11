@@ -8,7 +8,7 @@ from starlette.datastructures import FormData, UploadFile
 from sqlalchemy.orm import Session
 
 from app.core import config, mailgun, rate_limit
-from app.core.limiter import client_ip
+from app.core.limiter import rate_bucket
 from app.db.session import get_db
 from app.services import delivery_service, inbound_service, sender_auth
 from app.services.inbound_service import InboundMessage
@@ -95,7 +95,7 @@ async def _claim(token: str, fingerprint: str) -> bool:
 
 
 async def _refuse_bad_signature(request: Request) -> None:
-    address = client_ip(request)
+    address = rate_bucket(request)
     limit = config.WEBHOOK_BAD_SIGNATURES_PER_HOUR
     if not await run_in_threadpool(rate_limit.allow, BAD_SIGNATURE_SCOPE, address, limit, BAD_SIGNATURE_WINDOW):
         raise HTTPException(status_code=429, detail="Trop de requêtes. Réessayez plus tard.")
