@@ -133,7 +133,7 @@ git clone https://github.com/VeilixHQ/Veilix.git && cd Veilix
 cp .env.example .env
 ```
 
-Generate the two secrets and paste them into `.env`, the first one in `ENCRYPTION_KEY`, the second one in `HMAC_SECRET`:
+Generate the secrets and paste them into `.env`: the first one in `ENCRYPTION_KEY`, the second one in `HMAC_SECRET`, the third one in `POSTGRES_PASSWORD`:
 
 ```bash
 python3 -c "import base64, secrets; print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode())"
@@ -144,10 +144,14 @@ python3 -c "import secrets; print(secrets.token_hex(32))"
 ```
 
 ```bash
+python3 -c "import secrets; print(secrets.token_hex(24))"
+```
+
+```bash
 docker compose up -d --build
 ```
 
-The website runs on `http://localhost:3000` and the API on `http://localhost:8000`. The database and migrations are handled automatically. Without the Mailgun variables, the interface and alias creation work, but no email is forwarded.
+The website runs on `http://localhost:3000` and the API on `http://localhost:8000`, reachable from this machine only. The database and migrations are handled automatically. Without the Mailgun variables, the interface and alias creation work, but no email is forwarded.
 
 ## Tests
 

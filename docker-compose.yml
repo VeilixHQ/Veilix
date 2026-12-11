@@ -4,7 +4,7 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: veilix
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-veilix}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Renseignez POSTGRES_PASSWORD dans .env}
       POSTGRES_DB: veilix
     volumes:
       - veilix-db:/var/lib/postgresql/data
@@ -23,8 +23,8 @@ services:
       db:
         condition: service_healthy
     environment:
-      APP_ENV: development
-      DATABASE_URL: postgresql://veilix:${POSTGRES_PASSWORD:-veilix}@db:5432/veilix
+      APP_ENV: ${APP_ENV:-development}
+      DATABASE_URL: postgresql://veilix:${POSTGRES_PASSWORD:?Renseignez POSTGRES_PASSWORD dans .env}@db:5432/veilix
       ENCRYPTION_KEY: ${ENCRYPTION_KEY:?Renseignez ENCRYPTION_KEY dans .env}
       HMAC_SECRET: ${HMAC_SECRET:?Renseignez HMAC_SECRET dans .env}
       KEK_PROVIDER: ${KEK_PROVIDER:-local}
@@ -46,7 +46,7 @@ services:
       BETA_SCHEDULER_ENABLED: "false"
       CUSTOM_DOMAINS_ENABLED: "false"
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
 
   web:
     build:
@@ -57,7 +57,7 @@ services:
     depends_on:
       - api
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
 
 volumes:
   veilix-db:
