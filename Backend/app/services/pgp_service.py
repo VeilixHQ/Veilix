@@ -9,9 +9,10 @@ from email.policy import SMTP
 from email.utils import formatdate, make_msgid, parseaddr
 
 from fastapi import HTTPException
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
 from app.core import config
+from app.core.envelope import seal, unseal
 from app.models.key import Key
 from app.plans import get_effective_plan, has_pack_features
 
@@ -58,11 +59,16 @@ def _load(armored: str):
     return cert
 
 
+def _stored_public_key(key: Key) -> str:
+    return unseal(object_session(key), key.id, key.pgp_public_key)
+
+
 def describe(key: Key) -> dict:
     if not key.pgp_public_key:
         return {"configured": False, "enabled": False, "protect_headers": bool(key.pgp_protect_headers), "fingerprint": None, "user_ids": [], "expires_at": None}
+    armored = _stored_public_key(key)
     try:
-        cert = _sequoia().Cert.from_bytes(key.pgp_public_key.encode())
+        cert = _sequoia().Cert.from_bytes(armored.encode())
         user_ids = [str(uid.value) if hasattr(uid, "value") else str(uid) for uid in cert.user_ids]
         expires_at = cert.expiration
     except Exception:
@@ -71,7 +77,7 @@ def describe(key: Key) -> dict:
         "configured": True,
         "enabled": bool(key.pgp_enabled),
         "protect_headers": bool(key.pgp_protect_headers),
-        "fingerprint": key.pgp_fingerprint,
+        "fingerprint": unseal(object_session(key), key.id, key.pgp_fingerprint),
         "user_ids": user_ids,
         "expires_at": expires_at,
     }
@@ -80,8 +86,8 @@ def describe(key: Key) -> dict:
 def set_public_key(db: Session, key: Key, armored: str) -> Key:
     _require_pack(key)
     cert = _load(armored)
-    key.pgp_public_key = armored.strip()
-    key.pgp_fingerprint = str(cert.fingerprint).lower()
+    key.pgp_public_key = seal(db, key.id, armored.strip())[0]
+    key.pgp_fingerprint = seal(db, key.id, str(cert.fingerprint).lower())[0]
     key.pgp_enabled = True
     db.commit()
     db.refresh(key)
@@ -115,8 +121,9 @@ def active_cert(key: Key | None):
         return None
     if not has_pack_features(get_effective_plan(key.key_id, key.plan, key.is_admin)):
         return None
+    armored = _stored_public_key(key)
     try:
-        return _sequoia().Cert.from_bytes(key.pgp_public_key.encode())
+        return _sequoia().Cert.from_bytes(armored.encode())
     except Exception:
         logger.error("Clé PGP enregistrée illisible : transfert en clair refusé.")
         raise

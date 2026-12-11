@@ -80,7 +80,7 @@ export default function Transparence() {
           ['Domaines expéditeurs déjà vus', 'Alertes de fuite', "Empreinte HMAC du domaine, jamais l'adresse", "Jusqu'à la suppression de l'alias"],
           ['Expéditeurs bloqués', 'Bloquer une adresse ou un domaine', 'Chiffrés, avec empreinte HMAC', "Jusqu'au déblocage ou à la suppression"],
           ['Correspondants à qui vous répondez', 'Acheminer vos réponses depuis l’alias', 'Adresse chiffrée', "Jusqu'à la suppression de l'alias"],
-          ['Clé PGP publique', 'Chiffrer les messages relayés', 'Publique par nature', "Jusqu'à son retrait"],
+          ['Clé PGP publique et son empreinte', 'Chiffrer les messages relayés', 'Chiffrées (AES-256-GCM) avec la clé de votre compte', "Jusqu'à leur retrait"],
           ['Clés API', 'Accès programmatique', 'Empreinte SHA-256 uniquement', "Jusqu'à leur révocation"],
           ['Dates (création, dernière activité, acceptation des conditions)', 'Fonctionnement et bêta', '-', "Jusqu'à la suppression du compte"],
           ['Plan, crédits et préférences', 'Fournir le service', '-', "Jusqu'à la suppression du compte"],
