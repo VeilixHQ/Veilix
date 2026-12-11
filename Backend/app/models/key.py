@@ -39,7 +39,7 @@ class Key(Base):
     reply_complaints = Column(Integer, default=0, server_default="0", nullable=False)
     reply_complaints_since = Column(DateTime, nullable=True)
     pgp_public_key = Column(Text, nullable=True)
-    pgp_fingerprint = Column(String(64), nullable=True)
+    pgp_fingerprint = Column(Text, nullable=True)
     pgp_enabled = Column(Boolean, default=False, server_default=false(), nullable=False)
     pgp_protect_headers = Column(Boolean, default=True, server_default=true(), nullable=False)
     leak_alerts = Column(Boolean, default=True, server_default=true(), nullable=False)
