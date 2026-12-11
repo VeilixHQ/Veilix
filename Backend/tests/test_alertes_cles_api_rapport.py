@@ -131,3 +131,40 @@ def test_rapport_hebdomadaire(client, emails, db):
     assert rapport["to"] == "alice@example.com"
     assert "1 e-mail(s) transféré(s)" in rapport["text"] and "1 e-mail(s) bloqué(s)" in rapport["text"]
     assert digest_service.send_due(db, plus_tard + timedelta(days=1)) == 0
+
+
+ROUTES_RESERVEES_A_LA_CLE = [
+    ("get", "/recovery", None),
+    ("post", "/recovery", {"kind": "file", "lookup_id": "r" * 24, "sealed_secret": "vrk1:" + "s" * 48}),
+    ("delete", "/recovery/{moyen}", None),
+    ("delete", "/key/me", None),
+    ("get", "/account/export", None),
+    ("get", "/billing/status", None),
+    ("post", "/billing/checkout", {"plan": "pro", "interval": "monthly"}),
+    ("post", "/billing/portal", None),
+    ("get", "/admin/beta", None),
+    ("get", "/api-tokens", None),
+    ("post", "/api-tokens", {"name": "x"}),
+    ("delete", "/api-tokens/{jeton}", None),
+]
+
+
+@pytest.mark.parametrize("methode, chemin, corps", ROUTES_RESERVEES_A_LA_CLE)
+def test_jeton_api_refuse_sur_les_routes_reservees_a_la_cle(client, db, stripe, methode, chemin, corps):
+    from app.models.recovery import RecoveryMethod
+
+    cle = inscrire(client, plan="pack")
+    db.query(Key).update({Key.is_admin: True, Key.stripe_customer_id: "cus_1"})
+    db.commit()
+    cree = client.post("/api-tokens", headers=entetes(cle), json={"name": "Script"}).json()
+    moyen = client.post("/recovery", headers=entetes(cle), json={"kind": "passkey", "lookup_id": "m" * 24, "sealed_secret": "vrk1:" + "p" * 48}).json()
+    bearer = {"Authorization": f"Bearer {cree['token']}"}
+    assert client.get("/alias", headers=bearer).status_code == 200
+
+    reponse = client.request(methode.upper(), chemin.format(moyen=moyen["id"], jeton=cree["id"]), headers=bearer, json=corps)
+    assert reponse.status_code in (401, 403, 422)
+    db.expire_all()
+    assert db.query(Key).count() == 1
+    assert db.query(RecoveryMethod).count() == 1
+    assert db.query(ApiToken).count() == 1
+    assert not [appel for appel in stripe.appels if appel[1] in ("checkout/sessions", "billing_portal/sessions")]

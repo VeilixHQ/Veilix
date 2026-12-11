@@ -114,3 +114,18 @@ def test_vieux_jetons_purges():
         conn.execute(text("UPDATE webhook_tokens SET claimed_at = now() - interval '13 hours'"))
     mailgun.claim_token("d4" * 25, EMPREINTE)
     assert len(lignes("webhook_tokens")) == 1
+
+
+def test_empreintes_d_ip_effacees_a_chaque_passage_du_planificateur(client, monkeypatch):
+    from app.core import scheduler
+
+    monkeypatch.setattr(rate_limit, "PURGE_ONE_IN", 10**9)
+    client.post("/key/verify", json={"key_id": nouvelle_cle()}, headers={"X-Real-IP": "203.0.113.42"})
+    with engine.begin() as conn:
+        conn.execute(text("INSERT INTO rate_limits (bucket, window_start, hits) VALUES ('verify:ancienne', now() - interval '49 hours', 3)"))
+        conn.execute(text("INSERT INTO rate_limits (bucket, window_start, hits) VALUES ('verify:recente', now() - interval '47 hours', 3)"))
+    assert scheduler.run_once()["rate_limits_purged"] == 1
+    compartiments = {ligne["bucket"] for ligne in lignes("rate_limits")}
+    assert "verify:ancienne" not in compartiments
+    assert "verify:recente" in compartiments
+    assert len(compartiments) == 2

@@ -490,3 +490,8 @@ def test_boucle_comptee_meme_avec_un_en_tete_forge():
     assert sender_auth.hops([["X-Veilix-Hops", "2"], ["x-veilix-hops", "abc"]]) == 2
     assert sender_auth.hops([["X-Veilix-Hops", "999999999999"]]) == 99
     assert sender_auth.hops([]) == 0
+
+
+def test_compteur_de_boucle_ignore_les_chiffres_non_ascii():
+    assert sender_auth.hops([["X-Veilix-Hops", "²"]]) == 1
+    assert sender_auth.hops([["X-Veilix-Hops", "١"], ["X-Veilix-Hops", "2"]]) == 2

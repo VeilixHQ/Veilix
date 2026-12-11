@@ -1,6 +1,8 @@
+import json
 import re
 from datetime import timedelta
 
+import anyio
 import pytest
 
 from app.core import config
@@ -110,3 +112,46 @@ def test_inscription_comptee_par_canal_une_seule_fois(client, emails, db, lancem
     inscrire_liste(client, "pub@example.com", channel="googleads")
     lignes = {(r.channel, r.event): r.count for r in db.query(AcquisitionDaily).all()}
     assert lignes == {("chatgpt", "waitlist"): 1, ("googleads", "waitlist"): 1}
+
+
+@pytest.mark.parametrize("jeton", ["²²²", "1.é", "١.0123456789abcdef0123456789abcdef", "1.0123456789abcdef0123456789abcdef\n"])
+def test_retrait_refuse_un_jeton_non_ascii_sans_erreur_interne(client, jeton):
+    assert client.post("/launch/leave", json={"token": jeton}).status_code == 404
+
+
+def chronologie_d_une_requete(monkeypatch, chemin, corps):
+    from app.main import app
+    from app.services import email_service
+
+    chronologie = []
+    monkeypatch.setattr(email_service, "_post_mailgun", lambda data, files=None, domain=None: chronologie.append("e-mail"))
+    contenu = json.dumps(corps).encode()
+    corps_lu = False
+
+    async def recevoir():
+        nonlocal corps_lu
+        if corps_lu:
+            await anyio.sleep_forever()
+        corps_lu = True
+        return {"type": "http.request", "body": contenu, "more_body": False}
+
+    async def envoyer(message):
+        if message["type"] == "http.response.start":
+            chronologie.append(message["status"])
+        elif message["type"] == "http.response.body" and not message.get("more_body"):
+            chronologie.append("réponse envoyée")
+
+    scope = {
+        "type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": "POST", "scheme": "http",
+        "path": chemin, "raw_path": chemin.encode(), "query_string": b"", "root_path": "",
+        "headers": [(b"host", b"testserver"), (b"content-type", b"application/json"), (b"content-length", str(len(contenu)).encode())],
+        "client": ("203.0.113.9", 4321), "server": ("testserver", 80),
+    }
+    anyio.run(app, scope, recevoir, envoyer)
+    return chronologie
+
+
+def test_reponse_envoyee_avant_tout_e_mail_que_l_adresse_soit_nouvelle_ou_non(monkeypatch, lancement):
+    corps = {"email": "lea@example.com", "consent": True}
+    assert chronologie_d_une_requete(monkeypatch, "/launch/signup", corps) == [202, "réponse envoyée", "e-mail"]
+    assert chronologie_d_une_requete(monkeypatch, "/launch/signup", corps) == [202, "réponse envoyée"]

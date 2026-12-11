@@ -27,3 +27,26 @@ def test_un_admin_inscrit_avec_un_code_n_est_jamais_beta_testeur(client, db, ema
     assert compte.suspension_reason is None
     assert compte.beta_closed_notified_at is None
     assert emails == []
+
+
+def test_cle_retiree_des_administrateurs_perd_ses_droits_au_redemarrage(emails, db, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from app import plans
+    from app.core.keys import stored_key_id
+    from app.main import app
+    from app.routes import admin
+
+    cle = nouvelle_cle()
+    monkeypatch.setattr(plans, "ADMIN_KEYS", {stored_key_id(cle)})
+    monkeypatch.setattr(admin, "ADMIN_KEYS", {stored_key_id(cle)})
+    with TestClient(app) as client:
+        assert client.post("/key/verify", json={"key_id": cle}).status_code == 200
+        assert client.get("/admin/beta", headers=entetes(cle)).status_code == 200
+
+    monkeypatch.setattr(plans, "ADMIN_KEYS", set())
+    monkeypatch.setattr(admin, "ADMIN_KEYS", set())
+    with TestClient(app) as client:
+        assert client.get("/admin/beta", headers=entetes(cle)).status_code == 404
+        assert client.get("/key/me", headers=entetes(cle)).json()["plan"] != "admin"
+    assert db.query(Key).one().is_admin is False

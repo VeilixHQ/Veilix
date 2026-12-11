@@ -1,9 +1,10 @@
 import hashlib
 import hmac
 import logging
+import re
 from datetime import datetime
 
-from fastapi import HTTPException
+from fastapi import BackgroundTasks, HTTPException
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -16,6 +17,7 @@ from app.services.beta_service import _day_fr, now_utc, seat_identity
 logger = logging.getLogger("veilix.launch")
 
 BATCH_SIZE = 300
+LEAVE_TOKEN_PATTERN = re.compile(r"([0-9]{1,12})\.[0-9a-f]{32}")
 
 
 def opens_at() -> datetime | None:
@@ -68,7 +70,14 @@ def count(db: Session) -> int:
     return db.query(LaunchSignup).count()
 
 
-def signup(db: Session, email: str, consent: bool) -> bool:
+def _send_waitlist_confirmation(address: str, day: str | None, leave_link: str) -> None:
+    try:
+        email_service.send_launch_waitlist(address, day, leave_link)
+    except Exception as exc:
+        logger.error("Envoi de la confirmation de liste d'attente impossible : %s", type(exc).__name__)
+
+
+def signup(db: Session, email: str, consent: bool, tasks: BackgroundTasks) -> bool:
     if not consent:
         raise HTTPException(status_code=400, detail="Votre accord est nécessaire pour être prévenu du lancement.")
     now = now_utc()
@@ -86,18 +95,15 @@ def signup(db: Session, email: str, consent: bool) -> bool:
         db.rollback()
         return False
     db.refresh(record)
-    try:
-        email_service.send_launch_waitlist(address, launch_day(), leave_url(record))
-    except Exception as exc:
-        logger.error("Envoi de la confirmation de liste d'attente impossible : %s", type(exc).__name__)
+    tasks.add_task(_send_waitlist_confirmation, address, launch_day(), leave_url(record))
     return True
 
 
 def leave(db: Session, token: str) -> bool:
-    ident, _, _ = (token or "").partition(".")
-    if not ident.isdigit():
+    match = LEAVE_TOKEN_PATTERN.fullmatch(token or "")
+    if not match:
         return False
-    record = db.get(LaunchSignup, int(ident))
+    record = db.get(LaunchSignup, int(match.group(1)))
     if not record or not hmac.compare_digest(leave_token(record), token):
         return False
     db.delete(record)

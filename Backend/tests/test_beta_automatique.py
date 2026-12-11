@@ -398,3 +398,16 @@ def test_inscriptions_effacees_a_la_fin_de_la_phase(client, beta, emails, db):
     assert db.query(BetaSignup).count() == 0
     assert db.query(AccessCode).filter(AccessCode.signup_id.isnot(None)).count() == 0
     assert cle_en_base(db, cle).contact_email
+
+
+def test_inscription_beta_repond_avant_tout_e_mail(beta, monkeypatch):
+    from tests.test_liste_lancement import chronologie_d_une_requete
+
+    monkeypatch.setattr(config, "BETA_PRIVATE_SEATS", 0)
+    corps = {"email": "a@example.com", "consent": True, "invitation": INVITATION}
+    assert chronologie_d_une_requete(monkeypatch, "/beta/signup", corps) == [202, "réponse envoyée", "e-mail"]
+    assert chronologie_d_une_requete(monkeypatch, "/beta/signup", corps) == [202, "réponse envoyée"]
+    monkeypatch.setattr(config, "BETA_PRIVATE_SEATS", 2)
+    corps = {"email": "b@example.com", "consent": True, "invitation": INVITATION}
+    codes_envoyes_a_a_et_b = ["e-mail", "e-mail"]
+    assert chronologie_d_une_requete(monkeypatch, "/beta/signup", corps) == [202, "réponse envoyée", *codes_envoyes_a_a_et_b]
