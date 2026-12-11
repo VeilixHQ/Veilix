@@ -74,7 +74,7 @@ sudo cp /opt/veilix/deploy/host/daemon.json /etc/docker/daemon.json && sudo mkdi
 sudo systemctl restart systemd-journald docker && sudo apt -y purge rsyslog
 ```
 
-N'activez pas `ufw` : Docker le contourne. Le pare-feu se règle dans la console Hetzner (entrées 22, 25, 80, 443 TCP et 443 UDP).
+N'activez pas `ufw` : Docker le contourne. Le pare-feu se règle dans la console Hetzner : en entrée, seulement 80 et 443 TCP et 443 UDP, plus 22 TCP **limité à votre adresse IP** le temps de l'installation. Retirez cette règle 22 une fois la section 9 appliquée (SSH n'écoute alors plus qu'en interne). Le port 25 reste fermé : la réception des e-mails passe par Mailgun.
 
 Vérifications : `ssh root@<ip>` est refusé, `docker info | grep "Logging Driver"` affiche `journald`, `journalctl --disk-usage` répond et `/var/log/journal` existe (journal conservé 7 jours).
 
@@ -192,10 +192,16 @@ Gardez ce fichier dans un gestionnaire de mots de passe et sur papier. Sur le se
 cd /opt/veilix/deploy/backup && cp backup.env.example backup.env && chmod 600 backup.env
 ```
 
-Renseignez `AGE_RECIPIENT`, `STORAGEBOX_TARGET` (`utilisateur@hôte:dossier`, port 23), `BACKUP_SOURCES` (`projet:service:base:utilisateur`, séparés par des espaces) et, si besoin, `BACKUP_PATHS` (`nom=/chemin/du/dossier`) et `HEARTBEAT_URL`. La clé SSH du serveur doit être autorisée sur la Storage Box :
+Renseignez `AGE_RECIPIENT`, `STORAGEBOX_TARGET` (`utilisateur@hôte:dossier`, port 23), `BACKUP_SOURCES` (`projet:service:base:utilisateur`, séparés par des espaces) et, si besoin, `BACKUP_PATHS` (`nom=/chemin/du/dossier`) et `HEARTBEAT_URL`. Utilisez un **sous-compte** de la Storage Box limité au dossier des sauvegardes : les identifiants du compte principal ne vont jamais sur le serveur.
+
+Le service de sauvegarde tourne en `root` (il lit les bases par `docker exec` et écrit dans `/run`) : c'est donc la clé SSH de `root` qui doit être autorisée sur la Storage Box, et l'empreinte de l'hôte enregistrée dans `/root/.ssh/known_hosts` (répondez `yes` à la première connexion) :
 
 ```bash
-ssh-keygen -t ed25519 -N "" -f ~/.ssh/id_ed25519 && cat ~/.ssh/id_ed25519.pub | ssh -p 23 utilisateur@hôte install-ssh-key
+sudo ssh-keygen -t ed25519 -N "" -f /root/.ssh/id_ed25519
+```
+
+```bash
+sudo sh -c 'cat /root/.ssh/id_ed25519.pub | ssh -p 23 utilisateur@hôte install-ssh-key'
 ```
 
 ```bash
@@ -208,7 +214,19 @@ Lancer une sauvegarde tout de suite :
 sudo systemctl start veilix-backup.service && systemctl status veilix-backup.service --no-pager
 ```
 
-Chaque fichier porte le numéro du jour de la semaine (`veilix-prod-db-3.age`) et remplace celui de la semaine précédente : la rétention est de 7 jours sans script de purge. Désactivez les instantanés automatiques de la Storage Box, sinon des données supprimées survivraient au-delà.
+Chaque fichier porte le numéro du jour de la semaine (`veilix-prod-db-3.age`) et remplace celui de la semaine précédente, sans script de purge.
+
+**Copie que le serveur ne peut pas effacer.** La clé SSH du serveur peut écrire, donc aussi effacer ou écraser, les fichiers de la Storage Box : un attaquant devenu `root` (ou un rançongiciel) pourrait détruire les 7 sauvegardes. Activez donc les **instantanés automatiques** de la Storage Box dans la console Hetzner (Storage Box, Snapshots, instantané automatique quotidien à 05:00, 7 instantanés conservés). Les instantanés sont en lecture seule et ne se gèrent que depuis la console ou l'API Hetzner avec les identifiants du compte, jamais avec la clé SSH d'un sous-compte : une suppression faite depuis le serveur reste récupérable pendant 7 jours. Conséquence assumée : une donnée effacée de la base peut subsister jusqu'à 14 jours dans les sauvegardes (7 fichiers tournants, puis 7 jours d'instantanés), toujours chiffrée avec la clé age gardée hors du serveur.
+
+Vérification, à refaire après tout changement de la Storage Box : depuis le serveur, déposez un fichier de test, attendez l'instantané suivant, supprimez-le, puis vérifiez qu'il est toujours présent dans l'instantané depuis la console Hetzner (ou par `sftp` avec le compte principal, dossier `/.zfs/snapshot`).
+
+```bash
+echo test | sudo sh -c 'cat > /tmp/veilix-test-instantane && printf "put /tmp/veilix-test-instantane dossier/veilix-test-instantane\n" | sftp -q -P 23 -b - utilisateur@hôte'
+```
+
+```bash
+printf 'rm dossier/veilix-test-instantane\n' | sudo sftp -q -P 23 -b - utilisateur@hôte
+```
 
 ## 7. Restaurer
 
