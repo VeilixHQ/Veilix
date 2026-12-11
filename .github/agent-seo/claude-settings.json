@@ -37,6 +37,7 @@
       "Read(//usr/**)",
       "Read(//snap/**)",
       "Read(//home/seo-build/**)",
+      "Read(//home/runner/**)",
       "Read(~/.claude/**)",
       "Read(~/.claude.json)",
       "Read(~/.config/**)",
