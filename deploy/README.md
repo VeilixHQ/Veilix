@@ -158,7 +158,7 @@ docker run --rm postgres:18-alpine psql "$ANCIENNE_DATABASE_URL" -tAc "SHOW serv
 
 La pile utilise PostgreSQL 18 (image épinglée par empreinte dans `app/compose.yml`, que `copy-db.sh` et `restore.sh` reprennent). Si la version affichée est plus récente, remplacez l'image de `app/compose.yml` par la même version majeure, avec son empreinte (`docker buildx imagetools inspect postgres:<version>-alpine`), **avant** le premier démarrage de la pile.
 
-Le script lit l'adresse de l'ancienne base sur l'entrée standard (elle n'apparaît ni dans l'historique ni dans la liste des processus de l'hôte), copie la base dans le conteneur cible, puis compare le nombre de lignes de **toutes** les tables des deux côtés. Il échoue à la moindre différence. La copie transite en mémoire (`/dev/shm`) et est effacée à la fin.
+Le script lit l'adresse de l'ancienne base sur l'entrée standard (elle n'apparaît ni dans l'historique ni dans la liste des processus de l'hôte : le mot de passe passe aux conteneurs par une variable d'environnement), copie la base dans le conteneur cible, puis compare le nombre de lignes de **toutes** les tables des deux côtés. Il échoue à la moindre différence. La copie transite en mémoire (`/dev/shm`) et est effacée à la fin.
 
 ```bash
 /opt/veilix/deploy/app/copy-db.sh veilix-prod-db-1
@@ -212,13 +212,19 @@ Chaque fichier porte le numéro du jour de la semaine (`veilix-prod-db-3.age`) e
 
 Sur une machine avec Docker, vers une base vide en PostgreSQL 18 (le script utilise `pg_restore` de l'image définie dans `app/compose.yml`) :
 
-```bash
-sftp -P 23 utilisateur@hôte:dossier/veilix-prod-db-3.age .
-```
+Travaillez dans un dossier hors du dépôt : la sauvegarde et la clé privée ne doivent jamais se retrouver dans un clone git.
 
 ```bash
-./restore.sh veilix-prod-db-3.age veilix-backup.key postgresql://veilix:motdepasse@127.0.0.1:5432/veilix
+mkdir -m 700 -p ~/restauration && cd ~/restauration && sftp -P 23 utilisateur@hôte:dossier/veilix-prod-db-3.age .
 ```
+
+Copiez-y `veilix-backup.key` depuis le gestionnaire de mots de passe, puis lancez le script du dépôt. Il lit l'adresse de la base (`postgresql://veilix:motdepasse@127.0.0.1:5432/veilix`) au clavier sans l'afficher : elle n'apparaît ni dans l'historique, ni dans la liste des processus, le mot de passe passant au conteneur par une variable d'environnement.
+
+```bash
+/opt/veilix/deploy/backup/restore.sh ~/restauration/veilix-prod-db-3.age ~/restauration/veilix-backup.key
+```
+
+Effacez ensuite le dossier : `rm -rf ~/restauration`.
 
 Puis recréez le compte de l'API (section 3) avec `db-roles.sh`.
 
