@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 import pytest
 from fastapi import HTTPException
 
@@ -529,3 +531,25 @@ def test_domaine_avec_saut_de_ligne_refuse(brut):
     with pytest.raises(HTTPException) as refus:
         domain_service.normalize_domain(brut)
     assert refus.value.detail == "INVALID_DOMAIN"
+
+
+def test_desactivation_gele_les_domaines_existants(client, emails, dns, mailgun_domaines, db, monkeypatch):
+    cle = inscrire(client, plan="pack")
+    destination_confirmee(client, cle, emails)
+    domaine = domaine_verifie(client, cle, dns)
+    en_attente = ajouter(client, cle, "attente.fr").json()
+    publier(dns, en_attente)
+    appels_avant = len(mailgun_domaines)
+    monkeypatch.setattr(config, "CUSTOM_DOMAINS_ENABLED", False)
+
+    verification = client.post(f"/domains/{en_attente['id']}/verify", headers=entetes(cle))
+    assert verification.status_code == 503 and verification.json()["detail"] == "CUSTOM_DOMAINS_UNAVAILABLE"
+    catch_all = client.patch(f"/domains/{domaine['id']}/catch-all", headers=entetes(cle), json={"enabled": True, "destination_email": "alice@example.com"})
+    assert catch_all.status_code == 503
+    alias = client.post("/alias", headers=entetes(cle), json={"destination_email": "alice@example.com", "domain_id": domaine["id"], "local_part": "boutique"})
+    assert alias.status_code == 503
+    assert domain_service.reverify_domains(db, maintenant() + timedelta(days=2)) == 0
+    assert len(mailgun_domaines) == appels_avant
+    assert db.query(Alias).filter(Alias.domain_id.isnot(None)).count() == 0
+    assert db.query(CustomDomain).filter(CustomDomain.id == en_attente["id"]).one().verified_at is None
+    assert client.patch(f"/domains/{domaine['id']}/catch-all", headers=entetes(cle), json={"enabled": False}).status_code == 200
