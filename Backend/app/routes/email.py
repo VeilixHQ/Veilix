@@ -41,13 +41,16 @@ def _capped(request: Request, limit: int) -> Request:
     return Request(request.scope, receive)
 
 
-async def _read_payload(request: Request, limit: int) -> tuple[dict, list[UploadFile], FormData | None]:
+async def _read_payload(request: Request, limit: int, allow_json: bool) -> tuple[dict, list[UploadFile], FormData | None]:
+    content_type = request.headers.get("content-type", "")
+    is_json = "application/json" in content_type
+    if is_json and not allow_json:
+        raise HTTPException(status_code=415, detail="Format non pris en charge")
     announced = request.headers.get("content-length", "")
     if announced.isdigit() and int(announced) > limit:
         raise HTTPException(status_code=413, detail="Message trop volumineux")
     capped = _capped(request, limit)
-    content_type = request.headers.get("content-type", "")
-    if "application/json" in content_type:
+    if is_json:
         try:
             data = await capped.json()
         except ValueError:
@@ -118,7 +121,7 @@ def _process_once(db: Session, message: InboundMessage) -> dict:
 @router.post("/email/inbound")
 async def inbound(request: Request, db: Session = Depends(get_db)):
     address = await _refuse_flooders(request)
-    data, uploads, form = await _read_payload(request, MAX_BODY_BYTES)
+    data, uploads, form = await _read_payload(request, MAX_BODY_BYTES, allow_json=False)
     try:
         token = await _authenticate(data, address)
         if not await run_in_threadpool(mailgun.claim_token, token):
@@ -168,7 +171,7 @@ async def inbound(request: Request, db: Session = Depends(get_db)):
 @router.post("/email/events")
 async def events(request: Request, db: Session = Depends(get_db)):
     address = await _refuse_flooders(request)
-    data, _, form = await _read_payload(request, MAX_EVENT_BYTES)
+    data, _, form = await _read_payload(request, MAX_EVENT_BYTES, allow_json=True)
     try:
         token = await _authenticate(data, address)
         event = data.get("event-data")
