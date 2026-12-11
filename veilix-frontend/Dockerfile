@@ -1,4 +1,4 @@
-FROM node:22-alpine@sha256:4f54fe09f270b4e0cc2883693cdda1b93f4d6d8ef4983ba7c41ea82d808d3c0b AS build
+FROM node:22-alpine@sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498 AS build
 
 WORKDIR /app
 
@@ -13,7 +13,7 @@ ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL \
 
 RUN npm run build
 
-FROM node:22-alpine@sha256:4f54fe09f270b4e0cc2883693cdda1b93f4d6d8ef4983ba7c41ea82d808d3c0b
+FROM node:22-alpine@sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498
 
 WORKDIR /app
 
