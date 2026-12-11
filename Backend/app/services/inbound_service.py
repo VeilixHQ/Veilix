@@ -241,6 +241,9 @@ def _forward(db: Session, recipient: str, sender: str, message: InboundMessage) 
     if trust == sender_auth.UNKNOWN:
         logger.error("Verdict SPF/DKIM absent : message transféré comme non vérifié, activer « Mark spam with MIME headers » dans Mailgun.")
     if alias is None:
+        if flagged or trust != sender_auth.AUTHENTICATED:
+            logger.info("Catch-all : aucun alias créé pour un message indésirable ou un expéditeur non authentifié.")
+            return dict(IGNORED)
         alias = _catch_all(db, catch_all_domain, recipient)
         if alias is None:
             return dict(IGNORED)
