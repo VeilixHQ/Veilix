@@ -101,7 +101,7 @@ def test_pack_attribue_au_paiement_et_refuse_s_il_est_epuise(client, db, lance, 
     assert client.post("/billing/checkout", headers=entetes(cle), json={"plan": "pack", "interval": "monthly"}).status_code == 200
     assert stripe.derniere_session()["line_items[0][price]"] == PRIX["pack"]
     identifiant = cle_en_base(db, cle).id
-    stripe.abonnement("sub_2", "cus_1", PRIX["pack"])
+    stripe.abonnement("sub_2", "cus_1", PRIX["pack"], statut="active")
     envoyer_evenement(client, "checkout.session.completed", {"client_reference_id": str(identifiant), "customer": "cus_1", "subscription": "sub_2"})
     payee = cle_en_base(db, cle)
     assert payee.plan == "pack" and payee.founder_number == 1 and payee.status == "active"
@@ -211,3 +211,33 @@ def test_webhook_refuse_une_signature_non_ascii_sans_erreur_interne(stripe, sign
     with pytest.raises(HTTPException) as refus:
         billing_service.verify_event(b'{"type": "checkout.session.completed"}', entete)
     assert refus.value.status_code == 400
+
+
+def test_essai_du_pack_sans_paiement_ne_reserve_aucun_numero(client, db, lance, stripe):
+    cle, _ = inscrire_sans_code(client)
+    client.post("/billing/checkout", headers=entetes(cle), json={"plan": "pack"})
+    identifiant = cle_en_base(db, cle).id
+    stripe.abonnement("sub_7", "cus_1", PRIX["pack"], statut="trialing")
+    envoyer_evenement(client, "checkout.session.completed", {"client_reference_id": str(identifiant), "customer": "cus_1", "subscription": "sub_7"})
+    en_essai = cle_en_base(db, cle)
+    assert en_essai.status == "active" and en_essai.plan == "pack" and en_essai.founder_number is None
+    assert pack_service.availability(db)["remaining"] == pack_service.PACK_TOTAL
+
+    stripe.abonnements["sub_7"]["status"] = "canceled"
+    envoyer_evenement(client, "customer.subscription.deleted", {"id": "sub_7", "customer": "cus_1", "metadata": {}})
+    assert cle_en_base(db, cle).founder_number is None
+    assert pack_service.availability(db)["remaining"] == pack_service.PACK_TOTAL
+
+
+def test_numero_du_pack_attribue_au_premier_paiement_apres_l_essai(client, db, lance, stripe):
+    cle, _ = inscrire_sans_code(client)
+    client.post("/billing/checkout", headers=entetes(cle), json={"plan": "pack"})
+    identifiant = cle_en_base(db, cle).id
+    stripe.abonnement("sub_8", "cus_1", PRIX["pack"], statut="trialing")
+    envoyer_evenement(client, "checkout.session.completed", {"client_reference_id": str(identifiant), "customer": "cus_1", "subscription": "sub_8"})
+    stripe.abonnements["sub_8"]["status"] = "active"
+    envoyer_evenement(client, "customer.subscription.updated", {"id": "sub_8", "customer": "cus_1", "metadata": {"veilix_key": str(identifiant)}})
+    assert cle_en_base(db, cle).founder_number == 1
+    stripe.abonnements["sub_8"]["status"] = "past_due"
+    envoyer_evenement(client, "customer.subscription.updated", {"id": "sub_8", "customer": "cus_1", "metadata": {"veilix_key": str(identifiant)}})
+    assert cle_en_base(db, cle).founder_number == 1
