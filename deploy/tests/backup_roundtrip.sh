@@ -5,6 +5,7 @@ here="$(cd "$(dirname "$0")/.." && pwd)"
 tmp="$(mktemp -d)"
 src=veilix-bt-db-1
 dst=veilix-bt-restore-1
+image="$(sed -n 's/^[[:space:]]*image: //p' "$here/app/compose.yml")"
 
 cleanup() {
 	docker rm -f "$src" "$dst" >/dev/null 2>&1 || true
@@ -25,8 +26,8 @@ wait_db() {
 	fail "base $1 indisponible"
 }
 
-docker run -d --name "$src" -e POSTGRES_USER=veilix -e POSTGRES_PASSWORD=veilix -e POSTGRES_DB=veilix postgres:18-alpine >/dev/null
-docker run -d --name "$dst" -p 127.0.0.1:55432:5432 -e POSTGRES_USER=veilix -e POSTGRES_PASSWORD=veilix -e POSTGRES_DB=veilix postgres:18-alpine >/dev/null
+docker run -d --name "$src" -e POSTGRES_USER=veilix -e POSTGRES_PASSWORD=veilix -e POSTGRES_DB=veilix "$image" >/dev/null
+docker run -d --name "$dst" -p 127.0.0.1:55432:5432 -e POSTGRES_USER=veilix -e POSTGRES_PASSWORD=veilix -e POSTGRES_DB=veilix "$image" >/dev/null
 wait_db "$src"
 wait_db "$dst"
 sleep 2

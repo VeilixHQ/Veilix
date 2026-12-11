@@ -1,3 +1,4 @@
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -86,3 +87,52 @@ def test_aucun_checkout_ne_laisse_le_jeton_dans_la_configuration_git():
         if "persist-credentials: false" not in bloc
     ]
     assert fautifs == []
+
+
+EMPREINTE = re.compile(r"@sha256:[0-9a-f]{64}$")
+
+
+def _references_d_images():
+    fichiers = [DEPOT / "docker-compose.yml", *sorted((DEPOT / "deploy").glob("*/compose.yml")), *_workflows()]
+    for fichier in fichiers:
+        for numero, ligne in enumerate(fichier.read_text().splitlines(), 1):
+            correspondance = re.match(r"\s*image:\s*(\S+)", ligne)
+            if correspondance:
+                yield f"{fichier.relative_to(DEPOT)}:{numero}", correspondance.group(1)
+    for dockerfile in [DEPOT / "Backend" / "docker" / "Dockerfile", DEPOT / "veilix-frontend" / "Dockerfile"]:
+        for numero, ligne in enumerate(dockerfile.read_text().splitlines(), 1):
+            correspondance = re.match(r"FROM\s+(\S+)", ligne)
+            if correspondance:
+                yield f"{dockerfile.relative_to(DEPOT)}:{numero}", correspondance.group(1)
+
+
+def test_chaque_image_docker_est_epinglee_par_empreinte():
+    references = list(_references_d_images())
+    assert len(references) >= 8
+    assert [emplacement for emplacement, image in references if not EMPREINTE.search(image)] == []
+
+
+def test_chaque_action_github_est_epinglee_par_commit():
+    fautives = [
+        f"{workflow.name}:{numero}"
+        for workflow in _workflows()
+        for numero, ligne in enumerate(workflow.read_text().splitlines(), 1)
+        if (action := re.search(r"uses:\s*(\S+)", ligne)) and not action.group(1).startswith("./") and not re.search(r"@[0-9a-f]{40}$", action.group(1))
+    ]
+    assert fautives == []
+
+
+def test_les_scripts_de_deploiement_ne_nomment_aucune_image_par_etiquette_mobile():
+    fautifs = [
+        f"{script.relative_to(DEPOT)}:{numero}"
+        for script in sorted((DEPOT / "deploy").rglob("*.sh"))
+        for numero, ligne in enumerate(script.read_text().splitlines(), 1)
+        if re.search(r"\b(postgres|caddy|python|node):[0-9][\w.-]*(?!\S*@sha256:)", ligne) or re.search(r"docker pull|build --pull", ligne)
+    ]
+    assert fautifs == []
+
+
+def test_les_empreintes_sont_tenues_a_jour_par_des_demandes_de_fusion_relues():
+    configuration = (DEPOT / ".github" / "dependabot.yml").read_text()
+    for ecosysteme in ("github-actions", "docker", "docker-compose"):
+        assert f"package-ecosystem: {ecosysteme}\n" in configuration
