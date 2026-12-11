@@ -553,3 +553,22 @@ def test_desactivation_gele_les_domaines_existants(client, emails, dns, mailgun_
     assert db.query(Alias).filter(Alias.domain_id.isnot(None)).count() == 0
     assert db.query(CustomDomain).filter(CustomDomain.id == en_attente["id"]).one().verified_at is None
     assert client.patch(f"/domains/{domaine['id']}/catch-all", headers=entetes(cle), json={"enabled": False}).status_code == 200
+
+
+def test_domaine_d_un_autre_inutilisable(client, emails, dns, mailgun_domaines, db):
+    cle = inscrire(client, plan="pack")
+    domaine = domaine_verifie(client, cle, dns)
+    autre = inscrire(client, plan="pack")
+    destination_confirmee(client, autre, emails)
+    appels_avant = len(mailgun_domaines)
+
+    alias = client.post("/alias", headers=entetes(autre), json={"destination_email": "alice@example.com", "domain_id": domaine["id"], "local_part": "boutique"})
+    assert alias.status_code == 404
+    catch_all = client.patch(f"/domains/{domaine['id']}/catch-all", headers=entetes(autre), json={"enabled": True, "destination_email": "alice@example.com"})
+    assert catch_all.status_code == 404
+    assert client.patch(f"/domains/{domaine['id']}/catch-all", headers=entetes(autre), json={"enabled": False}).status_code == 404
+    assert client.delete(f"/domains/{domaine['id']}", headers=entetes(autre)).status_code == 404
+    assert db.query(CustomDomain).count() == 1
+    assert db.query(CustomDomain).one().catch_all is False
+    assert db.query(Alias).filter(Alias.domain_id.isnot(None)).count() == 0
+    assert len(mailgun_domaines) == appels_avant
