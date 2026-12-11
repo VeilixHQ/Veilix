@@ -34,6 +34,7 @@ SUSPECT_TAG = "[Expéditeur non vérifié] "
 NO_SUBJECT = "(sans objet)"
 IGNORED = {"status": "ignored"}
 BLOCKED = {"status": "blocked"}
+UNAUTHENTICATED_ORIGIN = "non-authentifie"
 
 
 class Deferred(Exception):
@@ -158,6 +159,32 @@ def _throttle(limits: tuple[tuple[str, str, int, int], ...]) -> None:
             raise Deferred()
 
 
+def _defer_if_exhausted(limits: tuple[tuple[str, str, int, int], ...]) -> None:
+    if any(rate_limit.blocked(scope, identifier, limit, window) for scope, identifier, limit, window in limits):
+        raise Deferred()
+
+
+def _count_usage(limits: tuple[tuple[str, str, int, int], ...]) -> None:
+    for scope, identifier, limit, window in limits:
+        rate_limit.allow(scope, identifier, limit, window)
+
+
+def _sender_origin(sender: str, authenticated: bool) -> str:
+    if not authenticated:
+        return UNAUTHENTICATED_ORIGIN
+    return leak_service.registrable_domain(sender) or sender.rpartition("@")[2]
+
+
+def _forward_limits(alias: Alias, sender: str, authenticated: bool) -> tuple[tuple[str, str, int, int], ...]:
+    origin = _sender_origin(sender, authenticated)
+    return (
+        ("fwd-sender-hour", f"{alias.id}:{origin}", config.FORWARD_LIMIT_PER_SENDER_HOUR, HOUR_SECONDS),
+        ("fwd-alias-hour", str(alias.id), config.FORWARD_LIMIT_PER_ALIAS_HOUR, HOUR_SECONDS),
+        ("fwd-sender-day", f"{alias.key_id}:{origin}", config.FORWARD_LIMIT_PER_SENDER_DAY, DAY_SECONDS),
+        ("fwd-key-day", str(alias.key_id), config.FORWARD_LIMIT_PER_KEY_DAY, DAY_SECONDS),
+    )
+
+
 def process(db: Session, message: InboundMessage) -> dict:
     recipient = normalize_address(message.recipient)
     sender = sender_of(message)
@@ -251,10 +278,8 @@ def _forward(db: Session, recipient: str, sender: str, message: InboundMessage) 
         if refusal is not None:
             return refusal
     authenticated = trust == sender_auth.AUTHENTICATED
-    _throttle((
-        ("fwd-alias-hour", str(alias.id), config.FORWARD_LIMIT_PER_ALIAS_HOUR, HOUR_SECONDS),
-        ("fwd-key-day", str(alias.key_id), config.FORWARD_LIMIT_PER_KEY_DAY, DAY_SECONDS),
-    ))
+    limits = _forward_limits(alias, sender, authenticated)
+    _defer_if_exhausted(limits)
 
     leaked_from = leak_service.observe(db, alias, sender) if authenticated else None
     owner_key = db.get(Key, alias.key_id)
@@ -303,6 +328,7 @@ def _forward(db: Session, recipient: str, sender: str, message: InboundMessage) 
         sent = len(files)
     else:
         sent = _send(data, files, sending_domain)
+    _count_usage(limits)
     sender_block_service.count_forwarded(db, alias.id)
     logger.info("Message transféré (%d pièce(s) jointe(s)).", sent)
     return {"status": "forwarded"}
