@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { ContentShell } from '@/components/content/ContentShell'
 import { articleJsonLd, pageMetadata } from '@/lib/seo'
 import { TableScroll } from '@/components/content/TableScroll'
+import { JsonLd } from '@/components/JsonLd'
 
 const PATH = '/feuille-de-route'
 const TITLE = 'Feuille de route de Veilix'
@@ -50,7 +51,7 @@ function List({ items, label }: { items: string[][]; label: string }) {
 export default function FeuilleDeRoute() {
   return (
     <ContentShell breadcrumb="Feuille de route">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(articleJsonLd({ path: PATH, title: TITLE, description: DESCRIPTION, published: UPDATED, modified: UPDATED, breadcrumb: 'Feuille de route' })) }} />
+      <JsonLd data={articleJsonLd({ path: PATH, title: TITLE, description: DESCRIPTION, published: UPDATED, modified: UPDATED, breadcrumb: 'Feuille de route' })} />
 
       <h1>Feuille de route</h1>
       <p className="lead">Veilix est en bêta privée. Voici ce qui fonctionne déjà, ce que nous préparons et comment vous pouvez influencer la suite.</p>

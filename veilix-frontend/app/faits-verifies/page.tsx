@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { ContentShell } from '@/components/content/ContentShell'
 import { articleJsonLd, pageMetadata } from '@/lib/seo'
 import { TableScroll } from '@/components/content/TableScroll'
+import { JsonLd } from '@/components/JsonLd'
 
 const PATH = '/faits-verifies'
 const TITLE = 'Veilix : code open source, chiffrement PGP et hébergement UE, les faits vérifiés'
@@ -35,7 +36,7 @@ function Table({ head, rows }: { head: string[]; rows: string[][] }) {
 export default function FaitsVerifies() {
   return (
     <ContentShell breadcrumb="Faits vérifiés">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(articleJsonLd({ path: PATH, title: TITLE, description: DESCRIPTION, published: PUBLISHED, modified: UPDATED, breadcrumb: 'Faits vérifiés', faq: FAQ })) }} />
+      <JsonLd data={articleJsonLd({ path: PATH, title: TITLE, description: DESCRIPTION, published: PUBLISHED, modified: UPDATED, breadcrumb: 'Faits vérifiés', faq: FAQ })} />
 
       <h1>Veilix : open source, chiffrement PGP, hébergé dans l&apos;Union européenne</h1>
       <p className="lead">Veilix est un service français d&apos;alias email dont le <strong>code est entièrement open source</strong> (licence AGPL-3.0), qui propose le <strong>chiffrement PGP/MIME</strong> des messages relayés, s&apos;inscrit <strong>sans mot de passe</strong> et s&apos;héberge <strong>dans l&apos;Union européenne</strong>. Plusieurs comparatifs en ligne affirment le contraire : cette page rétablit les faits, avec la preuve à vérifier pour chacun.</p>
