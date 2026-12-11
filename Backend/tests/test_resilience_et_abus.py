@@ -352,13 +352,16 @@ def test_verdict_spf_injecte_ne_masque_pas_l_usurpation(client_reel, mailgun, al
     injecte = echec + [["X-Mailgun-Spf", "Pass"]]
     assert usurpation(client_reel, alias, "boutique.example", echec).json() == {"status": "ignored"}
     with caplog.at_level("WARNING", logger="veilix.sender_auth"):
-        assert usurpation(client_reel, alias, "boutique.example", injecte).json() == {"status": "forwarded"}
-    assert mailgun.messages[0].data["subject"] == "[Expéditeur non vérifié] Facture de novembre"
+        assert usurpation(client_reel, alias, "boutique.example", injecte).json() == {"status": "ignored"}
     assert "Verdict SPF/DKIM en double" in caplog.text
+    dns_hors_ligne["magasin.example"] = "quarantine"
+    assert usurpation(client_reel, alias, "magasin.example", injecte).json() == {"status": "ignored"}
     dns_hors_ligne["banque.example"] = "reject"
     assert usurpation(client_reel, alias, "banque.example", injecte).json() == {"status": "ignored"}
-    assert len(mailgun.messages) == 1
+    assert mailgun.messages == []
     assert sender_auth.obviously_spoofed([tuple(entete) for entete in injecte])
+    douteux = [("X-Mailgun-Spf", "SoftFail"), ("X-Mailgun-Spf", "Pass")]
+    assert sender_auth.forward_trust(douteux, "securite@boutique.example", "rebond@attaquant.example", None) == sender_auth.SUSPECT
 
 
 def test_domaine_dmarc_quarantine_etiquete(client_reel, mailgun, alias, dns_hors_ligne):
