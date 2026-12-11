@@ -1,6 +1,6 @@
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy.orm import Session
 
@@ -25,12 +25,12 @@ class LaunchLeaveRequest(BaseModel):
 
 
 @router.post("/launch/signup", status_code=202, dependencies=[Depends(ip_limit("launch-signup", 5, 3600))])
-def signup(body: LaunchSignupRequest, request: Request, db: Session = Depends(get_db)):
+def signup(body: LaunchSignupRequest, request: Request, tasks: BackgroundTasks, db: Session = Depends(get_db)):
     if body.website:
         return {"status": "ok"}
     rate_limit.hit("launch-signup-day", client_ip(request), config.BETA_SIGNUP_PER_IP_PER_DAY, 24 * 3600, "Trop de requêtes. Réessayez plus tard.")
     rate_limit.hit("launch-signup-global", "all", config.BETA_SIGNUP_GLOBAL_PER_HOUR, 3600, "Trop de demandes en ce moment. Réessayez dans une heure.")
-    if launch_service.signup(db, str(body.email), body.consent):
+    if launch_service.signup(db, str(body.email), body.consent, tasks):
         acquisition_service.record_safely(db, "waitlist", body.channel)
     return {"status": "ok"}
 

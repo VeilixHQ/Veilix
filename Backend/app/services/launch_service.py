@@ -4,7 +4,7 @@ import logging
 import re
 from datetime import datetime
 
-from fastapi import HTTPException
+from fastapi import BackgroundTasks, HTTPException
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -70,7 +70,14 @@ def count(db: Session) -> int:
     return db.query(LaunchSignup).count()
 
 
-def signup(db: Session, email: str, consent: bool) -> bool:
+def _send_waitlist_confirmation(address: str, day: str | None, leave_link: str) -> None:
+    try:
+        email_service.send_launch_waitlist(address, day, leave_link)
+    except Exception as exc:
+        logger.error("Envoi de la confirmation de liste d'attente impossible : %s", type(exc).__name__)
+
+
+def signup(db: Session, email: str, consent: bool, tasks: BackgroundTasks) -> bool:
     if not consent:
         raise HTTPException(status_code=400, detail="Votre accord est nécessaire pour être prévenu du lancement.")
     now = now_utc()
@@ -88,10 +95,7 @@ def signup(db: Session, email: str, consent: bool) -> bool:
         db.rollback()
         return False
     db.refresh(record)
-    try:
-        email_service.send_launch_waitlist(address, launch_day(), leave_url(record))
-    except Exception as exc:
-        logger.error("Envoi de la confirmation de liste d'attente impossible : %s", type(exc).__name__)
+    tasks.add_task(_send_waitlist_confirmation, address, launch_day(), leave_url(record))
     return True
 
 
