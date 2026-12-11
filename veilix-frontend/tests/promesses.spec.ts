@@ -93,3 +93,20 @@ test('l’absence d’e-mail ne vise que la connexion', () => {
   expect(texts).toContain('Ni e‑mail de connexion ni mot de passe')
   expect(texts).toContain('No login email, no password')
 })
+
+test('la page Transparence liste les plaintes sur les réponses et les alias supprimés', async ({ page, api }) => {
+  void api
+  await page.goto('/transparence')
+  const complaints = page.locator('#donnees ~ * tr', { hasText: 'Domaines qui signalent vos réponses' })
+  await expect(complaints).toContainText('Empreinte HMAC du domaine du correspondant')
+  await expect(complaints).toContainText('suppression du compte')
+  const deleted = page.locator('#donnees ~ * tr', { hasText: 'Alias supprimés d’un domaine personnalisé' })
+  await expect(deleted).toContainText("Empreinte HMAC de l'adresse de l'alias")
+  await expect(deleted).toContainText('suppression du domaine ou du compte')
+  await expect(page.locator('#controle ~ ul').first()).toContainText('effacée avec le domaine ou le compte')
+  const privacy = (lang: 'fr' | 'en', prefix: string) => PT[lang].confidentialite.sections.find(section => section.title.startsWith(prefix))?.content ?? ''
+  expect(privacy('fr', '3.')).toContain('empreinte de chaque alias supprimé')
+  expect(privacy('fr', '7.')).toContain('effacées avec le domaine ou le compte')
+  expect(privacy('en', '3.')).toContain('fingerprint of each deleted alias')
+  expect(privacy('en', '7.')).toContain('erased with the domain or the account')
+})

@@ -84,6 +84,8 @@ export default function Transparence() {
           ['Clé PGP publique et son empreinte', 'Chiffrer les messages relayés', 'Chiffrées (AES-256-GCM) avec la clé de votre compte', "Jusqu'à son retrait ou la suppression du compte"],
           ['Clés API', 'Accès programmatique', 'Empreinte SHA-256 uniquement', "Jusqu'à leur révocation"],
           ['État de délivrabilité de vos destinations', 'Suspendre les envois vers une adresse qui rejette les messages ou les signale comme indésirables', "Empreinte HMAC de l'adresse, jamais l'adresse", "Jusqu'à la suppression du compte"],
+          ['Domaines qui signalent vos réponses', 'Suspendre un compte dont les réponses sont signalées comme indésirables par plusieurs domaines différents, chaque domaine ne comptant qu’une fois', "Empreinte HMAC du domaine du correspondant, jamais son adresse", "Jusqu'à la suppression du compte"],
+          ['Alias supprimés d’un domaine personnalisé', 'Empêcher le catch-all de recréer un alias que vous avez supprimé', "Empreinte HMAC de l'adresse de l'alias", "Jusqu'à la suppression du domaine ou du compte"],
           ['Dates (création, acceptation des conditions)', 'Fonctionnement et bêta', '-', "Jusqu'à la suppression du compte"],
           ['Plan, crédits et préférences', 'Fournir le service', '-', "Jusqu'à la suppression du compte"],
           ['Inscription à la bêta privée', 'Vous inviter', 'Adresse chiffrée', 'Effacée à la fin de la phase de bêta'],
@@ -146,7 +148,7 @@ export default function Transparence() {
 
       <h2 id="controle">Vos données, sous votre contrôle</h2>
       <ul>
-        <li>Supprimer un alias efface ses données associées : libellé, compteurs, expéditeurs bloqués, correspondants.</li>
+        <li>Supprimer un alias efface ses données associées : libellé, compteurs, expéditeurs bloqués, correspondants. Pour un alias de domaine personnalisé, seule une empreinte de son adresse est gardée, pour que le catch-all ne le recrée jamais : elle est effacée avec le domaine ou le compte.</li>
         <li>Exporter vos données depuis <strong>Paramètres, Confidentialité et données</strong>.</li>
         <li>Supprimer votre compte depuis <strong>Paramètres, Actions dangereuses</strong> : clé, alias, adresses de destination et données associées sont effacés.</li>
         <li>Pour toute question : <a href="mailto:legal@veilix.fr">legal@veilix.fr</a>.</li>
