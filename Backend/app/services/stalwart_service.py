@@ -46,7 +46,7 @@ class Verdicts:
 
 
 @dataclass
-class HookMessage:
+class Delivery:
     envelope_sender: str
     recipients: list[str]
     parsed: mime_service.ParsedMessage
@@ -54,14 +54,6 @@ class HookMessage:
     headers: list[tuple[str, str]]
     verdicts: Verdicts
     from_address: str | None = None
-
-
-def authorized(header: str | None) -> bool:
-    secret = config.STALWART_HOOK_SECRET
-    scheme, _, token = (header or "").strip().partition(" ")
-    if not secret or scheme.lower() != "bearer":
-        return False
-    return hmac.compare_digest(token.strip().encode(), secret.encode())
 
 
 def _normalize(address: str) -> str:
@@ -293,9 +285,8 @@ def trusted_verdicts(raw_headers: list[tuple[str, str]]) -> Verdicts:
     return verdicts
 
 
-def _rebuild(headers: list, contents: str) -> bytes:
-    head = "".join(f"{name}:{value}" for name, value in headers)
-    return (head + "\r\n" + contents).encode("utf-8", "replace")
+def _text(value) -> str:
+    return str(value).encode("utf-8", "surrogateescape").decode("utf-8", "replace")
 
 
 def from_address(message: Message) -> str | None:
@@ -304,33 +295,15 @@ def from_address(message: Message) -> str | None:
         return None
     if len(values) > 1:
         return ""
-    raw = _unfold(str(values[0])).encode("utf-8", "surrogateescape").decode("utf-8", "replace")
-    return sender_auth.single_address(raw)
+    return sender_auth.single_address(_unfold(_text(values[0])))
 
 
-def parse_hook(payload) -> HookMessage:
-    if not isinstance(payload, dict):
-        raise ValueError("requête invalide")
-    envelope = payload.get("envelope")
-    body = payload.get("message")
-    if not isinstance(envelope, dict) or not isinstance(body, dict):
-        raise ValueError("requête invalide")
-    sender = envelope.get("from") if isinstance(envelope.get("from"), dict) else {}
-    recipients = envelope.get("to") if isinstance(envelope.get("to"), list) else []
-    raw_headers = body.get("headers")
-    contents = body.get("contents")
-    if not isinstance(raw_headers, list) or not isinstance(contents, str):
-        raise ValueError("requête invalide")
-    headers = []
-    for item in raw_headers:
-        if not (isinstance(item, list) and len(item) == 2 and all(isinstance(part, str) for part in item)):
-            raise ValueError("en-tête invalide")
-        headers.append((item[0], item[1]))
-    raw = _rebuild(headers, contents)
+def parse_delivery(envelope_sender: str, recipients: list[str], raw: bytes) -> Delivery:
     parsed = mime_service.parse_message(raw)
-    return HookMessage(
-        envelope_sender=_normalize(str(sender.get("address") or "")),
-        recipients=[address for address in (_normalize(str(item.get("address") or "")) for item in recipients if isinstance(item, dict)) if address],
+    headers = [(_text(name), _text(value)) for name, value in parsed.message.raw_items()]
+    return Delivery(
+        envelope_sender=_normalize(envelope_sender),
+        recipients=[address for address in (_normalize(item) for item in recipients) if address],
         parsed=parsed,
         raw=raw,
         headers=[(name.strip(), _unfold(value)) for name, value in headers],

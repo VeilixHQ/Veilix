@@ -3,7 +3,7 @@ set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
 env_file="$(realpath "${1:-$here/mail.env}")"
-variables=(MAIL_HOSTNAME PROD_DOMAIN STAGING_DOMAIN BOUNCE_LOCAL_PART PROD_HOOK_URL STAGING_HOOK_URL SMTP_PASSWORD_PROD SMTP_PASSWORD_STAGING RELAY_HOST RELAY_PORT RELAY_STARTTLS RELAY_INVALID_CERTS RELAY_USER_PROD RELAY_USER_STAGING)
+variables=(MAIL_HOSTNAME PROD_DOMAIN STAGING_DOMAIN BOUNCE_LOCAL_PART PROD_INBOUND_HOST STAGING_INBOUND_HOST INBOUND_PORT SMTP_PASSWORD_PROD SMTP_PASSWORD_STAGING RELAY_HOST RELAY_PORT RELAY_STARTTLS RELAY_INVALID_CERTS RELAY_USER_PROD RELAY_USER_STAGING)
 declare -A values=()
 
 fail() {
@@ -23,10 +23,14 @@ for name in "${variables[@]}"; do
 	[[ "$value" =~ ^[A-Za-z0-9._@:/+=-]+$ ]] || fail "$name contient des caractères non autorisés"
 done
 [[ "${values[RELAY_PORT]}" =~ ^[0-9]+$ ]] || fail "RELAY_PORT doit être un nombre"
+[[ "${values[INBOUND_PORT]}" =~ ^[0-9]+$ ]] || fail "INBOUND_PORT doit être un nombre"
 [[ "${values[RELAY_STARTTLS]}" =~ ^(require|optional)$ ]] || fail "RELAY_STARTTLS doit valoir require ou optional"
 [[ "${values[RELAY_INVALID_CERTS]}" =~ ^(true|false)$ ]] || fail "RELAY_INVALID_CERTS doit valoir true ou false"
 for name in SMTP_PASSWORD_PROD SMTP_PASSWORD_STAGING; do
 	[ "${#values[$name]}" -ge 24 ] || fail "$name doit contenir au moins 24 caractères"
+done
+for name in INBOUND_SECRET_PROD INBOUND_SECRET_STAGING; do
+	[ "${#values[$name]}" -ge 32 ] || fail "$name doit contenir au moins 32 caractères"
 done
 
 render() {

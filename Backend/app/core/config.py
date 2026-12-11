@@ -18,9 +18,13 @@ STALWART_SMTP_HOST  = os.getenv("STALWART_SMTP_HOST", "").strip()
 STALWART_SMTP_PORT  = int(os.getenv("STALWART_SMTP_PORT", "587"))
 STALWART_SMTP_USER  = os.getenv("STALWART_SMTP_USER", "").strip()
 STALWART_SMTP_PASSWORD = os.getenv("STALWART_SMTP_PASSWORD", "").strip()
-STALWART_HOOK_SECRET = os.getenv("STALWART_HOOK_SECRET", "").strip()
+STALWART_INBOUND_SECRET = os.getenv("STALWART_INBOUND_SECRET", "").strip()
+STALWART_INBOUND_HOST = os.getenv("STALWART_INBOUND_HOST", "").strip()
+STALWART_INBOUND_PORT = int(os.getenv("STALWART_INBOUND_PORT", "2525"))
+STALWART_INBOUND_MEMORY_MB = int(os.getenv("STALWART_INBOUND_MEMORY_MB", "480"))
+STALWART_INBOUND_MEMORY_MIN_MB = 16
 STALWART_AUTHSERV_ID = os.getenv("STALWART_AUTHSERV_ID", "").strip().lower()
-STALWART_HOOK_SECRET_MIN_LENGTH = 32
+STALWART_INBOUND_SECRET_MIN_LENGTH = 32
 BOUNCE_ADDRESS      = os.getenv("BOUNCE_ADDRESS", "").strip().lower()
 REPLY_DOMAIN        = (os.getenv("REPLY_DOMAIN") or (MAILGUN_DOMAIN if EMAIL_PROVIDER == "mailgun" else None) or DOMAIN).strip().lower()
 SENDING_DOMAIN      = (MAILGUN_DOMAIN if EMAIL_PROVIDER == "mailgun" else BOUNCE_ADDRESS.rpartition("@")[2]) or DOMAIN
@@ -79,8 +83,12 @@ def _stalwart_problem() -> str | None:
     local, _, bounce_domain = BOUNCE_ADDRESS.partition("@")
     if not (STALWART_SMTP_HOST and STALWART_SMTP_USER and STALWART_SMTP_PASSWORD):
         return "STALWART_SMTP_HOST, STALWART_SMTP_USER et STALWART_SMTP_PASSWORD sont obligatoires."
-    if len(STALWART_HOOK_SECRET) < STALWART_HOOK_SECRET_MIN_LENGTH:
-        return f"STALWART_HOOK_SECRET doit contenir au moins {STALWART_HOOK_SECRET_MIN_LENGTH} caractères."
+    if len(STALWART_INBOUND_SECRET) < STALWART_INBOUND_SECRET_MIN_LENGTH:
+        return f"STALWART_INBOUND_SECRET doit contenir au moins {STALWART_INBOUND_SECRET_MIN_LENGTH} caractères."
+    if not STALWART_INBOUND_HOST:
+        return "STALWART_INBOUND_HOST est obligatoire."
+    if STALWART_INBOUND_MEMORY_MB < STALWART_INBOUND_MEMORY_MIN_MB:
+        return f"STALWART_INBOUND_MEMORY_MB doit valoir au moins {STALWART_INBOUND_MEMORY_MIN_MB}."
     if not STALWART_AUTHSERV_ID:
         return "STALWART_AUTHSERV_ID est obligatoire."
     if not local or "+" in local or bounce_domain != domain:

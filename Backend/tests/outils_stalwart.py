@@ -1,4 +1,3 @@
-import json
 import quopri
 import secrets
 import smtplib
@@ -9,7 +8,8 @@ from email.utils import formatdate, make_msgid, parseaddr
 
 from tests.conftest import entetes, inscrire, jeton_de
 
-SECRET_HOOK = "secret-du-hook-" + "s" * 40
+SECRET_RECEPTION = "secret-de-reception-" + "s" * 40
+SMTP_REEL = smtplib.SMTP
 AUTHSERV_ID = "mx.veilix-tests.fr"
 DOMAINE_ALIAS = "alias.veilix-tests.fr"
 ADRESSE_DE_REBOND = f"bounces@{DOMAINE_ALIAS}"
@@ -121,56 +121,60 @@ def message_brut(
     return message.as_bytes()
 
 
-def _decouper(brut: bytes) -> tuple[list[list[str]], str]:
-    texte = brut.decode("utf-8", "replace")
-    tete, _, corps = texte.partition("\r\n\r\n")
-    entetes_brutes: list[list[str]] = []
-    for ligne in tete.split("\r\n"):
-        if ligne[:1] in (" ", "\t") and entetes_brutes:
-            entetes_brutes[-1][1] += ligne + "\r\n"
-        else:
-            nom, _, valeur = ligne.partition(":")
-            entetes_brutes.append([nom, valeur + "\r\n"])
-    return entetes_brutes, corps
+@dataclass
+class Livraison:
+    enveloppe: str
+    destinataires: list[str]
+    brut: bytes
 
 
-def requete_hook(
+@dataclass
+class Reponse:
+    code: int
+    texte: str = ""
+
+
+def livraison(
     destinataires: list[str] | str,
     brut: bytes | None = None,
     enveloppe: str | None = None,
     resultats: str | None = RESULTATS_OK,
     authserv_id: str = AUTHSERV_ID,
     score_spam: str | None = None,
-) -> dict:
+) -> Livraison:
     if isinstance(destinataires, str):
         destinataires = [destinataires]
     brut = brut if brut is not None else message_brut(destinataires[0])
-    entetes_brutes, corps = _decouper(brut)
-    ajoutes = [["Received", f" from mail.exemple.org (mail.exemple.org [192.0.2.10])\r\n\tby {authserv_id} (Stalwart) with ESMTPS id {secrets.token_hex(6)};\r\n\t{formatdate()}\r\n"]]
+    ajoutes = [f"Received: from mail.exemple.org (mail.exemple.org [192.0.2.10])\r\n\tby {authserv_id} (Stalwart) with ESMTPS id {secrets.token_hex(6)};\r\n\t{formatdate()}\r\n"]
     if resultats is not None:
-        ajoutes.append(["Authentication-Results", f" {authserv_id};\r\n\t{resultats}\r\n"])
+        ajoutes.append(f"Authentication-Results: {authserv_id};\r\n\t{resultats}\r\n")
     if score_spam is not None:
-        ajoutes.append(["X-Spam-Score", f" {score_spam}\r\n"])
+        ajoutes.append(f"X-Spam-Score: {score_spam}\r\n")
     if enveloppe is None:
-        enveloppe = parseaddr(dict((nom.lower(), valeur) for nom, valeur in entetes_brutes).get("from", ""))[1]
-    return {
-        "context": {
-            "stage": "data",
-            "client": {"ip": "127.0.0.1", "port": 41000, "ptr": None, "helo": authserv_id, "activeConnections": 1},
-            "server": {"name": "Stalwart", "port": 2525, "ip": "127.0.0.1"},
-            "queue": {"id": secrets.token_hex(8)},
-            "protocol": {"version": 1},
-        },
-        "envelope": {"from": {"address": enveloppe.lower()}, "to": [{"address": adresse.lower()} for adresse in destinataires]},
-        "message": {"headers": ajoutes + entetes_brutes, "contents": corps, "size": len(brut)},
-    }
+        enveloppe = parseaddr(message_from_bytes(brut, policy=policy.default).get("From", "") or "")[1]
+    return Livraison(enveloppe.lower(), [adresse.lower() for adresse in destinataires], "".join(ajoutes).encode() + brut)
 
 
-def envoyer_hook(client, requete: dict, secret: str | None = SECRET_HOOK, **options):
-    en_tetes = {"Content-Type": "application/json"}
-    if secret is not None:
-        en_tetes["Authorization"] = f"Bearer {secret}"
-    return client.post("/email/inbound/stalwart", content=json.dumps(requete), headers=en_tetes, **options)
+def livrer(port: int, livraison: Livraison, secret: str | None = SECRET_RECEPTION, options: tuple[str, ...] = ()) -> Reponse:
+    with SMTP_REEL("127.0.0.1", port, local_hostname="stalwart", timeout=60) as smtp:
+        smtp.ehlo("stalwart")
+        if secret is not None:
+            try:
+                smtp.login("stalwart", secret)
+            except smtplib.SMTPAuthenticationError as exc:
+                return Reponse(exc.smtp_code, exc.smtp_error.decode())
+        adresses = [livraison.enveloppe, *livraison.destinataires]
+        if not all(adresse.isascii() for adresse in adresses):
+            options = (*options, "SMTPUTF8")
+        code, texte = smtp.mail(livraison.enveloppe, list(options))
+        if code != 250:
+            return Reponse(code, texte.decode())
+        for destinataire in livraison.destinataires:
+            code, texte = smtp.rcpt(destinataire)
+            if code != 250:
+                return Reponse(code, texte.decode())
+        code, texte = smtp.data(livraison.brut)
+        return Reponse(code, texte.decode())
 
 
 def lien_de_confirmation_stalwart(remise: Remise) -> str:
