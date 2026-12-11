@@ -8,12 +8,16 @@ from fastapi.responses import PlainTextResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 from app.routes import action, admin, alias, beta, billing, destination, domain, email, export, key, launch, pack, pgp, preferences, recovery, stats, tools
 from app.core import scheduler
+from app.db.session import SessionLocal
+from app.services.access_service import revoke_removed_admins
 from app.core.config import BETA_SCHEDULER_ENABLED, CORS_ORIGINS, IS_PRODUCTION
 
 logging.getLogger("uvicorn.access").disabled = True
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    with SessionLocal() as db:
+        revoke_removed_admins(db)
     task = asyncio.create_task(scheduler.run_forever()) if BETA_SCHEDULER_ENABLED else None
     yield
     if task:

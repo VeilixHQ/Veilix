@@ -109,6 +109,13 @@ def _register_admin(db: Session, key_id: str) -> Key:
     return key
 
 
+def revoke_removed_admins(db: Session) -> int:
+    removed = db.query(Key).filter(Key.is_admin.is_(True), Key.key_id.notin_(plans.ADMIN_KEYS))
+    revoked = removed.update({Key.is_admin: False}, synchronize_session=False)
+    db.commit()
+    return revoked
+
+
 def ensure_admin_key(db: Session, key_id: str) -> Key | None:
     if stored_key_id(key_id) not in plans.ADMIN_KEYS:
         return None
