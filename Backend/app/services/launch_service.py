@@ -8,7 +8,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core import config
-from app.core.encryption import decrypt, encrypt, hash_email
+from app.core.encryption import hash_email
+from app.core.envelope import LAUNCH_SIGNUP_EMAIL, seal_service, unseal_service
 from app.models.launch import LaunchSignup
 from app.services import email_service
 from app.services.beta_service import _day_fr, now_utc, seat_identity
@@ -78,7 +79,7 @@ def signup(db: Session, email: str, consent: bool) -> bool:
     digest = hash_email(seat_identity(address))
     if db.query(LaunchSignup).filter(LaunchSignup.email_hmac == digest).first():
         return False
-    record = LaunchSignup(email=encrypt(address)[0], email_hmac=digest, consent_at=now, created_at=now)
+    record = LaunchSignup(email=seal_service(db, LAUNCH_SIGNUP_EMAIL, address), email_hmac=digest, consent_at=now, created_at=now)
     db.add(record)
     try:
         db.commit()
@@ -110,7 +111,7 @@ def notify_launch(db: Session, now: datetime) -> int:
         return 0
     sent = 0
     for record in db.query(LaunchSignup).order_by(LaunchSignup.id).limit(BATCH_SIZE).all():
-        address = decrypt(record.email, 2)
+        address = unseal_service(db, LAUNCH_SIGNUP_EMAIL, record.email)
         try:
             email_service.send_launch_open(address, f"{config.FRONTEND_URL}/pricing", stage(now) == "public_beta")
         except Exception as exc:

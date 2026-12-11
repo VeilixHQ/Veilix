@@ -11,8 +11,8 @@ from sqlalchemy.orm import Session
 
 from app import plans
 from app.core import config
-from app.core.encryption import decrypt, encrypt, hash_email
-from app.core.envelope import contact_of, forget
+from app.core.encryption import hash_email
+from app.core.envelope import BETA_FEEDBACK_ANSWERS, BETA_SIGNUP_EMAIL, contact_of, forget, seal_service, unseal_service
 from app.models.access_code import AccessCode
 from app.models.alias import Alias
 from app.models.beta import BetaFeedback, BetaSignup
@@ -169,7 +169,7 @@ def process_queue(db: Session, phase: str, now: datetime | None = None) -> int:
         signup.status = "invited"
         signup.invited_at = now
         expires_on = _date_fr(now + timedelta(days=config.BETA_CODE_VALID_DAYS))
-        email = decrypt(signup.email, 2)
+        email = unseal_service(db, BETA_SIGNUP_EMAIL, signup.email)
         db.commit()
         try:
             email_service.send_beta_code(email, phase, code, _frontend("/access?mode=code"), expires_on)
@@ -207,7 +207,7 @@ def signup(db: Session, phase: str, email: str, consent: bool, invite_token: str
         record.queued_at = now
         record.invited_at = None
     else:
-        record = BetaSignup(phase=phase, email=encrypt(address)[0], email_hmac=digest, status="waiting", consent_at=now, created_at=now, queued_at=now)
+        record = BetaSignup(phase=phase, email=seal_service(db, BETA_SIGNUP_EMAIL, address), email_hmac=digest, status="waiting", consent_at=now, created_at=now, queued_at=now)
         db.add(record)
     try:
         db.commit()
@@ -286,7 +286,7 @@ def submit_feedback(db: Session, key: Key, answers: dict, now: datetime | None =
     if not phase:
         raise HTTPException(status_code=404, detail="Cette clé ne participe pas à la bêta.")
     is_final = in_final_window(phase, now, key.created_at)
-    db.add(BetaFeedback(key_id=key.id, submitted_at=now, is_final=is_final, answers=encrypt(json.dumps(answers, ensure_ascii=False))[0]))
+    db.add(BetaFeedback(key_id=key.id, submitted_at=now, is_final=is_final, answers=seal_service(db, BETA_FEEDBACK_ANSWERS, json.dumps(answers, ensure_ascii=False))))
     if is_final:
         key.final_feedback_at = now
         key.feedback_due_at = None
@@ -356,7 +356,7 @@ def expire_unused_codes(db: Session, now: datetime) -> int:
     for access, record in expired:
         access.status = "released"
         record.status = "expired"
-        address = decrypt(record.email, 2)
+        address = unseal_service(db, BETA_SIGNUP_EMAIL, record.email)
         db.commit()
         try:
             email_service.send_beta_code_expired(address, signup_url(record.phase))
