@@ -39,6 +39,7 @@ services:
       - ${STACK_ENV_FILE:?}
     environment:
       DATABASE_URL: postgresql://veilix_app:${DB_APP_PASSWORD:?}@db:5432/veilix
+      APP_ENV: ${APP_ENV:?}
       CLIENT_IP_HEADER: X-Real-IP
     ports:
       - "127.0.0.1:${API_PORT:?}:8000"

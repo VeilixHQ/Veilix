@@ -6,6 +6,13 @@ import sys
 from pathlib import Path
 
 BACKEND = Path(__file__).resolve().parent.parent
+DEPLOY = BACKEND.parent / "deploy" / "app"
+CLE_MAITRESSE_SCALEWAY = {"KEK_PROVIDER": "scaleway", "KEK_SCALEWAY_KEY_ID": "cle-de-test", "KEK_SCALEWAY_SECRET_KEY": "secret-de-test"}
+
+
+def demarrer_la_configuration(**reglages):
+    env = dict(os.environ, **reglages)
+    return subprocess.run([sys.executable, "-c", "import app.core.config"], cwd=BACKEND, env=env, capture_output=True, text=True, timeout=60)
 
 
 def test_en_tetes_de_securite(client):
@@ -38,7 +45,7 @@ def test_en_production_documentation_masquee_et_hsts_actif():
         "print(c.get('/docs').status_code, c.get('/redoc').status_code, c.get('/openapi.json').status_code)\n"
         "print(c.get('/').headers.get('strict-transport-security'))\n"
     )
-    env = dict(os.environ, APP_ENV="production", CLIENT_IP_HEADER="X-Real-IP")
+    env = dict(os.environ, APP_ENV="production", CLIENT_IP_HEADER="X-Real-IP", **CLE_MAITRESSE_SCALEWAY)
     resultat = subprocess.run([sys.executable, "-c", script], cwd=BACKEND, env=env, capture_output=True, text=True, timeout=60)
     assert resultat.returncode == 0, resultat.stderr
     codes, hsts = resultat.stdout.strip().splitlines()
@@ -103,7 +110,7 @@ def test_variation_d_ecriture_d_une_ip_ne_change_pas_de_compartiment(monkeypatch
 
 def test_production_refuse_de_demarrer_sans_secrets():
     env = {k: v for k, v in os.environ.items() if k not in ("HMAC_SECRET",)}
-    env.update(APP_ENV="production", HMAC_SECRET="")
+    env.update(APP_ENV="production", HMAC_SECRET="", **CLE_MAITRESSE_SCALEWAY)
     resultat = subprocess.run([sys.executable, "-c", "import app.core.config"], cwd=BACKEND, env=env, capture_output=True, text=True, timeout=60)
     assert resultat.returncode != 0
     assert "Configuration de production incomplète" in resultat.stderr
@@ -116,7 +123,7 @@ def test_production_refuse_de_demarrer_sans_secrets():
     ({"CLIENT_IP_HEADER": ""}, "CLIENT_IP_HEADER"),
 ])
 def test_production_refuse_une_configuration_locale(reglages, message):
-    env = dict(os.environ, APP_ENV="production", CLIENT_IP_HEADER="X-Real-IP", FRONTEND_URL="https://veilix.fr", CORS_ORIGINS="https://veilix.fr")
+    env = dict(os.environ, APP_ENV="production", CLIENT_IP_HEADER="X-Real-IP", FRONTEND_URL="https://veilix.fr", CORS_ORIGINS="https://veilix.fr", **CLE_MAITRESSE_SCALEWAY)
     env.update(reglages)
     resultat = subprocess.run([sys.executable, "-c", "import app.core.config"], cwd=BACKEND, env=env, capture_output=True, text=True, timeout=60)
     assert resultat.returncode != 0
@@ -124,9 +131,44 @@ def test_production_refuse_une_configuration_locale(reglages, message):
 
 
 def test_production_demarre_avec_une_configuration_complete():
-    env = dict(os.environ, APP_ENV="production", CLIENT_IP_HEADER="X-Real-IP", FRONTEND_URL="https://veilix.fr", CORS_ORIGINS="https://veilix.fr,https://www.veilix.fr")
+    env = dict(os.environ, APP_ENV="production", CLIENT_IP_HEADER="X-Real-IP", FRONTEND_URL="https://veilix.fr", CORS_ORIGINS="https://veilix.fr,https://www.veilix.fr", **CLE_MAITRESSE_SCALEWAY)
     resultat = subprocess.run([sys.executable, "-c", "import app.core.config"], cwd=BACKEND, env=env, capture_output=True, text=True, timeout=60)
     assert resultat.returncode == 0, resultat.stderr
+
+
+PRODUCTION_COMPLETE = {"CLIENT_IP_HEADER": "X-Real-IP", "FRONTEND_URL": "https://veilix.fr", "CORS_ORIGINS": "https://veilix.fr"}
+
+
+def test_production_refuse_une_cle_maitresse_locale():
+    resultat = demarrer_la_configuration(APP_ENV="production", KEK_PROVIDER="local", **PRODUCTION_COMPLETE)
+    assert resultat.returncode != 0
+    assert "KEK_PROVIDER" in resultat.stderr
+
+
+def test_staging_garde_les_controles_de_production_avec_une_cle_locale():
+    assert demarrer_la_configuration(APP_ENV="staging", KEK_PROVIDER="local", **PRODUCTION_COMPLETE).returncode == 0
+    refus = demarrer_la_configuration(APP_ENV="staging", KEK_PROVIDER="local", **dict(PRODUCTION_COMPLETE, CLIENT_IP_HEADER=""))
+    assert refus.returncode != 0
+    assert "CLIENT_IP_HEADER" in refus.stderr
+
+
+@pytest.mark.parametrize("valeur", ["prod", "prodution", "live", ""])
+def test_environnement_inconnu_refuse(valeur):
+    resultat = demarrer_la_configuration(APP_ENV=valeur, **CLE_MAITRESSE_SCALEWAY, **PRODUCTION_COMPLETE)
+    assert resultat.returncode != 0
+    assert "APP_ENV" in resultat.stderr
+
+
+def test_gabarit_de_production_place_la_cle_maitresse_chez_scaleway():
+    lignes = (DEPLOY / "env.example").read_text(encoding="utf-8").splitlines()
+    assert "KEK_PROVIDER=scaleway" in lignes
+    assert "APP_ENV=production" in lignes
+
+
+def test_la_pile_impose_un_environnement_explicite_a_l_api():
+    compose = (DEPLOY / "compose.yml").read_text(encoding="utf-8")
+    service_api = compose.split("\n  api:\n", 1)[1].split("\n  web:\n", 1)[0]
+    assert "APP_ENV: ${APP_ENV:?}" in service_api
 
 
 def test_aucun_journal_d_acces_avec_les_ip():

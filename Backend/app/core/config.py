@@ -30,7 +30,8 @@ KEK_SCALEWAY_KEY_ID = os.getenv("KEK_SCALEWAY_KEY_ID", "").strip()
 KEK_SCALEWAY_SECRET_KEY = os.getenv("KEK_SCALEWAY_SECRET_KEY", "").strip()
 DEK_CACHE_SECONDS   = int(os.getenv("DEK_CACHE_SECONDS", "300"))
 APP_ENV             = os.getenv("APP_ENV", "development").strip().lower()
-IS_PRODUCTION       = APP_ENV == "production"
+APP_ENVIRONMENTS    = ("development", "test", "staging", "production")
+IS_PRODUCTION       = APP_ENV in ("staging", "production")
 CLIENT_IP_HEADER    = os.getenv("CLIENT_IP_HEADER", "").strip()
 CORS_ORIGINS        = [
     origin.strip()
@@ -38,6 +39,8 @@ CORS_ORIGINS        = [
     if origin.strip()
 ]
 
+if APP_ENV not in APP_ENVIRONMENTS:
+    raise RuntimeError("APP_ENV doit valoir « development », « test », « staging » ou « production ».")
 if not DATABASE_URL:
     raise RuntimeError("DATABASE_URL manquante dans les variables d'environnement (.env).")
 if DATABASE_URL.startswith("postgres://"):
@@ -48,6 +51,8 @@ if KEK_PROVIDER == "transit" and not (KEK_TRANSIT_ADDR and KEK_TRANSIT_TOKEN):
     raise RuntimeError("KEK_PROVIDER=transit nécessite KEK_TRANSIT_ADDR et KEK_TRANSIT_TOKEN.")
 if KEK_PROVIDER == "scaleway" and not (KEK_SCALEWAY_KEY_ID and KEK_SCALEWAY_SECRET_KEY):
     raise RuntimeError("KEK_PROVIDER=scaleway nécessite KEK_SCALEWAY_KEY_ID et KEK_SCALEWAY_SECRET_KEY.")
+if APP_ENV == "production" and KEK_PROVIDER == "local":
+    raise RuntimeError("En production, la clé maîtresse doit rester hors du serveur : KEK_PROVIDER doit valoir « scaleway » ou « transit ».")
 if IS_PRODUCTION and not all((ENCRYPTION_KEY, HMAC_SECRET, MAILGUN_SIGNING_KEY, MAILGUN_API_KEY, MAILGUN_DOMAIN)):
     raise RuntimeError("Configuration de production incomplète : ENCRYPTION_KEY, HMAC_SECRET et les variables Mailgun sont obligatoires.")
 
