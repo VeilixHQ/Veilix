@@ -467,6 +467,16 @@ def test_verdict_spf_injecte_ne_masque_pas_l_usurpation(client_reel, mailgun, al
     assert sender_auth.forward_trust(douteux, "securite@boutique.example", "rebond@attaquant.example", None) == sender_auth.SUSPECT
 
 
+@pytest.mark.parametrize("entetes", [
+    [["X-Mailgun-Spf", "Fail"], ["X-Mailgun-Dkim-Check-Result", "Fail"], ["X-Mailgun-Spf", "Pass"], ["X-Mailgun-Dkim-Check-Result", "Pass"]],
+    [["X-Mailgun-Spf", "Pass"], ["X-Mailgun-Dkim-Check-Result", "Pass"], ["X-Mailgun-Spf", "Fail"], ["X-Mailgun-Dkim-Check-Result", "Fail"]],
+    [["X-Mailgun-Spf", "Fail"], ["X-Mailgun-Dkim-Check-Result", "Pass"], ["X-Mailgun-Dkim-Check-Result", "Fail"]],
+])
+def test_verdicts_spf_et_dkim_injectes_ensemble_ne_masquent_pas_l_usurpation(client_reel, mailgun, alias, dns_hors_ligne, entetes):
+    assert usurpation(client_reel, alias, "boutique.example", entetes).json() == {"status": "ignored"}
+    assert mailgun.messages == []
+
+
 def test_domaine_dmarc_quarantine_etiquete(client_reel, mailgun, alias, dns_hors_ligne):
     dns_hors_ligne["boutique.example"] = "quarantine"
     assert usurpation(client_reel, alias, "boutique.example", SPF_OK).json() == {"status": "forwarded"}
