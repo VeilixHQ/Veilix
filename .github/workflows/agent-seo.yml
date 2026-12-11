@@ -93,8 +93,9 @@ jobs:
           set -euo pipefail
           BRANCH="agent-seo/$(date -u +%Y%m%d-%H%M)"
           AUTH=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
-          git -c core.hooksPath=/dev/null -c http.https://github.com/.extraheader="AUTHORIZATION: basic $AUTH" \
-            push "https://github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/$BRANCH"
+          GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.https://github.com/.extraheader" GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $AUTH" \
+            GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 \
+            git -c core.hooksPath=/dev/null push "https://github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/$BRANCH"
           TITLE=$(cat .agent-seo/title)
           BODY="$(cat .agent-seo/body)
 
@@ -113,7 +114,7 @@ jobs:
           URL: ${{ steps.pr.outputs.url }}
         run: |
           [ -z "$TOKEN" ] && exit 0
-          curl -fsS "https://api.telegram.org/bot$TOKEN/sendMessage" --data-urlencode "chat_id=$CHAT" --data-urlencode "text=📝 Agent SEO : « $TITLE » est prêt à relire : $URL"
+          printf 'url = "https://api.telegram.org/bot%s/sendMessage"\n' "$TOKEN" | curl -fsS -K - --data-urlencode "chat_id=$CHAT" --data-urlencode "text=📝 Agent SEO : « $TITLE » est prêt à relire : $URL"
 
   alert-failure:
     needs: agent
@@ -127,4 +128,4 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           [ -z "$TOKEN" ] && exit 0
-          curl -fsS "https://api.telegram.org/bot$TOKEN/sendMessage" --data-urlencode "chat_id=$CHAT" --data-urlencode "text=🛑 Agent SEO : aucune modification proposée, la vérification a échoué après plusieurs tentatives. Le site n'a pas été touché. Détails : $RUN_URL"
+          printf 'url = "https://api.telegram.org/bot%s/sendMessage"\n' "$TOKEN" | curl -fsS -K - --data-urlencode "chat_id=$CHAT" --data-urlencode "text=🛑 Agent SEO : aucune modification proposée, la vérification a échoué après plusieurs tentatives. Le site n'a pas été touché. Détails : $RUN_URL"
