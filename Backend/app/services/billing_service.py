@@ -198,6 +198,17 @@ def _price_of(subscription: dict) -> str | None:
     return (items[0].get("price") or {}).get("id")
 
 
+def _apply_pack(db: Session, key: Key, paid: bool) -> None:
+    if not paid and key.founder_number is None:
+        key.plan = "pack"
+        return
+    try:
+        pack_service.grant_pack(db, key)
+    except pack_service.PackSoldOut:
+        logger.error("Pack de lancement payé alors qu'il est épuisé : remboursement manuel à prévoir.")
+        key.plan = "pro"
+
+
 def apply_subscription(db: Session, key: Key, subscription: dict) -> None:
     status = str(subscription.get("status") or "")
     key.stripe_subscription_id = subscription.get("id") or key.stripe_subscription_id
@@ -207,11 +218,7 @@ def apply_subscription(db: Session, key: Key, subscription: dict) -> None:
     if status in ACCESS_STATUSES:
         plan = plan_of_price(_price_of(subscription))
         if plan == "pack":
-            try:
-                pack_service.grant_pack(db, key)
-            except pack_service.PackSoldOut:
-                logger.error("Pack de lancement payé alors qu'il est épuisé : remboursement manuel à prévoir.")
-                key.plan = "pro"
+            _apply_pack(db, key, paid=status == "active")
         elif plan == "pro":
             key.plan = "pro"
         if key.status == "pending_payment":
