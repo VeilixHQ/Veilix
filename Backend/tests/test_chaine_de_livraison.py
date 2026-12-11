@@ -56,3 +56,33 @@ def test_aucun_fichier_versionne_n_est_masque_par_les_regles_d_exclusion(tmp_pat
     depot_vierge = _ignores_versionnes(tmp_path)
     suivis = _git("ls-files").stdout.splitlines()
     assert _chemins_ignores(depot_vierge, suivis) == set()
+
+
+def _workflows():
+    return sorted((DEPOT / ".github" / "workflows").glob("*.yml"))
+
+
+def _etapes_checkout(contenu):
+    lignes = contenu.splitlines()
+    for numero, ligne in enumerate(lignes):
+        if "uses: actions/checkout@" not in ligne:
+            continue
+        retrait = len(ligne) - len(ligne.lstrip(" -"))
+        bloc = []
+        for suite in lignes[numero + 1:]:
+            if suite.strip() and len(suite) - len(suite.lstrip(" ")) < retrait:
+                break
+            if suite.lstrip().startswith("- "):
+                break
+            bloc.append(suite.strip())
+        yield numero + 1, bloc
+
+
+def test_aucun_checkout_ne_laisse_le_jeton_dans_la_configuration_git():
+    fautifs = [
+        f"{workflow.name}:{numero}"
+        for workflow in _workflows()
+        for numero, bloc in _etapes_checkout(workflow.read_text())
+        if "persist-credentials: false" not in bloc
+    ]
+    assert fautifs == []

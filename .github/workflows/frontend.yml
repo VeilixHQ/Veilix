@@ -43,6 +43,8 @@ jobs:
         working-directory: veilix-frontend
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-node@v4
         with:
@@ -86,6 +88,8 @@ jobs:
         working-directory: veilix-frontend
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-node@v4
         with:
@@ -100,6 +104,8 @@ jobs:
         run: npx playwright test tests/visual.spec.ts --trace off --update-snapshots=all
 
       - name: Enregistrement sur la branche
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           if [ -z "$(git status --porcelain tests/__screenshots__)" ]; then
@@ -110,4 +116,5 @@ jobs:
           git config user.email unknown.13kr@gmail.com
           git add tests/__screenshots__
           git commit -m "Mise à jour des captures de référence"
-          git push origin "HEAD:${GITHUB_REF_NAME}"
+          AUTH=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          git -c core.hooksPath=/dev/null -c http.https://github.com/.extraheader="AUTHORIZATION: basic $AUTH" push "https://github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/${GITHUB_REF_NAME}"
