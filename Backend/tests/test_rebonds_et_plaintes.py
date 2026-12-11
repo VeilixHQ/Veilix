@@ -54,7 +54,7 @@ def test_destination_suspendue_reconfirmee_apres_purge_de_la_liste_de_suppressio
     with engine.begin() as conn:
         conn.execute(text("UPDATE destination_verifications SET last_sent_at = last_sent_at - interval '3 minutes'"))
     assert client_reel.post(f"/alias/{alias['id']}/resend-confirmation", headers=entetes(alias["cle"])).status_code == 200
-    assert mailgun.suppressions == ["bounces/alice%40example.com", "complaints/alice%40example.com", "unsubscribes/alice%40example.com"]
+    assert mailgun.suppressions == ["bounces/alice%40example.com"]
     lien = lien_de_confirmation(mailgun.envoyes_a(ADRESSE_REELLE)[-1].data)
     assert client_reel.post("/destination/confirm", json={"token": jeton_de(lien)}).json()["activated_aliases"] == 1
     assert statut_alias(db, alias) == "active"
@@ -119,6 +119,28 @@ def test_plaintes_repetees_suspendent_la_destination(client_reel, mailgun, alias
     assert evenement(client_reel, "complained", ADRESSE_REELLE, transfert_de(autres[1])).json() == {"status": "suspended"}
     assert statut_alias(db, autres[2]) == "pending"
     assert sante(db).reason == "complaint"
+
+
+def test_destination_suspendue_pour_plaintes_jamais_relancee_sans_preuve(client_reel, mailgun, alias, db):
+    autres = [creer_alias(client_reel, mailgun, cle=alias["cle"]) for _ in range(3)]
+    for cible in (alias, *autres[:2]):
+        evenement(client_reel, "complained", ADRESSE_REELLE, transfert_de(cible))
+    assert sante(db).state == "suspended" and sante(db).reason == "complaint"
+    assert statut_alias(db, autres[2]) == "pending"
+    with engine.begin() as conn:
+        conn.execute(text("UPDATE destination_verifications SET last_sent_at = last_sent_at - interval '3 minutes'"))
+    mailgun.vider()
+    mailgun.suppressions.clear()
+    refus = client_reel.post(f"/alias/{autres[2]['id']}/resend-confirmation", headers=entetes(alias["cle"]))
+    assert refus.status_code == 409
+    assert refus.json()["detail"] == "DESTINATION_COMPLAINED"
+    ajout = client_reel.post("/destinations", headers=entetes(alias["cle"]), json={"email": ADRESSE_REELLE})
+    assert ajout.status_code == 409
+    nouveau = client_reel.post("/alias", headers=entetes(alias["cle"]), json={"destination_email": ADRESSE_REELLE}).json()
+    assert nouveau["confirmation_sent"] is False
+    assert mailgun.suppressions == []
+    assert mailgun.envoyes_a(ADRESSE_REELLE) == []
+    assert sante(db).state == "suspended"
 
 
 def test_reponse_non_remise_signalee_au_seul_proprietaire(client_reel, mailgun, alias, db):
