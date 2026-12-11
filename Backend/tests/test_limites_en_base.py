@@ -79,26 +79,38 @@ def test_ip_differentes_comptees_separement(client):
     assert client.post("/key/register", json={"key_id": nouvelle_cle()}, headers={"X-Real-IP": "192.0.2.2"}).status_code != 429
 
 
+EMPREINTE = "e" * 64
+
+
 def test_jeton_webhook_stocke_en_empreinte_et_refuse_au_rejeu():
     jeton = "a1" * 25
-    assert mailgun.claim_token(jeton) is True
-    assert mailgun.claim_token(jeton) is False
+    assert mailgun.claim_token(jeton, EMPREINTE) is True
+    assert mailgun.claim_token(jeton, EMPREINTE) is False
     enregistrement = lignes("webhook_tokens")[0]
     assert enregistrement["token_hash"] != jeton
     engine.dispose()
-    assert mailgun.claim_token(jeton) is False
+    assert mailgun.claim_token(jeton, EMPREINTE) is False
 
 
 def test_jeton_libere_si_le_traitement_echoue():
     jeton = "b2" * 25
-    assert mailgun.claim_token(jeton)
+    assert mailgun.claim_token(jeton, EMPREINTE)
     mailgun.release_token(jeton)
-    assert mailgun.claim_token(jeton)
+    assert mailgun.claim_token(jeton, EMPREINTE)
+
+
+def test_jeton_libere_refuse_pour_un_autre_contenu():
+    jeton = "e5" * 25
+    assert mailgun.claim_token(jeton, EMPREINTE)
+    mailgun.release_token(jeton)
+    assert mailgun.claim_token(jeton, "f" * 64) is False
+    assert mailgun.token_content_differs(jeton, "f" * 64) is True
+    assert mailgun.claim_token(jeton, EMPREINTE) is True
 
 
 def test_vieux_jetons_purges():
-    mailgun.claim_token("c3" * 25)
+    mailgun.claim_token("c3" * 25, EMPREINTE)
     with engine.begin() as conn:
         conn.execute(text("UPDATE webhook_tokens SET claimed_at = now() - interval '13 hours'"))
-    mailgun.claim_token("d4" * 25)
+    mailgun.claim_token("d4" * 25, EMPREINTE)
     assert len(lignes("webhook_tokens")) == 1

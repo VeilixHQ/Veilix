@@ -18,16 +18,24 @@ DONE = "done"
 _PURGE_TOKENS = text("DELETE FROM webhook_tokens WHERE claimed_at < now() - make_interval(secs => :age)")
 _CLAIM_TOKEN = text(
     """
-    INSERT INTO webhook_tokens (token_hash, claimed_at) VALUES (:token_hash, now())
-    ON CONFLICT (token_hash) DO UPDATE SET claimed_at = now()
+    INSERT INTO webhook_tokens (token_hash, claimed_at, content_hash) VALUES (:token_hash, now(), :content_hash)
+    ON CONFLICT (token_hash) DO UPDATE SET
+        claimed_at = now(),
+        released_at = NULL,
+        content_hash = COALESCE(webhook_tokens.content_hash, EXCLUDED.content_hash)
         WHERE webhook_tokens.completed_at IS NULL
-          AND webhook_tokens.claimed_at < now() - make_interval(secs => :lease)
+          AND (webhook_tokens.released_at IS NOT NULL
+               OR webhook_tokens.claimed_at < now() - make_interval(secs => :lease))
+          AND (webhook_tokens.content_hash IS NULL OR webhook_tokens.content_hash = EXCLUDED.content_hash)
     RETURNING token_hash
     """
 )
 _TOKEN_COMPLETED = text("SELECT completed_at IS NOT NULL FROM webhook_tokens WHERE token_hash = :token_hash")
+_TOKEN_CONTENT_DIFFERS = text(
+    "SELECT content_hash IS NOT NULL AND content_hash <> :content_hash FROM webhook_tokens WHERE token_hash = :token_hash"
+)
 _COMPLETE_TOKEN = text("UPDATE webhook_tokens SET completed_at = now() WHERE token_hash = :token_hash")
-_RELEASE_TOKEN = text("DELETE FROM webhook_tokens WHERE token_hash = :token_hash AND completed_at IS NULL")
+_RELEASE_TOKEN = text("UPDATE webhook_tokens SET released_at = now() WHERE token_hash = :token_hash AND completed_at IS NULL")
 
 _PURGE_MESSAGES = text("DELETE FROM inbound_messages WHERE claimed_at < now() - make_interval(secs => :age)")
 _CLAIM_MESSAGE = text(
@@ -67,16 +75,27 @@ def _token_hash(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
-def claim_token(token: str) -> bool:
+def content_fingerprint(material: str) -> str:
+    return hmac.new((HMAC_SECRET or "").encode(), f"webhook-content:{material}".encode(), hashlib.sha256).hexdigest()
+
+
+def claim_token(token: str, fingerprint: str) -> bool:
     with engine.begin() as conn:
         conn.execute(_PURGE_TOKENS, {"age": MAX_SIGNATURE_AGE_SECONDS})
-        claimed = conn.execute(_CLAIM_TOKEN, {"token_hash": _token_hash(token), "lease": LEASE_SECONDS}).first()
+        claimed = conn.execute(
+            _CLAIM_TOKEN, {"token_hash": _token_hash(token), "lease": LEASE_SECONDS, "content_hash": fingerprint}
+        ).first()
     return claimed is not None
 
 
 def token_completed(token: str) -> bool:
     with engine.connect() as conn:
         return bool(conn.execute(_TOKEN_COMPLETED, {"token_hash": _token_hash(token)}).scalar())
+
+
+def token_content_differs(token: str, fingerprint: str) -> bool:
+    with engine.connect() as conn:
+        return bool(conn.execute(_TOKEN_CONTENT_DIFFERS, {"token_hash": _token_hash(token), "content_hash": fingerprint}).scalar())
 
 
 def complete_token(token: str) -> None:
