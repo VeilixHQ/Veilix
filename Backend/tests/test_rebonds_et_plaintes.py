@@ -4,6 +4,7 @@ from email.utils import parseaddr
 import pytest
 from sqlalchemy import text
 
+from app.core.encryption import hash_email
 from app.db.session import engine
 from app.models.alias import Alias
 from app.models.delivery import DestinationHealth
@@ -196,3 +197,33 @@ def test_aucune_adresse_dans_les_journaux_des_evenements(client_reel, mailgun, a
     journal = caplog.text.lower()
     for fragment in ("alice@", "jean.dupont", alias["alias_email"].split("@")[0]):
         assert fragment not in journal
+
+
+def etats_de_remise(db):
+    db.expire_all()
+    return db.query(DestinationHealth).filter(DestinationHealth.email_hmac == hash_email(ADRESSE_REELLE)).all()
+
+
+def test_suppression_du_compte_efface_l_etat_de_remise_de_ses_adresses(client_reel, mailgun, alias, db):
+    evenement(client_reel, "complained", ADRESSE_REELLE, transfert_de(alias))
+    assert etats_de_remise(db)[0].complaints == 1
+    assert client_reel.delete("/key/me", headers=entetes(alias["cle"])).status_code == 204
+    assert etats_de_remise(db) == []
+
+
+def test_suppression_du_compte_leve_la_suspension_mailgun_avant_d_effacer(client_reel, mailgun, alias, db):
+    evenement(client_reel, "failed", ADRESSE_REELLE, transfert_de(alias), gravite="permanent", raison="bounce")
+    assert etats_de_remise(db)[0].state == "suspended"
+    mailgun.suppressions.clear()
+    assert client_reel.delete("/key/me", headers=entetes(alias["cle"])).status_code == 204
+    assert etats_de_remise(db) == []
+    assert "bounces/alice%40example.com" in mailgun.suppressions
+
+
+def test_etat_de_remise_conserve_tant_qu_un_autre_compte_utilise_l_adresse(client_reel, mailgun, alias, db):
+    autre = creer_alias(client_reel, mailgun)
+    evenement(client_reel, "complained", ADRESSE_REELLE, transfert_de(alias))
+    assert client_reel.delete("/key/me", headers=entetes(alias["cle"])).status_code == 204
+    assert etats_de_remise(db)[0].complaints == 1
+    assert client_reel.delete("/key/me", headers=entetes(autre["cle"])).status_code == 204
+    assert etats_de_remise(db) == []
