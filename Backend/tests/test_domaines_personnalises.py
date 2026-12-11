@@ -301,6 +301,19 @@ def test_catch_all_ne_cree_rien_pour_un_expediteur_non_authentifie_ou_signale(cl
     assert emails == []
 
 
+def test_alias_supprime_d_un_domaine_catch_all_n_est_pas_recree(client, emails, dns, mailgun_domaines, db):
+    cle = inscrire(client, plan="pack")
+    catch_all_actif(client, cle, emails, dns)
+    assert recevoir(client, "boutique@exemple.fr").json() == {"status": "forwarded"}
+    cree = db.query(Alias).filter(Alias.alias_email == "boutique@exemple.fr").one()
+    assert client.delete(f"/alias/{cree.id}", headers=entetes(cle)).status_code == 200
+    emails.clear()
+    assert recevoir(client, "boutique@exemple.fr").json() == {"status": "ignored"}
+    assert db.query(Alias).filter(Alias.alias_email == "boutique@exemple.fr").count() == 0
+    assert emails == []
+    assert recevoir(client, "autre@exemple.fr").json() == {"status": "forwarded"}
+
+
 def test_catch_all_ne_cree_rien_si_la_destination_n_est_pas_confirmee(client, emails, dns, mailgun_domaines, db):
     cle = inscrire(client, plan="pack")
     catch_all_actif(client, cle, emails, dns, confirmer=False)

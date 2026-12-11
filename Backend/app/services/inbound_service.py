@@ -176,7 +176,7 @@ def _catch_all_domain(db: Session, recipient: str):
     if not local or not domain_name or is_internal(recipient):
         return None
     domain = domain_service.find_verified(db, domain_name)
-    if domain is None or not domain.catch_all:
+    if domain is None or not domain.catch_all or alias_service.was_deleted(db, domain.id, recipient):
         return None
     owner = db.get(Key, domain.key_id)
     if owner is None or not domain_service.pack_active(owner):
