@@ -58,7 +58,7 @@ def test_panne_du_relais_sortant_puis_reprise_sans_perte_ni_doublon(client_reel,
 
 def test_reprise_apres_arret_brutal_du_worker(client_reel, mailgun, alias):
     signature = signature_mailgun()
-    assert jetons.claim_token(signature["token"]) is True
+    assert jetons.claim_token(signature["token"], None) is True
 
     en_cours = recevoir(client_reel, alias["alias_email"], signature=signature)
     assert en_cours.status_code == 503
@@ -72,7 +72,7 @@ def test_reprise_apres_arret_brutal_du_worker(client_reel, mailgun, alias):
 
 
 def test_message_en_cours_par_un_autre_worker_puis_bail_expire(client_reel, mailgun, alias):
-    cle = jetons.message_key("<commande-7781@exemple.org>", alias["alias_email"], "jean.dupont@exemple.org")
+    cle = jetons.message_key("<commande-7781@exemple.org>", alias["alias_email"], "jean.dupont@exemple.org", True)
     assert jetons.claim_message(cle) == jetons.CLAIMED
 
     signature = signature_mailgun()
@@ -83,6 +83,25 @@ def test_message_en_cours_par_un_autre_worker_puis_bail_expire(client_reel, mail
     vieillir("inbound_messages", "claimed_at", 6)
     assert recevoir(client_reel, alias["alias_email"], signature=signature, entetes_mailgun=SPF_OK + IDENTIFIANT).json() == {"status": "forwarded"}
     assert len(mailgun.messages) == 1
+
+
+def test_faux_message_rejete_ne_consomme_pas_l_identifiant_du_vrai(client_reel, mailgun, alias):
+    identifiant = [["Message-Id", "<m-1@boutique.example>"]]
+    faux = [["X-Mailgun-Spf", "Fail"]] + identifiant
+    assert recevoir(client_reel, alias["alias_email"], expediteur="noreply@boutique.example", sender="rebond@attaquant.example", entetes_mailgun=faux).json() == {"status": "ignored"}
+    vrai = recevoir(client_reel, alias["alias_email"], expediteur="noreply@boutique.example", entetes_mailgun=SPF_OK + identifiant)
+    assert vrai.json() == {"status": "forwarded"}
+    assert len(mailgun.messages) == 1
+
+
+def test_faux_message_transfere_ne_consomme_pas_l_identifiant_du_vrai(client_reel, mailgun, alias):
+    identifiant = [["Message-Id", "<m-2@boutique.example>"]]
+    faux = [["X-Mailgun-Spf", "SoftFail"]] + identifiant
+    assert recevoir(client_reel, alias["alias_email"], expediteur="noreply@boutique.example", sender="rebond@attaquant.example", entetes_mailgun=faux).json() == {"status": "forwarded"}
+    vrai = recevoir(client_reel, alias["alias_email"], expediteur="noreply@boutique.example", entetes_mailgun=SPF_OK + identifiant)
+    assert vrai.json() == {"status": "forwarded"}
+    assert recevoir(client_reel, alias["alias_email"], expediteur="noreply@boutique.example", entetes_mailgun=SPF_OK + identifiant).json() == {"status": "duplicate"}
+    assert len(mailgun.messages) == 2
 
 
 def test_identifiant_sortant_stable_pour_dedoublonner_chez_le_destinataire(client_reel, mailgun, alias):
@@ -248,6 +267,37 @@ def test_inondation_d_un_alias_differee(client_reel, mailgun, alias, monkeypatch
     assert recevoir(client_reel, autre["alias_email"]).status_code == 200
 
 
+def test_inondation_par_un_expediteur_ne_bloque_pas_les_autres(client_reel, mailgun, alias, monkeypatch):
+    monkeypatch.setattr(config, "FORWARD_LIMIT_PER_SENDER_HOUR", 3)
+    monkeypatch.setattr(config, "FORWARD_LIMIT_PER_ALIAS_HOUR", 4)
+    statuts = [recevoir(client_reel, alias["alias_email"], expediteur=f"pub-{numero}@attaquant.example").status_code for numero in range(10)]
+    assert statuts == [200] * 3 + [503] * 7
+    legitime = recevoir(client_reel, alias["alias_email"], expediteur="Banque <alertes@banque.example>")
+    assert legitime.json() == {"status": "forwarded"}
+    assert len(mailgun.messages) == 4
+
+
+def test_messages_differes_non_comptes_dans_le_plafond_du_compte(client_reel, mailgun, alias, monkeypatch):
+    monkeypatch.setattr(config, "FORWARD_LIMIT_PER_SENDER_DAY", 2)
+    monkeypatch.setattr(config, "FORWARD_LIMIT_PER_KEY_DAY", 3)
+    autre = creer_alias(client_reel, mailgun, cle=alias["cle"])
+    statuts = [recevoir(client_reel, cible["alias_email"], expediteur="pub@attaquant.example").status_code for cible in (alias, autre) * 4]
+    assert statuts == [200, 200] + [503] * 6
+    assert recevoir(client_reel, autre["alias_email"], expediteur="alertes@banque.example").json() == {"status": "forwarded"}
+    assert recevoir(client_reel, alias["alias_email"], expediteur="alertes@banque.example").status_code == 503
+
+
+def test_expediteurs_non_authentifies_partagent_un_meme_plafond(client_reel, mailgun, alias, monkeypatch):
+    monkeypatch.setattr(config, "FORWARD_LIMIT_PER_SENDER_HOUR", 2)
+    douteux = [["X-Mailgun-Spf", "SoftFail"]]
+    statuts = [
+        recevoir(client_reel, alias["alias_email"], expediteur=f"x@domaine-{numero}.example", sender="rebond@attaquant.example", entetes_mailgun=douteux).status_code
+        for numero in range(3)
+    ]
+    assert statuts == [200, 200, 503]
+    assert recevoir(client_reel, alias["alias_email"]).json() == {"status": "forwarded"}
+
+
 @pytest.mark.parametrize("entetes_auto", [
     [["Auto-Submitted", "auto-replied"]],
     [["Auto-Submitted", "auto-generated; reason=oof"]],
@@ -352,13 +402,16 @@ def test_verdict_spf_injecte_ne_masque_pas_l_usurpation(client_reel, mailgun, al
     injecte = echec + [["X-Mailgun-Spf", "Pass"]]
     assert usurpation(client_reel, alias, "boutique.example", echec).json() == {"status": "ignored"}
     with caplog.at_level("WARNING", logger="veilix.sender_auth"):
-        assert usurpation(client_reel, alias, "boutique.example", injecte).json() == {"status": "forwarded"}
-    assert mailgun.messages[0].data["subject"] == "[Expéditeur non vérifié] Facture de novembre"
+        assert usurpation(client_reel, alias, "boutique.example", injecte).json() == {"status": "ignored"}
     assert "Verdict SPF/DKIM en double" in caplog.text
+    dns_hors_ligne["magasin.example"] = "quarantine"
+    assert usurpation(client_reel, alias, "magasin.example", injecte).json() == {"status": "ignored"}
     dns_hors_ligne["banque.example"] = "reject"
     assert usurpation(client_reel, alias, "banque.example", injecte).json() == {"status": "ignored"}
-    assert len(mailgun.messages) == 1
+    assert mailgun.messages == []
     assert sender_auth.obviously_spoofed([tuple(entete) for entete in injecte])
+    douteux = [("X-Mailgun-Spf", "SoftFail"), ("X-Mailgun-Spf", "Pass")]
+    assert sender_auth.forward_trust(douteux, "securite@boutique.example", "rebond@attaquant.example", None) == sender_auth.SUSPECT
 
 
 def test_domaine_dmarc_quarantine_etiquete(client_reel, mailgun, alias, dns_hors_ligne):
@@ -405,8 +458,7 @@ def test_lecture_des_politiques_dmarc(monkeypatch):
     assert len(appels) == avant
 
 
-def test_route_de_reponse_reservee_aux_expediteurs_authentifies_si_active(client_reel, mailgun, alias, monkeypatch, db):
-    monkeypatch.setattr(config, "REPLY_REQUIRE_AUTHENTICATED_SENDER", True)
+def test_route_de_reponse_reservee_aux_expediteurs_authentifies_par_defaut(client_reel, mailgun, alias, db):
     recevoir(client_reel, alias["alias_email"], entetes_mailgun=[["X-Mailgun-Spf", "SoftFail"]])
     douteux = mailgun.messages[0]
     assert douteux.message["Reply-To"] is None
@@ -418,16 +470,11 @@ def test_route_de_reponse_reservee_aux_expediteurs_authentifies_si_active(client
     assert db.query(ReplyRoute).count() == 1
 
 
-def test_fabrication_d_une_route_vers_une_victime_bornee_par_les_quotas(client_reel, mailgun, alias, monkeypatch):
-    monkeypatch.setattr(config, "REPLY_LIMIT_PER_KEY_HOUR", 1)
-    retours = []
+def test_aucune_route_vers_une_victime_depuis_un_expediteur_non_authentifie(client_reel, mailgun, alias, db):
     for victime in ("victime-1@cible.example", "victime-2@cible.example"):
         recevoir(client_reel, alias["alias_email"], expediteur=victime, sender="rebond@attaquant.example", entetes_mailgun=[["X-Mailgun-Spf", "SoftFail"]])
-        retours.append(parseaddr(mailgun.messages[-1].message["Reply-To"])[1])
-    mailgun.vider()
-    assert repondre(client_reel, retours[0]).json() == {"status": "replied"}
-    assert repondre(client_reel, retours[1]).status_code == 503
-    assert [envoi.data["to"] for envoi in mailgun.messages] == ["victime-1@cible.example"]
+        assert mailgun.messages[-1].message["Reply-To"] is None
+    assert db.query(ReplyRoute).count() == 0
 
 
 def test_nettoyage_de_l_adresse_reelle_insensible_a_la_casse_et_aux_encodages():

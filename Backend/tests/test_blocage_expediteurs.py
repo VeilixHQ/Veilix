@@ -77,3 +77,17 @@ def test_supprimer_l_alias_supprime_ses_blocages(client, alias_actif, db):
     bloquer(client, alias_actif, "a@b.fr")
     client.delete(f"/alias/{alias_actif['id']}", headers=entetes(alias_actif["cle"]))
     assert db.query(BlockedSender).count() == 0
+
+
+@pytest.mark.parametrize("motif, expediteur", [
+    ("@exemple.org", "news@exemple.org."),
+    ("news@exemple.org", "news@exemple.org."),
+    ("@exemple.org", "promo@news.exemple.org."),
+    ("@exämple.com", "a@xn--exmple-cua.com"),
+    ("@xn--exmple-cua.com", "a@exämple.com"),
+    ("a@exämple.com", "a@xn--exmple-cua.com."),
+])
+def test_blocage_insensible_au_point_final_et_a_la_forme_du_domaine(client, emails, alias_actif, motif, expediteur):
+    assert bloquer(client, alias_actif, motif).status_code == 200
+    assert recevoir(client, alias_actif["alias_email"], expediteur=f"Expéditeur <{expediteur}>").json() == {"status": "blocked"}
+    assert emails == []

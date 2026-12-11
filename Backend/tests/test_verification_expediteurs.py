@@ -108,16 +108,32 @@ def test_verdicts_ignores_si_le_filtre_mailgun_est_inactif(client_reel, mailgun,
     assert sujets(mailgun) == [ETIQUETTE, ETIQUETTE, SUJET]
 
 
-def test_verdicts_conserves_si_la_configuration_mailgun_est_illisible(monkeypatch):
+def test_verdicts_retires_si_la_configuration_mailgun_est_illisible(monkeypatch):
     appels = []
     monkeypatch.setattr(config, "MAILGUN_SETTINGS_CHECK", True)
     monkeypatch.setattr(mailgun_settings, "_spam_action", lambda domaine: appels.append(domaine))
-    assert mailgun_settings.verdicts_disabled("alias.veilix-tests.fr") is False
-    assert mailgun_settings.verdicts_disabled("alias.veilix-tests.fr") is False
+    assert mailgun_settings.verdicts_disabled("alias.veilix-tests.fr") is True
+    assert mailgun_settings.verdicts_disabled("alias.veilix-tests.fr") is True
     assert appels == ["alias.veilix-tests.fr"]
     monkeypatch.setattr(config, "MAILGUN_SETTINGS_CHECK", False)
     assert mailgun_settings.verdicts_disabled("autre.example") is False
     assert appels == ["alias.veilix-tests.fr"]
+
+
+def test_verdict_injecte_ignore_si_mailgun_injoignable(client_reel, mailgun, alias, monkeypatch, caplog):
+    import httpx
+
+    def injoignable(*args, **kwargs):
+        raise httpx.ConnectError("injoignable")
+
+    monkeypatch.setattr(config, "MAILGUN_SETTINGS_CHECK", True)
+    monkeypatch.setattr(mailgun_settings.httpx, "get", injoignable)
+    with caplog.at_level("ERROR"):
+        reponse = recevoir(client_reel, alias["alias_email"], expediteur="service@banque.example", entetes_mailgun=[["X-Mailgun-Spf", "Pass"], ["X-Mailgun-Dkim-Check-Result", "Pass"]])
+    assert reponse.json() == {"status": "forwarded"}
+    assert sujets(mailgun) == [ETIQUETTE]
+    assert mailgun.messages[0].message["Reply-To"] is None
+    assert "Configuration Mailgun illisible" in caplog.text
 
 
 def test_retrait_des_verdicts_mailgun():
