@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { ContentShell } from '@/components/content/ContentShell'
 import { articleJsonLd, pageMetadata } from '@/lib/seo'
 import { TableScroll } from '@/components/content/TableScroll'
+import { JsonLd } from '@/components/JsonLd'
 
 const PATH = '/email-jetable'
 const TITLE = 'Email jetable ou alias : lequel choisir pour protéger votre adresse ?'
@@ -34,7 +35,7 @@ function Table({ head, rows }: { head: string[]; rows: string[][] }) {
 export default function EmailJetable() {
   return (
     <ContentShell breadcrumb="Email jetable">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(articleJsonLd({ path: PATH, title: TITLE, description: DESCRIPTION, published: PUBLISHED, modified: UPDATED, breadcrumb: 'Email jetable', faq: FAQ })) }} />
+      <JsonLd data={articleJsonLd({ path: PATH, title: TITLE, description: DESCRIPTION, published: PUBLISHED, modified: UPDATED, breadcrumb: 'Email jetable', faq: FAQ })} />
 
       <h1>Email jetable ou alias : lequel choisir pour protéger votre adresse ?</h1>
       <p className="lead">Un email jetable, qu&apos;on appelle aussi adresse mail temporaire, mail éphémère, mail poubelle ou fausse adresse mail, sert à s&apos;inscrire quelque part sans donner sa vraie adresse. C&apos;est pratique pour un usage unique, mais risqué pour tout compte que vous comptez garder. L&apos;alias email répond au même besoin, en durable.</p>

@@ -6,6 +6,7 @@ import './globals.css'
 import '@/components/ui/ui.css'
 import { ChannelCapture } from '@/components/ChannelCapture'
 import { SkipLink } from '@/components/SkipLink'
+import { JsonLd } from '@/components/JsonLd'
 
 const sans = localFont({
   src: '../node_modules/@fontsource-variable/instrument-sans/files/instrument-sans-latin-wght-normal.woff2',
@@ -28,7 +29,7 @@ const mono = localFont({
 })
 
 const SITE_URL = 'https://veilix.fr'
-const DESCRIPTION = "Un alias email par site, votre adresse personnelle reste privée. Sans e-mail ni mot de passe, sans journal d'activité, open source et hébergé en Europe."
+const DESCRIPTION = "Un alias email par site, votre adresse reste privée. Sans mot de passe ni journal d'activité, open source, hébergé en Europe. Adresse de contact demandée en bêta."
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -80,7 +81,7 @@ const STRUCTURED_DATA = {
       '@id': `${SITE_URL}/#application`,
       name: 'Veilix',
       url: SITE_URL,
-      description: "Créez un alias email différent pour chaque site : les messages sont relayés vers votre adresse e-mail personnelle, qui reste privée. Sans e-mail ni mot de passe pour s'inscrire, adresses chiffrées, code open source sous licence AGPL-3.0, hébergé en Europe.",
+      description: "Créez un alias email différent pour chaque site : les messages sont relayés vers votre adresse e-mail personnelle, qui reste privée. Sans mot de passe, et sans e-mail pour se connecter (pendant la bêta, une adresse de contact chiffrée est demandée à l'inscription), adresses chiffrées, code open source sous licence AGPL-3.0, hébergé en Europe.",
       applicationCategory: 'SecurityApplication',
       operatingSystem: 'Web',
       inLanguage: 'fr-FR',
@@ -93,7 +94,7 @@ const STRUCTURED_DATA = {
         'Alertes de fuite',
         'Chiffrement PGP des e-mails relayés',
         'Clés API',
-        "Inscription sans e-mail ni mot de passe",
+        "Connexion sans e-mail ni mot de passe",
         'Hébergement dans l’Union européenne',
       ],
       offers: [
@@ -133,7 +134,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     <html lang={lang} data-scroll-behavior="smooth" className={`${sans.variable} ${mono.variable}`}>
       <body>
         <SkipLink lang={lang} />
-        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(STRUCTURED_DATA) }} />
+        <JsonLd data={STRUCTURED_DATA} />
         <ChannelCapture />
         {children}
       </body>

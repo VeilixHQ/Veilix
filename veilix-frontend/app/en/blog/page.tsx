@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { ContentShell } from '@/components/content/ContentShell'
 import { CATEGORY_LABELS_EN, formatDate, getAllPosts } from '@/lib/blog'
 import { SITE_URL, pageMetadata } from '@/lib/seo'
+import { JsonLd } from '@/components/JsonLd'
 
 const TITLE = 'Veilix Blog: data breaches, hacks and email protection'
 const DESCRIPTION = 'Data breaches and cyberattacks that expose your email address, explained from their official sources, with the right moves to keep your personal address private.'
@@ -31,7 +32,7 @@ export default function EnglishBlogIndex() {
 
   return (
     <ContentShell breadcrumb="Blog" lang="en">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+      <JsonLd data={jsonLd} />
       <h1>Data breaches, hacks and email protection</h1>
       <p className="lead">Each article breaks down a real breach or attack from its official sources, explains what was exposed and gives concrete steps to protect your personal email address.</p>
       <p>We only publish when real news calls for it, never filler. Prefer French? Read the <Link href="/blog" hrefLang="fr">French edition</Link>.</p>

@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { ContentShell } from '@/components/content/ContentShell'
 import { articleJsonLd, pageMetadata } from '@/lib/seo'
+import { JsonLd } from '@/components/JsonLd'
 
 const PATH = '/politique-anti-abus'
 const TITLE = 'Politique anti-abus de Veilix'
@@ -19,7 +20,7 @@ export const metadata: Metadata = pageMetadata({ path: PATH, title: 'Politique a
 export default function PolitiqueAntiAbus() {
   return (
     <ContentShell breadcrumb="Politique anti-abus">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(articleJsonLd({ path: PATH, title: TITLE, description: DESCRIPTION, published: UPDATED, modified: UPDATED, breadcrumb: 'Politique anti-abus', faq: FAQ })) }} />
+      <JsonLd data={articleJsonLd({ path: PATH, title: TITLE, description: DESCRIPTION, published: UPDATED, modified: UPDATED, breadcrumb: 'Politique anti-abus', faq: FAQ })} />
 
       <h1>Politique anti-abus</h1>
       <p className="lead">Un alias protège votre vie privée. Il ne doit jamais servir à nuire à quelqu&apos;un d&apos;autre. Cette page explique ce qui est interdit sur Veilix, comment le service limite les abus et comment nous signaler un problème.</p>

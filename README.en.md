@@ -6,7 +6,7 @@
 
 <p align="center">
   <strong>One email alias per site. Your personal address stays private.</strong><br>
-  No email or password, no activity logs, open source and hosted in Europe.
+  No password, no activity logs, open source and hosted in Europe. During the beta, a contact address is requested at sign-up.
 </p>
 
 <p align="center">
@@ -36,7 +36,7 @@ Timeline: invite-only private beta since December 1, 2026, public beta open to e
 | **One-click aliases** | A random address per site, with a note to remember who uses it |
 | **Inboxes** | Several confirmed destination addresses, one of them by default |
 | **Email forwarding** | Attachments included |
-| **Reply from the alias** | Reply without revealing your personal address |
+| **Reply from the alias** | Reply without revealing your personal address, to authenticated senders (SPF, DKIM or DMARC) |
 | **Sender blocking** | By address or whole domain, and in one click from every forwarded email |
 | **Switch-off from the email** | A link at the bottom of each message disables the alias, after confirmation |
 | **Statistics** | Forwarded and blocked messages per alias, unusual sender flags |
@@ -59,9 +59,10 @@ All prices include all taxes. VAT not applicable, article 293 B of the French Ge
 ## Privacy and security
 
 - **No password.** Your browser creates a key. To get it back on another device, you pick a **passkey** (WebAuthn, PRF extension), a **recovery file** or a **12-word phrase** (BIP39), and can combine them. The server only keeps an encrypted blob it cannot open. There is no email-based recovery.
-- **One encryption key per account.** Destination addresses, blocked senders and contacts are encrypted with AES-256-GCM using a key unique to each account. That key is itself encrypted by a master key that stays in **Scaleway Key Manager** (a French company, Paris): the server cannot export it.
-- **Encrypted at rest, not "zero knowledge".** To forward your emails, the server must be able to read your destination address. A stolen copy of the database or of a backup is not enough to read addresses, but a compromised running server could.
-- **No content kept, no request logs.** Emails are forwarded, not stored. The server only records technical errors.
+- **A contact address during the beta.** During the beta, a contact email address is requested at sign-up. It is encrypted with the account key, is never used to sign in and is deleted with the account.
+- **One encryption key per account.** Destination addresses, the contact address, blocked senders, contacts and the public PGP key are encrypted with AES-256-GCM using a key unique to each account. That key is itself encrypted by a master key that stays in **Scaleway Key Manager** (a French company, Paris): the server cannot export it.
+- **Encrypted at rest, not "zero knowledge".** To forward your emails, the server must be able to read your destination address. A stolen copy of the database or of a backup is not enough to read addresses, but a compromised running server or a full image of its disk would be.
+- **No content kept, no request logs.** Emails are forwarded, not stored. The server's technical logs contain no email address, no IP address and no content: they record errors and events such as a rejected message.
 - **European hosting.** Website, API and database run on a **Hetzner** server (a German company) in Helsinki, Finland, with encrypted backups every night. Emails still go through **Mailgun** (EU region), a US company subject to the CLOUD Act: sovereignty is therefore not complete, and replacing it is on the [roadmap](https://veilix.fr/feuille-de-route).
 - **Public code.** Everything running in production is in this repository.
 
@@ -84,7 +85,7 @@ Write to **security@veilix.fr** describing the issue and how to reproduce it, wi
 
 <img src=".github/architecture/infrastructure-en.png" alt="Your browser talks HTTPS to the Hetzner server. Caddy serves veilix.fr (Next.js site) and api.veilix.fr (FastAPI API), with PostgreSQL. The master key is at Scaleway, encrypted backups on a Hetzner Storage Box, emails go through Mailgun." width="100%">
 
-The website only displays the interface: your browser talks directly to the API, with the key it created. A single server runs two Docker stacks (production and staging) behind Caddy, with a firewall that only opens ports 80 and 443, automatic weekly updates and an encrypted backup every night. Everything is described in [`deploy/`](deploy/README.md).
+The website only displays the interface: your browser talks directly to the API, with the key it created. A single server runs two Docker stacks (production and staging) behind Caddy, with a firewall that only accepts incoming web traffic (ports 80 and 443) and ping, with SSH listening internally only, automatic weekly updates and an encrypted backup every night. Everything is described in [`deploy/`](deploy/README.md).
 
 ## Tech stack
 

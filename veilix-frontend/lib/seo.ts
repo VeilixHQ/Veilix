@@ -44,3 +44,15 @@ export function pageMetadata({ path, title, description }: { path: string; title
     twitter: { card: 'summary_large_image' as const, title, description },
   }
 }
+
+const JSON_LD_UNSAFE: Record<string, string> = {
+  '<': '\\u003c',
+  '>': '\\u003e',
+  '&': '\\u0026',
+  '\u2028': '\\u2028',
+  '\u2029': '\\u2029',
+}
+
+export function jsonLdHtml(data: unknown): string {
+  return JSON.stringify(data).replace(/[<>&\u2028\u2029]/g, character => JSON_LD_UNSAFE[character])
+}
