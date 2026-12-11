@@ -15,6 +15,7 @@ class Key(Base):
         CheckConstraint("credits >= 0", name="ck_keys_credits_positifs"),
         CheckConstraint("status IN ('active', 'suspended', 'pending_payment')", name="ck_keys_status"),
         CheckConstraint("founder_number BETWEEN 1 AND 100", name="ck_keys_founder_number"),
+        CheckConstraint("key_id LIKE 'h:%' AND length(key_id) = 66", name="ck_keys_key_id_hache"),
     )
 
     id = Column(Integer, primary_key=True, index=True)
@@ -38,7 +39,7 @@ class Key(Base):
     reply_complaints = Column(Integer, default=0, server_default="0", nullable=False)
     reply_complaints_since = Column(DateTime, nullable=True)
     pgp_public_key = Column(Text, nullable=True)
-    pgp_fingerprint = Column(String(64), nullable=True)
+    pgp_fingerprint = Column(Text, nullable=True)
     pgp_enabled = Column(Boolean, default=False, server_default=false(), nullable=False)
     pgp_protect_headers = Column(Boolean, default=True, server_default=true(), nullable=False)
     leak_alerts = Column(Boolean, default=True, server_default=true(), nullable=False)

@@ -4,6 +4,7 @@ import hmac
 import os
 import secrets
 import time
+from contextlib import contextmanager
 from pathlib import Path
 
 from dotenv import dotenv_values
@@ -91,7 +92,7 @@ def etat_propre(base_de_test):
     from app.db.session import engine
 
     with engine.begin() as conn:
-        conn.execute(text("TRUNCATE recovery_methods, acquisition_daily, beta_feedback, access_codes, beta_signups, launch_signups, destination_verifications, aliases, keys, rate_limits, webhook_tokens, inbound_messages, destination_health RESTART IDENTITY CASCADE"))
+        conn.execute(text("TRUNCATE recovery_methods, acquisition_daily, beta_feedback, access_codes, beta_signups, launch_signups, destination_verifications, aliases, keys, rate_limits, webhook_tokens, inbound_messages, destination_health, service_keys RESTART IDENTITY CASCADE"))
     yield
 
 
@@ -138,6 +139,21 @@ def db():
     session = SessionLocal()
     yield session
     session.close()
+
+
+@contextmanager
+def migrations_rejouees_depuis(revision: str):
+    import logging
+
+    etats = {nom: journal.disabled for nom, journal in logging.root.manager.loggerDict.items() if isinstance(journal, logging.Logger)}
+    configuration = Config(str(BACKEND / "alembic.ini"))
+    try:
+        command.downgrade(configuration, revision)
+        yield
+    finally:
+        command.upgrade(configuration, "head")
+        for nom, desactive in etats.items():
+            logging.getLogger(nom).disabled = desactive
 
 
 def nouvelle_cle() -> str:

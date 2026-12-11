@@ -10,9 +10,10 @@ from sqlalchemy.orm import Session
 
 from app.core import rate_limit
 from app.core.config import FRONTEND_URL, INTERNAL_DOMAINS
-from app.core.encryption import hash_email, is_encrypted
+from app.core.encryption import hash_email
 from app.core.envelope import seal, unseal
 from app.models.alias import Alias
+from app.models.custom_domain import CustomDomain
 from app.models.delivery import DestinationHealth
 from app.models.destination import DestinationVerification
 from app.services import email_service
@@ -173,14 +174,45 @@ def _alias_email(db: Session, key_id: int, email_hmac: str) -> str | None:
     alias = db.query(Alias).filter(Alias.key_id == key_id, Alias.email_hmac == email_hmac).first()
     if not alias:
         return None
-    stored = alias.destination_email
-    return unseal(db, key_id, stored, alias.key_version) if stored and is_encrypted(stored) else stored
+    return unseal(db, key_id, alias.destination_email, alias.key_version)
 
 
 def _email_of(db: Session, key_id: int, record: DestinationVerification | None, email_hmac: str) -> str | None:
     if record and record.email_encrypted:
         return unseal(db, key_id, record.email_encrypted)
     return _alias_email(db, key_id, email_hmac)
+
+
+def _destination_hmacs(db: Session, key_id: int) -> set[str]:
+    aliases = db.query(Alias.email_hmac).filter(Alias.key_id == key_id)
+    verifications = db.query(DestinationVerification.email_hmac).filter(DestinationVerification.key_id == key_id)
+    catch_alls = db.query(CustomDomain.catch_all_destination_hmac).filter(CustomDomain.key_id == key_id, CustomDomain.catch_all_destination_hmac.isnot(None))
+    return {email_hmac for (email_hmac,) in aliases.union(verifications, catch_alls).all() if email_hmac}
+
+
+def _used_by_another_account(db: Session, key_id: int, email_hmac: str) -> bool:
+    return any(
+        query.first() is not None
+        for query in (
+            db.query(Alias.id).filter(Alias.email_hmac == email_hmac, Alias.key_id != key_id),
+            db.query(DestinationVerification.id).filter(DestinationVerification.email_hmac == email_hmac, DestinationVerification.key_id != key_id),
+            db.query(CustomDomain.id).filter(CustomDomain.catch_all_destination_hmac == email_hmac, CustomDomain.key_id != key_id),
+        )
+    )
+
+
+def forget_delivery_health(db: Session, key_id: int) -> None:
+    for email_hmac in _destination_hmacs(db, key_id):
+        if _used_by_another_account(db, key_id, email_hmac):
+            continue
+        health = db.query(DestinationHealth).filter(DestinationHealth.email_hmac == email_hmac).with_for_update().first()
+        if not health:
+            continue
+        if health.state == "suspended":
+            address = _email_of(db, key_id, _find(db, key_id, email_hmac), email_hmac)
+            if address:
+                email_service.clear_suppression(address)
+        db.delete(health)
 
 
 def list_destinations(db: Session, key_id: int) -> list[dict]:

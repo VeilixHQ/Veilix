@@ -3,10 +3,13 @@ import warnings
 from email import policy
 
 import pytest
+from sqlalchemy import text
 
+from app.core import envelope
+from app.core.keys import stored_key_id
 from app.models.key import Key
 from app.services import email_service
-from tests.conftest import entetes, inscrire, jeton_de, lien_de_confirmation
+from tests.conftest import entetes, inscrire, jeton_de, lien_de_confirmation, migrations_rejouees_depuis
 from tests.test_reception_et_reponses import recevoir
 
 pysequoia = pytest.importorskip("pysequoia")
@@ -55,6 +58,52 @@ def test_cle_publique_acceptee_et_decrite(client, emails, paire):
     assert donnees["configured"] and donnees["enabled"]
     assert len(donnees["fingerprint"]) == 40
     assert any("alice@example.com" in uid for uid in donnees["user_ids"])
+
+
+def cle_pgp_en_base(db, cle):
+    return db.execute(text("SELECT pgp_public_key, pgp_fingerprint FROM keys WHERE key_id = :key_id"), {"key_id": stored_key_id(cle)}).one()
+
+
+def test_cle_publique_et_empreinte_jamais_en_clair_en_base(client, emails, db):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", DeprecationWarning)
+        secrete = pysequoia.Cert.generate("Test <dest@example.org>")
+    cle, _ = alias_pack(client, emails)
+    reponse = client.put("/pgp", headers=entetes(cle), json={"public_key": str(secrete)})
+    assert reponse.status_code == 200, reponse.text
+    empreinte = reponse.json()["fingerprint"]
+    assert empreinte == str(secrete.fingerprint).lower()
+    for valeur in cle_pgp_en_base(db, cle):
+        assert valeur.startswith("v3:")
+        assert "dest@example.org" not in valeur
+        assert "BEGIN PGP" not in valeur
+        assert empreinte not in valeur.lower()
+    envelope.forget()
+    decrite = client.get("/pgp", headers=entetes(cle)).json()
+    assert decrite["user_ids"] == ["Test <dest@example.org>"]
+    assert decrite["fingerprint"] == empreinte
+
+
+def test_migration_chiffre_les_cles_pgp_deja_enregistrees(client, emails, envois_mime, paire, db):
+    cle, alias = alias_pack(client, emails)
+    empreinte = str(paire[0].fingerprint).lower()
+    with migrations_rejouees_depuis("0028_identifiants_haches"):
+        db.execute(
+            text("UPDATE keys SET pgp_public_key = :armure, pgp_fingerprint = :empreinte, pgp_enabled = true WHERE key_id = :key_id"),
+            {"armure": paire[1], "empreinte": empreinte, "key_id": stored_key_id(cle)},
+        )
+        db.commit()
+
+    envelope.forget()
+    cle_publique, empreinte_stockee = cle_pgp_en_base(db, cle)
+    assert cle_publique.startswith("v3:") and empreinte_stockee.startswith("v3:")
+    assert empreinte not in empreinte_stockee.lower()
+    decrite = client.get("/pgp", headers=entetes(cle)).json()
+    assert decrite["fingerprint"] == empreinte
+    assert any("alice@example.com" in uid for uid in decrite["user_ids"])
+    assert recevoir(client, alias["alias_email"], **{"body-plain": "Code secret 4242"}).json() == {"status": "forwarded"}
+    assert b"4242" not in envois_mime[0][1]
+    dechiffrer(paire[0], envois_mime[0][1])
 
 
 def test_cle_secrete_refusee(client, emails, paire):

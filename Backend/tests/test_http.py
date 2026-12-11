@@ -121,6 +121,10 @@ def test_production_refuse_de_demarrer_sans_secrets():
     ({"CORS_ORIGINS": "https://veilix.fr,http://localhost:3000"}, "CORS_ORIGINS"),
     ({"FRONTEND_URL": "http://veilix.fr"}, "FRONTEND_URL"),
     ({"CLIENT_IP_HEADER": ""}, "CLIENT_IP_HEADER"),
+    ({"ENCRYPTION_KEY": "abc"}, "ENCRYPTION_KEY"),
+    ({"ENCRYPTION_KEY": "clé invalide !"}, "ENCRYPTION_KEY"),
+    ({"KEK_PROVIDER": "scaleway", "KEK_SCALEWAY_KEY_ID": "cle-1", "KEK_SCALEWAY_SECRET_KEY": "jeton", "KEK_SCALEWAY_API": "http://api.scaleway.com"}, "KEK_SCALEWAY_API"),
+    ({"KEK_PROVIDER": "transit", "KEK_TRANSIT_ADDR": "http://bao:8200", "KEK_TRANSIT_TOKEN": "jeton"}, "KEK_TRANSIT_ADDR"),
 ])
 def test_production_refuse_une_configuration_locale(reglages, message):
     env = dict(os.environ, APP_ENV="production", CLIENT_IP_HEADER="X-Real-IP", FRONTEND_URL="https://veilix.fr", CORS_ORIGINS="https://veilix.fr", **CLE_MAITRESSE_SCALEWAY)
@@ -130,8 +134,13 @@ def test_production_refuse_une_configuration_locale(reglages, message):
     assert message in resultat.stderr
 
 
-def test_production_demarre_avec_une_configuration_complete():
-    env = dict(os.environ, APP_ENV="production", CLIENT_IP_HEADER="X-Real-IP", FRONTEND_URL="https://veilix.fr", CORS_ORIGINS="https://veilix.fr,https://www.veilix.fr", **CLE_MAITRESSE_SCALEWAY)
+@pytest.mark.parametrize("fournisseur", [
+    CLE_MAITRESSE_SCALEWAY,
+    {"KEK_PROVIDER": "transit", "KEK_TRANSIT_ADDR": "https://bao.veilix.test:8200", "KEK_TRANSIT_TOKEN": "jeton"},
+])
+def test_production_demarre_avec_une_configuration_complete(fournisseur):
+    env = dict(os.environ, APP_ENV="production", CLIENT_IP_HEADER="X-Real-IP", FRONTEND_URL="https://veilix.fr", CORS_ORIGINS="https://veilix.fr,https://www.veilix.fr")
+    env.update(fournisseur)
     resultat = subprocess.run([sys.executable, "-c", "import app.core.config"], cwd=BACKEND, env=env, capture_output=True, text=True, timeout=60)
     assert resultat.returncode == 0, resultat.stderr
 

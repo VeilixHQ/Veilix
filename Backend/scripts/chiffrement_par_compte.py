@@ -4,7 +4,8 @@ from app.core import config
 from app.core.envelope import rewrap
 from app.db.session import SessionLocal
 from app.models.key import Key
-from app.services.reencryption_service import convert, remaining
+from app.models.service_key import ServiceKey
+from app.services.reencryption_service import convert, convert_service, remaining, remaining_service
 
 
 def main() -> None:
@@ -16,9 +17,9 @@ def main() -> None:
     db = SessionLocal()
     try:
         if args.dry_run:
-            print(f"Champs à convertir : {remaining(db)}.")
+            print(f"Champs à convertir : {remaining(db) + remaining_service(db)}.")
             return
-        converted = convert(db)
+        converted = convert(db) + convert_service(db)
         db.commit()
         rewrapped = 0
         if args.rewrap:
@@ -26,7 +27,11 @@ def main() -> None:
                 if rewrap(db, db.get(Key, key_id), config.KEK_PROVIDER):
                     rewrapped += 1
                     db.commit()
-        print(f"Champs convertis : {converted}. Clés de compte ré-enveloppées : {rewrapped}. Restants : {remaining(db)}.")
+            for service_key in db.query(ServiceKey).order_by(ServiceKey.name).all():
+                if rewrap(db, service_key, config.KEK_PROVIDER):
+                    rewrapped += 1
+                    db.commit()
+        print(f"Champs convertis : {converted}. Clés de compte ré-enveloppées : {rewrapped}. Restants : {remaining(db) + remaining_service(db)}.")
     finally:
         db.close()
 
