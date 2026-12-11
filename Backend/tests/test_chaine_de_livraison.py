@@ -165,3 +165,23 @@ def test_l_environnement_local_n_est_publie_que_sur_la_boucle_locale_et_suit_le_
     assert "APP_ENV: ${APP_ENV:-development}" in compose
     assert "${POSTGRES_PASSWORD:-" not in compose
     assert re.search(r"^POSTGRES_PASSWORD=$", (DEPOT / ".env.example").read_text(), re.MULTILINE)
+
+
+def _service(compose, nom):
+    bloc = re.search(rf"^  {nom}:\n((?:    .*\n|\n)+)", compose, re.MULTILINE)
+    assert bloc, nom
+    return bloc.group(1)
+
+
+def test_le_code_servi_par_le_site_n_est_pas_modifiable_par_le_processus_next():
+    dockerfile = (DEPOT / "veilix-frontend" / "Dockerfile").read_text()
+    etape_finale = dockerfile.rsplit("\nFROM ", 1)[1]
+    assert "--chown" not in etape_finale
+    assert "/app/.next/standalone" in etape_finale
+    assert 'CMD ["node", "server.js"]' in etape_finale
+    assert re.search(r'output:\s*"standalone"', (DEPOT / "veilix-frontend" / "next.config.ts").read_text())
+    exclusions = (DEPOT / "veilix-frontend" / ".dockerignore").read_text().split()
+    assert {"tests", "test-results", "playwright-report"} <= set(exclusions)
+    web = _service((DEPOT / "deploy" / "app" / "compose.yml").read_text(), "web")
+    assert "read_only: true" in web
+    assert "/app/.next/cache" in web
