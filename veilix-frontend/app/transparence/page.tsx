@@ -108,7 +108,7 @@ export default function Transparence() {
       <h2 id="parcours">Le parcours d&apos;un e-mail</h2>
       <ol>
         <li>Un expéditeur écrit à votre alias. Mailgun, notre prestataire d&apos;acheminement, reçoit le message dans sa région européenne.</li>
-        <li>Mailgun le transmet à l&apos;API de Veilix, hébergée à Helsinki (Finlande), avec une signature que Veilix vérifie.</li>
+        <li>Mailgun le transmet à l&apos;API de Veilix, hébergée à Falkenstein (Allemagne), avec une signature que Veilix vérifie.</li>
         <li>Veilix retrouve l&apos;alias, applique vos blocages, les contrôles anti-usurpation (SPF, DKIM, DMARC) et anti-spam, puis déchiffre votre adresse de destination en mémoire.</li>
         <li>Si vous avez ajouté une clé PGP, le message est chiffré (PGP/MIME) avant d&apos;être relayé.</li>
         <li>Mailgun remet le message à votre boîte. Veilix ne garde que les compteurs et une empreinte anti-doublon de 3 jours.</li>
@@ -119,7 +119,7 @@ export default function Transparence() {
       <Table
         head={['Prestataire', 'Rôle', 'Serveurs', 'Société', 'Ce qu’il peut journaliser']}
         rows={[
-          ['Hetzner', 'Serveur : site, API, base de données et sauvegardes chiffrées', 'Union européenne (Helsinki, Finlande)', 'Allemande', 'Aucun journal des requêtes. Journaux techniques sans adresse e-mail, sans adresse IP ni contenu'],
+          ['Hetzner', 'Serveur : site, API, base de données et sauvegardes chiffrées', 'Union européenne (serveur à Falkenstein, Allemagne ; sauvegardes à Helsinki, Finlande)', 'Allemande', 'Aucun journal des requêtes. Journaux techniques sans adresse e-mail, sans adresse IP ni contenu'],
           ['Scaleway', 'Clé maîtresse (Key Manager)', 'Union européenne (Paris)', 'Française', 'Demandes de déchiffrement des clés de compte, sans les adresses'],
           ['Mailgun', 'Réception et envoi des e-mails', 'Région européenne', 'Américaine', 'Messages le temps de leur remise, et événements (expéditeur, destinataire, statut) pour une durée fixée par son offre'],
           ['Stripe', 'Paiements', 'Selon Stripe', 'Américaine', 'Données de paiement, que Veilix ne voit pas'],

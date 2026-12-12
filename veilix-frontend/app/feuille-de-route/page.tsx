@@ -24,7 +24,7 @@ const AVAILABLE = [
   ['Récupération par passkey ou fichier', 'En plus de la phrase de 12 mots : passkey (Face ID, empreinte, Windows Hello) ou fichier de récupération, révocables à tout moment.'],
   ['Une clé de chiffrement par compte', 'Vos adresses sont chiffrées avec une clé propre à votre compte, elle-même protégée par une clé maîtresse hors de la base.'],
   ['Clé maîtresse dans un coffre européen', 'La clé maîtresse reste dans Scaleway Key Manager (société française, Paris) : le serveur ne peut pas l’exporter.'],
-  ['Hébergement européen', 'Site, API et base de données sur un serveur Hetzner (société allemande) à Helsinki, avec sauvegardes chiffrées chaque nuit.'],
+  ['Hébergement européen', 'Site, API et base de données sur un serveur Hetzner (société allemande) à Falkenstein, avec sauvegardes chiffrées chaque nuit à Helsinki.'],
 ]
 
 const NEXT = [

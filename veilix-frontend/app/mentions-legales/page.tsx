@@ -76,7 +76,7 @@ export default function MentionsLegales() {
               <p>
                 <strong>{isFr ? 'Hébergement du site, de l’API et des données' : 'Website, API and data hosting'} :</strong><br />
                 Hetzner Online GmbH, Industriestr. 25, 91710 Gunzenhausen, {isFr ? 'Allemagne' : 'Germany'}<br />
-                {isFr ? 'Serveur situé à Helsinki, Finlande (Union européenne)' : 'Server located in Helsinki, Finland (European Union)'}<br />
+                {isFr ? 'Serveur situé à Falkenstein, Allemagne (Union européenne)' : 'Server located in Falkenstein, Germany (European Union)'}<br />
                 <a href="https://www.hetzner.com" target="_blank" rel="noopener noreferrer" className="ui-link">hetzner.com</a>
               </p>
               <p>
