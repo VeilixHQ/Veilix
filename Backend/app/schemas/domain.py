@@ -37,4 +37,5 @@ class DomainResponse(BaseModel):
 class DomainCheckResponse(DomainResponse):
     ownership: bool
     receiving: bool
+    sending: bool = True
     lookup_failed: bool

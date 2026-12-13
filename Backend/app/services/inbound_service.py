@@ -155,9 +155,9 @@ def _outbound_id(dedupe_key: str | None, kind: str) -> str | None:
     return f"<{digest[:40]}@{config.SENDING_DOMAIN or config.DOMAIN}>"
 
 
-def _send(data: dict, files: list, domain: str | None = None) -> int:
+def _send(data: dict, files: list, domain: str | None = None, signer=None) -> int:
     try:
-        email_service.send_message(data, files, domain)
+        email_service.send_message(data, files, domain, signer)
         return len(files)
     except email_service.MailgunRejected:
         if not files:
@@ -165,7 +165,7 @@ def _send(data: dict, files: list, domain: str | None = None) -> int:
     degraded = dict(data)
     _with_notice(degraded, REFUSED_NOTICE)
     try:
-        email_service.send_message(degraded, [], domain)
+        email_service.send_message(degraded, [], domain, signer)
     except email_service.MailgunRejected:
         raise Rejected()
     return 0
@@ -258,7 +258,7 @@ def process_once(db: Session, message: InboundMessage) -> dict:
     return result
 
 
-def _catch_all_domain(db: Session, recipient: str):
+def catch_all_domain(db: Session, recipient: str):
     local, _, domain_name = recipient.partition("@")
     if not local or not domain_name or is_internal(recipient):
         return None
@@ -299,11 +299,11 @@ def _count_blocked(db: Session, alias: Alias | None) -> None:
 
 def _forward(db: Session, recipient: str, sender: str, message: InboundMessage) -> dict:
     alias = db.query(Alias).filter(Alias.alias_email == recipient).first()
-    catch_all_domain = None
+    catch_all_target = None
     destination = None
     if alias is None:
-        catch_all_domain = _catch_all_domain(db, recipient)
-        if catch_all_domain is None:
+        catch_all_target = catch_all_domain(db, recipient)
+        if catch_all_target is None:
             return dict(IGNORED)
     else:
         destination, refusal = _admit(db, alias, sender)
@@ -331,7 +331,7 @@ def _forward(db: Session, recipient: str, sender: str, message: InboundMessage) 
         if flagged or trust != sender_auth.AUTHENTICATED:
             logger.info("Catch-all : aucun alias créé pour un message indésirable ou un expéditeur non authentifié.")
             return dict(IGNORED)
-        alias = _catch_all(db, catch_all_domain, recipient)
+        alias = _catch_all(db, catch_all_target, recipient)
         if alias is None:
             return dict(IGNORED)
         destination, refusal = _admit(db, alias, sender)
@@ -388,14 +388,15 @@ def _relay(db: Session, alias: Alias, destination: str, sender: str, message: In
         _with_notice(data, NO_REPLY_NOTICE)
     action_service.add_footer(data, alias, reply_address)
     sending_domain = domain_service.sending_domain_for(db, alias)
+    signer = domain_service.signer_for(db, alias)
     cert = pgp_service.active_cert(owner_key)
     if cert is not None:
         try:
-            email_service.send_mime(destination, pgp_service.encrypted_mime(data, files, cert, owner_key.pgp_protect_headers), sending_domain)
+            email_service.send_mime(destination, pgp_service.encrypted_mime(data, files, cert, owner_key.pgp_protect_headers), sending_domain, signer)
         except email_service.MailgunRejected:
             raise Rejected()
         return len(files)
-    return _send(data, files, sending_domain)
+    return _send(data, files, sending_domain, signer)
 
 
 def _reply(db: Session, token: str, sender: str, message: InboundMessage) -> dict:
@@ -448,7 +449,7 @@ def _reply(db: Session, token: str, sender: str, message: InboundMessage) -> dic
     if removed:
         _with_notice(data, REMOVED_ATTACHMENT_NOTICE)
         logger.warning("Réponse : %d pièce(s) jointe(s) retirée(s), elles contenaient l'adresse réelle du titulaire.", len(removed))
-    sent = _send(data, files, domain_service.sending_domain_for(db, alias))
+    sent = _send(data, files, domain_service.sending_domain_for(db, alias), domain_service.signer_for(db, alias))
     if removed:
         try:
             email_service.send_reply_attachments_removed(owner, alias.alias_email, correspondent, removed)

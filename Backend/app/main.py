@@ -6,7 +6,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import PlainTextResponse
 from starlette.middleware.base import BaseHTTPMiddleware
-from app.routes import action, admin, alias, beta, billing, destination, domain, email, export, key, launch, pack, pgp, preferences, recovery, stats, tools
+from app.routes import action, admin, alias, beta, billing, destination, domain, email, export, key, launch, mail_hook, pack, pgp, preferences, recovery, stats, tools
 from app.core import scheduler
 from app.db.session import SessionLocal
 from app.services import smtp_inbound
@@ -82,6 +82,7 @@ app.include_router(key.router)
 app.include_router(recovery.router)
 app.include_router(alias.router)
 app.include_router(email.router)
+app.include_router(mail_hook.router)
 app.include_router(destination.router)
 app.include_router(domain.router)
 app.include_router(pgp.router)

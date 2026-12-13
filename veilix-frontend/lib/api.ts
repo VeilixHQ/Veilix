@@ -361,6 +361,7 @@ export type CustomDomain = {
   records: DnsRecord[]
   ownership?: boolean
   receiving?: boolean
+  sending?: boolean
   lookup_failed?: boolean
 }
 

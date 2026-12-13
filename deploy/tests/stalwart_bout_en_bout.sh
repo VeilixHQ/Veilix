@@ -67,6 +67,7 @@ STALWART_ADMIN_PASSWORD=$(head -c 18 /dev/urandom | od -An -tx1 | tr -d ' \n')
 MAIL_HOSTNAME=$hostname
 PROD_DOMAIN=$domain
 STAGING_DOMAIN=$staging_domain
+STAGING_ZONE=staging.veilix.test
 BOUNCE_LOCAL_PART=bounces
 PROD_INBOUND_HOST=$prefix-prod-api
 STAGING_INBOUND_HOST=$prefix-staging-api
@@ -109,6 +110,7 @@ docker create --name "$prefix-api" --memory 768m --network "$prod_net" --network
 	-e STALWART_SMTP_USER="bounces@$domain" -e STALWART_SMTP_PASSWORD="$smtp_password" \
 	-e STALWART_INBOUND_SECRET="$inbound_secret" -e STALWART_INBOUND_HOST="$prefix-prod-api" -e STALWART_AUTHSERV_ID="$hostname" \
 	-e BOUNCE_ADDRESS="bounces@$domain" \
+	-e CUSTOM_DOMAINS_ENABLED=true -e CUSTOM_DOMAINS_MX_HOST="$hostname" \
 	-e BETA_SCHEDULER_ENABLED=false -e BETA_PRIVATE_OPENS_AT= -e BETA_PRIVATE_SIGNUPS_CLOSE_AT= \
 	-e BETA_PRIVATE_ENDS_AT= -e PUBLIC_BETA_AT= -e DMARC_ENFORCEMENT=false \
 	"$api_image" >/dev/null
@@ -132,7 +134,9 @@ from fastapi.testclient import TestClient
 from app.core.keys import stored_key_id
 from app.db.session import SessionLocal
 from app.main import app
+from app.models.custom_domain import CustomDomain
 from app.models.key import Key
+from app.services import domain_service
 from app.services.access_service import generate_codes
 
 destination = sys.argv[1]
@@ -142,7 +146,7 @@ key_id = secrets.token_hex(32)
 client = TestClient(app)
 reponse = client.post("/key/register", json={"key_id": key_id, "access_code": code, "contact_email": f"contact-{secrets.token_hex(4)}@example.com", "accept_terms": True})
 assert reponse.status_code == 200, reponse.text
-session.query(Key).filter(Key.key_id == stored_key_id(key_id)).update({Key.plan: "pro", Key.status: "active"})
+session.query(Key).filter(Key.key_id == stored_key_id(key_id)).update({Key.plan: "pack", Key.status: "active"})
 session.commit()
 alias = client.post("/alias", headers={"X-Veilix-Key-Id": key_id}, json={"destination_email": destination}).json()
 jeton = None
@@ -155,6 +159,12 @@ for _ in range(60):
     time.sleep(1)
 assert jeton, "confirmation non reçue"
 assert client.post("/destination/confirm", json={"token": jeton}).status_code == 200
+domaine = CustomDomain(key_id=session.query(Key).filter(Key.key_id == stored_key_id(key_id)).one().id, domain="client.test", verification_token=secrets.token_hex(16), verified_at=domain_service._utc_now())
+domain_service.ensure_dkim(session, domaine)
+session.add(domaine)
+session.commit()
+perso = client.post("/alias", headers={"X-Veilix-Key-Id": key_id}, json={"destination_email": destination, "domain_id": domaine.id, "local_part": "contact"}).json()
+assert perso.get("alias_email") == "contact@client.test", perso
 print(alias["alias_email"])
 PY
 docker cp "$tmp/alias.py" "$prefix-api:/tmp/alias.py"
@@ -170,6 +180,7 @@ from email.message import EmailMessage
 from email.utils import parseaddr
 
 alias, domaine, hote, domaine_staging, mot_de_passe_staging = sys.argv[1:6]
+alias_client = "contact@client.test"
 RELAIS = "http://relay:8025/api/v1"
 destination = "alice@example.com"
 
@@ -276,10 +287,14 @@ with smtplib.SMTP("stalwart", 587, local_hostname="staging", timeout=120) as smt
     smtp.login(f"bounces@{domaine_staging}", mot_de_passe_staging)
     smtp.sendmail(f"bounces@{domaine_staging}", [alias], message("PDG <pdg@banque.example>", alias, "Entre piles", [("Authentication-Results", forge)]))
 entre_piles = recu_seul("Entre piles")
-if not entre_piles["Subject"].startswith("[Expéditeur non vérifié] ") or entre_piles["ReplyTo"]:
-    echec("faux Authentication-Results d'une autre pile cru")
+if [a["Address"] for a in entre_piles["To"]] != [alias] or not entre_piles["ReturnPath"].endswith(f"@{domaine_staging}"):
+    echec("message d'une autre pile remis sans passer par le relais sortant")
 
-envoyer("jean@example.org", [f"inconnu@{domaine}"], message("jean@example.org", f"inconnu@{domaine}", "Alias inconnu"))
+if not refuse("jean@example.org", [f"inconnu@{domaine}"], message("jean@example.org", f"inconnu@{domaine}", "Alias inconnu"), 550):
+    echec("alias inconnu accepté au lieu d'être refusé")
+if not refuse("jean@example.org", ["inconnu@client.test"], message("jean@example.org", "inconnu@client.test", "Client inconnu"), 550):
+    echec("adresse inconnue d'un domaine client acceptée")
+envoyer("jean@example.org", [alias_client], message("Jean <jean@example.org>", alias_client, "Domaine client"))
 if not refuse("jean@example.org", ["quelqu.un@example.net"], message("jean@example.org", "quelqu.un@example.net", "Relais ouvert"), 550):
     echec("relais ouvert")
 if not refuse("jean@example.org", ["x@domaine-inconnu.test"], message("jean@example.org", "x@domaine-inconnu.test", "Domaine inconnu"), 550):
@@ -335,10 +350,12 @@ envoyer("", [retour], rapport)
 
 time.sleep(5)
 sujets = [m["Subject"] for m in api("messages?limit=200")["messages"]]
-for sujet in ("Alias inconnu", "Relais ouvert", "Domaine inconnu", "Usurpation", "Trop gros", "Undelivered", "Injection", "Bombe"):
+for sujet in ("Alias inconnu", "Client inconnu", "Domaine client", "Relais ouvert", "Domaine inconnu", "Usurpation", "Trop gros", "Undelivered", "Injection", "Bombe"):
     if any(sujet in s for s in sujets):
         echec(f"message inattendu remis : {sujet}")
 for resume in api("messages?limit=200")["messages"]:
+    if resume["Subject"] == "Entre piles":
+        continue
     if f"d={domaine};".encode() not in brut(resume["ID"]).replace(b" ", b""):
         echec(f"message sortant sans signature DKIM du domaine : {resume['Subject']}")
 print("ok")
@@ -349,6 +366,13 @@ for _ in $(seq 1 120); do
 	sleep 1
 done
 docker logs "$prefix-api" 2>&1 | grep -q "trop complexe" || fail "message de 30 Mio à lignes très courtes non refusé par la réception interne"
+direct=""
+for _ in $(seq 1 60); do
+	direct="$(docker compose --project-directory "$here/mail" -f "$here/mail/compose.yml" --env-file "$tmp/mail.env" --profile outils run --rm -T cli --no-color query QueuedMessage --json 2>/dev/null | grep -c '"returnPath":"direct+' || true)"
+	[ "$direct" -ge 1 ] && break
+	sleep 1
+done
+[ "$direct" -ge 1 ] || fail "transfert depuis le domaine client non confié à la remise directe"
 [ "$(docker inspect -f '{{.State.OOMKilled}} {{.State.Running}}' "$prefix-api")" = "false true" ] || fail "API arrêtée par manque de mémoire"
 
 cat > "$tmp/admin.py" <<'PY'

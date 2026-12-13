@@ -14,12 +14,12 @@ from sqlalchemy.orm import Session, object_session
 
 from app.core import config
 from app.core.encryption import hash_email
-from app.core.envelope import contact_of, seal, unseal
+from app.core.envelope import contact_of, seal, seal_service, unseal, unseal_service
 from app.models.alias import Alias
 from app.models.custom_domain import CustomDomain
 from app.models.key import Key
 from app.plans import get_effective_plan, has_pack_features
-from app.services import email_service
+from app.services import dkim_service, email_service
 
 logger = logging.getLogger("veilix.domains")
 
@@ -34,6 +34,8 @@ DNS_FAILURES_BEFORE_UNVERIFY = 3
 REVERIFY_AFTER = timedelta(hours=24)
 REVERIFY_BATCH = 50
 UNVERIFIED_CLAIM_LIFETIME = timedelta(days=14)
+DKIM_PURPOSE = "dkim"
+DKIM_HOST = "_domainkey"
 
 
 def _utc_now() -> datetime:
@@ -44,7 +46,13 @@ def _eu_region() -> bool:
     return ".eu." in config.MAILGUN_API_URL
 
 
+def _stalwart() -> bool:
+    return config.EMAIL_PROVIDER == "stalwart"
+
+
 def mx_hosts() -> list[str]:
+    if _stalwart():
+        return [config.CUSTOM_DOMAINS_MX_HOST]
     suffix = "eu.mailgun.org" if _eu_region() else "mailgun.org"
     return [f"mxa.{suffix}", f"mxb.{suffix}"]
 
@@ -63,6 +71,9 @@ def normalize_domain(raw: str) -> str:
 
 
 def is_internal_domain(domain: str) -> bool:
+    zone = config.CUSTOM_DOMAINS_TEST_ZONE
+    if zone and domain.endswith(f".{zone}") and domain not in config.INTERNAL_DOMAINS:
+        return False
     return any(domain == internal or domain.endswith(f".{internal}") for internal in (*config.INTERNAL_DOMAINS, config.BRAND_DOMAIN) if internal)
 
 
@@ -127,11 +138,29 @@ def unregister_from_mailgun(domain: CustomDomain) -> None:
         logger.error("Suppression du domaine chez Mailgun impossible : %s", type(exc).__name__)
 
 
+def ensure_dkim(db: Session, domain: CustomDomain) -> bool:
+    if not _stalwart() or domain.dkim_private_key:
+        return False
+    private_key, public_key = dkim_service.generate_key()
+    domain.dkim_selector = dkim_service.SELECTOR
+    domain.dkim_private_key = seal_service(db, DKIM_PURPOSE, private_key)
+    domain.dkim_public_key = public_key
+    return True
+
+
+def _dkim_name(domain: CustomDomain) -> str:
+    return f"{domain.dkim_selector}.{DKIM_HOST}.{domain.domain}"
+
+
 def required_records(domain: CustomDomain) -> list[dict]:
     records = [
         {"type": "TXT", "name": f"{VERIFICATION_HOST}.{domain.domain}", "value": f"{VERIFICATION_PREFIX}{domain.verification_token}", "purpose": "ownership"},
     ]
     records += [{"type": "MX", "name": domain.domain, "value": host, "priority": 10, "purpose": "receiving"} for host in mx_hosts()]
+    if _stalwart():
+        if domain.dkim_public_key:
+            records.append({"type": "TXT", "name": _dkim_name(domain), "value": dkim_service.dns_record(domain.dkim_public_key), "purpose": "sending"})
+        return records
     stored = json.loads(domain.mailgun_records) if domain.mailgun_records else []
     records += [{**record, "purpose": "sending"} for record in stored]
     return records
@@ -157,11 +186,18 @@ def dns_status(domain: CustomDomain) -> dict:
     expected = f"{VERIFICATION_PREFIX}{domain.verification_token}"
     ownership = bool(txt) and any(value.strip() == expected for value in txt)
     receiving = bool(mx) and all(host in set(mx) for host in mx_hosts()) and set(mx) <= set(mx_hosts())
-    return {"ownership": ownership, "receiving": receiving, "lookup_failed": txt is None or mx is None}
+    if not _stalwart():
+        return {"ownership": ownership, "receiving": receiving, "sending": True, "lookup_failed": txt is None or mx is None}
+    dkim = _resolve(_dkim_name(domain), "TXT") if domain.dkim_public_key else []
+    sending = bool(dkim) and dkim_service.published_key(dkim) == domain.dkim_public_key
+    return {"ownership": ownership, "receiving": receiving, "sending": sending, "lookup_failed": txt is None or mx is None or dkim is None}
 
 
 def list_domains(db: Session, key: Key) -> list[CustomDomain]:
-    return db.query(CustomDomain).filter(CustomDomain.key_id == key.id).order_by(CustomDomain.created_at).all()
+    domains = db.query(CustomDomain).filter(CustomDomain.key_id == key.id).order_by(CustomDomain.created_at).all()
+    if any([ensure_dkim(db, domain) for domain in domains]):
+        db.commit()
+    return domains
 
 
 def get_domain(db: Session, key: Key, domain_id: int) -> CustomDomain:
@@ -182,6 +218,7 @@ def add_domain(db: Session, key: Key, raw: str) -> CustomDomain:
     if _verified_elsewhere(db, name, key.id) or db.query(CustomDomain.id).filter(CustomDomain.key_id == key.id, CustomDomain.domain == name).first():
         raise HTTPException(status_code=409, detail="DOMAIN_TAKEN")
     domain = CustomDomain(key_id=key.id, domain=name, verification_token=secrets.token_hex(16))
+    ensure_dkim(db, domain)
     db.add(domain)
     try:
         db.commit()
@@ -201,8 +238,9 @@ def verify_domain(db: Session, key: Key, domain_id: int) -> tuple[CustomDomain, 
     _require_pack(key)
     _require_enabled()
     domain = get_domain(db, key, domain_id)
+    ensure_dkim(db, domain)
     status = dns_status(domain)
-    if domain.verified_at is None and status["ownership"] and status["receiving"] and _verified_elsewhere(db, domain.domain, key.id):
+    if domain.verified_at is None and _complete(status) and _verified_elsewhere(db, domain.domain, key.id):
         raise HTTPException(status_code=409, detail="DOMAIN_TAKEN")
     _apply_status(domain, status, _utc_now())
     try:
@@ -229,14 +267,20 @@ def _release_previous_registration(domain: CustomDomain) -> None:
         other.mailgun_records = None
 
 
+def _complete(status: dict) -> bool:
+    return status["ownership"] and status["receiving"] and status.get("sending", True)
+
+
 def _apply_status(domain: CustomDomain, status: dict, now: datetime) -> str | None:
     domain.last_checked_at = now
     if status["lookup_failed"]:
         return None
-    if status["ownership"] and status["receiving"]:
+    if _complete(status):
         domain.dns_failures = 0
         if domain.verified_at is None:
             domain.verified_at = now
+        if _stalwart():
+            return None
         if not domain.mailgun_registered:
             _release_previous_registration(domain)
             _register_with_mailgun(domain)
@@ -258,7 +302,7 @@ def _apply_status(domain: CustomDomain, status: dict, now: datetime) -> str | No
 
 
 def _dns_problems(status: dict) -> list[str]:
-    return [problem for problem in ("ownership", "receiving") if not status[problem]]
+    return [problem for problem in ("ownership", "receiving", "sending") if not status.get(problem, True)]
 
 
 def _alert_owner(db: Session, domain: CustomDomain, event: str, status: dict) -> None:
@@ -386,6 +430,17 @@ def sending_domain_for(db: Session, alias: Alias) -> str | None:
     if not alias.domain_id:
         return None
     domain = db.get(CustomDomain, alias.domain_id)
-    if domain and domain.mailgun_registered and domain.verified_at is not None:
-        return domain.domain
-    return None
+    if domain is None or domain.verified_at is None:
+        return None
+    if _stalwart():
+        return domain.domain if domain.dkim_private_key else None
+    return domain.domain if domain.mailgun_registered else None
+
+
+def signer_for(db: Session, alias: Alias) -> dkim_service.Signer | None:
+    if not _stalwart() or not alias.domain_id:
+        return None
+    domain = db.get(CustomDomain, alias.domain_id)
+    if domain is None or domain.verified_at is None or not domain.dkim_private_key:
+        return None
+    return dkim_service.Signer(domain.domain, domain.dkim_selector, unseal_service(db, DKIM_PURPOSE, domain.dkim_private_key))

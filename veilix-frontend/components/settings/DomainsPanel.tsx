@@ -85,7 +85,7 @@ export function DomainsPanel({ lang, plan, onToast }: { lang: Lang; plan: string
 
   function verifyFeedback(domain: CustomDomain) {
     if (domain.lookup_failed) return t.verifyLookupFailed
-    const missing = [domain.ownership === false ? 'TXT' : null, domain.receiving === false ? 'MX' : null].filter((record): record is string => record !== null)
+    const missing = [domain.ownership === false ? 'TXT' : null, domain.receiving === false ? 'MX' : null, domain.sending === false ? 'DKIM' : null].filter((record): record is string => record !== null)
     return missing.length ? t.verifyMissing(missing) : t.verifyKo
   }
 
