@@ -120,6 +120,7 @@ def test_crochet_refuse_le_relais_vers_un_domaine_etranger(client_stalwart, doma
     reponse = demander(client_stalwart, "victime@gmail.com").json()
     assert reponse["action"] == "reject"
     assert reponse["response"]["status"] == 550 and reponse["response"]["enhanced_status"] == "5.7.1"
+    assert reponse["response"]["message"].isascii()
 
 
 def test_crochet_sur_le_domaine_d_alias(client_stalwart, domaines):
