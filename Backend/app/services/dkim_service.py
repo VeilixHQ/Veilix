@@ -42,16 +42,23 @@ def dns_record(public_key: str) -> str:
     return f"v=DKIM1; k=rsa; p={public_key}"
 
 
-def published_key(values: list[str]) -> str | None:
+def published_keys(values: list[str]) -> list[str]:
+    keys = []
     for value in values:
         tags = {}
         for part in value.split(";"):
             name, _, content = part.strip().partition("=")
             if name:
                 tags[name.strip().lower()] = "".join(content.split())
-        if tags.get("v", "DKIM1") == "DKIM1" and tags.get("k", "rsa") == "rsa" and tags.get("p"):
-            return tags["p"]
-    return None
+        hashes = tags.get("h", "sha256").lower().split(":")
+        if tags.get("v", "DKIM1") == "DKIM1" and tags.get("k", "rsa").lower() == "rsa" and "sha256" in hashes and tags.get("p"):
+            keys.append(tags["p"])
+    return keys
+
+
+def published_key(values: list[str]) -> str | None:
+    keys = published_keys(values)
+    return keys[0] if keys else None
 
 
 def _split(raw: bytes) -> tuple[list[bytes], bytes]:

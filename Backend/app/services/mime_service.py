@@ -8,6 +8,11 @@ from app.core import config
 
 OMITTED_HEADERS = {"message-id", "from", "to", "subject", "date", "mime-version", "content-type", "content-transfer-encoding"}
 MIME_TOKEN = re.compile(r"^[A-Za-z0-9!#$&^_.+-]{1,64}$")
+MAX_PART_DELIMITERS = 10000
+
+
+class Unparseable(ValueError):
+    pass
 
 
 @dataclass
@@ -57,6 +62,13 @@ def _text_of(part: Message | None) -> str:
         return payload.decode("utf-8", "replace")
 
 
+def _message_bytes(part: Message) -> bytes:
+    try:
+        return part.as_bytes()
+    except Exception:
+        return part.as_bytes(policy=policy.compat32)
+
+
 def _attachments(message: Message, skipped: tuple) -> list[tuple[str, bytes, str]]:
     found = []
 
@@ -66,7 +78,7 @@ def _attachments(message: Message, skipped: tuple) -> list[tuple[str, bytes, str
         content_type = part.get_content_type()
         if content_type.startswith("message/"):
             inner = part.get_payload()
-            content = inner[0].as_bytes() if isinstance(inner, list) and inner else part.as_bytes()
+            content = _message_bytes(inner[0] if isinstance(inner, list) and inner else part)
             found.append((part.get_filename() or f"message-{len(found) + 1}.eml", content, "application/octet-stream"))
             return
         if part.is_multipart():
@@ -81,14 +93,19 @@ def _attachments(message: Message, skipped: tuple) -> list[tuple[str, bytes, str
 
 
 def parse_message(raw: bytes) -> ParsedMessage:
-    message = message_from_bytes(raw, policy=policy.default)
-    text_part = message.get_body(("plain",))
-    html_part = message.get_body(("html",))
-    return ParsedMessage(
-        message=message,
-        subject=str(message.get("Subject", "") or ""),
-        from_header=str(message.get("From", "") or ""),
-        text=_text_of(text_part),
-        html=_text_of(html_part),
-        attachments=_attachments(message, (text_part, html_part)),
-    )
+    if raw.count(b"\n--") > MAX_PART_DELIMITERS:
+        raise Unparseable("trop de parties MIME")
+    try:
+        message = message_from_bytes(raw, policy=policy.default)
+        text_part = message.get_body(("plain",))
+        html_part = message.get_body(("html",))
+        return ParsedMessage(
+            message=message,
+            subject=str(message.get("Subject", "") or ""),
+            from_header=str(message.get("From", "") or ""),
+            text=_text_of(text_part),
+            html=_text_of(html_part),
+            attachments=_attachments(message, (text_part, html_part)),
+        )
+    except RecursionError:
+        raise Unparseable("imbrication MIME trop profonde") from None

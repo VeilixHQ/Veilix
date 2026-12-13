@@ -9,9 +9,9 @@ from cryptography.hazmat.primitives.asymmetric import padding
 from app.core import config
 from app.services import dkim_service, domain_service, reply_service, stalwart_service
 from tests.conftest import entetes, inscrire
-from tests.outils_stalwart import DOMAINE_ALIAS, RESULTATS_OK, SECRET_RECEPTION, creer_alias, livraison, livrer, message_brut
+from tests.outils_stalwart import AUTHSERV_ID, DOMAINE_ALIAS, RESULTATS_NEUTRES, RESULTATS_OK, SECRET_RECEPTION, avis_de_non_remise, creer_alias, livraison, livrer, message_brut
 from tests.test_domaines_personnalises import dns
-from tests.test_stalwart import client_stalwart, smtp, stalwart
+from tests.test_stalwart import client_stalwart, sante, smtp, stalwart
 
 MX = "mx.veilix-tests.fr"
 CROCHET = "/email/inbound/stalwart/rcpt"
@@ -169,10 +169,42 @@ def test_transfert_depuis_un_domaine_client_signe_et_envoye_en_direct(client_sta
     assert verifier_dkim(remise.brut, publique)["d"] == "boutique.fr"
 
 
+def test_refus_d_un_envoi_direct_signale_par_notre_serveur_pris_en_compte(client_stalwart, domaines, dns, smtp, db):
+    cle = inscrire(client_stalwart, plan="pack")
+    alias = creer_alias(client_stalwart, domaines, cle=cle)
+    domaine = domaine_verifie(client_stalwart, cle, dns)
+    client_stalwart.post("/alias", headers=entetes(cle), json={"destination_email": alias["destination_email"], "domain_id": domaine["id"], "local_part": "contact"})
+    domaines.vider()
+    livrer(smtp, livraison("contact@boutique.fr", message_brut("contact@boutique.fr"), resultats=RESULTATS_OK))
+    remise = domaines.envoyes_a(alias["destination_email"])[-1]
+    assert stalwart_service.direct_bounce(remise.expediteur)
+    dsn = avis_de_non_remise(remise.expediteur, alias["destination_email"], remise.message["From"], statut="5.7.1", mta_rapporteur=AUTHSERV_ID)
+    assert livrer(smtp, livraison(remise.expediteur, dsn, enveloppe="", resultats=RESULTATS_NEUTRES)).code == 250
+    assert sante(db) is not None
+
+
 def test_envoi_signe_refuse_si_l_expediteur_n_est_pas_du_domaine():
     privee, _ = dkim_service.generate_key()
     with pytest.raises(stalwart_service.SendRejected):
         stalwart_service._submit("intrus@ailleurs.fr", "dest@example.com", b"From: intrus@ailleurs.fr\r\n\r\nx\r\n", dkim_service.Signer("boutique.fr", "veilix", privee))
+
+
+def test_envoi_refuse_avec_plusieurs_en_tetes_from():
+    privee, _ = dkim_service.generate_key()
+    mime = b"From: contact@boutique.fr\r\nFrom: intrus@ailleurs.fr\r\nTo: dest@example.com\r\n\r\nx\r\n"
+    with pytest.raises(stalwart_service.SendRejected):
+        stalwart_service.send_mime("dest@example.com", mime, dkim_service.Signer("boutique.fr", "veilix", privee))
+
+
+def test_domaine_international_converti_selon_idna_2008():
+    assert domain_service.normalize_domain("Straße.de") == "xn--strae-oqa.de"
+    assert domain_service.normalize_domain("café.fr.") == "xn--caf-dma.fr"
+
+
+def test_cle_dkim_retrouvee_parmi_plusieurs_enregistrements():
+    assert dkim_service.published_keys(["v=spf1 -all", "v=DKIM1; k=rsa; p=AAA", "v=DKIM1; k=rsa; p=BBB"]) == ["AAA", "BBB"]
+    assert dkim_service.published_keys(["v=DKIM1; k=rsa; h=sha1; p=CCC"]) == []
+    assert dkim_service.published_keys(["v=DKIM1; k=rsa; h=sha1:sha256; p=DDD"]) == ["DDD"]
 
 
 def test_zone_de_test_autorisee_hors_production(monkeypatch):

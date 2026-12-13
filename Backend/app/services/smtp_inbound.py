@@ -9,7 +9,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.core import config, mailgun
 from app.db.session import SessionLocal
-from app.services import delivery_service, inbound_service, sender_auth, stalwart_service
+from app.services import delivery_service, inbound_service, mime_service, sender_auth, stalwart_service
 from app.services.inbound_service import InboundMessage
 
 logger = logging.getLogger("veilix.smtp")
@@ -89,6 +89,7 @@ def _delivery_message(delivery: stalwart_service.Delivery, recipient: str) -> In
     headers = sender_auth.without_verdicts(delivery.headers)
     if verdicts.trusted:
         headers = sender_auth.with_trusted_verdicts(headers, verdicts.spf, verdicts.dkim, verdicts.spam, verdicts.score)
+        headers = sender_auth.with_trusted_signatures(headers, verdicts.dkim_domains)
     parsed = delivery.parsed
     message = InboundMessage(
         recipient=recipient,
@@ -100,6 +101,7 @@ def _delivery_message(delivery: stalwart_service.Delivery, recipient: str) -> In
         attachments=list(parsed.attachments),
         headers=headers,
         dmarc_domain=verdicts.dmarc_domain if verdicts.trusted and verdicts.dmarc == "pass" else None,
+        dmarc_failed=verdicts.trusted and verdicts.dmarc == "fail",
         trusted_verdicts=True,
         from_address=delivery.from_address,
     )
@@ -113,7 +115,7 @@ def _delivery_message(delivery: stalwart_service.Delivery, recipient: str) -> In
 
 
 def _process_dsn(db: Session, delivery: stalwart_service.Delivery, recipient: str, token: str) -> dict:
-    events = stalwart_service.dsn_events(delivery.parsed.message, delivery.raw, token)
+    events = stalwart_service.dsn_events(delivery.parsed.message, delivery.raw, token, stalwart_service.direct_bounce(recipient))
     if not events:
         return {"status": "ignored"}
     key = mailgun.message_key(sender_auth.message_id(delivery.headers), recipient, "dsn", False)
@@ -146,7 +148,14 @@ def _process_recipient(db: Session, delivery: stalwart_service.Delivery, recipie
 
 
 def deliver(envelope_sender: str, recipients: list[str], raw: bytes) -> bool:
-    delivery = stalwart_service.parse_delivery(envelope_sender, recipients, raw)
+    try:
+        delivery = stalwart_service.parse_delivery(envelope_sender, recipients, raw)
+    except RecursionError:
+        logger.warning("Message abandonné : structure MIME illisible (imbrication trop profonde).")
+        return False
+    except mime_service.Unparseable as exc:
+        logger.warning("Message abandonné : %s.", exc)
+        return False
     deferred = False
     with SessionLocal() as db:
         for recipient in dict.fromkeys(delivery.recipients):

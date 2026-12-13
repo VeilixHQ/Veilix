@@ -7,8 +7,9 @@ from datetime import datetime, timedelta, timezone
 import dns.exception
 import dns.resolver
 import httpx
+import idna
 from fastapi import HTTPException
-from sqlalchemy import or_
+from sqlalchemy import inspect, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, object_session
 
@@ -61,7 +62,7 @@ def normalize_domain(raw: str) -> str:
     value = (raw or "").strip().lower().rstrip(".")
     value = value.removeprefix("http://").removeprefix("https://").split("/")[0]
     try:
-        value = value.encode("idna").decode("ascii")
+        value = idna.encode(value, uts46=True).decode("ascii")
     except UnicodeError:
         raise HTTPException(status_code=400, detail="INVALID_DOMAIN")
     labels = value.split(".")
@@ -141,6 +142,10 @@ def unregister_from_mailgun(domain: CustomDomain) -> None:
 def ensure_dkim(db: Session, domain: CustomDomain) -> bool:
     if not _stalwart() or domain.dkim_private_key:
         return False
+    if inspect(domain).persistent:
+        db.refresh(domain, with_for_update=True)
+        if domain.dkim_private_key:
+            return False
     private_key, public_key = dkim_service.generate_key()
     domain.dkim_selector = dkim_service.SELECTOR
     domain.dkim_private_key = seal_service(db, DKIM_PURPOSE, private_key)
@@ -189,7 +194,7 @@ def dns_status(domain: CustomDomain) -> dict:
     if not _stalwart():
         return {"ownership": ownership, "receiving": receiving, "sending": True, "lookup_failed": txt is None or mx is None}
     dkim = _resolve(_dkim_name(domain), "TXT") if domain.dkim_public_key else []
-    sending = bool(dkim) and dkim_service.published_key(dkim) == domain.dkim_public_key
+    sending = bool(dkim) and domain.dkim_public_key in dkim_service.published_keys(dkim)
     return {"ownership": ownership, "receiving": receiving, "sending": sending, "lookup_failed": txt is None or mx is None or dkim is None}
 
 

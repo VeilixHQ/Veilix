@@ -44,6 +44,7 @@ class Verdicts:
     score: float | None = None
     trusted: bool = False
     dmarc_domain: str | None = None
+    dkim_domains: tuple[str, ...] = ()
 
 
 @dataclass
@@ -90,6 +91,10 @@ def bounce_token(recipient: str) -> str | None:
     if domain != bounce_domain or base not in (bounce_local, DIRECT_LOCAL_PART):
         return None
     return token if plus else ""
+
+
+def direct_bounce(recipient: str) -> bool:
+    return _normalize(recipient).partition("@")[0].partition("+")[0] == DIRECT_LOCAL_PART
 
 
 def _deliver(envelope_sender: str, recipient: str, raw: bytes) -> None:
@@ -140,8 +145,10 @@ def send_message(data: dict, files: list | None = None, signer: dkim_service.Sig
 
 def send_mime(to: str, mime: bytes, signer: dkim_service.Signer | None = None) -> None:
     recipient = _normalize(to)
-    origin = message_from_bytes(mime, policy=policy.default).get("From", "")
-    _submit(str(origin), recipient, mime, signer)
+    origins = message_from_bytes(mime, policy=policy.default).get_all("From") or []
+    if len(origins) != 1:
+        raise SendRejected("en-tête From absent ou multiple")
+    _submit(str(origins[0]), recipient, mime, signer)
 
 
 def _unfold(value: str) -> str:
@@ -275,6 +282,11 @@ def _unauthenticated(verdicts: Verdicts) -> Verdicts:
     return verdicts
 
 
+def _signed_domain(props: dict[str, str]) -> str:
+    domain = props.get("header.d") or props.get("header.i", "").rpartition("@")[2]
+    return domain.strip().lower().rstrip(".")
+
+
 def trusted_verdicts(raw_headers: list[tuple[str, str]]) -> Verdicts:
     block = _top_block(raw_headers)
     found = next((value for key, value in block if key == "authentication-results"), None)
@@ -294,6 +306,7 @@ def trusted_verdicts(raw_headers: list[tuple[str, str]]) -> Verdicts:
     if authserv != config.STALWART_AUTHSERV_ID or len(spf) > 1 or len(dmarc) > 1:
         return _unauthenticated(verdicts)
     dkim = [result for method, result, _ in results if method == "dkim"]
+    verdicts.dkim_domains = tuple(sorted({_signed_domain(props) for method, result, props in results if method == "dkim" and result == "pass"} - {""}))
     verdicts.dkim = "pass" if "pass" in dkim else ("fail" if "fail" in dkim else "none")
     verdicts.spf = spf[0] if spf else "none"
     verdicts.dmarc, verdicts.dmarc_domain = dmarc[0] if dmarc else ("none", None)
@@ -372,7 +385,7 @@ def _status_blocks(message: Message) -> list[Message]:
     return []
 
 
-def dsn_events(message: Message, raw: bytes, token: str) -> list[dict]:
+def dsn_events(message: Message, raw: bytes, token: str, direct: bool = False) -> list[dict]:
     if message.get_content_type() != "multipart/report":
         return []
     blocks = _status_blocks(message)
@@ -383,7 +396,7 @@ def dsn_events(message: Message, raw: bytes, token: str) -> list[dict]:
         logger.warning("Avis de non-remise sans en-têtes du message d'origine : ignoré.")
         return []
     reporting = _typed_value(_field(blocks[0], "Reporting-MTA")).lower()
-    own_report = bool(config.STALWART_AUTHSERV_ID) and reporting == config.STALWART_AUTHSERV_ID
+    own_report = not direct and bool(config.STALWART_AUTHSERV_ID) and reporting == config.STALWART_AUTHSERV_ID
     events = []
     for block in blocks[1:]:
         action = _field(block, "Action").lower()
