@@ -62,6 +62,7 @@ class InboundMessage:
     headers: list[tuple[str, str]] = field(default_factory=list)
     dedupe_key: str | None = None
     dmarc_domain: str | None = None
+    dmarc_failed: bool = False
     trusted_verdicts: bool = False
     from_address: str | None = None
 
@@ -217,7 +218,7 @@ def _drop_untrusted_verdicts(message: InboundMessage) -> None:
 
 def sender_verified(message: InboundMessage) -> bool:
     _drop_untrusted_verdicts(message)
-    return sender_auth.sender_authenticated(message.headers, _auth_from(message), message.envelope_sender, message.dmarc_domain)
+    return sender_auth.sender_authenticated(message.headers, _auth_from(message), message.envelope_sender, message.dmarc_domain, message.dmarc_failed)
 
 
 def process(db: Session, message: InboundMessage) -> dict:
@@ -278,13 +279,20 @@ def _catch_all(db: Session, domain, recipient: str) -> Alias | None:
     return alias
 
 
-def _admit(db: Session, alias: Alias, sender: str) -> tuple[str | None, dict | None]:
+def _blockable_senders(message: InboundMessage, sender: str) -> list[str]:
+    senders = [sender]
+    if not sender or _unreadable_from(message):
+        senders += [normalize_address(message.from_header), normalize_address(message.envelope_sender)]
+    return list(dict.fromkeys(value for value in senders if value))
+
+
+def _admit(db: Session, alias: Alias, sender: str, message: InboundMessage) -> tuple[str | None, dict | None]:
     destination = _deliverable(db, alias)
     if not destination:
         if alias.status == "disabled":
             sender_block_service.count_blocked(db, alias.id)
         return None, dict(IGNORED)
-    block = sender_block_service.matching_block(db, alias.id, sender)
+    block = next((found for value in _blockable_senders(message, sender) if (found := sender_block_service.matching_block(db, alias.id, value)) is not None), None)
     if block is not None:
         sender_block_service.count_blocked(db, alias.id, block.id)
         logger.info("Message refusé : expéditeur bloqué par le titulaire de l'alias.")
@@ -306,7 +314,7 @@ def _forward(db: Session, recipient: str, sender: str, message: InboundMessage) 
         if catch_all_target is None:
             return dict(IGNORED)
     else:
-        destination, refusal = _admit(db, alias, sender)
+        destination, refusal = _admit(db, alias, sender, message)
         if refusal is not None:
             return refusal
     headers = message.headers
@@ -320,7 +328,7 @@ def _forward(db: Session, recipient: str, sender: str, message: InboundMessage) 
         _count_blocked(db, alias)
         return dict(IGNORED)
     policy_of = dmarc.policy if config.DMARC_ENFORCEMENT else None
-    trust = sender_auth.forward_trust(headers, _auth_from(message), message.envelope_sender, policy_of, message.dmarc_domain)
+    trust = sender_auth.forward_trust(headers, _auth_from(message), message.envelope_sender, policy_of, message.dmarc_domain, message.dmarc_failed)
     if trust == sender_auth.REJECTED:
         logger.warning("Message refusé : expéditeur usurpé (échec SPF, DKIM ou DMARC).")
         _count_blocked(db, alias)
@@ -334,7 +342,7 @@ def _forward(db: Session, recipient: str, sender: str, message: InboundMessage) 
         alias = _catch_all(db, catch_all_target, recipient)
         if alias is None:
             return dict(IGNORED)
-        destination, refusal = _admit(db, alias, sender)
+        destination, refusal = _admit(db, alias, sender, message)
         if refusal is not None:
             return refusal
     authenticated = trust == sender_auth.AUTHENTICATED
@@ -409,7 +417,7 @@ def _reply(db: Session, token: str, sender: str, message: InboundMessage) -> dic
     if not owner or sender != owner:
         logger.warning("Réponse refusée : expéditeur non autorisé.")
         return dict(IGNORED)
-    if not sender_auth.sender_authenticated(message.headers, _auth_from(message), message.envelope_sender, message.dmarc_domain):
+    if not sender_auth.sender_authenticated(message.headers, _auth_from(message), message.envelope_sender, message.dmarc_domain, message.dmarc_failed):
         if sender_auth.has_verdict(message.headers):
             logger.warning("Réponse refusée : expéditeur non authentifié par SPF ou DKIM.")
         else:

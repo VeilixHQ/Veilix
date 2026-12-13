@@ -975,3 +975,84 @@ def test_reservation_agrandie_pendant_la_lecture(monkeypatch):
     assert refus is None
     assert reserve >= smtp_inbound._cost(len(corps), 300)
     assert utilise == reserve
+
+
+RESULTATS_DESYNCHRONISES = "dkim=fail header.d=banque.example; dkim=pass header.d=attaquant.example header.s=s1; spf=fail smtp.mailfrom=x@attaquant.example; dmarc=fail header.from=banque.example"
+
+
+def test_signature_dkim_lue_dans_le_verdict_et_non_dans_les_en_tetes_bruts(client_stalwart, stalwart, alias, smtp):
+    brut = (
+        "From: pdg@banque.example\r\n"
+        f"To: {alias['alias_email']}\r\n"
+        "Subject: Virement urgent\r\n"
+        "DKIM-Signature: v=1; a=rsa-sha256; d=banque.example; s=s1; b=AAAA\r\n"
+        "ligne sans deux-points\r\n"
+        "DKIM-Signature: v=1; a=rsa-sha256; d=attaquant.example; s=s1; b=BBBB\r\n"
+        "\r\n"
+        "Payez.\r\n"
+    ).encode()
+    assert livrer(smtp, livraison(alias["alias_email"], brut, enveloppe="x@attaquant.example", resultats=RESULTATS_DESYNCHRONISES)).code == ACCEPTE
+    for remise in stalwart.remises:
+        assert remise.message["Subject"].startswith("[Expéditeur non vérifié] ")
+        assert remise.message["Reply-To"] is None
+
+
+def test_dmarc_en_echec_jamais_authentifie(client_stalwart, stalwart, alias, smtp):
+    resultats = "dkim=pass header.d=exemple.org header.s=s1; spf=pass smtp.mailfrom=jean.dupont@exemple.org; dmarc=fail header.from=exemple.org"
+    transferer(smtp, alias, resultats=resultats)
+    for remise in stalwart.remises:
+        assert remise.message["Subject"].startswith("[Expéditeur non vérifié] ")
+
+
+@pytest.mark.parametrize("champs_from", [
+    ["spammer@evil.example, autre@evil.example"],
+    ["spammer@evil.example", "autre@evil.example"],
+    ["spammer@evil.example (Spam, Inc)"],
+])
+def test_expediteur_bloque_meme_avec_un_from_illisible(client_stalwart, stalwart, alias, smtp, champs_from):
+    assert client_stalwart.post(f"/alias/{alias['id']}/blocked-senders", headers=entetes(alias["cle"]), json={"sender": "spammer@evil.example"}).status_code == 200
+    brut = _brut_avec_from(alias["alias_email"], champs_from)
+    assert livrer(smtp, livraison(alias["alias_email"], brut, enveloppe="spammer@evil.example", resultats=RESULTATS_NEUTRES)).code == ACCEPTE
+    assert stalwart.remises == []
+
+
+def _imbrique(destinataire: str, profondeur: int) -> bytes:
+    lignes = [f"From: {CORRESPONDANT}", f"To: {destinataire}", "Subject: Poupees russes", "MIME-Version: 1.0"]
+    for niveau in range(profondeur):
+        lignes += [f'Content-Type: multipart/mixed; boundary="b{niveau}"', "", f"--b{niveau}"]
+    lignes += ["Content-Type: text/plain", "", "fond"]
+    for niveau in reversed(range(profondeur)):
+        lignes += [f"--b{niveau}--"]
+    return "\r\n".join(lignes + [""]).encode()
+
+
+def _milliers_de_parties(destinataire: str, nombre: int) -> bytes:
+    lignes = [f"From: {CORRESPONDANT}", f"To: {destinataire}", "Subject: Confettis", "MIME-Version: 1.0", 'Content-Type: multipart/mixed; boundary="c"', ""]
+    for _ in range(nombre):
+        lignes += ["--c", "", "x"]
+    return "\r\n".join(lignes + ["--c--", ""]).encode()
+
+
+def test_message_trop_imbrique_accepte_puis_abandonne(client_stalwart, stalwart, alias, smtp):
+    reponse = livrer(smtp, livraison(alias["alias_email"], _imbrique(alias["alias_email"], 1200), enveloppe="jean.dupont@exemple.org"))
+    assert reponse.code == ACCEPTE
+    assert stalwart.remises == []
+
+
+def test_message_a_trop_de_parties_abandonne_sans_analyse(client_stalwart, stalwart, alias, smtp):
+    debut = time.monotonic()
+    reponse = livrer(smtp, livraison(alias["alias_email"], _milliers_de_parties(alias["alias_email"], 50000), enveloppe="jean.dupont@exemple.org"))
+    assert reponse.code == ACCEPTE
+    assert stalwart.remises == []
+    assert time.monotonic() - debut < 5
+
+
+def test_piece_jointe_message_aux_en_tetes_8_bits_invalides_transferee(client_stalwart, stalwart, alias, smtp):
+    interne = b"From: \xff\xfe Jean <jean@exemple.org>\r\nTo: \xc3\x28 <x@exemple.org>\r\nSubject: interne\r\n\r\ncorps\r\n"
+    brut = (
+        f"From: {CORRESPONDANT}\r\nTo: {alias['alias_email']}\r\nSubject: Message joint\r\nMIME-Version: 1.0\r\n"
+        'Content-Type: multipart/mixed; boundary="m"\r\n\r\n--m\r\nContent-Type: text/plain\r\n\r\nvoir piece jointe\r\n'
+        "--m\r\nContent-Type: message/rfc822\r\n\r\n"
+    ).encode() + interne + b"\r\n--m--\r\n"
+    assert livrer(smtp, livraison(alias["alias_email"], brut)).code == ACCEPTE
+    assert len(stalwart.remises) == 1

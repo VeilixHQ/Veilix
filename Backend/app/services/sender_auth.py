@@ -110,6 +110,11 @@ def with_trusted_verdicts(headers: list[tuple[str, str]], spf: str | None, dkim:
     return trusted
 
 
+def with_trusted_signatures(headers: list[tuple[str, str]], domains: tuple[str, ...]) -> list[tuple[str, str]]:
+    kept = [(key, value) for key, value in headers if key.strip().lower() != DKIM_SIGNATURE_HEADER]
+    return kept + [(DKIM_SIGNATURE_HEADER, f"d={domain}") for domain in domains]
+
+
 def has_verdict(headers: list[tuple[str, str]]) -> bool:
     return bool(_values(headers, SPF_HEADER) or _values(headers, DKIM_RESULT_HEADER))
 
@@ -141,9 +146,11 @@ def _authenticated(headers: list[tuple[str, str]], from_address: str, envelope_s
     return bool(aligned) and (all(aligned) if every_signature else any(aligned))
 
 
-def sender_authenticated(headers: list[tuple[str, str]], from_address: str, envelope_sender: str, dmarc_domain: str | None = None) -> bool:
+def sender_authenticated(headers: list[tuple[str, str]], from_address: str, envelope_sender: str, dmarc_domain: str | None = None, dmarc_failed: bool = False) -> bool:
     if dmarc_aligned(from_address, dmarc_domain):
         return True
+    if dmarc_failed:
+        return False
     return _authenticated(headers, from_address, envelope_sender, every_signature=True)
 
 
@@ -218,12 +225,12 @@ def loosely_authenticated(headers: list[tuple[str, str]], from_address: str, env
     return _authenticated(headers, from_address, envelope_sender, every_signature=False)
 
 
-def forward_trust(headers: list[tuple[str, str]], from_address: str, envelope_sender: str, policy_of, dmarc_domain: str | None = None) -> str:
+def forward_trust(headers: list[tuple[str, str]], from_address: str, envelope_sender: str, policy_of, dmarc_domain: str | None = None, dmarc_failed: bool = False) -> str:
     if dmarc_aligned(from_address, dmarc_domain):
         return AUTHENTICATED
     if not has_verdict(headers):
         return UNKNOWN
-    if sender_authenticated(headers, from_address, envelope_sender):
+    if sender_authenticated(headers, from_address, envelope_sender, dmarc_failed=dmarc_failed):
         return AUTHENTICATED
     policy = policy_of(_domain(from_address)) if policy_of else None
     if ambiguous_verdict(headers):
