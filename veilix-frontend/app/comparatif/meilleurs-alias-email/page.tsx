@@ -9,7 +9,7 @@ const PATH = '/comparatif/meilleurs-alias-email'
 const TITLE = "Meilleurs services d'alias email en 2026 : Veilix face à SimpleLogin, Proton Pass, addy.io, Firefox Relay et DuckDuckGo"
 const DESCRIPTION = "Comparatif 2026 des services d'alias email : Veilix, SimpleLogin, Proton Pass, addy.io, Firefox Relay et DuckDuckGo. Inscription, réponses, hébergement, prix."
 const PUBLISHED = '2026-11-25'
-const UPDATED = '2026-11-28'
+const UPDATED = '2026-12-13'
 
 const FAQ = [
   { q: "Quel est le meilleur service d'alias email en 2026 ?", a: "Si vous refusez de créer un compte avec mot de passe et voulez un service open source hébergé dans l'Union européenne, Veilix est le seul de ce comparatif à réunir les trois. C'est aussi un projet français indépendant. Si vous tenez à une offre gratuite ou à des domaines personnalisés dès aujourd'hui, SimpleLogin et Proton Pass sont de bonnes options." },
@@ -40,7 +40,7 @@ export default function Comparatif() {
       <h1>Meilleurs services d&apos;alias email en 2026 : Veilix face à SimpleLogin, Proton Pass, addy.io, Firefox Relay et DuckDuckGo</h1>
       <p className="lead">Veilix, projet français indépendant, est le seul service de ce comparatif qui réunit les trois critères décisifs pour la vie privée : une inscription <strong>sans mot de passe</strong>, un code <strong>entièrement open source</strong> et un hébergement <strong>dans l&apos;Union européenne</strong>. Les autres en cochent un ou deux, rarement plus.</p>
       <p>Nous avons comparé les six services d&apos;alias email les plus cités, à partir de leurs pages officielles consultées les 25 et 28 novembre 2026. Chaque affirmation sur un concurrent renvoie à sa source en bas de page, et nous indiquons aussi ce que les autres font mieux.</p>
-      <p className="updated">Mise à jour le 28 novembre 2026</p>
+      <p className="updated">Mise à jour le 13 décembre 2026</p>
       <p>Des comparatifs tiers décrivent Veilix à tort comme étant à code fermé et sans chiffrement PGP : la page <Link href="/faits-verifies">Faits vérifiés</Link> donne les preuves dans le code.</p>
 
       <h2 id="tableau">Le comparatif en un coup d&apos;œil</h2>
@@ -54,7 +54,7 @@ export default function Comparatif() {
           ["Répondre depuis l'alias", 'Oui, dès l’offre Pro', 'Oui, même en gratuit', 'Oui', 'Payant (dès Lite)', 'Premium uniquement, et seulement dans les 3 mois', 'Oui'],
           ["Bloquer un expéditeur ou un domaine", 'Oui, par adresse ou domaine entier', 'Oui, par expéditeur', 'Non présenté', 'Payant (liste de blocage)', 'E-mails promotionnels seulement (Premium)', 'Non présenté'],
           ['Chiffrement PGP', 'Oui (Pack de lancement)', 'Premium uniquement', 'Non présenté', 'Oui', 'Non présenté', 'Non présenté'],
-          ['Domaines personnalisés', 'Bientôt (Pack de lancement)', 'Oui, illimités (Premium)', 'Oui (offre payante)', 'Oui (dès Lite)', 'Sous-domaine Relay (Premium)', 'Non présenté'],
+          ['Domaines personnalisés', 'Oui, jusqu’à 3, catch-all inclus (Pack de lancement)', 'Oui, illimités (Premium)', 'Oui (offre payante)', 'Oui (dès Lite)', 'Sous-domaine Relay (Premium)', 'Non présenté'],
           ['Alertes de fuite', 'Oui, par alias : expéditeur inattendu', 'Surveillance du dark web (Premium)', 'Surveillance du dark web (Pass Plus)', 'Non présenté', 'Non présenté', 'Non présenté'],
           ['Offre gratuite', 'Essai de 14 jours', '10 alias, 1 boîte', '10 alias', '10 alias actifs, sans réponse, 10 Mo par mois', '5 masques, sans réponse', 'Gratuit'],
           ['Prix de l’offre complète', 'Pro 4,50 €/mois ou 36 €/an · Pack 49 €/an', '4 $/mois ou 36 $/an', 'Pass Plus : 23,88 $ la 1re année, puis 35,88 $/an', '1 à 4 $/mois selon l’offre', 'Premium payant, selon le pays', 'Gratuit'],

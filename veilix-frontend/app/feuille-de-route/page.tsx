@@ -7,8 +7,8 @@ import { JsonLd } from '@/components/JsonLd'
 
 const PATH = '/feuille-de-route'
 const TITLE = 'Feuille de route de Veilix'
-const DESCRIPTION = 'Ce qui est disponible sur Veilix, ce qui arrive bientôt et comment proposer une idée : domaines personnalisés, catch-all, bêta publique le 5 janvier et lancement le 1er février 2027.'
-const UPDATED = '2026-12-09'
+const DESCRIPTION = 'Ce qui est disponible sur Veilix, ce qui arrive bientôt et comment proposer une idée : domaines personnalisés et catch-all disponibles, bêta publique le 5 janvier et lancement le 1er février 2027.'
+const UPDATED = '2026-12-13'
 
 const AVAILABLE = [
   ['Alias en un clic', 'Une adresse aléatoire par site, vers votre boîte par défaut, avec une note pour savoir qui l’utilise.'],
@@ -24,14 +24,14 @@ const AVAILABLE = [
   ['Récupération par passkey ou fichier', 'En plus de la phrase de 12 mots : passkey (Face ID, empreinte, Windows Hello) ou fichier de récupération, révocables à tout moment.'],
   ['Une clé de chiffrement par compte', 'Vos adresses sont chiffrées avec une clé propre à votre compte, elle-même protégée par une clé maîtresse hors de la base.'],
   ['Clé maîtresse dans un coffre européen', 'La clé maîtresse reste dans Scaleway Key Manager (société française, Paris) : le serveur ne peut pas l’exporter.'],
+  ['Domaines personnalisés', "Jusqu'à 3 domaines avec le Pack de lancement, pour choisir le nom de vos adresses. Trois enregistrements DNS à ajouter chez votre registraire."],
+  ['Catch-all', "Toute adresse de votre domaine personnalisé devient un alias, sans la créer à l'avance. Les adresses inconnues sont refusées quand il est désactivé."],
   ['Hébergement européen', 'Site, API et base de données sur un serveur Hetzner (société allemande) à Falkenstein, avec sauvegardes chiffrées chaque nuit à Helsinki.'],
 ]
 
 const NEXT = [
   ['Paiement en ligne', 'Abonnements par carte via Stripe, avec 14 jours d’essai et résiliation en ligne, à l’ouverture de la bêta publique.'],
   ['Acheminement européen des e-mails', "Remplacer Mailgun, dernier prestataire américain dans le trajet des e-mails, par notre propre serveur de messagerie, non soumis au CLOUD Act."],
-  ['Domaines personnalisés', "Jusqu'à 3 domaines avec le Pack de lancement, pour choisir le nom de vos adresses."],
-  ['Catch-all', "Toute adresse de votre domaine personnalisé devient un alias, sans la créer à l'avance."],
   ['Bêta publique le 5 janvier 2027', 'Inscriptions ouvertes à tous, sans code, avec un essai gratuit de 14 jours.'],
   ['Lancement officiel le 1er février 2027', 'Fin de la bêta publique : les abonnements continuent normalement.'],
 ]
@@ -55,7 +55,7 @@ export default function FeuilleDeRoute() {
 
       <h1>Feuille de route</h1>
       <p className="lead">Veilix est en bêta privée. Voici ce qui fonctionne déjà, ce que nous préparons et comment vous pouvez influencer la suite.</p>
-      <p className="updated">Mise à jour le 9 décembre 2026</p>
+      <p className="updated">Mise à jour le 13 décembre 2026</p>
 
       <h2 id="disponible">Disponible aujourd&apos;hui</h2>
       <List items={AVAILABLE} label="Disponible aujourd’hui" />

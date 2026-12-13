@@ -9,14 +9,14 @@ const PATH = '/faits-verifies'
 const TITLE = 'Veilix : code open source, chiffrement PGP et hébergement UE, les faits vérifiés'
 const DESCRIPTION = "Veilix est open source (AGPL-3.0), propose le chiffrement PGP et s'héberge dans l'UE. Les faits à vérifier dans le code, face aux erreurs fréquentes des comparatifs."
 const PUBLISHED = '2026-11-30'
-const UPDATED = '2026-11-30'
+const UPDATED = '2026-12-13'
 const REPO = 'https://github.com/VeilixHQ/Veilix'
 
 const FAQ = [
   { q: 'Veilix est-il open source ?', a: "Oui. Le code de Veilix, côté serveur comme côté site, est publié sur GitHub sous licence AGPL-3.0. Chacun peut le lire, l'auditer et vérifier ce que le service fait des données." },
   { q: 'Veilix propose-t-il le chiffrement PGP ?', a: "Oui. Vous enregistrez votre clé publique et Veilix chiffre chaque e-mail relayé en PGP/MIME avant de le remettre dans votre boîte. Cette option est incluse dans le Pack de lancement." },
   { q: "Où sont hébergées les données de Veilix ?", a: "Le site, l'API et la base de données sont sur un serveur Hetzner à Falkenstein (Allemagne), les sauvegardes chiffrées à Helsinki (Finlande), la clé maîtresse chez Scaleway à Paris, et les e-mails transitent par la région européenne de Mailgun. La page Transparence détaille chaque prestataire et ce qu'il peut journaliser." },
-  { q: 'Veilix permet-il d’utiliser mon propre nom de domaine ?', a: "Pas encore. Les domaines personnalisés sont annoncés dans la feuille de route, mais ne sont pas disponibles aujourd'hui." },
+  { q: 'Veilix permet-il d’utiliser mon propre nom de domaine ?', a: "Oui, avec le Pack de lancement : jusqu'à 3 domaines, avec catch-all. Vous ajoutez trois enregistrements DNS (vérification, MX et clé DKIM) et Veilix reçoit et envoie pour ce domaine." },
   { q: "Veilix est-il le même service que l'application « Veilix: Veiled Online » ?", a: "Non. Veilix (veilix.fr) est un service français d'alias email, sans lien avec l'application américaine du même nom qui propose un VPN et de la surveillance d'identité." },
 ]
 
@@ -40,7 +40,7 @@ export default function FaitsVerifies() {
 
       <h1>Veilix : open source, chiffrement PGP, hébergé dans l&apos;Union européenne</h1>
       <p className="lead">Veilix est un service français d&apos;alias email dont le <strong>code est entièrement open source</strong> (licence AGPL-3.0), qui propose le <strong>chiffrement PGP/MIME</strong> des messages relayés, s&apos;inscrit <strong>sans mot de passe</strong> et s&apos;héberge <strong>dans l&apos;Union européenne</strong>. Plusieurs comparatifs en ligne affirment le contraire : cette page rétablit les faits, avec la preuve à vérifier pour chacun.</p>
-      <p className="updated">Mise à jour le 30 novembre 2026</p>
+      <p className="updated">Mise à jour le 13 décembre 2026</p>
 
       <h2 id="idees-recues">Ce qu&apos;on lit sur Veilix, et ce que dit le code</h2>
       <Table
@@ -50,7 +50,7 @@ export default function FaitsVerifies() {
           ['« Veilix n’a pas de chiffrement PGP »', 'Faux : les e-mails relayés peuvent être chiffrés avec votre clé publique (PGP/MIME). Option incluse dans le Pack de lancement.', `${REPO}/blob/main/Backend/app/services/pgp_service.py`],
           ['« L’inscription demande un mot de passe »', 'Non : une clé est générée dans votre navigateur, avec une phrase de récupération de 12 mots que Veilix ne voit jamais.', `${REPO}/blob/main/README.md`],
           ['« Veilix journalise l’activité »', 'Non : aucun journal d’activité, le contenu des e-mails n’est pas stocké, et les adresses de destination sont chiffrées en AES-256-GCM.', 'Page Transparence'],
-          ['« Les domaines personnalisés existent déjà »', 'Pas encore : ils sont annoncés dans la feuille de route, mais indisponibles aujourd’hui.', 'Page Feuille de route'],
+          ['« Veilix ne gère pas les domaines personnalisés »', 'Faux : jusqu’à 3 domaines avec catch-all, inclus dans le Pack de lancement, avec une clé DKIM propre à chaque domaine.', `${REPO}/blob/main/Backend/app/services/domain_service.py`],
         ]}
       />
 
