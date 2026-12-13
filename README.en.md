@@ -43,7 +43,7 @@ Timeline: invite-only private beta since December 1, 2026, public beta open to e
 | **PGP encryption** | Forwarded emails encrypted with your public key (PGP/MIME), subject and sender included if you wish (RFC 9788) |
 | **API keys** | `vlx_…` tokens to manage your aliases programmatically |
 | **Weekly report and export** | Activity summary and full export of your data as JSON |
-| **Custom domains** | In progress: aliases on your own domain, catch-all, daily DNS check |
+| **Custom domains** | Up to 3 domains: aliases with the name you choose, catch-all, replies DKIM-signed by your domain, daily DNS check |
 
 ## Plans
 
@@ -52,7 +52,7 @@ All prices include all taxes. VAT not applicable, article 293 B of the French Ge
 | Plan | Price | Includes |
 |---|---|---|
 | **Pro** | €4.50 per month or €36 per year | 100 active aliases, 3 inboxes, reply from the alias |
-| **Launch pack** | €49 per year, limited to 100 copies | Everything in Pro, unlimited aliases, 10 inboxes, PGP, API, price locked while subscribed |
+| **Launch pack** | €49 per year, limited to 100 copies | Everything in Pro, unlimited aliases, 10 inboxes, PGP, API, custom domains (up to 3) and catch-all, price locked while subscribed |
 
 14-day free trial, payment method required. There is no permanent free plan: Veilix is funded only by its subscribers.
 
@@ -63,7 +63,7 @@ All prices include all taxes. VAT not applicable, article 293 B of the French Ge
 - **One encryption key per account.** Destination addresses, the contact address, blocked senders, contacts and the public PGP key are encrypted with AES-256-GCM using a key unique to each account. That key is itself encrypted by a master key that stays in **Scaleway Key Manager** (a French company, Paris): the server cannot export it.
 - **Encrypted at rest, not "zero knowledge".** To forward your emails, the server must be able to read your destination address. A stolen copy of the database or of a backup is not enough to read addresses, but a compromised running server or a full image of its disk would be.
 - **No content kept, no request logs.** Emails are forwarded, not stored. The server's technical logs contain no email address, no IP address and no content: they record errors and events such as a rejected message.
-- **European hosting.** Website, API and database run on a **Hetzner** server (a German company) in Falkenstein, Germany, with encrypted backups every night to a Hetzner Storage Box in Helsinki, Finland. Emails still go through **Mailgun** (EU region), a US company subject to the CLOUD Act: sovereignty is therefore not complete, and replacing it is on the [roadmap](https://veilix.fr/feuille-de-route).
+- **European hosting.** Website, API, database and mail server run on a **Hetzner** server (a German company) in Falkenstein, Germany, with encrypted backups every night to a Hetzner Storage Box in Helsinki, Finland. Emails are received by **Stalwart**, open source software self-hosted on that server, and sent through **Scaleway Transactional Email** (a French company, Paris); replies from a custom domain leave the server directly. Since December 13, 2026, no email goes through a US provider any more. Payments go through Stripe, a US company.
 - **Public code.** Everything running in production is in this repository.
 
 ### Report a vulnerability
@@ -74,18 +74,18 @@ Write to **security@veilix.fr** describing the issue and how to reproduce it, wi
 
 ### How an email travels
 
-<img src=".github/architecture/email-flow.png" alt="Email flow: the sender writes to the alias, Mailgun passes it through a signed webhook to the Veilix API on the Hetzner server, which forwards it through Mailgun to your inbox. Scaleway Key Manager decrypts the account key on demand." width="100%">
+<img src=".github/architecture/email-flow.png" alt="Email flow: the sender writes to the alias, Stalwart receives it on the Hetzner server, checks SPF, DKIM and DMARC, then hands it to the Veilix API over an internal network. The API forwards it through Stalwart and Scaleway Transactional Email to your inbox. Scaleway Key Manager decrypts the account key on demand." width="100%">
 
-1. An email reaches `…@alias.veilix.fr`. Mailgun passes it to the API (`POST /email/inbound`) with a verified signature.
-2. The API finds the alias, applies blocks and quotas, encrypts with PGP if asked, then sends the email on to your inbox.
-3. When you reply, the message goes back the same way and your contact only sees the alias.
-4. Bounces and complaints come back through `POST /email/events`.
+1. An email reaches `…@alias.veilix.fr` or your custom domain. Stalwart (`mx.veilix.fr`, port 25) rejects an unknown address as soon as the recipient is announced, checks SPF, DKIM and DMARC, filters spam, then hands the message to the API over SMTP on an internal Docker network, without keeping a copy.
+2. The API finds the alias, or creates it if the domain's catch-all is on, applies blocks and quotas, encrypts with PGP if asked, then sends the email through Stalwart, which DKIM-signs it and delivers it to your inbox through Scaleway Transactional Email.
+3. When you reply, your message reaches a signed reply address (`reply+…`), then leaves under the alias's name: your contact only sees the alias. From a custom domain, the reply leaves the server directly, DKIM-signed with your domain's key.
+4. Bounce notices come back through port 25 and only count if their signed token matches the failed recipient.
 
 ### Infrastructure
 
-<img src=".github/architecture/infrastructure-en.png" alt="Your browser talks HTTPS to the Hetzner server. Caddy serves veilix.fr (Next.js site) and api.veilix.fr (FastAPI API), with PostgreSQL. The master key is at Scaleway, encrypted backups on a Hetzner Storage Box, emails go through Mailgun." width="100%">
+<img src=".github/architecture/infrastructure-en.png" alt="Your browser talks HTTPS to the Hetzner server in Falkenstein. Caddy serves veilix.fr (Next.js site) and api.veilix.fr (FastAPI API), with PostgreSQL; Stalwart receives emails on port 25. The master key is at Scaleway, encrypted backups on a Hetzner Storage Box, outgoing emails go through Scaleway Transactional Email." width="100%">
 
-The website only displays the interface: your browser talks directly to the API, with the key it created. A single server runs two Docker stacks (production and staging) behind Caddy, with a firewall that only accepts incoming web traffic (ports 80 and 443) and ping, with SSH listening internally only, automatic weekly updates and an encrypted backup every night. Everything is described in [`deploy/`](deploy/README.md).
+The website only displays the interface: your browser talks directly to the API, with the key it created. A single server runs two Docker stacks (production and staging) behind Caddy, plus one Stalwart instance shared by both, with a firewall that only accepts incoming web traffic (ports 80 and 443), incoming email (port 25) and ping, with SSH listening internally only, automatic weekly updates and an encrypted backup every night. Everything is described in [`deploy/`](deploy/README.md).
 
 ## Tech stack
 
@@ -95,7 +95,7 @@ The website only displays the interface: your browser talks directly to the API,
 | API | Python 3.12, FastAPI, SQLAlchemy 2, Alembic |
 | Database | PostgreSQL 18 |
 | Encryption | `cryptography` (AES-256-GCM), Sequoia PGP (`pysequoia`), Scaleway Key Manager |
-| Email | Mailgun, EU region |
+| Email | Stalwart (self-hosted), Scaleway Transactional Email |
 | Hosting | Hetzner, Docker Compose, Caddy |
 
 ## Repository layout
@@ -117,7 +117,7 @@ Veilix/
 │   ├── components/         components and design system
 │   ├── lib/                API client, cryptography, FR and EN translations
 │   └── tests/              Playwright tests
-├── deploy/                 production server: Docker stacks, Caddy, backups, hardening
+├── deploy/                 production server: Docker stacks, Caddy, Stalwart mail server, backups, hardening
 ├── docker-compose.yml      local environment
 └── LICENSE                 GNU AGPL-3.0
 ```
@@ -152,7 +152,7 @@ python3 -c "import secrets; print(secrets.token_hex(24))"
 docker compose up -d --build
 ```
 
-The website runs on `http://localhost:3000` and the API on `http://localhost:8000`, reachable from this machine only. The database and migrations are handled automatically. Without the Mailgun variables, the interface and alias creation work, but no email is forwarded.
+The website runs on `http://localhost:3000` and the API on `http://localhost:8000`, reachable from this machine only. The database and migrations are handled automatically. The local environment has no mail server: the interface and alias creation work, but no email is forwarded. Email is tested with the end-to-end test below.
 
 ## Tests
 
@@ -168,7 +168,13 @@ For the website:
 cd veilix-frontend && npx tsc --noEmit && npm run lint && npm run build && npm test
 ```
 
-Both suites run on GitHub Actions on every push to `main` and every pull request.
+For email, with Docker: this test starts a real Stalwart, the API, a throwaway database and a fake relay, without sending anything outside. It checks forwarding, DKIM signing, rejection of unknown addresses, open relay and spoofing, the size limit and bounce handling.
+
+```bash
+./deploy/tests/stalwart_bout_en_bout.sh
+```
+
+All three suites run on GitHub Actions on every push to `main` and every pull request.
 
 ## Configuration
 
@@ -179,13 +185,17 @@ Every API variable is listed in [`Backend/.env.example`](Backend/.env.example), 
 | `DATABASE_URL` | PostgreSQL connection |
 | `APP_ENV` | `development`, `test`, `staging` or `production`; `staging` and `production` turn on configuration checks at startup, and `production` requires the master key to live off the server |
 | `DOMAIN`, `REPLY_DOMAIN` | Domain of the aliases and of the reply addresses |
-| `MAILGUN_API_KEY`, `MAILGUN_DOMAIN`, `MAILGUN_SIGNING_KEY`, `MAILGUN_API_URL` | Mailgun access (`https://api.eu.mailgun.net` for the EU region) |
+| `EMAIL_PROVIDER` | `stalwart` in production; `mailgun`, the former mode, stays the default until it is removed |
+| `STALWART_SMTP_HOST`, `STALWART_SMTP_PORT`, `STALWART_SMTP_USER`, `STALWART_SMTP_PASSWORD` | Sending through Stalwart (port 587 on its internal network) |
+| `STALWART_INBOUND_SECRET`, `STALWART_INBOUND_PORT`, `STALWART_AUTHSERV_ID` | Internal reception: secret shared with Stalwart, port (2525) and the identifier whose SPF, DKIM and DMARC results the API trusts (`mx.veilix.fr`) |
+| `MAILGUN_API_KEY`, `MAILGUN_DOMAIN`, `MAILGUN_SIGNING_KEY`, `MAILGUN_API_URL` | Former Mailgun mode, no longer used in production |
 | `ENCRYPTION_KEY` | Required in staging and production, whatever `KEK_PROVIDER` is. Master key when `KEK_PROVIDER=local`; otherwise, it is still used to open account keys wrapped locally (`local1:`) and to decrypt old v1 and v2 values when they are converted to per-account encryption |
 | `KEK_PROVIDER` | Where the master key lives: `local`, `transit` (OpenBao or Vault) or `scaleway` (Scaleway Key Manager) |
 | `HMAC_SECRET` | Signing secret for tokens and reply addresses |
 | `FRONTEND_URL`, `CORS_ORIGINS` | Public address of the website |
 | `CLIENT_IP_HEADER` | Header carrying the real IP behind the proxy (`X-Real-IP` with Caddy) |
-| `CUSTOM_DOMAINS_ENABLED` | Turns on custom domains (off by default) |
+| `CUSTOM_DOMAINS_ENABLED` | Turns on custom domains (off by default, on in production) |
+| `CUSTOM_DOMAINS_MX_HOST` | MX server custom domains must publish (defaults to `STALWART_AUTHSERV_ID`) |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_*` | Payment through Stripe |
 
 > Keep the master key somewhere safe: without it, stored addresses can no longer be read.

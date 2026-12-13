@@ -76,7 +76,7 @@ sudo cp /opt/veilix/deploy/host/daemon.json /etc/docker/daemon.json && sudo mkdi
 sudo systemctl restart systemd-journald docker && sudo apt -y purge rsyslog
 ```
 
-N'activez pas `ufw` : Docker le contourne. Le pare-feu se règle dans la console Hetzner : en entrée, seulement 80 et 443 TCP et 443 UDP, plus 22 TCP **limité à votre adresse IP** le temps de l'installation. Retirez cette règle 22 une fois la section 9 appliquée (SSH n'écoute alors plus qu'en interne). Le port 25 reste fermé tant que la réception passe par Mailgun ; il s'ouvre avec Stalwart (section 10).
+N'activez pas `ufw` : Docker le contourne. Le pare-feu se règle dans la console Hetzner : en entrée, seulement 80 et 443 TCP et 443 UDP, plus 22 TCP **limité à votre adresse IP** le temps de l'installation. Retirez cette règle 22 une fois la section 9 appliquée (SSH n'écoute alors plus qu'en interne). Le port 25 s'ouvre avec Stalwart (section 10).
 
 Vérifications : `ssh root@<ip>` est refusé, `docker info | grep "Logging Driver"` affiche `journald`, `journalctl --disk-usage` répond et `/var/log/journal` existe (journal conservé 7 jours).
 
@@ -315,7 +315,7 @@ sudo install -m 644 /opt/veilix/deploy/host/veilix-update.service /opt/veilix/de
 
 ## 10. Messagerie avec Stalwart
 
-Stalwart remplace Mailgun pour la réception et l'envoi. Mailgun reste le mode par défaut (`EMAIL_PROVIDER=mailgun`) : rien ne change tant qu'une pile n'est pas passée à `EMAIL_PROVIDER=stalwart`.
+Stalwart remplace Mailgun pour la réception et l'envoi : les piles `prod` et `staging` sont passées à `EMAIL_PROVIDER=stalwart` le 13 décembre 2026. Dans le code, Mailgun reste le mode par défaut (`EMAIL_PROVIDER=mailgun`) jusqu'à son retrait : une nouvelle pile doit donc choisir `stalwart` explicitement.
 
 **Une seule instance pour prod et staging.** Le serveur n'a qu'une adresse IPv4 et le port 25 ne s'ouvre qu'une fois ; deux instances demanderaient une seconde IP et le double de mémoire. L'isolement passe par la configuration : un domaine, un compte d'envoi, une route de réception et un secret par environnement. Chaque API ne voit Stalwart que par son réseau `veilix-<pile>-mail`, interne (sans accès à Internet), créé par sa pile ; le compte d'envoi d'une pile ne peut envoyer qu'avec une adresse de son propre domaine. Le serveur HTTP de Stalwart (port 8080, joignable depuis ces réseaux) répond `403` à toute requête qui ne vient pas de `127.0.0.1` dans son conteneur, sauf `/.well-known/acme-challenge/` : les API n'atteignent ni l'interface ni l'API d'administration. La CLI (`docker compose --profile outils run cli`, qui partage le réseau du conteneur) et le contrôle de santé passent par `127.0.0.1` ; le port publié sur l'hôte ne sert plus que le défi ACME, l'interface web n'est donc pas utilisable par un tunnel SSH.
 

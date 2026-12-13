@@ -43,7 +43,7 @@ Calendrier : bêta privée sur invitation depuis le 1er décembre 2026, bêta pu
 | **Chiffrement PGP** | E-mails relayés chiffrés avec votre clé publique (PGP/MIME), objet et expéditeur compris si vous le souhaitez (RFC 9788) |
 | **Clés API** | Jetons `vlx_…` pour gérer vos alias par programme |
 | **Rapport hebdomadaire et export** | Résumé de l'activité et export complet de vos données en JSON |
-| **Domaines personnalisés** | En préparation : alias sur votre domaine, catch-all, contrôle DNS quotidien |
+| **Domaines personnalisés** | Jusqu'à 3 domaines : alias au nom de votre choix, catch-all, réponses signées DKIM par votre domaine, contrôle DNS quotidien |
 
 ## Offres
 
@@ -52,7 +52,7 @@ Tous les prix sont TTC. TVA non applicable, article 293 B du CGI.
 | Offre | Prix | Contenu |
 |---|---|---|
 | **Pro** | 4,50 € par mois ou 36 € par an | 100 alias actifs, 3 boîtes de réception, réponse depuis l'alias |
-| **Pack de lancement** | 49 € par an, limité à 100 exemplaires | Tout le Pro, alias illimités, 10 boîtes, PGP, API, prix garanti tant que l'abonnement reste actif |
+| **Pack de lancement** | 49 € par an, limité à 100 exemplaires | Tout le Pro, alias illimités, 10 boîtes, PGP, API, domaines personnalisés (jusqu'à 3) et catch-all, prix garanti tant que l'abonnement reste actif |
 
 Essai gratuit de 14 jours, moyen de paiement requis. Il n'y a pas d'offre gratuite permanente : Veilix est financé uniquement par ses abonnés.
 
@@ -63,7 +63,7 @@ Essai gratuit de 14 jours, moyen de paiement requis. Il n'y a pas d'offre gratui
 - **Une clé de chiffrement par compte.** Adresses de destination, adresse de contact, expéditeurs bloqués, correspondants et clé PGP publique sont chiffrés en AES-256-GCM avec une clé propre à chaque compte. Cette clé est elle-même chiffrée par une clé maîtresse qui reste dans **Scaleway Key Manager** (société française, Paris) : le serveur ne peut pas l'exporter.
 - **Chiffré au repos, pas « zéro connaissance ».** Pour relayer vos e-mails, le serveur doit pouvoir lire votre adresse de destination. Une copie volée de la base ou d'une sauvegarde ne suffit pas à lire les adresses, mais un serveur compromis en fonctionnement ou une image complète de son disque le permettraient.
 - **Contenu non conservé, aucun journal des requêtes.** Les e-mails sont relayés, pas stockés. Les journaux techniques du serveur ne contiennent ni adresse e-mail, ni adresse IP, ni contenu : ils notent des erreurs et des événements comme un message refusé.
-- **Hébergement européen.** Site, API et base de données sur un serveur **Hetzner** (société allemande) à Falkenstein, en Allemagne, avec sauvegardes chiffrées chaque nuit sur un espace de stockage Hetzner à Helsinki, en Finlande. Les e-mails passent encore par **Mailgun** (région UE), une société américaine soumise au CLOUD Act : la souveraineté n'est donc pas complète, et son remplacement est sur la [feuille de route](https://veilix.fr/feuille-de-route).
+- **Hébergement européen.** Site, API, base de données et serveur de messagerie sur un serveur **Hetzner** (société allemande) à Falkenstein, en Allemagne, avec sauvegardes chiffrées chaque nuit sur un espace de stockage Hetzner à Helsinki, en Finlande. Les e-mails sont reçus par **Stalwart**, logiciel libre auto-hébergé sur ce serveur, et envoyés par **Scaleway Transactional Email** (société française, Paris) ; les réponses depuis un domaine personnalisé partent directement du serveur. Depuis le 13 décembre 2026, aucun e-mail ne passe plus par un prestataire américain. Les paiements passent par Stripe, société américaine.
 - **Code public.** Tout ce qui tourne en production est dans ce dépôt.
 
 ### Signaler une faille
@@ -74,18 +74,18 @@ Essai gratuit de 14 jours, moyen de paiement requis. Il n'y a pas d'offre gratui
 
 ### Parcours d'un e-mail
 
-<img src=".github/architecture/parcours-email.png" alt="Parcours d'un e-mail : l'expéditeur écrit à l'alias, Mailgun le transmet par webhook signé à l'API Veilix sur le serveur Hetzner, qui le relaie par Mailgun vers votre boîte. Scaleway Key Manager déchiffre la clé du compte à la demande." width="100%">
+<img src=".github/architecture/parcours-email.png" alt="Parcours d'un e-mail : l'expéditeur écrit à l'alias, Stalwart le reçoit sur le serveur Hetzner, vérifie SPF, DKIM et DMARC, puis le remet à l'API Veilix sur un réseau interne. L'API le relaie par Stalwart et Scaleway Transactional Email vers votre boîte. Scaleway Key Manager déchiffre la clé du compte à la demande." width="100%">
 
-1. Un e-mail arrive sur `…@alias.veilix.fr`. Mailgun le transmet à l'API (`POST /email/inbound`) avec une signature vérifiée.
-2. L'API retrouve l'alias, applique blocages et quotas, chiffre en PGP si demandé, puis renvoie l'e-mail vers votre boîte.
-3. Quand vous répondez, le message repart par le même chemin et votre correspondant ne voit que l'alias.
-4. Rebonds et plaintes remontent par `POST /email/events`.
+1. Un e-mail arrive sur `…@alias.veilix.fr` ou sur votre domaine personnalisé. Stalwart (`mx.veilix.fr`, port 25) refuse dès l'annonce du destinataire une adresse inconnue, vérifie SPF, DKIM et DMARC, filtre le spam, puis remet le message à l'API en SMTP sur un réseau Docker interne, sans en garder de copie.
+2. L'API retrouve l'alias, ou le crée si le catch-all du domaine est actif, applique blocages et quotas, chiffre en PGP si demandé, puis renvoie l'e-mail par Stalwart, qui le signe en DKIM et le remet à votre boîte par Scaleway Transactional Email.
+3. Quand vous répondez, votre message arrive sur une adresse de réponse signée (`reply+…`), puis repart au nom de l'alias : votre correspondant ne voit que l'alias. Depuis un domaine personnalisé, la réponse part directement du serveur, signée en DKIM avec la clé de votre domaine.
+4. Les avis de non-remise reviennent par le port 25 et ne sont pris en compte que si leur jeton signé correspond au destinataire en échec.
 
 ### Infrastructure
 
-<img src=".github/architecture/infrastructure.png" alt="Votre navigateur parle en HTTPS au serveur Hetzner. Caddy y sert veilix.fr (site Next.js) et api.veilix.fr (API FastAPI), avec PostgreSQL. La clé maîtresse est chez Scaleway, les sauvegardes chiffrées sur une Storage Box Hetzner, les e-mails passent par Mailgun." width="100%">
+<img src=".github/architecture/infrastructure.png" alt="Votre navigateur parle en HTTPS au serveur Hetzner de Falkenstein. Caddy y sert veilix.fr (site Next.js) et api.veilix.fr (API FastAPI), avec PostgreSQL ; Stalwart y reçoit les e-mails sur le port 25. La clé maîtresse est chez Scaleway, les sauvegardes chiffrées sur une Storage Box Hetzner, les e-mails sortants passent par Scaleway Transactional Email." width="100%">
 
-Le site ne fait qu'afficher l'interface : votre navigateur parle directement à l'API, avec la clé qu'il a générée. Un seul serveur fait tourner deux piles Docker (production et préproduction) derrière Caddy, avec un pare-feu qui n'accepte en entrée que le web (ports 80 et 443) et le ping, SSH n'écoutant qu'en interne, des mises à jour hebdomadaires automatiques et une sauvegarde chiffrée chaque nuit. Tout est décrit dans [`deploy/`](deploy/README.md).
+Le site ne fait qu'afficher l'interface : votre navigateur parle directement à l'API, avec la clé qu'il a générée. Un seul serveur fait tourner deux piles Docker (production et préproduction) derrière Caddy, plus une instance Stalwart partagée entre les deux, avec un pare-feu qui n'accepte en entrée que le web (ports 80 et 443), la réception des e-mails (port 25) et le ping, SSH n'écoutant qu'en interne, des mises à jour hebdomadaires automatiques et une sauvegarde chiffrée chaque nuit. Tout est décrit dans [`deploy/`](deploy/README.md).
 
 ## Pile technique
 
@@ -95,7 +95,7 @@ Le site ne fait qu'afficher l'interface : votre navigateur parle directement à 
 | API | Python 3.12, FastAPI, SQLAlchemy 2, Alembic |
 | Base de données | PostgreSQL 18 |
 | Chiffrement | `cryptography` (AES-256-GCM), Sequoia PGP (`pysequoia`), Scaleway Key Manager |
-| E-mail | Mailgun, région UE |
+| E-mail | Stalwart (auto-hébergé), Scaleway Transactional Email |
 | Hébergement | Hetzner, Docker Compose, Caddy |
 
 ## Structure du dépôt
@@ -117,7 +117,7 @@ Veilix/
 │   ├── components/         composants et design system
 │   ├── lib/                client API, cryptographie, traductions FR et EN
 │   └── tests/              tests Playwright
-├── deploy/                 serveur de production : piles Docker, Caddy, sauvegardes, durcissement
+├── deploy/                 serveur de production : piles Docker, Caddy, messagerie Stalwart, sauvegardes, durcissement
 ├── docker-compose.yml      environnement local
 └── LICENSE                 GNU AGPL-3.0
 ```
@@ -152,7 +152,7 @@ python3 -c "import secrets; print(secrets.token_hex(24))"
 docker compose up -d --build
 ```
 
-Le site est sur `http://localhost:3000` et l'API sur `http://localhost:8000`, joignables seulement depuis cette machine. La base et les migrations sont gérées automatiquement. Sans les variables Mailgun, l'interface et la création d'alias fonctionnent, mais aucun e-mail n'est relayé.
+Le site est sur `http://localhost:3000` et l'API sur `http://localhost:8000`, joignables seulement depuis cette machine. La base et les migrations sont gérées automatiquement. L'environnement local ne comprend pas de serveur de messagerie : l'interface et la création d'alias fonctionnent, mais aucun e-mail n'est relayé. La messagerie se teste avec le test de bout en bout ci-dessous.
 
 ## Tests
 
@@ -168,7 +168,13 @@ Pour le site :
 cd veilix-frontend && npx tsc --noEmit && npm run lint && npm run build && npm test
 ```
 
-Les deux suites tournent sur GitHub Actions à chaque push sur `main` et à chaque pull request.
+Pour la messagerie, avec Docker : ce test monte un vrai Stalwart, l'API, une base jetable et un faux relais, sans rien envoyer à l'extérieur. Il vérifie le relais, la signature DKIM, le refus des adresses inconnues, du relais ouvert et de l'usurpation, la limite de taille et le traitement des avis de non-remise.
+
+```bash
+./deploy/tests/stalwart_bout_en_bout.sh
+```
+
+Ces trois suites tournent sur GitHub Actions à chaque push sur `main` et à chaque pull request.
 
 ## Configuration
 
@@ -179,13 +185,17 @@ Toutes les variables de l'API sont listées dans [`Backend/.env.example`](Backen
 | `DATABASE_URL` | Connexion PostgreSQL |
 | `APP_ENV` | `development`, `test`, `staging` ou `production` ; `staging` et `production` activent les contrôles de configuration au démarrage, et `production` exige une clé maîtresse hors du serveur |
 | `DOMAIN`, `REPLY_DOMAIN` | Domaine des alias et des adresses de réponse |
-| `MAILGUN_API_KEY`, `MAILGUN_DOMAIN`, `MAILGUN_SIGNING_KEY`, `MAILGUN_API_URL` | Accès Mailgun (`https://api.eu.mailgun.net` pour la région UE) |
+| `EMAIL_PROVIDER` | `stalwart` en production ; `mailgun`, l'ancien mode, reste la valeur par défaut jusqu'à son retrait |
+| `STALWART_SMTP_HOST`, `STALWART_SMTP_PORT`, `STALWART_SMTP_USER`, `STALWART_SMTP_PASSWORD` | Envoi par Stalwart (port 587 de son réseau interne) |
+| `STALWART_INBOUND_SECRET`, `STALWART_INBOUND_PORT`, `STALWART_AUTHSERV_ID` | Réception interne : secret partagé avec Stalwart, port (2525) et identifiant dont l'API croit les résultats SPF, DKIM et DMARC (`mx.veilix.fr`) |
+| `MAILGUN_API_KEY`, `MAILGUN_DOMAIN`, `MAILGUN_SIGNING_KEY`, `MAILGUN_API_URL` | Ancien mode Mailgun, plus utilisé en production |
 | `ENCRYPTION_KEY` | Obligatoire en staging et en production, quel que soit `KEK_PROVIDER`. Clé maîtresse quand `KEK_PROVIDER=local` ; sinon, elle sert encore à ouvrir les clés de compte enveloppées localement (`local1:`) et à déchiffrer les anciennes valeurs v1 et v2 lors de leur conversion au chiffrement par compte |
 | `KEK_PROVIDER` | Où vit la clé maîtresse : `local`, `transit` (OpenBao ou Vault) ou `scaleway` (Scaleway Key Manager) |
 | `HMAC_SECRET` | Secret de signature des jetons et des adresses de réponse |
 | `FRONTEND_URL`, `CORS_ORIGINS` | Adresse publique du site |
 | `CLIENT_IP_HEADER` | En-tête portant l'IP réelle derrière le proxy (`X-Real-IP` avec Caddy) |
-| `CUSTOM_DOMAINS_ENABLED` | Active les domaines personnalisés (désactivé par défaut) |
+| `CUSTOM_DOMAINS_ENABLED` | Active les domaines personnalisés (désactivé par défaut, activé en production) |
+| `CUSTOM_DOMAINS_MX_HOST` | Serveur MX que les domaines personnalisés doivent publier (par défaut `STALWART_AUTHSERV_ID`) |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_*` | Paiement par Stripe |
 
 > Conservez la clé maîtresse en lieu sûr : sans elle, les adresses enregistrées deviennent illisibles.
