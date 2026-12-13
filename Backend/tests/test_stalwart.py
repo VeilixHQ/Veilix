@@ -756,11 +756,15 @@ def test_reception_demarree_avec_l_api_en_mode_stalwart(stalwart, monkeypatch, m
         SMTP_REEL("127.0.0.1", port, timeout=2)
 
 
-@pytest.mark.parametrize("app_env", ["development", "production"])
-def test_domaines_personnalises_refuses_avec_stalwart(app_env):
-    resultat = demarrer(APP_ENV=app_env, CUSTOM_DOMAINS_ENABLED="true")
+def test_domaines_personnalises_acceptes_avec_stalwart():
+    resultat = demarrer(CUSTOM_DOMAINS_ENABLED="true")
+    assert resultat.returncode == 0, resultat.stderr
+
+
+def test_zone_de_test_des_domaines_refusee_en_production():
+    resultat = demarrer(CUSTOM_DOMAINS_TEST_ZONE="staging.veilix.fr")
     assert resultat.returncode != 0
-    assert "CUSTOM_DOMAINS_ENABLED" in resultat.stderr and "stalwart" in resultat.stderr
+    assert "CUSTOM_DOMAINS_TEST_ZONE" in resultat.stderr
 
 
 def test_domaines_personnalises_toujours_possibles_avec_mailgun():

@@ -413,7 +413,15 @@ cd /opt/veilix/deploy/app && docker compose --env-file staging.env up -d api
 
 `STALWART_INBOUND_HOST` est fixé par `compose.yml` (`<pile>-api`, l'alias de l'API sur son réseau de messagerie) : l'API n'écoute le port 2525 que sur ce réseau.
 
-Avec `APP_ENV` à `staging` ou `production`, l'API refuse de démarrer si une de ces valeurs manque, si le secret de réception fait moins de 32 caractères ou si `BOUNCE_ADDRESS` et `REPLY_DOMAIN` ne sont pas dans `DOMAIN`. Quel que soit `APP_ENV`, elle refuse aussi de démarrer avec `CUSTOM_DOMAINS_ENABLED=true` : Stalwart ne reçoit que les domaines d'alias de Veilix, les domaines personnalisés restent réservés au mode Mailgun. Changez ensuite le MX du domaine.
+Avec `APP_ENV` à `staging` ou `production`, l'API refuse de démarrer si une de ces valeurs manque, si le secret de réception fait moins de 32 caractères ou si `BOUNCE_ADDRESS` et `REPLY_DOMAIN` ne sont pas dans `DOMAIN`. Changez ensuite le MX du domaine.
+
+### Domaines personnalisés et catch-all
+
+Stalwart accepte le port 25 pour tout destinataire, puis demande à l'API de la pile concernée (`/email/inbound/stalwart/rcpt`, protégé par le secret de réception et masqué par Caddy) si l'adresse existe : alias connu, adresse technique (`reply+`, `bounces+`, `direct+`, `postmaster`) ou catch-all actif. Sinon il répond `550 5.1.1` (adresse inconnue) ou `550 5.7.1` (domaine qui n'est pas un domaine client vérifié). Si l'API ne répond pas, il répond `451` et l'expéditeur réessaie. Les destinataires de `STAGING_DOMAIN` et de `*.STAGING_ZONE` sont confiés au staging, tous les autres à la production.
+
+Le client publie trois enregistrements : le TXT `_veilix.<domaine>`, le MX vers `CUSTOM_DOMAINS_MX_HOST` (par défaut `STALWART_AUTHSERV_ID`) et la clé DKIM `veilix._domainkey.<domaine>`, générée par l'API et chiffrée en base avec la clé de service. Les messages envoyés depuis un domaine client sont signés par l'API pour ce domaine, partent avec l'enveloppe `direct+…@<domaine d'alias>` et sont remis directement par Stalwart (route `direct`, IPv4), car le relais sortant refuse un `From` d'un autre domaine que l'enveloppe. Le SPF du domaine d'alias doit donc autoriser l'IP du serveur (`ip4:…`).
+
+Pour essayer sur le staging, `CUSTOM_DOMAINS_TEST_ZONE=staging.veilix.fr` dans `staging.env` autorise un domaine de test comme `essai.staging.veilix.fr` (refusé en production). Activez ensuite `CUSTOM_DOMAINS_ENABLED=true` dans le fichier de la pile.
 
 Vérifications : un message envoyé depuis Gmail vers un alias arrive en boîte de réception avec un expéditeur réécrit ; la réponse depuis l'alias arrive avec `dkim=pass header.d=alias.…` et `dmarc=pass` ; un envoi vers une adresse inexistante met la destination en attente ; `journalctl CONTAINER_NAME=veilix-mail-stalwart-1` ne contient aucune adresse ni IP ; depuis l'extérieur, `nc -z mx.veilix.fr 8080` échoue.
 

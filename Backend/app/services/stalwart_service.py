@@ -12,13 +12,14 @@ from email.message import Message
 from email.utils import parseaddr
 
 from app.core import config
-from app.services import mime_service, sender_auth
+from app.services import dkim_service, mime_service, sender_auth
 
 logger = logging.getLogger("veilix.stalwart")
 
 SMTP_TIMEOUT_SECONDS = 60
 SMTP_LOCAL_HOSTNAME = "veilix-api"
 VERP_TAG_LENGTH = 24
+DIRECT_LOCAL_PART = "direct"
 TRACE_HEADERS = {"received", "authentication-results", "received-spf", "return-path", "delivered-to"}
 TRACE_PREFIXES = ("x-spam-", "arc-")
 ADDRESS_STATUSES = ("5.1.", "5.2.1")
@@ -77,11 +78,16 @@ def bounce_sender(origin: str, recipient: str) -> str:
     return f"{local}+{_tag(origin, recipient)}@{domain}"
 
 
+def direct_sender(origin: str, recipient: str) -> str:
+    _, domain = _bounce_parts()
+    return f"{DIRECT_LOCAL_PART}+{_tag(origin, recipient)}@{domain}"
+
+
 def bounce_token(recipient: str) -> str | None:
     local, _, domain = _normalize(recipient).partition("@")
     bounce_local, bounce_domain = _bounce_parts()
     base, plus, token = local.partition("+")
-    if domain != bounce_domain or base != bounce_local:
+    if domain != bounce_domain or base not in (bounce_local, DIRECT_LOCAL_PART):
         return None
     return token if plus else ""
 
@@ -112,7 +118,16 @@ def _deliver(envelope_sender: str, recipient: str, raw: bytes) -> None:
         raise SendError(type(exc).__name__) from None
 
 
-def send_message(data: dict, files: list | None = None) -> None:
+def _submit(origin: str, recipient: str, mime: bytes, signer: dkim_service.Signer | None) -> None:
+    if signer is None:
+        _deliver(bounce_sender(origin, recipient), recipient, mime)
+        return
+    if _normalize(origin).rpartition("@")[2] != signer.domain:
+        raise SendRejected("domaine d'expéditeur différent du domaine signé")
+    _deliver(direct_sender(origin, recipient), recipient, dkim_service.sign(mime, signer))
+
+
+def send_message(data: dict, files: list | None = None, signer: dkim_service.Signer | None = None) -> None:
     recipient = _normalize(data.get("to", ""))
     if not recipient:
         raise SendRejected("destinataire absent")
@@ -120,13 +135,13 @@ def send_message(data: dict, files: list | None = None) -> None:
         mime = mime_service.build_mime(data, files)
     except (ValueError, TypeError) as exc:
         raise SendRejected(type(exc).__name__) from None
-    _deliver(bounce_sender(data.get("from", ""), recipient), recipient, mime)
+    _submit(data.get("from", ""), recipient, mime, signer)
 
 
-def send_mime(to: str, mime: bytes) -> None:
+def send_mime(to: str, mime: bytes, signer: dkim_service.Signer | None = None) -> None:
     recipient = _normalize(to)
     origin = message_from_bytes(mime, policy=policy.default).get("From", "")
-    _deliver(bounce_sender(str(origin), recipient), recipient, mime)
+    _submit(str(origin), recipient, mime, signer)
 
 
 def _unfold(value: str) -> str:

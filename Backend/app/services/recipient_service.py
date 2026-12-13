@@ -1,0 +1,56 @@
+from dataclasses import dataclass
+
+from sqlalchemy.orm import Session
+
+from app.core import config
+from app.models.alias import Alias
+from app.services import domain_service, inbound_service, reply_service, stalwart_service
+from app.services.inbound_service import normalize_address
+
+ROLE_LOCAL_PARTS = {"postmaster", "abuse"}
+
+
+@dataclass(frozen=True)
+class Decision:
+    accept: bool
+    status: int = 250
+    enhanced: str = "2.1.5"
+    message: str = "OK"
+
+
+ACCEPT = Decision(True)
+UNKNOWN = Decision(False, 550, "5.1.1", "Adresse inconnue")
+RELAY_DENIED = Decision(False, 550, "5.7.1", "Relais refusé")
+INVALID = Decision(False, 550, "5.1.3", "Adresse invalide")
+
+
+def _known_alias(db: Session, address: str) -> bool:
+    return db.query(Alias.id).filter(Alias.alias_email == address).first() is not None
+
+
+def _own_domain(db: Session, local: str, address: str) -> Decision:
+    if local in ROLE_LOCAL_PARTS:
+        return ACCEPT
+    if stalwart_service.bounce_token(address) is not None or reply_service.reply_token(address) is not None:
+        return ACCEPT
+    return ACCEPT if _known_alias(db, address) else UNKNOWN
+
+
+def _customer_domain(db: Session, local: str, address: str, name: str) -> Decision:
+    if domain_service.find_verified(db, name) is None:
+        return RELAY_DENIED
+    if local in ROLE_LOCAL_PARTS or _known_alias(db, address):
+        return ACCEPT
+    return ACCEPT if inbound_service.catch_all_domain(db, address) is not None else UNKNOWN
+
+
+def decide(db: Session, raw: str) -> Decision:
+    address = normalize_address(raw)
+    local, at, name = address.rpartition("@")
+    if not at or not local or not name:
+        return INVALID
+    if name in config.INTERNAL_DOMAINS:
+        return _own_domain(db, local, address)
+    if not config.CUSTOM_DOMAINS_ENABLED:
+        return RELAY_DENIED
+    return _customer_domain(db, local, address, name)
