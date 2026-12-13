@@ -10,7 +10,7 @@ export const FAQS: Record<'fr' | 'en', { q: string; a: string }[]> = {
     },
     {
       q: 'Quelle différence entre le plan Pro et le Pack de lancement ?',
-      a: "Le Pro couvre l'usage courant : 100 alias actifs et 3 boîtes de réception. Le Pack ajoute les alias illimités, 10 boîtes de réception, le chiffrement PGP, l'API et le signalement des expéditeurs inhabituels, avec un prix garanti. Les domaines personnalisés (jusqu'à 3) et le catch-all y seront inclus sans supplément quand ils seront disponibles.",
+      a: "Le Pro couvre l'usage courant : 100 alias actifs et 3 boîtes de réception. Le Pack ajoute les alias illimités, 10 boîtes de réception, le chiffrement PGP, l'API et le signalement des expéditeurs inhabituels, les domaines personnalisés (jusqu'à 3) et le catch-all, avec un prix garanti.",
     },
     {
       q: 'Les alias désactivés comptent-ils dans la limite du Pro ?',
@@ -40,7 +40,7 @@ export const FAQS: Record<'fr' | 'en', { q: string; a: string }[]> = {
     },
     {
       q: 'What is the difference between Pro and the Launch pack?',
-      a: 'Pro covers everyday use: 100 active aliases and 3 inboxes. The Launch pack adds unlimited aliases, 10 inboxes, PGP encryption, the API and unusual sender flags, with a locked price. Custom domains (up to 3) and catch-all will be included at no extra cost once available.',
+      a: 'Pro covers everyday use: 100 active aliases and 3 inboxes. The Launch pack adds unlimited aliases, 10 inboxes, PGP encryption, the API, unusual sender flags, custom domains (up to 3) and catch-all, with a locked price.',
     },
     {
       q: 'Do disabled aliases count towards the Pro limit?',

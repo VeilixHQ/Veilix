@@ -9,14 +9,14 @@ const PATH = '/email-jetable'
 const TITLE = 'Email jetable ou alias : lequel choisir pour protéger votre adresse ?'
 const DESCRIPTION = "Mail jetable, email temporaire ou alias : à quoi sert chaque solution, leurs limites, et quand préférer un alias durable pour protéger votre adresse."
 const PUBLISHED = '2026-11-28'
-const UPDATED = '2026-11-28'
+const UPDATED = '2026-12-13'
 
 const FAQ = [
   { q: 'Comment créer une adresse mail jetable ?', a: "Il suffit d'ouvrir un service d'email temporaire : une adresse est générée immédiatement, sans inscription. Elle expire ensuite, ou reste accessible à quiconque connaît son nom selon le service. Pour un compte que vous comptez garder, préférez un alias." },
   { q: 'Une adresse mail jetable est-elle sécurisée ?', a: "Elle protège votre adresse personnelle, mais pas vos messages : sur de nombreux services, la boîte n'a pas de mot de passe et toute personne qui connaît l'adresse peut la lire. N'y recevez jamais de code de connexion, de facture ou de document personnel." },
   { q: 'Peut-on transformer une adresse jetable en vraie adresse ?', a: "Non. Une adresse jetable dépend du service qui l'a créée et de sa durée de vie. Si un compte important y est rattaché, changez l'adresse du compte dès que possible pour un alias ou votre adresse habituelle." },
   { q: 'Un alias est-il gratuit ?', a: "Certains services proposent quelques alias gratuits. Veilix est payant : 4,50 € par mois ou 36 € par an pour 100 alias actifs, avec un essai gratuit de 14 jours." },
-  { q: 'Un site peut-il refuser un alias ?', a: "C'est possible : certains sites refusent les domaines d'alias ou d'adresses jetables qu'ils connaissent. Dans ce cas, utilisez votre adresse habituelle. Les domaines personnalisés, qui contournent ce problème, sont bientôt disponibles avec le Pack de lancement de Veilix." },
+  { q: 'Un site peut-il refuser un alias ?', a: "C'est possible : certains sites refusent les domaines d'alias ou d'adresses jetables qu'ils connaissent. Dans ce cas, utilisez votre adresse habituelle. Les domaines personnalisés du Pack de lancement de Veilix contournent ce problème : vos alias portent alors votre propre nom de domaine." },
 ]
 
 export const metadata: Metadata = pageMetadata({ path: PATH, title: 'Email jetable : limites et alternative durable | Veilix', description: DESCRIPTION })
@@ -39,7 +39,7 @@ export default function EmailJetable() {
 
       <h1>Email jetable ou alias : lequel choisir pour protéger votre adresse ?</h1>
       <p className="lead">Un email jetable, qu&apos;on appelle aussi adresse mail temporaire, mail éphémère, mail poubelle ou fausse adresse mail, sert à s&apos;inscrire quelque part sans donner sa vraie adresse. C&apos;est pratique pour un usage unique, mais risqué pour tout compte que vous comptez garder. L&apos;alias email répond au même besoin, en durable.</p>
-      <p className="updated">Mise à jour le 28 novembre 2026</p>
+      <p className="updated">Mise à jour le 13 décembre 2026</p>
 
       <h2 id="definition">Qu&apos;est-ce qu&apos;un email jetable ?</h2>
       <p>Un email jetable est une adresse créée en un instant, sans inscription, par un service d&apos;email temporaire. Vous la donnez à un site, vous lisez le message reçu (un lien de confirmation, un code), puis vous l&apos;oubliez.</p>

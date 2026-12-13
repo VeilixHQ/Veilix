@@ -152,7 +152,7 @@ export const PT = {
             { q: 'Mes emails sont-ils lus ou stockés ?', a: "Non. Les messages sont traités en mémoire le temps du relais, puis transmis à votre boîte, sans que leur contenu soit conservé." },
             { q: 'Puis-je répondre depuis un alias ?', a: 'Oui, la réponse est envoyée depuis l\'alias, sans révéler votre adresse e-mail personnelle.' },
             { q: 'Que se passe-t-il si je désactive un alias ?', a: 'Les emails sont ignorés. Réactivable à tout moment.' },
-            { q: 'Puis-je choisir mon alias ?', a: "Sur alias.veilix.fr, chaque adresse est générée aléatoirement pour garantir son unicité et votre anonymat. Choisir le nom de vos adresses sera possible avec les domaines personnalisés du Pack de lancement, bientôt disponibles." },
+            { q: 'Puis-je choisir mon alias ?', a: "Sur alias.veilix.fr, chaque adresse est générée aléatoirement pour garantir son unicité et votre anonymat. Pour choisir le nom de vos adresses, utilisez un domaine personnalisé, inclus dans le Pack de lancement." },
           ],
         },
         {
@@ -369,7 +369,7 @@ export const PT = {
             { q: 'Are my emails read or stored?', a: 'No. Messages are processed in memory while they are forwarded, then delivered to your inbox, without their content being kept.' },
             { q: 'Can I reply from an alias?', a: 'Yes, your reply is sent from the alias, without revealing your personal email address.' },
             { q: 'What happens if I disable an alias?', a: 'Emails are ignored. Reactivatable anytime.' },
-            { q: 'Can I choose my alias?', a: 'On alias.veilix.fr, each address is randomly generated to guarantee uniqueness and anonymity. Choosing your own address names will be possible with custom domains in the Launch pack, coming soon.' },
+            { q: 'Can I choose my alias?', a: 'On alias.veilix.fr, each address is randomly generated to guarantee uniqueness and anonymity. To choose your own address names, use a custom domain, included in the Launch pack.' },
           ],
         },
         {
