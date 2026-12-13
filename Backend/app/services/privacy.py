@@ -1,3 +1,5 @@
+import base64
+import bz2
 import html as html_lib
 import io
 import re
@@ -17,10 +19,16 @@ MAX_INSPECTED_BYTES = 100 * 1024 * 1024
 MAX_ARCHIVE_ENTRIES = 2000
 ZIP_MAGIC = b"PK\x03\x04"
 PDF_MAGIC = b"%PDF"
+COMPRESSED_MAGICS = (
+    (b"\x1f\x8b", lambda: zlib.decompressobj(wbits=31)),
+    (b"BZh", bz2.BZ2Decompressor),
+)
 _FOLDING = re.compile(rb"\r?\n[ \t]")
 _TAG = re.compile(r"<[^>]*>")
 _BLOCK_END = re.compile(r"(?i)<br\s*/?>|</(p|div|li|tr|h[1-6]|blockquote)>")
 _PDF_STREAM = re.compile(rb"stream\r?\n(.*?)endstream", re.S)
+_BASE64_RUN = re.compile(rb"(?:[A-Za-z0-9+/]{16,}={0,2}[ \t]*\r?\n?)+")
+_BASE64_PADDING = re.compile(rb"=+")
 
 
 class _TooLarge(Exception):
@@ -131,9 +139,42 @@ class Scrubber:
             return self._inspect_zip(value, budget, depth)
         if value.startswith(PDF_MAGIC):
             return self._inspect_pdf(value, budget, depth)
+        for magic, inflater in COMPRESSED_MAGICS:
+            if value.startswith(magic):
+                return self._inspect_compressed(value, magic, inflater, budget, depth)
         head = value[:65536].lower()
-        if b"\ncontent-type:" in head or head.startswith(b"content-type:"):
-            return self._inspect_mime(value, budget, depth)
+        if (b"\ncontent-type:" in head or head.startswith(b"content-type:")) and self._inspect_mime(value, budget, depth):
+            return True
+        return self._inspect_base64(value, budget, depth)
+
+    def _inspect_compressed(self, value: bytes, magic: bytes, inflater, budget: list[int], depth: int) -> bool:
+        rest = value
+        while rest.startswith(magic):
+            stream = inflater()
+            try:
+                data = stream.decompress(rest, max(budget[0], 0) + 1)
+            except (zlib.error, OSError, EOFError, ValueError):
+                return False
+            if self._inspect(data, budget, depth + 1):
+                return True
+            if not stream.eof:
+                return False
+            rest = stream.unused_data
+            budget[0] -= len(rest)
+            if budget[0] < 0:
+                raise _TooLarge()
+        return False
+
+    def _inspect_base64(self, value: bytes, budget: list[int], depth: int) -> bool:
+        for match in _BASE64_RUN.finditer(value):
+            for chunk in _BASE64_PADDING.split(b"".join(match.group(0).split())):
+                chunk = chunk[:len(chunk) - 1] if len(chunk) % 4 == 1 else chunk
+                try:
+                    data = base64.b64decode(chunk + b"=" * (-len(chunk) % 4))
+                except ValueError:
+                    continue
+                if data and self._inspect(data, budget, depth + 1):
+                    return True
         return False
 
     def _inspect_zip(self, value: bytes, budget: list[int], depth: int) -> bool:
