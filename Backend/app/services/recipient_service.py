@@ -19,9 +19,9 @@ class Decision:
 
 
 ACCEPT = Decision(True)
-UNKNOWN = Decision(False, 550, "5.1.1", "Adresse inconnue")
-RELAY_DENIED = Decision(False, 550, "5.7.1", "Relais refusé")
-INVALID = Decision(False, 550, "5.1.3", "Adresse invalide")
+UNKNOWN = Decision(False, 550, "5.1.1", "Recipient address unknown")
+RELAY_DENIED = Decision(False, 550, "5.7.1", "Relay access denied")
+INVALID = Decision(False, 550, "5.1.3", "Invalid recipient address")
 
 
 def _known_alias(db: Session, address: str) -> bool:
