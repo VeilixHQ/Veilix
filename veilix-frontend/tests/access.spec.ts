@@ -1,0 +1,90 @@
+import { test, expect, settle, horizontalOverflow } from './fixtures'
+
+test('le choix initial propose de créer ou de retrouver une clé', async ({ page, api, pageErrors }) => {
+  void api
+  await page.goto('/access')
+  await expect(page.locator('h1')).toBeVisible()
+  await expect(page.locator('.access-bullets li').first()).toBeVisible()
+  await settle(page)
+  expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0)
+  expect(pageErrors).toEqual([])
+})
+
+test('l’offre ne peut être validée qu’après acceptation des conditions', async ({ page, api }) => {
+  void api
+  await page.goto('/access?mode=new')
+  await settle(page)
+  const submit = page.getByRole('button', { name: 'Créer ma clé' })
+  await expect(submit).toBeDisabled()
+  await page.getByRole('radio').last().check()
+  await expect(page.locator('.vx-pay__option[data-selected]')).toHaveCount(1)
+  await page.getByRole('checkbox', { name: /J’accepte les conditions d’utilisation/ }).check()
+  await expect(submit).toBeEnabled()
+})
+
+test('la création de clé mène au choix du moyen de récupération puis aux 12 mots', async ({ page, api }) => {
+  void api
+  await page.goto('/access?mode=new')
+  await settle(page)
+  await page.getByRole('checkbox', { name: /J’accepte les conditions d’utilisation/ }).check()
+  await page.getByRole('button', { name: 'Créer ma clé' }).click()
+  await expect(page.getByRole('heading', { name: 'Comment retrouver votre accès ?' })).toBeVisible()
+  const more = page.getByRole('button', { name: /Autres options/ })
+  if (await more.isVisible()) await more.click()
+  await page.getByRole('button', { name: /Phrase de 12 mots/ }).click()
+  const grid = page.locator('.seed__grid')
+  await expect(grid).toHaveAttribute('data-hidden', 'true')
+  await expect(page.getByRole('button', { name: /noté ma phrase/ })).toBeDisabled()
+  await page.locator('.seed__reveal').click()
+  await expect(grid).not.toHaveAttribute('data-hidden', 'true')
+  await expect(page.locator('.seed__word')).toHaveCount(12)
+})
+
+test('coller 12 mots remplit toute la grille de restauration', async ({ page, api }) => {
+  void api
+  await page.goto('/access?mode=restore')
+  await settle(page)
+  const words = 'abandon ability able about above absent absorb abstract absurd abuse access accident'
+  await page.locator('#restore-word-0').focus()
+  await page.evaluate(text => {
+    const target = document.getElementById('restore-word-0') as HTMLInputElement
+    const data = new DataTransfer()
+    data.setData('text', text)
+    target.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
+  }, words)
+  await expect(page.locator('#restore-word-11')).toHaveValue('accident')
+  await expect(page.locator('#restore-word-0')).toHaveValue('abandon')
+})
+
+test('télécharger à nouveau le fichier de récupération redonne le même fichier, celui que le serveur enregistre', async ({ page, api }) => {
+  await page.route(url => url.pathname === '/billing/checkout', route => route.fulfill({
+    status: 200,
+    headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' },
+    contentType: 'application/json',
+    body: JSON.stringify({ url: '/pricing' }),
+  }))
+  await page.goto('/access?mode=new')
+  await settle(page)
+  await page.getByRole('checkbox', { name: /J’accepte les conditions d’utilisation/ }).check()
+  await page.getByRole('button', { name: 'Créer ma clé' }).click()
+  await expect(page.getByRole('heading', { name: 'Comment retrouver votre accès ?' })).toBeVisible()
+  const more = page.getByRole('button', { name: /Autres options/ })
+  if (await more.isVisible()) await more.click()
+  await page.getByRole('button', { name: /Fichier de récupération/ }).click()
+
+  const readDownload = async (name: RegExp) => {
+    const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name }).click()])
+    const path = await download.path()
+    const { readFile } = await import('node:fs/promises')
+    return JSON.parse(await readFile(path, 'utf8')) as { id: string; secret: string }
+  }
+  const first = await readDownload(/^Télécharger le fichier$/)
+  const second = await readDownload(/^Télécharger à nouveau$/)
+  expect(second).toEqual(first)
+
+  await page.getByRole('checkbox', { name: /J’ai rangé ce fichier en lieu sûr/ }).check()
+  await page.getByRole('button', { name: 'Continuer' }).click()
+  await expect.poll(() => api.calls.find(call => call.path === '/key/register')).toBeTruthy()
+  const register = api.calls.find(call => call.path === '/key/register')
+  expect((register?.body as { recovery?: { lookup_id?: string } }).recovery?.lookup_id).toBe(first.id)
+})

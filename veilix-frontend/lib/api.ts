@@ -69,11 +69,16 @@ export async function checkAccessCode(accessCode: string): Promise<{ valid: bool
   return res.json()
 }
 
-export async function registerKey(keyId: string, accessCode: string, contactEmail?: string) {
+export type RecoveryKind = 'passkey' | 'file'
+export type RecoveryPayload = { kind: RecoveryKind; lookup_id: string; sealed_secret: string; label?: string | null; public_key?: string; public_key_alg?: number }
+export type RecoveryMethod = { id: number; kind: RecoveryKind; label: string | null; created_at: string; last_used_at: string | null; needs_renewal?: boolean; renewal_deadline?: string | null }
+export type PasskeyAssertion = { client_data_json: string; authenticator_data: string; signature: string }
+
+export async function registerKey(keyId: string, accessCode: string | null, contactEmail?: string, recovery?: RecoveryPayload | null, additionalRecovery?: RecoveryPayload | null): Promise<{ recovery_saved?: boolean | null }> {
   const res = await fetch(`${API_URL}/key/register`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ key_id: keyId, access_code: accessCode, contact_email: contactEmail || null, accept_terms: true, channel: getChannel() }),
+    body: JSON.stringify({ key_id: keyId, access_code: accessCode || null, contact_email: contactEmail || null, accept_terms: true, channel: getChannel(), recovery: recovery || null, additional_recovery: additionalRecovery || null }),
   })
   if (!res.ok) {
     throw new ApiError(res.status, await errorDetail(res, 'Enregistrement de la clé impossible'))
@@ -117,8 +122,9 @@ export async function getAliases() {
   return res.json()
 }
 
-export async function createAlias(destination_email: string, label: string, options: { domain_id?: number | null; local_part?: string } = {}) {
-  const body: Record<string, unknown> = { destination_email, label }
+export async function createAlias(label: string, options: { destination_id?: string | null; domain_id?: number | null; local_part?: string } = {}) {
+  const body: Record<string, unknown> = { label: label || null }
+  if (options.destination_id) body.destination_id = options.destination_id
   if (options.domain_id) body.domain_id = options.domain_id
   if (options.domain_id && options.local_part) body.local_part = options.local_part
   const res = await fetchWithAuth('/alias', {
@@ -126,6 +132,10 @@ export async function createAlias(destination_email: string, label: string, opti
     body: JSON.stringify(body),
   })
   return res.json()
+}
+
+export async function updateAliasNote(id: number, label: string) {
+  return jsonOrThrow(await fetchWithAuth(`/alias/${id}`, { method: 'PATCH', body: JSON.stringify({ label }) }), 'Enregistrement impossible')
 }
 
 export async function disableAlias(id: number) {
@@ -142,6 +152,46 @@ export async function resendConfirmation(id: number) {
   const res = await fetchWithAuth(`/alias/${id}/resend-confirmation`, { method: 'POST' })
   return res.json()
 }
+
+export type Mailbox = { id: string; email: string; verified: boolean; is_default: boolean; aliases: number; created_at: string | null }
+
+export async function getMailboxes(): Promise<Mailbox[]> {
+  return jsonOrThrow(await fetchWithAuth('/destinations'), 'Boîtes indisponibles')
+}
+
+export async function addMailbox(email: string): Promise<Mailbox[]> {
+  return jsonOrThrow(await fetchWithAuth('/destinations', { method: 'POST', body: JSON.stringify({ email }) }), 'Ajout impossible')
+}
+
+export async function setDefaultMailbox(id: string): Promise<Mailbox[]> {
+  return jsonOrThrow(await fetchWithAuth(`/destinations/${id}/default`, { method: 'POST' }), 'Action impossible')
+}
+
+export async function resendMailbox(id: string): Promise<void> {
+  await jsonOrThrow(await fetchWithAuth(`/destinations/${id}/resend`, { method: 'POST' }), 'Envoi impossible')
+}
+
+export async function removeMailbox(id: string): Promise<Mailbox[]> {
+  return jsonOrThrow(await fetchWithAuth(`/destinations/${id}`, { method: 'DELETE' }), 'Retrait impossible')
+}
+
+export async function exportAccount(): Promise<unknown> {
+  return jsonOrThrow(await fetchWithAuth('/account/export'), "Export impossible")
+}
+
+export type EmailAction = { kind: 'off' | 'block'; alias_email: string; sender: string | null; done: boolean }
+
+async function emailAction(path: 'preview' | 'apply', token: string): Promise<EmailAction> {
+  const res = await fetch(`${API_URL}/action/${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token }),
+  })
+  return jsonOrThrow(res, 'Lien invalide')
+}
+
+export const previewEmailAction = (token: string) => emailAction('preview', token)
+export const applyEmailAction = (token: string) => emailAction('apply', token)
 
 export async function confirmDestination(token: string): Promise<boolean> {
   const res = await fetch(`${API_URL}/destination/confirm`, {
@@ -161,8 +211,11 @@ type PhaseDates = { open: boolean; opens_at: string | null; signups_close_at: st
 
 export type BetaPublicStatus = {
   private: PhaseDates
-  public: PhaseDates & { wave: number | null; wave2_opens_at: string | null }
+  public: PhaseDates
   launch_at: string | null
+  public_beta_at: string | null
+  stage: 'closed' | 'public_beta' | 'launched'
+  signup_open: boolean
 }
 
 export async function getBetaStatus(): Promise<BetaPublicStatus> {
@@ -246,6 +299,22 @@ async function adminRequest(path: string, method: 'GET' | 'POST' = 'GET') {
   return res.json()
 }
 
+export type BillingPlan = 'pro' | 'pack'
+export type BillingInterval = 'monthly' | 'yearly'
+export type BillingStatus = { open: boolean; subscription_status: string | null; period_end: string | null; can_manage: boolean }
+
+async function billingRequest<T>(path: string, method: 'GET' | 'POST', body?: unknown): Promise<T> {
+  const res = await fetchWithAuth(`/billing${path}`, { method, body: body === undefined ? undefined : JSON.stringify(body) })
+  if (!res.ok) throw new ApiError(res.status, await errorDetail(res, 'Paiement indisponible pour le moment'))
+  return res.json()
+}
+
+export const billing = {
+  status: () => billingRequest<BillingStatus>('/status', 'GET'),
+  checkout: (plan: BillingPlan, interval: BillingInterval) => billingRequest<{ url: string }>('/checkout', 'POST', { plan, interval }),
+  portal: () => billingRequest<{ url: string }>('/portal', 'POST'),
+}
+
 export const adminBeta = {
   overview: () => adminRequest(''),
   feedback: () => adminRequest('/feedback'),
@@ -286,12 +355,14 @@ export type CustomDomain = {
   verified: boolean
   verified_at: string | null
   last_checked_at: string | null
+  dns_failing: boolean
   catch_all: boolean
   catch_all_destination: string | null
   aliases: number
   records: DnsRecord[]
   ownership?: boolean
   receiving?: boolean
+  sending?: boolean
   lookup_failed?: boolean
 }
 
@@ -315,7 +386,7 @@ export async function deleteDomain(id: number): Promise<void> {
   await jsonOrThrow(await fetchWithAuth(`/domains/${id}`, { method: 'DELETE' }), 'Suppression impossible')
 }
 
-export type PgpStatus = { configured: boolean; enabled: boolean; fingerprint: string | null; user_ids: string[]; expires_at: string | null }
+export type PgpStatus = { configured: boolean; enabled: boolean; protect_headers: boolean; fingerprint: string | null; user_ids: string[]; expires_at: string | null }
 
 export async function getPgp(): Promise<PgpStatus> {
   return jsonOrThrow(await fetchWithAuth('/pgp'), 'PGP indisponible')
@@ -327,6 +398,10 @@ export async function savePgpKey(public_key: string): Promise<PgpStatus> {
 
 export async function togglePgp(enabled: boolean): Promise<PgpStatus> {
   return jsonOrThrow(await fetchWithAuth('/pgp', { method: 'PATCH', body: JSON.stringify({ enabled }) }), 'Action impossible')
+}
+
+export async function setPgpProtectHeaders(protect_headers: boolean): Promise<PgpStatus> {
+  return jsonOrThrow(await fetchWithAuth('/pgp', { method: 'PATCH', body: JSON.stringify({ protect_headers }) }), 'Action impossible')
 }
 
 export async function deletePgp(): Promise<PgpStatus> {
@@ -362,11 +437,46 @@ export type PackAvailability = { total: number; taken: number; remaining: number
 export async function getPackAvailability(): Promise<PackAvailability> {
   const res = await fetch(`${API_URL}/pack/availability`, { cache: 'no-store' })
   if (!res.ok) throw new ApiError(res.status, 'Compteur indisponible')
-  return res.json()
+  const data = await res.json() as Partial<PackAvailability> | null
+  const count = (value: unknown) => typeof value === 'number' && Number.isFinite(value) && value >= 0
+  if (!data || !count(data.total) || !count(data.remaining) || !count(data.taken)) throw new ApiError(502, 'Compteur indisponible')
+  return { total: data.total as number, taken: data.taken as number, remaining: data.remaining as number }
 }
 
 export async function pwnedPasswordRange(prefix: string): Promise<string> {
   const res = await fetch(`${API_URL}/tools/pwned-passwords/${prefix}`, { cache: 'no-store' })
   if (!res.ok) throw new ApiError(res.status, await errorDetail(res, 'Vérification impossible'))
   return res.text()
+}
+
+
+export async function getRecoveryChallenge(): Promise<{ challenge: string; expires_in: number }> {
+  const res = await fetch(`${API_URL}/recovery/challenge`, { method: 'POST', headers: { 'Content-Type': 'application/json' } })
+  return jsonOrThrow(res, 'Challenge indisponible')
+}
+
+export async function unlockRecovery(lookupId: string, assertion?: PasskeyAssertion): Promise<{ kind: RecoveryKind; sealed_secret: string }> {
+  const res = await fetch(`${API_URL}/recovery/unlock`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ lookup_id: lookupId, ...assertion }),
+  })
+  return jsonOrThrow(res, 'Moyen de récupération inconnu')
+}
+
+export async function getRecoveryMethods(): Promise<RecoveryMethod[]> {
+  return jsonOrThrow(await fetchWithAuth('/recovery'), 'Liste indisponible')
+}
+
+export async function addRecoveryMethod(payload: RecoveryPayload): Promise<RecoveryMethod> {
+  return jsonOrThrow(await fetchWithAuth('/recovery', { method: 'POST', body: JSON.stringify(payload) }), 'Ajout impossible')
+}
+
+export async function rotateKey(newKeyId: string): Promise<{ recovery_methods_removed: number; api_tokens_revoked: number }> {
+  return jsonOrThrow(await fetchWithAuth('/key/rotate', { method: 'POST', body: JSON.stringify({ key_id: newKeyId }) }), 'Renouvellement impossible')
+}
+
+export async function deleteRecoveryMethod(id: number): Promise<void> {
+  const res = await fetchWithAuth(`/recovery/${id}`, { method: 'DELETE' })
+  if (!res.ok) throw new ApiError(res.status, await errorDetail(res, 'Révocation impossible'))
 }

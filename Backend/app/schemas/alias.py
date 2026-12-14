@@ -3,7 +3,8 @@ from typing import Optional
 from datetime import datetime
 
 class CreateAliasRequest(BaseModel):
-    destination_email: EmailStr
+    destination_email: Optional[EmailStr] = None
+    destination_id: Optional[str] = Field(default=None, max_length=128)
     label: Optional[str] = Field(default=None, max_length=64)
     domain_id: Optional[int] = None
     local_part: Optional[str] = Field(default=None, max_length=64)
@@ -21,6 +22,9 @@ class AliasResponse(BaseModel):
     blocked_count: int = 0
     leak_detected_at: Optional[datetime] = None
     confirmation_sent: Optional[bool] = None
+
+class UpdateAliasRequest(BaseModel):
+    label: Optional[str] = Field(default=None, max_length=64)
 
 class BlockSenderRequest(BaseModel):
     sender: str = Field(min_length=3, max_length=320)

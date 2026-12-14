@@ -4,24 +4,28 @@ import logging
 from datetime import datetime, timedelta, timezone
 from urllib.parse import quote
 
-from fastapi import HTTPException
+from fastapi import BackgroundTasks, HTTPException
 from sqlalchemy import or_, and_, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app import plans
 from app.core import config
-from app.core.encryption import decrypt, encrypt, hash_email
+from app.core.dates import date_fr as _date_fr, day_fr as _day_fr
+from app.core.encryption import hash_email
+from app.core.envelope import BETA_FEEDBACK_ANSWERS, BETA_SIGNUP_EMAIL, contact_of, forget, seal_service, unseal_service
+from app.db.session import SessionLocal
 from app.models.access_code import AccessCode
 from app.models.alias import Alias
 from app.models.beta import BetaFeedback, BetaSignup
 from app.models.destination import DestinationVerification
 from app.models.key import Key
-from app.services import email_service
+from app.services import destination_service, email_service
 from app.services.access_service import create_code
 
 logger = logging.getLogger("veilix.beta")
 
-PHASES = ("private", "public")
+PHASES = ("private",)
 FEEDBACK_PERIOD = {"private": timedelta(days=7), "public": timedelta(days=14)}
 REMINDER_GRACE = timedelta(hours=48)
 FINAL_FEEDBACK_NOTICE = timedelta(hours=48)
@@ -29,6 +33,7 @@ DUE_NOTICE = timedelta(hours=24)
 FIRST_FEEDBACK_DELAY = timedelta(days=7)
 MIN_USAGE_BEFORE_FEEDBACK = timedelta(days=3)
 FEEDBACK_FORM_PATH = "/dashboard?retour=1"
+NEVER_PAID_STATUSES = ("incomplete", "incomplete_expired")
 
 
 def now_utc() -> datetime:
@@ -53,31 +58,6 @@ def seat_identity(address: str) -> str:
     return f"{local}@{domain}"
 
 
-MONTHS_FR = ("janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre")
-
-
-def _last_sunday(year: int, month: int) -> datetime:
-    day = datetime(year, month + 1, 1) - timedelta(days=1)
-    return day - timedelta(days=(day.weekday() + 1) % 7)
-
-
-def _paris(value: datetime) -> datetime:
-    summer_start = _last_sunday(value.year, 3) + timedelta(hours=1)
-    summer_end = _last_sunday(value.year, 10) + timedelta(hours=1)
-    return value + timedelta(hours=2 if summer_start <= value < summer_end else 1)
-
-
-def _day_fr(value: datetime) -> str:
-    local = _paris(value)
-    day = "1er" if local.day == 1 else str(local.day)
-    return f"{day} {MONTHS_FR[local.month - 1]} {local.year}"
-
-
-def _date_fr(value: datetime) -> str:
-    local = _paris(value)
-    return f"{_day_fr(value)} à {local:%H:%M}"
-
-
 def _frontend(path: str) -> str:
     return f"{config.FRONTEND_URL}{path}"
 
@@ -89,22 +69,17 @@ def signup_url(phase: str) -> str:
 
 
 def phase_ends_at(phase: str) -> datetime | None:
-    return config.BETA_PRIVATE_ENDS_AT if phase == "private" else config.BETA_PUBLIC_ENDS_AT
+    return config.BETA_PRIVATE_ENDS_AT if phase == "private" else None
 
 
 def phase_opens_at(phase: str) -> datetime | None:
-    return config.BETA_PRIVATE_OPENS_AT if phase == "private" else config.BETA_PUBLIC_OPENS_AT
+    return config.BETA_PRIVATE_OPENS_AT if phase == "private" else None
 
 
 def signups_close_at(phase: str) -> datetime | None:
-    close = config.BETA_PRIVATE_SIGNUPS_CLOSE_AT if phase == "private" else config.BETA_PUBLIC_SIGNUPS_CLOSE_AT
-    return close or phase_ends_at(phase)
-
-
-def wave2_opens_at() -> datetime | None:
-    if not config.BETA_PUBLIC_OPENS_AT:
+    if phase != "private":
         return None
-    return config.BETA_PUBLIC_OPENS_AT + timedelta(days=config.BETA_PUBLIC_WAVE2_AFTER_DAYS)
+    return config.BETA_PRIVATE_SIGNUPS_CLOSE_AT or phase_ends_at(phase)
 
 
 def phase_running(phase: str, now: datetime) -> bool:
@@ -113,23 +88,15 @@ def phase_running(phase: str, now: datetime) -> bool:
 
 
 def capacity(phase: str, now: datetime) -> int | None:
-    if not phase_running(phase, now):
+    if phase != "private" or not phase_running(phase, now):
         return None
     opens = phase_opens_at(phase)
     close = signups_close_at(phase)
     if close and now >= close:
         return None
-    if phase == "private":
-        if not config.BETA_PRIVATE_INVITE_TOKEN or (opens and now < opens):
-            return None
-        return config.BETA_PRIVATE_SEATS
-    if not config.BETA_PUBLIC_ENABLED or not opens or now < opens:
+    if not config.BETA_PRIVATE_INVITE_TOKEN or (opens and now < opens):
         return None
-    seats = config.BETA_PUBLIC_WAVE1_SEATS
-    second = wave2_opens_at()
-    if second and now >= second and not config.BETA_PUBLIC_WAVE2_HOLD:
-        seats += config.BETA_PUBLIC_WAVE2_SEATS
-    return seats
+    return config.BETA_PRIVATE_SEATS
 
 
 def seats_taken(db: Session, phase: str, now: datetime) -> int:
@@ -179,11 +146,11 @@ def process_queue(db: Session, phase: str, now: datetime | None = None) -> int:
         code = create_code(db, phase, config.BETA_CODE_VALID_DAYS, signup_id=signup.id)
         signup.status = "invited"
         signup.invited_at = now
-        expires_on = _date_fr(now + timedelta(days=config.BETA_CODE_VALID_DAYS))
-        email = decrypt(signup.email, 2)
+        expires_at = now + timedelta(days=config.BETA_CODE_VALID_DAYS)
+        email = unseal_service(db, BETA_SIGNUP_EMAIL, signup.email)
         db.commit()
         try:
-            email_service.send_beta_code(email, phase, code, _frontend("/access?mode=code"), expires_on)
+            email_service.send_beta_code(email, phase, code, _frontend("/access?mode=code"), expires_at)
         except Exception as exc:
             logger.error("Envoi du code bêta impossible : %s", type(exc).__name__)
             db.query(AccessCode).filter(AccessCode.signup_id == signup.id).delete(synchronize_session=False)
@@ -195,7 +162,22 @@ def process_queue(db: Session, phase: str, now: datetime | None = None) -> int:
     return invited
 
 
-def signup(db: Session, phase: str, email: str, consent: bool, invite_token: str | None = None) -> None:
+def _place_in_queue(phase: str, signup_id: int, address: str, now: datetime) -> None:
+    db = SessionLocal()
+    try:
+        process_queue(db, phase, now)
+        record = db.get(BetaSignup, signup_id)
+        if record is None or record.status != "waiting":
+            return
+        try:
+            email_service.send_beta_waitlist(address, phase, waiting_position(db, record))
+        except Exception as exc:
+            logger.error("Envoi de la confirmation de liste d'attente impossible : %s", type(exc).__name__)
+    finally:
+        db.close()
+
+
+def signup(db: Session, phase: str, email: str, consent: bool, tasks: BackgroundTasks, invite_token: str | None = None) -> bool:
     if not consent:
         raise HTTPException(status_code=400, detail="Les conditions de participation doivent être acceptées.")
     if phase == "private":
@@ -210,7 +192,7 @@ def signup(db: Session, phase: str, email: str, consent: bool, invite_token: str
     digest = hash_email(seat_identity(address))
     record = db.query(BetaSignup).filter(BetaSignup.email_hmac == digest).first()
     if record and record.status != "expired":
-        return
+        return False
     if record:
         record.phase = phase
         record.status = "waiting"
@@ -218,24 +200,24 @@ def signup(db: Session, phase: str, email: str, consent: bool, invite_token: str
         record.queued_at = now
         record.invited_at = None
     else:
-        record = BetaSignup(phase=phase, email=encrypt(address)[0], email_hmac=digest, status="waiting", consent_at=now, created_at=now, queued_at=now)
+        record = BetaSignup(phase=phase, email=seal_service(db, BETA_SIGNUP_EMAIL, address), email_hmac=digest, status="waiting", consent_at=now, created_at=now, queued_at=now)
         db.add(record)
     try:
         db.commit()
     except IntegrityError:
         db.rollback()
-        return
+        return False
+    tasks.add_task(_place_in_queue, phase, record.id, address, now)
+    return True
 
-    process_queue(db, phase, now)
-    db.refresh(record)
-    if record.status == "waiting":
-        try:
-            email_service.send_beta_waitlist(address, phase, waiting_position(db, record))
-        except Exception as exc:
-            logger.error("Envoi de la confirmation de liste d'attente impossible : %s", type(exc).__name__)
+
+def is_admin_key(key: Key) -> bool:
+    return bool(key.is_admin) or key.key_id in plans.ADMIN_KEYS
 
 
 def phase_of_key(db: Session, key: Key) -> str | None:
+    if is_admin_key(key):
+        return None
     access = db.query(AccessCode).filter(AccessCode.key_id == key.id).first()
     return access.phase if access else None
 
@@ -291,7 +273,7 @@ def submit_feedback(db: Session, key: Key, answers: dict, now: datetime | None =
     if not phase:
         raise HTTPException(status_code=404, detail="Cette clé ne participe pas à la bêta.")
     is_final = in_final_window(phase, now, key.created_at)
-    db.add(BetaFeedback(key_id=key.id, submitted_at=now, is_final=is_final, answers=encrypt(json.dumps(answers, ensure_ascii=False))[0]))
+    db.add(BetaFeedback(key_id=key.id, submitted_at=now, is_final=is_final, answers=seal_service(db, BETA_FEEDBACK_ANSWERS, json.dumps(answers, ensure_ascii=False))))
     if is_final:
         key.final_feedback_at = now
         key.feedback_due_at = None
@@ -301,48 +283,85 @@ def submit_feedback(db: Session, key: Key, answers: dict, now: datetime | None =
     key.feedback_notified_at = None
     reactivated = False
     if key.status == "suspended" and key.suspension_reason == "feedback" and phase_running(phase, now):
-        key.status = "active"
+        from app.services import billing_service
+
+        key.status = billing_service.status_after_suspension(db, key, now)
         key.suspension_reason = None
-        reactivated = True
+        reactivated = key.status == "active"
     db.commit()
     if reactivated and key.contact_email:
         try:
-            email_service.send_beta_reactivated(decrypt(key.contact_email, 2))
+            email_service.send_beta_reactivated(contact_of(key))
         except Exception as exc:
             logger.error("Envoi de la réactivation impossible : %s", type(exc).__name__)
     return status_for(db, key, now)
 
 
 def delete_account(db: Session, key: Key) -> None:
+    from app.services import billing_service, domain_service
+
+    if key.stripe_customer_id and config.STRIPE_SECRET_KEY:
+        billing_service.expire_open_sessions(key.stripe_customer_id)
+    billing_service.cancel_subscription(key)
     access = db.query(AccessCode).filter(AccessCode.key_id == key.id).first()
     phase = access.phase if access else None
-    from app.services import domain_service
+    banned = access is not None and key.status == "suspended" and key.suspension_reason == "fraud"
+    banned_contact = _contact(key) if banned else None
 
     for domain in domain_service.list_domains(db, key):
         domain_service.unregister_from_mailgun(domain)
+    destination_service.forget_delivery_health(db, key.id)
     db.query(Alias).filter(Alias.key_id == key.id).delete(synchronize_session=False)
     db.query(DestinationVerification).filter(DestinationVerification.key_id == key.id).delete(synchronize_session=False)
     db.query(BetaFeedback).filter(BetaFeedback.key_id == key.id).delete(synchronize_session=False)
     if access:
         signup_id = access.signup_id
-        access.status = "released"
+        if not banned:
+            access.status = "released"
         access.key_id = None
         access.signup_id = None
         db.flush()
-        if signup_id:
+        if banned:
+            _ban_address(db, access.phase, signup_id, banned_contact)
+        elif signup_id:
             db.query(BetaSignup).filter(BetaSignup.id == signup_id).delete(synchronize_session=False)
+    owner_id = key.id
     db.delete(key)
     db.commit()
+    forget(owner_id)
     if phase:
         process_queue(db, phase)
 
 
+def _ban_address(db: Session, phase: str, signup_id: int | None, contact: str | None) -> None:
+    records = []
+    if signup_id:
+        records.append(db.get(BetaSignup, signup_id))
+    if contact:
+        digest = hash_email(seat_identity(contact))
+        existing = db.query(BetaSignup).filter(BetaSignup.email_hmac == digest).first()
+        if existing is None:
+            now = now_utc()
+            existing = BetaSignup(phase=phase, email_hmac=digest, consent_at=now, created_at=now, queued_at=now)
+            db.add(existing)
+        records.append(existing)
+    for record in records:
+        if record is not None:
+            record.status = "revoked"
+            record.email = None
+            record.invited_at = None
+
+
 def _beta_keys(db: Session):
-    return db.query(Key).join(AccessCode, AccessCode.key_id == Key.id)
+    return (
+        db.query(Key)
+        .join(AccessCode, AccessCode.key_id == Key.id)
+        .filter(Key.is_admin.is_(False), Key.key_id.notin_(plans.ADMIN_KEYS))
+    )
 
 
 def _contact(key: Key) -> str | None:
-    return decrypt(key.contact_email, 2) if key.contact_email else None
+    return contact_of(key) if key.contact_email else None
 
 
 def expire_unused_codes(db: Session, now: datetime) -> int:
@@ -355,7 +374,7 @@ def expire_unused_codes(db: Session, now: datetime) -> int:
     for access, record in expired:
         access.status = "released"
         record.status = "expired"
-        address = decrypt(record.email, 2)
+        address = unseal_service(db, BETA_SIGNUP_EMAIL, record.email)
         db.commit()
         try:
             email_service.send_beta_code_expired(address, signup_url(record.phase))
@@ -369,11 +388,51 @@ def release_unpaid(db: Session, now: datetime) -> int:
     stale = (
         _beta_keys(db)
         .filter(AccessCode.phase == "public", Key.status == "pending_payment", Key.terms_accepted_at <= limit)
+        .filter(or_(Key.subscription_status.is_(None), Key.subscription_status.in_(NEVER_PAID_STATUSES)))
         .all()
     )
+    released = 0
     for key in stale:
-        delete_account(db, key)
-    return len(stale)
+        try:
+            delete_account(db, key)
+        except HTTPException:
+            db.rollback()
+            logger.error("Résiliation Stripe impossible : compte non payé conservé jusqu'au prochain passage.")
+            continue
+        released += 1
+    return released
+
+
+def release_abandoned_signups(db: Session, now: datetime) -> int:
+    limit = now - timedelta(days=config.BETA_CODE_VALID_DAYS)
+    with_code = db.query(AccessCode.key_id).filter(AccessCode.key_id.isnot(None))
+    with_alias = db.query(Alias.key_id)
+    stale = (
+        db.query(Key)
+        .filter(
+            Key.status == "pending_payment",
+            Key.stripe_subscription_id.is_(None),
+            Key.is_admin.is_(False),
+            Key.terms_accepted_at <= limit,
+            Key.id.notin_(with_code),
+            Key.id.notin_(with_alias),
+        )
+        .all()
+    )
+    from app.services import billing_service
+
+    released = 0
+    for key in stale:
+        try:
+            if key.stripe_customer_id and config.STRIPE_SECRET_KEY and billing_service.open_sessions(key.stripe_customer_id):
+                continue
+            delete_account(db, key)
+        except HTTPException:
+            db.rollback()
+            logger.error("Stripe injoignable : inscription abandonnée conservée jusqu'au prochain passage.")
+            continue
+        released += 1
+    return released
 
 
 def notify_due(db: Session, now: datetime) -> int:
@@ -397,7 +456,7 @@ def notify_due(db: Session, now: datetime) -> int:
         phase = phase_of_key(db, key)
         final = bool(phase and in_final_window(phase, now, key.created_at))
         try:
-            email_service.send_feedback_due(address, _date_fr(key.feedback_due_at), _frontend(FEEDBACK_FORM_PATH), final)
+            email_service.send_feedback_due(address, key.feedback_due_at, _frontend(FEEDBACK_FORM_PATH), final)
         except Exception as exc:
             logger.error("Envoi de l'échéance impossible : %s", type(exc).__name__)
             continue
@@ -425,7 +484,7 @@ def send_reminders(db: Session, now: datetime) -> int:
         if not address:
             continue
         try:
-            email_service.send_feedback_reminder(address, _date_fr(key.feedback_due_at), _frontend(FEEDBACK_FORM_PATH))
+            email_service.send_feedback_reminder(address, key.feedback_due_at, _frontend(FEEDBACK_FORM_PATH))
         except Exception as exc:
             logger.error("Envoi du rappel impossible : %s", type(exc).__name__)
             continue
@@ -475,7 +534,7 @@ def notify_closing(db: Session, now: datetime) -> int:
             address = _contact(key)
             if address:
                 try:
-                    email_service.send_beta_closing(address, phase, _day_fr(config.LAUNCH_AT) if config.LAUNCH_AT else None)
+                    email_service.send_beta_closing(address, phase, config.LAUNCH_AT)
                 except Exception as exc:
                     logger.error("Envoi de la clôture impossible : %s", type(exc).__name__)
             notified += 1
@@ -496,6 +555,7 @@ def tick(db: Session, now: datetime | None = None) -> dict:
     report = {
         "expired": expire_unused_codes(db, now),
         "released_unpaid": release_unpaid(db, now),
+        "abandoned_signups": release_abandoned_signups(db, now),
         "due_notices": notify_due(db, now),
         "reminders": send_reminders(db, now),
         "suspended": suspend_overdue(db, now),
@@ -505,5 +565,10 @@ def tick(db: Session, now: datetime | None = None) -> dict:
     report["invited"] = sum(process_queue(db, phase, now) for phase in PHASES)
     from app.services import launch_service
 
+    from app.services import billing_service
+
     report["launch_notified"] = launch_service.notify_launch(db, now)
+    report["payment_requested"] = billing_service.require_payment_after_launch(db, now)
+    report["past_due_expired"] = billing_service.expire_past_due(db, now)
+    report["pack_seats_released"] = billing_service.release_unpaid_pack_seats(db, now)
     return report

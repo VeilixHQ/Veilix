@@ -1,14 +1,17 @@
+import idna
 from email_validator import EmailNotValidError, validate_email
 from fastapi import HTTPException
 from sqlalchemy import update
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
-from app.core.encryption import decrypt, encrypt, hash_email
+from app.core.encryption import hash_email
+from app.core.envelope import BLOCKED_PATTERN, seal, unseal
 from app.models.alias import Alias
 from app.models.blocked_sender import BlockedSender
 
 MAX_BLOCKED_PER_ALIAS = 200
 MAX_DOMAIN_LENGTH = 253
+SUBADDRESS_SEPARATOR = "+"
 
 
 def normalize_pattern(raw: str) -> str:
@@ -30,8 +33,18 @@ def normalize_pattern(raw: str) -> str:
     return f"@{domain}"
 
 
-def _domain_patterns(sender: str) -> list[str]:
-    domain = sender.rpartition("@")[2]
+def _domain_forms(domain: str) -> list[str]:
+    domain = domain.rstrip(".")
+    forms = [domain]
+    try:
+        ascii_domain = idna.encode(domain, uts46=True).decode("ascii")
+        forms += [ascii_domain, idna.decode(ascii_domain)]
+    except UnicodeError:
+        pass
+    return list(dict.fromkeys(forms))
+
+
+def _domain_patterns(domain: str) -> list[str]:
     labels = domain.split(".")
     return [f"@{'.'.join(labels[i:])}" for i in range(len(labels) - 1)]
 
@@ -40,7 +53,15 @@ def candidates(sender: str) -> list[str]:
     sender = (sender or "").strip().lower()
     if "@" not in sender:
         return []
-    return [hash_email(sender)] + [hash_email(pattern) for pattern in _domain_patterns(sender)]
+    local, _, domain = sender.rpartition("@")
+    locals_ = [local]
+    base = local.split(SUBADDRESS_SEPARATOR, 1)[0]
+    if base:
+        locals_.append(base)
+    patterns = []
+    for form in _domain_forms(domain):
+        patterns += [*(f"{name}@{form}" for name in dict.fromkeys(locals_)), *_domain_patterns(form)]
+    return [hash_email(pattern) for pattern in dict.fromkeys(patterns)]
 
 
 def matching_block(db: Session, alias_id: int, sender: str) -> BlockedSender | None:
@@ -55,7 +76,9 @@ def matching_block(db: Session, alias_id: int, sender: str) -> BlockedSender | N
 
 
 def pattern_of(block: BlockedSender) -> str:
-    return decrypt(block.pattern_encrypted, block.key_version)
+    db = object_session(block)
+    owner = db.query(Alias.key_id).filter(Alias.id == block.alias_id).scalar()
+    return unseal(db, owner, block.pattern_encrypted, block.key_version, context=BLOCKED_PATTERN)
 
 
 def list_blocks(db: Session, alias: Alias) -> list[BlockedSender]:
@@ -70,7 +93,7 @@ def add_block(db: Session, alias: Alias, raw: str) -> BlockedSender:
         return existing
     if db.query(BlockedSender).filter(BlockedSender.alias_id == alias.id).count() >= MAX_BLOCKED_PER_ALIAS:
         raise HTTPException(status_code=403, detail="BLOCK_LIMIT")
-    encrypted, version = encrypt(pattern)
+    encrypted, version = seal(db, alias.key_id, pattern, BLOCKED_PATTERN)
     block = BlockedSender(alias_id=alias.id, pattern_hmac=pattern_hmac, pattern_encrypted=encrypted, key_version=version)
     db.add(block)
     db.commit()

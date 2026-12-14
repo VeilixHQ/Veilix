@@ -4,6 +4,7 @@ from email.utils import parseaddr
 import pytest
 from sqlalchemy import text
 
+from app.core.encryption import hash_email
 from app.db.session import engine
 from app.models.alias import Alias
 from app.models.delivery import DestinationHealth
@@ -21,7 +22,7 @@ def alias(client_reel, mailgun):
 
 
 def transfert_de(alias):
-    return f"Jean Dupont via Veilix <{alias['alias_email']}>"
+    return f"\"Jean Dupont ({CORRESPONDANT}) via Veilix\" <{alias['alias_email']}>"
 
 
 def statut_alias(db, alias):
@@ -53,7 +54,7 @@ def test_destination_suspendue_reconfirmee_apres_purge_de_la_liste_de_suppressio
     with engine.begin() as conn:
         conn.execute(text("UPDATE destination_verifications SET last_sent_at = last_sent_at - interval '3 minutes'"))
     assert client_reel.post(f"/alias/{alias['id']}/resend-confirmation", headers=entetes(alias["cle"])).status_code == 200
-    assert mailgun.suppressions == ["bounces/alice%40example.com", "complaints/alice%40example.com", "unsubscribes/alice%40example.com"]
+    assert mailgun.suppressions == ["bounces/alice%40example.com"]
     lien = lien_de_confirmation(mailgun.envoyes_a(ADRESSE_REELLE)[-1].data)
     assert client_reel.post("/destination/confirm", json={"token": jeton_de(lien)}).json()["activated_aliases"] == 1
     assert statut_alias(db, alias) == "active"
@@ -120,6 +121,27 @@ def test_plaintes_repetees_suspendent_la_destination(client_reel, mailgun, alias
     assert sante(db).reason == "complaint"
 
 
+def test_destination_suspendue_pour_plaintes_jamais_relancee_sans_preuve(client_reel, mailgun, alias, db):
+    autres = [creer_alias(client_reel, mailgun, cle=alias["cle"]) for _ in range(3)]
+    for cible in (alias, *autres[:2]):
+        evenement(client_reel, "complained", ADRESSE_REELLE, transfert_de(cible))
+    assert sante(db).state == "suspended" and sante(db).reason == "complaint"
+    assert statut_alias(db, autres[2]) == "pending"
+    with engine.begin() as conn:
+        conn.execute(text("UPDATE destination_verifications SET last_sent_at = last_sent_at - interval '3 minutes'"))
+    mailgun.vider()
+    mailgun.suppressions.clear()
+    renvoi = client_reel.post(f"/alias/{autres[2]['id']}/resend-confirmation", headers=entetes(alias["cle"]))
+    assert renvoi.status_code == 200
+    ajout = client_reel.post("/destinations", headers=entetes(alias["cle"]), json={"email": ADRESSE_REELLE})
+    assert ajout.status_code < 300
+    nouveau = client_reel.post("/alias", headers=entetes(alias["cle"]), json={"destination_email": ADRESSE_REELLE}).json()
+    assert nouveau["confirmation_sent"] is True
+    assert mailgun.suppressions == []
+    assert mailgun.envoyes_a(ADRESSE_REELLE) == []
+    assert sante(db).state == "suspended"
+
+
 def test_reponse_non_remise_signalee_au_seul_proprietaire(client_reel, mailgun, alias, db):
     reponse = evenement(client_reel, "failed", CORRESPONDANT, alias["alias_email"], gravite="permanent", raison="bounce")
     assert reponse.json() == {"status": "owner_notified"}
@@ -155,15 +177,42 @@ def test_plainte_d_un_correspondant_retire_la_route_puis_suspend_la_cle(client_r
     assert refus.json() == {"status": "ignored"}
 
     for i in range(3):
-        evenement(client_reel, "complained", f"plaignant-{i}@exemple.org", alias["alias_email"])
+        evenement(client_reel, "complained", f"plaignant@exemple-{i}.org", alias["alias_email"])
     db.expire_all()
     assert db.query(Key).one().status == "active"
-    assert evenement(client_reel, "complained", "plaignant-9@exemple.org", alias["alias_email"]).json() == {"status": "key_suspended"}
+    assert evenement(client_reel, "complained", "plaignant@exemple-9.org", alias["alias_email"]).json() == {"status": "key_suspended"}
     db.expire_all()
     cle = db.query(Key).one()
     assert cle.status == "suspended" and cle.suspension_reason == "abuse"
     assert recevoir(client_reel, alias["alias_email"]).json() == {"status": "ignored"}
     assert client_reel.get("/alias", headers=entetes(alias["cle"])).status_code == 403
+
+
+def test_plaintes_repetees_d_un_meme_correspondant_ne_suspendent_pas_la_cle(client_reel, mailgun, alias, db):
+    for _ in range(6):
+        recevoir(client_reel, alias["alias_email"])
+        assert evenement(client_reel, "complained", CORRESPONDANT, alias["alias_email"]).json() == {"status": "route_removed"}
+    db.expire_all()
+    assert db.query(Key).one().status == "active"
+    assert db.query(Key).one().reply_complaints == 1
+
+
+def test_plaintes_d_un_meme_domaine_comptent_une_seule_fois(client_reel, mailgun, alias, db):
+    plaignants = [f"plaignant-{i}@exemple.org" for i in range(4)] + ["service@mail.exemple.org", "autre@EXEMPLE.org"]
+    for plaignant in plaignants:
+        assert evenement(client_reel, "complained", plaignant, alias["alias_email"]).json() == {"status": "route_removed"}
+    db.expire_all()
+    cle = db.query(Key).one()
+    assert cle.status == "active" and cle.reply_complaints == 1
+
+
+def test_reponses_vers_des_correspondants_deja_supprimes_ne_comptent_pas_comme_plaintes(client_reel, mailgun, alias, db):
+    for i in range(6):
+        reponse = evenement(client_reel, "failed", f"supprime-{i}@exemple.org", alias["alias_email"], gravite="permanent", raison="suppress-complaint")
+        assert reponse.json() == {"status": "route_removed"}
+    db.expire_all()
+    cle = db.query(Key).one()
+    assert cle.status == "active" and cle.reply_complaints == 0
 
 
 def test_evenement_non_signe_refuse_et_rejeu_sans_effet(client_reel, mailgun, alias, db):
@@ -196,3 +245,33 @@ def test_aucune_adresse_dans_les_journaux_des_evenements(client_reel, mailgun, a
     journal = caplog.text.lower()
     for fragment in ("alice@", "jean.dupont", alias["alias_email"].split("@")[0]):
         assert fragment not in journal
+
+
+def etats_de_remise(db):
+    db.expire_all()
+    return db.query(DestinationHealth).filter(DestinationHealth.email_hmac == hash_email(ADRESSE_REELLE)).all()
+
+
+def test_suppression_du_compte_efface_l_etat_de_remise_de_ses_adresses(client_reel, mailgun, alias, db):
+    evenement(client_reel, "complained", ADRESSE_REELLE, transfert_de(alias))
+    assert etats_de_remise(db)[0].complaints == 1
+    assert client_reel.delete("/key/me", headers=entetes(alias["cle"])).status_code == 204
+    assert etats_de_remise(db) == []
+
+
+def test_suppression_du_compte_leve_la_suspension_mailgun_avant_d_effacer(client_reel, mailgun, alias, db):
+    evenement(client_reel, "failed", ADRESSE_REELLE, transfert_de(alias), gravite="permanent", raison="bounce")
+    assert etats_de_remise(db)[0].state == "suspended"
+    mailgun.suppressions.clear()
+    assert client_reel.delete("/key/me", headers=entetes(alias["cle"])).status_code == 204
+    assert etats_de_remise(db) == []
+    assert "bounces/alice%40example.com" in mailgun.suppressions
+
+
+def test_etat_de_remise_conserve_tant_qu_un_autre_compte_utilise_l_adresse(client_reel, mailgun, alias, db):
+    autre = creer_alias(client_reel, mailgun)
+    evenement(client_reel, "complained", ADRESSE_REELLE, transfert_de(alias))
+    assert client_reel.delete("/key/me", headers=entetes(alias["cle"])).status_code == 204
+    assert etats_de_remise(db)[0].complaints == 1
+    assert client_reel.delete("/key/me", headers=entetes(autre["cle"])).status_code == 204
+    assert etats_de_remise(db) == []

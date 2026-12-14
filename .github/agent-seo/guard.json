@@ -45,11 +45,11 @@
   ],
   "allowed_paths": [
     "veilix-frontend/app/",
-    "veilix-frontend/components/",
+    "veilix-frontend/components/landing/",
+    "veilix-frontend/components/content/",
     "veilix-frontend/lib/seo.ts",
     "veilix-frontend/lib/translations-pages.ts",
     "veilix-frontend/lib/translations.ts",
-    "veilix-frontend/public/llms.txt",
     "veilix-frontend/public/"
   ],
   "denied_paths": [
@@ -68,8 +68,100 @@
     "veilix-frontend/app/admin/",
     "veilix-frontend/app/access/",
     "veilix-frontend/app/confirm/",
-    "veilix-frontend/app/api/"
+    "veilix-frontend/app/api/",
+    "veilix-frontend/app/layout.tsx",
+    "veilix-frontend/app/beta/",
+    "veilix-frontend/components/settings/",
+    "veilix-frontend/lib/recovery.ts",
+    "veilix-frontend/hooks/",
+    ".claude/",
+    "CLAUDE.md",
+    "veilix-frontend/components/landing/SiteNav.tsx",
+    "veilix-frontend/components/landing/SiteFooter.tsx"
+  ],
+  "denied_names": [
+    "^(claude|agents)\\.md$",
+    "^\\.claude$",
+    "^\\.git$",
+    "^route\\.[cm]?[jt]sx?$",
+    "^(middleware|instrumentation|instrumentation-client|proxy)\\.[cm]?[jt]sx?$",
+    "^(template|error|global-error|manifest|sw|service-worker)\\.[a-z]+$"
+  ],
+  "denied_new_names": [
+    "^(layout|default)\\.[cm]?[jt]sx?$"
+  ],
+  "code_files": "\\.[cm]?[jt]sx?$",
+  "forbidden_code": [
+    {
+      "id": "directive_client_serveur",
+      "pattern": "['\"]use (client|server)['\"]"
+    },
+    {
+      "id": "appel_reseau",
+      "pattern": "\\b(fetch|sendBeacon|importScripts)\\s*\\(|XMLHttpRequest|new\\s+(WebSocket|EventSource|Worker|Function)\\b"
+    },
+    {
+      "id": "execution_dynamique",
+      "pattern": "\\beval\\s*\\(|child_process|process\\.env"
+    },
+    {
+      "id": "html_brut",
+      "pattern": "dangerouslySetInnerHTML|\\b(inner|outer)HTML\\b|insertAdjacentHTML|document\\.write",
+      "all_files": true
+    },
+    {
+      "id": "script",
+      "pattern": "<script\\b|next/script|javascript:",
+      "all_files": true
+    },
+    {
+      "id": "donnees_navigateur",
+      "pattern": "\\b(localStorage|sessionStorage|indexedDB)\\b|document\\.cookie|navigator\\.(credentials|clipboard)"
+    },
+    {
+      "id": "import_sensible",
+      "pattern": "(\\bfrom\\s*|\\bimport\\s*\\(\\s*|\\brequire\\s*\\(\\s*|^\\s*import\\s*)['\"](@/lib/(api|crypto|hooks|beta|recovery|launch)(['\"/.]|$)|@/hooks/|@/components/settings/|node:|(child_process|fs|net|http|https|os|vm|worker_threads)(['\"/]))"
+    }
+  ],
+  "secrets": [
+    {
+      "id": "cle_anthropic",
+      "pattern": "sk-ant-[\\w-]{8,}"
+    },
+    {
+      "id": "jeton_github",
+      "pattern": "\\bgh[pousr]_[A-Za-z0-9]{20,}|github_pat_\\w{20,}"
+    },
+    {
+      "id": "cle_privee",
+      "pattern": "-----BEGIN [A-Z ]*PRIVATE KEY-----"
+    },
+    {
+      "id": "cle_aws",
+      "pattern": "\\bAKIA[0-9A-Z]{16}\\b"
+    },
+    {
+      "id": "chaine_aleatoire",
+      "pattern": "(?<![\\w+/=-])(?=[\\w+/=-]*\\d)(?=[\\w+/=-]*[A-Z])(?=[\\w+/=-]*[a-z])[\\w+/=-]{40,}"
+    }
   ],
   "max_files": 20,
-  "max_changed_lines": 2500
+  "max_changed_lines": 2500,
+  "allowed_extensions": [
+    ".tsx",
+    ".ts",
+    ".txt",
+    ".png",
+    ".jpg",
+    ".jpeg",
+    ".webp",
+    ".avif"
+  ],
+  "binary_extensions": [
+    ".png",
+    ".jpg",
+    ".jpeg",
+    ".webp",
+    ".avif"
+  ]
 }

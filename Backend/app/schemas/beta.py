@@ -19,14 +19,15 @@ class PhaseStatus(BaseModel):
     opens_at: Optional[datetime] = None
     signups_close_at: Optional[datetime] = None
     ends_at: Optional[datetime] = None
-    wave: Optional[int] = None
-    wave2_opens_at: Optional[datetime] = None
 
 
 class BetaPublicStatus(BaseModel):
     private: PhaseStatus
     public: PhaseStatus
     launch_at: Optional[datetime] = None
+    public_beta_at: Optional[datetime] = None
+    stage: str = "closed"
+    signup_open: bool = False
 
 
 class FeedbackRequest(BaseModel):

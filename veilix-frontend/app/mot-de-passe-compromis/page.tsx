@@ -1,9 +1,9 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { ContentShell } from '@/components/content/ContentShell'
-import { InlineWaitlist } from '@/components/InlineWaitlist'
 import { PasswordCheck } from '@/components/tools/PasswordCheck'
 import { articleJsonLd, pageMetadata } from '@/lib/seo'
+import { JsonLd } from '@/components/JsonLd'
 
 const PATH = '/mot-de-passe-compromis'
 const TITLE = 'Mot de passe compromis : vérifiez s’il a fuité, sans jamais l’envoyer'
@@ -24,7 +24,7 @@ export const metadata: Metadata = pageMetadata({ path: PATH, title: 'Mot de pass
 export default function MotDePasseCompromis() {
   return (
     <ContentShell breadcrumb="Mot de passe compromis">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(articleJsonLd({ path: PATH, title: TITLE, description: DESCRIPTION, published: PUBLISHED, modified: UPDATED, breadcrumb: 'Mot de passe compromis', faq: FAQ })) }} />
+      <JsonLd data={articleJsonLd({ path: PATH, title: TITLE, description: DESCRIPTION, published: PUBLISHED, modified: UPDATED, breadcrumb: 'Mot de passe compromis', faq: FAQ })} />
 
       <h1>Mot de passe compromis : vérifiez s&apos;il a fuité, sans jamais l&apos;envoyer</h1>
       <p className="lead">Un mot de passe compromis est un mot de passe qui figure dans une fuite de données connue. Testez le vôtre ci-dessous : la vérification se fait dans votre navigateur, et votre mot de passe n&apos;est transmis à personne, pas même à Veilix.</p>
@@ -65,9 +65,6 @@ export default function MotDePasseCompromis() {
         <li><a href="https://haveibeenpwned.com/API/v3#PwnedPasswords" rel="noopener">Pwned Passwords : recherche par plage d&apos;empreintes</a> (Have I Been Pwned)</li>
         <li><a href="https://blog.cloudflare.com/validating-leaked-passwords-with-k-anonymity/" rel="noopener">Vérifier les mots de passe ayant fuité avec l&apos;anonymat k</a> (Cloudflare)</li>
       </ul>
-
-      <h2 id="essayer">Une adresse différente pour chaque site</h2>
-      <InlineWaitlist pitch="Un alias par site : si un site fuite, seul son alias est exposé, et vous le coupez en un clic." />
     </ContentShell>
   )
 }

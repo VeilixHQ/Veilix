@@ -4,12 +4,16 @@ import secrets
 from datetime import datetime, timedelta, timezone
 
 from fastapi import HTTPException
-from sqlalchemy import func
+from sqlalchemy import func, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core.config import FRONTEND_URL
+from app.core import rate_limit
+from app.core.config import FRONTEND_URL, INTERNAL_DOMAINS
+from app.core.encryption import hash_email
+from app.core.envelope import ALIAS_DESTINATION, DESTINATION_EMAIL, seal, unseal
 from app.models.alias import Alias
+from app.models.custom_domain import CustomDomain
 from app.models.delivery import DestinationHealth
 from app.models.destination import DestinationVerification
 from app.services import email_service
@@ -18,10 +22,18 @@ logger = logging.getLogger("veilix.destination")
 
 TOKEN_TTL = timedelta(hours=48)
 SEND_WINDOW = timedelta(hours=24)
+SEND_WINDOW_SECONDS = int(SEND_WINDOW.total_seconds())
 RESEND_COOLDOWN = timedelta(minutes=2)
 MAX_SENDS_PER_KEY_AND_DESTINATION = 3
 MAX_SENDS_PER_DESTINATION = 6
 MAX_PENDING_DESTINATIONS_PER_KEY = 5
+REMOVED_PENDING_SCOPE = "dest-pending-removed"
+SENDS_PER_KEY_AND_DESTINATION_SCOPE = "dest-confirm-key"
+SENDS_PER_DESTINATION_SCOPE = "dest-confirm"
+TOO_MANY_SENDS = "Trop d'e-mails de confirmation envoyés à cette adresse. Réessayez demain."
+BOUNCE_SUSPENSIONS = ("hard_bounce", "soft_bounces")
+KEY_LOCK_SPACE = 7340120
+DESTINATION_LOCK_SPACE = 7340121
 
 def _now() -> datetime:
     return datetime.now(timezone.utc).replace(tzinfo=None)
@@ -66,11 +78,32 @@ def mark_verified(db: Session, key_id: int, email_hmac: str) -> int:
     db.commit()
     return activated
 
+def _serialize(db: Session, key_id: int, email_hmac: str) -> None:
+    db.execute(text("SELECT pg_advisory_xact_lock(:space, :id)"), {"space": KEY_LOCK_SPACE, "id": key_id})
+    db.execute(text("SELECT pg_advisory_xact_lock(:space, hashtext(:hmac))"), {"space": DESTINATION_LOCK_SPACE, "hmac": email_hmac})
+
+
+def _suspension(db: Session, email_hmac: str) -> str | None:
+    health = db.query(DestinationHealth).filter(DestinationHealth.email_hmac == email_hmac).first()
+    if not health or health.state != "suspended":
+        return None
+    return health.reason or "unknown"
+
+
 def request_confirmation(db: Session, key_id: int, destination_email: str, email_hmac: str) -> None:
+    _serialize(db, key_id, email_hmac)
+    suspension = _suspension(db, email_hmac)
+    if suspension is not None and suspension not in BOUNCE_SUSPENSIONS:
+        db.rollback()
+        return
     now = _now()
     window_start = now - SEND_WINDOW
     record = _find(db, key_id, email_hmac)
+    if record is not None:
+        db.refresh(record)
     if record and record.verified_at:
+        _remember_email(db, record, key_id, destination_email)
+        db.commit()
         return
 
     if not record:
@@ -83,7 +116,8 @@ def request_confirmation(db: Session, key_id: int, destination_email: str, email
             )
             .count()
         )
-        if pending >= MAX_PENDING_DESTINATIONS_PER_KEY:
+        removed_pending = rate_limit.count(REMOVED_PENDING_SCOPE, str(key_id), SEND_WINDOW_SECONDS)
+        if pending + removed_pending >= MAX_PENDING_DESTINATIONS_PER_KEY:
             raise HTTPException(status_code=429, detail="Trop d'adresses en attente de confirmation. Réessayez plus tard.")
         record = DestinationVerification(key_id=key_id, email_hmac=email_hmac, sent_in_window=0, created_at=now)
         db.add(record)
@@ -96,7 +130,7 @@ def request_confirmation(db: Session, key_id: int, destination_email: str, email
         record.sent_in_window = 0
 
     if record.sent_in_window >= MAX_SENDS_PER_KEY_AND_DESTINATION:
-        raise HTTPException(status_code=429, detail="Trop d'e-mails de confirmation envoyés à cette adresse. Réessayez demain.")
+        raise HTTPException(status_code=429, detail=TOO_MANY_SENDS)
 
     sent_to_destination = (
         db.query(func.coalesce(func.sum(DestinationVerification.sent_in_window), 0))
@@ -107,20 +141,20 @@ def request_confirmation(db: Session, key_id: int, destination_email: str, email
         .scalar()
     )
     if sent_to_destination >= MAX_SENDS_PER_DESTINATION:
-        raise HTTPException(status_code=429, detail="Trop d'e-mails de confirmation envoyés à cette adresse. Réessayez demain.")
-
-    health = db.query(DestinationHealth).filter(DestinationHealth.email_hmac == email_hmac).first()
-    if health and health.state == "suspended":
-        email_service.clear_suppression(destination_email)
+        raise HTTPException(status_code=429, detail=TOO_MANY_SENDS)
+    reservations = _reserve_sending(key_id, email_hmac)
+    if reservations is None:
+        db.rollback()
+        raise HTTPException(status_code=429, detail=TOO_MANY_SENDS)
 
     token = secrets.token_urlsafe(32)
     try:
-        email_service.send_destination_confirmation(destination_email, f"{FRONTEND_URL}/confirm#token={token}")
-    except Exception as exc:
-        db.rollback()
-        logger.error("Echec de l'envoi de confirmation : %s", type(exc).__name__)
-        raise HTTPException(status_code=502, detail="Envoi de l'e-mail de confirmation impossible. Réessayez plus tard.")
+        _send_confirmation(db, destination_email, token, suspension is not None)
+    except BaseException:
+        rate_limit.release(reservations)
+        raise
 
+    _remember_email(db, record, key_id, destination_email)
     record.token_hash = _hash_token(token)
     record.token_expires_at = now + TOKEN_TTL
     record.last_sent_at = now
@@ -131,6 +165,28 @@ def request_confirmation(db: Session, key_id: int, destination_email: str, email
         db.rollback()
         raise HTTPException(status_code=429, detail="Un e-mail de confirmation vient d'être envoyé. Patientez quelques minutes.")
 
+def _send_confirmation(db: Session, destination_email: str, token: str, bounced: bool) -> None:
+    if bounced:
+        email_service.clear_suppression(destination_email, ("bounces",))
+    try:
+        email_service.send_destination_confirmation(destination_email, f"{FRONTEND_URL}/confirm#token={token}")
+    except Exception as exc:
+        db.rollback()
+        logger.error("Echec de l'envoi de confirmation : %s", type(exc).__name__)
+        raise HTTPException(status_code=502, detail="Envoi de l'e-mail de confirmation impossible. Réessayez plus tard.")
+
+
+def _reserve_sending(key_id: int, email_hmac: str) -> list | None:
+    per_key = rate_limit.reserve(SENDS_PER_KEY_AND_DESTINATION_SCOPE, f"{key_id}:{email_hmac}", MAX_SENDS_PER_KEY_AND_DESTINATION, SEND_WINDOW_SECONDS)
+    if per_key is None:
+        return None
+    per_destination = rate_limit.reserve(SENDS_PER_DESTINATION_SCOPE, email_hmac, MAX_SENDS_PER_DESTINATION, SEND_WINDOW_SECONDS)
+    if per_destination is None:
+        rate_limit.release([per_key])
+        return None
+    return [per_key, per_destination]
+
+
 def confirm_destination(db: Session, token: str) -> int:
     record = (
         db.query(DestinationVerification)
@@ -140,3 +196,159 @@ def confirm_destination(db: Session, token: str) -> int:
     if not record or not record.token_expires_at or record.token_expires_at < _now():
         raise HTTPException(status_code=400, detail="Lien de confirmation invalide, expiré ou déjà utilisé.")
     return mark_verified(db, record.key_id, record.email_hmac)
+
+
+def _remember_email(db: Session, record: DestinationVerification, key_id: int, email: str) -> None:
+    if not record.email_encrypted and email:
+        record.email_encrypted = seal(db, key_id, email.strip(), DESTINATION_EMAIL)[0]
+
+
+def _alias_email(db: Session, key_id: int, email_hmac: str) -> str | None:
+    alias = db.query(Alias).filter(Alias.key_id == key_id, Alias.email_hmac == email_hmac).first()
+    if not alias:
+        return None
+    return unseal(db, key_id, alias.destination_email, alias.key_version, context=ALIAS_DESTINATION)
+
+
+def _email_of(db: Session, key_id: int, record: DestinationVerification | None, email_hmac: str) -> str | None:
+    if record and record.email_encrypted:
+        return unseal(db, key_id, record.email_encrypted, context=DESTINATION_EMAIL)
+    return _alias_email(db, key_id, email_hmac)
+
+
+def _destination_hmacs(db: Session, key_id: int) -> set[str]:
+    aliases = db.query(Alias.email_hmac).filter(Alias.key_id == key_id)
+    verifications = db.query(DestinationVerification.email_hmac).filter(DestinationVerification.key_id == key_id)
+    catch_alls = db.query(CustomDomain.catch_all_destination_hmac).filter(CustomDomain.key_id == key_id, CustomDomain.catch_all_destination_hmac.isnot(None))
+    return {email_hmac for (email_hmac,) in aliases.union(verifications, catch_alls).all() if email_hmac}
+
+
+def _used_by_another_account(db: Session, key_id: int, email_hmac: str) -> bool:
+    return any(
+        query.first() is not None
+        for query in (
+            db.query(Alias.id).filter(Alias.email_hmac == email_hmac, Alias.key_id != key_id),
+            db.query(DestinationVerification.id).filter(DestinationVerification.email_hmac == email_hmac, DestinationVerification.key_id != key_id),
+            db.query(CustomDomain.id).filter(CustomDomain.catch_all_destination_hmac == email_hmac, CustomDomain.key_id != key_id),
+        )
+    )
+
+
+def forget_delivery_health(db: Session, key_id: int) -> None:
+    for email_hmac in _destination_hmacs(db, key_id):
+        if _used_by_another_account(db, key_id, email_hmac):
+            continue
+        health = db.query(DestinationHealth).filter(DestinationHealth.email_hmac == email_hmac).with_for_update().first()
+        if not health:
+            continue
+        if health.state == "suspended":
+            address = _email_of(db, key_id, _find(db, key_id, email_hmac), email_hmac)
+            if address:
+                email_service.clear_suppression(address)
+        db.delete(health)
+
+
+def list_destinations(db: Session, key_id: int) -> list[dict]:
+    records = {r.email_hmac: r for r in db.query(DestinationVerification).filter(DestinationVerification.key_id == key_id).all()}
+    counts = dict(
+        db.query(Alias.email_hmac, func.count(Alias.id)).filter(Alias.key_id == key_id).group_by(Alias.email_hmac).all()
+    )
+    result = []
+    for email_hmac in set(records) | set(counts):
+        record = records.get(email_hmac)
+        email = _email_of(db, key_id, record, email_hmac)
+        if not email:
+            continue
+        result.append({
+            "id": email_hmac,
+            "email": email,
+            "verified": bool(record and record.verified_at),
+            "is_default": bool(record and record.is_default),
+            "aliases": counts.get(email_hmac, 0),
+            "created_at": record.created_at if record else None,
+        })
+    if result and not any(item["is_default"] for item in result):
+        fallback = max(result, key=lambda item: (item["verified"], item["aliases"]))
+        fallback["is_default"] = True
+    result.sort(key=lambda item: (not item["is_default"], item["email"]))
+    return result
+
+
+def default_destination(db: Session, key_id: int) -> str | None:
+    for item in list_destinations(db, key_id):
+        if item["is_default"]:
+            return item["email"]
+    return None
+
+
+def destination_by_id(db: Session, key_id: int, destination_id: str) -> str:
+    for item in list_destinations(db, key_id):
+        if item["id"] == destination_id:
+            return item["email"]
+    raise HTTPException(status_code=404, detail="DESTINATION_NOT_FOUND")
+
+
+def validate_destination(db: Session, email: str) -> str:
+    from app.services import domain_service
+
+    destination = (email or "").strip()
+    domain = destination.rpartition("@")[2].lower()
+    if domain in INTERNAL_DOMAINS or domain_service.is_customer_domain(db, domain):
+        raise HTTPException(status_code=400, detail="Une adresse Veilix ne peut pas servir de destination.")
+    return destination
+
+
+def set_default(db: Session, key_id: int, email_hmac: str) -> None:
+    record = _find(db, key_id, email_hmac)
+    if not record:
+        email = _alias_email(db, key_id, email_hmac)
+        if not email:
+            raise HTTPException(status_code=404, detail="DESTINATION_NOT_FOUND")
+        record = DestinationVerification(key_id=key_id, email_hmac=email_hmac, sent_in_window=0, created_at=_now())
+        db.add(record)
+        record.email_encrypted = seal(db, key_id, email, DESTINATION_EMAIL)[0]
+        db.flush()
+    db.query(DestinationVerification).filter(
+        DestinationVerification.key_id == key_id, DestinationVerification.id != record.id
+    ).update({DestinationVerification.is_default: False}, synchronize_session=False)
+    record.is_default = True
+    db.commit()
+
+
+def add_destination(db: Session, key_id: int, email: str, limit: int | None) -> str:
+    destination = validate_destination(db, email)
+    email_hmac = hash_email(destination)
+    known = list_destinations(db, key_id)
+    if limit is not None and email_hmac not in {item["id"] for item in known} and len(known) >= limit:
+        raise HTTPException(status_code=403, detail="DESTINATION_LIMIT")
+    had_default = any(item["is_default"] for item in known)
+    request_confirmation(db, key_id, destination, email_hmac)
+    record = _find(db, key_id, email_hmac)
+    if record and not record.email_encrypted:
+        record.email_encrypted = seal(db, key_id, destination, DESTINATION_EMAIL)[0]
+        db.commit()
+    if not had_default:
+        set_default(db, key_id, email_hmac)
+    return email_hmac
+
+
+def remove_destination(db: Session, key_id: int, email_hmac: str) -> None:
+    if db.query(Alias.id).filter(Alias.key_id == key_id, Alias.email_hmac == email_hmac).first():
+        raise HTTPException(status_code=409, detail="DESTINATION_IN_USE")
+    record = _find(db, key_id, email_hmac)
+    if not record:
+        raise HTTPException(status_code=404, detail="DESTINATION_NOT_FOUND")
+    if record.verified_at is None and record.created_at > _now() - SEND_WINDOW:
+        rate_limit.record(REMOVED_PENDING_SCOPE, str(key_id), SEND_WINDOW_SECONDS)
+    db.delete(record)
+    db.commit()
+
+
+def resend(db: Session, key_id: int, email_hmac: str) -> None:
+    record = _find(db, key_id, email_hmac)
+    if record and record.verified_at:
+        raise HTTPException(status_code=400, detail="Cette adresse est déjà confirmée.")
+    email = _email_of(db, key_id, record, email_hmac)
+    if not email:
+        raise HTTPException(status_code=404, detail="DESTINATION_NOT_FOUND")
+    request_confirmation(db, key_id, email, email_hmac)

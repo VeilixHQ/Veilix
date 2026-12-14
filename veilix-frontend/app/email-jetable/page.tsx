@@ -2,43 +2,44 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { ContentShell } from '@/components/content/ContentShell'
 import { articleJsonLd, pageMetadata } from '@/lib/seo'
-import { InlineWaitlist } from '@/components/InlineWaitlist'
+import { TableScroll } from '@/components/content/TableScroll'
+import { JsonLd } from '@/components/JsonLd'
 
 const PATH = '/email-jetable'
 const TITLE = 'Email jetable ou alias : lequel choisir pour protéger votre adresse ?'
 const DESCRIPTION = "Mail jetable, email temporaire ou alias : à quoi sert chaque solution, leurs limites, et quand préférer un alias durable pour protéger votre adresse."
 const PUBLISHED = '2026-11-28'
-const UPDATED = '2026-11-28'
+const UPDATED = '2026-12-13'
 
 const FAQ = [
   { q: 'Comment créer une adresse mail jetable ?', a: "Il suffit d'ouvrir un service d'email temporaire : une adresse est générée immédiatement, sans inscription. Elle expire ensuite, ou reste accessible à quiconque connaît son nom selon le service. Pour un compte que vous comptez garder, préférez un alias." },
   { q: 'Une adresse mail jetable est-elle sécurisée ?', a: "Elle protège votre adresse personnelle, mais pas vos messages : sur de nombreux services, la boîte n'a pas de mot de passe et toute personne qui connaît l'adresse peut la lire. N'y recevez jamais de code de connexion, de facture ou de document personnel." },
   { q: 'Peut-on transformer une adresse jetable en vraie adresse ?', a: "Non. Une adresse jetable dépend du service qui l'a créée et de sa durée de vie. Si un compte important y est rattaché, changez l'adresse du compte dès que possible pour un alias ou votre adresse habituelle." },
-  { q: 'Un alias est-il gratuit ?', a: "Certains services proposent quelques alias gratuits. Veilix est payant : 5,99 € par mois pour 100 alias, ou des crédits sans abonnement dès 2,39 € les 10 alias, avec un essai gratuit de 14 jours." },
-  { q: 'Un site peut-il refuser un alias ?', a: "C'est possible : certains sites refusent les domaines d'alias ou d'adresses jetables qu'ils connaissent. Dans ce cas, utilisez votre adresse habituelle. Les domaines personnalisés, qui contournent ce problème, sont bientôt disponibles avec le Pack de lancement de Veilix." },
+  { q: 'Un alias est-il gratuit ?', a: "Certains services proposent quelques alias gratuits. Veilix est payant : 4,50 € par mois ou 36 € par an pour 100 alias actifs, avec un essai gratuit de 14 jours." },
+  { q: 'Un site peut-il refuser un alias ?', a: "C'est possible : certains sites refusent les domaines d'alias ou d'adresses jetables qu'ils connaissent. Dans ce cas, utilisez votre adresse habituelle. Les domaines personnalisés du Pack de lancement de Veilix contournent ce problème : vos alias portent alors votre propre nom de domaine." },
 ]
 
 export const metadata: Metadata = pageMetadata({ path: PATH, title: 'Email jetable : limites et alternative durable | Veilix', description: DESCRIPTION })
 
 function Table({ head, rows }: { head: string[]; rows: string[][] }) {
   return (
-    <div className="table-wrap">
+    <TableScroll label={`Tableau : ${head.join(', ')}`}>
       <table>
         <thead><tr>{head.map(h => <th key={h}>{h}</th>)}</tr></thead>
         <tbody>{rows.map(r => <tr key={r[0]}>{r.map((c, i) => <td key={i}>{c}</td>)}</tr>)}</tbody>
       </table>
-    </div>
+    </TableScroll>
   )
 }
 
 export default function EmailJetable() {
   return (
     <ContentShell breadcrumb="Email jetable">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(articleJsonLd({ path: PATH, title: TITLE, description: DESCRIPTION, published: PUBLISHED, modified: UPDATED, breadcrumb: 'Email jetable', faq: FAQ })) }} />
+      <JsonLd data={articleJsonLd({ path: PATH, title: TITLE, description: DESCRIPTION, published: PUBLISHED, modified: UPDATED, breadcrumb: 'Email jetable', faq: FAQ })} />
 
       <h1>Email jetable ou alias : lequel choisir pour protéger votre adresse ?</h1>
       <p className="lead">Un email jetable, qu&apos;on appelle aussi adresse mail temporaire, mail éphémère, mail poubelle ou fausse adresse mail, sert à s&apos;inscrire quelque part sans donner sa vraie adresse. C&apos;est pratique pour un usage unique, mais risqué pour tout compte que vous comptez garder. L&apos;alias email répond au même besoin, en durable.</p>
-      <p className="updated">Mise à jour le 28 novembre 2026</p>
+      <p className="updated">Mise à jour le 13 décembre 2026</p>
 
       <h2 id="definition">Qu&apos;est-ce qu&apos;un email jetable ?</h2>
       <p>Un email jetable est une adresse créée en un instant, sans inscription, par un service d&apos;email temporaire. Vous la donnez à un site, vous lisez le message reçu (un lien de confirmation, un code), puis vous l&apos;oubliez.</p>
@@ -81,7 +82,7 @@ export default function EmailJetable() {
           ['Répondre', 'Rarement', 'Oui, depuis votre adresse réelle', 'Oui, depuis l’alias'],
           ['Récupérer un compte', 'Impossible après expiration', 'Oui', 'Oui'],
           ['Couper les messages', 'Inutile, l’adresse expire', 'Par filtres', 'Désactivation en un clic'],
-          ['Prix', 'Gratuit', 'Gratuit', 'Dès 2,39 € les 10 alias, ou 5,99 € par mois'],
+          ['Prix', 'Gratuit', 'Gratuit', '4,50 € par mois ou 36 € par an'],
         ]}
       />
       <p>Les services d&apos;email temporaire répondent bien au besoin ponctuel. Ils ne sont pas conçus pour les comptes que vous gardez : banque, administration, achats, réseaux sociaux.</p>
@@ -92,7 +93,7 @@ export default function EmailJetable() {
         <li><strong>Compte que vous garderez</strong> (boutique, newsletter, service en ligne) : un alias, pour pouvoir le couper plus tard sans perdre l&apos;accès.</li>
         <li><strong>Comptes sensibles</strong> (banque, impôts, santé) : votre adresse habituelle, protégée par un mot de passe fort et la double authentification.</li>
       </ol>
-      <p>Les différences entre services d&apos;alias, dont SimpleLogin, Proton Pass et Firefox Relay, sont détaillées dans notre <Link href="/comparatif/meilleurs-alias-email">comparatif</Link>. Les prix de Veilix sont sur la page <Link href="/pricing">Tarifs</Link> : pour quelques comptes seulement, les crédits sans abonnement sont souvent le plus adapté.</p>
+      <p>Les différences entre services d&apos;alias, dont SimpleLogin, Proton Pass et Firefox Relay, sont détaillées dans notre <Link href="/comparatif/meilleurs-alias-email">comparatif</Link>. Les prix de Veilix sont sur la page <Link href="/pricing">Tarifs</Link>, avec un essai gratuit de 14 jours.</p>
 
       <h2 id="faq">Questions fréquentes</h2>
       {FAQ.map(item => (
@@ -101,9 +102,6 @@ export default function EmailJetable() {
           <p>{item.a}</p>
         </details>
       ))}
-
-      <h2 id="essayer">Essayer Veilix</h2>
-      <InlineWaitlist pitch="Une adresse jetable qui dure : un alias par site, relayé vers votre boîte, que vous coupez en un clic." />
     </ContentShell>
   )
 }

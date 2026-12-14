@@ -1,10 +1,10 @@
 services:
   db:
-    image: postgres:16-alpine
+    image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
     restart: unless-stopped
     environment:
       POSTGRES_USER: veilix
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-veilix}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Renseignez POSTGRES_PASSWORD dans .env}
       POSTGRES_DB: veilix
     volumes:
       - veilix-db:/var/lib/postgresql/data
@@ -13,6 +13,20 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+    shm_size: 256mb
+    mem_limit: 1g
+    memswap_limit: 1g
+    pids_limit: 256
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETGID
+      - SETUID
 
   api:
     build:
@@ -23,10 +37,15 @@ services:
       db:
         condition: service_healthy
     environment:
-      APP_ENV: development
-      DATABASE_URL: postgresql://veilix:${POSTGRES_PASSWORD:-veilix}@db:5432/veilix
+      APP_ENV: ${APP_ENV:-development}
+      DATABASE_URL: postgresql://veilix:${POSTGRES_PASSWORD:?Renseignez POSTGRES_PASSWORD dans .env}@db:5432/veilix
       ENCRYPTION_KEY: ${ENCRYPTION_KEY:?Renseignez ENCRYPTION_KEY dans .env}
       HMAC_SECRET: ${HMAC_SECRET:?Renseignez HMAC_SECRET dans .env}
+      KEK_PROVIDER: ${KEK_PROVIDER:-local}
+      KEK_TRANSIT_ADDR: ${KEK_TRANSIT_ADDR:-}
+      KEK_TRANSIT_TOKEN: ${KEK_TRANSIT_TOKEN:-}
+      KEK_SCALEWAY_KEY_ID: ${KEK_SCALEWAY_KEY_ID:-}
+      KEK_SCALEWAY_SECRET_KEY: ${KEK_SCALEWAY_SECRET_KEY:-}
       DOMAIN: ${DOMAIN:-alias.example.com}
       REPLY_DOMAIN: ${REPLY_DOMAIN:-}
       BRAND_DOMAIN: ${BRAND_DOMAIN:-example.com}
@@ -41,7 +60,16 @@ services:
       BETA_SCHEDULER_ENABLED: "false"
       CUSTOM_DOMAINS_ENABLED: "false"
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
+    mem_limit: 768m
+    memswap_limit: 768m
+    pids_limit: 256
+    tmpfs:
+      - /tmp:size=128m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
 
   web:
     build:
@@ -52,7 +80,23 @@ services:
     depends_on:
       - api
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
+    mem_limit: 512m
+    memswap_limit: 512m
+    pids_limit: 256
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+      - /app/.next/cache:size=128m,uid=1000,gid=1000
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
 
 volumes:
   veilix-db:
+
+networks:
+  default:
+    driver_opts:
+      com.docker.network.bridge.host_binding_ipv4: "127.0.0.1"

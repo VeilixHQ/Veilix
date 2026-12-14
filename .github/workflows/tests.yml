@@ -5,12 +5,15 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   backend:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:16
+        image: postgres:16@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a
         env:
           POSTGRES_PASSWORD: postgres
         ports:
@@ -26,11 +29,40 @@ jobs:
     env:
       TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/veilix_test
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version-file: Backend/.python-version
           cache: pip
           cache-dependency-path: Backend/requirements-dev.txt
-      - run: pip install -r requirements-dev.txt
+      - run: pip install --require-hashes -r requirements-dev.txt
       - run: python -m pytest -q
+
+  agent-seo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - run: node --test .github/agent-seo/tests/*.test.mjs
+
+  deploiement:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends age
+      - run: ./deploy/tests/compose_durcissement.sh
+      - run: ./deploy/tests/backup_roundtrip.sh
+      - run: ./deploy/tests/restauration_pile.sh
+      - run: ./deploy/tests/mise_a_jour.sh
+      - run: ./deploy/tests/db_roles_search_path.sh
+      - run: ./deploy/tests/roles_pile.sh
+      - run: ./deploy/tests/caddy_api.sh
+      - run: ./deploy/tests/stalwart_bout_en_bout.sh

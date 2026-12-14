@@ -3,12 +3,16 @@ import Link from 'next/link'
 import { ContentShell } from '@/components/content/ContentShell'
 import { CATEGORY_LABELS_EN, formatDate, getAllPosts } from '@/lib/blog'
 import { SITE_URL, pageMetadata } from '@/lib/seo'
+import { JsonLd } from '@/components/JsonLd'
 
 const TITLE = 'Veilix Blog: data breaches, hacks and email protection'
 const DESCRIPTION = 'Data breaches and cyberattacks that expose your email address, explained from their official sources, with the right moves to keep your personal address private.'
 
+const base = pageMetadata({ path: '/en/blog', title: TITLE, description: DESCRIPTION })
+
 export const metadata: Metadata = {
-  ...pageMetadata({ path: '/en/blog', title: TITLE, description: DESCRIPTION }),
+  ...base,
+  openGraph: { ...base.openGraph, locale: 'en_GB' },
   alternates: { canonical: '/en/blog', languages: { en: '/en/blog', 'fr-FR': '/blog', 'x-default': '/blog' } },
 }
 
@@ -28,7 +32,7 @@ export default function EnglishBlogIndex() {
 
   return (
     <ContentShell breadcrumb="Blog" lang="en">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+      <JsonLd data={jsonLd} />
       <h1>Data breaches, hacks and email protection</h1>
       <p className="lead">Each article breaks down a real breach or attack from its official sources, explains what was exposed and gives concrete steps to protect your personal email address.</p>
       <p>We only publish when real news calls for it, never filler. Prefer French? Read the <Link href="/blog" hrefLang="fr">French edition</Link>.</p>
@@ -36,14 +40,15 @@ export default function EnglishBlogIndex() {
       {posts.length === 0 ? (
         <p>The first English articles are on their way. In the meantime, learn <Link href="/alias-email-anonyme">how an anonymous email alias works</Link>.</p>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 18, marginTop: 28 }}>
+        <div className="blog-list">
           {posts.map(post => (
-            <article key={post.slug} style={{ border: '1px solid rgba(var(--ink),0.08)', borderRadius: 14, padding: '20px 22px' }}>
-              <p style={{ fontSize: 12, color: 'var(--c-a78bfa)', textTransform: 'uppercase', letterSpacing: '0.8px', fontWeight: 700, margin: '0 0 8px' }}>
-                {CATEGORY_LABELS_EN[post.category]} · <time dateTime={post.published}>{formatDate(post.published, 'en')}</time>
+            <article key={post.slug} className="blog-card">
+              <p className="blog-card__meta">
+                <span>{CATEGORY_LABELS_EN[post.category]}</span>
+                <time dateTime={post.published}>{formatDate(post.published, 'en')}</time>
               </p>
-              <h2 style={{ margin: '0 0 8px', fontSize: 20 }}><Link href={`/en/blog/${post.slug}`}>{post.title}</Link></h2>
-              <p style={{ margin: 0 }}>{post.summary}</p>
+              <h2 className="blog-card__title"><Link href={`/en/blog/${post.slug}`}>{post.title}</Link></h2>
+              <p className="blog-card__summary">{post.summary}</p>
             </article>
           ))}
         </div>

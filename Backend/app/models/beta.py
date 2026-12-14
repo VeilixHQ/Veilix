@@ -7,12 +7,12 @@ class BetaSignup(Base):
     __tablename__ = "beta_signups"
     __table_args__ = (
         CheckConstraint("phase IN ('private', 'public')", name="ck_beta_signups_phase"),
-        CheckConstraint("status IN ('waiting', 'invited', 'registered', 'expired')", name="ck_beta_signups_status"),
+        CheckConstraint("status IN ('waiting', 'invited', 'registered', 'expired', 'revoked')", name="ck_beta_signups_status"),
     )
 
     id = Column(Integer, primary_key=True)
     phase = Column(String(16), nullable=False)
-    email = Column(String, nullable=False)
+    email = Column(String, nullable=True)
     email_hmac = Column(String(64), unique=True, nullable=False)
     status = Column(String(16), nullable=False, default="waiting", server_default="waiting")
     consent_at = Column(DateTime, nullable=False)

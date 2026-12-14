@@ -1,0 +1,20 @@
+@import '@fontsource-variable/instrument-sans/wght.css';
+@import '@fontsource/ibm-plex-mono/400.css';
+@import '@fontsource/ibm-plex-mono/500.css';
+@import './tokens.css';
+
+:root {
+  --font-instrument: 'Instrument Sans Variable';
+  --font-plex: 'IBM Plex Mono';
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+.vx {
+  font-family: var(--font-sans);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+  font-feature-settings: 'ss01';
+}
+
+.vx-mono { font-family: var(--font-mono); font-weight: 400; letter-spacing: -0.01em; }

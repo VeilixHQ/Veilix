@@ -1,22 +1,30 @@
+import html as html_lib
 import logging
+import re
 from datetime import datetime, timezone
 from email.message import EmailMessage
 from email.mime.base import MIMEBase
 from email.mime.multipart import MIMEMultipart
 from email.policy import SMTP
-from email.utils import formatdate, make_msgid
+from email.utils import formatdate, make_msgid, parseaddr
 
 from fastapi import HTTPException
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
 from app.core import config
+from app.core.envelope import PGP_FINGERPRINT, PGP_PUBLIC_KEY, seal, unseal
 from app.models.key import Key
 from app.plans import get_effective_plan, has_pack_features
 
 logger = logging.getLogger("veilix.pgp")
 
 MAX_PUBLIC_KEY_BYTES = 64 * 1024
-OUTER_HEADERS = ("From", "To", "Subject", "Reply-To", "Message-Id", "X-Veilix-Hops", "X-Auto-Response-Suppress")
+PROTECTED_HEADERS = ("From", "To", "Subject", "Reply-To")
+OUTER_HEADERS = ("From", "To", "Subject", "Reply-To", "Date", "Message-Id", "X-Veilix-Hops", "X-Auto-Response-Suppress")
+HP_OUTER_HEADERS = ("From", "To", "Subject", "Reply-To", "Date", "Message-Id")
+LEGACY_DISPLAY_HEADERS = ("Subject", "From")
+HIDDEN_SUBJECT = "[...]"
+_BODY_TAG = re.compile(r"<body[^>]*>", re.IGNORECASE)
 
 
 def _sequoia():
@@ -51,19 +59,26 @@ def _load(armored: str):
     return cert
 
 
+def _stored_public_key(key: Key) -> str:
+    return unseal(object_session(key), key.id, key.pgp_public_key, context=PGP_PUBLIC_KEY)
+
+
 def describe(key: Key) -> dict:
     if not key.pgp_public_key:
-        return {"configured": False, "enabled": False, "fingerprint": None, "user_ids": [], "expires_at": None}
+        return {"configured": False, "enabled": False, "protect_headers": bool(key.pgp_protect_headers), "fingerprint": None, "user_ids": [], "expires_at": None}
+    fingerprint, user_ids, expires_at = None, [], None
     try:
-        cert = _sequoia().Cert.from_bytes(key.pgp_public_key.encode())
+        fingerprint = unseal(object_session(key), key.id, key.pgp_fingerprint, context=PGP_FINGERPRINT)
+        cert = _sequoia().Cert.from_bytes(_stored_public_key(key).encode())
         user_ids = [str(uid.value) if hasattr(uid, "value") else str(uid) for uid in cert.user_ids]
         expires_at = cert.expiration
-    except Exception:
-        user_ids, expires_at = [], None
+    except Exception as exc:
+        logger.error("Lecture de la clé PGP impossible : %s", type(exc).__name__)
     return {
         "configured": True,
         "enabled": bool(key.pgp_enabled),
-        "fingerprint": key.pgp_fingerprint,
+        "protect_headers": bool(key.pgp_protect_headers),
+        "fingerprint": fingerprint,
         "user_ids": user_ids,
         "expires_at": expires_at,
     }
@@ -72,19 +87,22 @@ def describe(key: Key) -> dict:
 def set_public_key(db: Session, key: Key, armored: str) -> Key:
     _require_pack(key)
     cert = _load(armored)
-    key.pgp_public_key = armored.strip()
-    key.pgp_fingerprint = str(cert.fingerprint).lower()
+    key.pgp_public_key = seal(db, key.id, armored.strip(), PGP_PUBLIC_KEY)[0]
+    key.pgp_fingerprint = seal(db, key.id, str(cert.fingerprint).lower(), PGP_FINGERPRINT)[0]
     key.pgp_enabled = True
     db.commit()
     db.refresh(key)
     return key
 
 
-def set_enabled(db: Session, key: Key, enabled: bool) -> Key:
+def set_options(db: Session, key: Key, enabled: bool | None = None, protect_headers: bool | None = None) -> Key:
     _require_pack(key)
     if enabled and not key.pgp_public_key:
         raise HTTPException(status_code=409, detail="PGP_KEY_MISSING")
-    key.pgp_enabled = enabled
+    if enabled is not None:
+        key.pgp_enabled = enabled
+    if protect_headers is not None:
+        key.pgp_protect_headers = protect_headers
     db.commit()
     db.refresh(key)
     return key
@@ -104,18 +122,44 @@ def active_cert(key: Key | None):
         return None
     if not has_pack_features(get_effective_plan(key.key_id, key.plan, key.is_admin)):
         return None
+    armored = _stored_public_key(key)
     try:
-        return _sequoia().Cert.from_bytes(key.pgp_public_key.encode())
+        return _sequoia().Cert.from_bytes(armored.encode())
     except Exception:
         logger.error("Clé PGP enregistrée illisible : transfert en clair refusé.")
         raise
 
 
-def _inner(text: str, html: str, files: list) -> bytes:
+def _legacy_display(headers: dict) -> list[str]:
+    return [f"{name}: {headers[name]}" for name in LEGACY_DISPLAY_HEADERS if headers.get(name)]
+
+
+def _with_legacy_html(html: str, lines: list[str]) -> str:
+    element = f'<div class="header-protection-legacy-display"><pre>{html_lib.escape(chr(10).join(lines))}</pre></div>'
+    opening = _BODY_TAG.search(html)
+    if opening is None:
+        return element + html
+    return html[:opening.end()] + element + html[opening.end():]
+
+
+def _body(text: str, html: str, legacy: list[str]) -> EmailMessage:
+    if legacy:
+        text = "\n".join(legacy) + "\n\n" + (text or "")
+        if html:
+            html = _with_legacy_html(html, legacy)
     body = EmailMessage(policy=SMTP)
     body.set_content(text or "", subtype="plain", charset="utf-8")
     if html:
         body.add_alternative(html, subtype="html", charset="utf-8")
+    if legacy:
+        for part in body.walk():
+            if part.get_content_type() in ("text/plain", "text/html"):
+                part.set_param("hp-legacy-display", "1")
+    return body
+
+
+def _inner(text: str, html: str, files: list, headers: dict, outer: dict, protect: bool) -> bytes:
+    body = _body(text, html, _legacy_display(headers) if protect else [])
     if files:
         mixed = EmailMessage(policy=SMTP)
         mixed.make_mixed()
@@ -124,11 +168,34 @@ def _inner(text: str, html: str, files: list) -> bytes:
             maintype, _, subtype = (content_type or "application/octet-stream").partition("/")
             mixed.add_attachment(content, maintype=maintype or "application", subtype=subtype or "octet-stream", filename=name)
         body = mixed
+    for name in PROTECTED_HEADERS:
+        if headers.get(name):
+            body[name] = headers[name]
+    for name in HP_OUTER_HEADERS:
+        if outer.get(name):
+            body["HP-Outer"] = f"{name}: {outer[name]}"
+    body.set_param("hp", "cipher")
+    body.set_param("protected-headers", "v1")
     return body.as_bytes()
 
 
-def encrypted_mime(data: dict, files: list, cert) -> bytes:
-    payload = _sequoia().encrypt(_inner(data.get("text", ""), data.get("html", ""), files), recipients=[cert])
+def encrypted_mime(data: dict, files: list, cert, protect_headers: bool = True) -> bytes:
+    values = {
+        "From": data.get("from"),
+        "To": data.get("to"),
+        "Subject": data.get("subject"),
+        "Reply-To": data.get("h:Reply-To"),
+        "Date": formatdate(localtime=False),
+        "Message-Id": data.get("h:Message-Id") or make_msgid(domain=config.SENDING_DOMAIN or config.DOMAIN),
+        "X-Veilix-Hops": data.get("h:X-Veilix-Hops"),
+        "X-Auto-Response-Suppress": data.get("h:X-Auto-Response-Suppress"),
+    }
+    outer_values = dict(values)
+    if protect_headers:
+        outer_values["From"] = parseaddr(values["From"] or "")[1]
+        outer_values["Subject"] = HIDDEN_SUBJECT
+    inner = _inner(data.get("text", ""), data.get("html", ""), files, values, outer_values, protect_headers)
+    payload = _sequoia().encrypt(inner, recipients=[cert])
     outer = MIMEMultipart("encrypted", protocol="application/pgp-encrypted")
     control = MIMEBase("application", "pgp-encrypted")
     control.set_payload("Version: 1\n")
@@ -140,18 +207,8 @@ def encrypted_mime(data: dict, files: list, cert) -> bytes:
     encrypted.add_header("Content-Description", "OpenPGP encrypted message")
     encrypted.add_header("Content-Disposition", "inline", filename="encrypted.asc")
     outer.attach(encrypted)
-    values = {
-        "From": data.get("from"),
-        "To": data.get("to"),
-        "Subject": data.get("subject"),
-        "Reply-To": data.get("h:Reply-To"),
-        "Message-Id": data.get("h:Message-Id") or make_msgid(domain=config.MAILGUN_DOMAIN or config.DOMAIN),
-        "X-Veilix-Hops": data.get("h:X-Veilix-Hops"),
-        "X-Auto-Response-Suppress": data.get("h:X-Auto-Response-Suppress"),
-    }
     for name in OUTER_HEADERS:
-        if values.get(name):
-            outer[name] = values[name]
-    outer["Date"] = formatdate(localtime=False)
+        if outer_values.get(name):
+            outer[name] = outer_values[name]
     outer["MIME-Version"] = "1.0"
     return outer.as_bytes()

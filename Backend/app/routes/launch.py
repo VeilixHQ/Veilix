@@ -1,11 +1,11 @@
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy.orm import Session
 
 from app.core import config, rate_limit
-from app.core.limiter import client_ip
+from app.core.limiter import rate_bucket
 from app.core.rate_limit import ip_limit
 from app.db.session import get_db
 from app.services import acquisition_service, launch_service
@@ -25,12 +25,18 @@ class LaunchLeaveRequest(BaseModel):
 
 
 @router.post("/launch/signup", status_code=202, dependencies=[Depends(ip_limit("launch-signup", 5, 3600))])
-def signup(body: LaunchSignupRequest, request: Request, db: Session = Depends(get_db)):
+def signup(body: LaunchSignupRequest, request: Request, tasks: BackgroundTasks, db: Session = Depends(get_db)):
     if body.website:
         return {"status": "ok"}
-    rate_limit.hit("launch-signup-day", client_ip(request), config.BETA_SIGNUP_PER_IP_PER_DAY, 24 * 3600, "Trop de requêtes. Réessayez plus tard.")
-    rate_limit.hit("launch-signup-global", "all", config.BETA_SIGNUP_GLOBAL_PER_HOUR, 3600, "Trop de demandes en ce moment. Réessayez dans une heure.")
-    if launch_service.signup(db, str(body.email), body.consent):
+    rate_limit.hit("launch-signup-day", rate_bucket(request), config.BETA_SIGNUP_PER_IP_PER_DAY, 24 * 3600, "Trop de requêtes. Réessayez plus tard.")
+    reservation = rate_limit.reserve_or_refuse("launch-signup-global", "all", config.BETA_SIGNUP_GLOBAL_PER_HOUR, 3600, "Trop de demandes en ce moment. Réessayez dans une heure.")
+    queued = False
+    try:
+        queued = launch_service.signup(db, str(body.email), body.consent, tasks)
+    finally:
+        if not queued:
+            rate_limit.release([reservation])
+    if queued:
         acquisition_service.record_safely(db, "waitlist", body.channel)
     return {"status": "ok"}
 

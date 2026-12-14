@@ -2,14 +2,18 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field
 from typing import Optional
 from datetime import datetime
 
+from app.schemas.recovery import RecoveryCreate
+
 KEY_ID_PATTERN = r"^[0-9a-f]{64}$"
 
 class RegisterKeyRequest(BaseModel):
     key_id: str = Field(pattern=KEY_ID_PATTERN)
-    access_code: str = Field(min_length=1, max_length=40)
+    access_code: Optional[str] = Field(default=None, max_length=40)
     contact_email: Optional[EmailStr] = None
     accept_terms: bool
     channel: Optional[str] = Field(default=None, max_length=40)
+    recovery: Optional[RecoveryCreate] = None
+    additional_recovery: Optional[RecoveryCreate] = None
 
 class CheckCodeRequest(BaseModel):
     access_code: str = Field(min_length=1, max_length=40)
@@ -21,6 +25,13 @@ class CheckCodeResponse(BaseModel):
 
 class VerifyKeyRequest(BaseModel):
     key_id: str = Field(pattern=KEY_ID_PATTERN)
+
+class RotateKeyRequest(BaseModel):
+    key_id: str = Field(pattern=KEY_ID_PATTERN)
+
+class RotateKeyResponse(BaseModel):
+    recovery_methods_removed: int
+    api_tokens_revoked: int
 
 class VerifyKeyResponse(BaseModel):
     exists: bool
@@ -51,3 +62,4 @@ class KeyResponse(BaseModel):
     status: str
     credits: int
     created_at: Optional[datetime] = None
+    recovery_saved: Optional[bool] = None

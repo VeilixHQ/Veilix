@@ -1,0 +1,11 @@
+http://mx.veilix.fr {
+	header -Server
+	handle /.well-known/acme-challenge/* {
+		reverse_proxy 127.0.0.1:8080 {
+			header_down -Server
+		}
+	}
+	handle {
+		respond 404
+	}
+}

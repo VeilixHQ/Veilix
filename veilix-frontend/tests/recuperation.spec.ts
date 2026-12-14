@@ -1,0 +1,304 @@
+import { createHash, randomBytes, verify } from 'node:crypto'
+import type { Page } from '@playwright/test'
+import { test, expect, signIn, storedKeyIds, API_ORIGIN, SAMPLE_KEY_ID } from './fixtures'
+
+const FULL_KEY_ID = 'b7e4c1d9a2f8e3b6c5d4a7f9e2b1c8d3a6f5e4b7c2d9a8f1e6b3c4d5a2f7e8b9'
+
+type StoredPasskey = { lookup_id: string; sealed_secret: string; public_key: string; public_key_alg: number }
+
+function fromB64(value: string): Buffer {
+  return Buffer.from(value, 'base64url')
+}
+
+async function addAuthenticator(page: Page) {
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('WebAuthn.enable')
+  await cdp.send('WebAuthn.addVirtualAuthenticator', {
+    options: { protocol: 'ctap2', ctap2Version: 'ctap2_1', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true, hasPrf: true },
+  })
+}
+
+async function useIdentity(page: Page, keyId: string | null) {
+  await page.evaluate(id => new Promise<void>((resolve, reject) => {
+    const request = indexedDB.open('veilix', 1)
+    request.onupgradeneeded = () => request.result.createObjectStore('identity')
+    request.onerror = () => reject(request.error)
+    request.onsuccess = () => {
+      const tx = request.result.transaction('identity', 'readwrite')
+      if (id) tx.objectStore('identity').put({ keyId: id, createdAt: Date.now() }, 'current')
+      else tx.objectStore('identity').delete('current')
+      tx.oncomplete = () => resolve()
+      tx.onerror = () => reject(tx.error)
+    }
+  }), keyId)
+}
+
+function verifyAssertion(stored: StoredPasskey, body: Record<string, string>, challenges: Set<string>, origin: string): string | null {
+  const clientDataRaw = fromB64(body.client_data_json ?? '')
+  const clientData = JSON.parse(clientDataRaw.toString('utf8') || '{}')
+  if (clientData.type !== 'webauthn.get') return 'type'
+  if (!challenges.delete(clientData.challenge)) return 'challenge'
+  if (clientData.origin !== origin) return 'origin'
+  const authData = fromB64(body.authenticator_data ?? '')
+  if (!authData.subarray(0, 32).equals(createHash('sha256').update(new URL(origin).hostname).digest())) return 'rpId'
+  if ((authData[32] & 0x05) !== 0x05) return 'flags'
+  const signed = Buffer.concat([authData, createHash('sha256').update(clientDataRaw).digest()])
+  const key = { key: fromB64(stored.public_key), format: 'der' as const, type: 'spki' as const }
+  const valid = verify(stored.public_key_alg === -8 ? null : 'sha256', signed, key, fromB64(body.signature ?? ''))
+  return valid ? null : 'signature'
+}
+
+test('renouveler la clé remplace la clé du navigateur et impose un nouveau moyen de récupération', async ({ page, api, pageErrors }) => {
+  await signIn(page)
+  await page.goto('/settings?onglet=securite')
+  await page.getByRole('button', { name: 'Renouveler ma clé' }).click()
+
+  const confirm = page.getByRole('alertdialog', { name: /^Renouveler votre clé d’accès/ })
+  await expect(confirm).toBeVisible()
+  await expect(confirm).toContainText('vos clés d’API sont révoquées')
+  await confirm.getByRole('button', { name: 'Renouveler', exact: true }).click()
+
+  const recovery = page.getByRole('dialog', { name: 'Créez un nouveau moyen de récupération' })
+  await expect(recovery).toBeVisible()
+  const rotation = api.calls.find(call => call.method === 'POST' && call.path === '/key/rotate')
+  const newKeyId = (rotation?.body as { key_id: string }).key_id
+  expect(newKeyId).toMatch(/^[0-9a-f]{64}$/)
+  expect(newKeyId).not.toBe(SAMPLE_KEY_ID)
+  await expect.poll(() => storedKeyIds(page)).toEqual({ indexedDb: newKeyId, tab: null })
+
+  await expect(recovery.getByRole('button', { name: 'Fermer' })).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(recovery).toBeVisible()
+
+  await recovery.getByRole('button', { name: 'Afficher ma nouvelle phrase de 12 mots' }).click()
+  await expect(recovery.getByRole('listitem')).toHaveCount(12)
+  const finish = recovery.getByRole('button', { name: 'Terminer' })
+  await expect(finish).toBeDisabled()
+  await recovery.getByText('J’ai noté ces 12 mots en lieu sûr.').click()
+  await finish.click()
+  await expect(recovery).toBeHidden()
+
+  await page.getByRole('button', { name: 'Afficher ma clé' }).click()
+  await expect(page.getByText(newKeyId)).toBeVisible()
+  expect(pageErrors).toEqual([])
+})
+
+test('après renouvellement, le fichier de récupération est créé avec la nouvelle clé', async ({ page, api, pageErrors }) => {
+  await signIn(page)
+  const headers: string[] = []
+  page.on('request', request => {
+    if (request.url().endsWith('/recovery') && request.method() === 'POST') headers.push(request.headers()['x-veilix-key-id'] ?? '')
+  })
+  await page.goto('/settings?onglet=securite')
+  await page.getByRole('button', { name: 'Renouveler ma clé' }).click()
+  await page.getByRole('button', { name: 'Renouveler', exact: true }).click()
+  const recovery = page.getByRole('dialog', { name: 'Créez un nouveau moyen de récupération' })
+  const download = page.waitForEvent('download')
+  await recovery.getByRole('button', { name: 'Télécharger un fichier de récupération' }).click()
+  await download
+  await expect(recovery).toBeHidden()
+
+  const newKeyId = (api.calls.find(call => call.path === '/key/rotate')?.body as { key_id: string }).key_id
+  expect(headers).toEqual([newKeyId])
+  expect(pageErrors).toEqual([])
+})
+
+test('un échec du renouvellement garde la clé actuelle', async ({ page, api, pageErrors }) => {
+  await signIn(page)
+  api.failures.set('/key/rotate', 1)
+  await page.goto('/settings?onglet=securite')
+  await page.getByRole('button', { name: 'Renouveler ma clé' }).click()
+  await page.getByRole('button', { name: 'Renouveler', exact: true }).click()
+  await expect(page.getByText('Renouvellement impossible, votre clé actuelle reste valable. Réessayez.')).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'Créez un nouveau moyen de récupération' })).toHaveCount(0)
+  expect(await storedKeyIds(page)).toEqual({ indexedDb: SAMPLE_KEY_ID, tab: null })
+  expect(pageErrors).toEqual([])
+})
+
+test('le renouvellement de clé est traduit en anglais', async ({ page, api, pageErrors }) => {
+  void api
+  await signIn(page)
+  await page.evaluate(() => window.localStorage.setItem('veilix_lang', 'en'))
+  await page.goto('/settings?onglet=securite')
+  await page.getByRole('button', { name: 'Renew my key' }).click()
+  await expect(page.getByRole('alertdialog', { name: 'Renew your access key?' })).toBeVisible()
+  await page.getByRole('button', { name: 'Renew', exact: true }).click()
+  await expect(page.getByRole('dialog', { name: 'Create a new recovery method' })).toBeVisible()
+  expect(pageErrors).toEqual([])
+})
+
+test('une passkey enregistrée envoie sa clé publique, puis déverrouille avec une assertion signée sur un challenge du serveur', async ({ page, api, pageErrors, baseURL }) => {
+  void api
+  await addAuthenticator(page)
+  await signIn(page)
+  await useIdentity(page, FULL_KEY_ID)
+  const origin = new URL(baseURL ?? 'http://localhost').origin
+  let stored: StoredPasskey | null = null
+  const challenges = new Set<string>()
+  const refusals: string[] = []
+  const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }
+  await page.route(`${API_ORIGIN}/**`, async route => {
+    const request = route.request()
+    const path = new URL(request.url()).pathname
+    if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors })
+    const json = (status: number, body: unknown) => route.fulfill({ status, headers: cors, contentType: 'application/json', body: JSON.stringify(body) })
+    if (path === '/recovery' && request.method() === 'POST') {
+      stored = request.postDataJSON()
+      return json(201, { id: 1, kind: 'passkey', label: 'Veilix', created_at: '2026-12-01T09:00:00', last_used_at: null, needs_renewal: false })
+    }
+    if (path === '/recovery/challenge') {
+      const challenge = randomBytes(32).toString('base64url')
+      challenges.add(challenge)
+      return json(200, { challenge, expires_in: 120 })
+    }
+    if (path === '/recovery/unlock') {
+      const body = request.postDataJSON()
+      const refusal = stored ? verifyAssertion(stored, body, challenges, origin) : 'unknown'
+      if (refusal || !stored || body.lookup_id !== stored.lookup_id) {
+        refusals.push(refusal ?? 'lookup')
+        return json(401, { detail: 'PASSKEY_SIGNATURE' })
+      }
+      return json(200, { kind: 'passkey', sealed_secret: stored.sealed_secret })
+    }
+    if (path === '/key/verify') return json(200, { exists: true, plan: 'pro', status: 'active' })
+    return route.fallback()
+  })
+
+  await page.goto('/settings?onglet=securite')
+  await page.getByRole('button', { name: 'Ajouter une passkey' }).click()
+  await expect(page.getByText('Passkey ajoutée')).toBeVisible()
+  const saved = stored as StoredPasskey | null
+  expect(saved?.public_key).toMatch(/^[A-Za-z0-9_-]{40,}$/)
+  expect([-7, -8, -257]).toContain(saved?.public_key_alg)
+
+  await useIdentity(page, null)
+  await page.goto('/access?mode=restore')
+  await page.getByRole('button', { name: 'Avec ma passkey' }).click()
+  await expect(page).toHaveURL(/\/dashboard/)
+  expect(refusals).toEqual([])
+  expect(challenges.size).toBe(0)
+  expect(await storedKeyIds(page)).toEqual({ indexedDb: FULL_KEY_ID, tab: null })
+  expect(pageErrors).toEqual([])
+})
+
+test('une passkey refusée par le serveur affiche un message clair sans connecter', async ({ page, api, pageErrors }) => {
+  void api
+  await addAuthenticator(page)
+  await signIn(page)
+  await useIdentity(page, FULL_KEY_ID)
+  await page.route(`${API_ORIGIN}/recovery`, route => route.request().method() === 'POST'
+    ? route.fulfill({
+      status: 201,
+      headers: { 'access-control-allow-origin': '*' },
+      contentType: 'application/json',
+      body: JSON.stringify({ id: 1, kind: 'passkey', label: 'Veilix', created_at: '2026-12-01T09:00:00', last_used_at: null, needs_renewal: false }),
+    })
+    : route.fallback())
+  await page.goto('/settings?onglet=securite')
+  await page.getByRole('button', { name: 'Ajouter une passkey' }).click()
+  await expect(page.getByText('Passkey ajoutée')).toBeVisible()
+  await page.route(`${API_ORIGIN}/recovery/unlock`, route => route.fulfill({
+    status: 401,
+    headers: { 'access-control-allow-origin': '*' },
+    contentType: 'application/json',
+    body: JSON.stringify({ detail: 'PASSKEY_ORIGIN' }),
+  }))
+  await page.route(`${API_ORIGIN}/recovery/challenge`, route => route.fulfill({
+    status: 200,
+    headers: { 'access-control-allow-origin': '*' },
+    contentType: 'application/json',
+    body: JSON.stringify({ challenge: randomBytes(32).toString('base64url'), expires_in: 120 }),
+  }))
+  await useIdentity(page, null)
+  await page.goto('/access?mode=restore')
+  await page.getByRole('button', { name: 'Avec ma passkey' }).click()
+  await expect(page.getByText('Veilix n’a pas pu vérifier cette passkey. Réessayez, ou utilisez votre fichier de récupération ou votre phrase de 12 mots.')).toBeVisible()
+  expect(await storedKeyIds(page)).toEqual({ indexedDb: null, tab: null })
+  expect(pageErrors).toEqual([])
+})
+
+test('une ancienne passkey expirée affiche comment retrouver l’accès sans connecter', async ({ page, api, pageErrors }) => {
+  void api
+  await addAuthenticator(page)
+  await signIn(page)
+  await useIdentity(page, FULL_KEY_ID)
+  await page.route(`${API_ORIGIN}/recovery`, route => route.request().method() === 'POST'
+    ? route.fulfill({
+      status: 201,
+      headers: { 'access-control-allow-origin': '*' },
+      contentType: 'application/json',
+      body: JSON.stringify({ id: 1, kind: 'passkey', label: 'Veilix', created_at: '2026-12-01T09:00:00', last_used_at: null, needs_renewal: false }),
+    })
+    : route.fallback())
+  await page.goto('/settings?onglet=securite')
+  await page.getByRole('button', { name: 'Ajouter une passkey' }).click()
+  await expect(page.getByText('Passkey ajoutée')).toBeVisible()
+  await page.route(`${API_ORIGIN}/recovery/unlock`, route => route.fulfill({
+    status: 410,
+    headers: { 'access-control-allow-origin': '*' },
+    contentType: 'application/json',
+    body: JSON.stringify({ detail: 'PASSKEY_RENEWAL_EXPIRED' }),
+  }))
+  await page.route(`${API_ORIGIN}/recovery/challenge`, route => route.fulfill({
+    status: 200,
+    headers: { 'access-control-allow-origin': '*' },
+    contentType: 'application/json',
+    body: JSON.stringify({ challenge: randomBytes(32).toString('base64url'), expires_in: 120 }),
+  }))
+  await useIdentity(page, null)
+  await page.goto('/access?mode=restore')
+  await page.getByRole('button', { name: 'Avec ma passkey' }).click()
+  await expect(page.getByText('Cette passkey a expiré : elle date d’avant la vérification par le serveur et n’ouvre plus votre compte. Utilisez votre fichier de récupération ou votre phrase de 12 mots, puis ajoutez une nouvelle passkey.')).toBeVisible()
+  expect(await storedKeyIds(page)).toEqual({ indexedDb: null, tab: null })
+  expect(pageErrors).toEqual([])
+})
+
+test('une ancienne passkey sans clé publique est signalée à renouveler', async ({ page, api, pageErrors }) => {
+  void api
+  await signIn(page)
+  await page.route(`${API_ORIGIN}/recovery`, route => route.request().method() === 'GET'
+    ? route.fulfill({
+      status: 200,
+      headers: { 'access-control-allow-origin': '*' },
+      contentType: 'application/json',
+      body: JSON.stringify([{ id: 7, kind: 'passkey', label: 'Ancienne', created_at: '2026-11-01T09:00:00', last_used_at: null, needs_renewal: true, renewal_deadline: '2027-01-31T23:00:00' }]),
+    })
+    : route.fallback())
+  await page.goto('/settings?onglet=securite')
+  await expect(page.getByText(/^À renouveler avant le 1er février 2027 : passkey ajoutée avant la vérification par le serveur/)).toBeVisible()
+  expect(pageErrors).toEqual([])
+})
+
+test('à l’inscription, un fichier téléchargé puis une passkey créée restent valables tous les deux', async ({ page, api, pageErrors }) => {
+  await addAuthenticator(page)
+  await page.route(`${API_ORIGIN}/billing/checkout`, route => route.fulfill({
+    status: 200,
+    headers: { 'access-control-allow-origin': '*' },
+    contentType: 'application/json',
+    body: JSON.stringify({ url: '/dashboard' }),
+  }))
+  await page.goto('/access?mode=new')
+  await page.getByRole('checkbox', { name: /J’accepte les conditions d’utilisation/ }).check()
+  await page.getByRole('button', { name: 'Créer ma clé' }).click()
+  await expect(page.getByRole('heading', { name: 'Comment retrouver votre accès ?' })).toBeVisible()
+  await page.getByRole('button', { name: /Autres options/ }).click()
+  await page.getByRole('button', { name: /Fichier de récupération/ }).click()
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Télécharger le fichier' }).click()
+  const file = JSON.parse(await (await download).createReadStream().then(async stream => {
+    const chunks: Buffer[] = []
+    for await (const chunk of stream) chunks.push(chunk as Buffer)
+    return Buffer.concat(chunks).toString('utf8')
+  }))
+  await page.getByRole('button', { name: 'Retour' }).click()
+  await page.getByRole('button', { name: /^Passkey/ }).click()
+  await expect(page.getByText('Le fichier de récupération déjà téléchargé reste valable : il sera enregistré avec la passkey.')).toBeVisible()
+  await page.getByRole('button', { name: 'Créer la passkey' }).click()
+  await expect.poll(() => api.calls.some(call => call.path === '/key/register')).toBe(true)
+
+  const body = api.calls.find(call => call.path === '/key/register')?.body as { recovery: { kind: string }; additional_recovery?: { kind: string; lookup_id: string } }
+  expect(body.recovery.kind).toBe('passkey')
+  expect(body.additional_recovery?.kind).toBe('file')
+  expect(body.additional_recovery?.lookup_id).toBe(file.id)
+  expect(pageErrors).toEqual([])
+})

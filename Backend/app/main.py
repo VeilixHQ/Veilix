@@ -4,16 +4,28 @@ from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from app.routes import admin, alias, beta, destination, domain, email, key, launch, pack, pgp, preferences, stats, tools
-from app.core import scheduler
+from fastapi.responses import PlainTextResponse
+from starlette.middleware.base import BaseHTTPMiddleware
+from app.routes import action, admin, alias, beta, billing, destination, domain, email, export, key, launch, mail_hook, pack, pgp, preferences, recovery, stats, tools
+from app.core import config, scheduler
+from app.core.body_budget import BodyBudget
+from app.db.session import SessionLocal
+from app.services import smtp_inbound
+from app.services.access_service import revoke_removed_admins
 from app.core.config import BETA_SCHEDULER_ENABLED, CORS_ORIGINS, IS_PRODUCTION
 
 logging.getLogger("uvicorn.access").disabled = True
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    with SessionLocal() as db:
+        revoke_removed_admins(db)
     task = asyncio.create_task(scheduler.run_forever()) if BETA_SCHEDULER_ENABLED else None
+    receiver = await smtp_inbound.start() if smtp_inbound.enabled() else None
     yield
+    if receiver:
+        receiver.close()
+        await receiver.wait_closed()
     if task:
         task.cancel()
         with suppress(asyncio.CancelledError):
@@ -36,16 +48,28 @@ SECURITY_HEADERS = {
     "Referrer-Policy": "no-referrer",
     "Cross-Origin-Resource-Policy": "same-site",
 }
+API_CSP = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+DOCS_PATHS = ("/docs", "/redoc", "/openapi.json")
 
-@app.middleware("http")
-async def add_security_headers(request: Request, call_next):
-    response = await call_next(request)
+def with_security_headers(request: Request, response):
     for header, value in SECURITY_HEADERS.items():
         response.headers.setdefault(header, value)
+    if not request.url.path.startswith(DOCS_PATHS):
+        response.headers.setdefault("Content-Security-Policy", API_CSP)
     if IS_PRODUCTION:
         response.headers.setdefault("Strict-Transport-Security", "max-age=31536000")
     return response
 
+
+async def add_security_headers(request: Request, call_next):
+    return with_security_headers(request, await call_next(request))
+
+
+async def internal_error(request: Request, _: Exception):
+    return with_security_headers(request, PlainTextResponse("Internal Server Error", status_code=500))
+
+
+app.add_exception_handler(Exception, internal_error)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=CORS_ORIGINS,
@@ -53,10 +77,14 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Content-Type", "X-Veilix-Key-Id", "X-Client-Source"],
 )
+app.add_middleware(BaseHTTPMiddleware, dispatch=add_security_headers)
+app.add_middleware(BodyBudget, limit=config.REQUEST_BODY_BUDGET_BYTES)
 
 app.include_router(key.router)
+app.include_router(recovery.router)
 app.include_router(alias.router)
 app.include_router(email.router)
+app.include_router(mail_hook.router)
 app.include_router(destination.router)
 app.include_router(domain.router)
 app.include_router(pgp.router)
@@ -65,8 +93,11 @@ app.include_router(beta.router)
 app.include_router(launch.router)
 app.include_router(tools.router)
 app.include_router(pack.router)
+app.include_router(billing.router)
 app.include_router(admin.router)
 app.include_router(stats.router)
+app.include_router(export.router)
+app.include_router(action.router)
 
 
 @app.get("/")

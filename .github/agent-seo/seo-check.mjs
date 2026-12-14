@@ -43,8 +43,19 @@ async function fetchText(url) {
   }
 }
 
+const canonicalOrigin = new URL(canonicalHost).origin
+
+function isCanonical(url) {
+  try {
+    return new URL(url).origin === canonicalOrigin
+  } catch {
+    return false
+  }
+}
+
 function toLocal(url) {
-  return url.replace(canonicalHost, base)
+  const { pathname, search } = new URL(url)
+  return `${base}${pathname}${search}`
 }
 
 async function checkPage(url) {
@@ -93,7 +104,7 @@ async function checkPage(url) {
     const href = a[2] ?? a[3] ?? ''
     if (!href || href.startsWith('#') || href.startsWith('mailto:') || href.startsWith('tel:')) continue
     const absolute = new URL(href, url)
-    if (absolute.origin === new URL(canonicalHost).origin) links.add(absolute.href.split('#')[0])
+    if (absolute.origin === canonicalOrigin) links.add(absolute.href.split('#')[0])
   }
   return links
 }
@@ -112,6 +123,10 @@ for (const required of ['robots.txt', 'llms.txt']) {
 
 const internal = new Set()
 for (const url of urls) {
+  if (!isCanonical(url)) {
+    fail(url, `URL hors du domaine ${canonicalOrigin}, non chargée`)
+    continue
+  }
   const links = await checkPage(url)
   if (links) links.forEach(l => internal.add(l))
 }

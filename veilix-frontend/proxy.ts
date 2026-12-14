@@ -15,14 +15,19 @@ function buildContentSecurityPolicy(nonce: string, isDev: boolean): string {
   }
 
   const directives = [
-    "default-src 'self'",
-    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${isDev ? " 'unsafe-eval'" : ''}`,
-    "style-src 'self' 'unsafe-inline'",
+    "default-src 'none'",
+    `script-src 'nonce-${nonce}' 'strict-dynamic'${isDev ? " 'unsafe-eval'" : ''}`,
+    `style-src 'self'${isDev ? " 'unsafe-inline'" : ''}`,
+    "style-src-attr 'unsafe-inline'",
     "font-src 'self'",
     "img-src 'self' blob: data:",
     `connect-src ${connectSources.join(' ')}`,
+    "manifest-src 'self'",
+    "frame-src 'none'",
+    "worker-src 'none'",
+    "media-src 'none'",
     "object-src 'none'",
-    "base-uri 'self'",
+    "base-uri 'none'",
     "form-action 'self'",
     "frame-ancestors 'none'",
   ]
@@ -38,6 +43,7 @@ export function proxy(request: NextRequest) {
 
   const requestHeaders = new Headers(request.headers)
   requestHeaders.set('x-nonce', nonce)
+  requestHeaders.set('x-veilix-lang', /^\/en(\/|$)/.test(request.nextUrl.pathname) ? 'en' : 'fr')
   requestHeaders.set('Content-Security-Policy', contentSecurityPolicy)
 
   const response = NextResponse.next({
@@ -51,12 +57,6 @@ export function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    {
-      source: '/((?!api|_next/static|_next/image|favicon.ico).*)',
-      missing: [
-        { type: 'header', key: 'next-router-prefetch' },
-        { type: 'header', key: 'purpose', value: 'prefetch' },
-      ],
-    },
+    '/((?!_next/static/|_next/image$|favicon\\.ico$).*)',
   ],
 }

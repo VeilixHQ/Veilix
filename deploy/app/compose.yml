@@ -1,0 +1,123 @@
+services:
+  db:
+    image: postgres:18-alpine@sha256:4239b4eefbca93fc6c8acc998198c6fdccfdf74d1c05f4aebf882998bdc01411
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: veilix
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_DB: veilix
+    volumes:
+      - db:/var/lib/postgresql
+    shm_size: 256mb
+    mem_limit: ${MEM_DB:?}
+    memswap_limit: ${MEM_DB:?}
+    pids_limit: 256
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETGID
+      - SETUID
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U veilix -d veilix"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - internal
+
+  migrate:
+    build:
+      context: ../../Backend
+      dockerfile: docker/Dockerfile
+    command: ["alembic", "upgrade", "head"]
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file:
+      - ${STACK_ENV_FILE:?}
+    environment:
+      DATABASE_URL: postgresql://veilix_app:${DB_APP_PASSWORD:?}@db:5432/veilix
+      POSTGRES_PASSWORD: ""
+      DB_API_PASSWORD: ""
+      APP_ENV: ${APP_ENV:?}
+    mem_limit: ${MEM_API:?}
+    memswap_limit: ${MEM_API:?}
+    pids_limit: 256
+    tmpfs:
+      - /tmp:size=128m
+    cap_drop:
+      - ALL
+    networks:
+      - internal
+
+  api:
+    build:
+      context: ../../Backend
+      dockerfile: docker/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    env_file:
+      - ${STACK_ENV_FILE:?}
+    environment:
+      DATABASE_URL: postgresql://veilix_api:${DB_API_PASSWORD:?}@db:5432/veilix
+      POSTGRES_PASSWORD: ""
+      DB_APP_PASSWORD: ""
+      DB_API_PASSWORD: ""
+      APP_ENV: ${APP_ENV:?}
+      CLIENT_IP_HEADER: X-Real-IP
+      STALWART_INBOUND_HOST: ${COMPOSE_PROJECT_NAME:?}-api
+    ports:
+      - "127.0.0.1:${API_PORT:?}:8000"
+    mem_limit: ${MEM_API:?}
+    memswap_limit: ${MEM_API:?}
+    pids_limit: 256
+    tmpfs:
+      - /tmp:size=128m
+    cap_drop:
+      - ALL
+    networks:
+      internal:
+      mail:
+        aliases:
+          - ${COMPOSE_PROJECT_NAME:?}-api
+
+  web:
+    build:
+      context: ../../veilix-frontend
+      args:
+        NEXT_PUBLIC_API_URL: https://${API_HOST:?}
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "127.0.0.1:${WEB_PORT:?}:3000"
+    mem_limit: ${MEM_WEB:?}
+    memswap_limit: ${MEM_WEB:?}
+    pids_limit: 256
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+      - /app/.next/cache:size=128m,uid=1000,gid=1000
+    cap_drop:
+      - ALL
+    networks:
+      - internal
+
+volumes:
+  db:
+
+networks:
+  internal:
+    driver_opts:
+      com.docker.network.bridge.host_binding_ipv4: "127.0.0.1"
+  mail:
+    name: ${COMPOSE_PROJECT_NAME:?}-mail
+    internal: true

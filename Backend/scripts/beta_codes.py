@@ -40,7 +40,7 @@ def main() -> None:
     commands = parser.add_subparsers(dest="command", required=True)
 
     generate = commands.add_parser("generate", help="Créer des codes individuels")
-    generate.add_argument("--phase", choices=["private", "public"], required=True)
+    generate.add_argument("--phase", choices=["private"], default="private")
     generate.add_argument("--count", type=int, required=True)
     generate.add_argument("--days", type=int, default=60, help="Durée de validité avant activation")
 

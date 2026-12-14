@@ -32,18 +32,8 @@ def get_current_key(
 def get_current_key_id(key: Key = Depends(get_current_key)) -> int:
     return key.id
 
-def get_current_key_id_str(
-    x_veilix_key_id: str | None = Header(None, alias=KEY_ID_HEADER),
-    authorization: str | None = Header(None),
-) -> str:
-    if x_veilix_key_id is not None:
-        return x_veilix_key_id
-    token = _bearer(authorization)
-    if token:
-        from app.services.api_token_service import rate_identity
-
-        return rate_identity(token)
-    raise HTTPException(status_code=422, detail="Identifiants manquants")
+def get_current_key_id_str(key: Key = Depends(get_current_key)) -> str:
+    return f"account:{key.id}"
 
 def require_key_header(x_veilix_key_id: str | None = Header(None, alias=KEY_ID_HEADER)) -> None:
     if x_veilix_key_id is None:

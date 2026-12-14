@@ -1,18 +1,36 @@
 import type { Metadata } from 'next'
+import { headers } from 'next/headers'
 import { connection } from 'next/server'
-import '@fontsource/inter/300.css'
-import '@fontsource/inter/400.css'
-import '@fontsource/inter/500.css'
-import '@fontsource/inter/600.css'
-import '@fontsource/inter/700.css'
-import '@fontsource/inter/800.css'
-import '@fontsource/inter/900.css'
+import localFont from 'next/font/local'
 import './globals.css'
+import '@/components/ui/ui.css'
 import { ChannelCapture } from '@/components/ChannelCapture'
-import { SiteAnalytics } from '@/components/SiteAnalytics'
+import { SharedDeviceGuard } from '@/components/SharedDeviceGuard'
+import { SkipLink } from '@/components/SkipLink'
+import { JsonLd } from '@/components/JsonLd'
+
+const sans = localFont({
+  src: '../node_modules/@fontsource-variable/instrument-sans/files/instrument-sans-latin-wght-normal.woff2',
+  weight: '400 700',
+  style: 'normal',
+  display: 'swap',
+  preload: false,
+  variable: '--font-instrument',
+})
+
+const mono = localFont({
+  src: [
+    { path: '../node_modules/@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-400-normal.woff2', weight: '400', style: 'normal' },
+    { path: '../node_modules/@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-500-normal.woff2', weight: '500', style: 'normal' },
+  ],
+  display: 'swap',
+  preload: false,
+  adjustFontFallback: false,
+  variable: '--font-plex',
+})
 
 const SITE_URL = 'https://veilix.fr'
-const DESCRIPTION = "Un alias email par site, votre adresse personnelle reste privée. Sans e-mail ni mot de passe, sans journal d'activité, open source et hébergé en Europe."
+const DESCRIPTION = "Un alias email par site, votre adresse reste privée. Sans mot de passe ni journal d'activité, open source, hébergé en Europe. Adresse de contact demandée en bêta."
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -64,7 +82,7 @@ const STRUCTURED_DATA = {
       '@id': `${SITE_URL}/#application`,
       name: 'Veilix',
       url: SITE_URL,
-      description: "Créez un alias email différent pour chaque site : les messages sont relayés vers votre adresse e-mail personnelle, qui reste privée. Sans e-mail ni mot de passe pour s'inscrire, adresses chiffrées, code open source sous licence AGPL-3.0, hébergé en Europe.",
+      description: "Créez un alias email différent pour chaque site : les messages sont relayés vers votre adresse e-mail personnelle, qui reste privée. Sans mot de passe, et sans e-mail pour se connecter (pendant la bêta, une adresse de contact chiffrée est demandée à l'inscription), adresses chiffrées, code open source sous licence AGPL-3.0, hébergé en Europe.",
       applicationCategory: 'SecurityApplication',
       operatingSystem: 'Web',
       inLanguage: 'fr-FR',
@@ -77,13 +95,13 @@ const STRUCTURED_DATA = {
         'Alertes de fuite',
         'Chiffrement PGP des e-mails relayés',
         'Clés API',
-        "Inscription sans e-mail ni mot de passe",
+        "Connexion sans e-mail ni mot de passe",
         'Hébergement dans l’Union européenne',
       ],
       offers: [
-        { '@type': 'Offer', name: 'Pro (mensuel)', price: '5.99', priceCurrency: 'EUR', url: `${SITE_URL}/pricing` },
-        { '@type': 'Offer', name: 'Pro (annuel)', price: '53.88', priceCurrency: 'EUR', url: `${SITE_URL}/pricing` },
-        { '@type': 'Offer', name: 'Pack de lancement (annuel)', price: '82.80', priceCurrency: 'EUR', url: `${SITE_URL}/pricing` },
+        { '@type': 'Offer', name: 'Pro (mensuel)', price: '4.50', priceCurrency: 'EUR', url: `${SITE_URL}/pricing` },
+        { '@type': 'Offer', name: 'Pro (annuel)', price: '36.00', priceCurrency: 'EUR', url: `${SITE_URL}/pricing` },
+        { '@type': 'Offer', name: 'Pack de lancement (annuel)', price: '49.00', priceCurrency: 'EUR', url: `${SITE_URL}/pricing` },
       ],
       publisher: { '@id': `${SITE_URL}/#organization` },
     },
@@ -112,13 +130,15 @@ const STRUCTURED_DATA = {
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   await connection()
+  const lang = (await headers()).get('x-veilix-lang') === 'en' ? 'en' : 'fr'
   return (
-    <html lang="fr" data-scroll-behavior="smooth">
+    <html lang={lang} data-scroll-behavior="smooth" className={`${sans.variable} ${mono.variable}`}>
       <body>
-        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(STRUCTURED_DATA) }} />
+        <SkipLink lang={lang} />
+        <JsonLd data={STRUCTURED_DATA} />
         <ChannelCapture />
+        <SharedDeviceGuard />
         {children}
-        <SiteAnalytics />
       </body>
     </html>
   )

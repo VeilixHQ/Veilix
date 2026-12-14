@@ -37,7 +37,7 @@ def test_cle_et_email_de_contact_jamais_en_clair(client, db):
     enregistrement = db.query(Key).one()
     assert enregistrement.key_id.startswith("h:")
     assert cle not in enregistrement.key_id
-    assert enregistrement.contact_email.startswith("v2:")
+    assert enregistrement.contact_email.startswith("v4:")
     assert "secours" not in enregistrement.contact_email
     assert "secours" not in enregistrement.contact_email_hmac
 
@@ -69,10 +69,32 @@ def test_inscription_limitee_en_frequence(client):
 
 def test_inscription_sans_code_refusee(client, db):
     reponse = client.post("/key/register", json={"key_id": nouvelle_cle(), "contact_email": "a@example.com", "accept_terms": True})
-    assert reponse.status_code == 422
+    assert reponse.status_code == 403
+    assert reponse.json()["detail"] == "Un code d'accès est nécessaire jusqu'au lancement officiel."
     assert db.query(Key).count() == 0
 
 
 def test_inscription_publique_n_active_pas_de_plan_sans_paiement(client, db):
     inscrire(client, phase="public", plan=None)
     assert db.query(Key).one().status == "pending_payment"
+
+
+def test_requete_authentifiee_n_ecrit_rien_sur_la_cle(client):
+    from sqlalchemy import event
+
+    from app.db.session import engine
+
+    cle = inscrire(client)
+    ecritures = []
+
+    def observer(conn, cursor, instruction, parametres, contexte, multiple):
+        if instruction.lstrip().upper().startswith("UPDATE KEYS"):
+            ecritures.append(instruction)
+
+    event.listen(engine, "before_cursor_execute", observer)
+    try:
+        assert client.get("/key/me", headers=entetes(cle)).status_code == 200
+        assert client.get("/alias", headers=entetes(cle)).status_code == 200
+    finally:
+        event.remove(engine, "before_cursor_execute", observer)
+    assert ecritures == []
