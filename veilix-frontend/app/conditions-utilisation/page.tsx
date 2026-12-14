@@ -51,7 +51,7 @@ const CONTENT: Record<Lang, {
       ],
       cgv: [
         { title: '1. Objet', content: "Les présentes conditions régissent la vente des abonnements Veilix. Le paiement en ligne ouvre le 5 janvier 2027, avec la bêta publique." },
-        { title: '2. Offres et prix', content: "Pro : 4,50 € par mois ou 36 € par an, 100 alias inclus, alias désactivés compris. Pack de lancement : 49 € par an, alias illimités, 100 exemplaires numérotés, dont ceux attribués aux testeurs de la bêta privée. Il n'existe pas de plan gratuit. Les prix sont indiqués TTC. TVA non applicable, article 293 B du CGI." },
+        { title: '2. Offres et prix', content: "Pro : 4,50 € par mois ou 36 € par an, 100 alias actifs inclus, alias désactivés non comptés. Pack de lancement : 49 € par an, alias illimités, 100 exemplaires numérotés, dont ceux attribués aux testeurs de la bêta privée. Il n'existe pas de plan gratuit. Les prix sont indiqués TTC. TVA non applicable, article 293 B du CGI." },
         { title: '3. Crédits', content: "Un crédit permet de créer un alias. Il est consommé à la création et n'est pas rendu si l'alias est supprimé. Les crédits restent utilisables au-delà du quota d'un abonnement Pro." },
         { title: "4. Période d'essai", content: "Les abonnements commencent par un essai de 14 jours. Un moyen de paiement est demandé à l'inscription, sans débit pendant l'essai. Sans résiliation avant la fin de l'essai, l'abonnement démarre automatiquement." },
         { title: '5. Paiement et renouvellement', content: "Les paiements sont traités par Stripe par carte, Google Pay ou Apple Pay. Les abonnements se renouvellent automatiquement à chaque échéance. En cas d'échec de paiement, l'accès est suspendu jusqu'à régularisation." },
@@ -108,7 +108,7 @@ const CONTENT: Record<Lang, {
       ],
       cgv: [
         { title: '1. Purpose', content: 'These terms govern the sale of Veilix subscriptions. Online payment opens on January 5, 2027, with the public beta.' },
-        { title: '2. Offers and prices', content: 'Pro: €4.50 per month or €36 per year, 100 aliases included, disabled aliases counted. Launch pack: €49 per year, unlimited aliases, 100 numbered copies, including those given to private beta testers. There is no free plan. Prices are final. VAT not applicable, article 293 B of the French General Tax Code.' },
+        { title: '2. Offers and prices', content: 'Pro: €4.50 per month or €36 per year, 100 active aliases included, disabled aliases not counted. Launch pack: €49 per year, unlimited aliases, 100 numbered copies, including those given to private beta testers. There is no free plan. Prices are final. VAT not applicable, article 293 B of the French General Tax Code.' },
         { title: '3. Credits', content: 'One credit creates one alias. It is used when the alias is created and is not refunded if the alias is deleted. Credits remain usable beyond the quota of a Pro subscription.' },
         { title: '4. Trial', content: 'Subscriptions start with a 14-day trial. A payment method is required at signup, with no charge during the trial. Unless cancelled before the trial ends, the subscription starts automatically.' },
         { title: '5. Payment and renewal', content: 'Payments are processed by Stripe by card, Google Pay or Apple Pay. Subscriptions renew automatically at each term. If a payment fails, access is suspended until it is settled.' },

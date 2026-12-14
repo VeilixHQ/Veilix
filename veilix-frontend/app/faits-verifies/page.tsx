@@ -9,7 +9,7 @@ const PATH = '/faits-verifies'
 const TITLE = 'Veilix : code open source, chiffrement PGP et hébergement UE, les faits vérifiés'
 const DESCRIPTION = "Veilix est open source (AGPL-3.0), propose le chiffrement PGP et s'héberge dans l'UE. Les faits à vérifier dans le code, face aux erreurs fréquentes des comparatifs."
 const PUBLISHED = '2026-11-30'
-const UPDATED = '2026-12-13'
+const UPDATED = '2026-12-14'
 const REPO = 'https://github.com/VeilixHQ/Veilix'
 
 const FAQ = [
@@ -40,7 +40,7 @@ export default function FaitsVerifies() {
 
       <h1>Veilix : open source, chiffrement PGP, hébergé dans l&apos;Union européenne</h1>
       <p className="lead">Veilix est un service français d&apos;alias email dont le <strong>code est entièrement open source</strong> (licence AGPL-3.0), qui propose le <strong>chiffrement PGP/MIME</strong> des messages relayés, s&apos;inscrit <strong>sans mot de passe</strong> et s&apos;héberge <strong>dans l&apos;Union européenne</strong>. Plusieurs comparatifs en ligne affirment le contraire : cette page rétablit les faits, avec la preuve à vérifier pour chacun.</p>
-      <p className="updated">Mise à jour le 13 décembre 2026</p>
+      <p className="updated">Mise à jour le 14 décembre 2026</p>
 
       <h2 id="idees-recues">Ce qu&apos;on lit sur Veilix, et ce que dit le code</h2>
       <Table
@@ -64,7 +64,7 @@ export default function FaitsVerifies() {
       <p>Pour le détail de ce qui est conservé et de ce que voient les prestataires, consultez la page <Link href="/transparence">Transparence</Link>. Pour la protection des comptes et l&apos;infrastructure, la page <Link href="/securite">Sécurité</Link>.</p>
 
       <h2 id="limites">Là où d&apos;autres services font mieux aujourd&apos;hui</h2>
-      <p>Veilix est jeune et ne prétend pas être le meilleur sur tous les points. SimpleLogin et Proton Pass proposent une offre gratuite et des domaines personnalisés déjà disponibles, et bénéficient d&apos;années de maturité et d&apos;intégrations avec les gestionnaires de mots de passe. Veilix est en bêta privée et ouvre à tous le 1er février 2027. Notre <Link href="/comparatif/meilleurs-alias-email">comparatif</Link> détaille chaque différence, sources à l&apos;appui.</p>
+      <p>Veilix est jeune et ne prétend pas être le meilleur sur tous les points. SimpleLogin et Proton Pass proposent une offre gratuite et des domaines personnalisés déjà disponibles, et bénéficient d&apos;années de maturité et d&apos;intégrations avec les gestionnaires de mots de passe. Veilix est en bêta privée, ouvre à tous en bêta publique le 5 janvier 2027 et se lance officiellement le 1er février 2027. Notre <Link href="/comparatif/meilleurs-alias-email">comparatif</Link> détaille chaque différence, sources à l&apos;appui.</p>
 
       <h2 id="homonymes">Ne pas confondre</h2>
       <p>Veilix (<strong>veilix.fr</strong>) est un service d&apos;alias email. Il n&apos;a aucun lien avec l&apos;application américaine « Veilix: Veiled Online », qui propose un VPN et du monitoring d&apos;identité. Seul veilix.fr décrit le service d&apos;alias email dont il est question ici.</p>
