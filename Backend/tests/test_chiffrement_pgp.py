@@ -182,6 +182,19 @@ def test_message_transfere_chiffre_de_bout_en_bout(client, emails, envois_mime, 
     assert pieces and pieces[0].get_content() == SECRET_DE_LA_PIECE
 
 
+def test_message_chiffre_conforme_au_format_smtp(client, emails, envois_mime, paire):
+    cle, alias = alias_pack(client, emails)
+    client.put("/pgp", headers=entetes(cle), json={"public_key": paire[1]})
+    recevoir(client, alias["alias_email"], **{"body-plain": SECRET_DU_CORPS})
+    _, mime, _ = envois_mime[0]
+    lignes = mime.split(b"\r\n")
+    assert not [ligne for ligne in lignes if b"\n" in ligne or b"\r" in ligne]
+    assert max(len(ligne) for ligne in lignes) <= 998
+    message = email.message_from_bytes(mime, policy=policy.default)
+    assert message.get_all("MIME-Version") == ["1.0"]
+    assert all(partie.get_all("MIME-Version") is None for partie in message.iter_parts())
+
+
 def test_desactiver_pgp_retablit_le_transfert_en_clair(client, emails, envois_mime, paire):
     cle, alias = alias_pack(client, emails)
     client.put("/pgp", headers=entetes(cle), json={"public_key": paire[1]})

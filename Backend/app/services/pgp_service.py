@@ -196,12 +196,14 @@ def encrypted_mime(data: dict, files: list, cert, protect_headers: bool = True) 
         outer_values["Subject"] = HIDDEN_SUBJECT
     inner = _inner(data.get("text", ""), data.get("html", ""), files, values, outer_values, protect_headers)
     payload = _sequoia().encrypt(inner, recipients=[cert])
-    outer = MIMEMultipart("encrypted", protocol="application/pgp-encrypted")
-    control = MIMEBase("application", "pgp-encrypted")
+    outer = MIMEMultipart("encrypted", policy=SMTP, protocol="application/pgp-encrypted")
+    control = MIMEBase("application", "pgp-encrypted", policy=SMTP)
+    del control["MIME-Version"]
     control.set_payload("Version: 1\n")
     control.add_header("Content-Description", "PGP/MIME version identification")
     outer.attach(control)
-    encrypted = MIMEBase("application", "octet-stream", name="encrypted.asc")
+    encrypted = MIMEBase("application", "octet-stream", policy=SMTP, name="encrypted.asc")
+    del encrypted["MIME-Version"]
     encrypted.set_payload(payload.decode("ascii"))
     encrypted.add_header("Content-Transfer-Encoding", "7bit")
     encrypted.add_header("Content-Description", "OpenPGP encrypted message")
@@ -210,5 +212,4 @@ def encrypted_mime(data: dict, files: list, cert, protect_headers: bool = True) 
     for name in OUTER_HEADERS:
         if outer_values.get(name):
             outer[name] = outer_values[name]
-    outer["MIME-Version"] = "1.0"
     return outer.as_bytes()
