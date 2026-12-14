@@ -13,6 +13,20 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+    shm_size: 256mb
+    mem_limit: 1g
+    memswap_limit: 1g
+    pids_limit: 256
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETGID
+      - SETUID
 
   api:
     build:
@@ -47,6 +61,15 @@ services:
       CUSTOM_DOMAINS_ENABLED: "false"
     ports:
       - "127.0.0.1:8000:8000"
+    mem_limit: 768m
+    memswap_limit: 768m
+    pids_limit: 256
+    tmpfs:
+      - /tmp:size=128m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
 
   web:
     build:
@@ -58,6 +81,22 @@ services:
       - api
     ports:
       - "127.0.0.1:3000:3000"
+    mem_limit: 512m
+    memswap_limit: 512m
+    pids_limit: 256
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+      - /app/.next/cache:size=128m,uid=1000,gid=1000
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
 
 volumes:
   veilix-db:
+
+networks:
+  default:
+    driver_opts:
+      com.docker.network.bridge.host_binding_ipv4: "127.0.0.1"
