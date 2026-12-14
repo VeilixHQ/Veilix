@@ -24,6 +24,7 @@ async function fetchWithAuth(url: string, options: RequestInit = {}) {
   }
   const res = await fetch(`${API_URL}${url}`, {
     ...options,
+    redirect: 'error',
     headers: {
       'Content-Type': 'application/json',
       ...headers,
@@ -77,6 +78,7 @@ export type PasskeyAssertion = { client_data_json: string; authenticator_data: s
 export async function registerKey(keyId: string, accessCode: string | null, contactEmail?: string, recovery?: RecoveryPayload | null, additionalRecovery?: RecoveryPayload | null): Promise<{ recovery_saved?: boolean | null }> {
   const res = await fetch(`${API_URL}/key/register`, {
     method: 'POST',
+    redirect: 'error',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ key_id: keyId, access_code: accessCode || null, contact_email: contactEmail || null, accept_terms: true, channel: getChannel(), recovery: recovery || null, additional_recovery: additionalRecovery || null }),
   })
@@ -90,6 +92,7 @@ export async function registerKey(keyId: string, accessCode: string | null, cont
 export async function verifyKey(keyId: string) {
   const res = await fetch(`${API_URL}/key/verify`, {
     method: 'POST',
+    redirect: 'error',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ key_id: keyId }),
   })
