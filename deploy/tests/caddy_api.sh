@@ -88,6 +88,21 @@ head -c $((3 * 1024 * 1024)) /dev/zero > "$tmp/3mio"
 [ "$(status -X POST -H 'Content-Type: application/JSON' --data-binary @"$tmp/3mio" http://127.0.0.1:58080/key/verify)" = "413" ] || fail "JSON de 3 Mio accepté sous une autre casse"
 [ "$(status -X POST -H 'Transfer-Encoding: chunked' -H 'Content-Type: text/plain' --data-binary @"$tmp/3mio" http://127.0.0.1:58080/billing/webhook)" = "413" ] || fail "corps de 3 Mio sans longueur annoncée accepté hors réception de message"
 [ "$(status -X POST -H 'Content-Type: text/plain' --data-binary 'petit' http://127.0.0.1:58080/key/verify)" = "200" ] || fail "petite requête refusée hors réception de message"
+head -c $((300 * 1024)) /dev/zero > "$tmp/300kio"
+head -c $((200 * 1024)) /dev/zero > "$tmp/200kio"
+head -c $((900 * 1024)) /dev/zero > "$tmp/900kio"
+head -c $((1536 * 1024)) /dev/zero > "$tmp/1500kio"
+[ "$(status -X POST -H 'Content-Type: application/json' --data-binary @"$tmp/300kio" http://127.0.0.1:58080/pgp)" = "413" ] || fail "corps de 300 Kio accepté sur une route ordinaire"
+[ "$(status -X POST -H 'Content-Type: application/json' --data-binary @"$tmp/200kio" http://127.0.0.1:58080/pgp)" = "200" ] || fail "corps de 200 Kio refusé sur une route ordinaire"
+[ "$(status -X POST -H 'Content-Type: application/json' --data-binary @"$tmp/900kio" http://127.0.0.1:58080/billing/webhook)" = "200" ] || fail "webhook de 900 Kio refusé"
+[ "$(status -X POST -H 'Content-Type: application/json' --data-binary @"$tmp/1500kio" http://127.0.0.1:58080/billing/webhook)" = "413" ] || fail "webhook de 1,5 Mio accepté"
+debut=$(date +%s)
+exec 3<>/dev/tcp/127.0.0.1/58080
+printf 'POST /key/verify HTTP/1.1\r\nHost: essai\r\nContent-Type: text/plain\r\nContent-Length: 1000\r\n\r\nincomplet' >&3
+timeout 60 cat <&3 >/dev/null || true
+exec 3<&-
+duree=$(( $(date +%s) - debut ))
+[ "$duree" -lt 50 ] || fail "connexion au corps inachevé tenue $duree s"
 
 [ "$(status -X POST --data-binary '{}' -H 'Content-Type: application/json' http://127.0.0.1:58080/email/inbound/stalwart)" = "404" ] || fail "hook Stalwart joignable depuis l'extérieur"
 [ "$(status -H 'Host: mx.veilix.fr' http://127.0.0.1:58082/)" = "404" ] || fail "site mx.veilix.fr ouvert au-delà du défi ACME"
@@ -100,4 +115,4 @@ grep -q '"status":502' <<<"$logs" || fail "erreur 502 absente du journal"
 if grep -q 'canari' <<<"$logs"; then fail "le journal contient l'URI ou un en-tête de la requête"; fi
 if grep -qE '"(remote_ip|client_ip|remote_port)"' <<<"$logs"; then fail "le journal contient l'adresse du client"; fi
 
-echo "OK : corps limités (40 Mio acceptés pour un message, 43 Mio et JSON de 3 Mio refusés, 3 Mio refusés ailleurs), hook Stalwart fermé, seul le défi ACME de mx.veilix.fr transmis, journal d'erreurs sans IP, URI ni en-têtes"
+echo "OK : corps limités (40 Mio acceptés pour un message, 43 Mio et JSON de 3 Mio refusés, 256 Kio ailleurs, 1 Mio pour les webhooks, corps inachevé coupé), hook Stalwart fermé, seul le défi ACME de mx.veilix.fr transmis, journal d'erreurs sans IP, URI ni en-têtes"
