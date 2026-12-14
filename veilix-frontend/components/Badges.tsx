@@ -1,4 +1,5 @@
 'use client'
+import './badges.css'
 
 export type BadgeId = 'pionnier' | 'eclaireur' | 'fondateur'
 
@@ -111,19 +112,6 @@ export function BadgeRow({ badges }: { badges: AccountBadge[] }) {
   if (badges.length === 0) return null
   return (
     <div className="vx-badge-row">
-      <style>{`
-        .vx-badge-art{overflow:visible}
-        .vx-badge-row{display:flex;align-items:center;gap:8px;padding-top:10px}
-        .vx-badge-row__label{margin-right:2px;font-size:12px;font-weight:600;color:var(--ink-2)}
-        .vx-badge{position:relative;width:30px;height:30px;padding:0;border:0;background:none;border-radius:8px;cursor:default}
-        .vx-badge svg{filter:drop-shadow(0 3px 4px rgba(0,0,0,.5));transition:transform .2s ease}
-        .vx-badge:hover svg,.vx-badge:focus-visible svg{transform:translateY(-2px) scale(1.08)}
-        .vx-badge:focus-visible{outline:2px solid var(--link);outline-offset:3px}
-        .vx-badge-tip{position:absolute;bottom:calc(100% + 10px);left:50%;transform:translate(-50%,4px);width:max-content;max-width:200px;padding:7px 10px;border-radius:8px;background:var(--veil-1);border:1px solid rgba(var(--ink-rgb),.1);font-size:11.5px;line-height:1.4;color:var(--ink);text-align:left;opacity:0;pointer-events:none;transition:opacity .15s,transform .15s;z-index:5}
-        .vx-badge-tip span{display:block;color:var(--ink-2);font-size:11px}
-        .vx-badge:hover .vx-badge-tip,.vx-badge:focus-visible .vx-badge-tip{opacity:1;transform:translate(-50%,0)}
-        @media (prefers-reduced-motion: reduce){.vx-badge svg,.vx-badge-tip{transition:none}}
-      `}</style>
       <span className="vx-badge-row__label">Badges</span>
       {badges.map(badge => {
         const title = badgeTitle(badge)
