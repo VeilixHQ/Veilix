@@ -23,7 +23,23 @@ def _tasks(db) -> tuple:
     )
 
 
-def run_once() -> dict | None:
+def _run_tasks(db) -> dict:
+    report = {}
+    for name, label, task in _tasks(db):
+        try:
+            result = task()
+        except Exception as exc:
+            db.rollback()
+            logger.error("Échec %s : %s", label, type(exc).__name__)
+            continue
+        if name is None:
+            report.update(result or {})
+        else:
+            report[name] = result
+    return report
+
+
+def _locked(work) -> dict | None:
     with engine.connect() as conn:
         acquired = conn.execute(text("SELECT pg_try_advisory_lock(:id)"), {"id": LOCK_ID}).scalar()
         if not acquired:
@@ -31,24 +47,22 @@ def run_once() -> dict | None:
         try:
             db = SessionLocal()
             try:
-                report = {}
-                for name, label, task in _tasks(db):
-                    try:
-                        result = task()
-                    except Exception as exc:
-                        db.rollback()
-                        logger.error("Échec %s : %s", label, type(exc).__name__)
-                        continue
-                    if name is None:
-                        report.update(result or {})
-                    else:
-                        report[name] = result
-                return report
+                return work(db)
             finally:
                 db.close()
         finally:
             conn.execute(text("SELECT pg_advisory_unlock(:id)"), {"id": LOCK_ID})
             conn.commit()
+
+
+def run_once() -> dict | None:
+    return _locked(_run_tasks)
+
+
+def run_beta_tick() -> dict | None:
+    from app.services import beta_service
+
+    return _locked(beta_service.tick)
 
 
 async def run_forever() -> None:
