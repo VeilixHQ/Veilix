@@ -1,4 +1,5 @@
 import asyncio
+import hashlib
 import hmac
 import logging
 import warnings
@@ -84,6 +85,10 @@ def _authenticate(server, session, envelope, mechanism, auth_data) -> AuthResult
     return AuthResult(success=login_ok and password_ok, handled=False)
 
 
+def _identity(delivery: stalwart_service.Delivery) -> str:
+    return sender_auth.message_id(delivery.headers) or f"empreinte:{hashlib.sha256(delivery.raw).hexdigest()}"
+
+
 def _delivery_message(delivery: stalwart_service.Delivery, recipient: str) -> InboundMessage:
     verdicts = delivery.verdicts
     headers = sender_auth.without_verdicts(delivery.headers)
@@ -106,7 +111,7 @@ def _delivery_message(delivery: stalwart_service.Delivery, recipient: str) -> In
         from_address=delivery.from_address,
     )
     message.dedupe_key = mailgun.message_key(
-        sender_auth.message_id(headers),
+        _identity(delivery),
         inbound_service.normalize_address(recipient),
         inbound_service.sender_of(message),
         inbound_service.sender_verified(message),
@@ -118,7 +123,7 @@ def _process_dsn(db: Session, delivery: stalwart_service.Delivery, recipient: st
     events = stalwart_service.dsn_events(delivery.parsed.message, delivery.raw, token, stalwart_service.direct_bounce(recipient))
     if not events:
         return {"status": "ignored"}
-    key = mailgun.message_key(sender_auth.message_id(delivery.headers), recipient, "dsn", False)
+    key = mailgun.message_key(_identity(delivery), recipient, "dsn", False)
     state = mailgun.claim_message(key)
     if state == mailgun.DONE:
         return {"status": "duplicate"}
