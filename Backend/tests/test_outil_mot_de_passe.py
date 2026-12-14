@@ -43,3 +43,52 @@ def test_prefixe_suivi_d_un_saut_de_ligne_refuse_sans_appel(client, monkeypatch)
         reponse = client.get(f"/tools/pwned-passwords/{prefixe}")
         assert reponse.status_code == 400
         assert reponse.json()["detail"] == "Préfixe invalide"
+
+
+def _faux_service(monkeypatch, corps):
+    lus = []
+
+    def morceaux():
+        for morceau in corps:
+            lus.append(len(morceau))
+            yield morceau
+
+    def repondre(requete):
+        assert requete.url.host == "api.pwnedpasswords.com"
+        assert requete.headers["add-padding"] == "true"
+        return httpx.Response(200, content=morceaux())
+
+    monkeypatch.setattr(pwned_service, "TRANSPORT", httpx.MockTransport(repondre))
+    return lus
+
+
+def test_reponse_lue_par_le_vrai_client_http(client, monkeypatch):
+    _faux_service(monkeypatch, [REPONSE.encode()[:20], REPONSE.encode()[20:]])
+    reponse = client.get("/tools/pwned-passwords/21BD1")
+    assert reponse.status_code == 200
+    assert reponse.text == REPONSE
+
+
+def test_reponse_trop_volumineuse_coupee_en_cours_de_lecture(client, monkeypatch):
+    morceau = b"A" * 65536
+
+    def sans_fin():
+        while True:
+            yield morceau
+
+    lus = _faux_service(monkeypatch, sans_fin())
+    assert client.get("/tools/pwned-passwords/21BD1").status_code == 502
+    assert sum(lus) <= pwned_service.MAX_RESPONSE_BYTES + len(morceau)
+
+
+def test_reponse_trop_lente_abandonnee_apres_le_delai_total(client, monkeypatch):
+    horloge = [0.0]
+
+    def maintenant():
+        horloge[0] += 1.0
+        return horloge[0]
+
+    monkeypatch.setattr(pwned_service, "monotonic", maintenant)
+    lus = _faux_service(monkeypatch, (b"0018A45C4D1DEF81644B54AB7F969B88D65:3\r\n" for _ in range(1000)))
+    assert client.get("/tools/pwned-passwords/21BD1").status_code == 502
+    assert len(lus) <= pwned_service.TOTAL_TIMEOUT_SECONDS + 1
