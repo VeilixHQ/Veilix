@@ -1,4 +1,10 @@
 {
+	servers {
+		timeouts {
+			read_header 10s
+			read_body 30s
+		}
+	}
 	log default {
 		level ERROR
 		format filter {
@@ -22,9 +28,13 @@
 }
 
 (body_limit) {
-	@ordinary not path /email/inbound
+	@ordinary not path /email/inbound /email/events /billing/webhook
 	request_body @ordinary {
-		max_size 2MiB
+		max_size 256KiB
+	}
+	@webhooks path /email/events /billing/webhook
+	request_body @webhooks {
+		max_size 1MiB
 	}
 	@json header Content-Type *json*
 	request_body @json {
