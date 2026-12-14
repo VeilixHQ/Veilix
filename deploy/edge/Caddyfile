@@ -67,4 +67,19 @@
 	}
 }
 
+{$MTA_STS_SITES:http://mta-sts.invalid} {
+	header -Server
+	handle /.well-known/mta-sts.txt {
+		header Content-Type "text/plain; charset=utf-8"
+		respond "version: STSv1
+mode: testing
+mx: mx.veilix.fr
+max_age: 86400
+" 200
+	}
+	handle {
+		respond 404
+	}
+}
+
 import /etc/caddy/sites-enabled/*.caddy

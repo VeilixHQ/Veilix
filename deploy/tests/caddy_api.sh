@@ -8,7 +8,7 @@ name=veilix-caddy-test
 tmp="$(mktemp -d)"
 
 cleanup() {
-	docker rm -f "$name" "$name-amont" "$name-staging" >/dev/null 2>&1 || true
+	docker rm -f "$name" "$name-amont" "$name-staging" "$name-mta-sts" >/dev/null 2>&1 || true
 	rm -rf "$tmp"
 }
 trap cleanup EXIT
@@ -140,6 +140,25 @@ duree=$(( ($(date +%s%N) - debut) / 1000000 ))
 [ "$(status -u "veilix:$staging_password" http://127.0.0.1:58093/)" = "200" ] || fail "bon mot de passe refusé à une adresse autorisée"
 [ "$(status http://127.0.0.1:58093/robots.txt)" = "200" ] || fail "robots.txt de staging non servi à une adresse autorisée"
 
+policy() {
+	curl -s -H "Host: $1" "http://127.0.0.1:$2/.well-known/mta-sts.txt" || true
+}
+if policy mta-sts.alias.veilix.fr 58082 | grep -q STSv1; then fail "politique MTA-STS servie sans MTA_STS_SITES"; fi
+docker run -d --name "$name-mta-sts" -p 127.0.0.1:58094:80 -e MTA_STS_SITES="http://mta-sts.alias.veilix.test, http://mta-sts.alias.staging.veilix.test" \
+	-v "$here/edge/Caddyfile:/etc/caddy/Caddyfile:ro" \
+	-v "$tmp/sites-enabled:/etc/caddy/sites-enabled:ro" \
+	-v "$tmp/auth:/etc/caddy/auth:ro" \
+	"$image" >/dev/null
+for _ in $(seq 1 30); do
+	policy mta-sts.alias.veilix.test 58094 | grep -q STSv1 && break
+	sleep 1
+done
+expected="$(printf 'version: STSv1\nmode: testing\nmx: mx.veilix.fr\nmax_age: 86400')"
+[ "$(policy mta-sts.alias.veilix.test 58094)" = "$expected" ] || fail "politique MTA-STS incorrecte : $(policy mta-sts.alias.veilix.test 58094)"
+[ "$(policy mta-sts.alias.staging.veilix.test 58094)" = "$expected" ] || fail "politique MTA-STS absente pour le second domaine"
+curl -s -o /dev/null -w '%{content_type}' -H 'Host: mta-sts.alias.veilix.test' http://127.0.0.1:58094/.well-known/mta-sts.txt | grep -q '^text/plain' || fail "politique MTA-STS servie sans text/plain"
+[ "$(status -H 'Host: mta-sts.alias.veilix.test' http://127.0.0.1:58094/)" = "404" ] || fail "site MTA-STS ouvert au-delà de la politique"
+
 status -H 'X-Veilix-Key-Id: canari-identifiant' -H 'Authorization: Bearer canari-jeton' "http://127.0.0.1:58081/aliases?q=canari-requete" >/dev/null
 sleep 1
 logs="$(docker logs "$name" 2>&1)"
@@ -147,4 +166,4 @@ grep -q '"status":502' <<<"$logs" || fail "erreur 502 absente du journal"
 if grep -q 'canari' <<<"$logs"; then fail "le journal contient l'URI ou un en-tête de la requête"; fi
 if grep -qE '"(remote_ip|client_ip|remote_port)"' <<<"$logs"; then fail "le journal contient l'adresse du client"; fi
 
-echo "OK : corps limités (40 Mio acceptés pour un message, 43 Mio et JSON de 3 Mio refusés, 256 Kio ailleurs, 1 Mio pour les webhooks, corps inachevé coupé), staging fermé hors STAGING_ALLOWED_IPS avant tout calcul de mot de passe, hook Stalwart fermé, seul le défi ACME de mx.veilix.fr transmis, journal d'erreurs sans IP, URI ni en-têtes"
+echo "OK : corps limités (40 Mio acceptés pour un message, 43 Mio et JSON de 3 Mio refusés, 256 Kio ailleurs, 1 Mio pour les webhooks, corps inachevé coupé), staging fermé hors STAGING_ALLOWED_IPS avant tout calcul de mot de passe, politique MTA-STS servie seulement si MTA_STS_SITES est renseigné, hook Stalwart fermé, seul le défi ACME de mx.veilix.fr transmis, journal d'erreurs sans IP, URI ni en-têtes"
