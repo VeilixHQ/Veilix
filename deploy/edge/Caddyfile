@@ -1,4 +1,5 @@
 {
+	admin unix//config/caddy-admin.sock
 	order abort before basic_auth
 	servers {
 		timeouts {

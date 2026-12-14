@@ -116,6 +116,8 @@ cp /opt/veilix/deploy/edge/sites/staging.caddy /opt/veilix/deploy/edge/sites-ena
 
 N'activez un site qu'une fois son DNS pointé vers le serveur : sinon Caddy échoue à obtenir le certificat et réessaie en boucle.
 
+**API d'administration.** Caddy n'écoute pas son API d'administration en TCP (`127.0.0.1:2019`, joignable par tout processus de l'hôte puisque Caddy partage son réseau) : elle passe par la socket Unix `/config/caddy-admin.sock`, dans le volume du conteneur, que seuls `docker exec` et root atteignent. `caddy reload` lit cette adresse dans le `Caddyfile` et fonctionne comme avant. Sur un Caddy démarré avant ce réglage, le premier rechargement échoue (l'ancienne configuration écoute encore en TCP) : redémarrez une fois le conteneur, `cd /opt/veilix/deploy/edge && docker compose restart caddy`.
+
 ## 3. Lancer une pile
 
 Chaque pile a son fichier de variables dans `app/` (ignoré par git, droits `600`). Partez de `env.example`.
@@ -340,7 +342,7 @@ Ce test vérifie que `db-roles.sh` reste sûr quand `veilix_app` a placé des fo
 ./deploy/tests/caddy_api.sh
 ```
 
-Ce test lance Caddy avec le `Caddyfile` du dépôt devant un faux service : staging coupe la connexion d'une adresse absente de `STAGING_ALLOWED_IPS` sans calculer de hachage et ne demande le mot de passe qu'aux adresses autorisées, la politique MTA-STS n'est servie (en `text/plain`, mode `testing`) que pour les noms de `MTA_STS_SITES`, un message de 40 Mio passe, un corps de 43 Mio (annoncé ou non) et un JSON de 3 Mio sont refusés en `413`, l'ancienne route du hook de Stalwart (`/email/inbound/stalwart`) répond `404` depuis l'extérieur, le site `mx.veilix.fr` ne transmet que le défi ACME, et l'erreur `502` d'un service arrêté est journalisée sans IP, URI ni en-têtes.
+Ce test lance Caddy avec le `Caddyfile` du dépôt devant un faux service : staging coupe la connexion d'une adresse absente de `STAGING_ALLOWED_IPS` sans calculer de hachage et ne demande le mot de passe qu'aux adresses autorisées, la politique MTA-STS n'est servie (en `text/plain`, mode `testing`) que pour les noms de `MTA_STS_SITES`, un message de 40 Mio passe, un corps de 43 Mio (annoncé ou non) et un JSON de 3 Mio sont refusés en `413`, l'ancienne route du hook de Stalwart (`/email/inbound/stalwart`) répond `404` depuis l'extérieur, le site `mx.veilix.fr` ne transmet que le défi ACME, l'erreur `502` d'un service arrêté est journalisée sans IP, URI ni en-têtes, et l'API d'administration n'écoute pas en TCP tandis que `caddy reload` fonctionne.
 
 ```bash
 ./deploy/tests/stalwart_bout_en_bout.sh

@@ -166,4 +166,11 @@ grep -q '"status":502' <<<"$logs" || fail "erreur 502 absente du journal"
 if grep -q 'canari' <<<"$logs"; then fail "le journal contient l'URI ou un en-tête de la requête"; fi
 if grep -qE '"(remote_ip|client_ip|remote_port)"' <<<"$logs"; then fail "le journal contient l'adresse du client"; fi
 
+if docker exec "$name-amont" python -c "import socket, sys; s = socket.socket(); s.settimeout(3); sys.exit(0 if s.connect_ex(('127.0.0.1', 2019)) == 0 else 1)"; then
+	fail "API d'administration de Caddy joignable en TCP sur la boucle locale"
+fi
+docker exec "$name" caddy reload --config /etc/caddy/Caddyfile >/dev/null 2>&1 || fail "caddy reload impossible"
+[ "$(status http://127.0.0.1:58080/)" != "000" ] || fail "Caddy ne répond plus après caddy reload"
+
+echo "OK : API d'administration seulement sur une socket Unix du conteneur, caddy reload fonctionnel"
 echo "OK : corps limités (40 Mio acceptés pour un message, 43 Mio et JSON de 3 Mio refusés, 256 Kio ailleurs, 1 Mio pour les webhooks, corps inachevé coupé), staging fermé hors STAGING_ALLOWED_IPS avant tout calcul de mot de passe, politique MTA-STS servie seulement si MTA_STS_SITES est renseigné, hook Stalwart fermé, seul le défi ACME de mx.veilix.fr transmis, journal d'erreurs sans IP, URI ni en-têtes"
