@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import type { ReactNode } from 'react'
+import { markdownLink } from '@/lib/links'
 
 const INLINE = /(\*\*([^*]+)\*\*|\*([^*]+)\*|\[([^\]]+)\]\(([^)\s]+)\))/g
 
@@ -16,9 +17,9 @@ function inline(text: string, keyPrefix: string): ReactNode[] {
     if (match[2]) out.push(<strong key={key}>{match[2]}</strong>)
     else if (match[3]) out.push(<em key={key}>{match[3]}</em>)
     else if (match[4] && match[5]) {
-      const href = match[5]
-      if (href.startsWith('/') && !href.startsWith('//')) out.push(<Link key={key} href={href}>{match[4]}</Link>)
-      else if (href.startsWith('https://')) out.push(<a key={key} href={href} target="_blank" rel="noopener noreferrer">{match[4]}</a>)
+      const link = markdownLink(match[5])
+      if (link?.internal) out.push(<Link key={key} href={link.href}>{match[4]}</Link>)
+      else if (link) out.push(<a key={key} href={link.href} target="_blank" rel="noopener noreferrer">{match[4]}</a>)
       else out.push(match[4])
     }
     last = start + match[0].length
