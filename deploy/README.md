@@ -88,13 +88,21 @@ Vérifications : `ssh root@<ip>` est refusé, `docker info | grep "Logging Drive
 cd /opt/veilix/deploy/edge && docker compose up -d
 ```
 
-Les sites servis sont ceux copiés dans `edge/sites-enabled/`. Staging est privé : mot de passe demandé sur tout le site, en-tête `X-Robots-Tag: noindex` et `robots.txt` qui interdit tout. L'API de staging est servie sous `https://staging.veilix.fr/api`, derrière le même mot de passe. Créez d'abord le fichier des accès (ignoré par git) :
+Les sites servis sont ceux copiés dans `edge/sites-enabled/`. Staging est privé : réservé aux adresses de `STAGING_ALLOWED_IPS`, mot de passe demandé sur tout le site, en-tête `X-Robots-Tag: noindex` et `robots.txt` qui interdit tout. L'API de staging est servie sous `https://staging.veilix.fr/api`, derrière le même mot de passe.
+
+**Adresses autorisées.** Caddy coupe la connexion de toute adresse absente de `STAGING_ALLOWED_IPS` avant de lire le mot de passe : un inconnu ne peut pas faire calculer de hachage bcrypt, donc pas occuper le processeur du serveur de production. Par défaut (variable absente ou vide), seule la boucle locale est autorisée : staging est fermé à Internet tant que vous n'avez pas renseigné vos adresses (IPv4 ou IPv6, plages CIDR séparées par des espaces) dans `edge/.env`, ignoré par git. Le conteneur est recréé, ce qui coupe Caddy quelques secondes :
 
 ```bash
-cd /opt/veilix/deploy/edge && umask 077 && printf 'veilix %s\n' "$(docker exec -i veilix-edge-caddy-1 caddy hash-password)" > auth/users
+cd /opt/veilix/deploy/edge && umask 077 && printf 'STAGING_ALLOWED_IPS=203.0.113.4/32 2001:db8:1234::/48\n' > .env && docker compose up -d
 ```
 
-La commande lit le mot de passe au clavier. Caddy tourne sans le droit de lire les fichiers des autres utilisateurs : donnez-lui ce fichier.
+Créez ensuite le fichier des accès (ignoré par git) :
+
+```bash
+cd /opt/veilix/deploy/edge && umask 077 && printf 'veilix %s\n' "$(docker exec -i veilix-edge-caddy-1 caddy hash-password --algorithm bcrypt --bcrypt-cost 10)" > auth/users
+```
+
+La commande lit le mot de passe au clavier : prenez un mot de passe aléatoire d'au moins 20 caractères tiré par le gestionnaire de mots de passe. Le coût bcrypt 10 vérifie un essai environ 16 fois plus vite que le coût 14 par défaut de Caddy (0,9 s de processeur par essai) : avec un tel mot de passe il suffit, et un mauvais essai depuis une adresse autorisée ne pèse presque plus sur la production. Un fichier existant au coût 14 (hachage commençant par `$2a$14$`) se remplace par la même commande. Caddy tourne sans le droit de lire les fichiers des autres utilisateurs : donnez-lui ce fichier.
 
 ```bash
 sudo chown root:root /opt/veilix/deploy/edge/auth/users
@@ -158,7 +166,7 @@ curl -s -u veilix https://staging.veilix.fr/api/
 curl -s -o /dev/null -w '%{http_code}\n' -X POST https://api.veilix.fr/email/inbound/stalwart
 ```
 
-La première renvoie `401`, la deuxième `"Veilix running"` après saisie du mot de passe, la troisième `404` une fois la production en place.
+La première renvoie `401` depuis une adresse de `STAGING_ALLOWED_IPS` (ailleurs, la connexion est coupée : code `000`), la deuxième `"Veilix running"` après saisie du mot de passe, la troisième `404` une fois la production en place.
 
 ## 4. Copier une base
 
@@ -286,7 +294,7 @@ Ce test vérifie que `db-roles.sh` reste sûr quand `veilix_app` a placé des fo
 ./deploy/tests/caddy_api.sh
 ```
 
-Ce test lance Caddy avec le `Caddyfile` du dépôt devant un faux service : un message de 40 Mio passe, un corps de 43 Mio (annoncé ou non) et un JSON de 3 Mio sont refusés en `413`, l'ancienne route du hook de Stalwart (`/email/inbound/stalwart`) répond `404` depuis l'extérieur, le site `mx.veilix.fr` ne transmet que le défi ACME, et l'erreur `502` d'un service arrêté est journalisée sans IP, URI ni en-têtes.
+Ce test lance Caddy avec le `Caddyfile` du dépôt devant un faux service : staging coupe la connexion d'une adresse absente de `STAGING_ALLOWED_IPS` sans calculer de hachage et ne demande le mot de passe qu'aux adresses autorisées, un message de 40 Mio passe, un corps de 43 Mio (annoncé ou non) et un JSON de 3 Mio sont refusés en `413`, l'ancienne route du hook de Stalwart (`/email/inbound/stalwart`) répond `404` depuis l'extérieur, le site `mx.veilix.fr` ne transmet que le défi ACME, et l'erreur `502` d'un service arrêté est journalisée sans IP, URI ni en-têtes.
 
 ```bash
 ./deploy/tests/stalwart_bout_en_bout.sh
