@@ -352,6 +352,12 @@ Ce test déroule la procédure de la section 7 sur la vraie pile de `deploy/app`
 
 Ce test lit les fichiers Compose de `deploy/` tels que Docker les interprète et échoue si un conteneur limité en mémoire peut utiliser le swap, ou si un port est publié hors de `127.0.0.1` (section 9).
 
+```bash
+./deploy/tests/mise_a_jour.sh
+```
+
+Ce test lance `host/update-images.sh` sur une pile jetable (copie de `deploy/`, fausses images d'API et de site) : copie de la base avant une migration, retour aux images précédentes et restauration de la base quand la nouvelle API ne démarre pas, puis migration réussie sans copie laissée sur le disque (section 9).
+
 Ces tests tournent aussi dans la CI (job `deploiement` de `tests.yml`).
 
 ## 9. Durcissement de l'hôte
@@ -370,13 +376,15 @@ sudo install -m 644 /opt/veilix/deploy/host/sshd-veilix.conf /etc/ssh/sshd_confi
 
 Pour ouvrir un accès SSH direct, retirez `ListenAddress` de ce fichier, autorisez le port 22 dans `host/firewall.nft` et dans le pare-feu Hetzner, limité à votre adresse IP. En cas de perte d'accès : mode de secours dans la console Hetzner.
 
-Toutes les images de base (PostgreSQL, Caddy, Python, Node) sont épinglées par empreinte `@sha256` dans les fichiers compose et les Dockerfile : une image republiée en amont, même piégée, n'entre jamais en production sans relecture. Dependabot ouvre chaque lundi une demande de fusion par empreinte à monter (images, actions GitHub, dépendances Python). Après fusion, sur le serveur :
+Toutes les images de base (PostgreSQL, Caddy, Stalwart, Python, Node) sont épinglées par empreinte `@sha256` dans les fichiers compose et les Dockerfile : une image republiée en amont, même piégée, n'entre jamais en production sans relecture. Dependabot ouvre chaque lundi une demande de fusion par empreinte ou version à monter (images de `deploy/app`, `deploy/edge` et `deploy/mail`, actions GitHub, dépendances Python et npm du site). Après fusion, sur le serveur :
 
 ```bash
 cd /opt/veilix && git pull --ff-only && sudo systemctl start veilix-update.service
 ```
 
-Le minuteur du dimanche à 4 h 30 UTC fait la même chose sans `git pull` : il tire les empreintes du dépôt et reconstruit l'API et le site, staging en premier ; en cas d'échec, la production n'est pas touchée. Si une pile ne répond plus après la mise à jour, l'API et le site reviennent aux images précédentes (pour une empreinte de PostgreSQL ou de Caddy, le retour arrière se fait par `git revert` puis le même service). Une URL de battement de cœur (`HEARTBEAT_URL` dans `host/update.env`, droits `600`) alerte si la mise à jour échoue ou ne passe pas :
+Le minuteur du dimanche à 4 h 30 UTC fait la même chose sans `git pull` : il tire les empreintes du dépôt et reconstruit l'API et le site, staging en premier ; en cas d'échec, la production n'est pas touchée. Pour une seule pile : `sudo /opt/veilix/deploy/host/update-images.sh staging 8001 3001`.
+
+Migrations : avant de démarrer une API dont la révision Alembic (`alembic heads` de la nouvelle image) diffère de celle de la base, le script copie la base (`pg_dump`) dans `/var/lib/veilix-update` (dossier `700`) ; sans copie réussie, rien n'est mis à jour. Si la pile ne répond plus, l'API et le site reviennent aux images précédentes et, si la migration a changé le schéma, la base est restaurée depuis cette copie (sous `veilix_app`, comme `backup/restore.sh`) : les écritures faites entre la migration et le retour arrière sont perdues, et la copie reste dans `/var/lib/veilix-update` pour examen. Après une mise à jour réussie, la copie est supprimée. Pour une empreinte de PostgreSQL ou de Caddy, le retour arrière se fait par `git revert` puis le même service. Stalwart n'est pas mis à jour par ce service : lisez les notes de version (le format de configuration change d'une version majeure à l'autre), puis, après une sauvegarde, `cd /opt/veilix/deploy/mail && ./apply.sh`, qui recrée le conteneur avec la nouvelle image. `tests/mise_a_jour.sh` vérifie la copie avant migration, le retour arrière des images et de la base, et l'absence de copie quand aucune migration n'est prévue. Une URL de battement de cœur (`HEARTBEAT_URL` dans `host/update.env`, droits `600`) alerte si la mise à jour échoue ou ne passe pas :
 
 ```bash
 sudo install -m 644 /opt/veilix/deploy/host/veilix-update.service /opt/veilix/deploy/host/veilix-update.timer /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now veilix-update.timer

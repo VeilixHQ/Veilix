@@ -61,6 +61,7 @@ jobs:
       - run: ./deploy/tests/compose_durcissement.sh
       - run: ./deploy/tests/backup_roundtrip.sh
       - run: ./deploy/tests/restauration_pile.sh
+      - run: ./deploy/tests/mise_a_jour.sh
       - run: ./deploy/tests/db_roles_search_path.sh
       - run: ./deploy/tests/caddy_api.sh
       - run: ./deploy/tests/stalwart_bout_en_bout.sh

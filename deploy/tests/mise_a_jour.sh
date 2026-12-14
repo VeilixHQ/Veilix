@@ -1,0 +1,135 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+here="$(cd "$(dirname "$0")/.." && pwd)"
+tmp="$(mktemp -d)"
+root="$tmp/v"
+project=veilix-mtest
+api_port=58101
+web_port=58102
+
+compose() {
+	docker compose --project-directory "$root/deploy/app" -f "$root/deploy/app/compose.yml" --env-file "$root/deploy/app/mtest.env" "$@"
+}
+
+cleanup() {
+	compose down -v --rmi local > /dev/null 2>&1 || true
+	rm -rf "$tmp"
+}
+trap cleanup EXIT
+
+fail() {
+	echo "ÉCHEC : $1" >&2
+	exit 1
+}
+
+sql() {
+	compose exec -T db psql -U veilix_app -d veilix -v ON_ERROR_STOP=1 -tAc "$1"
+}
+
+mkdir -p "$root/Backend/docker" "$root/veilix-frontend"
+cp -a "$here" "$root/deploy"
+image="$(sed -n -E 's/^ *image: (postgres:.*)$/\1/p' "$here/app/compose.yml")"
+
+cat > "$root/Backend/docker/Dockerfile" <<EOF
+FROM $image
+COPY version mode /
+COPY api.sh /api.sh
+COPY alembic /usr/local/bin/alembic
+ENTRYPOINT ["/api.sh"]
+EOF
+cat > "$root/Backend/alembic" <<'EOF'
+#!/bin/sh
+echo "$(cat /version) (head)"
+EOF
+cat > "$root/Backend/api.sh" <<'EOF'
+#!/bin/sh
+set -e
+target="$(cat /version)"
+current="$(psql "$DATABASE_URL" -tAc "select version_num from alembic_version" 2>/dev/null || true)"
+if [ -z "$current" ]; then
+	psql -q -v ON_ERROR_STOP=1 "$DATABASE_URL" -c "create table alembic_version (version_num varchar(32) primary key); insert into alembic_version values ('0031_base'); create table comptes (id serial primary key, email text not null)"
+	current=0031_base
+fi
+if [ "$current" = 0031_base ] && [ "$target" = 0032_nouvelle ]; then
+	psql -q -v ON_ERROR_STOP=1 "$DATABASE_URL" -c "create table nouvelle (id int); update alembic_version set version_num = '0032_nouvelle'"
+	current=0032_nouvelle
+fi
+if [ "$current" != "$target" ]; then
+	echo "révision inconnue : $current" >&2
+	exit 1
+fi
+if [ "$(cat /mode)" = casse ]; then
+	echo "démarrage impossible" >&2
+	exit 1
+fi
+while true; do
+	printf 'HTTP/1.0 200 OK\r\nContent-Length: 2\r\n\r\nok' | nc -l -p 8000 > /dev/null || true
+done
+EOF
+cat > "$root/veilix-frontend/Dockerfile" <<EOF
+FROM $image
+ENTRYPOINT ["sh", "-c", "while true; do printf 'HTTP/1.0 200 OK\\\\r\\\\nContent-Length: 2\\\\r\\\\n\\\\r\\\\nok' | nc -l -p 3000 > /dev/null || true; done"]
+EOF
+chmod +x "$root/Backend/api.sh" "$root/Backend/alembic"
+
+password() {
+	head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n'
+}
+sed -E \
+	-e "s/^COMPOSE_PROJECT_NAME=.*/COMPOSE_PROJECT_NAME=$project/" \
+	-e 's/^STACK_ENV_FILE=.*/STACK_ENV_FILE=mtest.env/' \
+	-e "s/^API_PORT=.*/API_PORT=$api_port/" \
+	-e "s/^WEB_PORT=.*/WEB_PORT=$web_port/" \
+	-e 's/^MEM_DB=.*/MEM_DB=256m/' \
+	-e 's/^MEM_API=.*/MEM_API=128m/' \
+	-e 's/^MEM_WEB=.*/MEM_WEB=64m/' \
+	-e "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$(password)/" \
+	-e "s/^(DB_[A-Z]+_PASSWORD)=.*/\1=$(password)/" \
+	-e 's/^([A-Z_][A-Z0-9_]*)=$/\1=essai/' \
+	"$here/app/env.example" > "$root/deploy/app/mtest.env"
+
+update() {
+	UPDATE_WORKDIR="$tmp/travail" VEILIX_DEPLOY="$root/deploy" "$here/host/update-images.sh" mtest "$api_port" "$web_port"
+}
+
+release() {
+	echo "$1" > "$root/Backend/version"
+	echo "$2" > "$root/Backend/mode"
+}
+
+release 0031_base ok
+compose up -d --wait db > /dev/null 2>&1
+sed -n -E 's/^DB_[A-Z]+_PASSWORD=//p' "$root/deploy/app/mtest.env" | "$here/app/db-roles.sh" "$project-db-1" > /dev/null
+update > "$tmp/installation.log" 2>&1 || { cat "$tmp/installation.log" >&2; fail "première installation"; }
+[ "$(sql "select version_num from alembic_version")" = 0031_base ] || fail "schéma initial absent"
+sql "insert into comptes (email) values ('a@essai.test'), ('b@essai.test'), ('c@essai.test')" > /dev/null
+before_image="$(docker inspect -f '{{.Image}}' "$project-api-1")"
+
+release 0032_nouvelle casse
+if update > "$tmp/echec.log" 2>&1; then
+	fail "mise à jour cassée signalée comme réussie"
+fi
+grep -q "sauvegarde de la base" "$tmp/echec.log" || { cat "$tmp/echec.log" >&2; fail "aucune sauvegarde avant la migration"; }
+grep -q "restauration de la base" "$tmp/echec.log" || { cat "$tmp/echec.log" >&2; fail "retour arrière sans restauration de la base"; }
+[ "$(sql "select version_num from alembic_version")" = 0031_base ] || fail "schéma resté migré après le retour arrière"
+[ "$(sql "select count(*) from comptes")" = 3 ] || fail "données perdues au retour arrière"
+[ "$(sql "select to_regclass('public.nouvelle') is null")" = t ] || fail "table de la migration conservée"
+[ "$(sql "select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and pg_get_userbyid(c.relowner) <> 'veilix_app'")" = 0 ] || fail "objets restaurés hors de veilix_app"
+[ "$(docker inspect -f '{{.Image}}' "$project-api-1")" = "$before_image" ] || fail "image précédente non remise"
+curl -sf -o /dev/null "http://127.0.0.1:$api_port/" || fail "API absente après le retour arrière"
+
+release 0032_nouvelle ok
+update > "$tmp/succes.log" 2>&1 || { cat "$tmp/succes.log" >&2; fail "mise à jour avec migration"; }
+grep -q "sauvegarde de la base" "$tmp/succes.log" || fail "aucune sauvegarde avant la migration réussie"
+[ "$(sql "select version_num from alembic_version")" = 0032_nouvelle ] || fail "migration non appliquée"
+[ "$(sql "select count(*) from comptes")" = 3 ] || fail "données perdues pendant la migration"
+[ -z "$(find "$tmp/travail" -type f 2>/dev/null)" ] || fail "copie de la base laissée sur le disque après la réussite"
+
+release 0032_nouvelle ok
+update > "$tmp/sans-migration.log" 2>&1 || { cat "$tmp/sans-migration.log" >&2; fail "mise à jour sans migration"; }
+if grep -q "sauvegarde de la base" "$tmp/sans-migration.log"; then
+	fail "sauvegarde inutile sans migration"
+fi
+
+echo "OK : sauvegarde avant migration, retour arrière avec restauration de la base"
