@@ -173,7 +173,7 @@ def delete_alias(db: Session, key_arg, alias_id: int):
 def was_deleted(db: Session, domain_id: int, address: str) -> bool:
     return db.query(DeletedAlias.id).filter(DeletedAlias.domain_id == domain_id, DeletedAlias.address_hmac == hash_email(address)).first() is not None
 
-def create_catch_all_alias(db: Session, domain, recipient: str) -> Alias | None:
+def create_catch_all_alias(db: Session, domain, recipient: str, sender_origin: str) -> Alias | None:
     destination = domain_service.catch_all_destination(domain)
     if not domain.catch_all or not destination:
         return None
@@ -185,6 +185,9 @@ def create_catch_all_alias(db: Session, domain, recipient: str) -> Alias | None:
     key_obj = _lock_key(db, key_obj)
     catch_all_count = db.query(Alias.id).filter(Alias.key_id == key_obj.id, Alias.label == CATCH_ALL_LABEL).count()
     if catch_all_count >= config.CATCH_ALL_MAX_ALIASES_PER_KEY:
+        db.rollback()
+        return None
+    if not rate_limit.allow("catch-all-sender-day", f"{domain.id}:{sender_origin}", config.CATCH_ALL_CREATIONS_PER_SENDER_DAY, DAY_SECONDS):
         db.rollback()
         return None
     if not rate_limit.allow("catch-all-domain-day", str(domain.id), config.CATCH_ALL_CREATIONS_PER_DOMAIN_DAY, DAY_SECONDS):
