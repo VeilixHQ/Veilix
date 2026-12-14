@@ -1,6 +1,6 @@
 'use client'
-import { useState } from 'react'
-import { ApiError, addRecoveryMethod, rotateKey } from '@/lib/api'
+import { useEffect, useState } from 'react'
+import { ApiError, addRecoveryMethod, rotateKey, verifyKey } from '@/lib/api'
 import { VeilixIdentity, generateIdentity, getDeviceMode, saveIdentity } from '@/lib/crypto'
 import { createPasskey, createRecoveryFile, saveFile } from '@/lib/recovery'
 import { usePasskeyAvailable } from '@/hooks/usePasskeyAvailable'
@@ -24,16 +24,41 @@ export function KeyRotationPanel({ lang, onToast, onRotated, onRecoveryCreated }
   const [identity, setIdentity] = useState<VeilixIdentity | null>(null)
   const [saveFailed, setSaveFailed] = useState(false)
   const [noted, setNoted] = useState(false)
+  const unfinished = busy || step === 'recovery' || step === 'phrase'
+
+  useEffect(() => {
+    if (!unfinished) return
+    function warn(event: BeforeUnloadEvent) {
+      event.preventDefault()
+      event.returnValue = ''
+    }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [unfinished])
 
   function label() {
     return `Veilix · ${new Date().toLocaleDateString(common.locale)}`
+  }
+
+  async function acceptedDespite(error: unknown, keyId: string): Promise<boolean> {
+    if (error instanceof ApiError) return false
+    try {
+      const result = await verifyKey(keyId)
+      return result?.exists === true
+    } catch {
+      return false
+    }
   }
 
   async function rotate() {
     setBusy(true)
     try {
       const next = await generateIdentity()
-      await rotateKey(next.keyId)
+      try {
+        await rotateKey(next.keyId)
+      } catch (error) {
+        if (!(await acceptedDespite(error, next.keyId))) throw error
+      }
       setIdentity(next)
       let saved = true
       try {

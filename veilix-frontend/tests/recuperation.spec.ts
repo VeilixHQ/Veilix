@@ -115,6 +115,77 @@ test('un échec du renouvellement garde la clé actuelle', async ({ page, api, p
   expect(pageErrors).toEqual([])
 })
 
+async function leavingIsGuarded(page: Page) {
+  return page.evaluate(() => {
+    const event = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(event)
+    return event.defaultPrevented
+  })
+}
+
+test('quitter la page pendant le renouvellement demande confirmation, jusqu’au nouveau moyen de récupération', async ({ page, api, pageErrors }) => {
+  void api
+  await signIn(page)
+  let release = () => {}
+  const held = new Promise<void>(resolve => { release = resolve })
+  await page.route(url => url.origin === API_ORIGIN && url.pathname === '/key/rotate', async route => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    await held
+    return route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, contentType: 'application/json', body: JSON.stringify({ recovery_methods_removed: 1, api_tokens_revoked: 0 }) })
+  })
+  await page.goto('/settings?onglet=securite')
+  expect(await leavingIsGuarded(page)).toBe(false)
+  await page.getByRole('button', { name: 'Renouveler ma clé' }).click()
+  await page.getByRole('button', { name: 'Renouveler', exact: true }).click()
+  await expect.poll(() => leavingIsGuarded(page)).toBe(true)
+  release()
+
+  const recovery = page.getByRole('dialog', { name: 'Créez un nouveau moyen de récupération' })
+  await expect(recovery).toBeVisible()
+  expect(await leavingIsGuarded(page)).toBe(true)
+  await recovery.getByRole('button', { name: 'Afficher ma nouvelle phrase de 12 mots' }).click()
+  await recovery.getByText('J’ai noté ces 12 mots en lieu sûr.').click()
+  await recovery.getByRole('button', { name: 'Terminer' }).click()
+  await expect(recovery).toBeHidden()
+  expect(await leavingIsGuarded(page)).toBe(false)
+  expect(pageErrors).toEqual([])
+})
+
+test('un renouvellement accepté par le serveur mais dont la réponse se perd garde la nouvelle clé', async ({ page, api }) => {
+  await signIn(page)
+  let rotatedTo: string | null = null
+  await page.route(url => url.origin === API_ORIGIN && url.pathname === '/key/rotate', route => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    rotatedTo = (JSON.parse(route.request().postData() ?? '{}') as { key_id: string }).key_id
+    return route.abort('connectionreset')
+  })
+  await page.route(url => url.origin === API_ORIGIN && url.pathname === '/key/verify', route => {
+    const keyId = (JSON.parse(route.request().postData() ?? '{}') as { key_id?: string }).key_id
+    return route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, contentType: 'application/json', body: JSON.stringify(keyId && keyId === rotatedTo ? { exists: true, plan: 'pro', status: 'active' } : { exists: keyId === SAMPLE_KEY_ID && rotatedTo === null }) })
+  })
+  void api
+  await page.goto('/settings?onglet=securite')
+  await page.getByRole('button', { name: 'Renouveler ma clé' }).click()
+  await page.getByRole('button', { name: 'Renouveler', exact: true }).click()
+  await expect(page.getByRole('dialog', { name: 'Créez un nouveau moyen de récupération' })).toBeVisible()
+  expect(rotatedTo).toMatch(/^[0-9a-f]{64}$/)
+  await expect.poll(() => storedKeyIds(page)).toEqual({ indexedDb: rotatedTo, tab: null })
+})
+
+test('une coupure pendant un renouvellement refusé garde la clé actuelle', async ({ page, api, pageErrors }) => {
+  void api
+  await signIn(page)
+  await page.route(url => url.origin === API_ORIGIN && url.pathname === '/key/rotate', route => route.request().method() === 'POST' ? route.abort('connectionreset') : route.fallback())
+  await page.goto('/settings?onglet=securite')
+  await page.getByRole('button', { name: 'Renouveler ma clé' }).click()
+  await page.getByRole('button', { name: 'Renouveler', exact: true }).click()
+  await expect(page.getByText('Renouvellement impossible, votre clé actuelle reste valable. Réessayez.')).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'Créez un nouveau moyen de récupération' })).toHaveCount(0)
+  expect(await storedKeyIds(page)).toEqual({ indexedDb: SAMPLE_KEY_ID, tab: null })
+  expect(await leavingIsGuarded(page)).toBe(false)
+  expect(pageErrors.filter(message => !/ERR_CONNECTION_RESET|Failed to fetch/.test(message))).toEqual([])
+})
+
 test('le renouvellement de clé est traduit en anglais', async ({ page, api, pageErrors }) => {
   void api
   await signIn(page)
