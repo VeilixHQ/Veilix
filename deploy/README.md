@@ -234,9 +234,23 @@ sudo systemctl start veilix-backup.service && systemctl status veilix-backup.ser
 
 **Alerte.** `HEARTBEAT_URL` est obligatoire : sans elle, le script refuse de démarrer, car une sauvegarde qui échoue sans prévenir personne ne se voit qu'au moment d'en avoir besoin. Après une sauvegarde complète, il appelle l'URL ; au moindre échec, il appelle `<URL>/fail`, que Better Stack et Healthchecks traitent comme une alerte immédiate (sinon l'absence de battement alerte à l'expiration du délai de la sonde). `HEARTBEAT_URL=aucune` désactive l'alerte en connaissance de cause, pour un essai.
 
-Chaque fichier porte le numéro du jour de la semaine (`veilix-prod-db-3.age`) et remplace celui de la semaine précédente, sans script de purge.
+Chaque fichier porte le jour de la semaine et l'heure (`veilix-prod-db-3-14.age` : mercredi, 14 h) et remplace celui de la semaine précédente, sans script de purge : une semaine de sauvegardes est toujours disponible, quelle que soit la fréquence. Les fichiers de l'ancien nommage (`veilix-prod-db-3.age`, une par jour) ne sont plus remplacés : supprimez-les une fois la première semaine écoulée.
 
-**Copie que le serveur ne peut pas effacer.** La clé SSH du serveur peut écrire, donc aussi effacer ou écraser, les fichiers de la Storage Box : un attaquant devenu `root` (ou un rançongiciel) pourrait détruire les 7 sauvegardes. Activez donc les **instantanés automatiques** de la Storage Box dans la console Hetzner (Storage Box, Snapshots, instantané automatique quotidien à 05:00, 7 instantanés conservés). Les instantanés sont en lecture seule et ne se gèrent que depuis la console ou l'API Hetzner avec les identifiants du compte, jamais avec la clé SSH d'un sous-compte : une suppression faite depuis le serveur reste récupérable pendant 7 jours. Conséquence assumée : une donnée effacée de la base peut subsister jusqu'à 14 jours dans les sauvegardes (7 fichiers tournants, puis 7 jours d'instantanés), toujours chiffrée avec la clé age gardée hors du serveur.
+**Fréquence.** Le minuteur sauvegarde toutes les heures (à la 17ᵉ minute, avec un délai aléatoire de 5 minutes) : on perd au plus une heure d'écritures (comptes, alias, destinations, paiements) au lieu de 24. Le coût reste faible : un `pg_dump` complet par heure en priorité basse (quelques secondes pour une base de quelques centaines de Mo), 168 fichiers par source sur la Storage Box (168 fois la taille d'une sauvegarde), et Stalwart figé quelques secondes par heure si son volume est dans `BACKUP_PATHS`. Pour changer la fréquence (par exemple une fois par jour sur une grosse base), surchargez le minuteur, le nommage s'adapte seul :
+
+```bash
+sudo systemctl edit veilix-backup.timer
+```
+
+```ini
+[Timer]
+OnCalendar=
+OnCalendar=*-*-* 03:17:00
+```
+
+Réglez la sonde de `HEARTBEAT_URL` sur la même période. En dessous de l'heure, il faudrait archiver en continu les journaux de transactions (WAL) de PostgreSQL vers la Storage Box (par exemple avec pgBackRest ou WAL-G), ce qui permettrait aussi la restauration à un instant donné : non mis en place.
+
+**Copie que le serveur ne peut pas effacer.** La clé SSH du serveur peut écrire, donc aussi effacer ou écraser, les fichiers de la Storage Box : un attaquant devenu `root` (ou un rançongiciel) pourrait détruire toutes les sauvegardes. Activez donc les **instantanés automatiques** de la Storage Box dans la console Hetzner (Storage Box, Snapshots, instantané automatique quotidien à 05:00, 7 instantanés conservés). Les instantanés sont en lecture seule et ne se gèrent que depuis la console ou l'API Hetzner avec les identifiants du compte, jamais avec la clé SSH d'un sous-compte : une suppression faite depuis le serveur reste récupérable pendant 7 jours. Conséquence assumée : une donnée effacée de la base peut subsister jusqu'à 14 jours dans les sauvegardes (une semaine de fichiers tournants, puis 7 jours d'instantanés), toujours chiffrée avec la clé age gardée hors du serveur.
 
 Vérification, à refaire après tout changement de la Storage Box : depuis le serveur, déposez un fichier de test, attendez l'instantané suivant, supprimez-le, puis vérifiez qu'il est toujours présent dans l'instantané depuis la console Hetzner (ou par `sftp` avec le compte principal, dossier `/.zfs/snapshot`).
 
@@ -251,7 +265,7 @@ printf 'rm dossier/veilix-test-instantane\n' | sudo sftp -q -P 23 -b - utilisate
 **Secrets de reprise.** Une base restaurée est inutilisable sans `HMAC_SECRET` (adresses hachées, jetons de réponse et d'action), `ENCRYPTION_KEY` (données des anciens formats, clé maîtresse locale de staging), les identifiants de la clé maîtresse (`KEK_SCALEWAY_KEY_ID`, `KEK_SCALEWAY_SECRET_KEY`) et les secrets de Stalwart (`mail.env`). `BACKUP_SECRETS` (chemins absolus séparés par des espaces, valeur d'exemple dans `backup.env.example`) les emporte à chaque sauvegarde dans `secrets-….age`, chiffrés pour la même clé publique age que la base, droits des fichiers conservés ; un fichier absent fait échouer la sauvegarde. Conséquence : la clé privée age ouvre à la fois la base et les clés qui la déchiffrent, gardez-la en conséquence. Restent hors des sauvegardes, à conserver dans le gestionnaire de mots de passe : la clé privée age elle-même, les identifiants du compte principal de la Storage Box et les accès aux consoles Hetzner, OVH et Scaleway (la clé maîtresse doit toujours exister chez Scaleway). Pour relire l'archive, sur votre ordinateur :
 
 ```bash
-mkdir -m 700 -p ~/restauration && age -d -i veilix-backup.key secrets-3.age | tar -xf - -C ~/restauration
+mkdir -m 700 -p ~/restauration && age -d -i veilix-backup.key secrets-3-14.age | tar -xf - -C ~/restauration
 ```
 
 Les fichiers reprennent leur chemin d'origine sous `~/restauration/opt/veilix/deploy/`.
@@ -263,7 +277,7 @@ La restauration se fait dans le conteneur de base de la pile : la base n'écoute
 1. Dans un dossier hors du dépôt (la sauvegarde et la clé privée ne doivent jamais se retrouver dans un clone git), récupérez la sauvegarde, puis copiez-y `veilix-backup.key` depuis le gestionnaire de mots de passe :
 
 ```bash
-mkdir -m 700 -p ~/restauration && cd ~/restauration && sftp -P 23 utilisateur@hôte:dossier/veilix-prod-db-3.age .
+mkdir -m 700 -p ~/restauration && cd ~/restauration && sftp -P 23 utilisateur@hôte:dossier/veilix-prod-db-3-14.age .
 ```
 
 2. Arrêtez l'API et le site, pour qu'aucune écriture ne se perde pendant la restauration :
@@ -281,7 +295,7 @@ docker compose --env-file prod.env up -d --wait db && grep '^DB_APP_PASSWORD=' p
 4. Restaurez :
 
 ```bash
-/opt/veilix/deploy/backup/restore.sh ~/restauration/veilix-prod-db-3.age ~/restauration/veilix-backup.key veilix-prod-db-1
+/opt/veilix/deploy/backup/restore.sh ~/restauration/veilix-prod-db-3-14.age ~/restauration/veilix-backup.key veilix-prod-db-1
 ```
 
 5. Relancez `db-roles.sh` (droits sur les objets restaurés), puis toute la pile : l'API applique au démarrage les migrations postérieures à la sauvegarde.
@@ -295,7 +309,7 @@ grep '^DB_APP_PASSWORD=' prod.env | cut -d= -f2- | ./db-roles.sh veilix-prod-db-
 **Serveur perdu.** Sur un serveur neuf : sections 1 et 2, puis relisez les secrets de reprise (section 6) et remettez `prod.env`, `staging.env`, `mail.env` et `auth/users` à leur place dans `/opt/veilix/deploy/` (droits `600`) ; section 3 jusqu'à `db-roles.sh` (sans lancer toute la pile), puis les étapes 4 et 5 ci-dessus. Pour Stalwart (section 10), restaurez son volume avant `./apply.sh`, Stalwart arrêté :
 
 ```bash
-age -d -i ~/restauration/veilix-backup.key ~/restauration/stalwart-3.age | sudo tar -xf - -C /var/lib/docker/volumes/veilix-mail_data/_data
+age -d -i ~/restauration/veilix-backup.key ~/restauration/stalwart-3-14.age | sudo tar -xf - -C /var/lib/docker/volumes/veilix-mail_data/_data
 ```
 
 Si la clé maîtresse est chez Scaleway (`KEK_PROVIDER=scaleway`), la base restaurée ne se lit qu'avec l'accès à cette clé : testez la restauration avec une API branchée sur Scaleway.

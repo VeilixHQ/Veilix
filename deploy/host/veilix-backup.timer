@@ -1,8 +1,8 @@
 [Unit]
-Description=Sauvegarde quotidienne de Veilix
+Description=Sauvegarde horaire de Veilix
 
 [Timer]
-OnCalendar=*-*-* 03:17:00
+OnCalendar=*-*-* *:17:00
 Persistent=true
 RandomizedDelaySec=5m
 
