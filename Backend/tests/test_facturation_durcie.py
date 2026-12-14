@@ -333,3 +333,34 @@ def test_testeur_qui_ne_paie_pas_libere_sa_place_apres_le_delai(client, db, stri
     compte = compte_de(db, cle)
     assert (compte.founder_number, compte.status) == (None, "pending_payment")
     assert pack_service.availability(db)["remaining"] == pack_service.PACK_TOTAL
+
+
+def test_pack_paye_apres_epuisement_resilie_et_rembourse(client, db, lance, stripe, emails):
+    from app.core.keys import stored_key_id
+    from app.models.key import Key
+    from app.services import pack_service
+    from tests.outils_paiement import PRIX, envoyer_evenement
+
+    for numero in range(1, pack_service.PACK_TOTAL):
+        db.add(Key(key_id=stored_key_id(nouvelle_cle()), plan="pack", status="active", founder_number=numero))
+    db.commit()
+    premier = inscrire_sans_code(client, contact="premier@example.com")
+    second = inscrire_sans_code(client, contact="second@example.com")
+    for cle in (premier, second):
+        assert client.post("/billing/checkout", headers=entetes(cle), json={"plan": "pack"}).status_code == 200
+    emails.clear()
+    for cle, abonnement in ((premier, "sub_premier"), (second, "sub_second")):
+        compte = compte_de(db, cle)
+        stripe.abonnement(abonnement, compte.stripe_customer_id, PRIX["pack"], statut="active")
+        stripe.facture_payee(abonnement, intention=f"pi_{abonnement}")
+        evenement = {"client_reference_id": str(compte.id), "customer": compte.stripe_customer_id, "subscription": abonnement}
+        assert envoyer_evenement(client, "checkout.session.completed", evenement).json() == {"status": "updated"}
+
+    assert compte_de(db, premier).plan == "pack"
+    perdant = compte_de(db, second)
+    assert (perdant.plan, perdant.status, perdant.subscription_status, perdant.founder_number) == ("pro", "pending_payment", "canceled", None)
+    assert stripe.abonnements["sub_premier"]["status"] == "active"
+    assert stripe.abonnements["sub_second"]["status"] == "canceled"
+    assert [r["payment_intent"] for r in stripe.remboursements] == ["pi_sub_second"]
+    avis = [e for e in emails if e["to"] == "second@example.com"]
+    assert len(avis) == 1 and "rembours" in avis[0]["text"] and "refund" in avis[0]["text"]
