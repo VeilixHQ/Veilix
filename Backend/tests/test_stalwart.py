@@ -1236,6 +1236,22 @@ def test_dmarc_en_echec_jamais_authentifie(client_stalwart, stalwart, alias, smt
         assert remise.message["Subject"].startswith("[Expéditeur non vérifié] ")
 
 
+def test_blocage_de_domaine_couvre_l_enveloppe(client_stalwart, stalwart, alias, smtp):
+    assert client_stalwart.post(f"/alias/{alias['id']}/blocked-senders", headers=entetes(alias["cle"]), json={"sender": "@spam.example"}).status_code == 200
+    brut = message_brut(alias["alias_email"], expediteur="Promo <promo@autre.example>")
+    resultats = "dkim=none; spf=pass smtp.mailfrom=rebonds@spam.example; dmarc=none header.from=autre.example"
+    assert livrer(smtp, livraison(alias["alias_email"], brut, enveloppe="rebonds@spam.example", resultats=resultats)).code == ACCEPTE
+    assert stalwart.remises == []
+
+
+def test_blocage_d_adresse_couvre_la_sous_adresse(client_stalwart, stalwart, alias, smtp):
+    assert client_stalwart.post(f"/alias/{alias['id']}/blocked-senders", headers=entetes(alias["cle"]), json={"sender": "jean.dupont@exemple.org"}).status_code == 200
+    brut = message_brut(alias["alias_email"], expediteur="Jean <jean.dupont+promo@exemple.org>")
+    resultats = "dkim=pass header.d=exemple.org; spf=pass smtp.mailfrom=jean.dupont+promo@exemple.org; dmarc=pass header.from=exemple.org"
+    assert livrer(smtp, livraison(alias["alias_email"], brut, resultats=resultats)).code == ACCEPTE
+    assert stalwart.remises == []
+
+
 @pytest.mark.parametrize("champs_from", [
     ["spammer@evil.example, autre@evil.example"],
     ["spammer@evil.example", "autre@evil.example"],

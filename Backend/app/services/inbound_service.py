@@ -280,9 +280,9 @@ def _catch_all(db: Session, domain, recipient: str) -> Alias | None:
 
 
 def _blockable_senders(message: InboundMessage, sender: str) -> list[str]:
-    senders = [sender]
+    senders = [sender, normalize_address(message.envelope_sender)]
     if not sender or _unreadable_from(message):
-        senders += [normalize_address(message.from_header), normalize_address(message.envelope_sender)]
+        senders.append(normalize_address(message.from_header))
     return list(dict.fromkeys(value for value in senders if value))
 
 

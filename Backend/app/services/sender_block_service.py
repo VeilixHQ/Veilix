@@ -11,6 +11,7 @@ from app.models.blocked_sender import BlockedSender
 
 MAX_BLOCKED_PER_ALIAS = 200
 MAX_DOMAIN_LENGTH = 253
+SUBADDRESS_SEPARATOR = "+"
 
 
 def normalize_pattern(raw: str) -> str:
@@ -53,9 +54,13 @@ def candidates(sender: str) -> list[str]:
     if "@" not in sender:
         return []
     local, _, domain = sender.rpartition("@")
+    locals_ = [local]
+    base = local.split(SUBADDRESS_SEPARATOR, 1)[0]
+    if base:
+        locals_.append(base)
     patterns = []
     for form in _domain_forms(domain):
-        patterns += [f"{local}@{form}", *_domain_patterns(form)]
+        patterns += [*(f"{name}@{form}" for name in dict.fromkeys(locals_)), *_domain_patterns(form)]
     return [hash_email(pattern) for pattern in dict.fromkeys(patterns)]
 
 
