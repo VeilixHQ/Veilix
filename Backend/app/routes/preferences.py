@@ -49,7 +49,7 @@ def read(key: Key = Depends(get_current_key)):
     return _preferences(key)
 
 
-@router.patch("/preferences", response_model=PreferencesResponse)
+@router.patch("/preferences", response_model=PreferencesResponse, dependencies=[Depends(require_key_header)])
 def update(body: PreferencesRequest, key: Key = Depends(get_current_key), key_id_str: str = Depends(get_current_key_id_str), db: Session = Depends(get_db)):
     enforce_daily_limit(key_id_str)
     if body.leak_alerts is not None:
