@@ -20,7 +20,8 @@ def _normalize(value: str) -> str | None:
 def _from_header(request: Request) -> str | None:
     if not CLIENT_IP_HEADER:
         return None
-    raw = request.headers.get(CLIENT_IP_HEADER, "")
+    lines = request.headers.getlist(CLIENT_IP_HEADER)
+    raw = lines[-1] if lines else ""
     if not raw or len(raw) > MAX_HEADER_LENGTH * 8:
         return None
     if CLIENT_IP_HEADER.lower() == "x-forwarded-for":

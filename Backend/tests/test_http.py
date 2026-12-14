@@ -309,3 +309,13 @@ def test_les_tests_refusent_une_base_hors_de_l_espace_de_test(base):
 @pytest.mark.parametrize("base", ["veilix_test", "veilix_test_comp", "veilix_test_gw1"])
 def test_les_tests_acceptent_les_bases_veilix_test(base):
     assert _charger_les_reglages_de_test(TEST_DATABASE_URL=f"postgresql://veilix:secret@127.0.0.1:5432/{base}").returncode == 0
+
+
+def test_en_tete_d_ip_repete_la_ligne_ajoutee_par_le_proxy_fait_foi(monkeypatch):
+    from app.core import limiter
+
+    monkeypatch.setattr(limiter, "CLIENT_IP_HEADER", "X-Real-IP")
+    assert limiter.client_ip(_requete([("x-real-ip", "203.0.113.99"), ("x-real-ip", "198.51.100.7")])) == "198.51.100.7"
+    monkeypatch.setattr(limiter, "CLIENT_IP_HEADER", "X-Forwarded-For")
+    assert limiter.client_ip(_requete([("x-forwarded-for", "203.0.113.99"), ("x-forwarded-for", "1.2.3.4, 198.51.100.7")])) == "198.51.100.7"
+    assert limiter.client_ip(_requete([("x-forwarded-for", "198.51.100.7, 1.2.3.4"), ("x-forwarded-for", "203.0.113.99")])) == "203.0.113.99"
