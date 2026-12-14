@@ -28,7 +28,8 @@ STALWART_INBOUND_MEMORY_MB = int(os.getenv("STALWART_INBOUND_MEMORY_MB", "480"))
 REQUEST_BODY_BUDGET_BYTES = int(os.getenv("REQUEST_BODY_BUDGET_MB", "64")) * 1024 * 1024
 STALWART_INBOUND_MEMORY_MIN_MB = 16
 STALWART_AUTHSERV_ID = os.getenv("STALWART_AUTHSERV_ID", "").strip().lower()
-STALWART_INBOUND_SECRET_MIN_LENGTH = 32
+SHARED_SECRET_MIN_LENGTH = 32
+STALWART_INBOUND_SECRET_MIN_LENGTH = SHARED_SECRET_MIN_LENGTH
 BOUNCE_ADDRESS      = os.getenv("BOUNCE_ADDRESS", "").strip().lower()
 REPLY_DOMAIN        = (os.getenv("REPLY_DOMAIN") or (MAILGUN_DOMAIN if EMAIL_PROVIDER == "mailgun" else None) or DOMAIN).strip().lower()
 SENDING_DOMAIN      = (MAILGUN_DOMAIN if EMAIL_PROVIDER == "mailgun" else BOUNCE_ADDRESS.rpartition("@")[2]) or DOMAIN
@@ -103,6 +104,8 @@ def _stalwart_problem() -> str | None:
     local, _, bounce_domain = BOUNCE_ADDRESS.partition("@")
     if not (STALWART_SMTP_HOST and STALWART_SMTP_USER and STALWART_SMTP_PASSWORD):
         return "STALWART_SMTP_HOST, STALWART_SMTP_USER et STALWART_SMTP_PASSWORD sont obligatoires."
+    if len(STALWART_SMTP_PASSWORD) < SHARED_SECRET_MIN_LENGTH:
+        return f"STALWART_SMTP_PASSWORD doit contenir au moins {SHARED_SECRET_MIN_LENGTH} caractères."
     if len(STALWART_INBOUND_SECRET) < STALWART_INBOUND_SECRET_MIN_LENGTH:
         return f"STALWART_INBOUND_SECRET doit contenir au moins {STALWART_INBOUND_SECRET_MIN_LENGTH} caractères."
     if not STALWART_INBOUND_HOST:
@@ -195,6 +198,11 @@ STRIPE_WEBHOOK_SECRET        = os.getenv("STRIPE_WEBHOOK_SECRET", "").strip()
 STRIPE_PRICE_PRO_MONTHLY     = os.getenv("STRIPE_PRICE_PRO_MONTHLY", "").strip()
 STRIPE_PRICE_PRO_YEARLY      = os.getenv("STRIPE_PRICE_PRO_YEARLY", "").strip()
 STRIPE_PRICE_PACK_YEARLY     = os.getenv("STRIPE_PRICE_PACK_YEARLY", "").strip()
+
+for _name, _secret in (("STRIPE_WEBHOOK_SECRET", STRIPE_WEBHOOK_SECRET), ("STATS_API_TOKEN", STATS_API_TOKEN)):
+    if IS_PRODUCTION and _secret and len(_secret) < SHARED_SECRET_MIN_LENGTH:
+        raise RuntimeError(f"Configuration de production incomplète : {_name} doit contenir au moins {SHARED_SECRET_MIN_LENGTH} caractères.")
+
 TRIAL_DAYS                   = int(os.getenv("TRIAL_DAYS", "14"))
 BETA_TESTER_FREE_DAYS        = int(os.getenv("BETA_TESTER_FREE_DAYS", "90"))
 PACK_SEAT_HOLD_DAYS          = int(os.getenv("PACK_SEAT_HOLD_DAYS", "30"))
