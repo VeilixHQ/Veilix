@@ -311,3 +311,23 @@ def test_les_anciennes_passkeys_sans_cle_publique_restent_utilisables(client, db
     reponse = client.post("/recovery/unlock", json={"lookup_id": identifiant})
     assert reponse.status_code == 200
     assert reponse.json()["sealed_secret"] == "vrk1:" + "b" * 60
+
+
+def test_inscription_avec_une_passkey_et_le_fichier_deja_telecharge(client):
+    auth = Authentificateur()
+    passkey = auth.moyen()
+    fichier = {"kind": "file", "lookup_id": secrets.token_urlsafe(24), "sealed_secret": "vrk1:" + secrets.token_urlsafe(80)}
+    cle = nouvelle_cle()
+    reponse = client.post("/key/register", json={**corps_d_inscription(cle, code_d_acces()), "recovery": passkey, "additional_recovery": fichier})
+    assert reponse.status_code == 200, reponse.text
+    assert reponse.json()["recovery_saved"] is True
+    assert sorted(m["kind"] for m in client.get("/recovery", headers=entetes(cle)).json()) == ["file", "passkey"]
+    assert client.post("/recovery/unlock", json={"lookup_id": fichier["lookup_id"]}).json()["sealed_secret"] == fichier["sealed_secret"]
+    assert client.post("/recovery/unlock", json=auth.assertion(challenge(client))).json()["sealed_secret"] == passkey["sealed_secret"]
+
+
+def test_inscription_signale_un_second_moyen_non_enregistre(client):
+    fichier = {"kind": "file", "lookup_id": secrets.token_urlsafe(24), "sealed_secret": "vrk1:" + secrets.token_urlsafe(80)}
+    reponse = client.post("/key/register", json={**corps_d_inscription(nouvelle_cle(), code_d_acces()), "recovery": fichier, "additional_recovery": fichier})
+    assert reponse.status_code == 200
+    assert reponse.json()["recovery_saved"] is False

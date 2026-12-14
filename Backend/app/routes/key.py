@@ -48,10 +48,12 @@ def register(body: RegisterKeyRequest, db: Session = Depends(get_db)):
         raise HTTPException(status_code=403, detail="Un code d'accès est nécessaire jusqu'au lancement officiel.")
     acquisition_service.record_safely(db, "register", body.channel)
     recovery_saved = None
-    if body.recovery:
+    for method in (body.recovery, body.additional_recovery):
+        if not method:
+            continue
         try:
-            recovery_service.add_method(db, key, body.recovery)
-            recovery_saved = True
+            recovery_service.add_method(db, key, method)
+            recovery_saved = recovery_saved is not False
         except HTTPException:
             recovery_saved = False
     return KeyResponse(key_id=body.key_id, plan=key.plan, status=key.status, credits=key.credits, created_at=key.created_at, recovery_saved=recovery_saved)

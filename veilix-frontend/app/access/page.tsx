@@ -97,6 +97,7 @@ function AccessContent() {
   const restoreInputRefs = useRef<(HTMLInputElement | null)[]>([])
   const [loading, setLoading] = useState(false)
   const [pendingRecovery, setPendingRecovery] = useState<RecoveryPayload | null>(null)
+  const [additionalRecovery, setAdditionalRecovery] = useState<RecoveryPayload | null>(null)
   const [fileDownloaded, setFileDownloaded] = useState(false)
   const [fileStored, setFileStored] = useState(false)
   const recoveryFileRef = useRef<{ keyId: string; payload: RecoveryPayload; file: Blob; filename: string } | null>(null)
@@ -209,9 +210,11 @@ function AccessContent() {
   }
 
   function continueWith(recovery: RecoveryPayload | null) {
+    const kept = recovery && pendingRecovery && pendingRecovery.kind !== recovery.kind ? pendingRecovery : additionalRecovery
     setPendingRecovery(recovery)
+    setAdditionalRecovery(kept)
     if (needsContact) setStep('contact')
-    else handleFinalize(recovery)
+    else handleFinalize(recovery, kept)
   }
 
   async function handlePasskeySetup() {
@@ -239,12 +242,13 @@ function AccessContent() {
     setFileDownloaded(true)
   }
 
-  async function handleFinalize(recoveryOverride?: RecoveryPayload | null) {
+  async function handleFinalize(recoveryOverride?: RecoveryPayload | null, additionalOverride?: RecoveryPayload | null) {
     if (!identity || (needsContact && !EMAIL_PATTERN.test(contactEmail.trim()))) return
     const recovery = recoveryOverride === undefined ? pendingRecovery : recoveryOverride
+    const additional = additionalOverride === undefined ? additionalRecovery : additionalOverride
     setLoading(true)
     try {
-      const registered = await registerKey(identity.keyId, openSignup ? null : accessCode.trim(), needsContact ? contactEmail.trim() : undefined, recovery)
+      const registered = await registerKey(identity.keyId, openSignup ? null : accessCode.trim(), needsContact ? contactEmail.trim() : undefined, recovery, additional)
       await saveIdentity({ keyId: identity.keyId, createdAt: identity.createdAt }, sharedDevice ? 'shared' : 'personal')
       showToast(lang === 'fr' ? 'Clé créée avec succès' : 'Key created successfully', 'success')
       if (recovery && registered.recovery_saved === false) {
@@ -262,6 +266,7 @@ function AccessContent() {
         setRevealed(false)
         setConfirmWords({})
         setPendingRecovery(null)
+        setAdditionalRecovery(null)
         setFileDownloaded(false)
         setFileStored(false)
         setStep('code')
@@ -640,9 +645,13 @@ function AccessContent() {
               </div>
               <div className="access-card">
                 <p className="access-note">
-                  {lang === 'fr'
-                    ? 'Conseil : ajoutez ensuite un fichier de récupération dans les paramètres, au cas où vous perdriez l’accès à votre gestionnaire de passkeys.'
-                    : 'Tip: then add a recovery file in settings, in case you lose access to your passkey manager.'}
+                  {pendingRecovery?.kind === 'file'
+                    ? (lang === 'fr'
+                      ? 'Le fichier de récupération déjà téléchargé reste valable : il sera enregistré avec la passkey.'
+                      : 'The recovery file you already downloaded stays valid: it will be saved along with the passkey.')
+                    : (lang === 'fr'
+                      ? 'Conseil : ajoutez ensuite un fichier de récupération dans les paramètres, au cas où vous perdriez l’accès à votre gestionnaire de passkeys.'
+                      : 'Tip: then add a recovery file in settings, in case you lose access to your passkey manager.')}
                 </p>
                 <div className="access-actions">
                   <BackButton label={t.access.back} onClick={() => setStep('method')} />
