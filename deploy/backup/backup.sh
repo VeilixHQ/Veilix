@@ -7,7 +7,7 @@ umask 077
 : "${BACKUP_SOURCES:?BACKUP_SOURCES manquant}"
 : "${HEARTBEAT_URL:?HEARTBEAT_URL manquant : URL de battement de cœur, ou « aucune » pour ne pas en utiliser}"
 workdir="${BACKUP_WORKDIR:-/var/lib/veilix-backup}"
-day="$(date +%u)"
+slot="$(date +%u-%H)"
 paused=""
 
 mkdir -p "$workdir"
@@ -49,7 +49,7 @@ status=0
 
 for source in $BACKUP_SOURCES; do
 	IFS=: read -r project service database user <<<"$source"
-	name="$project-$service-$day.age"
+	name="$project-$service-$slot.age"
 	if docker exec "$project-$service-1" pg_dump -U "$user" -Fc "$database" | age -r "$AGE_RECIPIENT" -o "$workdir/$name" && upload "$workdir/$name" "$name"; then
 		rm -f "$workdir/$name"
 	else
@@ -65,7 +65,7 @@ for entry in ${BACKUP_PATHS:-}; do
 		container="${path##*@}"
 		path="${path%@*}"
 	fi
-	name="$label-$day.age"
+	name="$label-$slot.age"
 	copied=0
 	if [ -n "$container" ] && docker pause "$container" >/dev/null; then
 		paused="$container"
@@ -86,7 +86,7 @@ done
 
 if [ -n "${BACKUP_SECRETS:-}" ]; then
 	read -ra secrets <<<"$BACKUP_SECRETS"
-	name="secrets-$day.age"
+	name="secrets-$slot.age"
 	if printf '%s\n' "${secrets[@]}" | grep -qv '^/'; then
 		fail_entry "secrets (chemins absolus attendus)" "$name"
 	elif tar -C / -cf - -- "${secrets[@]#/}" | age -r "$AGE_RECIPIENT" -o "$workdir/$name" && upload "$workdir/$name" "$name"; then

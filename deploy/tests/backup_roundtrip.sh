@@ -91,8 +91,13 @@ AGE_RECIPIENT="$recipient" \
 	"$here/backup/backup.sh"
 [ "$(grep -c '^/battement$' "$tmp/battements" || true)" = "1" ] || fail "battement de cœur non envoyé après une sauvegarde réussie"
 
-file="$tmp/remote/veilix-bt-db-$(date +%u).age"
-[ -s "$file" ] || fail "sauvegarde absente : $file"
+file="$(find "$tmp/remote" -name 'veilix-bt-db-*.age' | head -n 1)"
+[ -s "$file" ] || fail "sauvegarde absente"
+[[ "$(basename "$file")" =~ ^veilix-bt-db-[1-7]-([01][0-9]|2[0-3])\.age$ ]] || fail "nom de sauvegarde sans le jour et l'heure : $(basename "$file")"
+for archive in "$tmp"/remote/*.age; do
+	[[ "$(basename "$archive")" =~ -[1-7]-([01][0-9]|2[0-3])\.age$ ]] || fail "archive écrasée par la suivante du même jour : $(basename "$archive")"
+done
+grep -qx 'OnCalendar=\*-\*-\* \*:17:00' "$here/host/veilix-backup.timer" || fail "sauvegarde moins fréquente qu'une fois par heure"
 head -c 21 "$file" | grep -q "age-encryption.org/v1" || fail "fichier non chiffré par age"
 if grep -aq "alpha-confidentiel" "$file"; then fail "donnée lisible en clair"; fi
 [ -z "$(ls -A "$tmp/work")" ] || fail "copie locale non supprimée"
