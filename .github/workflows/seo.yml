@@ -21,6 +21,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      pull-requests: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -34,10 +35,12 @@ jobs:
       - name: Mise à jour des dates du sitemap
         run: python .github/scripts/sitemap_dates.py
 
-      - name: Commit des dates
+      - name: Proposition des dates en pull request
         env:
           GH_TOKEN: ${{ github.token }}
+          BRANCH: seo/dates-sitemap
         run: |
+          set -euo pipefail
           if git diff --quiet; then
             echo "Aucun changement"
             exit 0
@@ -45,9 +48,15 @@ jobs:
           git config user.name VeilixHQ
           git config user.email unknown.13kr@gmail.com
           git add veilix-frontend/app/sitemap.ts .github/sitemap-hashes.json
-          git commit -m "Mise à jour des dates du sitemap"
+          git -c core.hooksPath=/dev/null commit -m "Mise à jour des dates du sitemap"
           AUTH=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
-          git -c http.https://github.com/.extraheader="AUTHORIZATION: basic $AUTH" push "https://github.com/${GITHUB_REPOSITORY}.git" HEAD:main
+          git -c core.hooksPath=/dev/null -c http.https://github.com/.extraheader="AUTHORIZATION: basic $AUTH" push --force "https://github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/$BRANCH"
+          OPEN=$(gh api "repos/${GITHUB_REPOSITORY}/pulls?state=open&head=${GITHUB_REPOSITORY_OWNER}:$BRANCH" --jq length)
+          if [ "$OPEN" = "0" ]; then
+            gh api "repos/${GITHUB_REPOSITORY}/pulls" -f title="Mise à jour des dates du sitemap" -f head="$BRANCH" -f base=main \
+              -f body="Dates de modification du sitemap recalculées après un changement du site. Updated sitemap modification dates after a site change." --jq .html_url \
+              || echo "Pull request non créée : ouvrez https://github.com/${GITHUB_REPOSITORY}/compare/main...$BRANCH"
+          fi
 
   indexnow:
     needs: sitemap

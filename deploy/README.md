@@ -548,3 +548,14 @@ cd /opt/veilix/deploy/mail && docker compose --env-file mail.env --profile outil
 
 3. `EMAIL_PROVIDER=mailgun` dans le fichier de la pile, avec `MAILGUN_API_URL`, `MAILGUN_DOMAIN`, `MAILGUN_API_KEY` et `MAILGUN_SIGNING_KEY` remis, puis `docker compose --env-file prod.env up -d api`.
 4. Stalwart peut rester démarré ; pour l'arrêter : `docker compose --env-file mail.env down` (le volume, donc les clés DKIM, est conservé).
+
+
+## 11. Réglages GitHub des workflows
+
+Ces réglages se font dans les paramètres du dépôt GitHub ; les workflows fonctionnent avant qu'ils soient faits, mais sans la protection décrite.
+
+**Secrets de l'agent SEO.** Les jobs de `agent-seo.yml` tournent dans l'environnement GitHub `agent-seo`. Dans *Settings > Environments*, créez-le (GitHub le crée sinon vide au premier passage), limitez *Deployment branches* à `main`, déplacez-y `ANTHROPIC_API_KEY`, `SEO_BRIEF_URL`, `SEO_BRIEF_TOKEN`, `TELEGRAM_BOT_TOKEN` et `TELEGRAM_CHAT_ID`, puis supprimez-les des secrets du dépôt : tant qu'ils y restent, un workflow modifié sur n'importe quelle branche peut les lire.
+
+**Dates du sitemap.** `seo.yml` ne pousse plus sur `main` : il met à jour la branche `seo/dates-sitemap` et ouvre une demande de fusion s'il n'y en a pas déjà une. Comme pour l'agent SEO, cela demande *Settings > Actions > General > Allow GitHub Actions to create and approve pull requests* ; sinon le lien à ouvrir est écrit dans le journal du job. `main` peut alors exiger une demande de fusion pour toute modification (règle de branche), sans exception pour les workflows.
+
+**CI des propositions automatiques.** Une branche ou une demande de fusion créée avec le `GITHUB_TOKEN` (agent SEO, dates du sitemap) ne déclenche aucun workflow : `tests.yml` et `frontend.yml` ne tournent pas avant la relecture. Pour qu'ils tournent, il faut une GitHub App propre au dépôt (droits *Contents* et *Pull requests* en écriture, installée sur ce seul dépôt), son identifiant en variable et sa clé privée en secret de l'environnement `agent-seo`, puis un jeton créé dans le job par `actions/create-github-app-token` (épinglé par empreinte) et utilisé à la place du `GITHUB_TOKEN` pour le `push` et la création de la demande de fusion. Rien de cela n'est en place. En attendant, fermer puis rouvrir la demande de fusion depuis l'interface lance la CI.

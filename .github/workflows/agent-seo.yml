@@ -20,6 +20,7 @@ concurrency:
 jobs:
   agent:
     runs-on: ubuntu-latest
+    environment: agent-seo
     timeout-minutes: 90
     permissions:
       contents: write
@@ -121,6 +122,7 @@ jobs:
     needs: agent
     if: failure()
     runs-on: ubuntu-latest
+    environment: agent-seo
     steps:
       - name: Alerte Telegram
         env:
