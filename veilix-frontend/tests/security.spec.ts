@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server'
 import type { Page } from '@playwright/test'
-import { test, expect, signIn, type Alias } from './fixtures'
+import { test, expect, signIn, API_ORIGIN, type Alias } from './fixtures'
 import { proxy } from '../proxy'
 
 const IMG = '<img src=x onerror="window.__xss=1">'
@@ -248,6 +248,33 @@ test.describe('aucune violation de la politique à l’affichage', () => {
       if (path.startsWith('/settings')) await expect(page.locator('.vx-badge-row')).toBeVisible()
       expect(await page.evaluate(() => (window as unknown as { __cspViolations: string[] }).__cspViolations)).toEqual([])
       expect(pageErrors.filter(message => /Content Security Policy/i.test(message))).toEqual([])
+    })
+  }
+})
+
+test.describe('requêtes qui portent l’identifiant de clé', () => {
+  for (const { name, path, method, status } of [
+    { name: 'une requête authentifiée', path: '/alias', method: 'GET', status: 302 },
+    { name: 'la vérification de la clé', path: '/key/verify', method: 'POST', status: 307 },
+  ]) {
+    test(`${name} ne suit pas une redirection renvoyée par l’API`, async ({ page, api }) => {
+      void api
+      const target = new URL('/vol-de-cle', test.info().project.use.baseURL ?? 'http://localhost:3100').toString()
+      const reached: string[] = []
+      page.on('request', request => {
+        if (new URL(request.url()).pathname === '/vol-de-cle') reached.push(`${request.method()} ${request.headers()['x-veilix-key-id'] ?? ''} ${request.postData() ?? ''}`)
+      })
+      let redirected = 0
+      await page.route(url => url.origin === API_ORIGIN && url.pathname === path, route => {
+        if (route.request().method() !== method) return route.fallback()
+        redirected += 1
+        return route.fulfill({ status, headers: { location: target, 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } })
+      })
+      await signIn(page)
+      await page.goto('/dashboard')
+      await expect.poll(() => redirected).toBeGreaterThan(0)
+      await page.waitForLoadState('networkidle')
+      expect(reached).toEqual([])
     })
   }
 })
