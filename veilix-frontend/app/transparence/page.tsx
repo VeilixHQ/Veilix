@@ -8,14 +8,14 @@ import { JsonLd } from '@/components/JsonLd'
 const PATH = '/transparence'
 const TITLE = 'Transparence : ce que Veilix conserve et ne conserve pas'
 const DESCRIPTION = "No Logs, sans mot de passe, anonymat : ce que Veilix stocke, chiffre et efface, d'après son code open source. Données, chiffrement, prestataires, CLOUD Act et limites."
-const UPDATED = '2026-12-13'
+const UPDATED = '2026-12-14'
 
 const FAQ = [
-  { q: 'Veilix lit-il ou stocke-t-il mes e-mails ?', a: "Non. Le contenu des messages et leurs pièces jointes sont traités en mémoire le temps du relais, puis transmis à votre boîte. Veilix n'enregistre ni le contenu, ni l'historique des messages." },
+  { q: 'Veilix lit-il ou stocke-t-il mes e-mails ?', a: "Non. Le contenu des messages et leurs pièces jointes sont traités en mémoire le temps du relais, puis transmis à votre boîte. Un message qui ne peut pas être remis tout de suite attend dans la file d’attente de notre serveur de messagerie le temps de sa remise, et peut alors figurer dans une sauvegarde chiffrée. Veilix n'enregistre ni le contenu, ni l'historique des messages." },
   { q: "Que signifie « No Logs » chez Veilix ?", a: "Veilix ne tient aucun journal d'activité : pas d'historique des messages, pas d'adresse IP de visiteur enregistrée en clair, pas de contenu. Sont conservés : des compteurs (nombre de messages transférés ou bloqués), des empreintes techniques à durée limitée et, pour le signalement des expéditeurs inhabituels et les réponses, l'empreinte du domaine de chaque nouvel expéditeur et l'adresse chiffrée des correspondants à qui vous répondez, effacées avec l'alias." },
   { q: 'Veilix connaît-il mon adresse e-mail personnelle ?', a: "Oui, il en a besoin pour vous relayer les messages, y compris quand vous n'êtes pas connecté. Elle est chiffrée en AES-256-GCM dans la base de données avec une clé propre à votre compte, et n'est déchiffrée qu'en mémoire, au moment du relais. C'est un chiffrement au repos, pas un chiffrement « zéro connaissance » : le serveur en fonctionnement peut la lire, et une image complète de son disque contient les accès nécessaires pour la déchiffrer." },
   { q: 'Veilix est-il soumis au CLOUD Act ?', a: "Pas pour vos e-mails. Le serveur et la messagerie (Hetzner, société allemande), l'envoi des e-mails et la clé maîtresse (Scaleway, société française) ne relèvent pas du droit américain. Depuis le 13 décembre 2026, aucun e-mail ne passe plus par un prestataire américain. Seul Stripe, qui traitera les paiements, est une société américaine, que la loi américaine peut contraindre à livrer des données qu'elle traite, même en Europe : Veilix ne revendique donc pas de souveraineté complète." },
-  { q: 'Comment supprimer toutes mes données ?', a: "Depuis Paramètres, Actions dangereuses, la suppression du compte efface votre clé, vos alias, vos adresses de destination et les données associées." },
+  { q: 'Comment supprimer toutes mes données ?', a: "Depuis Paramètres, Actions dangereuses, la suppression du compte efface votre clé, vos alias, vos adresses de destination et les données associées. Elles disparaissent immédiatement de la base de données, puis des sauvegardes chiffrées au plus tard 14 jours après." },
 ]
 
 export const metadata: Metadata = pageMetadata({ path: PATH, title: 'Transparence : données conservées et No Logs | Veilix', description: DESCRIPTION })
@@ -39,7 +39,7 @@ export default function Transparence() {
       <h1>Transparence : ce que Veilix conserve, et ce qu&apos;il ne conserve pas</h1>
       <p className="lead">Veilix ne lit pas et ne stocke pas le contenu de vos e-mails, et ne tient aucun journal d&apos;activité. Pour faire fonctionner vos alias, il conserve uniquement les données nécessaires, chiffrées ou réduites à une empreinte dès que c&apos;est possible.</p>
       <p>Cette page détaille chacune de ces données d&apos;après le code source de Veilix, publié sous licence AGPL-3.0. Elle précise aussi ce que voient nos prestataires et les limites propres au protocole e-mail.</p>
-      <p className="updated">Mise à jour le 13 décembre 2026</p>
+      <p className="updated">Mise à jour le 14 décembre 2026</p>
       <p>Les faits les plus souvent mal rapportés sur Veilix (code ouvert, chiffrement PGP, hébergement) sont réunis sur la page <Link href="/faits-verifies">Faits vérifiés</Link>.</p>
 
       <h2 id="engagements">Ce que veulent dire nos engagements</h2>
@@ -92,12 +92,13 @@ export default function Transparence() {
           ['Inscription à la liste d’attente du lancement', 'Vous prévenir de l’ouverture', 'Adresse chiffrée', 'Effacée dès l’envoi de l’e-mail d’ouverture, ou à tout moment par le lien de désinscription'],
           ['Compteurs anti-abus', 'Limiter les requêtes abusives', 'Identifiants, dont l’adresse IP, réduits à une empreinte HMAC', '2 jours au maximum'],
           ['Empreintes des messages reçus', 'Éviter les doublons', 'Empreintes uniquement', '3 jours au maximum'],
+          ['Sauvegardes chiffrées', 'Restaurer le service après une panne', 'Copie de la base de données et de la file d’attente de la messagerie, chiffrée (age) avec une clé gardée hors du serveur', 'Une sauvegarde toutes les heures, conservée 7 jours par rotation, plus 7 instantanés : 14 jours au plus, y compris pour les données supprimées'],
         ]}
       />
 
       <h2 id="jamais">Ce que Veilix ne conserve jamais</h2>
       <ul>
-        <li>Le <strong>contenu</strong> de vos e-mails et leurs pièces jointes.</li>
+        <li>Le <strong>contenu</strong> de vos e-mails et leurs pièces jointes, au-delà du temps de leur remise.</li>
         <li>L&apos;<strong>historique</strong> des messages : la liste des e-mails reçus, l&apos;adresse de leurs expéditeurs et leurs dates.</li>
         <li>Les <strong>adresses IP</strong> des visiteurs en clair.</li>
         <li>Votre <strong>phrase de récupération</strong>, votre clé en clair, ni le secret de vos passkeys et fichiers de récupération.</li>
@@ -108,7 +109,7 @@ export default function Transparence() {
       <h2 id="parcours">Le parcours d&apos;un e-mail</h2>
       <ol>
         <li>Un expéditeur écrit à votre alias. Stalwart, notre propre serveur de messagerie à Falkenstein (Allemagne), reçoit le message, refuse les adresses inconnues et vérifie l&apos;expéditeur (SPF, DKIM, DMARC).</li>
-        <li>Stalwart le transmet à l&apos;API de Veilix, sur le même serveur, par un réseau interne, sans en garder de copie. Si l&apos;API est momentanément indisponible, le message attend dans sa file, 3 jours au plus.</li>
+        <li>Stalwart le transmet à l&apos;API de Veilix, sur le même serveur, par un réseau interne, sans en garder de copie une fois remis. Si le message ne peut pas être remis tout de suite, par exemple parce que l&apos;API est momentanément indisponible ou que la boîte de destination le refuse temporairement, il attend dans la file d’attente de Stalwart, sur le serveur, le temps de sa remise : il peut alors figurer dans une sauvegarde chiffrée.</li>
         <li>Veilix retrouve l&apos;alias, applique vos blocages, les contrôles anti-usurpation (SPF, DKIM, DMARC) et anti-spam, puis déchiffre votre adresse de destination en mémoire.</li>
         <li>Si vous avez ajouté une clé PGP, le message est chiffré (PGP/MIME) avant d&apos;être relayé.</li>
         <li>Scaleway Transactional Email (Paris) remet le message à votre boîte. Veilix ne garde que les compteurs et une empreinte anti-doublon de 3 jours. Une réponse envoyée depuis un domaine personnalisé part directement de notre serveur.</li>
@@ -119,7 +120,7 @@ export default function Transparence() {
       <Table
         head={['Prestataire', 'Rôle', 'Serveurs', 'Société', 'Ce qu’il peut journaliser']}
         rows={[
-          ['Hetzner', 'Serveur : site, API, base de données, serveur de messagerie (Stalwart) et sauvegardes chiffrées', 'Union européenne (serveur à Falkenstein, Allemagne ; sauvegardes à Helsinki, Finlande)', 'Allemande', 'Aucun journal des requêtes. Journaux techniques sans adresse e-mail, sans adresse IP ni contenu. Un message encore en file d’attente au moment de la sauvegarde nocturne y figure, chiffré'],
+          ['Hetzner', 'Serveur : site, API, base de données, serveur de messagerie (Stalwart) et sauvegardes chiffrées', 'Union européenne (serveur à Falkenstein, Allemagne ; sauvegardes à Helsinki, Finlande)', 'Allemande', 'Aucun journal des requêtes. Journaux techniques sans adresse e-mail, sans adresse IP ni contenu. Sauvegardes chiffrées toutes les heures, conservées 14 jours au plus : un message encore en file d’attente au moment d’une sauvegarde y figure, chiffré'],
           ['Scaleway', 'Clé maîtresse (Key Manager) et remise des e-mails relayés (Transactional Email)', 'Union européenne (Paris)', 'Française', 'Demandes de déchiffrement des clés de compte, sans les adresses. Messages le temps de leur remise, et journal d’envoi (expéditeur, destinataire, statut) pour une durée fixée par son offre'],
           ['Stripe', 'Paiements', 'Selon Stripe', 'Américaine', 'Données de paiement, que Veilix ne voit pas'],
           ['OVH', 'Nom de domaine et DNS', 'Union européenne', 'Française', 'Résolution DNS'],
@@ -150,7 +151,7 @@ export default function Transparence() {
       <ul>
         <li>Supprimer un alias efface ses données associées : libellé, compteurs, expéditeurs bloqués, correspondants. Pour un alias de domaine personnalisé, seule une empreinte de son adresse est gardée, pour que le catch-all ne le recrée jamais : elle est effacée avec le domaine ou le compte.</li>
         <li>Exporter vos données depuis <strong>Paramètres, Confidentialité et données</strong>.</li>
-        <li>Supprimer votre compte depuis <strong>Paramètres, Actions dangereuses</strong> : clé, alias, adresses de destination et données associées sont effacés.</li>
+        <li>Supprimer votre compte depuis <strong>Paramètres, Actions dangereuses</strong> : clé, alias, adresses de destination et données associées sont effacés immédiatement de la base de données, puis des sauvegardes chiffrées au plus tard 14 jours après.</li>
         <li>Pour toute question : <a href="mailto:legal@veilix.fr">legal@veilix.fr</a>.</li>
       </ul>
 
