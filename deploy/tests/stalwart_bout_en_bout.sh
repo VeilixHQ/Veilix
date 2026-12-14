@@ -97,6 +97,12 @@ services:
 YML
 
 "$here/mail/apply.sh" "$tmp/mail.env" "$tmp/sans-dns.yml" >/dev/null
+cli=(docker compose --project-directory "$here/mail" -f "$here/mail/compose.yml" -f "$tmp/sans-dns.yml" --env-file "$tmp/mail.env" --profile outils run --rm -T cli --no-color)
+files="$("${cli[@]}" query MtaDeliverySchedule 2>/dev/null | awk '$2 == "local" || $2 == "remote" {print $1}')"
+[ "$(printf '%s\n' "$files" | grep -c .)" = 2 ] || fail "files local et remote introuvables dans Stalwart"
+for id in $files; do
+	"${cli[@]}" get MtaDeliverySchedule "$id" 2>/dev/null | grep -q 'Time To Live: 2 d' || fail "file $id de Stalwart non limitée à 2 jours"
+done
 docker network connect "$mail_net" "$prefix-relay" --alias relay
 
 docker create --name "$prefix-api" --memory 768m --network "$prod_net" --network-alias "$prefix-prod-api" \
@@ -451,4 +457,4 @@ for fragment in example.org attaquant.example banque.example "$alias_email" 172.
 	if grep -qF "$fragment" <<<"$api_logs"; then fail "le journal de l'API contient « $fragment »"; fi
 done
 
-echo "OK : relais vers un alias actif, message 8 bits iso-8859-1 intact, From illisible non vérifié, alias inconnu ignoré, relais ouvert, domaine inconnu, usurpation, enveloppe à guillemets, message de plus de 40 Mio refusé, message à lignes très courtes refusé par Stalwart dès DATA sans avis de non-remise, lignes courtes dans le budget admises, sans dépasser 768 Mo, faux Authentication-Results ignoré (port 25 et autre pile), réception interne authentifiée et fermée hors du réseau de messagerie, administration de Stalwart fermée aux API et au port publié (défi ACME seul), avis de non-remise traité, DKIM d=$domain, journaux sans adresse ni IP"
+echo "OK : files de remise limitées à 2 jours, relais vers un alias actif, message 8 bits iso-8859-1 intact, From illisible non vérifié, alias inconnu ignoré, relais ouvert, domaine inconnu, usurpation, enveloppe à guillemets, message de plus de 40 Mio refusé, message à lignes très courtes refusé par Stalwart dès DATA sans avis de non-remise, lignes courtes dans le budget admises, sans dépasser 768 Mo, faux Authentication-Results ignoré (port 25 et autre pile), réception interne authentifiée et fermée hors du réseau de messagerie, administration de Stalwart fermée aux API et au port publié (défi ACME seul), avis de non-remise traité, DKIM d=$domain, journaux sans adresse ni IP"
