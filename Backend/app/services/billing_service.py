@@ -211,6 +211,48 @@ def _cancel(subscription_id: str) -> None:
         logger.warning("Abonnement Stripe disparu pendant la résiliation : considéré comme déjà résilié.")
 
 
+def _payment_intent(invoice: dict) -> str | None:
+    intent = invoice.get("payment_intent")
+    if isinstance(intent, dict):
+        intent = intent.get("id")
+    if intent:
+        return intent
+    for payment in _list("invoice_payments", invoice=invoice["id"], status="paid"):
+        intent = (payment.get("payment") or {}).get("payment_intent")
+        if intent:
+            return intent.get("id") if isinstance(intent, dict) else intent
+    return None
+
+
+def _refund_latest_invoice(subscription: dict) -> bool:
+    invoice_id = subscription.get("latest_invoice")
+    if isinstance(invoice_id, dict):
+        invoice_id = invoice_id.get("id")
+    if not invoice_id:
+        return False
+    invoice = _request("GET", f"invoices/{invoice_id}", missing_ok=True)
+    if not invoice or not invoice.get("amount_paid"):
+        return False
+    intent = _payment_intent(invoice)
+    if not intent:
+        logger.error("Paiement à rembourser introuvable : remboursement manuel à prévoir.")
+        return False
+    if _list("refunds", payment_intent=intent):
+        return True
+    _request("POST", "refunds", {"payment_intent": intent}, idempotency=f"veilix-refund-{invoice_id}")
+    return True
+
+
+def cancel_and_refund(subscription_id: str) -> None:
+    path = f"subscriptions/{subscription_id}"
+    subscription = _request("GET", path, missing_ok=True)
+    if subscription is None:
+        return
+    if subscription.get("status") not in ENDED_STATUSES:
+        subscription = _request("DELETE", path, missing_ok=True) or subscription
+    _refund_latest_invoice(subscription)
+
+
 def cancel_subscription(key: Key) -> None:
     subscriptions = [key.stripe_subscription_id] if key.stripe_subscription_id else []
     if key.stripe_customer_id and config.STRIPE_SECRET_KEY:
@@ -259,6 +301,13 @@ def _key_for(db: Session, reference, customer: str | None) -> Key | None:
         logger.error("Événement Stripe ignoré : client différent de celui de la clé.")
         return None
     return key
+
+
+def _orphan(db: Session, reference, customer: str | None) -> bool:
+    reference = str(reference or "")
+    if not (reference.isascii() and reference.isdigit()) or db.get(Key, int(reference)) is not None:
+        return False
+    return not (customer and db.query(Key.id).filter(Key.stripe_customer_id == customer).first())
 
 
 def _period_end(subscription: dict) -> datetime | None:
@@ -314,6 +363,10 @@ def handle_event(db: Session, event: dict) -> str:
     payload = (event.get("data") or {}).get("object") or {}
     if kind == "checkout.session.completed":
         key = _key_for(db, payload.get("client_reference_id"), payload.get("customer"))
+        if key is None and payload.get("subscription") and _orphan(db, payload.get("client_reference_id"), payload.get("customer")):
+            logger.error("Paiement reçu pour un compte supprimé : abonnement résilié et remboursé.")
+            cancel_and_refund(payload["subscription"])
+            return "canceled"
         if key is None or not payload.get("subscription"):
             return "ignored"
         _refresh_subscription(db, key, payload["subscription"])

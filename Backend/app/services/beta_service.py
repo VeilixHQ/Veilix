@@ -323,6 +323,8 @@ def submit_feedback(db: Session, key: Key, answers: dict, now: datetime | None =
 def delete_account(db: Session, key: Key) -> None:
     from app.services import billing_service, domain_service
 
+    if key.stripe_customer_id and config.STRIPE_SECRET_KEY:
+        billing_service.expire_open_sessions(key.stripe_customer_id)
     billing_service.cancel_subscription(key)
     access = db.query(AccessCode).filter(AccessCode.key_id == key.id).first()
     phase = access.phase if access else None
@@ -415,9 +417,20 @@ def release_abandoned_signups(db: Session, now: datetime) -> int:
         )
         .all()
     )
+    from app.services import billing_service
+
+    released = 0
     for key in stale:
-        delete_account(db, key)
-    return len(stale)
+        try:
+            if key.stripe_customer_id and config.STRIPE_SECRET_KEY and billing_service.open_sessions(key.stripe_customer_id):
+                continue
+            delete_account(db, key)
+        except HTTPException:
+            db.rollback()
+            logger.error("Stripe injoignable : inscription abandonnée conservée jusqu'au prochain passage.")
+            continue
+        released += 1
+    return released
 
 
 def notify_due(db: Session, now: datetime) -> int:

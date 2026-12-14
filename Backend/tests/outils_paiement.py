@@ -16,6 +16,8 @@ class FauxStripe:
     appels: list[tuple[str, str, dict]] = field(default_factory=list)
     abonnements: dict[str, dict] = field(default_factory=dict)
     sessions: dict[str, dict] = field(default_factory=dict)
+    factures: dict[str, dict] = field(default_factory=dict)
+    remboursements: list[dict] = field(default_factory=list)
     clients: int = 0
 
     def request(self, method, url, auth=None, data=None, headers=None, timeout=None):
@@ -43,6 +45,18 @@ class FauxStripe:
             return httpx.Response(200, json=session)
         if chemin == "billing_portal/sessions":
             return httpx.Response(200, json={"url": "https://billing.stripe.test/p/1"})
+        if chemin.startswith("invoices/"):
+            facture = self.factures.get(chemin.split("/", 1)[1])
+            if facture is None:
+                return httpx.Response(404, json={"error": {"code": "resource_missing"}})
+            return httpx.Response(200, json=facture)
+        if chemin == "refunds" and method == "GET":
+            trouves = [r for r in self.remboursements if r.get("payment_intent") == filtres.get("payment_intent")]
+            return httpx.Response(200, json={"object": "list", "data": trouves, "has_more": False})
+        if chemin == "refunds" and method == "POST":
+            remboursement = {"id": f"re_{len(self.remboursements) + 1}", **dict(data or {}), "idempotence": (headers or {}).get("Idempotency-Key")}
+            self.remboursements.append(remboursement)
+            return httpx.Response(200, json=remboursement)
         if chemin == "subscriptions":
             trouves = [a for a in self.abonnements.values() if a["customer"] == filtres.get("customer")]
             return httpx.Response(200, json={"object": "list", "data": trouves, "has_more": False})
@@ -64,6 +78,12 @@ class FauxStripe:
             "items": {"data": [{"price": {"id": prix}, "current_period_end": fin or int(time.time()) + 14 * 86400}]},
         }
         return self.abonnements[identifiant]
+
+    def facture_payee(self, abonnement, montant=4800, intention="pi_1"):
+        identifiant = f"in_{len(self.factures) + 1}"
+        self.factures[identifiant] = {"id": identifiant, "amount_paid": montant, "payment_intent": intention, "status": "paid"}
+        self.abonnements[abonnement]["latest_invoice"] = identifiant
+        return identifiant
 
     def derniere_session(self) -> dict:
         return [donnees for _, chemin, donnees in self.appels if chemin == "checkout/sessions"][-1]
