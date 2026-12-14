@@ -35,6 +35,13 @@ DELIVERED_STATUSES = ("forwarded", "replied")
 IGNORED = {"status": "ignored"}
 BLOCKED = {"status": "blocked"}
 UNAUTHENTICATED_ORIGIN = "non-authentifie"
+SHARED_PROVIDER_FACTOR = 5
+SHARED_PROVIDERS = frozenset((
+    "gmail.com", "googlemail.com", "outlook.com", "outlook.fr", "hotmail.com", "hotmail.fr", "live.com", "live.fr", "msn.com",
+    "yahoo.com", "yahoo.fr", "ymail.com", "aol.com", "icloud.com", "me.com", "mac.com", "proton.me", "protonmail.com", "pm.me",
+    "fastmail.com", "gmx.com", "gmx.fr", "gmx.de", "gmx.net", "web.de", "orange.fr", "wanadoo.fr", "free.fr", "laposte.net",
+    "sfr.fr", "neuf.fr", "bbox.fr", "yandex.com", "yandex.ru", "mail.ru", "zoho.com", "tutanota.com", "tuta.io", "mailo.com",
+))
 UNREADABLE_SENDER = "Expéditeur illisible"
 MISSING_VERDICT_HINT = {
     "mailgun": ", activer « Mark spam with MIME headers » dans Mailgun",
@@ -199,8 +206,23 @@ def _sender_origin(sender: str, authenticated: bool) -> str:
     return leak_service.registrable_domain(sender) or sender.rpartition("@")[2]
 
 
+def _sender_identity(sender: str) -> str:
+    local, _, domain = sender.lower().rpartition("@")
+    return f"{local.split('+', 1)[0].replace('.', '')}@{domain}"
+
+
 def _forward_limits(alias: Alias, sender: str, authenticated: bool) -> tuple[tuple[str, str, int, int], ...]:
     origin = _sender_origin(sender, authenticated)
+    if authenticated and origin in SHARED_PROVIDERS:
+        identity = _sender_identity(sender)
+        return (
+            ("fwd-sender-hour", f"{alias.id}:{identity}", config.FORWARD_LIMIT_PER_SENDER_HOUR, HOUR_SECONDS),
+            ("fwd-provider-hour", f"{alias.id}:{origin}", config.FORWARD_LIMIT_PER_SENDER_HOUR * SHARED_PROVIDER_FACTOR, HOUR_SECONDS),
+            ("fwd-alias-hour", str(alias.id), config.FORWARD_LIMIT_PER_ALIAS_HOUR, HOUR_SECONDS),
+            ("fwd-sender-day", f"{alias.key_id}:{identity}", config.FORWARD_LIMIT_PER_SENDER_DAY, DAY_SECONDS),
+            ("fwd-provider-day", f"{alias.key_id}:{origin}", config.FORWARD_LIMIT_PER_SENDER_DAY * SHARED_PROVIDER_FACTOR, DAY_SECONDS),
+            ("fwd-key-day", str(alias.key_id), config.FORWARD_LIMIT_PER_KEY_DAY, DAY_SECONDS),
+        )
     return (
         ("fwd-sender-hour", f"{alias.id}:{origin}", config.FORWARD_LIMIT_PER_SENDER_HOUR, HOUR_SECONDS),
         ("fwd-alias-hour", str(alias.id), config.FORWARD_LIMIT_PER_ALIAS_HOUR, HOUR_SECONDS),
