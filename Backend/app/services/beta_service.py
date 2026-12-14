@@ -306,9 +306,11 @@ def submit_feedback(db: Session, key: Key, answers: dict, now: datetime | None =
     key.feedback_notified_at = None
     reactivated = False
     if key.status == "suspended" and key.suspension_reason == "feedback" and phase_running(phase, now):
-        key.status = "active"
+        from app.services import billing_service
+
+        key.status = billing_service.status_after_suspension(db, key, now)
         key.suspension_reason = None
-        reactivated = True
+        reactivated = key.status == "active"
     db.commit()
     if reactivated and key.contact_email:
         try:
