@@ -113,6 +113,13 @@ def hit(scope: str, identifier: str, limit: int, window_seconds: int, detail: st
         )
 
 
+def reserve_or_refuse(scope: str, identifier: str, limit: int, window_seconds: int, detail: str):
+    reservation = reserve(scope, identifier, limit, window_seconds)
+    if reservation is None:
+        raise HTTPException(status_code=429, detail=detail, headers={"Retry-After": str(window_seconds)})
+    return reservation
+
+
 def enforce_daily_limit(key_id: str) -> None:
     hit(
         "daily",

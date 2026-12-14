@@ -200,7 +200,7 @@ def _place_in_queue(phase: str, signup_id: int, address: str, now: datetime) -> 
         db.close()
 
 
-def signup(db: Session, phase: str, email: str, consent: bool, tasks: BackgroundTasks, invite_token: str | None = None) -> None:
+def signup(db: Session, phase: str, email: str, consent: bool, tasks: BackgroundTasks, invite_token: str | None = None) -> bool:
     if not consent:
         raise HTTPException(status_code=400, detail="Les conditions de participation doivent être acceptées.")
     if phase == "private":
@@ -215,7 +215,7 @@ def signup(db: Session, phase: str, email: str, consent: bool, tasks: Background
     digest = hash_email(seat_identity(address))
     record = db.query(BetaSignup).filter(BetaSignup.email_hmac == digest).first()
     if record and record.status != "expired":
-        return
+        return False
     if record:
         record.phase = phase
         record.status = "waiting"
@@ -229,8 +229,9 @@ def signup(db: Session, phase: str, email: str, consent: bool, tasks: Background
         db.commit()
     except IntegrityError:
         db.rollback()
-        return
+        return False
     tasks.add_task(_place_in_queue, phase, record.id, address, now)
+    return True
 
 
 def is_admin_key(key: Key) -> bool:
