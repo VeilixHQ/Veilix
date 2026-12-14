@@ -176,7 +176,7 @@ For email, with Docker: this test starts a real Stalwart, the API, a throwaway d
 ./deploy/tests/stalwart_bout_en_bout.sh
 ```
 
-All three suites run on GitHub Actions on every push to `main` and every pull request.
+On GitHub Actions, the API and email tests run on every push to `main` and every pull request; the website tests, on every push and every pull request that change `veilix-frontend/`.
 
 ## Configuration
 

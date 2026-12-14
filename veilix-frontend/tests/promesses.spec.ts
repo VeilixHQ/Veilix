@@ -173,3 +173,11 @@ test('la page Transparence liste les domaines personnalisés et les libellés de
   await expect(labels).toContainText('En clair')
   await expect(labels).toContainText('révocation')
 })
+
+test('le README décrit quand chaque suite de tests tourne', () => {
+  test.skip(!read('.github/workflows/frontend.yml').includes("- 'veilix-frontend/**'"), 'suite du site lancée à chaque push')
+  expect(read('README.md')).not.toContain('Ces trois suites tournent sur GitHub Actions à chaque push')
+  expect(read('README.en.md')).not.toContain('All three suites run on GitHub Actions on every push')
+  expect(read('README.md')).toContain('qui modifient `veilix-frontend/`')
+  expect(read('README.en.md')).toContain('that change `veilix-frontend/`')
+})
