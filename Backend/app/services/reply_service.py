@@ -2,13 +2,17 @@ import hashlib
 import hmac
 import string
 
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import HMAC_SECRET, REPLY_DOMAIN
+from app.core.encryption import hash_email
 from app.core.envelope import REPLY_SENDER, seal, unseal
 from app.models.alias import Alias
+from app.models.reply_ban import ReplyBan
 from app.models.reply_route import ReplyRoute
+from app.services.beta_service import seat_identity
 
 REPLY_PREFIX = "reply+"
 TOKEN_LENGTH = 32
@@ -62,3 +66,17 @@ def find_route(db: Session, token: str) -> tuple[Alias, str] | None:
     if not alias:
         return None
     return alias, unseal(db, alias.key_id, route.sender_email, context=REPLY_SENDER)
+
+
+def _ban_fingerprint(address: str) -> str:
+    return hash_email(f"reply-ban:{seat_identity(address)}")
+
+
+def ban_replies(db: Session, addresses) -> None:
+    fingerprints = {_ban_fingerprint(address) for address in addresses if address}
+    if fingerprints:
+        db.execute(insert(ReplyBan).values([{"email_hmac": value} for value in sorted(fingerprints)]).on_conflict_do_nothing())
+
+
+def replies_banned(db: Session, address: str) -> bool:
+    return db.query(ReplyBan.email_hmac).filter(ReplyBan.email_hmac == _ban_fingerprint(address)).first() is not None

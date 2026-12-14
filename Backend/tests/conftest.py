@@ -94,7 +94,7 @@ def etat_propre(base_de_test):
     from app.db.session import engine
 
     with engine.begin() as conn:
-        conn.execute(text("TRUNCATE recovery_methods, acquisition_daily, beta_feedback, access_codes, beta_signups, launch_signups, destination_verifications, aliases, keys, rate_limits, webhook_tokens, inbound_messages, destination_health, service_keys RESTART IDENTITY CASCADE"))
+        conn.execute(text("TRUNCATE recovery_methods, acquisition_daily, beta_feedback, access_codes, beta_signups, launch_signups, destination_verifications, aliases, keys, rate_limits, webhook_tokens, inbound_messages, destination_health, service_keys, reply_bans RESTART IDENTITY CASCADE"))
     yield
 
 
