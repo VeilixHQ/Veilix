@@ -4,7 +4,7 @@ from app.models.recovery import RecoveryMethod
 from tests.conftest import code_d_acces, corps_d_inscription, entetes, inscrire, nouvelle_cle
 
 
-def moyen(kind="passkey"):
+def moyen(kind="file"):
     return {"kind": kind, "lookup_id": secrets.token_urlsafe(24), "sealed_secret": "vrk1:" + secrets.token_urlsafe(80), "label": "Téléphone"}
 
 
@@ -13,7 +13,7 @@ def test_ajout_liste_deverrouillage_et_revocation(client, db):
     corps = moyen()
     cree = client.post("/recovery", headers=entetes(cle), json=corps)
     assert cree.status_code == 201, cree.text
-    assert cree.json()["kind"] == "passkey"
+    assert cree.json()["kind"] == "file"
     assert "sealed_secret" not in cree.json()
 
     liste = client.get("/recovery", headers=entetes(cle)).json()
@@ -21,7 +21,7 @@ def test_ajout_liste_deverrouillage_et_revocation(client, db):
 
     ouvert = client.post("/recovery/unlock", json={"lookup_id": corps["lookup_id"]})
     assert ouvert.status_code == 200
-    assert ouvert.json() == {"kind": "passkey", "sealed_secret": corps["sealed_secret"]}
+    assert ouvert.json() == {"kind": "file", "sealed_secret": corps["sealed_secret"]}
     assert client.get("/recovery", headers=entetes(cle)).json()[0]["last_used_at"] is not None
 
     assert client.delete(f"/recovery/{cree.json()['id']}", headers=entetes(cle)).status_code == 204

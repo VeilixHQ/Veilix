@@ -28,6 +28,7 @@ const TEXT = {
     limit: 'Limite de 10 moyens atteinte : révoquez-en un d’abord.',
     error: 'Opération impossible, réessayez.',
     loading: 'Chargement…',
+    renew: 'À renouveler : passkey ajoutée avant la vérification par le serveur. Ajoutez une nouvelle passkey, puis révoquez celle-ci.',
   },
   en: {
     title: 'Account recovery',
@@ -49,6 +50,7 @@ const TEXT = {
     limit: 'Limit of 10 methods reached: revoke one first.',
     error: 'Something went wrong, try again.',
     loading: 'Loading…',
+    renew: 'Needs renewal: passkey added before server-side verification. Add a new passkey, then revoke this one.',
   },
 }
 
@@ -141,6 +143,7 @@ export function RecoveryPanel({ lang, onToast }: { lang: Lang; onToast: (message
                   {t.created} {new Date(method.created_at).toLocaleDateString(locale)}
                   {method.last_used_at ? `, ${t.used} ${new Date(method.last_used_at).toLocaleDateString(locale)}` : ''}
                 </div>
+                {method.needs_renewal && <div className="set-list__meta" data-tone="warn">{t.renew}</div>}
               </div>
               <DeleteButton size="sm" label={t.revoke} openWidth={150} onClick={() => revoke(method.id)} />
             </li>

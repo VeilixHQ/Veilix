@@ -1,6 +1,8 @@
 import base64
 import binascii
 import os
+from urllib.parse import urlsplit
+
 from dotenv import load_dotenv
 
 load_dotenv(encoding="utf-8-sig")
@@ -134,6 +136,15 @@ if IS_PRODUCTION and not (_public_https(FRONTEND_URL) and CORS_ORIGINS and all(_
     raise RuntimeError("Configuration de production incomplète : FRONTEND_URL et CORS_ORIGINS doivent être des adresses https publiques.")
 if IS_PRODUCTION and not CLIENT_IP_HEADER:
     raise RuntimeError("Configuration de production incomplète : CLIENT_IP_HEADER est obligatoire derrière le proxy de l'hébergeur.")
+
+WEBAUTHN_ORIGIN = (os.getenv("WEBAUTHN_ORIGIN", "").strip() or FRONTEND_URL).rstrip("/")
+WEBAUTHN_RP_ID = (os.getenv("WEBAUTHN_RP_ID", "").strip().lower() or (urlsplit(WEBAUTHN_ORIGIN).hostname or "")).rstrip(".")
+WEBAUTHN_CHALLENGE_SECONDS = 120
+_webauthn_host = urlsplit(WEBAUTHN_ORIGIN).hostname or ""
+if not WEBAUTHN_RP_ID or not (_webauthn_host == WEBAUTHN_RP_ID or _webauthn_host.endswith("." + WEBAUTHN_RP_ID)):
+    raise RuntimeError("Configuration incohérente : WEBAUTHN_RP_ID doit être le domaine de WEBAUTHN_ORIGIN ou l'un de ses domaines parents.")
+if IS_PRODUCTION and not _public_https(WEBAUTHN_ORIGIN):
+    raise RuntimeError("Configuration de production incomplète : WEBAUTHN_ORIGIN doit être une adresse https publique.")
 
 
 def _env_datetime(name: str, default: str = ""):

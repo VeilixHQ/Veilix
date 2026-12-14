@@ -6,14 +6,14 @@ from app.core.security import get_current_key, require_key_header
 from app.db.session import get_db
 from app.models.key import Key
 from app.routes.beta import get_existing_key
-from app.schemas.recovery import RecoveryCreate, RecoveryResponse, UnlockRequest, UnlockResponse
+from app.schemas.recovery import ChallengeResponse, RecoveryCreate, RecoveryResponse, UnlockRequest, UnlockResponse
 from app.services import recovery_service
 
 router = APIRouter(tags=["Recovery"])
 
 
 def _response(record) -> RecoveryResponse:
-    return RecoveryResponse(id=record.id, kind=record.kind, label=record.label, created_at=record.created_at, last_used_at=record.last_used_at)
+    return RecoveryResponse(id=record.id, kind=record.kind, label=record.label, created_at=record.created_at, last_used_at=record.last_used_at, needs_renewal=recovery_service.needs_renewal(record))
 
 
 @router.get("/recovery", response_model=list[RecoveryResponse], dependencies=[Depends(require_key_header), Depends(ip_limit("recovery-list", 60, 60))])
@@ -32,7 +32,13 @@ def remove_method(method_id: int, key: Key = Depends(get_existing_key), db: Sess
     return Response(status_code=204)
 
 
+@router.post("/recovery/challenge", response_model=ChallengeResponse, dependencies=[Depends(ip_limit("recovery-challenge", 60, 3600))])
+def challenge(db: Session = Depends(get_db)):
+    value, lifetime = recovery_service.issue_challenge(db)
+    return ChallengeResponse(challenge=value, expires_in=lifetime)
+
+
 @router.post("/recovery/unlock", response_model=UnlockResponse, dependencies=[Depends(ip_limit("recovery-unlock", 20, 3600))])
 def unlock(body: UnlockRequest, db: Session = Depends(get_db)):
-    record = recovery_service.unlock(db, body.lookup_id)
+    record = recovery_service.unlock(db, body)
     return UnlockResponse(kind=record.kind, sealed_secret=record.sealed_secret)

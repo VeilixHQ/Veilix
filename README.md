@@ -193,6 +193,8 @@ Toutes les variables de l'API sont listées dans [`Backend/.env.example`](Backen
 | `KEK_PROVIDER` | Où vit la clé maîtresse : `local`, `transit` (OpenBao ou Vault) ou `scaleway` (Scaleway Key Manager) |
 | `HMAC_SECRET` | Secret de signature des jetons et des adresses de réponse |
 | `FRONTEND_URL`, `CORS_ORIGINS` | Adresse publique du site |
+| `WEBAUTHN_ORIGIN`, `WEBAUTHN_RP_ID` | Origine exacte acceptée dans les assertions de passkey (par défaut `FRONTEND_URL`) et identifiant de la partie de confiance (par défaut le domaine de cette origine) ; à garder égal à `NEXT_PUBLIC_WEBAUTHN_RP_ID` du site |
+| `NEXT_PUBLIC_WEBAUTHN_RP_ID` | Site, à la compilation : rpId des passkeys (vide : le domaine de la page, `veilix.fr` en production) |
 | `CLIENT_IP_HEADER` | En-tête portant l'IP réelle derrière le proxy (`X-Real-IP` avec Caddy) |
 | `CUSTOM_DOMAINS_ENABLED` | Active les domaines personnalisés (désactivé par défaut, activé en production) |
 | `CUSTOM_DOMAINS_MX_HOST` | Serveur MX que les domaines personnalisés doivent publier (par défaut `STALWART_AUTHSERV_ID`) |
