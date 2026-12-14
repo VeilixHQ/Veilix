@@ -256,25 +256,45 @@ Les fichiers reprennent leur chemin d'origine sous `~/restauration/opt/veilix/de
 
 ## 7. Restaurer
 
-Sur une machine avec Docker, vers une base vide en PostgreSQL 18 (le script utilise `pg_restore` de l'image définie dans `app/compose.yml`) :
+La restauration se fait dans le conteneur de base de la pile : la base n'écoute sur aucun port de l'hôte et le superutilisateur `veilix` n'a plus de mot de passe (`db-roles.sh`), rien ne passe donc par le réseau. `restore.sh` vérifie que la sauvegarde se déchiffre avec la clé, **vide le schéma `public`** (les tables créées après la sauvegarde disparaissent, sinon les migrations échoueraient au redémarrage), puis restaure en une seule transaction avec le compte `veilix_app`, jamais en superutilisateur : du code glissé dans la sauvegarde (fonction appelée par une contrainte, ou commande d'un fichier forgé) ne s'exécute qu'avec les droits de l'API. Les commandes ci-dessous visent `prod` ; pour staging, remplacez `prod` par `staging`.
 
-Travaillez dans un dossier hors du dépôt : la sauvegarde et la clé privée ne doivent jamais se retrouver dans un clone git.
+1. Dans un dossier hors du dépôt (la sauvegarde et la clé privée ne doivent jamais se retrouver dans un clone git), récupérez la sauvegarde, puis copiez-y `veilix-backup.key` depuis le gestionnaire de mots de passe :
 
 ```bash
 mkdir -m 700 -p ~/restauration && cd ~/restauration && sftp -P 23 utilisateur@hôte:dossier/veilix-prod-db-3.age .
 ```
 
-Copiez-y `veilix-backup.key` depuis le gestionnaire de mots de passe. Le script restaure dans le conteneur de base indiqué en se connectant avec le compte `veilix_app`, jamais en superutilisateur : du code glissé dans la sauvegarde (fonction appelée par une contrainte, ou commande d'un fichier forgé) ne s'exécute qu'avec les droits de l'API. Ce compte doit donc exister avant la restauration (`db-roles.sh`, section 3) :
+2. Arrêtez l'API et le site, pour qu'aucune écriture ne se perde pendant la restauration :
 
 ```bash
-cd /opt/veilix/deploy/app && grep '^DB_APP_PASSWORD=' prod.env | cut -d= -f2- | ./db-roles.sh veilix-prod-db-1
+cd /opt/veilix/deploy/app && docker compose --env-file prod.env stop api web
 ```
+
+3. Démarrez la base et créez ou mettez à jour le compte de l'API (nécessaire même sur une base neuve) :
+
+```bash
+docker compose --env-file prod.env up -d --wait db && grep '^DB_APP_PASSWORD=' prod.env | cut -d= -f2- | ./db-roles.sh veilix-prod-db-1
+```
+
+4. Restaurez :
 
 ```bash
 /opt/veilix/deploy/backup/restore.sh ~/restauration/veilix-prod-db-3.age ~/restauration/veilix-backup.key veilix-prod-db-1
 ```
 
-Effacez ensuite le dossier : `rm -rf ~/restauration`.
+5. Relancez `db-roles.sh` (droits sur les objets restaurés), puis toute la pile : l'API applique au démarrage les migrations postérieures à la sauvegarde.
+
+```bash
+grep '^DB_APP_PASSWORD=' prod.env | cut -d= -f2- | ./db-roles.sh veilix-prod-db-1 && docker compose --env-file prod.env up -d
+```
+
+6. Effacez le dossier (`rm -rf ~/restauration`), puis vérifiez : `curl -s https://api.veilix.fr/` répond, connexion et liste des alias depuis le site.
+
+**Serveur perdu.** Sur un serveur neuf : sections 1 et 2, puis relisez les secrets de reprise (section 6) et remettez `prod.env`, `staging.env`, `mail.env` et `auth/users` à leur place dans `/opt/veilix/deploy/` (droits `600`) ; section 3 jusqu'à `db-roles.sh` (sans lancer toute la pile), puis les étapes 4 et 5 ci-dessus. Pour Stalwart (section 10), restaurez son volume avant `./apply.sh`, Stalwart arrêté :
+
+```bash
+age -d -i ~/restauration/veilix-backup.key ~/restauration/stalwart-3.age | sudo tar -xf - -C /var/lib/docker/volumes/veilix-mail_data/_data
+```
 
 Si la clé maîtresse est chez Scaleway (`KEK_PROVIDER=scaleway`), la base restaurée ne se lit qu'avec l'accès à cette clé : testez la restauration avec une API branchée sur Scaleway.
 
@@ -303,6 +323,12 @@ Ce test lance Caddy avec le `Caddyfile` du dépôt devant un faux service : stag
 ```
 
 Ce test monte la pile `mail` du dépôt (même `compose.yml`, même plan, même `apply.sh`) avec un vrai Stalwart, l'API construite depuis `Backend/`, une base jetable et un faux relais (Mailpit). Il vérifie : relais vers un alias actif (expéditeur réécrit, enveloppe de rebond `bounces+…`, signature DKIM `d=` du domaine, aucun en-tête d'origine), alias inconnu ignoré, relais ouvert, domaine inconnu et usurpation du domaine refusés en `550`, message de plus de 40 Mio refusé en `552`, message que la réception interne refuserait refusé par Stalwart dès `DATA` sans avis de non-remise en file, faux `Authentication-Results` ignoré, avis de non-remise traité (destination suspendue), et journal de Stalwart sans adresse ni IP. Stalwart n'y a pas accès au DNS public (fichier Compose ajouté en second argument de `apply.sh`) : le résultat ne dépend donc pas des enregistrements réels des domaines de test. Pour réutiliser une image de l'API déjà construite : `API_IMAGE=<image> ./deploy/tests/stalwart_bout_en_bout.sh`.
+
+```bash
+./deploy/tests/restauration_pile.sh
+```
+
+Ce test déroule la procédure de la section 7 sur la vraie pile de `deploy/app` (projet jetable, base seule) : `db-roles.sh` avec le mot de passe lu dans le fichier de la pile, sauvegarde par `backup.sh`, écritures et nouvelle table après la sauvegarde, arrêt de l'API, `db-roles.sh`, `restore.sh`, `db-roles.sh`, puis de nouveau sur une pile neuve (volume supprimé). Il vérifie les lignes, la version du schéma et la séquence restaurées, la disparition de la table postérieure, des objets tous à `veilix_app` et un superutilisateur toujours sans mot de passe.
 
 ```bash
 ./deploy/tests/compose_durcissement.sh
