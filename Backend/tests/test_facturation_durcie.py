@@ -460,3 +460,19 @@ def test_testeur_ordinaire_peut_revenir_apres_suppression(client, beta, emails, 
     emails.clear()
     assert client.post("/beta/signup", json={"email": "honnete@example.com", "consent": True, "invitation": INVITATION}).status_code == 202
     assert [e for e in emails if "VEILIX-PRIV-" in e["text"]]
+
+
+def test_admin_inscrit_avec_un_code_prive_garde_l_administration_au_lancement(client, db, stripe, monkeypatch, emails):
+    monkeypatch.setattr(config, "LAUNCH_AT", beta_service.now_utc() + timedelta(days=1))
+    cle = nouvelle_cle()
+    assert client.post("/key/register", json=corps_d_inscription(cle, code_d_acces("private"), "admin@example.com")).status_code == 200
+    rendre_admin(db, cle)
+    testeur = inscrire(client, plan=None)
+
+    monkeypatch.setattr(config, "LAUNCH_AT", beta_service.now_utc() - timedelta(minutes=1))
+    emails.clear()
+    assert beta_service.tick(db)["payment_requested"] == 1
+    assert compte_de(db, cle).status == "active"
+    assert compte_de(db, testeur).status == "pending_payment"
+    assert client.get("/admin/beta", headers=entetes(cle)).status_code == 200
+    assert [e["to"] for e in emails if "carte" in e["subject"]] != ["admin@example.com"]
