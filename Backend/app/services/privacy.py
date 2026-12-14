@@ -31,7 +31,7 @@ _TAG = re.compile(r"<[^>]*>")
 _BLOCK_END = re.compile(r"(?i)<br\s*/?>|</(p|div|li|tr|h[1-6]|blockquote)>")
 _PDF_STREAM = re.compile(rb"stream\r?\n(.*?)endstream", re.S)
 _ENCODED_BREAK = rb"(?:[ \t]*(?:\r\n?|\n|\\r\\n|\\n|\\r|<[bB][rR]\s*/?>)+[ \t>|]*)"
-_ENCODED_RUN = re.compile(rb"[A-Za-z0-9+/_-]{16,}=*(?:" + _ENCODED_BREAK + rb"[A-Za-z0-9+/_-]+=*)*")
+_ENCODED_RUN = re.compile(rb"[A-Za-z0-9+/_-]{16,}=*(?:" + _ENCODED_BREAK + rb"[A-Za-z0-9+/_-]+=*)*+")
 _ENCODED_SEPARATOR = re.compile(_ENCODED_BREAK)
 _ENCODED_PADDING = re.compile(rb"=+")
 _URL_SAFE_ALPHABET = bytes.maketrans(b"-_", b"+/")
@@ -194,20 +194,18 @@ class Scrubber:
     def _inspect_encoded(self, value: bytes, budget: list[int], depth: int) -> bool:
         text = value.replace(b"\x00", b"") if b"\x00" in value[:4096] else value
         short = []
-        shifted = []
         for match in _ENCODED_RUN.finditer(text):
             run = _ENCODED_SEPARATOR.sub(b"", match.group(0)).translate(_URL_SAFE_ALPHABET)
             for chunk in _ENCODED_PADDING.split(run):
                 if len(chunk) * 3 // 4 < self._shortest:
                     continue
+                if any(self._found_bytes(_decoded(chunk[shift:])) for shift in (1, 2, 3)):
+                    return True
                 data = _decoded(chunk)
-                shifted.extend(_decoded(chunk[shift:]) for shift in (1, 2, 3))
                 if len(data) < SHORT_DECODED_BYTES and not data.startswith(CONTAINER_MAGICS):
                     short.append(data)
                 elif self._inspect(data, budget, depth):
                     return True
-        if self._found_bytes(b"\x01".join(shifted)):
-            return True
         return bool(short) and self._inspect(b"\x01".join(short), budget, depth)
 
     def _inspect_zip(self, value: bytes, budget: list[int], depth: int) -> bool:

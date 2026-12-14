@@ -1,3 +1,6 @@
+import base64
+import os
+import tracemalloc
 from email.utils import parseaddr
 from urllib.parse import urlencode
 
@@ -558,3 +561,17 @@ def test_boucle_comptee_meme_avec_un_en_tete_forge():
 def test_compteur_de_boucle_ignore_les_chiffres_non_ascii():
     assert sender_auth.hops([["X-Veilix-Hops", "²"]]) == 1
     assert sender_auth.hops([["X-Veilix-Hops", "١"], ["X-Veilix-Hops", "2"]]) == 2
+
+
+def test_piece_base64_volumineuse_inspectee_sans_exploser_la_memoire():
+    brut = base64.b64encode(os.urandom(6 * 1024 * 1024))
+    piece = b"\r\n".join(brut[i:i + 76] for i in range(0, len(brut), 76))
+    nettoyeur = privacy.Scrubber({ADRESSE_REELLE: "alias@alias.veilix.fr"}, protected=(ADRESSE_REELLE,))
+    tracemalloc.start()
+    try:
+        gardee = nettoyeur.attachment(("piece.txt", piece, "text/plain"), 1)
+        _, pic = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    assert gardee is not None
+    assert pic < 6 * len(piece)
