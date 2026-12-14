@@ -93,9 +93,9 @@ export const HOME = {
       play: 'Lancer l’animation',
       steps: [
         { who: 'Expéditeur', where: 'boutique.example', fact: 'Ne connaît que votre alias.' },
-        { who: 'Mailgun reçoit', where: 'Région européenne', fact: 'Voit le message le temps de l’acheminement.' },
+        { who: 'Stalwart reçoit', where: 'Messagerie Veilix, Falkenstein', fact: 'Vérifie l’expéditeur, puis passe le message au relais sans en garder de copie.' },
         { who: 'Relais Veilix', where: 'Hetzner, Falkenstein', fact: 'Déchiffre votre adresse en mémoire, n’enregistre pas le contenu.' },
-        { who: 'Mailgun remet', where: 'Région européenne', fact: 'Garde un journal de remise : expéditeur, destinataire, statut.' },
+        { who: 'Scaleway remet', where: 'Paris', fact: 'Garde un journal d’envoi : expéditeur, destinataire, statut.' },
         { who: 'Votre boîte', where: 'camille@exemple.fr', fact: 'Votre vraie adresse n’a jamais été donnée au site.' },
       ],
       dropTitle: 'Jamais conservé',
@@ -239,9 +239,9 @@ export const HOME = {
       play: 'Play the animation',
       steps: [
         { who: 'Sender', where: 'shop.example', fact: 'Only knows your alias.' },
-        { who: 'Mailgun receives', where: 'EU region', fact: 'Sees the message while routing it.' },
+        { who: 'Stalwart receives', where: 'Veilix mail server, Falkenstein', fact: 'Checks the sender, then hands the message to the relay without keeping a copy.' },
         { who: 'Veilix relay', where: 'Hetzner, Falkenstein', fact: 'Decrypts your address in memory, does not store the content.' },
-        { who: 'Mailgun delivers', where: 'EU region', fact: 'Keeps a delivery log: sender, recipient, status.' },
+        { who: 'Scaleway delivers', where: 'Paris', fact: 'Keeps a sending log: sender, recipient, status.' },
         { who: 'Your inbox', where: 'camille@example.com', fact: 'Your real address was never given to the site.' },
       ],
       dropTitle: 'Never kept',

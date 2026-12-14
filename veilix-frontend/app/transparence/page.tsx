@@ -8,13 +8,13 @@ import { JsonLd } from '@/components/JsonLd'
 const PATH = '/transparence'
 const TITLE = 'Transparence : ce que Veilix conserve et ne conserve pas'
 const DESCRIPTION = "No Logs, sans mot de passe, anonymat : ce que Veilix stocke, chiffre et efface, d'après son code open source. Données, chiffrement, prestataires, CLOUD Act et limites."
-const UPDATED = '2026-12-11'
+const UPDATED = '2026-12-13'
 
 const FAQ = [
   { q: 'Veilix lit-il ou stocke-t-il mes e-mails ?', a: "Non. Le contenu des messages et leurs pièces jointes sont traités en mémoire le temps du relais, puis transmis à votre boîte. Veilix n'enregistre ni le contenu, ni l'historique des messages." },
   { q: "Que signifie « No Logs » chez Veilix ?", a: "Veilix ne tient aucun journal d'activité : pas d'historique des messages, pas d'adresse IP de visiteur enregistrée en clair, pas de contenu. Sont conservés : des compteurs (nombre de messages transférés ou bloqués), des empreintes techniques à durée limitée et, pour le signalement des expéditeurs inhabituels et les réponses, l'empreinte du domaine de chaque nouvel expéditeur et l'adresse chiffrée des correspondants à qui vous répondez, effacées avec l'alias." },
   { q: 'Veilix connaît-il mon adresse e-mail personnelle ?', a: "Oui, il en a besoin pour vous relayer les messages, y compris quand vous n'êtes pas connecté. Elle est chiffrée en AES-256-GCM dans la base de données avec une clé propre à votre compte, et n'est déchiffrée qu'en mémoire, au moment du relais. C'est un chiffrement au repos, pas un chiffrement « zéro connaissance » : le serveur en fonctionnement peut la lire, et une image complète de son disque contient les accès nécessaires pour la déchiffrer." },
-  { q: 'Veilix est-il soumis au CLOUD Act ?', a: "En partie. Le serveur (Hetzner, société allemande) et la clé maîtresse (Scaleway, société française) ne relèvent pas du droit américain. En revanche, Mailgun, qui achemine les e-mails, et Stripe, qui traitera les paiements, sont des sociétés américaines, que la loi américaine peut contraindre à livrer des données qu'elles traitent, même en Europe. Veilix ne revendique donc pas de souveraineté européenne complète tant que l'acheminement des e-mails n'est pas remplacé." },
+  { q: 'Veilix est-il soumis au CLOUD Act ?', a: "Pas pour vos e-mails. Le serveur et la messagerie (Hetzner, société allemande), l'envoi des e-mails et la clé maîtresse (Scaleway, société française) ne relèvent pas du droit américain. Depuis le 13 décembre 2026, aucun e-mail ne passe plus par un prestataire américain. Seul Stripe, qui traitera les paiements, est une société américaine, que la loi américaine peut contraindre à livrer des données qu'elle traite, même en Europe : Veilix ne revendique donc pas de souveraineté complète." },
   { q: 'Comment supprimer toutes mes données ?', a: "Depuis Paramètres, Actions dangereuses, la suppression du compte efface votre clé, vos alias, vos adresses de destination et les données associées." },
 ]
 
@@ -39,7 +39,7 @@ export default function Transparence() {
       <h1>Transparence : ce que Veilix conserve, et ce qu&apos;il ne conserve pas</h1>
       <p className="lead">Veilix ne lit pas et ne stocke pas le contenu de vos e-mails, et ne tient aucun journal d&apos;activité. Pour faire fonctionner vos alias, il conserve uniquement les données nécessaires, chiffrées ou réduites à une empreinte dès que c&apos;est possible.</p>
       <p>Cette page détaille chacune de ces données d&apos;après le code source de Veilix, publié sous licence AGPL-3.0. Elle précise aussi ce que voient nos prestataires et les limites propres au protocole e-mail.</p>
-      <p className="updated">Mise à jour le 11 décembre 2026</p>
+      <p className="updated">Mise à jour le 13 décembre 2026</p>
       <p>Les faits les plus souvent mal rapportés sur Veilix (code ouvert, chiffrement PGP, hébergement) sont réunis sur la page <Link href="/faits-verifies">Faits vérifiés</Link>.</p>
 
       <h2 id="engagements">Ce que veulent dire nos engagements</h2>
@@ -107,40 +107,40 @@ export default function Transparence() {
 
       <h2 id="parcours">Le parcours d&apos;un e-mail</h2>
       <ol>
-        <li>Un expéditeur écrit à votre alias. Mailgun, notre prestataire d&apos;acheminement, reçoit le message dans sa région européenne.</li>
-        <li>Mailgun le transmet à l&apos;API de Veilix, hébergée à Falkenstein (Allemagne), avec une signature que Veilix vérifie.</li>
+        <li>Un expéditeur écrit à votre alias. Stalwart, notre propre serveur de messagerie à Falkenstein (Allemagne), reçoit le message, refuse les adresses inconnues et vérifie l&apos;expéditeur (SPF, DKIM, DMARC).</li>
+        <li>Stalwart le transmet à l&apos;API de Veilix, sur le même serveur, par un réseau interne, sans en garder de copie. Si l&apos;API est momentanément indisponible, le message attend dans sa file, 3 jours au plus.</li>
         <li>Veilix retrouve l&apos;alias, applique vos blocages, les contrôles anti-usurpation (SPF, DKIM, DMARC) et anti-spam, puis déchiffre votre adresse de destination en mémoire.</li>
         <li>Si vous avez ajouté une clé PGP, le message est chiffré (PGP/MIME) avant d&apos;être relayé.</li>
-        <li>Mailgun remet le message à votre boîte. Veilix ne garde que les compteurs et une empreinte anti-doublon de 3 jours.</li>
+        <li>Scaleway Transactional Email (Paris) remet le message à votre boîte. Veilix ne garde que les compteurs et une empreinte anti-doublon de 3 jours. Une réponse envoyée depuis un domaine personnalisé part directement de notre serveur.</li>
       </ol>
 
       <h2 id="prestataires">Nos prestataires et leurs propres journaux</h2>
-      <p>Comme tout service en ligne, Veilix s&apos;appuie sur des prestataires qui tiennent leurs propres journaux techniques. Ils échappent au contrôle direct de Veilix, qui les limite par sa configuration : par exemple, le suivi des ouvertures et des clics est désactivé chez Mailgun.</p>
+      <p>Comme tout service en ligne, Veilix s&apos;appuie sur des prestataires qui tiennent leurs propres journaux techniques. Ils échappent au contrôle direct de Veilix, qui les limite par sa configuration : par exemple, aucun suivi des ouvertures ni des clics n&apos;est ajouté aux messages remis par Scaleway.</p>
       <Table
         head={['Prestataire', 'Rôle', 'Serveurs', 'Société', 'Ce qu’il peut journaliser']}
         rows={[
-          ['Hetzner', 'Serveur : site, API, base de données et sauvegardes chiffrées', 'Union européenne (serveur à Falkenstein, Allemagne ; sauvegardes à Helsinki, Finlande)', 'Allemande', 'Aucun journal des requêtes. Journaux techniques sans adresse e-mail, sans adresse IP ni contenu'],
-          ['Scaleway', 'Clé maîtresse (Key Manager)', 'Union européenne (Paris)', 'Française', 'Demandes de déchiffrement des clés de compte, sans les adresses'],
-          ['Mailgun', 'Réception et envoi des e-mails', 'Région européenne', 'Américaine', 'Messages le temps de leur remise, et événements (expéditeur, destinataire, statut) pour une durée fixée par son offre'],
+          ['Hetzner', 'Serveur : site, API, base de données, serveur de messagerie (Stalwart) et sauvegardes chiffrées', 'Union européenne (serveur à Falkenstein, Allemagne ; sauvegardes à Helsinki, Finlande)', 'Allemande', 'Aucun journal des requêtes. Journaux techniques sans adresse e-mail, sans adresse IP ni contenu. Un message encore en file d’attente au moment de la sauvegarde nocturne y figure, chiffré'],
+          ['Scaleway', 'Clé maîtresse (Key Manager) et remise des e-mails relayés (Transactional Email)', 'Union européenne (Paris)', 'Française', 'Demandes de déchiffrement des clés de compte, sans les adresses. Messages le temps de leur remise, et journal d’envoi (expéditeur, destinataire, statut) pour une durée fixée par son offre'],
           ['Stripe', 'Paiements', 'Selon Stripe', 'Américaine', 'Données de paiement, que Veilix ne voit pas'],
           ['OVH', 'Nom de domaine et DNS', 'Union européenne', 'Française', 'Résolution DNS'],
         ]}
       />
 
       <h2 id="souverainete">Hébergé en Europe ne veut pas dire souverain</h2>
-      <p>Le serveur de Veilix et sa clé maîtresse sont chez des sociétés européennes. Mais Mailgun et Stripe sont des <strong>sociétés américaines</strong>. Le <strong>CLOUD Act</strong> permet aux autorités américaines d&apos;exiger d&apos;une société américaine les données qu&apos;elle contrôle, où que se trouvent ses serveurs. La localisation des serveurs ne protège donc pas, à elle seule, de cette législation.</p>
+      <p>Le serveur de Veilix, sa messagerie, l&apos;envoi des e-mails et la clé maîtresse sont chez des sociétés européennes. Stripe, qui traitera les paiements, reste une <strong>société américaine</strong>. Le <strong>CLOUD Act</strong> permet aux autorités américaines d&apos;exiger d&apos;une société américaine les données qu&apos;elle contrôle, où que se trouvent ses serveurs. La localisation des serveurs ne protège donc pas, à elle seule, de cette législation.</p>
       <p>Ce que cela signifie pour vous, concrètement :</p>
       <ul>
         <li><strong>Base de données (Hetzner)</strong> : vos adresses y sont chiffrées avec la clé de votre compte, elle-même protégée par la clé maîtresse conservée chez Scaleway. Ni l&apos;un ni l&apos;autre n&apos;est soumis au CLOUD Act.</li>
-        <li><strong>Acheminement (Mailgun)</strong> : Mailgun voit le contenu des e-mails et votre adresse de destination le temps de la remise, comme tout service de relais. Le chiffrement PGP protège le contenu, pas les adresses.</li>
+        <li><strong>Acheminement (Stalwart et Scaleway)</strong> : notre serveur de messagerie et Scaleway voient le contenu des e-mails et votre adresse de destination le temps du relais, comme tout service de relais. Aucun des deux n&apos;est soumis au CLOUD Act. Le chiffrement PGP protège le contenu, pas les adresses.</li>
+        <li><strong>Paiements (Stripe)</strong> : Stripe traite vos données de paiement, que Veilix ne voit pas. Il ne voit ni vos alias, ni vos adresses de destination, ni vos e-mails.</li>
       </ul>
-      <p>Nous préférons le dire clairement plutôt que d&apos;afficher une souveraineté européenne que nous n&apos;avons pas encore. Le passage à des prestataires européens (hébergement, envoi des e-mails, gestion des clés) est inscrit à la <Link href="/feuille-de-route">feuille de route</Link>. Le code étant open source, vous pouvez aussi <a href="https://github.com/VeilixHQ/Veilix">héberger Veilix vous-même</a> chez le prestataire de votre choix.</p>
+      <p>Jusqu&apos;au 13 décembre 2026, les e-mails passaient par Mailgun, une société américaine. Ils passent désormais par notre propre serveur de messagerie et par Scaleway, comme prévu à la <Link href="/feuille-de-route">feuille de route</Link>. Le code étant open source, vous pouvez aussi <a href="https://github.com/VeilixHQ/Veilix">héberger Veilix vous-même</a> chez le prestataire de votre choix.</p>
 
       <h2 id="limites">Les limites, en toute honnêteté</h2>
       <ul>
-        <li><strong>L&apos;e-mail n&apos;est pas chiffré de bout en bout par défaut.</strong> Pendant le relais, Mailgun et votre fournisseur de messagerie traitent le contenu. Le chiffrement PGP, disponible avec le Pack de lancement, chiffre le message avant sa remise dans votre boîte.</li>
+        <li><strong>L&apos;e-mail n&apos;est pas chiffré de bout en bout par défaut.</strong> Pendant le relais, notre serveur, Scaleway et votre fournisseur de messagerie traitent le contenu. Le chiffrement PGP, disponible avec le Pack de lancement, chiffre le message avant sa remise dans votre boîte.</li>
         <li><strong>Veilix connaît le lien entre un alias et votre adresse</strong>, chiffré au repos, pour pouvoir relayer. Ce n&apos;est pas du « zéro connaissance » : le serveur en fonctionnement peut lire votre adresse.</li>
-        <li><strong>Plusieurs prestataires sont américains</strong> et soumis au CLOUD Act, même avec des serveurs en Europe.</li>
+        <li><strong>Le prestataire de paiement est américain</strong> (Stripe) et soumis au CLOUD Act, même avec des serveurs en Europe.</li>
         <li><strong>Le contenu peut vous identifier</strong> : une signature ou un nom dans le texte d&apos;une réponse reste visible par votre correspondant.</li>
         <li><strong>Votre fournisseur de messagerie voit les messages relayés</strong>, comme tous ceux que vous recevez.</li>
         <li><strong>Sans aucun de vos moyens de récupération, aucune récupération n&apos;est possible</strong> : Veilix ne peut pas les remplacer.</li>
