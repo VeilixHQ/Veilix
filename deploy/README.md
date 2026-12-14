@@ -264,15 +264,17 @@ Travaillez dans un dossier hors du dépôt : la sauvegarde et la clé privée ne
 mkdir -m 700 -p ~/restauration && cd ~/restauration && sftp -P 23 utilisateur@hôte:dossier/veilix-prod-db-3.age .
 ```
 
-Copiez-y `veilix-backup.key` depuis le gestionnaire de mots de passe, puis lancez le script du dépôt. Il lit l'adresse de la base (`postgresql://veilix:motdepasse@127.0.0.1:5432/veilix`) au clavier sans l'afficher : elle n'apparaît ni dans l'historique, ni dans la liste des processus, le mot de passe passant au conteneur par une variable d'environnement.
+Copiez-y `veilix-backup.key` depuis le gestionnaire de mots de passe. Le script restaure dans le conteneur de base indiqué en se connectant avec le compte `veilix_app`, jamais en superutilisateur : du code glissé dans la sauvegarde (fonction appelée par une contrainte, ou commande d'un fichier forgé) ne s'exécute qu'avec les droits de l'API. Ce compte doit donc exister avant la restauration (`db-roles.sh`, section 3) :
 
 ```bash
-/opt/veilix/deploy/backup/restore.sh ~/restauration/veilix-prod-db-3.age ~/restauration/veilix-backup.key
+cd /opt/veilix/deploy/app && grep '^DB_APP_PASSWORD=' prod.env | cut -d= -f2- | ./db-roles.sh veilix-prod-db-1
+```
+
+```bash
+/opt/veilix/deploy/backup/restore.sh ~/restauration/veilix-prod-db-3.age ~/restauration/veilix-backup.key veilix-prod-db-1
 ```
 
 Effacez ensuite le dossier : `rm -rf ~/restauration`.
-
-Puis recréez le compte de l'API (section 3) avec `db-roles.sh`.
 
 Si la clé maîtresse est chez Scaleway (`KEK_PROVIDER=scaleway`), la base restaurée ne se lit qu'avec l'accès à cette clé : testez la restauration avec une API branchée sur Scaleway.
 
@@ -282,7 +284,7 @@ Si la clé maîtresse est chez Scaleway (`KEK_PROVIDER=scaleway`), la base resta
 ./deploy/tests/backup_roundtrip.sh
 ```
 
-Le test crée deux bases jetables, sauvegarde, vérifie que le fichier est chiffré et qu'aucune donnée n'y est lisible, restaure en passant l'adresse sur l'entrée standard (le mot de passe ne doit jamais apparaître dans la liste des processus), compte les lignes, puis vérifie qu'une source introuvable fait échouer la sauvegarde sans rien envoyer.
+Le test crée deux bases jetables, sauvegarde (base et secrets de reprise), vérifie que les fichiers sont chiffrés et qu'aucune donnée n'y est lisible, relit les secrets avec la clé privée, refuse de restaurer tant que `veilix_app` n'existe pas, restaure une base contenant une fonction piégée (appelée par une contrainte) sans qu'elle s'exécute en superutilisateur, compte les lignes, puis vérifie qu'une source ou un fichier de secrets introuvable fait échouer la sauvegarde sans rien envoyer.
 
 ```bash
 ./deploy/tests/db_roles_search_path.sh
