@@ -160,6 +160,8 @@ Le script est idempotent : relancez-le après chaque restauration ou copie de ba
 
 **Pile déjà en place avant `veilix_api`.** Ajoutez `DB_API_PASSWORD` au fichier de la pile, relancez `db-roles.sh` comme ci-dessus (deux lignes), puis `docker compose --env-file staging.env up -d --build` : Compose lance `migrate`, puis recrée l'API avec le nouveau compte. Sans `DB_API_PASSWORD`, Compose refuse de démarrer la pile.
 
+Facturation : après un paiement en échec, le compte garde l'accès au plus `PAST_DUE_GRACE_DAYS` jours (14 par défaut), puis passe en attente de paiement. Un compte Pack resté en attente de paiement plus de `PACK_SEAT_HOLD_DAYS` jours (30 par défaut) perd sa place, rendue aux autres acheteurs.
+
 `NEXT_PUBLIC_API_URL` est figée dans le site à la compilation : après un changement d'`API_HOST`, relancez avec `--build`.
 
 Vérifications :
