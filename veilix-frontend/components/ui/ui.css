@@ -363,7 +363,7 @@ button.ui-tag:hover { background: var(--veil-4); }
 .ui-logo { display: inline-flex; align-items: center; gap: 9px; flex: none; color: var(--ink); text-decoration: none; border-radius: 8px; }
 .ui-logo span { font-size: 19px; font-weight: 650; letter-spacing: -0.025em; line-height: 1; }
 .ui-logo[data-size='sm'] span { font-size: 17px; }
-.ui-logo svg { flex: none; transition: transform var(--dur-3) var(--ease); }
+.ui-logo svg { flex: none; color: var(--logo); transition: transform var(--dur-3) var(--ease); }
 .ui-logo:hover svg { transform: rotate(-6deg) scale(1.04); }
 
 .site-footer__social { display: flex; gap: 10px; }
