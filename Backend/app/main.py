@@ -7,7 +7,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import PlainTextResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 from app.routes import action, admin, alias, beta, billing, destination, domain, email, export, key, launch, mail_hook, pack, pgp, preferences, recovery, stats, tools
-from app.core import scheduler
+from app.core import config, scheduler
+from app.core.body_budget import BodyBudget
 from app.db.session import SessionLocal
 from app.services import smtp_inbound
 from app.services.access_service import revoke_removed_admins
@@ -77,6 +78,7 @@ app.add_middleware(
     allow_headers=["Content-Type", "X-Veilix-Key-Id", "X-Client-Source"],
 )
 app.add_middleware(BaseHTTPMiddleware, dispatch=add_security_headers)
+app.add_middleware(BodyBudget, limit=config.REQUEST_BODY_BUDGET_BYTES)
 
 app.include_router(key.router)
 app.include_router(recovery.router)
