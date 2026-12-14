@@ -48,5 +48,5 @@ def test_cle_retiree_des_administrateurs_perd_ses_droits_au_redemarrage(emails, 
     monkeypatch.setattr(admin, "ADMIN_KEYS", set())
     with TestClient(app) as client:
         assert client.get("/admin/beta", headers=entetes(cle)).status_code == 404
-        assert client.get("/key/me", headers=entetes(cle)).json()["plan"] != "admin"
+        assert client.get("/key/me", headers=entetes(cle)).status_code == 402
     assert db.query(Key).one().is_admin is False

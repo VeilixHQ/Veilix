@@ -121,3 +121,50 @@ def test_testeur_revoque_puis_retabli_doit_payer_au_lancement(client, db, monkey
 
     beta_service.tick(db, lancement + timedelta(days=30))
     assert compte_de(db, cle).status == "pending_payment"
+
+
+def _redemarrer_avec_admins(monkeypatch, admins):
+    from fastapi.testclient import TestClient
+
+    from app import plans
+    from app.main import app
+    from app.routes import admin
+
+    monkeypatch.setattr(plans, "ADMIN_KEYS", admins)
+    monkeypatch.setattr(admin, "ADMIN_KEYS", admins)
+    return TestClient(app)
+
+
+def test_cle_retiree_des_admins_perd_le_pack_gratuit_et_ses_jetons(emails, db, monkeypatch, stripe, lance):
+    from app.core.keys import stored_key_id
+
+    cle = nouvelle_cle()
+    with _redemarrer_avec_admins(monkeypatch, {stored_key_id(cle)}) as client:
+        assert client.post("/key/verify", json={"key_id": cle}).json()["plan"] == "admin"
+        jeton = client.post("/api-tokens", headers=entetes(cle), json={"name": "script"}).json()["token"]
+        assert client.post("/alias", headers=entetes(cle), json={"destination_email": "admin@example.com"}).status_code == 200
+
+    with _redemarrer_avec_admins(monkeypatch, set()) as client:
+        assert client.get("/admin/beta", headers=entetes(cle)).status_code == 404
+        compte = compte_de(db, cle)
+        compte.terms_accepted_at = beta_service.now_utc() - timedelta(days=30)
+        db.commit()
+        beta_service.tick(db)
+        compte = compte_de(db, cle)
+        assert (compte.is_admin, compte.status, compte.plan) == (False, "pending_payment", "pro")
+        assert client.get("/alias", headers={"Authorization": f"Bearer {jeton}"}).status_code == 401
+        assert client.get("/alias", headers=entetes(cle)).status_code == 402
+
+
+def test_cle_retiree_des_admins_garde_un_abonnement_paye(emails, db, monkeypatch, stripe, lance):
+    from app.core.keys import stored_key_id
+
+    cle = nouvelle_cle()
+    with _redemarrer_avec_admins(monkeypatch, {stored_key_id(cle)}) as client:
+        client.post("/key/verify", json={"key_id": cle})
+    compte = compte_de(db, cle)
+    compte.subscription_status, compte.stripe_subscription_id = "active", "sub_admin"
+    db.commit()
+    with _redemarrer_avec_admins(monkeypatch, set()) as client:
+        assert compte_de(db, cle).status == "active"
+        assert client.get("/alias", headers=entetes(cle)).status_code == 200
