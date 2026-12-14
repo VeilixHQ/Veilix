@@ -72,6 +72,8 @@ BOUNCE_LOCAL_PART=bounces
 PROD_INBOUND_HOST=$prefix-prod-api
 STAGING_INBOUND_HOST=$prefix-staging-api
 INBOUND_PORT=2525
+INBOUND_MEMORY_MB_PROD=480
+INBOUND_MEMORY_MB_STAGING=120
 INBOUND_SECRET_PROD=$inbound_secret
 INBOUND_SECRET_STAGING=$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')
 SMTP_PASSWORD_PROD=$smtp_password
@@ -314,7 +316,13 @@ if not refuse("jean@example.org", [alias], gros, 552):
     echec("message de plus de 40 Mio accepté")
 time.sleep(1)
 bombe = f"From: jean@example.org\r\nTo: {alias}\r\nSubject: Bombe\r\nMessage-ID: <bombe@example.org>\r\n\r\n".encode() + b"x\r\n" * (30 * 1024 * 1024 // 3)
-envoyer("", [alias], bombe)
+if not refuse("jean@example.org", [alias], bombe, 552):
+    echec("message trop complexe pour la réception interne accepté par Stalwart : l'avis de non-remise partirait de Veilix")
+time.sleep(1)
+admis = f"From: Jean <jean@example.org>\r\nTo: {alias}\r\nSubject: Lignes courtes admises\r\nMessage-ID: <admis@example.org>\r\n\r\n".encode() + b"x\r\n" * (2 * 1024 * 1024)
+envoyer("jean@example.org", [alias], admis)
+if len(brut(recu_seul("Lignes courtes admises")["ID"])) < 6 * 1024 * 1024:
+    echec("message à lignes courtes dans le budget de la réception interne tronqué")
 
 rapport = "\r\n".join([
     "From: Mail Delivery System <MAILER-DAEMON@mta.example.org>",
@@ -361,11 +369,7 @@ for resume in api("messages?limit=200")["messages"]:
 print("ok")
 PY
 docker run --rm --network "$mail_net" -v "$tmp/scenarios.py:/scenarios.py:ro" "$python_image" python -I /scenarios.py "$alias_email" "$domain" "$hostname" "$staging_domain" "$staging_password" || fail "scénarios SMTP"
-for _ in $(seq 1 120); do
-	docker logs "$prefix-api" 2>&1 | grep -q "trop complexe" && break
-	sleep 1
-done
-docker logs "$prefix-api" 2>&1 | grep -q "trop complexe" || fail "message de 30 Mio à lignes très courtes non refusé par la réception interne"
+if docker logs "$prefix-api" 2>&1 | grep -q "trop complexe"; then fail "message trop complexe transmis par Stalwart à la réception interne"; fi
 direct=""
 for _ in $(seq 1 60); do
 	direct="$(docker compose --project-directory "$here/mail" -f "$here/mail/compose.yml" --env-file "$tmp/mail.env" --profile outils run --rm -T cli --no-color query QueuedMessage --json 2>/dev/null | grep -c '"returnPath":"direct+' || true)"
@@ -373,6 +377,8 @@ for _ in $(seq 1 60); do
 	sleep 1
 done
 [ "$direct" -ge 1 ] || fail "transfert depuis le domaine client non confié à la remise directe"
+avis="$(docker compose --project-directory "$here/mail" -f "$here/mail/compose.yml" --env-file "$tmp/mail.env" --profile outils run --rm -T cli --no-color query QueuedMessage --json 2>/dev/null | grep -c '"returnPath":"<>"' || true)"
+[ "$avis" -eq 0 ] || fail "avis de non-remise mis en file par Stalwart ($avis)"
 [ "$(docker inspect -f '{{.State.OOMKilled}} {{.State.Running}}' "$prefix-api")" = "false true" ] || fail "API arrêtée par manque de mémoire"
 
 cat > "$tmp/admin.py" <<'PY'
@@ -445,4 +451,4 @@ for fragment in example.org attaquant.example banque.example "$alias_email" 172.
 	if grep -qF "$fragment" <<<"$api_logs"; then fail "le journal de l'API contient « $fragment »"; fi
 done
 
-echo "OK : relais vers un alias actif, message 8 bits iso-8859-1 intact, From illisible non vérifié, alias inconnu ignoré, relais ouvert, domaine inconnu, usurpation, enveloppe à guillemets, message de plus de 40 Mio et message à lignes très courtes refusés sans dépasser 768 Mo, faux Authentication-Results ignoré (port 25 et autre pile), réception interne authentifiée et fermée hors du réseau de messagerie, administration de Stalwart fermée aux API et au port publié (défi ACME seul), avis de non-remise traité, DKIM d=$domain, journaux sans adresse ni IP"
+echo "OK : relais vers un alias actif, message 8 bits iso-8859-1 intact, From illisible non vérifié, alias inconnu ignoré, relais ouvert, domaine inconnu, usurpation, enveloppe à guillemets, message de plus de 40 Mio refusé, message à lignes très courtes refusé par Stalwart dès DATA sans avis de non-remise, lignes courtes dans le budget admises, sans dépasser 768 Mo, faux Authentication-Results ignoré (port 25 et autre pile), réception interne authentifiée et fermée hors du réseau de messagerie, administration de Stalwart fermée aux API et au port publié (défi ACME seul), avis de non-remise traité, DKIM d=$domain, journaux sans adresse ni IP"

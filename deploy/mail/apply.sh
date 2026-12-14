@@ -3,7 +3,7 @@ set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
 env_file="$(realpath "${1:-$here/mail.env}")"
-variables=(MAIL_HOSTNAME PROD_DOMAIN STAGING_DOMAIN STAGING_ZONE BOUNCE_LOCAL_PART PROD_INBOUND_HOST STAGING_INBOUND_HOST INBOUND_PORT SMTP_PASSWORD_PROD SMTP_PASSWORD_STAGING RELAY_HOST RELAY_PORT RELAY_STARTTLS RELAY_INVALID_CERTS RELAY_USER_PROD RELAY_USER_STAGING)
+variables=(MAIL_HOSTNAME PROD_DOMAIN STAGING_DOMAIN STAGING_ZONE BOUNCE_LOCAL_PART PROD_INBOUND_HOST STAGING_INBOUND_HOST INBOUND_PORT INBOUND_MEMORY_MB_PROD INBOUND_MEMORY_MB_STAGING SMTP_PASSWORD_PROD SMTP_PASSWORD_STAGING RELAY_HOST RELAY_PORT RELAY_STARTTLS RELAY_INVALID_CERTS RELAY_USER_PROD RELAY_USER_STAGING)
 declare -A values=()
 
 fail() {
@@ -24,6 +24,9 @@ for name in "${variables[@]}"; do
 done
 [[ "${values[RELAY_PORT]}" =~ ^[0-9]+$ ]] || fail "RELAY_PORT doit être un nombre"
 [[ "${values[INBOUND_PORT]}" =~ ^[0-9]+$ ]] || fail "INBOUND_PORT doit être un nombre"
+for name in INBOUND_MEMORY_MB_PROD INBOUND_MEMORY_MB_STAGING; do
+	[[ "${values[$name]}" =~ ^[0-9]+$ ]] && [ "${values[$name]}" -ge 16 ] || fail "$name doit être un nombre d'au moins 16"
+done
 [[ "${values[RELAY_STARTTLS]}" =~ ^(require|optional)$ ]] || fail "RELAY_STARTTLS doit valoir require ou optional"
 [[ "${values[RELAY_INVALID_CERTS]}" =~ ^(true|false)$ ]] || fail "RELAY_INVALID_CERTS doit valoir true ou false"
 for name in SMTP_PASSWORD_PROD SMTP_PASSWORD_STAGING; do
