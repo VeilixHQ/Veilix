@@ -9,3 +9,5 @@ EnvironmentFile=-/opt/veilix/deploy/host/update.env
 ExecStart=/opt/veilix/deploy/host/update-images.sh
 TimeoutStartSec=1h
 Nice=10
+StateDirectory=veilix-update
+StateDirectoryMode=0700

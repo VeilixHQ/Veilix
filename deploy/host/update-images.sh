@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
+umask 077
 
-deploy=/opt/veilix/deploy
+deploy="${VEILIX_DEPLOY:-/opt/veilix/deploy}"
+workdir="${UPDATE_WORKDIR:-/var/lib/veilix-update}"
 declare -A previous=()
 
 remember() {
@@ -9,7 +11,8 @@ remember() {
 	for container in $(docker ps --format '{{.Names}}' --filter "label=com.docker.compose.project=$1"); do
 		image="$(docker inspect -f '{{.Config.Image}}' "$container")"
 		[[ "$image" == *@sha256:* ]] && continue
-		previous["$image"]="$(docker inspect -f '{{.Image}}' "$container")"
+		previous["$image"]="${image%%:*}:avant-maj"
+		docker tag "$(docker inspect -f '{{.Image}}' "$container")" "${previous[$image]}"
 	done
 }
 
@@ -17,6 +20,13 @@ restore() {
 	local image
 	for image in "${!previous[@]}"; do
 		docker tag "${previous[$image]}" "$image"
+	done
+}
+
+forget() {
+	local image
+	for image in "${!previous[@]}"; do
+		docker rmi "${previous[$image]}" > /dev/null 2>&1 || true
 	done
 }
 
@@ -31,25 +41,68 @@ responds() {
 	done
 }
 
+stack_compose() {
+	docker compose --env-file "$stack.env" "$@"
+}
+
+schema_version() {
+	stack_compose exec -T db psql -U veilix -d veilix -tAc "select version_num from public.alembic_version" 2>/dev/null || true
+}
+
+target_version() {
+	stack_compose run --rm --no-deps -T --entrypoint alembic api heads 2>/dev/null | awk '/\(head\)/ {print $1}'
+}
+
+restore_database() {
+	stack_compose stop api web
+	stack_compose exec -T db psql -U veilix_app -d veilix -q -v ON_ERROR_STOP=1 \
+		-c "SET client_min_messages = warning" \
+		-c "DROP SCHEMA IF EXISTS public CASCADE" \
+		-c "CREATE SCHEMA public"
+	stack_compose exec -T db pg_restore --clean --if-exists --no-owner --no-privileges --single-transaction -U veilix_app -d veilix < "$1"
+}
+
 update_stack() {
-	local stack="$1" api="$2" web="$3"
+	local stack="$1" api="$2" web="$3" before after dump=""
 	cd "$deploy/app"
 	previous=()
-	remember "veilix-$stack"
-	docker compose --env-file "$stack.env" pull -q --ignore-buildable
-	docker compose --env-file "$stack.env" build -q
-	docker compose --env-file "$stack.env" up -d --wait --wait-timeout 180 db
-	docker compose --env-file "$stack.env" up -d
+	remember "$(sed -n 's/^COMPOSE_PROJECT_NAME=//p' "$stack.env")"
+	stack_compose pull -q --ignore-buildable
+	stack_compose build -q
+	stack_compose up -d --wait --wait-timeout 180 db
+	before="$(schema_version)"
+	after="$(target_version)"
+	if [ -n "$before" ] && [ "$before" != "$after" ]; then
+		echo "Migration de $stack ($before vers ${after:-inconnue}) : sauvegarde de la base avant la mise à jour."
+		mkdir -p -m 700 "$workdir"
+		dump="$workdir/$stack-avant-migration.dump"
+		stack_compose exec -T db pg_dump -Fc -U veilix -d veilix > "$dump"
+	fi
+	stack_compose up -d
 	if ! responds "$api" "$web"; then
 		echo "Échec de la mise à jour de $stack : retour aux images précédentes." >&2
 		restore
-		docker compose --env-file "$stack.env" up -d --wait --wait-timeout 180 db
-		docker compose --env-file "$stack.env" up -d
+		if [ -n "$dump" ] && [ "$(schema_version)" != "$before" ]; then
+			echo "Schéma de $stack modifié par la migration : restauration de la base sauvegardée avant la mise à jour ($dump). Les écritures faites depuis sont perdues." >&2
+			restore_database "$dump"
+		elif [ -n "$dump" ]; then
+			echo "Schéma de $stack inchangé : base conservée, sauvegarde gardée dans $dump." >&2
+		fi
+		stack_compose up -d --wait --wait-timeout 180 db
+		stack_compose up -d
 		responds "$api" "$web"
 		exit 1
 	fi
+	[ -z "$dump" ] || rm -f "$dump"
+	forget
 	echo "$stack à jour."
 }
+
+if [ "$#" -gt 0 ]; then
+	[ "$#" -eq 3 ] || { echo "Usage : update-images.sh [<pile> <port api> <port web>]" >&2; exit 2; }
+	update_stack "$@"
+	exit 0
+fi
 
 update_stack staging 8001 3001
 update_stack prod 8000 3000

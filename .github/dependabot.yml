@@ -19,12 +19,19 @@ updates:
       - /
       - /deploy/app
       - /deploy/edge
+      - /deploy/mail
     schedule:
       interval: weekly
       day: monday
 
   - package-ecosystem: pip
     directory: /Backend
+    schedule:
+      interval: weekly
+      day: monday
+
+  - package-ecosystem: npm
+    directory: /veilix-frontend
     schedule:
       interval: weekly
       day: monday
