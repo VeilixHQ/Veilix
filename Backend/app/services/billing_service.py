@@ -324,16 +324,33 @@ def _price_of(subscription: dict) -> str | None:
     return (items[0].get("price") or {}).get("id")
 
 
-def _apply_pack(db: Session, key: Key, paid: bool) -> None:
+def _apply_pack(db: Session, key: Key, paid: bool) -> bool:
     if not paid and key.founder_number is None:
         if key.plan == "pack":
             key.plan = "pro"
-        return
+        return True
     try:
         pack_service.grant_pack(db, key)
     except pack_service.PackSoldOut:
-        logger.error("Pack de lancement payé alors qu'il est épuisé : remboursement manuel à prévoir.")
+        return False
+    return True
+
+
+def _refuse_sold_out_pack(db: Session, key: Key, subscription_id: str) -> None:
+    logger.error("Pack de lancement payé alors qu'il est épuisé : abonnement du compte %d résilié et remboursé.", key.id)
+    cancel_and_refund(subscription_id)
+    key.subscription_status = "canceled"
+    if key.plan == "pack":
         key.plan = "pro"
+    if key.status == "active":
+        key.status = "pending_payment"
+    db.commit()
+    if not key.contact_email:
+        return
+    try:
+        email_service.send_pack_sold_out(contact_of(key), f"{config.FRONTEND_URL}/pricing")
+    except Exception as exc:
+        logger.error("Envoi de l'avis de remboursement impossible : %s", type(exc).__name__)
 
 
 def apply_subscription(db: Session, key: Key, subscription: dict) -> None:
@@ -344,9 +361,10 @@ def apply_subscription(db: Session, key: Key, subscription: dict) -> None:
     key.billing_period_end = _period_end(subscription)
     if status in ACCESS_STATUSES:
         plan = plan_of_price(_price_of(subscription))
-        if plan == "pack":
-            _apply_pack(db, key, paid=status == "active")
-        elif plan == "pro":
+        if plan == "pack" and not _apply_pack(db, key, paid=status == "active"):
+            _refuse_sold_out_pack(db, key, key.stripe_subscription_id)
+            return
+        if plan == "pro":
             key.plan = "pro"
         if key.status == "pending_payment":
             key.status = "active"

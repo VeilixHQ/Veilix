@@ -296,6 +296,22 @@ def send_payment_required(to_email: str, pricing_url: str, free_days: int) -> No
     ))
 
 
+def send_pack_sold_out(to_email: str, pricing_url: str) -> None:
+    _send_text(to_email, "Pack de lancement épuisé : votre paiement est remboursé", (
+        "Bonjour,\n\n"
+        "Les 100 Packs de lancement ont tous trouvé preneur juste avant la validation de votre paiement. "
+        "Votre abonnement au Pack a donc été résilié et le montant payé vous est remboursé intégralement, "
+        "sur le moyen de paiement utilisé, dans les prochains jours.\n\n"
+        f"Vous pouvez choisir l'offre Pro pour garder votre compte :\n{pricing_url}\n\n"
+        "--\n\n"
+        "Hello,\n\n"
+        "All 100 launch Packs were taken just before your payment went through. "
+        "Your Pack subscription has therefore been cancelled and the amount paid will be refunded in full "
+        "to the payment method you used within the next few days.\n\n"
+        f"You can choose the Pro plan to keep your account:\n{pricing_url}"
+    ))
+
+
 def send_reply_attachments_removed(to_email: str, alias_email: str, correspondent: str, filenames: list[str]) -> None:
     listing = "\n".join(f"- {name}" for name in filenames)
     _send_text(to_email, "Pièces jointes retirées de votre réponse via Veilix", (
