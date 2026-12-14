@@ -431,6 +431,7 @@ def require_payment_after_launch(db: Session, now: datetime) -> int:
         db.query(Key)
         .join(AccessCode, AccessCode.key_id == Key.id)
         .filter(AccessCode.phase == "private", AccessCode.status.in_(TESTER_CODES), Key.status == "active", Key.payment_requested_at.is_(None))
+        .filter(Key.is_admin.is_(False), Key.key_id.notin_(plans.ADMIN_KEYS))
         .all()
     )
     switched = 0
