@@ -4,7 +4,7 @@ import { getAllPosts } from '@/lib/blog'
 const SITE_URL = 'https://veilix.fr'
 
 const PAGES: { path: string; lastModified: string; priority: number; changeFrequency: MetadataRoute.Sitemap[number]['changeFrequency'] }[] = [
-  { path: '', lastModified: '2026-12-11', priority: 1, changeFrequency: 'weekly' },
+  { path: '', lastModified: '2026-12-14', priority: 1, changeFrequency: 'weekly' },
   { path: '/pricing', lastModified: '2026-12-13', priority: 0.9, changeFrequency: 'monthly' },
   { path: '/alias-email-anonyme', lastModified: '2026-12-11', priority: 0.9, changeFrequency: 'monthly' },
   { path: '/transparence', lastModified: '2026-12-14', priority: 0.8, changeFrequency: 'monthly' },
@@ -24,7 +24,7 @@ const PAGES: { path: string; lastModified: string; priority: number; changeFrequ
   { path: '/kit-media', lastModified: '2026-12-14', priority: 0.4, changeFrequency: 'yearly' },
   { path: '/contact', lastModified: '2026-12-09', priority: 0.5, changeFrequency: 'yearly' },
   { path: '/confidentialite', lastModified: '2026-12-14', priority: 0.4, changeFrequency: 'yearly' },
-  { path: '/conditions-utilisation', lastModified: '2026-12-09', priority: 0.3, changeFrequency: 'yearly' },
+  { path: '/conditions-utilisation', lastModified: '2026-12-14', priority: 0.3, changeFrequency: 'yearly' },
   { path: '/politique-anti-abus', lastModified: '2026-12-11', priority: 0.3, changeFrequency: 'yearly' },
   { path: '/mentions-legales', lastModified: '2026-12-14', priority: 0.3, changeFrequency: 'yearly' },
 ]
