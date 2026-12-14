@@ -78,7 +78,7 @@ test('le trajet montre les cinq étapes réelles et ce qui est conservé', async
   const journey = page.locator('#trajet')
   const steps = journey.locator('.journey__step')
   await expect(steps).toHaveCount(5)
-  expect(await journey.locator('.journey__who').allInnerTexts()).toEqual(['Expéditeur', 'Mailgun reçoit', 'Relais Veilix', 'Mailgun remet', 'Votre boîte'])
+  expect(await journey.locator('.journey__who').allInnerTexts()).toEqual(['Expéditeur', 'Stalwart reçoit', 'Relais Veilix', 'Scaleway remet', 'Votre boîte'])
   await expect(journey.getByText('Ne connaît que votre alias.')).toBeVisible()
   await expect(journey.getByText('Hetzner, Falkenstein')).toBeVisible()
   await expect(journey.getByRole('heading', { name: 'Jamais conservé' })).toBeVisible()

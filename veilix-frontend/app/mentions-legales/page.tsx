@@ -86,8 +86,9 @@ export default function MentionsLegales() {
               </p>
               <p>
                 <strong>{isFr ? 'Acheminement des e-mails' : 'Email routing'} :</strong><br />
-                Mailgun Technologies, Inc., {isFr ? 'région européenne' : 'European region'}<br />
-                <a href="https://www.mailgun.com" target="_blank" rel="noopener noreferrer" className="ui-link">mailgun.com</a>
+                {isFr ? 'Serveur de messagerie Veilix (Stalwart), hébergé chez Hetzner à Falkenstein, Allemagne' : 'Veilix mail server (Stalwart), hosted by Hetzner in Falkenstein, Germany'}<br />
+                {isFr ? 'Remise des e-mails : Scaleway SAS (Transactional Email), région de Paris, France' : 'Email delivery: Scaleway SAS (Transactional Email), Paris region, France'}<br />
+                <a href="https://www.scaleway.com" target="_blank" rel="noopener noreferrer" className="ui-link">scaleway.com</a>
               </p>
             </div>
           </div>

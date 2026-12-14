@@ -27,11 +27,11 @@ const AVAILABLE = [
   ['Domaines personnalisés', "Jusqu'à 3 domaines avec le Pack de lancement, pour choisir le nom de vos adresses. Trois enregistrements DNS à ajouter chez votre registraire."],
   ['Catch-all', "Toute adresse de votre domaine personnalisé devient un alias, sans la créer à l'avance. Les adresses inconnues sont refusées quand il est désactivé."],
   ['Hébergement européen', 'Site, API et base de données sur un serveur Hetzner (société allemande) à Falkenstein, avec sauvegardes chiffrées chaque nuit à Helsinki.'],
+  ['Acheminement européen des e-mails', 'Depuis le 13 décembre 2026, les e-mails passent par notre propre serveur de messagerie (Stalwart) et par Scaleway (société française) : plus aucun prestataire américain dans leur trajet.'],
 ]
 
 const NEXT = [
   ['Paiement en ligne', 'Abonnements par carte via Stripe, avec 14 jours d’essai et résiliation en ligne, à l’ouverture de la bêta publique.'],
-  ['Acheminement européen des e-mails', "Remplacer Mailgun, dernier prestataire américain dans le trajet des e-mails, par notre propre serveur de messagerie, non soumis au CLOUD Act."],
   ['Bêta publique le 5 janvier 2027', 'Inscriptions ouvertes à tous, sans code, avec un essai gratuit de 14 jours.'],
   ['Lancement officiel le 1er février 2027', 'Fin de la bêta publique : les abonnements continuent normalement.'],
 ]
