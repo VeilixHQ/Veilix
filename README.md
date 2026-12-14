@@ -154,6 +154,8 @@ docker compose up -d --build
 
 Le site est sur `http://localhost:3000` et l'API sur `http://localhost:8000`, joignables seulement depuis cette machine. La base et les migrations sont gérées automatiquement. L'environnement local ne comprend pas de serveur de messagerie : l'interface et la création d'alias fonctionnent, mais aucun e-mail n'est relayé. La messagerie se teste avec le test de bout en bout ci-dessous.
 
+Les conteneurs locaux sont limités comme en production (capacités retirées, mémoire sans swap, nombre de processus, site en lecture seule), mais l'API s'y connecte avec le superutilisateur de la base et expose `/docs` : ce fichier ne sert pas à héberger Veilix. Pour un serveur, suivez [`deploy/README.md`](deploy/README.md).
+
 ## Tests
 
 Les tests de l'API utilisent une base PostgreSQL dédiée, désignée par `TEST_DATABASE_URL` (obligatoire), dont le nom doit commencer par `veilix_test` :
