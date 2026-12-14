@@ -97,8 +97,14 @@ def is_beta_tester(db: Session, key: Key) -> bool:
     return query.first() is not None
 
 
-def has_access(key: Key) -> bool:
-    return key.subscription_status in ACCESS_STATUSES
+def has_access(key: Key, now: datetime | None = None) -> bool:
+    if key.subscription_status != "past_due":
+        return key.subscription_status in ACCESS_STATUSES
+    now = now or _now()
+    grace = timedelta(days=config.PAST_DUE_GRACE_DAYS)
+    if key.past_due_since and now >= key.past_due_since + grace:
+        return False
+    return key.billing_period_end is None or now < key.billing_period_end + grace
 
 
 def payment_due(now: datetime) -> bool:
@@ -116,7 +122,7 @@ def _private_tester(db: Session, key: Key) -> bool:
 
 def status_after_suspension(db: Session, key: Key, now: datetime | None = None) -> str:
     now = now or _now()
-    if _is_admin(key) or has_access(key):
+    if _is_admin(key) or has_access(key, now):
         return "active"
     if _private_tester(db, key) and not payment_due(now):
         return "active"
@@ -150,7 +156,7 @@ def checkout_url(db: Session, key: Key, plan: str, interval: str, now: datetime 
         raise HTTPException(status_code=503, detail=CLOSED)
     if key.status == "suspended":
         raise HTTPException(status_code=403, detail="Clé suspendue")
-    if has_access(key):
+    if key.subscription_status in ACCESS_STATUSES:
         raise HTTPException(status_code=409, detail="Un abonnement est déjà actif : gérez-le depuis votre tableau de bord.")
     if plan not in PLANS or interval not in INTERVALS:
         raise HTTPException(status_code=400, detail="Offre inconnue.")
@@ -311,12 +317,25 @@ def _orphan(db: Session, reference, customer: str | None) -> bool:
     return not (customer and db.query(Key.id).filter(Key.stripe_customer_id == customer).first())
 
 
-def _period_end(subscription: dict) -> datetime | None:
-    end = subscription.get("current_period_end")
-    if not end:
+def _period_bound(subscription: dict, name: str) -> datetime | None:
+    value = subscription.get(name)
+    if not value:
         items = (subscription.get("items") or {}).get("data") or [{}]
-        end = items[0].get("current_period_end")
-    return datetime.fromtimestamp(int(end), timezone.utc).replace(tzinfo=None) if end else None
+        value = items[0].get(name)
+    return datetime.fromtimestamp(int(value), timezone.utc).replace(tzinfo=None) if value else None
+
+
+def _period_end(subscription: dict) -> datetime | None:
+    return _period_bound(subscription, "current_period_end")
+
+
+def _past_due_since(key: Key, subscription: dict, now: datetime) -> datetime | None:
+    if key.subscription_status != "past_due":
+        return None
+    if key.past_due_since:
+        return key.past_due_since
+    start = _period_bound(subscription, "current_period_start")
+    return min(start, now) if start else now
 
 
 def _price_of(subscription: dict) -> str | None:
@@ -359,7 +378,8 @@ def apply_subscription(db: Session, key: Key, subscription: dict) -> None:
     key.stripe_customer_id = key.stripe_customer_id or subscription.get("customer")
     key.subscription_status = status
     key.billing_period_end = _period_end(subscription)
-    if status in ACCESS_STATUSES:
+    key.past_due_since = _past_due_since(key, subscription, _now())
+    if has_access(key):
         plan = plan_of_price(_price_of(subscription))
         if plan == "pack" and not _apply_pack(db, key, paid=status == "active"):
             _refuse_sold_out_pack(db, key, key.stripe_subscription_id)
@@ -415,7 +435,7 @@ def require_payment_after_launch(db: Session, now: datetime) -> int:
     )
     switched = 0
     for key in testers:
-        if has_access(key):
+        if has_access(key, now):
             continue
         key.status = "pending_payment"
         key.payment_requested_at = now
@@ -439,9 +459,21 @@ def release_unpaid_pack_seats(db: Session, now: datetime) -> int:
     )
     released = 0
     for key in stale:
-        if has_access(key):
+        if has_access(key, now):
             continue
         pack_service.release(db, key)
         released += 1
     db.commit()
     return released
+
+
+def expire_past_due(db: Session, now: datetime) -> int:
+    overdue = db.query(Key).filter(Key.subscription_status == "past_due", Key.status == "active").all()
+    expired = 0
+    for key in overdue:
+        key.past_due_since = key.past_due_since or now
+        if not has_access(key, now):
+            key.status = "pending_payment"
+            expired += 1
+    db.commit()
+    return expired

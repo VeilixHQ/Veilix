@@ -364,3 +364,45 @@ def test_pack_paye_apres_epuisement_resilie_et_rembourse(client, db, lance, stri
     assert [r["payment_intent"] for r in stripe.remboursements] == ["pi_sub_second"]
     avis = [e for e in emails if e["to"] == "second@example.com"]
     assert len(avis) == 1 and "rembours" in avis[0]["text"] and "refund" in avis[0]["text"]
+
+
+def test_impaye_dont_la_periode_est_finie_depuis_longtemps_ne_donne_plus_acces(client, db, lance, stripe):
+    import time
+
+    cle = inscrire_sans_code(client)
+    identifiant, client_stripe = abonner(client, db, stripe, cle, "sub_impaye", statut="trialing")
+    stripe.abonnements["sub_impaye"]["items"]["data"][0]["current_period_end"] = int(time.time()) - 180 * 86400
+    changer_statut(client, stripe, "sub_impaye", identifiant, client_stripe, "past_due")
+    assert compte_de(db, cle).subscription_status == "past_due"
+    assert client.get("/alias", headers=entetes(cle)).status_code == 402
+
+
+def test_impaye_tolere_pendant_le_delai_de_grace_puis_coupe(client, db, lance, stripe):
+    cle = inscrire_sans_code(client)
+    identifiant, client_stripe = abonner(client, db, stripe, cle, "sub_retard", statut="active")
+    stripe.abonnements["sub_retard"]["items"]["data"][0]["current_period_end"] += 365 * 86400
+    changer_statut(client, stripe, "sub_retard", identifiant, client_stripe, "past_due")
+    assert client.get("/alias", headers=entetes(cle)).status_code == 200
+
+    maintenant = beta_service.now_utc()
+    assert beta_service.tick(db, maintenant + timedelta(days=config.PAST_DUE_GRACE_DAYS - 1))["past_due_expired"] == 0
+    assert client.get("/alias", headers=entetes(cle)).status_code == 200
+    assert beta_service.tick(db, maintenant + timedelta(days=config.PAST_DUE_GRACE_DAYS, minutes=1))["past_due_expired"] == 1
+    assert client.get("/alias", headers=entetes(cle)).status_code == 402
+    assert client.post("/billing/checkout", headers=entetes(cle), json={"plan": "pro"}).status_code == 409
+
+    changer_statut(client, stripe, "sub_retard", identifiant, client_stripe, "active")
+    compte = compte_de(db, cle)
+    assert (compte.status, compte.past_due_since) == ("active", None)
+
+
+def test_impaye_compte_depuis_le_debut_de_la_periode_impayee(client, db, lance, stripe):
+    import time
+
+    cle = inscrire_sans_code(client)
+    identifiant, client_stripe = abonner(client, db, stripe, cle, "sub_ancien_retard", statut="active")
+    element = stripe.abonnements["sub_ancien_retard"]["items"]["data"][0]
+    element["current_period_start"] = int(time.time()) - (config.PAST_DUE_GRACE_DAYS + 2) * 86400
+    element["current_period_end"] = int(time.time()) + 300 * 86400
+    changer_statut(client, stripe, "sub_ancien_retard", identifiant, client_stripe, "past_due")
+    assert client.get("/alias", headers=entetes(cle)).status_code == 402

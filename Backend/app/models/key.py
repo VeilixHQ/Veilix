@@ -51,5 +51,6 @@ class Key(Base):
     stripe_subscription_id = Column(String(64), unique=True, nullable=True)
     subscription_status = Column(String(32), nullable=True)
     billing_period_end = Column(DateTime, nullable=True)
+    past_due_since = Column(DateTime, nullable=True)
     payment_requested_at = Column(DateTime, nullable=True)
     dek_wrapped = Column(Text, nullable=True)
