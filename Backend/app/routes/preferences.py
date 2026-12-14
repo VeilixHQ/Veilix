@@ -1,5 +1,5 @@
-from datetime import datetime
-from typing import Optional
+from datetime import date, datetime
+from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
@@ -27,6 +27,7 @@ class PreferencesResponse(BaseModel):
 
 class CreateTokenRequest(BaseModel):
     name: str = Field(min_length=1, max_length=64)
+    expires_in_days: Literal[30, 90, 365] = api_token_service.DEFAULT_LIFETIME_DAYS
 
 
 class TokenResponse(BaseModel):
@@ -34,6 +35,8 @@ class TokenResponse(BaseModel):
     name: str
     prefix: str
     created_at: datetime
+    expires_at: datetime
+    last_used_on: Optional[date] = None
 
 
 class CreatedTokenResponse(TokenResponse):
@@ -71,8 +74,8 @@ def list_tokens(key: Key = Depends(get_current_key), db: Session = Depends(get_d
 @router.post("/api-tokens", response_model=CreatedTokenResponse, dependencies=[Depends(require_key_header)])
 def create_token(body: CreateTokenRequest, key: Key = Depends(get_current_key), key_id_str: str = Depends(get_current_key_id_str), db: Session = Depends(get_db)):
     enforce_daily_limit(key_id_str)
-    record, token = api_token_service.create_token(db, key, body.name)
-    return CreatedTokenResponse(id=record.id, name=record.name, prefix=record.prefix, created_at=record.created_at, token=token)
+    record, token = api_token_service.create_token(db, key, body.name, body.expires_in_days)
+    return CreatedTokenResponse(id=record.id, name=record.name, prefix=record.prefix, created_at=record.created_at, expires_at=record.expires_at, last_used_on=record.last_used_on, token=token)
 
 
 @router.delete("/api-tokens/{token_id}", dependencies=[Depends(require_key_header)])

@@ -1,5 +1,6 @@
 import hashlib
 import secrets
+from datetime import datetime, timedelta, timezone
 
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
@@ -10,6 +11,12 @@ from app.plans import get_effective_plan, has_pack_features
 
 TOKEN_PREFIX = "vlx_"
 MAX_TOKENS_PER_KEY = 10
+LIFETIME_DAYS = (30, 90, 365)
+DEFAULT_LIFETIME_DAYS = 90
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 def _hash(token: str) -> str:
@@ -25,12 +32,14 @@ def list_tokens(db: Session, key: Key) -> list[ApiToken]:
     return db.query(ApiToken).filter(ApiToken.key_id == key.id).order_by(ApiToken.created_at.desc()).all()
 
 
-def create_token(db: Session, key: Key, name: str) -> tuple[ApiToken, str]:
+def create_token(db: Session, key: Key, name: str, lifetime_days: int = DEFAULT_LIFETIME_DAYS) -> tuple[ApiToken, str]:
+    if lifetime_days not in LIFETIME_DAYS:
+        raise HTTPException(status_code=422, detail="TOKEN_LIFETIME")
     _require_pack(key)
     if db.query(ApiToken).filter(ApiToken.key_id == key.id).count() >= MAX_TOKENS_PER_KEY:
         raise HTTPException(status_code=403, detail="TOKEN_LIMIT")
     token = TOKEN_PREFIX + secrets.token_urlsafe(32)
-    record = ApiToken(key_id=key.id, name=name.strip()[:64] or "API", token_hash=_hash(token), prefix=token[:12])
+    record = ApiToken(key_id=key.id, name=name.strip()[:64] or "API", token_hash=_hash(token), prefix=token[:12], expires_at=_now() + timedelta(days=lifetime_days))
     db.add(record)
     db.commit()
     db.refresh(record)
@@ -49,7 +58,8 @@ def key_for_token(db: Session, token: str) -> Key:
     if not token.startswith(TOKEN_PREFIX) or len(token) > 128:
         raise HTTPException(status_code=401, detail="Unauthorized")
     record = db.query(ApiToken).filter(ApiToken.token_hash == _hash(token)).first()
-    if not record:
+    now = _now()
+    if not record or record.expires_at <= now:
         raise HTTPException(status_code=401, detail="Unauthorized")
     key = db.get(Key, record.key_id)
     if not key:
@@ -59,5 +69,8 @@ def key_for_token(db: Session, token: str) -> Key:
     if key.status != "active":
         raise HTTPException(status_code=403, detail="Clé suspendue")
     _require_pack(key)
+    if record.last_used_on != now.date():
+        record.last_used_on = now.date()
+        db.commit()
     return key
 

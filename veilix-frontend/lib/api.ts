@@ -421,14 +421,17 @@ export async function savePreferences(preferences: Partial<Pick<Preferences, 'le
   return jsonOrThrow(await fetchWithAuth('/preferences', { method: 'PATCH', body: JSON.stringify(preferences) }), 'Enregistrement impossible')
 }
 
-export type ApiToken = { id: number; name: string; prefix: string; created_at: string }
+export type ApiToken = { id: number; name: string; prefix: string; created_at: string; expires_at: string; last_used_on: string | null }
+
+export const API_TOKEN_LIFETIMES = [30, 90, 365] as const
+export type ApiTokenLifetime = typeof API_TOKEN_LIFETIMES[number]
 
 export async function getApiTokens(): Promise<ApiToken[]> {
   return jsonOrThrow(await fetchWithAuth('/api-tokens'), 'Clés indisponibles')
 }
 
-export async function createApiToken(name: string): Promise<ApiToken & { token: string }> {
-  return jsonOrThrow(await fetchWithAuth('/api-tokens', { method: 'POST', body: JSON.stringify({ name }) }), 'Création impossible')
+export async function createApiToken(name: string, expiresInDays: ApiTokenLifetime = 90): Promise<ApiToken & { token: string }> {
+  return jsonOrThrow(await fetchWithAuth('/api-tokens', { method: 'POST', body: JSON.stringify({ name, expires_in_days: expiresInDays }) }), 'Création impossible')
 }
 
 export async function revokeApiToken(id: number): Promise<void> {

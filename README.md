@@ -41,7 +41,7 @@ Calendrier : bêta privée sur invitation depuis le 1er décembre 2026, bêta pu
 | **Coupure depuis l'e-mail** | Un lien en bas de chaque message désactive l'alias, après confirmation |
 | **Statistiques** | Messages transférés et bloqués par alias, signalement d'un expéditeur inhabituel |
 | **Chiffrement PGP** | E-mails relayés chiffrés avec votre clé publique (PGP/MIME), objet et expéditeur compris si vous le souhaitez (RFC 9788) |
-| **Clés API** | Jetons `vlx_…` pour gérer vos alias par programme |
+| **Clés API** | Jetons `vlx_…` pour gérer vos alias par programme, valables 30, 90 ou 365 jours |
 | **Rapport hebdomadaire et export** | Résumé de l'activité et export complet de vos données en JSON |
 | **Domaines personnalisés** | Jusqu'à 3 domaines : alias au nom de votre choix, catch-all, réponses signées DKIM par votre domaine, contrôle DNS quotidien |
 

@@ -41,7 +41,7 @@ Timeline: invite-only private beta since December 1, 2026, public beta open to e
 | **Switch-off from the email** | A link at the bottom of each message disables the alias, after confirmation |
 | **Statistics** | Forwarded and blocked messages per alias, unusual sender flags |
 | **PGP encryption** | Forwarded emails encrypted with your public key (PGP/MIME), subject and sender included if you wish (RFC 9788) |
-| **API keys** | `vlx_…` tokens to manage your aliases programmatically |
+| **API keys** | `vlx_…` tokens to manage your aliases programmatically, valid for 30, 90 or 365 days |
 | **Weekly report and export** | Activity summary and full export of your data as JSON |
 | **Custom domains** | Up to 3 domains: aliases with the name you choose, catch-all, replies DKIM-signed by your domain, daily DNS check |
 

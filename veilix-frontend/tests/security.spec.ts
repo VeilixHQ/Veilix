@@ -89,7 +89,7 @@ test.describe('données hostiles renvoyées par l’API', () => {
 
   test('les paramètres les affichent comme du texte', async ({ page }) => {
     await serve(page, '/pgp', { configured: true, enabled: true, protect_headers: true, fingerprint: `ABCD${SVG}`, user_ids: [`Camille ${IMG}`], expires_at: null })
-    await serve(page, '/api-tokens', [{ id: 1, name: IMG, prefix: 'vlx_abcd', created_at: '2026-11-10T09:00:00Z', last_used_at: null }])
+    await serve(page, '/api-tokens', [{ id: 1, name: IMG, prefix: 'vlx_abcd', created_at: '2026-11-10T09:00:00Z', expires_at: '2027-02-08T09:00:00Z', last_used_on: null }])
     await serve(page, '/recovery', [{ id: 1, kind: 'passkey', label: SCRIPT, created_at: '2026-11-10T09:00:00Z', last_used_at: null }])
     await page.goto('/settings')
     await expect(page.getByText(`camille${IMG}@exemple.fr`).first()).toBeVisible()
