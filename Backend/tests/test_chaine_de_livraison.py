@@ -232,3 +232,15 @@ def test_le_journal_systeme_survit_au_redemarrage_pour_une_duree_courte():
     assert re.fullmatch(r"([1-9]|1[0-4])day", journal.get("MaxRetentionSec", ""))
     assert journal.get("SystemMaxUse")
     assert journal.get("ForwardToSyslog") == "no"
+
+
+def _plan_stalwart():
+    lignes = (DEPOT / "deploy" / "mail" / "plan.ndjson").read_text().splitlines()
+    return [json.loads(re.sub(r"\$\{[A-Z_]+\}", "1", ligne)) for ligne in lignes if ligne.strip()]
+
+
+def test_la_file_de_stalwart_expire_en_deux_jours():
+    plannings = [operation for operation in _plan_stalwart() if operation["object"] == "MtaDeliverySchedule"]
+    assert len(plannings) == 1 and plannings[0]["@type"] == "upsert" and plannings[0]["matchOn"] == ["name"]
+    expirations = {valeur["name"]: valeur["expiry"] for valeur in plannings[0]["value"].values()}
+    assert expirations == {nom: {"@type": "Ttl", "expire": 2 * 24 * 3600 * 1000} for nom in ("local", "remote")}
