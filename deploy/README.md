@@ -294,7 +294,7 @@ Ce test vérifie que `db-roles.sh` reste sûr quand `veilix_app` a placé des fo
 ./deploy/tests/caddy_api.sh
 ```
 
-Ce test lance Caddy avec le `Caddyfile` du dépôt devant un faux service : staging coupe la connexion d'une adresse absente de `STAGING_ALLOWED_IPS` sans calculer de hachage et ne demande le mot de passe qu'aux adresses autorisées, un message de 40 Mio passe, un corps de 43 Mio (annoncé ou non) et un JSON de 3 Mio sont refusés en `413`, l'ancienne route du hook de Stalwart (`/email/inbound/stalwart`) répond `404` depuis l'extérieur, le site `mx.veilix.fr` ne transmet que le défi ACME, et l'erreur `502` d'un service arrêté est journalisée sans IP, URI ni en-têtes.
+Ce test lance Caddy avec le `Caddyfile` du dépôt devant un faux service : staging coupe la connexion d'une adresse absente de `STAGING_ALLOWED_IPS` sans calculer de hachage et ne demande le mot de passe qu'aux adresses autorisées, la politique MTA-STS n'est servie (en `text/plain`, mode `testing`) que pour les noms de `MTA_STS_SITES`, un message de 40 Mio passe, un corps de 43 Mio (annoncé ou non) et un JSON de 3 Mio sont refusés en `413`, l'ancienne route du hook de Stalwart (`/email/inbound/stalwart`) répond `404` depuis l'extérieur, le site `mx.veilix.fr` ne transmet que le défi ACME, et l'erreur `502` d'un service arrêté est journalisée sans IP, URI ni en-têtes.
 
 ```bash
 ./deploy/tests/stalwart_bout_en_bout.sh
@@ -418,6 +418,38 @@ Pour `alias.staging.veilix.fr` d'abord, puis `alias.veilix.fr`. `mx.veilix.fr` a
 | `_dmarc.alias.staging.veilix.fr` | TXT | `v=DMARC1; p=none; adkim=s; aspf=s; rua=mailto:<adresse des rapports>` |
 
 Pour `alias.veilix.fr`, mêmes enregistrements, DMARC inchangé (`p=reject; adkim=s; aspf=s`). Publiez SPF et DKIM **avant** de changer le MX, et gardez les enregistrements de Mailgun jusqu'à la fin de la période de retour arrière.
+
+### MTA-STS et TLS-RPT (préparés, désactivés)
+
+Sans MTA-STS, un attaquant placé sur le chemin peut retirer `STARTTLS` de la réponse de `mx.veilix.fr` et obtenir la remise en clair. Le `Caddyfile` contient la politique (`mode: testing`, `mx: mx.veilix.fr`, `max_age: 86400`), servie à `https://mta-sts.<domaine>/.well-known/mta-sts.txt` pour les noms de `MTA_STS_SITES` seulement. Variable absente : seul le nom réservé `mta-sts.invalid` est déclaré, en HTTP, et Caddy ne demande aucun certificat.
+
+Prérequis : Stalwart présente un certificat valable pour `mx.veilix.fr` sur le port 25 (`ACME=true`, plus haut). Puis, pour `alias.veilix.fr` (même chose pour `alias.staging.veilix.fr`) :
+
+1. Créer les enregistrements du site de la politique, puis attendre leur propagation :
+
+| Nom | Type | Valeur |
+| --- | --- | --- |
+| `mta-sts.alias.veilix.fr` | A | IPv4 du serveur (celle de `api.veilix.fr`) |
+| `mta-sts.alias.veilix.fr` | AAAA | IPv6 du serveur (servi par Caddy, pas par Stalwart) |
+
+2. Déclarer les sites dans `edge/.env`, puis recréer Caddy, qui obtient les certificats :
+
+```bash
+cd /opt/veilix/deploy/edge && printf 'MTA_STS_SITES=mta-sts.alias.veilix.fr, mta-sts.alias.staging.veilix.fr\n' >> .env && docker compose up -d
+```
+
+```bash
+curl -s https://mta-sts.alias.veilix.fr/.well-known/mta-sts.txt
+```
+
+3. Publier la politique et l'adresse des rapports TLS :
+
+| Nom | Type | Valeur |
+| --- | --- | --- |
+| `_mta-sts.alias.veilix.fr` | TXT | `v=STSv1; id=20261214T000000` |
+| `_smtp._tls.alias.veilix.fr` | TXT | `v=TLSRPTv1; rua=mailto:<adresse des rapports>` |
+
+L'`id` (20 caractères alphanumériques au plus) change à chaque modification de la politique, sinon les serveurs gardent l'ancienne jusqu'à `max_age`. Après quelques semaines de rapports TLS sans échec, passer à `mode: enforce` et `max_age: 604800` dans le `Caddyfile`, recharger Caddy, puis changer l'`id`. Les domaines personnalisés des clients publient leur propre politique : elle n'est pas servie ici. DANE (enregistrement TLSA) demanderait DNSSEC sur `veilix.fr` : non préparé.
 
 ### Basculer une pile
 
