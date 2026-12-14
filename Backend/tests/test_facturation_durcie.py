@@ -235,3 +235,65 @@ def test_nouvelle_session_de_paiement_expire_la_precedente(client, db, lance, st
     for _ in range(2):
         assert client.post("/billing/checkout", headers=entetes(cle), json={"plan": "pro", "interval": "monthly"}).status_code == 200
     assert [s["status"] for s in stripe.sessions.values()] == ["expired", "open"]
+
+
+def _inscrit_depuis_presque_sept_jours(client, db):
+    cle = inscrire_sans_code(client)
+    compte = compte_de(db, cle)
+    compte.terms_accepted_at = beta_service.now_utc() - timedelta(days=7, minutes=-10)
+    db.commit()
+    return cle
+
+
+def test_purge_epargne_un_compte_dont_la_session_de_paiement_est_ouverte(client, db, lance, stripe):
+    from tests.outils_paiement import PRIX, envoyer_evenement
+
+    cle = _inscrit_depuis_presque_sept_jours(client, db)
+    assert client.post("/billing/checkout", headers=entetes(cle), json={"plan": "pro", "interval": "yearly"}).status_code == 200
+    compte = compte_de(db, cle)
+    assert beta_service.tick(db, beta_service.now_utc() + timedelta(minutes=20))["abandoned_signups"] == 0
+
+    stripe.abonnement("sub_paye", compte.stripe_customer_id, PRIX["pro_annuel"], statut="trialing")
+    evenement = {"client_reference_id": str(compte.id), "customer": compte.stripe_customer_id, "subscription": "sub_paye"}
+    assert envoyer_evenement(client, "checkout.session.completed", evenement).json() == {"status": "updated"}
+    assert compte_de(db, cle).status == "active"
+
+
+def test_purge_supprime_le_compte_une_fois_la_session_close(client, db, lance, stripe):
+    from app.core.keys import stored_key_id
+    from app.models.key import Key
+
+    cle = _inscrit_depuis_presque_sept_jours(client, db)
+    assert client.post("/billing/checkout", headers=entetes(cle), json={"plan": "pro", "interval": "yearly"}).status_code == 200
+    for session in stripe.sessions.values():
+        session["status"] = "expired"
+    assert beta_service.tick(db, beta_service.now_utc() + timedelta(minutes=20))["abandoned_signups"] == 1
+    db.expire_all()
+    assert db.query(Key).filter(Key.key_id == stored_key_id(cle)).first() is None
+
+
+def test_suppression_du_compte_expire_la_session_de_paiement_ouverte(client, db, lance, stripe):
+    cle = inscrire_sans_code(client)
+    assert client.post("/billing/checkout", headers=entetes(cle), json={"plan": "pro", "interval": "yearly"}).status_code == 200
+    assert client.delete("/key/me", headers=entetes(cle)).status_code == 204
+    assert [s["status"] for s in stripe.sessions.values()] == ["expired"]
+
+
+def test_paiement_recu_pour_un_compte_supprime_est_resilie_et_rembourse(client, db, lance, stripe):
+    from tests.outils_paiement import PRIX, envoyer_evenement
+
+    cle = inscrire_sans_code(client)
+    assert client.post("/billing/checkout", headers=entetes(cle), json={"plan": "pro", "interval": "yearly"}).status_code == 200
+    compte = compte_de(db, cle)
+    identifiant, client_stripe = compte.id, compte.stripe_customer_id
+    assert client.delete("/key/me", headers=entetes(cle)).status_code == 204
+
+    stripe.abonnement("sub_tardif", client_stripe, PRIX["pro_annuel"], statut="active")
+    stripe.facture_payee("sub_tardif", intention="pi_tardif")
+    evenement = {"client_reference_id": str(identifiant), "customer": client_stripe, "subscription": "sub_tardif"}
+    assert envoyer_evenement(client, "checkout.session.completed", evenement).json() == {"status": "canceled"}
+    assert stripe.abonnements["sub_tardif"]["status"] == "canceled"
+    assert [r["payment_intent"] for r in stripe.remboursements] == ["pi_tardif"]
+
+    assert envoyer_evenement(client, "checkout.session.completed", evenement).json() == {"status": "canceled"}
+    assert [r["idempotence"] for r in stripe.remboursements] == ["veilix-refund-in_1"]
