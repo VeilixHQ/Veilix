@@ -23,6 +23,7 @@ def _test_database_url() -> str:
 
 
 TEST_SIGNING_KEY = secrets.token_hex(32)
+PAIR_PROXY_LOCAL = ("127.0.0.1", 50000)
 
 os.environ.update({
     "DATABASE_URL": _test_database_url(),
@@ -130,7 +131,7 @@ def emails(monkeypatch):
 def client(emails):
     from app.main import app
 
-    return TestClient(app)
+    return TestClient(app, client=PAIR_PROXY_LOCAL)
 
 
 @pytest.fixture
@@ -235,7 +236,7 @@ def mailgun(monkeypatch):
 def client_reel(mailgun):
     from app.main import app
 
-    return TestClient(app)
+    return TestClient(app, client=PAIR_PROXY_LOCAL)
 
 
 @pytest.fixture

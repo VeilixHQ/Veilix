@@ -2,7 +2,7 @@ import ipaddress
 
 from fastapi import Request
 
-from app.core.config import CLIENT_IP_HEADER
+from app.core.config import CLIENT_IP_HEADER, TRUSTED_PROXIES
 
 MAX_HEADER_LENGTH = 256
 
@@ -17,8 +17,16 @@ def _normalize(value: str) -> str | None:
     return str(ip)
 
 
+def _trusted_peer(request: Request) -> bool:
+    peer = _normalize(request.client.host) if request.client else None
+    if not peer:
+        return False
+    address = ipaddress.ip_address(peer)
+    return any(address in network for network in TRUSTED_PROXIES)
+
+
 def _from_header(request: Request) -> str | None:
-    if not CLIENT_IP_HEADER:
+    if not CLIENT_IP_HEADER or not _trusted_peer(request):
         return None
     lines = request.headers.getlist(CLIENT_IP_HEADER)
     raw = lines[-1] if lines else ""

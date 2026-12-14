@@ -1,5 +1,6 @@
 import base64
 import binascii
+import ipaddress
 import os
 from urllib.parse import urlsplit
 
@@ -56,6 +57,17 @@ APP_ENV             = os.getenv("APP_ENV", "development").strip().lower()
 APP_ENVIRONMENTS    = ("development", "test", "staging", "production")
 IS_PRODUCTION       = APP_ENV in ("staging", "production")
 CLIENT_IP_HEADER    = os.getenv("CLIENT_IP_HEADER", "").strip()
+DEFAULT_TRUSTED_PROXIES = "127.0.0.0/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7"
+
+
+def parse_networks(raw: str) -> tuple:
+    return tuple(ipaddress.ip_network(item.strip(), strict=False) for item in raw.split(",") if item.strip())
+
+
+try:
+    TRUSTED_PROXIES = parse_networks(os.getenv("TRUSTED_PROXIES", "").strip() or DEFAULT_TRUSTED_PROXIES)
+except ValueError:
+    raise RuntimeError("TRUSTED_PROXIES doit être une liste d'adresses ou de réseaux séparés par des virgules, par exemple 127.0.0.1,172.16.0.0/12.") from None
 CORS_ORIGINS        = [
     origin.strip()
     for origin in os.getenv("CORS_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000").split(",")

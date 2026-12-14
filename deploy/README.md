@@ -15,6 +15,7 @@ deploy/
 ## Principes
 
 - Caddy tourne en réseau hôte : il voit l'adresse réelle des visiteurs, en IPv4 comme en IPv6, et la transmet à l'API dans `X-Real-IP` en écrasant toute valeur envoyée par le client.
+- L'API ne croit `X-Real-IP` (nom fixé par `CLIENT_IP_HEADER`) que si la connexion vient d'un proxy de confiance : `TRUSTED_PROXIES`, liste d'adresses ou de réseaux séparés par des virgules, vaut par défaut `127.0.0.0/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7` (boucle locale et réseaux privés de Docker, d'où arrivent les requêtes de Caddy par le port publié). Venue d'ailleurs, la requête est comptée sous l'adresse de son pair direct et l'en-tête est ignoré. Une valeur invalide empêche l'API de démarrer.
 - Les piles n'exposent leurs ports que sur `127.0.0.1` : `prod` sur 3000 (site) et 8000 (API), `staging` sur 3001 et 8001. Chaque pile a son propre réseau et sa propre base.
 - Seul Stalwart publie un port hors Caddy : le 25 (réception SMTP). Son serveur HTTP (`127.0.0.1:8080`) ne sert que le défi ACME : l'administration n'est ouverte qu'à l'intérieur de son conteneur.
 - Aucun journal d'accès HTTP. Le journal d'erreurs de Caddy est filtré : ni adresse IP, ni URI, ni en-têtes de requête.
