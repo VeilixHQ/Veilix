@@ -7,6 +7,15 @@ updates:
       day: monday
     cooldown:
       default-days: 7
+    open-pull-requests-limit: 3
+    groups:
+      mineures:
+        update-types:
+          - minor
+          - patch
+      majeures:
+        update-types:
+          - major
 
   - package-ecosystem: docker
     directories:
@@ -17,6 +26,15 @@ updates:
       day: monday
     cooldown:
       default-days: 7
+    open-pull-requests-limit: 3
+    groups:
+      mineures:
+        update-types:
+          - minor
+          - patch
+      majeures:
+        update-types:
+          - major
 
   - package-ecosystem: docker-compose
     directories:
@@ -29,6 +47,15 @@ updates:
       day: monday
     cooldown:
       default-days: 7
+    open-pull-requests-limit: 3
+    groups:
+      mineures:
+        update-types:
+          - minor
+          - patch
+      majeures:
+        update-types:
+          - major
 
   - package-ecosystem: pip
     directory: /Backend
@@ -38,6 +65,15 @@ updates:
     cooldown:
       default-days: 7
       semver-major-days: 14
+    open-pull-requests-limit: 3
+    groups:
+      mineures:
+        update-types:
+          - minor
+          - patch
+      majeures:
+        update-types:
+          - major
 
   - package-ecosystem: npm
     directories:
@@ -49,3 +85,12 @@ updates:
     cooldown:
       default-days: 7
       semver-major-days: 14
+    open-pull-requests-limit: 3
+    groups:
+      mineures:
+        update-types:
+          - minor
+          - patch
+      majeures:
+        update-types:
+          - major
