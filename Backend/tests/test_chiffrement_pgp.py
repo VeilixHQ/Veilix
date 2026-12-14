@@ -1,3 +1,4 @@
+import base64
 import email
 import warnings
 from email import policy
@@ -140,23 +141,45 @@ def test_pgp_reserve_au_pack(client, emails, paire):
     assert client.put("/pgp", headers=entetes(cle), json={"public_key": paire[1]}).json()["detail"] == "PACK_REQUIRED"
 
 
+SECRET_DU_CORPS = "Code secret sentinelle-corps-7f3a9c2e5b1d40868e21"
+SECRET_DE_LA_PIECE = b"%PDF-1.4 sentinelle-piece-c4d2a91f0b6e4733a5d8"
+
+
+def _formes_visibles(secret: bytes) -> list[bytes]:
+    formes = [secret]
+    for decalage in range(3):
+        encode = base64.b64encode(secret[decalage:])
+        formes.append(encode[4:len(encode) - 4])
+    return formes
+
+
+def _parties_decodees(mime: bytes) -> list[bytes]:
+    parties = email.message_from_bytes(mime, policy=policy.default).walk()
+    return [contenu for partie in parties if not partie.is_multipart() and isinstance(contenu := partie.get_payload(decode=True), bytes)]
+
+
 def test_message_transfere_chiffre_de_bout_en_bout(client, emails, envois_mime, paire):
     cle, alias = alias_pack(client, emails)
     client.put("/pgp", headers=entetes(cle), json={"public_key": paire[1]})
-    fichiers = [("attachment-1", ("facture.pdf", b"%PDF-1.4 secret", "application/pdf"))]
-    reponse = recevoir(client, alias["alias_email"], fichiers=fichiers, **{"body-plain": "Code secret 4242", "body-html": "<p>Code secret 4242</p>"})
+    fichiers = [("attachment-1", ("facture.pdf", SECRET_DE_LA_PIECE, "application/pdf"))]
+    reponse = recevoir(client, alias["alias_email"], fichiers=fichiers, **{"body-plain": SECRET_DU_CORPS, "body-html": f"<p>{SECRET_DU_CORPS}</p>"})
     assert reponse.json() == {"status": "forwarded"}
     assert emails == []
     destinataire, mime, _ = envois_mime[0]
     assert destinataire == "alice@example.com"
-    assert b"4242" not in mime and b"%PDF" not in mime
+    compact = mime.replace(b"=\r\n", b"").replace(b"\r\n", b"").replace(b"\n", b"")
+    decodees = _parties_decodees(mime)
+    for secret in (SECRET_DU_CORPS.encode(), SECRET_DE_LA_PIECE):
+        assert not [forme for forme in _formes_visibles(secret) if forme in compact]
+        assert not [contenu for contenu in decodees if secret in contenu]
+    assert b"%PDF" not in mime
     exterieur, interieur = dechiffrer(paire[0], mime)
     assert exterieur["To"] == "alice@example.com"
     assert exterieur["Reply-To"].startswith("reply+")
     textes = [part.get_content() for part in interieur.walk() if part.get_content_type() in ("text/plain", "text/html")]
-    assert any("Code secret 4242" in texte for texte in textes)
+    assert any(SECRET_DU_CORPS in texte for texte in textes)
     pieces = [part for part in interieur.walk() if part.get_filename() == "facture.pdf"]
-    assert pieces and pieces[0].get_content() == b"%PDF-1.4 secret"
+    assert pieces and pieces[0].get_content() == SECRET_DE_LA_PIECE
 
 
 def test_desactiver_pgp_retablit_le_transfert_en_clair(client, emails, envois_mime, paire):
