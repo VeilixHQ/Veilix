@@ -8,7 +8,7 @@ declare -A previous=()
 
 remember() {
 	local container image
-	for container in $(docker ps --format '{{.Names}}' --filter "label=com.docker.compose.project=$1"); do
+	for container in $(docker ps -a --format '{{.Names}}' --filter "label=com.docker.compose.project=$1"); do
 		image="$(docker inspect -f '{{.Config.Image}}' "$container")"
 		[[ "$image" == *@sha256:* ]] && continue
 		previous["$image"]="${image%%:*}:avant-maj"

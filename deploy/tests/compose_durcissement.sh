@@ -90,8 +90,8 @@ else:
         problems.append("app/migrate : les migrations ne tournent pas avec veilix_app")
     if migrate_env.get("POSTGRES_PASSWORD"):
         problems.append("app/migrate : POSTGRES_PASSWORD transmis aux migrations")
-    if migrate.get("image") != app["api"].get("image"):
-        problems.append("app/migrate : image différente de celle de l'API")
+    if migrate.get("build") != app["api"].get("build"):
+        problems.append("app/migrate : construit autrement que l'API")
     if (app["api"].get("depends_on") or {}).get("migrate", {}).get("condition") != "service_completed_successfully":
         problems.append("app/api : démarre sans attendre la fin des migrations")
 for problem in sorted(set(problems)):
