@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 
-from sqlalchemy import Column, DateTime, ForeignKey, Integer, String
+from sqlalchemy import Column, Date, DateTime, ForeignKey, Integer, String
 
 from app.db.base import Base
 
@@ -18,3 +18,5 @@ class ApiToken(Base):
     token_hash = Column(String(64), nullable=False, unique=True, index=True)
     prefix = Column(String(16), nullable=False)
     created_at = Column(DateTime, nullable=False, default=_utc_now)
+    expires_at = Column(DateTime, nullable=False)
+    last_used_on = Column(Date, nullable=True)

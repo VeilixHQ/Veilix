@@ -1,6 +1,6 @@
 'use client'
 import { useEffect, useState } from 'react'
-import { ApiError, ApiToken, createApiToken, getApiTokens, revokeApiToken } from '@/lib/api'
+import { API_TOKEN_LIFETIMES, ApiError, ApiToken, ApiTokenLifetime, createApiToken, getApiTokens, revokeApiToken } from '@/lib/api'
 import { FT, errorMessage } from '@/lib/translations-features'
 import type { Lang } from '@/lib/translations'
 import { CopyButton, PackUpsell, isPack } from './shared'
@@ -10,6 +10,7 @@ export function ApiTokensPanel({ lang, plan, apiUrl, onToast }: { lang: Lang; pl
   const t = FT[lang].settings
   const [tokens, setTokens] = useState<ApiToken[] | null>(null)
   const [name, setName] = useState('')
+  const [lifetime, setLifetime] = useState<ApiTokenLifetime>(90)
   const [created, setCreated] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -27,7 +28,7 @@ export function ApiTokensPanel({ lang, plan, apiUrl, onToast }: { lang: Lang; pl
     if (!name.trim()) return
     setBusy(true)
     try {
-      const token = await createApiToken(name.trim())
+      const token = await createApiToken(name.trim(), lifetime)
       setTokens(prev => [token, ...(prev || [])])
       setCreated(token.token)
       setName('')
@@ -48,6 +49,8 @@ export function ApiTokensPanel({ lang, plan, apiUrl, onToast }: { lang: Lang; pl
     }
   }
 
+  const formatDay = (value: string) => new Date(value).toLocaleDateString(lang === 'fr' ? 'fr-FR' : 'en-GB')
+
   const example = `curl ${apiUrl}/alias \\\n  -H "Authorization: Bearer ${created ?? 'vlx_...'}"`
 
   return (
@@ -56,6 +59,9 @@ export function ApiTokensPanel({ lang, plan, apiUrl, onToast }: { lang: Lang; pl
       <p className="set-desc">{t.apiDesc}</p>
       <form onSubmit={create} className="set-inline">
         <input value={name} onChange={e => setName(e.target.value.slice(0, 64))} placeholder={t.apiNamePlaceholder} aria-label={t.apiName} className="ui-input" />
+        <select value={lifetime} onChange={e => setLifetime(Number(e.target.value) as ApiTokenLifetime)} aria-label={t.apiLifetime} className="ui-input">
+          {API_TOKEN_LIFETIMES.map(days => <option key={days} value={days}>{t.apiLifetimeDays(days)}</option>)}
+        </select>
         <Button variant="primary" size="sm" action="key" type="submit" disabled={busy || !name.trim()}>{t.apiCreate}</Button>
       </form>
       {created && (
@@ -79,7 +85,7 @@ export function ApiTokensPanel({ lang, plan, apiUrl, onToast }: { lang: Lang; pl
             <li key={token.id}>
               <div className="set-list__main">
                 <div className="set-list__name">{token.name}</div>
-                <div className="set-list__meta"><span className="set-list__meta--mono">{token.prefix}…</span>, {lang === 'fr' ? 'créé le' : 'created'} {new Date(token.created_at).toLocaleDateString(lang === 'fr' ? 'fr-FR' : 'en-GB')}</div>
+                <div className="set-list__meta"><span className="set-list__meta--mono">{token.prefix}…</span>, {lang === 'fr' ? 'créé le' : 'created'} {formatDay(token.created_at)}, {new Date(token.expires_at) <= new Date() ? t.apiExpired : `${t.apiExpires} ${formatDay(token.expires_at)}`}, {token.last_used_on ? `${t.apiLastUsed} ${formatDay(token.last_used_on)}` : t.apiNeverUsed}</div>
               </div>
               <DeleteButton size="sm" label={t.apiRevoke} openWidth={150} onClick={() => revoke(token.id)} />
             </li>
