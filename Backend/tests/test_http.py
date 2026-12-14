@@ -50,7 +50,7 @@ def test_en_production_documentation_masquee_et_hsts_actif():
     assert resultat.returncode == 0, resultat.stderr
     codes, hsts = resultat.stdout.strip().splitlines()
     assert codes == "404 404 404"
-    assert hsts.startswith("max-age=")
+    assert hsts == "max-age=31536000; includeSubDomains"
 
 
 def test_ip_cliente_ignore_les_en_tetes_par_defaut(client):
