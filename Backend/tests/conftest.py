@@ -29,6 +29,7 @@ os.environ.update({
     "APP_ENV": "development",
     "ENCRYPTION_KEY": base64.urlsafe_b64encode(secrets.token_bytes(32)).decode(),
     "HMAC_SECRET": secrets.token_hex(32),
+    "EMAIL_PROVIDER": "mailgun",
     "MAILGUN_SIGNING_KEY": TEST_SIGNING_KEY,
     "MAILGUN_API_KEY": "cle-de-test",
     "MAILGUN_DOMAIN": "mg.veilix-tests.fr",
