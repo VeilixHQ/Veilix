@@ -3,6 +3,7 @@ import logging
 import re
 from email.utils import getaddresses, parseaddr
 
+import idna
 from publicsuffixlist import PublicSuffixList
 
 SPF_HEADER = "x-mailgun-spf"
@@ -43,10 +44,11 @@ def comparable_domain(domain: str) -> str:
     domain = (domain or "").strip().rstrip(".").lower()
     if not domain:
         return ""
-    try:
-        domain = domain.encode("idna").decode("ascii").lower()
-    except UnicodeError:
-        return ""
+    if not domain.isascii():
+        try:
+            domain = idna.encode(domain, uts46=True).decode("ascii")
+        except UnicodeError:
+            return ""
     return domain if DOMAIN_FORM.match(domain) else ""
 
 
