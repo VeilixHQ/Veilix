@@ -19,8 +19,6 @@ def main() -> None:
         if args.dry_run:
             print(f"Champs à convertir : {remaining(db) + remaining_service(db)}.")
             return
-        converted = convert(db) + convert_service(db)
-        db.commit()
         rewrapped = 0
         if args.rewrap:
             for key_id in [row[0] for row in db.query(Key.id).filter(Key.dek_wrapped.isnot(None)).order_by(Key.id).all()]:
@@ -31,6 +29,8 @@ def main() -> None:
                 if rewrap(db, service_key, config.KEK_PROVIDER):
                     rewrapped += 1
                     db.commit()
+        converted = convert(db) + convert_service(db)
+        db.commit()
         print(f"Champs convertis : {converted}. Clés de compte ré-enveloppées : {rewrapped}. Restants : {remaining(db) + remaining_service(db)}.")
     finally:
         db.close()

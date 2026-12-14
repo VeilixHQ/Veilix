@@ -1,4 +1,5 @@
 import base64
+import binascii
 import os
 from functools import lru_cache
 
@@ -27,7 +28,10 @@ def _b64(data: bytes) -> str:
 
 
 def _unb64(data: str) -> bytes:
-    return base64.b64decode(data)
+    try:
+        return base64.b64decode(data, validate=True)
+    except (binascii.Error, ValueError) as error:
+        raise KekError("Service de gestion des clés : réponse illisible.") from error
 
 
 @lru_cache(maxsize=1)
@@ -59,9 +63,24 @@ def _post(url: str, headers: dict, body: dict) -> dict:
         response = httpx.post(url, headers=headers, json=body, timeout=TIMEOUT_SECONDS)
     except httpx.HTTPError as error:
         raise KekError("Service de gestion des clés injoignable.") from error
-    if response.status_code >= 300:
+    if response.status_code != 200:
         raise KekError(f"Service de gestion des clés : réponse {response.status_code}.")
-    return response.json()
+    try:
+        data = response.json()
+    except ValueError as error:
+        raise KekError("Service de gestion des clés : réponse illisible.") from error
+    if not isinstance(data, dict):
+        raise KekError("Service de gestion des clés : réponse illisible.")
+    return data
+
+
+def _field(data: dict, *path: str) -> str:
+    value = data
+    for name in path:
+        value = value.get(name) if isinstance(value, dict) else None
+    if not isinstance(value, str) or not value:
+        raise KekError("Service de gestion des clés : réponse incomplète.")
+    return value
 
 
 def _transit_url(operation: str) -> str:
@@ -74,12 +93,12 @@ def _transit_headers() -> dict:
 
 def _transit_wrap(dek: bytes) -> str:
     data = _post(_transit_url("encrypt"), _transit_headers(), {"plaintext": _b64(dek)})
-    return TRANSIT_PREFIX + data["data"]["ciphertext"]
+    return TRANSIT_PREFIX + _field(data, "data", "ciphertext")
 
 
 def _transit_unwrap(wrapped: str) -> bytes:
     data = _post(_transit_url("decrypt"), _transit_headers(), {"ciphertext": wrapped[len(TRANSIT_PREFIX):]})
-    return _unb64(data["data"]["plaintext"])
+    return _unb64(_field(data, "data", "plaintext"))
 
 
 def _scaleway_url(operation: str) -> str:
@@ -92,12 +111,12 @@ def _scaleway_headers() -> dict:
 
 def _scaleway_wrap(dek: bytes) -> str:
     data = _post(_scaleway_url("encrypt"), _scaleway_headers(), {"plaintext": _b64(dek)})
-    return SCALEWAY_PREFIX + data["ciphertext"]
+    return SCALEWAY_PREFIX + _field(data, "ciphertext")
 
 
 def _scaleway_unwrap(wrapped: str) -> bytes:
     data = _post(_scaleway_url("decrypt"), _scaleway_headers(), {"ciphertext": wrapped[len(SCALEWAY_PREFIX):]})
-    return _unb64(data["plaintext"])
+    return _unb64(_field(data, "plaintext"))
 
 
 WRAPPERS = {"local": _local_wrap, "transit": _transit_wrap, "scaleway": _scaleway_wrap}
@@ -115,7 +134,12 @@ def wrap(dek: bytes, provider: str | None = None) -> str:
     return WRAPPERS[provider or config.KEK_PROVIDER](dek)
 
 
-def unwrap(wrapped: str) -> bytes:
+def unwrap(wrapped: str, *, migration: bool = False) -> bytes:
+    provider = provider_of(wrapped)
+    if provider is None:
+        raise KekError("Format de clé enveloppée inconnu.")
+    if config.APP_ENV == "production" and provider != config.KEK_PROVIDER and not migration:
+        raise KekError("Clé enveloppée par un autre fournisseur que celui configuré.")
     for prefix, unwrapper in UNWRAPPERS:
         if wrapped.startswith(prefix):
             return unwrapper(wrapped)
