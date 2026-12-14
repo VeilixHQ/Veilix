@@ -2,7 +2,8 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { ContentShell } from '@/components/content/ContentShell'
 import { articleJsonLd, pageMetadata } from '@/lib/seo'
-import { InlineWaitlist } from '@/components/InlineWaitlist'
+import { TableScroll } from '@/components/content/TableScroll'
+import { JsonLd } from '@/components/JsonLd'
 
 const PATH = '/alias-email-anonyme'
 const TITLE = 'Alias email : protégez votre adresse avec un alias mail par site'
@@ -18,26 +19,26 @@ const FAQ = [
   { q: "Que faire si un alias reçoit du spam ?", a: "Désactivez-le en un clic : les messages ne vous sont plus relayés. Vous pouvez aussi bloquer un expéditeur ou un domaine entier sans désactiver l'alias." },
   { q: 'Veilix stocke-t-il mes e-mails ?', a: "Non. Les messages sont relayés sans être enregistrés. La page Transparence détaille les seules données conservées." },
   { q: 'Où sont hébergées les données ?', a: "L'API, la base de données et l'acheminement des e-mails sont hébergés dans l'Union européenne." },
-  { q: 'Combien coûte Veilix ?', a: "L'offre Pro coûte 5,99 € par mois ou 53,88 € par an, le Pack de lancement 82,80 € par an, et des crédits permettent d'acheter des alias à l'unité dès 2,39 € les 10. Un essai gratuit de 14 jours est proposé, moyen de paiement requis." },
+  { q: 'Combien coûte Veilix ?', a: "L'offre Pro coûte 4,50 € par mois ou 36 € par an, le Pack de lancement 49 € par an. Prix TTC, TVA non applicable (article 293 B du CGI). Un essai gratuit de 14 jours est proposé, moyen de paiement requis." },
 ]
 
 export const metadata: Metadata = pageMetadata({ path: PATH, title: 'Alias email : créer un alias mail par site | Veilix', description: DESCRIPTION })
 
 function Table({ head, rows }: { head: string[]; rows: string[][] }) {
   return (
-    <div className="table-wrap">
+    <TableScroll label={`Tableau : ${head.join(', ')}`}>
       <table>
         <thead><tr>{head.map(h => <th key={h}>{h}</th>)}</tr></thead>
         <tbody>{rows.map(r => <tr key={r[0]}>{r.map((c, i) => <td key={i}>{c}</td>)}</tr>)}</tbody>
       </table>
-    </div>
+    </TableScroll>
   )
 }
 
 export default function AliasEmailAnonyme() {
   return (
     <ContentShell breadcrumb="Alias email">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(articleJsonLd({ path: PATH, title: TITLE, description: DESCRIPTION, published: PUBLISHED, modified: UPDATED, breadcrumb: 'Alias email', faq: FAQ })) }} />
+      <JsonLd data={articleJsonLd({ path: PATH, title: TITLE, description: DESCRIPTION, published: PUBLISHED, modified: UPDATED, breadcrumb: 'Alias email', faq: FAQ })} />
 
       <h1>Alias email : protégez votre adresse avec un alias mail par site</h1>
       <p className="lead">Un alias email est une adresse intermédiaire, comme <code>x7k2m9pl4q@alias.veilix.fr</code>, que vous donnez à un site à la place de votre adresse e-mail personnelle. Les messages reçus sur l&apos;alias vous sont relayés, et le site ne connaît jamais votre adresse personnelle.</p>
@@ -57,6 +58,7 @@ export default function AliasEmailAnonyme() {
         <li><strong>Moins de spam</strong> : si un alias reçoit des messages indésirables, vous le désactivez sans toucher à votre adresse personnelle.</li>
         <li><strong>Savoir qui revend votre adresse</strong> : un alias par site permet d&apos;identifier immédiatement l&apos;origine d&apos;une fuite ou d&apos;une revente.</li>
         <li><strong>Limiter l&apos;impact des fuites de données</strong> : si un site est piraté, seul l&apos;alias est exposé. Pour savoir si votre adresse actuelle a déjà fuité, suivez notre guide <Link href="/adresse-mail-piratee">adresse mail piratée</Link>.</li>
+        <li><strong>Écrire sans révéler votre adresse</strong> : notre guide détaille comment <Link href="/blog/envoyer-un-mail-anonyme">envoyer un mail anonyme</Link> et ce qui peut encore vous identifier.</li>
         <li><strong>Éviter le pistage entre sites</strong> : votre adresse personnelle ne sert plus d&apos;identifiant commun à tous vos comptes.</li>
         <li><strong>Garder le contrôle</strong> : vous coupez un alias quand vous voulez, au lieu de dépendre d&apos;un lien de désinscription.</li>
       </ul>
@@ -83,8 +85,8 @@ export default function AliasEmailAnonyme() {
       <p>Pour choisir un service dédié, comparez la confidentialité, l&apos;hébergement et le prix : notre <Link href="/comparatif/meilleurs-alias-email">comparatif des services d&apos;alias email</Link> met Veilix face à SimpleLogin, Proton Pass, addy.io, Firefox Relay et DuckDuckGo, en reconnaissant leurs points forts.</p>
 
       <h2 id="sans-mot-de-passe">Une inscription sans mot de passe</h2>
-      <p>Veilix ne vous demande ni identifiant ni mot de passe. Votre navigateur génère une clé cryptographique et une phrase de récupération de 12 mots (norme BIP39), que vous seul possédez. Pour retrouver votre accès sur un autre appareil, vous saisissez ces 12 mots.</p>
-      <p>Pendant la bêta, une adresse de contact est demandée : elle sert uniquement à communiquer avec vous pendant le test, est chiffrée et ne sert jamais à vous connecter. Il n&apos;existe pas de récupération par e-mail : si vous perdez votre phrase de récupération, Veilix ne peut pas restaurer votre accès. Le détail figure sur la page <Link href="/transparence">Transparence</Link>.</p>
+      <p>Veilix ne vous demande ni identifiant ni mot de passe. Votre navigateur génère une clé cryptographique, que vous seul possédez. Pour retrouver votre accès sur un autre appareil, vous utilisez une passkey (Face ID, empreinte, Windows Hello), un fichier de récupération ou une phrase de 12 mots (norme BIP39), au choix.</p>
+      <p>Pendant la bêta, une adresse de contact est demandée : elle sert uniquement à communiquer avec vous pendant le test, est chiffrée et ne sert jamais à vous connecter. Il n&apos;existe pas de récupération par e-mail : si vous perdez tous vos moyens de récupération, Veilix ne peut pas restaurer votre accès. Le détail figure sur la page <Link href="/transparence">Transparence</Link>.</p>
 
       <h2 id="differences">Ce qui distingue Veilix</h2>
       <Table
@@ -92,11 +94,11 @@ export default function AliasEmailAnonyme() {
         rows={[
           ['Code source', 'Entièrement open source, sous licence AGPL-3.0'],
           ['Hébergement', "API, base de données et acheminement des e-mails dans l'Union européenne"],
-          ['Inscription', 'Clé générée dans le navigateur, phrase de récupération de 12 mots, sans mot de passe'],
+          ['Inscription', 'Clé générée dans le navigateur, récupération par passkey, fichier ou phrase de 12 mots, sans mot de passe'],
           ['Adresses de destination', 'Chiffrées en AES-256-GCM dans la base de données'],
           ['Contenu des e-mails', 'Relayé sans être stocké, aucun journal d’activité'],
           ['Chiffrement des messages', 'PGP/MIME avec votre clé publique (Pack de lancement)'],
-          ['Protection', "Blocage d'expéditeurs par adresse ou par domaine, alertes de fuite, contrôles SPF, DKIM et DMARC"],
+          ['Protection', "Blocage d'expéditeurs par adresse ou par domaine, signalement des expéditeurs inhabituels, blocage en un clic depuis l'e-mail, contrôles SPF, DKIM et DMARC"],
           ['Automatisation', 'Clés API pour gérer vos alias par programme (Pack de lancement)'],
         ]}
       />
@@ -105,9 +107,8 @@ export default function AliasEmailAnonyme() {
       <Table
         head={['Offre', 'Prix', 'Points clés']}
         rows={[
-          ['Pro', '5,99 € / mois ou 53,88 € / an', "100 alias actifs, réponse depuis l'alias, pièces jointes, tags, 3 boîtes de destination, blocage d'expéditeurs"],
-          ['Pack de lancement', '82,80 € / an, limité à 100 exemplaires', 'Tout le Pro, alias illimités, 10 boîtes de destination, chiffrement PGP, API, alertes de fuite en temps réel'],
-          ['Crédits', 'Dès 2,39 € les 10 alias', 'Des alias à l’unité, sans abonnement'],
+          ['Pro', '4,50 € / mois ou 36 € / an', "100 alias actifs, réponse depuis l'alias, pièces jointes, notes, 3 boîtes de réception, blocage d'expéditeurs"],
+          ['Pack de lancement', '49 € / an, limité à 100 exemplaires', 'Tout le Pro, alias illimités, 10 boîtes de destination, chiffrement PGP, API, signalement des expéditeurs inhabituels'],
         ]}
       />
       <p>Veilix n&apos;a pas d&apos;offre gratuite : il est financé uniquement par ses abonnés, sans publicité ni revente de données. Un essai gratuit de 14 jours est proposé, moyen de paiement requis. Détail complet sur la page <Link href="/pricing">Tarifs</Link>.</p>
@@ -122,10 +123,7 @@ export default function AliasEmailAnonyme() {
           <p>{item.a}</p>
         </details>
       ))}
-      <p style={{ marginTop: 18 }}>D&apos;autres réponses sur la page <Link href="/faq">FAQ</Link>.</p>
-
-      <h2 id="essayer">Essayer Veilix</h2>
-      <InlineWaitlist pitch="Un alias par site : votre adresse personnelle reste privée, et vous coupez celui qui reçoit du spam." />
+      <p className="content-follow">D&apos;autres réponses sur la page <Link href="/faq">FAQ</Link>.</p>
     </ContentShell>
   )
 }

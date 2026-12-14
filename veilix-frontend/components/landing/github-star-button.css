@@ -1,0 +1,89 @@
+/*
+ * From Uiverse.io by elijahgummer - https://uiverse.io/elijahgummer/unlucky-rattlesnake-65
+ * MIT License, Copyright (c) elijahgummer (Elijah W Gummer)
+ */
+.vx-star {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: var(--t-sm);
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  text-decoration: none;
+  box-shadow: 0 1px 2px rgba(var(--ink-rgb), 0.05);
+  transition: background-color var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease), transform var(--dur-0) var(--ease);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.vx-star:hover {
+  background: var(--veil-1);
+  border-color: var(--ink-3);
+}
+
+.vx-star:active {
+  transform: scale(0.98);
+}
+
+.vx-star:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--link);
+}
+
+.vx-star__main {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.vx-star__gh {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
+.vx-star__count {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding-left: 10px;
+  border-left: 1px solid var(--line);
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.vx-star__icon {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  color: var(--ink-3);
+  transition: color var(--dur-1) var(--ease);
+}
+
+.vx-star:hover .vx-star__icon,
+.vx-star:focus-visible .vx-star__icon {
+  color: var(--warn);
+}
+
+.vx-star__num {
+  animation: vx-star-count-in var(--dur-3) var(--ease) both;
+}
+
+@keyframes vx-star-count-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (max-width: 420px) {
+  .vx-star {
+    width: 100%;
+    justify-content: center;
+  }
+}

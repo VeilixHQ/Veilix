@@ -1,0 +1,480 @@
+import hashlib
+import hmac
+import json
+import logging
+import time
+from datetime import datetime, timedelta, timezone
+from urllib.parse import urlencode
+
+import httpx
+from fastapi import HTTPException
+from sqlalchemy.orm import Session
+
+from app import plans
+from app.core import config
+from app.core.envelope import contact_of
+from app.models.access_code import AccessCode
+from app.models.key import Key
+from app.services import email_service, pack_service
+
+logger = logging.getLogger("veilix.billing")
+
+SIGNATURE_TOLERANCE_SECONDS = 300
+ACCESS_STATUSES = ("trialing", "active", "past_due")
+ENDED_STATUSES = ("canceled", "incomplete_expired")
+SEAT_RELEASE_STATUSES = ("canceled", "unpaid", "incomplete_expired")
+INTERVALS = ("monthly", "yearly")
+TESTER_CODES = ("used", "revoked")
+PLANS = ("pro", "pack")
+SUBSCRIPTION_EVENTS = ("customer.subscription.created", "customer.subscription.updated", "customer.subscription.deleted")
+CLOSED = "Le paiement en ligne n'est pas encore ouvert."
+UNAVAILABLE = "Paiement indisponible pour le moment. Réessayez plus tard."
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+def configured() -> bool:
+    return all((
+        config.STRIPE_SECRET_KEY,
+        config.STRIPE_WEBHOOK_SECRET,
+        config.STRIPE_PRICE_PRO_MONTHLY,
+        config.STRIPE_PRICE_PRO_YEARLY,
+        config.STRIPE_PRICE_PACK_YEARLY,
+    ))
+
+
+def _prices() -> dict[tuple[str, str], str]:
+    return {
+        ("pro", "monthly"): config.STRIPE_PRICE_PRO_MONTHLY,
+        ("pro", "yearly"): config.STRIPE_PRICE_PRO_YEARLY,
+        ("pack", "yearly"): config.STRIPE_PRICE_PACK_YEARLY,
+    }
+
+
+def plan_of_price(price_id: str | None) -> str | None:
+    for (plan, _), price in _prices().items():
+        if price and price == price_id:
+            return plan
+    return None
+
+
+def _missing(response: httpx.Response) -> bool:
+    if response.status_code == 404:
+        return True
+    try:
+        error = response.json().get("error") or {}
+    except (ValueError, AttributeError):
+        return False
+    return response.status_code < 500 and isinstance(error, dict) and error.get("code") == "resource_missing"
+
+
+def _request(method: str, path: str, data: dict | None = None, idempotency: str | None = None, missing_ok: bool = False) -> dict | None:
+    headers = {"Idempotency-Key": idempotency} if idempotency else None
+    try:
+        response = httpx.request(
+            method,
+            f"{config.STRIPE_API_URL}/v1/{path}",
+            auth=(config.STRIPE_SECRET_KEY, ""),
+            data=data,
+            headers=headers,
+            timeout=httpx.Timeout(20.0, connect=5.0),
+        )
+    except httpx.HTTPError as exc:
+        logger.error("Stripe injoignable : %s", type(exc).__name__)
+        raise HTTPException(status_code=502, detail=UNAVAILABLE)
+    if missing_ok and _missing(response):
+        return None
+    if response.status_code >= 400:
+        logger.error("Stripe a refusé la requête %s (HTTP %d).", path.split("/")[0], response.status_code)
+        raise HTTPException(status_code=502, detail=UNAVAILABLE)
+    return response.json()
+
+
+def is_beta_tester(db: Session, key: Key) -> bool:
+    query = db.query(AccessCode.id).filter(AccessCode.key_id == key.id, AccessCode.phase == "private", AccessCode.status == "used")
+    return query.first() is not None
+
+
+def has_access(key: Key, now: datetime | None = None) -> bool:
+    if key.subscription_status != "past_due":
+        return key.subscription_status in ACCESS_STATUSES
+    now = now or _now()
+    grace = timedelta(days=config.PAST_DUE_GRACE_DAYS)
+    if key.past_due_since and now >= key.past_due_since + grace:
+        return False
+    return key.billing_period_end is None or now < key.billing_period_end + grace
+
+
+def payment_due(now: datetime) -> bool:
+    return configured() and config.LAUNCH_AT is not None and now >= config.LAUNCH_AT
+
+
+def _is_admin(key: Key) -> bool:
+    return bool(key.is_admin) or key.key_id in plans.ADMIN_KEYS
+
+
+def _private_tester(db: Session, key: Key) -> bool:
+    query = db.query(AccessCode.id).filter(AccessCode.key_id == key.id, AccessCode.phase == "private", AccessCode.status.in_(TESTER_CODES))
+    return query.first() is not None
+
+
+def status_after_suspension(db: Session, key: Key, now: datetime | None = None) -> str:
+    now = now or _now()
+    if _is_admin(key) or has_access(key, now):
+        return "active"
+    if _private_tester(db, key) and not payment_due(now):
+        return "active"
+    return "pending_payment"
+
+
+def _customer(db: Session, key: Key) -> str:
+    if key.stripe_customer_id:
+        return key.stripe_customer_id
+    customer = _request("POST", "customers", {"metadata[veilix_key]": str(key.id)}, idempotency=f"veilix-customer-{key.id}")
+    key.stripe_customer_id = customer["id"]
+    db.commit()
+    return key.stripe_customer_id
+
+
+def _trial(db: Session, key: Key, now: datetime) -> dict:
+    if key.stripe_subscription_id:
+        return {}
+    if is_beta_tester(db, key) and config.BETA_TESTER_FREE_DAYS > 0:
+        start = max(now, config.LAUNCH_AT) if config.LAUNCH_AT else now
+        end = start + timedelta(days=config.BETA_TESTER_FREE_DAYS)
+        return {"subscription_data[trial_end]": str(int(end.replace(tzinfo=timezone.utc).timestamp()))}
+    if config.TRIAL_DAYS > 0:
+        return {"subscription_data[trial_period_days]": str(config.TRIAL_DAYS)}
+    return {}
+
+
+def checkout_url(db: Session, key: Key, plan: str, interval: str, now: datetime | None = None) -> str:
+    now = now or _now()
+    if not configured():
+        raise HTTPException(status_code=503, detail=CLOSED)
+    if key.status == "suspended":
+        raise HTTPException(status_code=403, detail="Clé suspendue")
+    if key.subscription_status in ACCESS_STATUSES:
+        raise HTTPException(status_code=409, detail="Un abonnement est déjà actif : gérez-le depuis votre tableau de bord.")
+    if plan not in PLANS or interval not in INTERVALS:
+        raise HTTPException(status_code=400, detail="Offre inconnue.")
+    if plan == "pack":
+        interval = "yearly"
+        if key.founder_number is None and pack_service.availability(db)["remaining"] <= 0:
+            raise HTTPException(status_code=409, detail="Le Pack de lancement est épuisé.")
+    customer = _customer(db, key)
+    expire_open_sessions(customer)
+    data = {
+        "mode": "subscription",
+        "customer": customer,
+        "client_reference_id": str(key.id),
+        "line_items[0][price]": _prices()[(plan, interval)],
+        "line_items[0][quantity]": "1",
+        "payment_method_collection": "always",
+        "subscription_data[metadata][veilix_key]": str(key.id),
+        "locale": "fr",
+        "success_url": f"{config.FRONTEND_URL}/dashboard?paiement=ok",
+        "cancel_url": f"{config.FRONTEND_URL}/pricing?paiement=requis",
+        **_trial(db, key, now),
+    }
+    return _request("POST", "checkout/sessions", data)["url"]
+
+
+def portal_url(key: Key) -> str:
+    if not configured():
+        raise HTTPException(status_code=503, detail=CLOSED)
+    if not key.stripe_customer_id:
+        raise HTTPException(status_code=404, detail="Aucun abonnement à gérer.")
+    session = _request("POST", "billing_portal/sessions", {"customer": key.stripe_customer_id, "return_url": f"{config.FRONTEND_URL}/dashboard"})
+    return session["url"]
+
+
+def _list(path: str, **filters: str) -> list[dict]:
+    listing = _request("GET", f"{path}?{urlencode({**filters, 'limit': '100'})}") or {}
+    return [item for item in listing.get("data") or [] if isinstance(item, dict) and item.get("id")]
+
+
+def open_sessions(customer: str) -> list[dict]:
+    return _list("checkout/sessions", customer=customer, status="open")
+
+
+def expire_open_sessions(customer: str) -> None:
+    for session in open_sessions(customer):
+        try:
+            _request("POST", f"checkout/sessions/{session['id']}/expire", missing_ok=True)
+        except HTTPException:
+            logger.warning("Session de paiement déjà close : expiration inutile.")
+
+
+def _cancel(subscription_id: str) -> None:
+    path = f"subscriptions/{subscription_id}"
+    subscription = _request("GET", path, missing_ok=True)
+    if subscription is None:
+        logger.warning("Abonnement Stripe introuvable : considéré comme déjà résilié.")
+        return
+    if subscription.get("status") not in ENDED_STATUSES and _request("DELETE", path, missing_ok=True) is None:
+        logger.warning("Abonnement Stripe disparu pendant la résiliation : considéré comme déjà résilié.")
+
+
+def _payment_intent(invoice: dict) -> str | None:
+    intent = invoice.get("payment_intent")
+    if isinstance(intent, dict):
+        intent = intent.get("id")
+    if intent:
+        return intent
+    for payment in _list("invoice_payments", invoice=invoice["id"], status="paid"):
+        intent = (payment.get("payment") or {}).get("payment_intent")
+        if intent:
+            return intent.get("id") if isinstance(intent, dict) else intent
+    return None
+
+
+def _refund_latest_invoice(subscription: dict) -> bool:
+    invoice_id = subscription.get("latest_invoice")
+    if isinstance(invoice_id, dict):
+        invoice_id = invoice_id.get("id")
+    if not invoice_id:
+        return False
+    invoice = _request("GET", f"invoices/{invoice_id}", missing_ok=True)
+    if not invoice or not invoice.get("amount_paid"):
+        return False
+    intent = _payment_intent(invoice)
+    if not intent:
+        logger.error("Paiement à rembourser introuvable : remboursement manuel à prévoir.")
+        return False
+    if _list("refunds", payment_intent=intent):
+        return True
+    _request("POST", "refunds", {"payment_intent": intent}, idempotency=f"veilix-refund-{invoice_id}")
+    return True
+
+
+def cancel_and_refund(subscription_id: str) -> None:
+    path = f"subscriptions/{subscription_id}"
+    subscription = _request("GET", path, missing_ok=True)
+    if subscription is None:
+        return
+    if subscription.get("status") not in ENDED_STATUSES:
+        subscription = _request("DELETE", path, missing_ok=True) or subscription
+    _refund_latest_invoice(subscription)
+
+
+def cancel_subscription(key: Key) -> None:
+    subscriptions = [key.stripe_subscription_id] if key.stripe_subscription_id else []
+    if key.stripe_customer_id and config.STRIPE_SECRET_KEY:
+        listed = _list("subscriptions", customer=key.stripe_customer_id, status="all")
+        subscriptions += [item["id"] for item in listed if item.get("status") not in ENDED_STATUSES]
+    for subscription_id in dict.fromkeys(subscriptions):
+        _cancel(subscription_id)
+
+
+def verify_event(payload: bytes, header: str | None, now: float | None = None) -> dict:
+    if not config.STRIPE_WEBHOOK_SECRET:
+        raise HTTPException(status_code=503, detail=CLOSED)
+    timestamp = None
+    signatures = []
+    for item in (header or "").split(","):
+        name, _, value = item.strip().partition("=")
+        if name == "t":
+            timestamp = value
+        elif name == "v1":
+            signatures.append(value)
+    if not timestamp or not (timestamp.isascii() and timestamp.isdigit()) or not signatures:
+        raise HTTPException(status_code=400, detail="Signature invalide")
+    if abs((now if now is not None else time.time()) - int(timestamp)) > SIGNATURE_TOLERANCE_SECONDS:
+        raise HTTPException(status_code=400, detail="Signature expirée")
+    expected = hmac.new(config.STRIPE_WEBHOOK_SECRET.encode(), timestamp.encode() + b"." + payload, hashlib.sha256).hexdigest()
+    if not any(hmac.compare_digest(expected.encode(), signature.encode()) for signature in signatures):
+        raise HTTPException(status_code=400, detail="Signature invalide")
+    try:
+        event = json.loads(payload)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Requete invalide")
+    if not isinstance(event, dict):
+        raise HTTPException(status_code=400, detail="Requete invalide")
+    return event
+
+
+def _key_for(db: Session, reference, customer: str | None) -> Key | None:
+    key = None
+    if str(reference or "").isascii() and str(reference or "").isdigit():
+        key = db.get(Key, int(reference))
+    if key is None and customer:
+        key = db.query(Key).filter(Key.stripe_customer_id == customer).first()
+    if key is None:
+        return None
+    if customer and key.stripe_customer_id and key.stripe_customer_id != customer:
+        logger.error("Événement Stripe ignoré : client différent de celui de la clé.")
+        return None
+    return key
+
+
+def _orphan(db: Session, reference, customer: str | None) -> bool:
+    reference = str(reference or "")
+    if not (reference.isascii() and reference.isdigit()) or db.get(Key, int(reference)) is not None:
+        return False
+    return not (customer and db.query(Key.id).filter(Key.stripe_customer_id == customer).first())
+
+
+def _period_bound(subscription: dict, name: str) -> datetime | None:
+    value = subscription.get(name)
+    if not value:
+        items = (subscription.get("items") or {}).get("data") or [{}]
+        value = items[0].get(name)
+    return datetime.fromtimestamp(int(value), timezone.utc).replace(tzinfo=None) if value else None
+
+
+def _period_end(subscription: dict) -> datetime | None:
+    return _period_bound(subscription, "current_period_end")
+
+
+def _past_due_since(key: Key, subscription: dict, now: datetime) -> datetime | None:
+    if key.subscription_status != "past_due":
+        return None
+    if key.past_due_since:
+        return key.past_due_since
+    start = _period_bound(subscription, "current_period_start")
+    return min(start, now) if start else now
+
+
+def _price_of(subscription: dict) -> str | None:
+    items = (subscription.get("items") or {}).get("data") or [{}]
+    return (items[0].get("price") or {}).get("id")
+
+
+def _apply_pack(db: Session, key: Key, paid: bool) -> bool:
+    if not paid and key.founder_number is None:
+        if key.plan == "pack":
+            key.plan = "pro"
+        return True
+    try:
+        pack_service.grant_pack(db, key)
+    except pack_service.PackSoldOut:
+        return False
+    return True
+
+
+def _refuse_sold_out_pack(db: Session, key: Key, subscription_id: str) -> None:
+    logger.error("Pack de lancement payé alors qu'il est épuisé : abonnement du compte %d résilié et remboursé.", key.id)
+    cancel_and_refund(subscription_id)
+    key.subscription_status = "canceled"
+    if key.plan == "pack":
+        key.plan = "pro"
+    if key.status == "active":
+        key.status = "pending_payment"
+    db.commit()
+    if not key.contact_email:
+        return
+    try:
+        email_service.send_pack_sold_out(contact_of(key), f"{config.FRONTEND_URL}/pricing")
+    except Exception as exc:
+        logger.error("Envoi de l'avis de remboursement impossible : %s", type(exc).__name__)
+
+
+def apply_subscription(db: Session, key: Key, subscription: dict) -> None:
+    status = str(subscription.get("status") or "")
+    key.stripe_subscription_id = subscription.get("id") or key.stripe_subscription_id
+    key.stripe_customer_id = key.stripe_customer_id or subscription.get("customer")
+    key.subscription_status = status
+    key.billing_period_end = _period_end(subscription)
+    key.past_due_since = _past_due_since(key, subscription, _now())
+    if has_access(key):
+        plan = plan_of_price(_price_of(subscription))
+        if plan == "pack" and not _apply_pack(db, key, paid=status == "active"):
+            _refuse_sold_out_pack(db, key, key.stripe_subscription_id)
+            return
+        if plan == "pro":
+            key.plan = "pro"
+        if key.status == "pending_payment":
+            key.status = "active"
+    else:
+        if status in SEAT_RELEASE_STATUSES:
+            pack_service.release(db, key)
+        if key.status == "active":
+            key.status = "pending_payment"
+    db.commit()
+
+
+def _refresh_subscription(db: Session, key: Key, subscription_id: str) -> None:
+    apply_subscription(db, key, _request("GET", f"subscriptions/{subscription_id}"))
+
+
+def handle_event(db: Session, event: dict) -> str:
+    kind = event.get("type")
+    payload = (event.get("data") or {}).get("object") or {}
+    if kind == "checkout.session.completed":
+        key = _key_for(db, payload.get("client_reference_id"), payload.get("customer"))
+        if key is None and payload.get("subscription") and _orphan(db, payload.get("client_reference_id"), payload.get("customer")):
+            logger.error("Paiement reçu pour un compte supprimé : abonnement résilié et remboursé.")
+            cancel_and_refund(payload["subscription"])
+            return "canceled"
+        if key is None or not payload.get("subscription"):
+            return "ignored"
+        _refresh_subscription(db, key, payload["subscription"])
+        return "updated"
+    if kind in SUBSCRIPTION_EVENTS:
+        key = _key_for(db, (payload.get("metadata") or {}).get("veilix_key"), payload.get("customer"))
+        if key is None or not payload.get("id"):
+            return "ignored"
+        if key.stripe_subscription_id and key.stripe_subscription_id != payload["id"] and has_access(key):
+            return "ignored"
+        _refresh_subscription(db, key, payload["id"])
+        return "updated"
+    return "ignored"
+
+
+def require_payment_after_launch(db: Session, now: datetime) -> int:
+    if not configured() or not config.LAUNCH_AT or now < config.LAUNCH_AT:
+        return 0
+    testers = (
+        db.query(Key)
+        .join(AccessCode, AccessCode.key_id == Key.id)
+        .filter(AccessCode.phase == "private", AccessCode.status.in_(TESTER_CODES), Key.status == "active", Key.payment_requested_at.is_(None))
+        .filter(Key.is_admin.is_(False), Key.key_id.notin_(plans.ADMIN_KEYS))
+        .all()
+    )
+    switched = 0
+    for key in testers:
+        if has_access(key, now):
+            continue
+        key.status = "pending_payment"
+        key.payment_requested_at = now
+        db.commit()
+        switched += 1
+        if not key.contact_email:
+            continue
+        try:
+            email_service.send_payment_required(contact_of(key), f"{config.FRONTEND_URL}/pricing?paiement=requis", config.BETA_TESTER_FREE_DAYS)
+        except Exception as exc:
+            logger.error("Envoi de la demande de moyen de paiement impossible : %s", type(exc).__name__)
+    return switched
+
+
+def release_unpaid_pack_seats(db: Session, now: datetime) -> int:
+    limit = now - timedelta(days=config.PACK_SEAT_HOLD_DAYS)
+    stale = (
+        db.query(Key)
+        .filter(Key.founder_number.isnot(None), Key.status == "pending_payment", Key.payment_requested_at <= limit)
+        .all()
+    )
+    released = 0
+    for key in stale:
+        if has_access(key, now):
+            continue
+        pack_service.release(db, key)
+        released += 1
+    db.commit()
+    return released
+
+
+def expire_past_due(db: Session, now: datetime) -> int:
+    overdue = db.query(Key).filter(Key.subscription_status == "past_due", Key.status == "active").all()
+    expired = 0
+    for key in overdue:
+        key.past_due_since = key.past_due_since or now
+        if not has_access(key, now):
+            key.status = "pending_payment"
+            expired += 1
+    db.commit()
+    return expired

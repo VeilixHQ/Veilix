@@ -1,465 +1,297 @@
 'use client'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useSyncExternalStore } from 'react'
 import { useRouter } from 'next/navigation'
-import { getIdentity } from '@/lib/crypto'
-import { verifyKey, getAliases } from '@/lib/api'
+import Link from 'next/link'
+import { DeviceMode, getDeviceMode, getIdentity, setDeviceMode } from '@/lib/crypto'
+import { Account, ApiError, BillingStatus, billing, exportAccount, getAccount } from '@/lib/api'
 import { SiteNav } from '@/components/landing/SiteNav'
 import { SiteFooter } from '@/components/landing/SiteFooter'
-import { Button } from '@/components/Button'
+import { Button, ButtonLink } from '@/components/Button'
 import { Toast, useToast } from '@/components/Toast'
-import { T, Lang } from '@/lib/translations'
-import { FT } from '@/lib/translations-features'
-import { DomainsPanel } from '@/components/settings/DomainsPanel'
+import { Modal } from '@/components/Modal'
+import { InactivityWarning } from '@/components/InactivityWarning'
+import { SessionExpiredModal } from '@/components/SessionExpiredModal'
+import { UserMenu } from '@/components/UserMenu'
+import { BadgeDefs, BadgeRow } from '@/components/Badges'
+import { T } from '@/lib/translations'
+import { useLang } from '@/hooks/useLang'
+import { useInactivityTimeout } from '@/hooks/useInactivityTimeout'
+import { planLabel } from '@/lib/plans'
+import { APP } from '@/lib/translations-app'
 import { PgpPanel } from '@/components/settings/PgpPanel'
 import { ApiTokensPanel } from '@/components/settings/ApiTokensPanel'
 import { NotificationsPanel } from '@/components/settings/NotificationsPanel'
+import { RecoveryPanel } from '@/components/settings/RecoveryPanel'
+import { KeyRotationPanel } from '@/components/settings/KeyRotationPanel'
+import { DomainsPanel } from '@/components/settings/DomainsPanel'
+import { MailboxesPanel } from '@/components/settings/MailboxesPanel'
+import { Container, CopyButton, Spinner } from '@/components/ui'
+import '@/components/app/app.css'
 import { DeleteAccount } from '@/components/BetaPanel'
 
-type TabType = 'billing' | 'domains' | 'pgp' | 'security' | 'privacy' | 'danger'
-type CancelReason = 'expensive' | 'unused' | 'missing_feature' | 'other' | null
+type TabType = 'boites' | 'securite' | 'abonnement' | 'donnees'
+
+const TABS: TabType[] = ['boites', 'securite', 'abonnement', 'donnees']
+
+const ACTIVE_STATUSES = ['trialing', 'active', 'past_due']
+
+function subscribeNothing() {
+  return () => {}
+}
+
+function H2({ children }: { children: React.ReactNode }) {
+  return <h2 className="ui-h3 set-title">{children}</h2>
+}
+
+function P({ children }: { children: React.ReactNode }) {
+  return <p className="set-desc">{children}</p>
+}
+
+function readTab(): TabType {
+  const value = new URLSearchParams(window.location.search).get('onglet')
+  return TABS.includes(value as TabType) ? (value as TabType) : 'boites'
+}
 
 export default function SettingsPage() {
   const router = useRouter()
   const { toast, showToast, hideToast } = useToast()
-  const [lang, setLang] = useState<Lang>('fr')
+  const [lang, setLang] = useLang()
   const t = T[lang]
-
-  const [activeTab, setActiveTab] = useState<TabType>('billing')
-  const [identity, setIdentity] = useState<{ keyId: string } | null>(null)
-  const [plan, setPlan] = useState<string>('pro')
-  const [activeAliasesCount, setActiveAliasesCount] = useState<number>(0)
-
-  const [showCancelModal, setShowCancelModal] = useState(false)
-  const [cancelStep, setCancelStep] = useState<1 | 2 | 3>(1)
-  const [cancelReason, setCancelReason] = useState<CancelReason>(null)
-  const [discountApplied, setDiscountApplied] = useState(false)
-
+  const text = APP[lang].settings
+  const common = APP[lang].common
+  const initialTab = useSyncExternalStore(subscribeNothing, readTab, () => 'boites' as TabType)
+  const [chosenTab, setChosenTab] = useState<TabType | null>(null)
+  const activeTab = chosenTab ?? initialTab
+  const [keyId, setKeyId] = useState<string | null>(null)
+  const [account, setAccount] = useState<Account | null>(null)
+  const [billingStatus, setBillingStatus] = useState<BillingStatus | null>(null)
+  const [openingPortal, setOpeningPortal] = useState(false)
+  const [exporting, setExporting] = useState(false)
+  const [device, setDevice] = useState<DeviceMode>('personal')
+  const [showKey, setShowKey] = useState(false)
+  const [recoveryVersion, setRecoveryVersion] = useState(0)
+  const { showWarning, countdown, stayConnected, sessionExpired, setSessionExpired } = useInactivityTimeout({
+    shared: device === 'shared',
+    onExpire: () => {
+      setShowKey(false)
+      setKeyId(null)
+    },
+  })
 
   useEffect(() => {
     getIdentity().then(id => {
-      if (id) {
-        setIdentity({ keyId: id.keyId })
-
-        verifyKey(id.keyId).then(data => {
-          if (data && data.exists && data.plan) {
-            setPlan(data.plan)
-          }
-        }).catch(() => {})
-
-        getAliases().then(aliases => {
-          if (Array.isArray(aliases)) {
-            const active = aliases.filter((a: { active?: boolean }) => a.active !== false).length
-            setActiveAliasesCount(active)
-          }
-        }).catch(() => {})
-      } else {
-        router.push('/access')
+      if (!id) {
+        router.push('/access?mode=restore')
+        return
       }
+      setKeyId(id.keyId)
+      setDevice(getDeviceMode())
+      getAccount().then(setAccount).catch(error => {
+        if (error instanceof ApiError && error.status === 402) router.push('/pricing?paiement=requis')
+      })
+      billing.status().then(setBillingStatus).catch(() => {})
     })
   }, [router])
 
-  async function handleExportData() {
+  function selectTab(id: TabType) {
+    setChosenTab(id)
+    window.history.replaceState(null, '', `/settings?onglet=${id}`)
+  }
+
+  async function handleExport() {
+    setExporting(true)
     try {
-      const currentIdentity = await getIdentity()
-      if (!currentIdentity) {
-        router.push('/access')
-        return
-      }
-
-      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:8000'
-      const res = await fetch(`${apiUrl}/alias`, {
-        headers: {
-          'X-Veilix-Key-Id': currentIdentity.keyId,
-          'X-Client-Source': 'veilix-web'
-        }
-      })
-
-      let aliasesData = []
-      if (res.ok) {
-        aliasesData = await res.json()
-      }
-
-      const exportPayload = {
-        exportDate: new Date().toISOString(),
-        identityKey: currentIdentity.keyId,
-        plan: plan,
-        aliases: aliasesData
-      }
-
-      const blob = new Blob([JSON.stringify(exportPayload, null, 2)], { type: 'application/json' })
+      const data = await exportAccount()
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
       const url = URL.createObjectURL(blob)
-      const downloadAnchor = document.createElement('a')
-      downloadAnchor.href = url
-      downloadAnchor.download = `veilix-export-${new Date().toISOString().slice(0, 10)}.json`
-      document.body.appendChild(downloadAnchor)
-      downloadAnchor.click()
-      document.body.removeChild(downloadAnchor)
+      const anchor = document.createElement('a')
+      anchor.href = url
+      anchor.download = `veilix-export-${new Date().toISOString().slice(0, 10)}.json`
+      document.body.appendChild(anchor)
+      anchor.click()
+      document.body.removeChild(anchor)
       URL.revokeObjectURL(url)
-
-      showToast('Export JSON généré avec succès', 'success')
+      showToast(text.exported, 'success')
     } catch {
-      showToast('Erreur lors de l export des données', 'error')
+      showToast(text.exportFailed, 'error')
+    } finally {
+      setExporting(false)
     }
   }
 
-  function handleGoToPricing() {
-    router.push('/pricing')
-  }
-
-  function openCancelTunnel() {
-    setCancelStep(1)
-    setCancelReason(null)
-    setShowCancelModal(true)
-  }
-
-  function handleNextFromSurvey() {
-    if (!cancelReason) {
-      showToast('Veuillez sélectionner une raison pour continuer', 'error')
-      return
+  async function handleManageSubscription() {
+    setOpeningPortal(true)
+    try {
+      const { url } = await billing.portal()
+      window.location.assign(url)
+    } catch (error) {
+      showToast(error instanceof ApiError ? error.message : text.portalFailed, 'error')
+      setOpeningPortal(false)
     }
-    setCancelStep(2)
   }
 
-  async function handleAcceptSaveOffer() {
-    setShowCancelModal(false)
-    setDiscountApplied(true)
-    showToast('Offre appliquée : -50 % sur votre prochaine mensualité', 'success')
+  async function changeDevice(mode: DeviceMode) {
+    setDevice(mode)
+    await setDeviceMode(mode)
+    showToast(mode === 'shared' ? text.deviceShared : text.devicePersonal, 'success')
   }
 
-  async function handleFinalCancel() {
-    setShowCancelModal(false)
-    setPlan('free')
-    showToast('Votre abonnement a été résilié', 'info')
+  if (sessionExpired) {
+    return <div className="app-shell set-loading"><SessionExpiredModal onClose={() => setSessionExpired(false)} lang={lang} /></div>
   }
 
-  if (!identity) {
-    return (
-      <div style={{ minHeight: '100vh', background: 'var(--c-060608)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--c-64748b)' }}>
-        Chargement des paramètres...
-      </div>
-    )
+  if (!keyId) {
+    return <div className="app-shell set-loading"><Spinner label={text.loading} /></div>
   }
 
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:8000'
+  const plan = account?.plan ?? ''
+  const subscribed = ACTIVE_STATUSES.includes(billingStatus?.subscription_status ?? '')
+  const periodEnd = billingStatus?.period_end ? new Date(`${billingStatus.period_end}Z`).toLocaleDateString(common.locale, { day: 'numeric', month: 'long', year: 'numeric' }) : null
 
   return (
-    <div style={{ minHeight: '100vh', background: 'var(--c-060608)', color: 'var(--c-f1f5f9)', fontFamily: 'Inter, sans-serif' }}>
-      {toast && <Toast message={toast.message} type={toast.type} onClose={hideToast} />}
-      <SiteNav t={t} lang={lang} setLang={setLang} mode="app" />
-
-      <main style={{ maxWidth: 840, margin: '0 auto', padding: '120px 24px 80px' }}>
-        <h1 style={{ fontSize: 28, fontWeight: 800, letterSpacing: '-0.6px', marginBottom: 6 }}>Paramètres</h1>
-        <p style={{ fontSize: 14, color: 'var(--c-64748b)', marginBottom: 32 }}>
-          Gérez votre abonnement, vos accès API et vos préférences de confidentialité.
-        </p>
-
-        <div style={{ display: 'flex', gap: 8, borderBottom: '1px solid rgba(var(--ink),0.08)', marginBottom: 28, overflowX: 'auto' }}>
-          {[
-            { id: 'billing', label: 'Abonnement & Facturation' },
-            { id: 'domains', label: FT[lang].settings.domainsTab },
-            { id: 'pgp', label: FT[lang].settings.pgpTab },
-            { id: 'security', label: 'Développeurs & API' },
-            { id: 'privacy', label: 'Confidentialité & Données' },
-            { id: 'danger', label: FT[lang].settings.dangerTab }
-          ].map(tab => (
+    <div className="app-shell app-shell--flex">
+      {showWarning && <InactivityWarning countdown={countdown} onStay={stayConnected} lang={lang} />}
+      {toast && <Toast key={toast.id} message={toast.message} type={toast.type} title={toast.title} onClose={hideToast} lang={lang} />}
+      <SiteNav t={t} lang={lang} setLang={setLang} mode="app" rightSlot={<UserMenu plan={planLabel(account?.plan, lang)} lang={lang} />} />
+      <main id="contenu" className="app-main">
+        <Container size="narrow">
+        <div className="ui-page-header"><h1 className="ui-h1">{text.title}</h1></div>
+        <div className="settings-layout">
+        <div role="tablist" aria-label={text.sections} aria-orientation="vertical" className="settings-nav">
+          {TABS.map(tab => (
             <button
-              key={tab.id}
-              onClick={() => setActiveTab(tab.id as TabType)}
-              style={{
-                padding: '10px 16px',
-                fontSize: 13,
-                fontWeight: 600,
-                background: 'transparent',
-                border: 'none',
-                borderBottom: activeTab === tab.id ? '2px solid var(--c-8b5cf6)' : '2px solid transparent',
-                color: tab.id === 'danger' ? 'var(--c-f87171)' : activeTab === tab.id ? 'var(--c-f1f5f9)' : 'var(--c-64748b)',
-                cursor: 'pointer',
-                whiteSpace: 'nowrap',
-                transition: 'all 0.2s'
+              key={tab}
+              id={`tab-${tab}`}
+              role="tab"
+              type="button"
+              aria-selected={activeTab === tab}
+              aria-controls={`panel-${tab}`}
+              tabIndex={activeTab === tab ? 0 : -1}
+              onClick={() => selectTab(tab)}
+              onKeyDown={e => {
+                const index = TABS.indexOf(tab)
+                if (['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp'].includes(e.key)) {
+                  e.preventDefault()
+                  const forward = e.key === 'ArrowRight' || e.key === 'ArrowDown'
+                  const next = TABS[(index + (forward ? 1 : TABS.length - 1)) % TABS.length]
+                  selectTab(next)
+                  document.getElementById(`tab-${next}`)?.focus()
+                }
               }}
             >
-              {tab.label}
+              {text.tabs[tab]}
             </button>
           ))}
         </div>
 
-        {activeTab === 'billing' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-            <div style={{ background: 'linear-gradient(135deg, rgba(139,92,246,0.1) 0%, rgba(139,92,246,0.03) 100%)', border: '1px solid rgba(139,92,246,0.25)', borderRadius: 14, padding: '18px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16 }}>
-              <div style={{ display: 'flex', flexDirection: 'column' }}>
-                <span style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 1, color: 'var(--c-c4b5fd)', marginBottom: 6 }}>Protection active</span>
-                <p style={{ fontSize: 14, fontWeight: 600, color: 'var(--c-f1f5f9)', margin: 0 }}>
-                  Vous avez actuellement <span style={{ color: 'var(--c-8b5cf6)', fontWeight: 800 }}>{activeAliasesCount} alias actif{activeAliasesCount > 1 ? 's' : ''}</span> qui protègent votre boîte mail principale.
-                </p>
-              </div>
-              {discountApplied && (
-                <span style={{ fontSize: 12, fontWeight: 700, background: 'rgba(139,92,246,0.15)', color: 'var(--c-c4b5fd)', padding: '6px 12px', borderRadius: 8, border: '1px solid rgba(139,92,246,0.3)' }}>
-                  Réduction -50% active sur le prochain mois
-                </span>
-              )}
-            </div>
+        <div id={`panel-${activeTab}`} role="tabpanel" aria-labelledby={`tab-${activeTab}`} className="settings-body">
+          {activeTab === 'boites' && (
+            <>
+              <MailboxesPanel limit={account?.destination_limit} onToast={showToast} lang={lang} />
+              {account && <NotificationsPanel lang={lang} plan={plan} onToast={showToast} />}
+              {account && <PgpPanel lang={lang} plan={plan} onToast={showToast} />}
+              {account?.custom_domains_available && <DomainsPanel lang={lang} plan={plan} onToast={showToast} />}
+            </>
+          )}
 
-            <div style={{ background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink),0.06)', borderRadius: 14, padding: 24 }}>
-              <h2 style={{ fontSize: 16, fontWeight: 700, marginBottom: 16 }}>Formule active</h2>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'rgba(var(--ink),0.02)', padding: 16, borderRadius: 10, border: '1px solid rgba(var(--ink),0.05)', flexWrap: 'wrap', gap: 12 }}>
-                <div>
-                  <span style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.5, color: 'var(--c-8b5cf6)', background: 'rgba(139,92,246,0.1)', padding: '4px 8px', borderRadius: 6 }}>
-                    {plan === 'pack' ? 'Pack de lancement' : 'Offre Pro'}
-                  </span>
-                  <p style={{ fontSize: 13, color: 'var(--c-94a3b8)', marginTop: 8 }}>
-                    {plan === 'pack'
-                      ? 'Alias illimités, chiffrement PGP, domaines personnalisés bientôt disponibles (jusqu’à 3) et prix garanti tant que l’abonnement reste actif.'
-                      : '100 alias actifs, pièces jointes, tags personnalisés et 3 boîtes de destination.'}
-                  </p>
-                </div>
-                <Button variant="primary" size="sm" onClick={handleGoToPricing} style={{ background: 'var(--c-8b5cf6)', borderColor: 'var(--c-8b5cf6)' }}>
-                  Changer de plan
-                </Button>
-              </div>
-            </div>
-
-            <div style={{ background: 'var(--c-0d0d10)', border: '1px solid rgba(239,68,68,0.2)', borderRadius: 14, padding: 24 }}>
-              <h2 style={{ fontSize: 16, fontWeight: 700, color: 'var(--c-ef4444)', marginBottom: 8 }}>Résiliation / Désactivation</h2>
-              <p style={{ fontSize: 13, color: 'var(--c-64748b)', marginBottom: 16 }}>
-                Vous pouvez modifier votre formule ou interrompre votre abonnement à tout moment.
-              </p>
-              <Button variant="danger" size="sm" onClick={openCancelTunnel}>
-                Désactiver mon abonnement
-              </Button>
-            </div>
-          </div>
-        )}
-
-        {activeTab === 'security' && (
-          <ApiTokensPanel lang={lang} plan={plan} apiUrl={apiUrl} onToast={showToast} />
-        )}
-
-        {activeTab === 'domains' && (
-          <DomainsPanel lang={lang} plan={plan} onToast={showToast} />
-        )}
-
-        {activeTab === 'danger' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <p style={{ fontSize: 13, color: 'var(--c-94a3b8)', lineHeight: 1.6 }}>{FT[lang].settings.dangerDesc}</p>
-            <DeleteAccount />
-          </div>
-        )}
-
-        {activeTab === 'pgp' && (
-          <PgpPanel lang={lang} plan={plan} onToast={showToast} />
-        )}
-
-        {activeTab === 'privacy' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-            <NotificationsPanel lang={lang} plan={plan} onToast={showToast} />
-
-            <div style={{ background: 'var(--c-0d0d10)', border: '1px solid rgba(var(--ink),0.06)', borderRadius: 14, padding: 24 }}>
-              <h2 style={{ fontSize: 16, fontWeight: 700, marginBottom: 6 }}>Portabilité des données (RGPD)</h2>
-              <p style={{ fontSize: 13, color: 'var(--c-64748b)', marginBottom: 16 }}>
-                Téléchargez l intégralité de vos alias et configurations enregistrés.
-              </p>
-              <Button variant="secondary" size="sm" onClick={handleExportData}>
-                Télécharger mes données (JSON)
-              </Button>
-            </div>
-          </div>
-        )}
-      </main>
-
-      {showCancelModal && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.8)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: 20 }}>
-          <div style={{ background: 'var(--c-11141a)', border: '1px solid rgba(var(--ink),0.1)', borderRadius: 16, padding: 28, maxWidth: 480, width: '100%', boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.7)' }}>
-            <div style={{ display: 'flex', gap: 6, marginBottom: 20 }}>
-              {[1, 2, 3].map(step => (
-                <div key={step} style={{ flex: 1, height: 4, borderRadius: 2, background: cancelStep >= step ? 'var(--c-8b5cf6)' : 'rgba(var(--ink),0.1)' }} />
-              ))}
-            </div>
-
-            {cancelStep === 1 && (
-              <>
-                <h3 style={{ fontSize: 18, fontWeight: 700, color: 'var(--c-f1f5f9)', marginBottom: 8 }}>
-                  Avant de partir, dites-nous pourquoi...
-                </h3>
-                <p style={{ fontSize: 13, color: 'var(--c-94a3b8)', marginBottom: 18 }}>
-                  Votre retour nous aide à améliorer Veilix chaque jour. Quelle est la raison principale de votre départ ?
-                </p>
-
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 24 }}>
-                  {[
-                    { id: 'expensive', label: 'C est trop cher pour mon budget actuel' },
-                    { id: 'unused', label: 'Je n utilise pas assez le service' },
-                    { id: 'missing_feature', label: 'Il manque une fonctionnalité importante' },
-                    { id: 'other', label: 'Autre raison' }
-                  ].map(item => (
-                    <label
-                      key={item.id}
-                      onClick={() => setCancelReason(item.id as CancelReason)}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 12,
-                        padding: '12px 14px',
-                        borderRadius: 10,
-                        border: cancelReason === item.id ? '1px solid var(--c-8b5cf6)' : '1px solid rgba(var(--ink),0.08)',
-                        background: cancelReason === item.id ? 'rgba(139,92,246,0.1)' : 'rgba(var(--ink),0.02)',
-                        cursor: 'pointer',
-                        fontSize: 13,
-                        color: 'var(--c-e2e8f0)'
-                      }}
-                    >
-                      <input
-                        type="radio"
-                        name="cancelReason"
-                        checked={cancelReason === item.id}
-                        onChange={() => setCancelReason(item.id as CancelReason)}
-                      />
-                      <span>{item.label}</span>
+          {activeTab === 'securite' && (
+            <>
+              <section className="ui-panel" aria-labelledby="device-title">
+                <H2><span id="device-title">{text.deviceTitle}</span></H2>
+                <P>{text.deviceText}</P>
+                <div role="radiogroup" aria-labelledby="device-title" className="choice__options choice__options--column">
+                  {([['personal', text.devicePersonalOption], ['shared', text.deviceSharedOption]] as [DeviceMode, string][]).map(([value, label]) => (
+                    <label key={value} htmlFor={`device-${value}`} className="choice__option">
+                      <input id={`device-${value}`} type="radio" name="device" checked={device === value} onChange={() => changeDevice(value)} />
+                      <span>{label}</span>
                     </label>
                   ))}
                 </div>
+              </section>
+              <RecoveryPanel key={recoveryVersion} lang={lang} onToast={showToast} />
+              {account && <ApiTokensPanel lang={lang} plan={plan} apiUrl={process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:8000'} onToast={showToast} />}
+              <section className="ui-panel" aria-labelledby="key-title">
+                <H2><span id="key-title">{text.keyTitle}</span></H2>
+                <P>{text.keyText}</P>
+                <Button variant="secondary" size="sm" action="reveal" onClick={() => setShowKey(true)}>{text.showKey}</Button>
+              </section>
+              <KeyRotationPanel
+                lang={lang}
+                onToast={showToast}
+                onRotated={next => { setKeyId(next); setRecoveryVersion(version => version + 1) }}
+                onRecoveryCreated={() => setRecoveryVersion(version => version + 1)}
+              />
+            </>
+          )}
 
-                <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
-                  <Button variant="secondary" size="sm" onClick={() => setShowCancelModal(false)}>
-                    Annuler
-                  </Button>
-                  <Button variant="primary" size="sm" onClick={handleNextFromSurvey} style={{ background: 'var(--c-8b5cf6)', borderColor: 'var(--c-8b5cf6)' }}>
-                    Continuer
-                  </Button>
+          {activeTab === 'abonnement' && (
+            <>
+              <section className="ui-panel" aria-labelledby="plan-title">
+                <div className="set-split set-split--top">
+                  <div>
+                    <H2><span id="plan-title">{account ? planLabel(account.plan, lang) : common.loading}</span></H2>
+                    {billingStatus?.subscription_status && (
+                      <p className="ui-tag set-plan-tag">
+                        {text.subscription[billingStatus.subscription_status] ?? billingStatus.subscription_status}
+                        {periodEnd ? text.nextPayment(periodEnd) : ''}
+                      </p>
+                    )}
+                  </div>
                 </div>
-              </>
-            )}
-
-            {cancelStep === 2 && (
-              <>
-                {cancelReason === 'expensive' && (
+                {account && <P>{text.plans[account.plan] ?? ''}</P>}
+                {billingStatus?.can_manage ? (
                   <>
-                    <span style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: 'var(--c-c4b5fd)', background: 'rgba(139,92,246,0.15)', padding: '4px 8px', borderRadius: 6 }}>
-                      Offre spéciale de maintien
-                    </span>
-                    <h3 style={{ fontSize: 19, fontWeight: 800, color: 'var(--c-f1f5f9)', marginTop: 10, marginBottom: 10 }}>
-                      Et si on coupait la poire en deux ?
-                    </h3>
-                    <p style={{ fontSize: 13, color: 'var(--c-94a3b8)', lineHeight: 1.6, marginBottom: 20 }}>
-                      Veilix est un projet indépendant et je veux qu il reste accessible pour vous. Restez avec nous et bénéficiez immédiatement de <strong style={{ color: 'var(--c-f1f5f9)' }}>50 % de réduction sur votre prochain mois</strong>. Vous gardez tous vos avantages sans interruption.
-                    </p>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                      <Button variant="primary" size="md" onClick={handleAcceptSaveOffer} style={{ background: 'var(--c-8b5cf6)', borderColor: 'var(--c-8b5cf6)' }}>
-                        Profiter de -50 % sur mon prochain mois
-                      </Button>
-                      <button
-                        onClick={() => setCancelStep(3)}
-                        style={{ background: 'transparent', border: 'none', color: 'var(--c-64748b)', fontSize: 12, cursor: 'pointer', padding: '8px', textDecoration: 'underline' }}
-                      >
-                        Non merci, je souhaite quand même résilier
-                      </button>
-                    </div>
+                    <P>{text.portalText}</P>
+                    <Button variant="primary" size="md" action="external" progress loading={openingPortal} pendingLabel={text.openingStripe} onClick={handleManageSubscription}>{text.manage}</Button>
                   </>
+                ) : billingStatus?.open && !subscribed ? (
+                  <ButtonLink href="/pricing" size="md">{text.choosePlan}</ButtonLink>
+                ) : (
+                  <P>{text.notOpen}</P>
                 )}
+              </section>
+              {account && account.badges.length > 0 && (
+                <section className="ui-panel" aria-labelledby="badges-title">
+                  <H2><span id="badges-title">{text.badgesTitle}</span></H2>
+                  <P>{text.badgesText}</P>
+                  <BadgeDefs />
+                  <BadgeRow badges={account.badges} />
+                </section>
+              )}
+            </>
+          )}
 
-                {cancelReason === 'unused' && (
-                  <>
-                    <h3 style={{ fontSize: 18, fontWeight: 700, color: 'var(--c-f1f5f9)', marginBottom: 10 }}>
-                      Votre protection travaille pourtant en silence
-                    </h3>
-                    <p style={{ fontSize: 13, color: 'var(--c-94a3b8)', lineHeight: 1.6, marginBottom: 16 }}>
-                      Vous avez actuellement <strong style={{ color: 'var(--c-8b5cf6)' }}>{activeAliasesCount} alias actif{activeAliasesCount > 1 ? 's' : ''}</strong> sur votre tableau de bord. Même lorsque vous ne créez pas de nouveaux alias, Veilix filtre vos e-mails en arrière-plan et empêche votre adresse e-mail personnelle d être revendue.
-                    </p>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                      <Button variant="primary" size="md" onClick={() => setShowCancelModal(false)} style={{ background: 'var(--c-8b5cf6)', borderColor: 'var(--c-8b5cf6)' }}>
-                        Conserver ma protection active
-                      </Button>
-                      <button
-                        onClick={() => setCancelStep(3)}
-                        style={{ background: 'transparent', border: 'none', color: 'var(--c-64748b)', fontSize: 12, cursor: 'pointer', padding: '8px', textDecoration: 'underline' }}
-                      >
-                        Continuer vers la résiliation
-                      </button>
-                    </div>
-                  </>
-                )}
-
-                {(cancelReason === 'missing_feature' || cancelReason === 'other') && (
-                  <>
-                    <h3 style={{ fontSize: 18, fontWeight: 700, color: 'var(--c-f1f5f9)', marginBottom: 10 }}>
-                      Construisons Veilix ensemble
-                    </h3>
-                    <p style={{ fontSize: 13, color: 'var(--c-94a3b8)', lineHeight: 1.6, marginBottom: 16 }}>
-                      Veilix évolue toutes les semaines grâce aux retours de ses utilisateurs. Avant de partir, dites-moi ce qu il vous manque à <strong style={{ color: 'var(--c-a78bfa)' }}>contact@veilix.fr</strong> : je développe souvent les fonctionnalités demandées en priorité.
-                    </p>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                      <a
-                        href="mailto:contact@veilix.fr?subject=Suggestion%20de%20fonctionnalit%C3%A9%20Veilix"
-                        onClick={() => setShowCancelModal(false)}
-                        style={{
-                          display: 'block',
-                          textAlign: 'center',
-                          background: 'var(--c-8b5cf6)',
-                          color: '#ffffff',
-                          fontWeight: 600,
-                          fontSize: 13,
-                          padding: '10px 16px',
-                          borderRadius: 8,
-                          textDecoration: 'none'
-                        }}
-                      >
-                        Envoyer un mail
-                      </a>
-                      <button
-                        onClick={() => setCancelStep(3)}
-                        style={{ background: 'transparent', border: 'none', color: 'var(--c-64748b)', fontSize: 12, cursor: 'pointer', padding: '8px', textDecoration: 'underline' }}
-                      >
-                        Continuer vers la résiliation
-                      </button>
-                    </div>
-                  </>
-                )}
-              </>
-            )}
-
-            {cancelStep === 3 && (
-              <>
-                <h3 style={{ fontSize: 18, fontWeight: 800, color: 'var(--c-ef4444)', marginBottom: 12 }}>
-                  Attention : Ce que vous allez perdre
-                </h3>
-
-                <div style={{ background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.25)', borderRadius: 10, padding: 14, marginBottom: 16 }}>
-                  {plan === 'pack' ? (
-                    <p style={{ fontSize: 13, color: 'var(--c-fca5a5)', lineHeight: 1.5 }}>
-                      <strong>Perte définitive du Pack de lancement :</strong> Cette offre collector est limitée à 100 exemplaires. En résiliant, vous perdez définitivement vos <strong>alias illimités</strong>, vos alertes de fuite en temps réel, le chiffrement PGP et surtout votre <strong>prix garanti tant que l’abonnement reste actif</strong>. Vous ne pourrez plus jamais y souscrire.
-                    </p>
-                  ) : (
-                    <p style={{ fontSize: 13, color: 'var(--c-fca5a5)', lineHeight: 1.5 }}>
-                      <strong>Perte des avantages de l Offre Pro :</strong> En résiliant, vous perdez vos 100 alias actifs, la capacité de répondre depuis vos alias, l accès aux pièces jointes, aux tags personnalisés et à vos boîtes de destination.
-                    </p>
-                  )}
-                </div>
-
-                <div style={{ background: 'rgba(var(--ink),0.03)', borderRadius: 10, padding: 14, marginBottom: 20, borderLeft: '3px solid var(--c-8b5cf6)' }}>
-                  <p style={{ fontSize: 12, color: 'var(--c-cbd5e1)', lineHeight: 1.5, fontStyle: 'italic' }}>
-                    Un mot du créateur : Veilix est un service indépendant que je développe seul avec passion. Si quelque chose ne va pas ou si vous avez besoin d un coup de main, écrivez-moi directement à{' '}
-                    <a href="mailto:support@veilix.fr" style={{ color: 'var(--c-a78bfa)', textDecoration: 'underline' }}>
-                      support@veilix.fr
-                    </a>
-                    .<br />
-                    Je lis et réponds personnellement à chaque message.
-                  </p>
-                </div>
-
-                <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
-                  <Button variant="primary" size="sm" onClick={() => setShowCancelModal(false)} style={{ background: 'var(--c-8b5cf6)', borderColor: 'var(--c-8b5cf6)' }}>
-                    Garder mon abonnement
-                  </Button>
-                  <Button variant="danger" size="sm" onClick={handleFinalCancel}>
-                    Confirmer la résiliation
-                  </Button>
-                </div>
-              </>
-            )}
-          </div>
+          {activeTab === 'donnees' && (
+            <>
+              <section className="ui-panel" aria-labelledby="export-title">
+                <H2><span id="export-title">{text.exportTitle}</span></H2>
+                <P>{text.exportText}</P>
+                <Button variant="secondary" size="sm" action="download" loading={exporting} pendingLabel={text.preparing} onClick={handleExport}>{text.exportButton}</Button>
+              </section>
+              <DeleteAccount lang={lang} />
+              <p className="set-desc set-desc--flush">
+                {text.transparencyBefore}<Link href="/transparence" className="ui-link">{text.transparencyLink}</Link>.
+              </p>
+            </>
+          )}
         </div>
-      )}
+        </div>
+        </Container>
+      </main>
+      <SiteFooter t={t} compact />
 
-      <SiteFooter t={t} />
+      {showKey && (
+        <Modal
+          title={text.keyModalTitle}
+          tone="danger"
+          onClose={() => setShowKey(false)}
+          closeLabel={common.close}
+          description={text.keyModalText}
+        >
+          <div className="set-code">{keyId}</div>
+          <CopyButton value={keyId} appearance="button" size="md" label={text.copyKey} copiedLabel={text.keyCopied} onError={() => showToast(text.copyKeyFailed, 'error')} />
+        </Modal>
+      )}
     </div>
   )
 }

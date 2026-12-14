@@ -77,3 +77,51 @@ def test_supprimer_l_alias_supprime_ses_blocages(client, alias_actif, db):
     bloquer(client, alias_actif, "a@b.fr")
     client.delete(f"/alias/{alias_actif['id']}", headers=entetes(alias_actif["cle"]))
     assert db.query(BlockedSender).count() == 0
+
+
+@pytest.mark.parametrize("motif, expediteur", [
+    ("@exemple.org", "news@exemple.org."),
+    ("news@exemple.org", "news@exemple.org."),
+    ("@exemple.org", "promo@news.exemple.org."),
+    ("@exämple.com", "a@xn--exmple-cua.com"),
+    ("@xn--exmple-cua.com", "a@exämple.com"),
+    ("a@exämple.com", "a@xn--exmple-cua.com."),
+])
+def test_blocage_insensible_au_point_final_et_a_la_forme_du_domaine(client, emails, alias_actif, motif, expediteur):
+    assert bloquer(client, alias_actif, motif).status_code == 200
+    assert recevoir(client, alias_actif["alias_email"], expediteur=f"Expéditeur <{expediteur}>").json() == {"status": "blocked"}
+    assert emails == []
+
+
+@pytest.mark.parametrize("motif, expediteur", [
+    ("jean.dupont@exemple.org", "jean.dupont+promo@exemple.org"),
+    ("jean.dupont@exemple.org", "Jean.Dupont+Promo+2@Exemple.org"),
+    ("jean.dupont+promo@exemple.org", "jean.dupont+promo@exemple.org"),
+])
+def test_blocage_d_une_adresse_couvre_ses_sous_adresses(client, emails, alias_actif, motif, expediteur):
+    assert bloquer(client, alias_actif, motif).status_code == 200
+    assert recevoir(client, alias_actif["alias_email"], expediteur=f"Jean <{expediteur}>").json() == {"status": "blocked"}
+    assert emails == []
+
+
+@pytest.mark.parametrize("motif, expediteur", [
+    ("jean.dupont+promo@exemple.org", "jean.dupont@exemple.org"),
+    ("jean.dupont+promo@exemple.org", "jean.dupont+autre@exemple.org"),
+    ("jean.dupont@exemple.org", "jean.dupontx@exemple.org"),
+    ("jean@exemple.org", "+jean@exemple.org"),
+])
+def test_blocage_d_une_sous_adresse_ne_couvre_pas_les_autres(client, emails, alias_actif, motif, expediteur):
+    assert bloquer(client, alias_actif, motif).status_code == 200
+    assert recevoir(client, alias_actif["alias_email"], expediteur=f"Jean <{expediteur}>").json() == {"status": "forwarded"}
+
+
+@pytest.mark.parametrize("motif, enveloppe", [
+    ("@spam.example", "rebonds@spam.example"),
+    ("rebonds@spam.example", "rebonds@spam.example"),
+    ("rebonds@spam.example", "rebonds+x@spam.example"),
+])
+def test_blocage_couvre_l_expediteur_d_enveloppe(client, emails, alias_actif, motif, enveloppe):
+    assert bloquer(client, alias_actif, motif).status_code == 200
+    reponse = recevoir(client, alias_actif["alias_email"], expediteur="Promo <promo@autre.example>", sender=enveloppe)
+    assert reponse.json() == {"status": "blocked"}
+    assert emails == []

@@ -53,9 +53,10 @@ def test_transfert_complet_avec_html_et_pieces_jointes(client, emails, alias_act
     assert reponse.json() == {"status": "forwarded"}
     envoye = emails[0]
     assert envoye["to"] == "alice@example.com"
-    assert envoye["from"] == f"Jean Dupont via Veilix <{alias_actif['alias_email']}>"
+    assert envoye["from"] == f"\"Jean Dupont (jean.dupont at exemple.org) via Veilix\" <{alias_actif['alias_email']}>"
     assert envoye["subject"] == "Facture de novembre"
-    assert envoye["html"] == "<p>Bonjour, voici la facture.</p>"
+    assert envoye["html"].startswith("<p>Bonjour, voici la facture.</p>")
+    assert "Bloquer cet expéditeur" in envoye["html"] and "Désactiver cet alias" in envoye["html"]
     assert envoye["o:tracking"] == "no"
     assert adresse_de_reponse(envoye).startswith("reply+") and adresse_de_reponse(envoye).endswith("@mg.veilix-tests.fr")
     assert [nom for _, (nom, _, _) in envoye["_files"]] == ["facture.pdf", "photo.png"]
@@ -67,7 +68,7 @@ def test_correspondant_stocke_chiffre_et_adresse_de_reponse_stable(client, email
     recevoir(client, alias_actif["alias_email"])
     assert adresse_de_reponse(emails[0]) == adresse_de_reponse(emails[1])
     route = db.query(ReplyRoute).one()
-    assert route.sender_email.startswith("v2:")
+    assert route.sender_email.startswith("v4:")
     assert "jean" not in route.sender_email
     jeton = adresse_de_reponse(emails[0]).split("+", 1)[1].split("@", 1)[0]
     assert jeton not in route.token_hash
@@ -230,6 +231,15 @@ def repondre(client, retour, entetes_mailgun, enveloppe="alice@example.com", exp
     return recevoir(client, retour, expediteur=expediteur, entetes_mailgun=entetes_mailgun, sender=enveloppe).json()
 
 
+def test_reponse_sujet_nettoye_des_retours_a_la_ligne(client, emails, alias_actif):
+    retour = preparer_reponse(client, emails, alias_actif)
+    reponse = recevoir(client, retour, expediteur="Alice <alice@example.com>", sender="alice@example.com", subject="Re\r\nBcc: cible@exemple.org")
+    assert reponse.json() == {"status": "replied"}
+    envoye = emails[-1]
+    assert "\n" not in envoye["subject"] and "\r" not in envoye["subject"]
+    assert not any(nom.lower() in ("h:bcc", "bcc") for nom in envoye)
+
+
 def test_reponse_refusee_sans_verdict_spf_dkim(client, emails, alias_actif, caplog):
     retour = preparer_reponse(client, emails, alias_actif)
     with caplog.at_level(logging.WARNING):
@@ -316,15 +326,7 @@ def test_transfert_maintenu_si_pas_d_usurpation_avere(client, emails, alias_acti
     assert reponse.json() == {"status": "forwarded"}
 
 
-def test_entetes_en_json_natif_acceptes(client, emails, alias_actif):
-    retour = preparer_reponse(client, emails, alias_actif)
-    corps = {
-        "signature": signature_mailgun(),
-        "recipient": retour,
-        "from": "alice@example.com",
-        "sender": "alice@example.com",
-        "subject": "Re",
-        "body-plain": "ok",
-        "message-headers": SPF_OK,
-    }
-    assert client.post("/email/inbound", json=corps).json() == {"status": "replied"}
+def test_entetes_en_liste_native_acceptes():
+    from app.services import sender_auth
+
+    assert sender_auth.parse_headers(SPF_OK) == [("X-Mailgun-Spf", "Pass")]

@@ -2,19 +2,19 @@ import argparse
 
 from app.core.encryption import hash_email
 from app.db.session import SessionLocal
-from app.services.key_service import get_key_by_id
+from app.models.key import Key
 from app.services.destination_service import mark_verified
 
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--key-id", required=True)
+    parser.add_argument("--id", type=int, required=True, help="Numéro du compte (colonne « clé » de beta_codes.py list ou de l'administration), jamais la clé secrète")
     parser.add_argument("--email", required=True)
     args = parser.parse_args()
 
     db = SessionLocal()
     try:
-        key = get_key_by_id(db, args.key_id)
+        key = db.get(Key, args.id)
         if not key:
             print("Clé introuvable.")
             return

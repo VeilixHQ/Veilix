@@ -19,8 +19,9 @@ function frenchDay(date: Date) {
   return date.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Paris' }).replace(/^1 /, '1er ')
 }
 
-export function formatDate(value: string | null) {
+export function formatDate(value: string | null, lang: 'fr' | 'en' = 'fr') {
   if (!value) return ''
+  if (lang === 'en') return toDate(value).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Paris' })
   return frenchDay(toDate(value))
 }
 

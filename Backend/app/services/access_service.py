@@ -9,7 +9,8 @@ from sqlalchemy.orm import Session
 
 from app import plans
 from app.core.config import HMAC_SECRET
-from app.core.encryption import decrypt, encrypt, hash_email
+from app.core.encryption import hash_email
+from app.core.envelope import BETA_SIGNUP_EMAIL, CONTACT_EMAIL, seal, unseal_service
 from app.core.keys import stored_key_id
 from app.models.access_code import AccessCode
 from app.models.beta import BetaSignup
@@ -24,6 +25,7 @@ CODE_PREFIXES = {"private": "VEILIX-PRIV", "public": "VEILIX-PUB"}
 PHASE_ACCESS = {"private": ("pack", "active"), "public": ("pro", "pending_payment")}
 PHASE_BADGES = {"private": "pionnier", "public": "eclaireur"}
 BETA_TERMS_VERSION = "beta-2026-11-15"
+OPEN_TERMS_VERSION = "cgu-2027-02-01"
 MAX_CODE_LENGTH = 40
 
 INVALID_CODE = "Code d'accès invalide, expiré ou déjà utilisé."
@@ -107,6 +109,24 @@ def _register_admin(db: Session, key_id: str) -> Key:
     return key
 
 
+def revoke_removed_admins(db: Session) -> int:
+    from app.models.api_token import ApiToken
+    from app.services.billing_service import has_access
+
+    removed = db.query(Key).filter(Key.is_admin.is_(True), Key.key_id.notin_(plans.ADMIN_KEYS)).all()
+    for key in removed:
+        key.is_admin = False
+        db.query(ApiToken).filter(ApiToken.key_id == key.id).delete(synchronize_session=False)
+        if has_access(key):
+            continue
+        if key.founder_number is None:
+            key.plan = "pro"
+        if key.status == "active":
+            key.status = "pending_payment"
+    db.commit()
+    return len(removed)
+
+
 def ensure_admin_key(db: Session, key_id: str) -> Key | None:
     if stored_key_id(key_id) not in plans.ADMIN_KEYS:
         return None
@@ -136,22 +156,19 @@ def register_with_code(db: Session, key_id: str, code: str, contact_email: str |
 
     signup = db.query(BetaSignup).filter(BetaSignup.id == access.signup_id).first() if access.signup_id else None
     if signup:
-        contact = decrypt(signup.email, 2)
+        contact = unseal_service(db, BETA_SIGNUP_EMAIL, signup.email)
     elif contact_email and contact_email.strip():
         contact = contact_email.strip()
     else:
         db.rollback()
         raise HTTPException(status_code=400, detail="L'adresse de contact est obligatoire.")
     contact_hmac = hash_email(contact)
-    if db.query(Key).filter(Key.contact_email_hmac == contact_hmac).first():
-        db.rollback()
-        raise HTTPException(status_code=409, detail="Cette adresse de contact est déjà utilisée par une autre clé.")
 
     plan, status = PHASE_ACCESS[access.phase]
     now = _now()
     key = Key(
         key_id=stored_key_id(key_id),
-        contact_email=encrypt(contact)[0],
+        contact_email=None,
         contact_email_hmac=contact_hmac,
         terms_version=BETA_TERMS_VERSION,
         terms_accepted_at=now,
@@ -164,6 +181,7 @@ def register_with_code(db: Session, key_id: str, code: str, contact_email: str |
     db.add(key)
     try:
         db.flush()
+        key.contact_email = seal(db, key.id, contact, CONTACT_EMAIL)[0]
         if key.plan == "pack" and pack_service.assign_founder_number(db, key) is None:
             key.plan = "pro"
         access.status = "used"
@@ -174,7 +192,40 @@ def register_with_code(db: Session, key_id: str, code: str, contact_email: str |
         db.commit()
     except IntegrityError:
         db.rollback()
-        raise HTTPException(status_code=409, detail="Inscription impossible : clé, code ou adresse déjà utilisés.")
+        raise HTTPException(status_code=409, detail="Inscription impossible : clé ou code déjà utilisés.")
+    db.refresh(key)
+    return key
+
+
+def register_open(db: Session, key_id: str, contact_email: str | None, accept_terms: bool) -> Key:
+    if not accept_terms:
+        raise HTTPException(status_code=400, detail="Les conditions d'utilisation doivent être acceptées.")
+    if get_key_by_id(db, key_id):
+        raise HTTPException(status_code=409, detail="Cette clé est déjà enregistrée.")
+    if stored_key_id(key_id) in plans.ADMIN_KEYS:
+        return _register_admin(db, key_id)
+    contact = (contact_email or "").strip() or None
+    contact_hmac = hash_email(contact) if contact else None
+    key = Key(
+        key_id=stored_key_id(key_id),
+        contact_email=None,
+        contact_email_hmac=contact_hmac,
+        terms_version=OPEN_TERMS_VERSION,
+        terms_accepted_at=_now(),
+        plan="pro",
+        status="pending_payment",
+        credits=0,
+        is_admin=False,
+    )
+    db.add(key)
+    try:
+        db.flush()
+        if contact:
+            key.contact_email = seal(db, key.id, contact, CONTACT_EMAIL)[0]
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Inscription impossible : clé déjà utilisée.")
     db.refresh(key)
     return key
 
@@ -199,6 +250,11 @@ def badges_for(db: Session, key: Key) -> list[dict]:
     access = db.query(AccessCode).filter(AccessCode.key_id == key.id, AccessCode.status == "used").first()
     if access:
         badges.append({"id": PHASE_BADGES[access.phase], "number": None})
+    else:
+        from app.services.launch_service import in_public_beta_window
+
+        if in_public_beta_window(key.created_at):
+            badges.append({"id": PHASE_BADGES["public"], "number": None})
     if key.founder_number:
         badges.append({"id": "fondateur", "number": key.founder_number})
     return badges

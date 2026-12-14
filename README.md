@@ -1,91 +1,91 @@
 <h1 align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="veilix-frontend/public/vlx-white.svg">
-    <img src="veilix-frontend/public/vlx-black.svg" alt="Veilix" width="96">
-  </picture>
+  <img src="veilix-frontend/public/vlx-black.svg" alt="Veilix" width="88">
   <br>
   Veilix
 </h1>
 
 <p align="center">
-  <strong>Des alias e-mail pour protéger votre adresse e-mail personnelle.</strong><br>
-  Sans journal d'activité, sans e-mail ni mot de passe, Open source et hébergé en Europe.
+  <strong>Un alias e-mail par site. Votre adresse personnelle reste privée.</strong><br>
+  Sans mot de passe, sans journal d'activité, open source et hébergé en Europe. Pendant la bêta, une adresse de contact est demandée à l'inscription.
 </p>
 
 <p align="center">
-  <a href="https://veilix.fr">veilix.fr</a> ·
-  <a href="https://veilix.fr/alias-email-anonyme">Alias email anonyme</a> ·
+  <a href="https://veilix.fr/?utm_source=github">veilix.fr</a> ·
+  <a href="https://veilix.fr/pricing">Tarifs</a> ·
   <a href="https://veilix.fr/transparence">Transparence</a> ·
   <a href="https://veilix.fr/securite">Sécurité</a> ·
-  <a href="LICENSE">Licence AGPL-3.0</a>
+  <a href="README.en.md">English</a>
 </p>
-
-<p align="center"><a href="README.en.md">English version</a></p>
 
 <p align="center">
-  <a href="LICENSE"><img alt="Licence AGPL-3.0" src="https://img.shields.io/badge/licence-AGPL--3.0-7c3aed"></a>
-  <a href="https://github.com/VeilixHQ/Veilix/actions/workflows/tests.yml"><img alt="Tests" src="https://github.com/VeilixHQ/Veilix/actions/workflows/tests.yml/badge.svg"></a>
-  <a href="https://github.com/VeilixHQ/Veilix/stargazers"><img alt="Étoiles GitHub" src="https://img.shields.io/github/stars/VeilixHQ/Veilix?style=flat&color=7c3aed"></a>
+  <a href="LICENSE"><img alt="Licence AGPL-3.0" src="https://img.shields.io/badge/licence-AGPL--3.0-0b1630"></a>
+  <a href="https://github.com/VeilixHQ/Veilix/actions/workflows/tests.yml"><img alt="Tests de l'API" src="https://github.com/VeilixHQ/Veilix/actions/workflows/tests.yml/badge.svg"></a>
+  <a href="https://github.com/VeilixHQ/Veilix/actions/workflows/frontend.yml"><img alt="Tests du site" src="https://github.com/VeilixHQ/Veilix/actions/workflows/frontend.yml/badge.svg"></a>
 </p>
-
----
-
-> ⭐ **Veilix vous est utile ?** 
-Une [étoile sur GitHub](https://github.com/VeilixHQ/Veilix) aide d'autres personnes à découvrir un service d'alias e-mail open source et hébergé en Europe.
 
 ## Présentation
 
-Veilix vous donne une adresse différente pour chaque site où vous vous inscrivez, par exemple `x7k2m9pl4q@alias.veilix.fr`.
-Les e-mails reçus sur cet alias sont relayés vers votre boîte e-mail personnelle, qui n'est jamais communiquée au site. Si un alias reçoit du spam ou fuite, vous le désactivez : votre adresse e-mail personnelle reste intacte.
+Veilix vous donne une adresse différente pour chaque site où vous vous inscrivez, par exemple `x7k2m9pl4q@alias.veilix.fr`. Les e-mails reçus sur cet alias sont relayés vers votre boîte personnelle, dont l'adresse n'est jamais communiquée au site. Si un alias reçoit du spam ou apparaît dans une fuite, vous le coupez : votre vraie adresse reste intacte.
 
-> Veilix est en **bêta privée** et ouvre à tous le **1er février 2027**. [Être prévenu du lancement](https://veilix.fr/beta).
+Calendrier : bêta privée sur invitation depuis le 1er décembre 2026, bêta publique ouverte à tous le 5 janvier 2027, lancement officiel le 1er février 2027.
 
 ## Fonctionnalités
 
 | | |
 |---|---|
-| **Alias à la demande** | Une adresse aléatoire par site, avec libellé et tags personnalisés |
-| **Relais des e-mails** | Pièces jointes incluses, vers une ou plusieurs boîtes de destination |
-| **Réponse depuis l'alias** | Vous répondez aux mails sans dévoiler votre adresse personnelle |
-| **Activation et désactivation** | Un alias désactivé ne relaie plus aucun mail |
-| **Blocage d'expéditeurs** | Par adresse ou par domaine entier, sous-domaines inclus |
-| **Statistiques par alias** | Messages transférés et messages bloqués |
-| **Alertes de fuite** | Après 7 jours, une alerte de fuite est fournie à l'utilisateur s'il y en a eu. |
-| **Chiffrement PGP** | Les e-mails relayés peuvent être chiffrés avec votre clé publique (PGP/MIME) |
-| **Clés API** | Jetons `vlx_…` pour créer et gérer vos alias par programme |
-| **Rapport hebdomadaire** | Résumé de l'activité de vos alias, option désactivable |
-| **Export de vos données** | Export RGPD depuis les paramètres |
-| **Domaines personnalisés** | Bientôt disponible |
+| **Alias en un clic** | Une adresse aléatoire par site, avec une note pour savoir qui l'utilise |
+| **Boîtes de réception** | Plusieurs adresses de destination confirmées, dont une par défaut |
+| **Relais des e-mails** | Pièces jointes incluses |
+| **Réponse depuis l'alias** | Vous répondez sans dévoiler votre adresse personnelle, aux expéditeurs authentifiés (SPF, DKIM ou DMARC) |
+| **Blocage d'expéditeurs** | Par adresse ou par domaine entier, et en un clic depuis chaque e-mail transféré |
+| **Coupure depuis l'e-mail** | Un lien en bas de chaque message désactive l'alias, après confirmation |
+| **Statistiques** | Messages transférés et bloqués par alias, signalement d'un expéditeur inhabituel |
+| **Chiffrement PGP** | E-mails relayés chiffrés avec votre clé publique (PGP/MIME), objet et expéditeur compris si vous le souhaitez (RFC 9788) |
+| **Clés API** | Jetons `vlx_…` pour gérer vos alias par programme |
+| **Rapport hebdomadaire et export** | Résumé de l'activité et export complet de vos données en JSON |
+| **Domaines personnalisés** | Jusqu'à 3 domaines : alias au nom de votre choix, catch-all, réponses signées DKIM par votre domaine, contrôle DNS quotidien |
+
+## Offres
+
+Tous les prix sont TTC. TVA non applicable, article 293 B du CGI.
+
+| Offre | Prix | Contenu |
+|---|---|---|
+| **Pro** | 4,50 € par mois ou 36 € par an | 100 alias actifs, 3 boîtes de réception, réponse depuis l'alias |
+| **Pack de lancement** | 49 € par an, limité à 100 exemplaires | Tout le Pro, alias illimités, 10 boîtes, PGP, API, domaines personnalisés (jusqu'à 3) et catch-all, prix garanti tant que l'abonnement reste actif |
+
+Essai gratuit de 14 jours, moyen de paiement requis. Il n'y a pas d'offre gratuite permanente : Veilix est financé uniquement par ses abonnés.
 
 ## Confidentialité et sécurité
 
-- **Aucun mot de passe.** Votre navigateur génère une clé et une phrase de récupération de 12 mots ([bip39](https://github.com/bitcoinjs/bip39)). Veilix ne connaît pas cette phrase, et il n'existe pas de récupération par e-mail : si vous la perdez, l'accès ne peut pas être restauré. Pendant la bêta, une adresse e-mail de contact, chiffrée, sert uniquement à communiquer avec vous.
-- **Adresses chiffrées.** Les adresses de destination sont chiffrées en base (AES-256-GCM).
-- **Contenu non conservé.** Les e-mails sont relayés, pas stockés.
-- **Aucun cookie de suivi**, aucun tracking.
-- **Hébergement en Europe** : API et base de données chez Railway (Amsterdam), site chez Vercel (servi depuis Paris), e-mails par Mailgun (région européenne).
-- **Code public** : tout ce qui tourne en production est dans ce dépôt.
+- **Aucun mot de passe.** Votre navigateur génère une clé. Pour la retrouver sur un autre appareil, vous choisissez une **passkey** (WebAuthn, extension PRF), un **fichier de récupération** ou une **phrase de 12 mots** (BIP39), cumulables. Le serveur ne garde qu'un bloc chiffré qu'il ne peut pas ouvrir. Il n'existe pas de récupération par e-mail.
+- **Une adresse de contact pendant la bêta.** Pendant la bêta, une adresse e-mail de contact est demandée à l'inscription. Elle est chiffrée avec la clé du compte, ne sert jamais à se connecter et est supprimée avec le compte.
+- **Une clé de chiffrement par compte.** Adresses de destination, adresse de contact, expéditeurs bloqués, correspondants et clé PGP publique sont chiffrés en AES-256-GCM avec une clé propre à chaque compte. Cette clé est elle-même chiffrée par une clé maîtresse qui reste dans **Scaleway Key Manager** (société française, Paris) : le serveur ne peut pas l'exporter.
+- **Chiffré au repos, pas « zéro connaissance ».** Pour relayer vos e-mails, le serveur doit pouvoir lire votre adresse de destination. Une copie volée de la base ou d'une sauvegarde ne suffit pas à lire les adresses, mais un serveur compromis en fonctionnement ou une image complète de son disque le permettraient.
+- **Contenu non conservé, aucun journal des requêtes.** Les e-mails sont relayés, pas stockés. Les journaux techniques du serveur ne contiennent ni adresse e-mail, ni adresse IP, ni contenu : ils notent des erreurs et des événements comme un message refusé.
+- **Hébergement européen.** Site, API, base de données et serveur de messagerie sur un serveur **Hetzner** (société allemande) à Falkenstein, en Allemagne, avec sauvegardes chiffrées chaque nuit sur un espace de stockage Hetzner à Helsinki, en Finlande. Les e-mails sont reçus par **Stalwart**, logiciel libre auto-hébergé sur ce serveur, et envoyés par **Scaleway Transactional Email** (société française, Paris) ; les réponses depuis un domaine personnalisé partent directement du serveur. Depuis le 13 décembre 2026, aucun e-mail ne passe plus par un prestataire américain. Les paiements passent par Stripe, société américaine.
+- **Code public.** Tout ce qui tourne en production est dans ce dépôt.
 
 ### Signaler une faille
 
-Écrivez à **security@veilix.fr** en décrivant le problème et comment le reproduire, sans le rendre public avant sa correction. Toute faille confirmée est corrigée sous une semaine. Détails sur [veilix.fr/securite](https://veilix.fr/securite) et dans [`security.txt`](veilix-frontend/public/.well-known/security.txt).
+Écrivez à **security@veilix.fr** en décrivant le problème et comment le reproduire, sans le rendre public avant sa correction. Détails sur [veilix.fr/securite](https://veilix.fr/securite) et dans [`security.txt`](veilix-frontend/public/.well-known/security.txt).
 
 ## Architecture
 
 ### Parcours d'un e-mail
 
-<img src=".github/architecture/parcours-email-sombre.png" alt="Parcours d'un e-mail : expéditeur, Mailgun réception, API Veilix, Mailgun envoi, votre boîte e-mail personnelle" width="100%">
+<img src=".github/architecture/parcours-email.png" alt="Parcours d'un e-mail : l'expéditeur écrit à l'alias, Stalwart le reçoit sur le serveur Hetzner, vérifie SPF, DKIM et DMARC, puis le remet à l'API Veilix sur un réseau interne. L'API le relaie par Stalwart et Scaleway Transactional Email vers votre boîte. Scaleway Key Manager déchiffre la clé du compte à la demande." width="100%">
 
-1. Un e-mail arrive sur `…@alias.veilix.fr`. Mailgun le transmet à l'API (`POST /email/inbound`) avec une signature vérifiée.
-2. L'API retrouve l'alias, applique les blocages, les quotas et la détection de fuite, chiffre en PGP si demandé, puis renvoie l'e-mail vers votre boîte.
-3. Quand vous répondez, le message repart par le même chemin et l'expéditeur ne voit que l'alias.
-4. Les échecs et les plaintes remontent par `POST /email/events`.
+1. Un e-mail arrive sur `…@alias.veilix.fr` ou sur votre domaine personnalisé. Stalwart (`mx.veilix.fr`, port 25) refuse dès l'annonce du destinataire une adresse inconnue, vérifie SPF, DKIM et DMARC, filtre le spam, puis remet le message à l'API en SMTP sur un réseau Docker interne, sans en garder de copie.
+2. L'API retrouve l'alias, ou le crée si le catch-all du domaine est actif, applique blocages et quotas, chiffre en PGP si demandé, puis renvoie l'e-mail par Stalwart, qui le signe en DKIM et le remet à votre boîte par Scaleway Transactional Email.
+3. Quand vous répondez, votre message arrive sur une adresse de réponse signée (`reply+…`), puis repart au nom de l'alias : votre correspondant ne voit que l'alias. Depuis un domaine personnalisé, la réponse part directement du serveur, signée en DKIM avec la clé de votre domaine.
+4. Les avis de non-remise reviennent par le port 25 et ne sont pris en compte que si leur jeton signé correspond au destinataire en échec.
 
-### Site et compte
+### Infrastructure
 
-<img src=".github/architecture/site-et-compte-sombre.png" alt="Votre navigateur charge les pages depuis veilix.fr et appelle directement api.veilix.fr" width="70%">
+<img src=".github/architecture/infrastructure.png" alt="Votre navigateur parle en HTTPS au serveur Hetzner de Falkenstein. Caddy y sert veilix.fr (site Next.js) et api.veilix.fr (API FastAPI), avec PostgreSQL ; Stalwart y reçoit les e-mails sur le port 25. La clé maîtresse est chez Scaleway, les sauvegardes chiffrées sur une Storage Box Hetzner, les e-mails sortants passent par Scaleway Transactional Email." width="100%">
 
-Le site ne fait qu'afficher l'interface : c'est votre navigateur qui parle directement à l'API, avec la clé qu'il a générée.
+Le site ne fait qu'afficher l'interface : votre navigateur parle directement à l'API, avec la clé qu'il a générée. Un seul serveur fait tourner deux piles Docker (production et préproduction) derrière Caddy, plus une instance Stalwart partagée entre les deux, avec un pare-feu qui n'accepte en entrée que le web (ports 80 et 443), la réception des e-mails (port 25) et le ping, SSH n'écoutant qu'en interne, des mises à jour hebdomadaires automatiques et une sauvegarde chiffrée chaque nuit. Tout est décrit dans [`deploy/`](deploy/README.md).
 
 ## Pile technique
 
@@ -93,9 +93,10 @@ Le site ne fait qu'afficher l'interface : c'est votre navigateur qui parle direc
 |---|---|
 | Site | Next.js 16, React 19, TypeScript, Tailwind CSS 4 |
 | API | Python 3.12, FastAPI, SQLAlchemy 2, Alembic |
-| Base de données | PostgreSQL |
-| E-mail | Mailgun (routes entrantes, envoi, webhooks) |
-| Chiffrement | `cryptography` (AES-256-GCM), Sequoia PGP (`pysequoia`) |
+| Base de données | PostgreSQL 18 |
+| Chiffrement | `cryptography` (AES-256-GCM), Sequoia PGP (`pysequoia`), Scaleway Key Manager |
+| E-mail | Stalwart (auto-hébergé), Scaleway Transactional Email |
+| Hébergement | Hetzner, Docker Compose, Caddy |
 
 ## Structure du dépôt
 
@@ -113,15 +114,15 @@ Veilix/
 │   └── tests/              tests pytest
 ├── veilix-frontend/        site Next.js
 │   ├── app/                pages
-│   ├── components/         composants
+│   ├── components/         composants et design system
 │   ├── lib/                client API, cryptographie, traductions FR et EN
-│   └── public/             images et security.txt
+│   └── tests/              tests Playwright
+├── deploy/                 serveur de production : piles Docker, Caddy, messagerie Stalwart, sauvegardes, durcissement
+├── docker-compose.yml      environnement local
 └── LICENSE                 GNU AGPL-3.0
 ```
 
 ## Lancer Veilix en local
-
-### Avec Docker (le plus simple)
 
 Prérequis : [Docker](https://docs.docker.com/get-docker/) avec Docker Compose.
 
@@ -133,7 +134,7 @@ git clone https://github.com/VeilixHQ/Veilix.git && cd Veilix
 cp .env.example .env
 ```
 
-Générez les deux secrets et collez-les dans `.env` (`ENCRYPTION_KEY` puis `HMAC_SECRET`) :
+Générez les secrets et collez-les dans `.env` : le premier dans `ENCRYPTION_KEY`, le deuxième dans `HMAC_SECRET`, le troisième dans `POSTGRES_PASSWORD` :
 
 ```bash
 python3 -c "import base64, secrets; print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode())"
@@ -144,74 +145,20 @@ python3 -c "import secrets; print(secrets.token_hex(32))"
 ```
 
 ```bash
+python3 -c "import secrets; print(secrets.token_hex(24))"
+```
+
+```bash
 docker compose up -d --build
 ```
 
-Le site est sur `http://localhost:3000` et l'API sur `http://localhost:8000`. La base PostgreSQL et les migrations sont gérées automatiquement.
+Le site est sur `http://localhost:3000` et l'API sur `http://localhost:8000`, joignables seulement depuis cette machine. La base et les migrations sont gérées automatiquement. L'environnement local ne comprend pas de serveur de messagerie : l'interface et la création d'alias fonctionnent, mais aucun e-mail n'est relayé. La messagerie se teste avec le test de bout en bout ci-dessous.
 
-Pour recevoir et relayer de vrais e-mails, renseignez aussi les variables Mailgun et votre domaine dans `.env` (voir [Configuration](#configuration)). Sans elles, l'interface et la création d'alias fonctionnent, mais aucun e-mail n'est relayé.
+Les conteneurs locaux sont limités comme en production (capacités retirées, mémoire sans swap, nombre de processus, site en lecture seule), mais l'API s'y connecte avec le superutilisateur de la base et expose `/docs` : ce fichier ne sert pas à héberger Veilix. Pour un serveur, suivez [`deploy/README.md`](deploy/README.md).
 
-### Sans Docker
+## Tests
 
-#### Prérequis
-
-- Python 3.12
-- Node.js 22
-- PostgreSQL 16 ou plus récent
-
-#### API
-
-```bash
-cd Backend
-```
-
-```bash
-python3.12 -m venv .venv && source .venv/bin/activate
-```
-
-```bash
-pip install -r requirements-dev.txt
-```
-
-```bash
-cp .env.example .env
-```
-
-Renseignez `.env` (voir [Configuration](#configuration)), puis :
-
-```bash
-alembic upgrade head
-```
-
-```bash
-uvicorn app.main:app --reload
-```
-
-L'API écoute sur `http://127.0.0.1:8000`.
-
-#### Site
-
-```bash
-cd veilix-frontend
-```
-
-```bash
-npm ci
-```
-
-```bash
-cp .env.example .env.local
-```
-
-```bash
-npm run dev
-```
-
-Le site est disponible sur `http://localhost:3000`.
-
-## Tests et vérifications
-
-Les tests de l'API utilisent une base PostgreSQL dédiée, dont le nom doit contenir `test` :
+Les tests de l'API utilisent une base PostgreSQL dédiée, désignée par `TEST_DATABASE_URL` (obligatoire), dont le nom doit commencer par `veilix_test` :
 
 ```bash
 cd Backend && TEST_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/veilix_test python -m pytest -q
@@ -220,57 +167,48 @@ cd Backend && TEST_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/ve
 Pour le site :
 
 ```bash
-cd veilix-frontend && npx tsc --noEmit && npm run lint && npm run build
+cd veilix-frontend && npx tsc --noEmit && npm run lint && npm run build && npm test
 ```
 
-Les tests de l'API tournent automatiquement sur GitHub Actions à chaque push sur `main` et à chaque pull request.
+Pour la messagerie, avec Docker : ce test monte un vrai Stalwart, l'API, une base jetable et un faux relais, sans rien envoyer à l'extérieur. Il vérifie le relais, la signature DKIM, le refus des adresses inconnues, du relais ouvert et de l'usurpation, la limite de taille et le traitement des avis de non-remise.
+
+```bash
+./deploy/tests/stalwart_bout_en_bout.sh
+```
+
+Ces trois suites tournent sur GitHub Actions à chaque push sur `main` et à chaque pull request.
 
 ## Configuration
 
-Toutes les variables de l'API sont listées dans [`Backend/.env.example`](Backend/.env.example). 
-
-Les principales :
+Toutes les variables de l'API sont listées dans [`Backend/.env.example`](Backend/.env.example), celles du serveur de production dans [`deploy/app/env.example`](deploy/app/env.example). Les principales :
 
 | Variable | Rôle |
 |---|---|
 | `DATABASE_URL` | Connexion PostgreSQL |
-| `APP_ENV` | `production` active les contrôles de configuration au démarrage |
-| `DOMAIN` | Domaine des alias (`alias.veilix.fr`) |
-| `REPLY_DOMAIN` | Domaine des adresses de réponse |
-| `MAILGUN_API_KEY` | Clé API Mailgun |
-| `MAILGUN_DOMAIN` | Domaine d'envoi Mailgun |
-| `MAILGUN_SIGNING_KEY` | Clé de signature des webhooks Mailgun |
-| `MAILGUN_API_URL` | `https://api.eu.mailgun.net` pour la région européenne |
-| `ENCRYPTION_KEY` | 32 octets en base64 url-safe : chiffre les adresses en base |
+| `APP_ENV` | `development`, `test`, `staging` ou `production` ; `staging` et `production` activent les contrôles de configuration au démarrage, et `production` exige une clé maîtresse hors du serveur |
+| `DOMAIN`, `REPLY_DOMAIN` | Domaine des alias et des adresses de réponse |
+| `EMAIL_PROVIDER` | `stalwart` en production ; `mailgun`, l'ancien mode, reste la valeur par défaut jusqu'à son retrait |
+| `STALWART_SMTP_HOST`, `STALWART_SMTP_PORT`, `STALWART_SMTP_USER`, `STALWART_SMTP_PASSWORD` | Envoi par Stalwart (port 587 de son réseau interne) |
+| `STALWART_INBOUND_SECRET`, `STALWART_INBOUND_PORT`, `STALWART_AUTHSERV_ID` | Réception interne : secret partagé avec Stalwart, port (2525) et identifiant dont l'API croit les résultats SPF, DKIM et DMARC (`mx.veilix.fr`) |
+| `MAILGUN_API_KEY`, `MAILGUN_DOMAIN`, `MAILGUN_SIGNING_KEY`, `MAILGUN_API_URL` | Ancien mode Mailgun, plus utilisé en production |
+| `ENCRYPTION_KEY` | Obligatoire en staging et en production, quel que soit `KEK_PROVIDER`. Clé maîtresse quand `KEK_PROVIDER=local` ; sinon, elle sert encore à ouvrir les clés de compte enveloppées localement (`local1:`) et à déchiffrer les anciennes valeurs v1 et v2 lors de leur conversion au chiffrement par compte |
+| `KEK_PROVIDER` | Où vit la clé maîtresse : `local`, `transit` (OpenBao ou Vault) ou `scaleway` (Scaleway Key Manager) |
 | `HMAC_SECRET` | Secret de signature des jetons et des adresses de réponse |
 | `FRONTEND_URL`, `CORS_ORIGINS` | Adresse publique du site |
-| `CLIENT_IP_HEADER` | En-tête portant l'IP réelle derrière le proxy de l'hébergeur |
-| `CUSTOM_DOMAINS_ENABLED` | Active les domaines personnalisés (désactivé par défaut) |
+| `WEBAUTHN_ORIGIN`, `WEBAUTHN_RP_ID` | Origine exacte acceptée dans les assertions de passkey (par défaut `FRONTEND_URL`) et identifiant de la partie de confiance (par défaut le domaine de cette origine) ; à garder égal à `NEXT_PUBLIC_WEBAUTHN_RP_ID` du site |
+| `NEXT_PUBLIC_WEBAUTHN_RP_ID` | Site, à la compilation : rpId des passkeys (vide : le domaine de la page, `veilix.fr` en production) |
+| `CLIENT_IP_HEADER` | En-tête portant l'IP réelle derrière le proxy (`X-Real-IP` avec Caddy) |
+| `CUSTOM_DOMAINS_ENABLED` | Active les domaines personnalisés (désactivé par défaut, activé en production) |
+| `CUSTOM_DOMAINS_MX_HOST` | Serveur MX que les domaines personnalisés doivent publier (par défaut `STALWART_AUTHSERV_ID`) |
+| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_*` | Paiement par Stripe |
 
-Le site n'a besoin que de `NEXT_PUBLIC_API_URL`, l'adresse de l'API.
-
-Pour générer les deux secrets :
-
-```bash
-python -c "import base64, secrets; print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode())"
-```
-
-```bash
-python -c "import secrets; print(secrets.token_hex(32))"
-```
-
-> Conservez `ENCRYPTION_KEY` en lieu sûr : sans elle, les adresses enregistrées deviennent illisibles.
+> Conservez la clé maîtresse en lieu sûr : sans elle, les adresses enregistrées deviennent illisibles.
 
 ## Contribuer
 
-Si le projet vous plaît, le plus simple pour le soutenir est de lui [donner une étoile](https://github.com/VeilixHQ/Veilix) et d'en parler autour de vous.
+Les signalements de bugs et les propositions sont les bienvenus dans les [issues](https://github.com/VeilixHQ/Veilix/issues). Pour une pull request, les tests de l'API et du site doivent passer, et les textes visibles doivent exister en français et en anglais. Pour une faille de sécurité, écrivez à security@veilix.fr plutôt que d'ouvrir une issue publique.
 
-Les signalements de bugs et les propositions sont les bienvenus dans les [issues](https://github.com/VeilixHQ/Veilix/issues). 
-Pour une pull request :
-
-1. Les tests de l'API et la compilation du site doivent passer.
-2. Les textes visibles sont rédigés en français et en anglais.
-3. Pour une faille de sécurité, écrivez à security@veilix.fr plutôt que d'ouvrir une issue publique.
+Le projet vous plaît ? Une [étoile sur GitHub](https://github.com/VeilixHQ/Veilix) aide d'autres personnes à le découvrir.
 
 ## Contact
 
@@ -284,6 +222,4 @@ Pour une pull request :
 
 ## Licence
 
-Veilix est distribué sous la licence **GNU Affero General Public License v3.0** ([texte complet](LICENSE)).
-
-Vous pouvez utiliser, étudier, modifier et redistribuer ce code. Si vous faites tourner une version modifiée de Veilix comme service accessible en ligne, vous devez publier son code source sous la même licence. La marque « Veilix » et son logo ne sont pas couverts par cette licence.
+Veilix est distribué sous la licence **GNU Affero General Public License v3.0** ([texte complet](LICENSE)). Vous pouvez utiliser, étudier, modifier et redistribuer ce code. Si vous faites tourner une version modifiée de Veilix comme service en ligne, vous devez publier son code source sous la même licence. La marque « Veilix » et son logo ne sont pas couverts par cette licence.

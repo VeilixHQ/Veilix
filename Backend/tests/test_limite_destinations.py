@@ -1,4 +1,8 @@
+from sqlalchemy import text
+
+from app.db.session import engine
 from app.models.key import Key
+from app.services import email_service
 from tests.conftest import entetes, inscrire
 
 
@@ -60,3 +64,74 @@ def test_supprimer_un_alias_libere_la_boite(client):
     ids = [creer(client, cle, f"boite{i}@example.com").json()["id"] for i in range(3)]
     client.delete(f"/alias/{ids[0]}", headers=entetes(cle))
     assert creer(client, cle, "nouvelle@example.com").status_code == 200
+
+
+def ajouter_puis_retirer(client, cle, adresse):
+    ajout = client.post("/destinations", headers=entetes(cle), json={"email": adresse})
+    if ajout.status_code != 200:
+        return ajout
+    boite = next(item["id"] for item in ajout.json() if item["email"] == adresse)
+    assert client.delete(f"/destinations/{boite}", headers=entetes(cle)).status_code == 200
+    return ajout
+
+
+def confirmations_envoyees_a(emails, adresse):
+    return len([e for e in emails if e["to"] == adresse])
+
+
+def test_retirer_puis_rajouter_une_boite_ne_remet_pas_les_envois_a_zero(client, emails):
+    cle = inscrire(client)
+    codes = [ajouter_puis_retirer(client, cle, "victime@example.com").status_code for _ in range(5)]
+    assert codes == [200, 200, 200, 429, 429]
+    assert confirmations_envoyees_a(emails, "victime@example.com") == 3
+
+
+def test_plafond_par_adresse_tous_comptes_confondus(client, emails):
+    comptes = [inscrire(client) for _ in range(3)]
+    for cle in comptes:
+        for _ in range(2):
+            assert ajouter_puis_retirer(client, cle, "victime@example.com").status_code == 200
+    assert ajouter_puis_retirer(client, inscrire(client), "victime@example.com").status_code == 429
+    assert confirmations_envoyees_a(emails, "victime@example.com") == 6
+
+
+def test_boites_en_attente_retirees_comptees_dans_le_plafond(client, emails):
+    cle = inscrire(client)
+    for numero in range(5):
+        assert ajouter_puis_retirer(client, cle, f"cible{numero}@example.com").status_code == 200
+    refus = client.post("/destinations", headers=entetes(cle), json={"email": "cible5@example.com"})
+    assert refus.status_code == 429
+    assert refus.json()["detail"] == "Trop d'adresses en attente de confirmation. Réessayez plus tard."
+    assert confirmations_envoyees_a(emails, "cible5@example.com") == 0
+
+
+def test_envoi_de_confirmation_en_echec_ne_consomme_pas_de_renvoi(client, emails, monkeypatch):
+    cle = inscrire(client)
+    capturer = email_service._post_mailgun
+    pannes = [3]
+
+    def relais_en_panne(data, files=None, domain=None):
+        if pannes[0] > 0:
+            pannes[0] -= 1
+            raise email_service.MailgunError("HTTP 503")
+        capturer(data, files, domain)
+
+    monkeypatch.setattr(email_service, "_post_mailgun", relais_en_panne)
+    echecs = [client.post("/destinations", headers=entetes(cle), json={"email": "victime@example.com"}).status_code for _ in range(3)]
+    assert echecs == [502] * 3
+    codes = [ajouter_puis_retirer(client, cle, "victime@example.com").status_code for _ in range(4)]
+    assert codes == [200, 200, 200, 429]
+    assert confirmations_envoyees_a(emails, "victime@example.com") == 3
+
+
+def test_refus_par_le_plafond_de_l_adresse_ne_consomme_pas_le_plafond_du_compte(client, emails):
+    for _ in range(3):
+        cle = inscrire(client)
+        for _ in range(2):
+            assert ajouter_puis_retirer(client, cle, "victime@example.com").status_code == 200
+    dernier = inscrire(client)
+    assert [ajouter_puis_retirer(client, dernier, "victime@example.com").status_code for _ in range(3)] == [429] * 3
+    with engine.begin() as conn:
+        conn.execute(text("UPDATE rate_limits SET window_start = window_start - interval '25 hours' WHERE bucket LIKE 'dest-confirm:%'"))
+    codes = [ajouter_puis_retirer(client, dernier, "victime@example.com").status_code for _ in range(4)]
+    assert codes == [200, 200, 200, 429]

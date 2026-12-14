@@ -1,3 +1,4 @@
+import logging
 import threading
 import time
 
@@ -9,6 +10,8 @@ CACHE_MAX_ENTRIES = 5000
 LOOKUP_LIFETIME_SECONDS = 2.0
 MAX_PARENT_LOOKUPS = 4
 POLICIES = ("reject", "quarantine", "none")
+
+logger = logging.getLogger("veilix.dmarc")
 
 _cache: dict[str, tuple[float, str | None]] = {}
 _lock = threading.Lock()
@@ -50,6 +53,7 @@ def _resolve(domain: str) -> tuple[str | None, bool]:
     for index, candidate in enumerate(_candidates(domain)):
         records = _query(f"_dmarc.{candidate}")
         if records is None:
+            logger.warning("Politique DMARC introuvable : résolution DNS impossible, message traité comme non vérifié.")
             return None, False
         tags = _record(records)
         if not tags or tags.get("psd") == "y":

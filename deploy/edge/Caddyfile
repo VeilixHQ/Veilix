@@ -1,0 +1,86 @@
+{
+	admin unix//config/caddy-admin.sock
+	order abort before basic_auth
+	servers {
+		timeouts {
+			read_header 10s
+			read_body 30s
+		}
+	}
+	log default {
+		level ERROR
+		format filter {
+			wrap json
+			fields {
+				request>remote_ip delete
+				request>remote_port delete
+				request>client_ip delete
+				request>uri delete
+				request>headers delete
+				request>tls delete
+			}
+		}
+	}
+}
+
+(site) {
+	header -Server
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:{args[0]}
+}
+
+(body_limit) {
+	@ordinary not path /email/inbound /email/events /billing/webhook
+	request_body @ordinary {
+		max_size 256KiB
+	}
+	@webhooks path /email/events /billing/webhook
+	request_body @webhooks {
+		max_size 1MiB
+	}
+	@json header Content-Type *json*
+	request_body @json {
+		max_size 2MiB
+	}
+	request_body {
+		max_size 41MiB
+	}
+}
+
+(api) {
+	@stalwart path /email/inbound/stalwart /email/inbound/stalwart/*
+	respond @stalwart 404
+	import body_limit
+	header -Server
+	reverse_proxy 127.0.0.1:{args[0]} {
+		header_up X-Real-IP {remote_host}
+		header_down -Server
+	}
+}
+
+(private) {
+	@outside not remote_ip {$STAGING_ALLOWED_IPS:127.0.0.1/8 ::1}
+	abort @outside
+	header X-Robots-Tag "noindex, nofollow, noarchive, nosnippet"
+	@protected not path /robots.txt
+	basic_auth @protected {
+		import /etc/caddy/auth/users
+	}
+}
+
+{$MTA_STS_SITES:http://mta-sts.invalid} {
+	header -Server
+	handle /.well-known/mta-sts.txt {
+		header Content-Type "text/plain; charset=utf-8"
+		respond "version: STSv1
+mode: testing
+mx: mx.veilix.fr
+max_age: 86400
+" 200
+	}
+	handle {
+		respond 404
+	}
+}
+
+import /etc/caddy/sites-enabled/*.caddy

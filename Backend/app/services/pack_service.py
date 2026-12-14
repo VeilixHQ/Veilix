@@ -48,3 +48,12 @@ def grant_pack(db: Session, key: Key) -> int:
     key.plan = "pack"
     db.flush()
     return number
+
+
+def release(db: Session, key: Key) -> None:
+    if key.founder_number is None:
+        return
+    key.founder_number = None
+    if key.plan == "pack":
+        key.plan = "pro"
+    db.flush()

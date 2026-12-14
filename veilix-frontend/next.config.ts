@@ -9,7 +9,15 @@ const securityHeaders = [
   { key: "Strict-Transport-Security", value: "max-age=31536000" },
 ];
 
+const fallbackContentSecurityPolicy = "default-src 'none'; img-src 'self'; style-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+
+const outsideProxy = ["/_next/static/:path*", "/_next/image", "/favicon.ico"];
+
 const nextConfig: NextConfig = {
+  output: "standalone",
+  experimental: {
+    isrFlushToDisk: false,
+  },
   poweredByHeader: false,
   async headers() {
     return [
@@ -17,6 +25,10 @@ const nextConfig: NextConfig = {
         source: "/(.*)",
         headers: securityHeaders,
       },
+      ...outsideProxy.map((source) => ({
+        source,
+        headers: [{ key: "Content-Security-Policy", value: fallbackContentSecurityPolicy }],
+      })),
     ];
   },
 };

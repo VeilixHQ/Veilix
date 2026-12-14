@@ -1,9 +1,9 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.core import config
 from app.core.rate_limit import ip_limit
-from app.core.security import get_current_key
+from app.core.security import get_current_key, require_key_header
 from app.db.session import get_db
 from app.models.key import Key
 from app.plans import alias_quota, destination_limit, get_effective_plan
@@ -14,13 +14,17 @@ from app.schemas.key import (
     KeyAccountResponse,
     KeyResponse,
     RegisterKeyRequest,
+    RotateKeyRequest,
+    RotateKeyResponse,
     VerifyKeyRequest,
     VerifyKeyResponse,
 )
-from app.services import acquisition_service
-from app.services.access_service import badges_for, check_code, ensure_admin_key, register_with_code
+from app.services import acquisition_service, launch_service, recovery_service
+from app.services.access_service import badges_for, check_code, ensure_admin_key, register_open, register_with_code
+from app.services.beta_service import now_utc
 from app.services.alias_service import count_aliases, destinations_in_use
-from app.services.key_service import get_key_by_id
+from app.routes.beta import get_existing_key
+from app.services.key_service import get_key_by_id, rotate_key
 
 router = APIRouter(tags=["Key"])
 
@@ -35,9 +39,24 @@ def check(body: CheckCodeRequest, db: Session = Depends(get_db)):
 
 @router.post("/key/register", response_model=KeyResponse, dependencies=[Depends(ip_limit("register", 20, 3600))])
 def register(body: RegisterKeyRequest, db: Session = Depends(get_db)):
-    key = register_with_code(db, body.key_id, body.access_code, body.contact_email, body.accept_terms)
+    code = (body.access_code or "").strip()
+    if code:
+        key = register_with_code(db, body.key_id, code, body.contact_email, body.accept_terms)
+    elif launch_service.signup_open(now_utc()):
+        key = register_open(db, body.key_id, body.contact_email, body.accept_terms)
+    else:
+        raise HTTPException(status_code=403, detail="Un code d'accès est nécessaire jusqu'au lancement officiel.")
     acquisition_service.record_safely(db, "register", body.channel)
-    return KeyResponse(key_id=body.key_id, plan=key.plan, status=key.status, credits=key.credits, created_at=key.created_at)
+    recovery_saved = None
+    for method in (body.recovery, body.additional_recovery):
+        if not method:
+            continue
+        try:
+            recovery_service.add_method(db, key, method)
+            recovery_saved = recovery_saved is not False
+        except HTTPException:
+            recovery_saved = False
+    return KeyResponse(key_id=body.key_id, plan=key.plan, status=key.status, credits=key.credits, created_at=key.created_at, recovery_saved=recovery_saved)
 
 
 @router.post("/key/verify", response_model=VerifyKeyResponse, dependencies=[Depends(ip_limit("verify", 120, 60))])
@@ -65,3 +84,9 @@ def me(key: Key = Depends(get_current_key), db: Session = Depends(get_db)):
         badges=[Badge(**badge) for badge in badges_for(db, key)],
         custom_domains_available=config.CUSTOM_DOMAINS_ENABLED,
     )
+
+
+@router.post("/key/rotate", response_model=RotateKeyResponse, dependencies=[Depends(require_key_header), Depends(ip_limit("key-rotate", 5, 3600))])
+def rotate(body: RotateKeyRequest, key: Key = Depends(get_existing_key), db: Session = Depends(get_db)):
+    removed, revoked = rotate_key(db, key, body.key_id)
+    return RotateKeyResponse(recovery_methods_removed=removed, api_tokens_revoked=revoked)

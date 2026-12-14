@@ -15,12 +15,13 @@ class Key(Base):
         CheckConstraint("credits >= 0", name="ck_keys_credits_positifs"),
         CheckConstraint("status IN ('active', 'suspended', 'pending_payment')", name="ck_keys_status"),
         CheckConstraint("founder_number BETWEEN 1 AND 100", name="ck_keys_founder_number"),
+        CheckConstraint("key_id LIKE 'h:%' AND length(key_id) = 66", name="ck_keys_key_id_hache"),
     )
 
     id = Column(Integer, primary_key=True, index=True)
     key_id = Column(String, unique=True, index=True, nullable=False)
     contact_email = Column(String, nullable=True)
-    contact_email_hmac = Column(String(64), unique=True, nullable=True)
+    contact_email_hmac = Column(String(64), nullable=True)
     terms_version = Column(String(32), nullable=True)
     terms_accepted_at = Column(DateTime, nullable=True)
     founder_number = Column(Integer, unique=True, nullable=True)
@@ -29,7 +30,6 @@ class Key(Base):
     status = Column(String, default="active", server_default="active", nullable=False)
     credits = Column(Integer, default=0, server_default="0", nullable=False)
     created_at = Column(DateTime, nullable=True, default=_utc_now)
-    last_seen_at = Column(DateTime, nullable=True)
     suspension_reason = Column(String(16), nullable=True)
     feedback_due_at = Column(DateTime, nullable=True)
     feedback_notified_at = Column(DateTime, nullable=True)
@@ -39,10 +39,18 @@ class Key(Base):
     reply_complaints = Column(Integer, default=0, server_default="0", nullable=False)
     reply_complaints_since = Column(DateTime, nullable=True)
     pgp_public_key = Column(Text, nullable=True)
-    pgp_fingerprint = Column(String(64), nullable=True)
+    pgp_fingerprint = Column(Text, nullable=True)
     pgp_enabled = Column(Boolean, default=False, server_default=false(), nullable=False)
+    pgp_protect_headers = Column(Boolean, default=True, server_default=true(), nullable=False)
     leak_alerts = Column(Boolean, default=True, server_default=true(), nullable=False)
     weekly_digest = Column(Boolean, default=False, server_default=false(), nullable=False)
     digest_sent_at = Column(DateTime, nullable=True)
     digest_forwarded_base = Column(Integer, default=0, server_default="0", nullable=False)
     digest_blocked_base = Column(Integer, default=0, server_default="0", nullable=False)
+    stripe_customer_id = Column(String(64), unique=True, nullable=True)
+    stripe_subscription_id = Column(String(64), unique=True, nullable=True)
+    subscription_status = Column(String(32), nullable=True)
+    billing_period_end = Column(DateTime, nullable=True)
+    past_due_since = Column(DateTime, nullable=True)
+    payment_requested_at = Column(DateTime, nullable=True)
+    dek_wrapped = Column(Text, nullable=True)

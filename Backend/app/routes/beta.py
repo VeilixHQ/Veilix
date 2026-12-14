@@ -1,14 +1,14 @@
-from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Request, Response
 from sqlalchemy.orm import Session
 
 from app.core import rate_limit
-from app.core.limiter import client_ip
+from app.core.limiter import rate_bucket
 from app.core.rate_limit import ip_limit
 from app.core.security import KEY_ID_HEADER, KEY_ID_LENGTH
 from app.db.session import get_db
 from app.models.key import Key
 from app.schemas.beta import BetaKeyStatus, BetaPublicStatus, FeedbackRequest, PhaseStatus, SignupRequest
-from app.services import acquisition_service, beta_service
+from app.services import acquisition_service, beta_service, launch_service
 from app.services.key_service import get_key_by_id
 
 router = APIRouter(tags=["Beta"])
@@ -37,34 +37,39 @@ def get_beta_key(key: Key = Depends(get_existing_key)) -> Key:
 @router.get("/beta/status", response_model=BetaPublicStatus, dependencies=[Depends(ip_limit("beta-status", 120, 60))])
 def public_status():
     now = beta_service.now_utc()
-    second = beta_service.wave2_opens_at()
-    public_seats = beta_service.capacity("public", now)
-    wave = None
-    if public_seats is not None:
-        wave = 2 if public_seats > beta_service.config.BETA_PUBLIC_WAVE1_SEATS else 1
-    def dates(phase: str) -> dict:
-        return {
-            "opens_at": beta_service.phase_opens_at(phase),
-            "signups_close_at": beta_service.signups_close_at(phase),
-            "ends_at": beta_service.phase_ends_at(phase),
-        }
-
     return BetaPublicStatus(
-        private=PhaseStatus(open=beta_service.capacity("private", now) is not None, **dates("private")),
-        public=PhaseStatus(open=public_seats is not None, wave=wave, wave2_opens_at=second, **dates("public")),
+        private=PhaseStatus(
+            open=beta_service.capacity("private", now) is not None,
+            opens_at=beta_service.phase_opens_at("private"),
+            signups_close_at=beta_service.signups_close_at("private"),
+            ends_at=beta_service.phase_ends_at("private"),
+        ),
+        public=PhaseStatus(
+            open=launch_service.stage(now) == "public_beta",
+            opens_at=beta_service.config.PUBLIC_BETA_AT,
+            ends_at=beta_service.config.LAUNCH_AT,
+        ),
         launch_at=beta_service.config.LAUNCH_AT,
+        public_beta_at=beta_service.config.PUBLIC_BETA_AT,
+        stage=launch_service.stage(now),
+        signup_open=launch_service.signup_open(now),
     )
 
 
 @router.post("/beta/signup", status_code=202, dependencies=[Depends(ip_limit("beta-signup", 5, 3600))])
-def signup(body: SignupRequest, request: Request, db: Session = Depends(get_db)):
+def signup(body: SignupRequest, request: Request, tasks: BackgroundTasks, db: Session = Depends(get_db)):
     if body.website:
         return {"status": "ok"}
     limits = beta_service.config
-    rate_limit.hit("beta-signup-day", client_ip(request), limits.BETA_SIGNUP_PER_IP_PER_DAY, 24 * 3600, "Trop de requêtes. Réessayez plus tard.")
-    rate_limit.hit("beta-signup-global", "all", limits.BETA_SIGNUP_GLOBAL_PER_HOUR, 3600, "Trop de demandes en ce moment. Réessayez dans une heure.")
+    rate_limit.hit("beta-signup-day", rate_bucket(request), limits.BETA_SIGNUP_PER_IP_PER_DAY, 24 * 3600, "Trop de requêtes. Réessayez plus tard.")
+    reservation = rate_limit.reserve_or_refuse("beta-signup-global", "all", limits.BETA_SIGNUP_GLOBAL_PER_HOUR, 3600, "Trop de demandes en ce moment. Réessayez dans une heure.")
     phase = "private" if body.invitation else "public"
-    beta_service.signup(db, phase, str(body.email), body.consent, body.invitation)
+    queued = False
+    try:
+        queued = beta_service.signup(db, phase, str(body.email), body.consent, tasks, body.invitation)
+    finally:
+        if not queued:
+            rate_limit.release([reservation])
     acquisition_service.record_safely(db, "waitlist", body.channel)
     return {"status": "ok"}
 

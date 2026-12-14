@@ -7,7 +7,7 @@ from fastapi import HTTPException, Request
 from sqlalchemy import text
 
 from app.core.config import HMAC_SECRET
-from app.core.limiter import client_ip
+from app.core.limiter import rate_bucket
 from app.db.session import engine
 
 DAILY_LIMIT = 100
@@ -26,6 +26,22 @@ _HIT = text(
                             THEN now() ELSE rate_limits.window_start END
     RETURNING hits, EXTRACT(EPOCH FROM (window_start + make_interval(secs => :window) - now()))
     """
+)
+_RESERVE = text(
+    """
+    INSERT INTO rate_limits (bucket, window_start, hits)
+    VALUES (:bucket, now(), 1)
+    ON CONFLICT (bucket) DO UPDATE SET
+        hits = CASE WHEN rate_limits.window_start <= now() - make_interval(secs => :window)
+                    THEN 1 ELSE rate_limits.hits + 1 END,
+        window_start = CASE WHEN rate_limits.window_start <= now() - make_interval(secs => :window)
+                            THEN now() ELSE rate_limits.window_start END
+    WHERE rate_limits.window_start <= now() - make_interval(secs => :window) OR rate_limits.hits < :limit
+    RETURNING window_start
+    """
+)
+_RELEASE = text(
+    "UPDATE rate_limits SET hits = hits - 1 WHERE bucket = :bucket AND window_start = :window_start AND hits > 0"
 )
 _PURGE = text("DELETE FROM rate_limits WHERE window_start < now() - make_interval(secs => :age)")
 _PEEK = text(
@@ -50,10 +66,41 @@ def allow(scope: str, identifier: str, limit: int, window_seconds: int) -> bool:
     return _record(scope, identifier, window_seconds)[0] <= limit
 
 
-def blocked(scope: str, identifier: str, limit: int, window_seconds: int) -> bool:
+def reserve(scope: str, identifier: str, limit: int, window_seconds: int) -> tuple[str, object] | None:
+    if limit < 1:
+        return None
+    bucket = _bucket(scope, identifier)
+    with engine.begin() as conn:
+        window_start = conn.execute(_RESERVE, {"bucket": bucket, "window": window_seconds, "limit": limit}).scalar()
+        if secrets.randbelow(PURGE_ONE_IN) == 0:
+            conn.execute(_PURGE, {"age": PURGE_AFTER_SECONDS})
+    if window_start is None:
+        return None
+    return bucket, window_start
+
+
+def release(reservations) -> None:
+    taken = [item for item in reservations if item is not None]
+    if not taken:
+        return
+    with engine.begin() as conn:
+        for bucket, window_start in taken:
+            conn.execute(_RELEASE, {"bucket": bucket, "window_start": window_start})
+
+
+def purge_expired() -> int:
+    with engine.begin() as conn:
+        return conn.execute(_PURGE, {"age": PURGE_AFTER_SECONDS}).rowcount
+
+
+def record(scope: str, identifier: str, window_seconds: int) -> int:
+    return _record(scope, identifier, window_seconds)[0]
+
+
+def count(scope: str, identifier: str, window_seconds: int) -> int:
     with engine.connect() as conn:
         hits = conn.execute(_PEEK, {"bucket": _bucket(scope, identifier), "window": window_seconds}).scalar()
-    return hits is not None and hits >= limit
+    return hits or 0
 
 
 def hit(scope: str, identifier: str, limit: int, window_seconds: int, detail: str) -> None:
@@ -64,6 +111,13 @@ def hit(scope: str, identifier: str, limit: int, window_seconds: int, detail: st
             detail=detail,
             headers={"Retry-After": str(max(math.ceil(float(remaining)), 1))},
         )
+
+
+def reserve_or_refuse(scope: str, identifier: str, limit: int, window_seconds: int, detail: str):
+    reservation = reserve(scope, identifier, limit, window_seconds)
+    if reservation is None:
+        raise HTTPException(status_code=429, detail=detail, headers={"Retry-After": str(window_seconds)})
+    return reservation
 
 
 def enforce_daily_limit(key_id: str) -> None:
@@ -78,5 +132,5 @@ def enforce_daily_limit(key_id: str) -> None:
 
 def ip_limit(scope: str, limit: int, window_seconds: int):
     def dependency(request: Request) -> None:
-        hit(scope, client_ip(request), limit, window_seconds, "Trop de requêtes. Réessayez plus tard.")
+        hit(scope, rate_bucket(request), limit, window_seconds, "Trop de requêtes. Réessayez plus tard.")
     return dependency

@@ -1,29 +1,46 @@
-﻿import logging
+import asyncio
+import json
+import logging
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
+from fastapi.routing import APIRoute
+from starlette.routing import Match
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import FormData, UploadFile
 from sqlalchemy.orm import Session
 
 from app.core import config, mailgun, rate_limit
-from app.core.limiter import client_ip
+from app.core.limiter import rate_bucket
 from app.db.session import get_db
 from app.services import delivery_service, inbound_service, sender_auth
 from app.services.inbound_service import InboundMessage
 
 logger = logging.getLogger("veilix.email")
 
-router = APIRouter(tags=["Email"])
+
+class MailgunRoute(APIRoute):
+    def matches(self, scope):
+        if config.EMAIL_PROVIDER != "mailgun":
+            return Match.NONE, {}
+        return super().matches(scope)
+
+
+router = APIRouter(tags=["Email"], route_class=MailgunRoute)
 
 MAX_BODY_BYTES = 40 * 1024 * 1024
 MAX_EVENT_BYTES = 1024 * 1024
 MAX_FIELD_BYTES = 10 * 1024 * 1024
 MAX_FORM_FILES = 50
+SIGNATURE_FIELDS = ("timestamp", "token", "signature")
 BAD_SIGNATURE_SCOPE = "webhook-bad-signature"
 BAD_SIGNATURE_WINDOW = 3600
 BUSY_RETRY_SECONDS = 120
 DEFERRED_RETRY_SECONDS = 600
+FORM_SPOOL_BYTES = 128 * 1024 * 1024
+MAX_CONCURRENT_FORMS = FORM_SPOOL_BYTES // MAX_BODY_BYTES
+
+_form_slots = asyncio.Semaphore(MAX_CONCURRENT_FORMS)
 
 
 def _capped(request: Request, limit: int) -> Request:
@@ -41,13 +58,21 @@ def _capped(request: Request, limit: int) -> Request:
     return Request(request.scope, receive)
 
 
-async def _read_payload(request: Request, limit: int) -> tuple[dict, list[UploadFile], FormData | None]:
+def _check_format(request: Request, limit: int, allow_json: bool) -> bool:
+    content_type = request.headers.get("content-type", "")
+    is_json = "application/json" in content_type
+    if is_json and not allow_json:
+        raise HTTPException(status_code=415, detail="Format non pris en charge")
     announced = request.headers.get("content-length", "")
     if announced.isdigit() and int(announced) > limit:
         raise HTTPException(status_code=413, detail="Message trop volumineux")
+    return is_json
+
+
+async def _read_payload(request: Request, limit: int, allow_json: bool) -> tuple[dict, list[UploadFile], FormData | None]:
+    is_json = _check_format(request, limit, allow_json)
     capped = _capped(request, limit)
-    content_type = request.headers.get("content-type", "")
-    if "application/json" in content_type:
+    if is_json:
         try:
             data = await capped.json()
         except ValueError:
@@ -73,55 +98,44 @@ async def _read_attachments(uploads: list[UploadFile]) -> list[tuple[str, bytes,
     return attachments
 
 
-async def _refuse_flooders(request: Request) -> str:
-    address = client_ip(request)
+def _fingerprint(data: dict, uploads: list[UploadFile]) -> str:
+    content = {name: value for name, value in data.items() if name not in SIGNATURE_FIELDS}
+    attachments = [[upload.filename, upload.content_type, upload.size] for upload in uploads]
+    return mailgun.content_fingerprint(json.dumps([content, attachments], sort_keys=True, ensure_ascii=False, default=str))
+
+
+async def _claim(token: str, fingerprint: str) -> bool:
+    if await run_in_threadpool(mailgun.claim_token, token, fingerprint):
+        return True
+    if await run_in_threadpool(mailgun.token_content_differs, token, fingerprint):
+        logger.warning("Webhook Mailgun rejoué avec un contenu différent.")
+        raise HTTPException(status_code=403, detail="Signature invalide")
+    return False
+
+
+async def _refuse_bad_signature(request: Request) -> None:
+    address = rate_bucket(request)
     limit = config.WEBHOOK_BAD_SIGNATURES_PER_HOUR
-    if await run_in_threadpool(rate_limit.blocked, BAD_SIGNATURE_SCOPE, address, limit, BAD_SIGNATURE_WINDOW):
+    if not await run_in_threadpool(rate_limit.allow, BAD_SIGNATURE_SCOPE, address, limit, BAD_SIGNATURE_WINDOW):
         raise HTTPException(status_code=429, detail="Trop de requêtes. Réessayez plus tard.")
-    return address
+    raise HTTPException(status_code=403, detail="Signature invalide")
 
 
-async def _authenticate(data: dict, address: str) -> str:
+async def _authenticate(request: Request, data: dict) -> str:
     timestamp = str(data.get("timestamp") or "")
     token = str(data.get("token") or "")
     signature = str(data.get("signature") or "")
     if not mailgun.verify_signature(timestamp, token, signature):
-        await run_in_threadpool(rate_limit.allow, BAD_SIGNATURE_SCOPE, address, config.WEBHOOK_BAD_SIGNATURES_PER_HOUR, BAD_SIGNATURE_WINDOW)
         logger.warning("Signature Mailgun invalide.")
-        raise HTTPException(status_code=403, detail="Signature invalide")
+        await _refuse_bad_signature(request)
     return token
 
 
-def _process_once(db: Session, message: InboundMessage) -> dict:
-    key = message.dedupe_key
-    if key:
-        state = mailgun.claim_message(key)
-        if state == mailgun.DONE:
-            return {"status": "duplicate"}
-        if state == mailgun.BUSY:
-            raise inbound_service.Deferred()
+async def _receive(request: Request) -> tuple[str, InboundMessage]:
+    data, uploads, form = await _read_payload(request, MAX_BODY_BYTES, allow_json=False)
     try:
-        result = inbound_service.process(db, message)
-    except inbound_service.Rejected:
-        if key:
-            mailgun.complete_message(key, "rejected")
-        raise
-    except BaseException:
-        if key:
-            mailgun.release_message(key)
-        raise
-    if key:
-        mailgun.complete_message(key, result["status"])
-    return result
-
-
-@router.post("/email/inbound")
-async def inbound(request: Request, db: Session = Depends(get_db)):
-    address = await _refuse_flooders(request)
-    data, uploads, form = await _read_payload(request, MAX_BODY_BYTES)
-    try:
-        token = await _authenticate(data, address)
-        if not await run_in_threadpool(mailgun.claim_token, token):
+        token = await _authenticate(request, data)
+        if not await _claim(token, _fingerprint(data, uploads)):
             if await run_in_threadpool(mailgun.token_completed, token):
                 logger.warning("Webhook Mailgun rejoue.")
                 raise HTTPException(status_code=403, detail="Signature invalide")
@@ -138,43 +152,57 @@ async def inbound(request: Request, db: Session = Depends(get_db)):
             attachments=await _read_attachments(uploads),
             headers=headers,
         )
-        message.dedupe_key = mailgun.message_key(
-            sender_auth.message_id(headers) or str(data.get("Message-Id") or ""),
-            inbound_service.normalize_address(message.recipient),
-            inbound_service.sender_of(message),
-        )
-
-        try:
-            result = await run_in_threadpool(_process_once, db, message)
-        except inbound_service.Deferred:
-            await run_in_threadpool(mailgun.release_token, token)
-            logger.info("Message différé : limite de débit atteinte ou traitement concurrent.")
-            raise HTTPException(status_code=503, detail="Message différé", headers={"Retry-After": str(DEFERRED_RETRY_SECONDS)})
-        except inbound_service.Rejected:
-            await run_in_threadpool(mailgun.complete_token, token)
-            logger.error("Message abandonné : refus définitif du service d'envoi.")
-            return JSONResponse(status_code=406, content={"status": "rejected"})
-        except Exception as exc:
-            await run_in_threadpool(mailgun.release_token, token)
-            logger.error("Echec du traitement du message : %s", type(exc).__name__)
-            raise HTTPException(status_code=502, detail="Transfert impossible")
-        await run_in_threadpool(mailgun.complete_token, token)
-        return result
     finally:
         if form is not None:
             await form.close()
+    message.dedupe_key = mailgun.message_key(
+        sender_auth.message_id(headers) or str(data.get("Message-Id") or ""),
+        inbound_service.normalize_address(message.recipient),
+        inbound_service.sender_of(message),
+        await run_in_threadpool(inbound_service.sender_verified, message),
+    )
+    return token, message
+
+
+@router.post("/email/inbound")
+async def inbound(request: Request, db: Session = Depends(get_db)):
+    _check_format(request, MAX_BODY_BYTES, allow_json=False)
+    if _form_slots.locked():
+        logger.warning("Trop de messages en cours de lecture : message différé.")
+        raise HTTPException(status_code=503, detail="Service occupé", headers={"Retry-After": str(BUSY_RETRY_SECONDS)})
+    await _form_slots.acquire()
+    try:
+        token, message = await _receive(request)
+    finally:
+        _form_slots.release()
+
+    try:
+        result = await run_in_threadpool(inbound_service.process_once, db, message)
+    except inbound_service.Deferred:
+        await run_in_threadpool(mailgun.release_token, token)
+        logger.info("Message différé : limite de débit atteinte ou traitement concurrent.")
+        raise HTTPException(status_code=503, detail="Message différé", headers={"Retry-After": str(DEFERRED_RETRY_SECONDS)})
+    except inbound_service.Rejected:
+        await run_in_threadpool(mailgun.complete_token, token)
+        logger.error("Message abandonné : refus définitif du service d'envoi.")
+        return JSONResponse(status_code=406, content={"status": "rejected"})
+    except Exception as exc:
+        await run_in_threadpool(mailgun.release_token, token)
+        logger.error("Echec du traitement du message : %s", type(exc).__name__)
+        raise HTTPException(status_code=502, detail="Transfert impossible")
+    await run_in_threadpool(mailgun.complete_token, token)
+    return result
 
 
 @router.post("/email/events")
 async def events(request: Request, db: Session = Depends(get_db)):
-    address = await _refuse_flooders(request)
-    data, _, form = await _read_payload(request, MAX_EVENT_BYTES)
+    data, _, form = await _read_payload(request, MAX_EVENT_BYTES, allow_json=True)
     try:
-        token = await _authenticate(data, address)
+        token = await _authenticate(request, data)
         event = data.get("event-data")
         if not isinstance(event, dict):
             raise HTTPException(status_code=400, detail="Requete invalide")
-        if not await run_in_threadpool(mailgun.claim_token, token):
+        if not await _claim(token, _fingerprint(data, [])):
             if await run_in_threadpool(mailgun.token_completed, token):
                 return {"status": "duplicate"}
             raise HTTPException(status_code=503, detail="Traitement en cours", headers={"Retry-After": str(BUSY_RETRY_SECONDS)})

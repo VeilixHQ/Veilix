@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { JsonLd } from '@/components/JsonLd'
 
 export const metadata: Metadata = {
   title: "À propos",
@@ -22,7 +23,7 @@ const ABOUT_JSON_LD = {
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
     <>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(ABOUT_JSON_LD) }} />
+      <JsonLd data={ABOUT_JSON_LD} />
       {children}
     </>
   )

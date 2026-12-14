@@ -1,17 +1,23 @@
-﻿import secrets
+import secrets
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 from fastapi import HTTPException
 from app.models.alias import Alias
+from app.models.deleted_alias import DeletedAlias
 from app.models.key import Key
+from app.core import config, rate_limit
 from app.core.config import DOMAIN, INTERNAL_DOMAINS
-from app.core.encryption import encrypt, hash_email
-from app.plans import get_effective_plan, check_alias_allowance, destination_limit, limit_detail
+from app.core.encryption import hash_email
+from app.core.envelope import ALIAS_DESTINATION, seal
+from app.plans import alias_quota, get_effective_plan, check_alias_allowance, destination_limit, limit_detail
 from app.services.key_service import get_key_by_id
 from app.services.destination_service import is_verified
 from app.services import domain_service
 
 ALIAS_LOCAL_PART_BYTES = 6
 ALIAS_GENERATION_ATTEMPTS = 5
+CATCH_ALL_LABEL = "catch-all"
+DAY_SECONDS = 24 * 3600
 
 def _resolve_key(db: Session, key_arg) -> Key:
     if isinstance(key_arg, Key):
@@ -28,7 +34,7 @@ def _resolve_key(db: Session, key_arg) -> Key:
     return key_obj
 
 def count_aliases(db: Session, key_obj: Key) -> int:
-    return db.query(Alias).filter(Alias.key_id == key_obj.id).count()
+    return db.query(Alias).filter(Alias.key_id == key_obj.id, Alias.status != "disabled").count()
 
 def destinations_in_use(db: Session, key_obj: Key) -> set[str]:
     return {row[0] for row in db.query(Alias.email_hmac).filter(Alias.key_id == key_obj.id).distinct().all()}
@@ -93,7 +99,7 @@ def create_alias(db: Session, key_arg, destination_email: str, label: str | None
     _check_destination_limit(db, key_obj, email_hmac)
     _reserve_slot(db, key_obj)
 
-    encrypted_dest, key_version = encrypt(destination)
+    encrypted_dest, key_version = seal(db, key_obj.id, destination, ALIAS_DESTINATION)
 
     alias = Alias(
         key_id=key_obj.id,
@@ -130,11 +136,21 @@ def disable_alias(db: Session, key_arg, alias_id: int):
     db.commit()
     return alias
 
+def _check_reactivation(db: Session, key_obj: Key) -> None:
+    plan = get_effective_plan(key_obj.key_id, key_obj.plan, key_obj.is_admin)
+    limit = alias_quota(plan)
+    if limit and count_aliases(db, key_obj) >= limit:
+        db.rollback()
+        raise HTTPException(status_code=403, detail=limit_detail(plan))
+
 def enable_alias(db: Session, key_arg, alias_id: int):
     key_obj = _resolve_key(db, key_arg)
     alias = db.query(Alias).filter(Alias.id == alias_id, Alias.key_id == key_obj.id).first()
     if not alias:
         raise HTTPException(status_code=404, detail="Alias introuvable")
+    if alias.status == "disabled":
+        key_obj = _lock_key(db, key_obj)
+        _check_reactivation(db, key_obj)
     alias.status = "active" if is_verified(db, key_obj.id, alias.email_hmac) else "pending"
     db.commit()
     return alias
@@ -144,32 +160,53 @@ def delete_alias(db: Session, key_arg, alias_id: int):
     alias = db.query(Alias).filter(Alias.id == alias_id, Alias.key_id == key_obj.id).first()
     if not alias:
         raise HTTPException(status_code=404, detail="Alias introuvable")
+    if alias.domain_id is not None:
+        db.execute(
+            insert(DeletedAlias)
+            .values(domain_id=alias.domain_id, address_hmac=hash_email(alias.alias_email))
+            .on_conflict_do_nothing(constraint="uq_deleted_aliases_domain_address")
+        )
     db.delete(alias)
     db.commit()
     return {"ok": True}
 
-def create_catch_all_alias(db: Session, domain, recipient: str) -> Alias | None:
+def was_deleted(db: Session, domain_id: int, address: str) -> bool:
+    return db.query(DeletedAlias.id).filter(DeletedAlias.domain_id == domain_id, DeletedAlias.address_hmac == hash_email(address)).first() is not None
+
+def create_catch_all_alias(db: Session, domain, recipient: str, sender_origin: str) -> Alias | None:
     destination = domain_service.catch_all_destination(domain)
     if not domain.catch_all or not destination:
         return None
     key_obj = db.query(Key).filter(Key.id == domain.key_id).first()
     if not key_obj or key_obj.status != "active":
         return None
+    if not is_verified(db, key_obj.id, domain.catch_all_destination_hmac):
+        return None
     key_obj = _lock_key(db, key_obj)
+    catch_all_count = db.query(Alias.id).filter(Alias.key_id == key_obj.id, Alias.label == CATCH_ALL_LABEL).count()
+    if catch_all_count >= config.CATCH_ALL_MAX_ALIASES_PER_KEY:
+        db.rollback()
+        return None
+    if not rate_limit.allow("catch-all-sender-day", f"{domain.id}:{sender_origin}", config.CATCH_ALL_CREATIONS_PER_SENDER_DAY, DAY_SECONDS):
+        db.rollback()
+        return None
+    if not rate_limit.allow("catch-all-domain-day", str(domain.id), config.CATCH_ALL_CREATIONS_PER_DOMAIN_DAY, DAY_SECONDS):
+        db.rollback()
+        return None
     try:
         _reserve_slot(db, key_obj)
     except HTTPException:
         return None
-    encrypted_dest, key_version = encrypt(destination)
+    encrypted_dest, key_version = seal(db, key_obj.id, destination, ALIAS_DESTINATION)
     alias = Alias(
         key_id=key_obj.id,
         alias_email=recipient,
         destination_email=encrypted_dest,
         key_version=key_version,
         email_hmac=domain.catch_all_destination_hmac,
-        label="catch-all",
+        label=CATCH_ALL_LABEL,
         domain_id=domain.id,
-        status="active" if is_verified(db, key_obj.id, domain.catch_all_destination_hmac) else "pending",
+        status="active",
     )
     db.add(alias)
     try:

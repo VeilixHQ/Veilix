@@ -13,6 +13,90 @@ export interface VeilixIdentity {
   recoveryEmail?: string
 }
 
+export type DeviceMode = 'personal' | 'shared'
+
+const DEVICE_KEY = 'veilix_device'
+const TAB_IDENTITY_KEY = 'veilix_identity'
+const SIGNED_OUT_KEY = 'veilix_signed_out'
+const ACTIVITY_KEY = 'veilix_activity'
+
+export const SHARED_IDLE_LIMIT_MS = 15 * 60 * 1000
+
+export type SessionChange = 'activity' | 'signed-out'
+
+export function getDeviceMode(): DeviceMode {
+  try {
+    return window.localStorage.getItem(DEVICE_KEY) === 'shared' ? 'shared' : 'personal'
+  } catch {
+    return 'personal'
+  }
+}
+
+function writeDeviceMode(mode: DeviceMode): void {
+  try {
+    window.localStorage.setItem(DEVICE_KEY, mode)
+  } catch {
+  }
+}
+
+function readTimestamp(key: string): number {
+  try {
+    const value = Number(window.localStorage.getItem(key))
+    return Number.isFinite(value) ? value : 0
+  } catch {
+    return 0
+  }
+}
+
+function writeTimestamp(key: string): void {
+  try {
+    window.localStorage.setItem(key, String(Date.now()))
+  } catch {
+  }
+}
+
+export function sharedIdleRemainingMs(): number {
+  return SHARED_IDLE_LIMIT_MS - (Date.now() - readTimestamp(ACTIVITY_KEY))
+}
+
+export function recordActivity(): void {
+  if (getDeviceMode() === 'shared') writeTimestamp(ACTIVITY_KEY)
+}
+
+export function onSessionChange(listener: (change: SessionChange) => void): () => void {
+  const handle = (event: StorageEvent) => {
+    if (event.key === ACTIVITY_KEY) listener('activity')
+    else if (event.key === SIGNED_OUT_KEY) listener('signed-out')
+  }
+  window.addEventListener('storage', handle)
+  return () => window.removeEventListener('storage', handle)
+}
+
+function readTabIdentity(): (StoredIdentity & { savedAt: number }) | null {
+  try {
+    const record = JSON.parse(window.sessionStorage.getItem(TAB_IDENTITY_KEY) ?? 'null')
+    if (!record || typeof record.keyId !== 'string') return null
+    return {
+      keyId: record.keyId,
+      createdAt: typeof record.createdAt === 'number' ? record.createdAt : Date.now(),
+      savedAt: typeof record.savedAt === 'number' ? record.savedAt : 0,
+    }
+  } catch {
+    return null
+  }
+}
+
+function writeTabIdentity(identity: StoredIdentity): void {
+  window.sessionStorage.setItem(TAB_IDENTITY_KEY, JSON.stringify({ keyId: identity.keyId, createdAt: identity.createdAt, savedAt: Date.now() }))
+}
+
+export function clearTabIdentity(): void {
+  try {
+    window.sessionStorage.removeItem(TAB_IDENTITY_KEY)
+  } catch {
+  }
+}
+
 export interface StoredIdentity {
   keyId: string
   createdAt: number
@@ -123,14 +207,50 @@ export async function restoreIdentityFromSeed(seedPhrase: string): Promise<Veili
 }
 
 
-export async function saveIdentity(identity: StoredIdentity): Promise<void> {
+async function storeIdentity(identity: StoredIdentity, mode: DeviceMode): Promise<void> {
   const stored: StoredIdentity = { keyId: identity.keyId, createdAt: identity.createdAt }
-  await idbSet(RECORD_KEY, stored)
+  if (mode === 'shared') {
+    writeTabIdentity(stored)
+    writeTimestamp(ACTIVITY_KEY)
+    await idbDelete(RECORD_KEY)
+  } else {
+    await idbSet(RECORD_KEY, stored)
+    clearTabIdentity()
+  }
+}
+
+
+export async function saveIdentity(identity: StoredIdentity, mode?: DeviceMode): Promise<void> {
+  const resolved = mode ?? getDeviceMode()
+  writeDeviceMode(resolved)
+  await storeIdentity(identity, resolved)
+}
+
+
+export async function setDeviceMode(mode: DeviceMode): Promise<void> {
+  const current = await getIdentity()
+  writeDeviceMode(mode)
+  if (current) await storeIdentity(current, mode)
+}
+
+
+async function getSharedIdentity(): Promise<StoredIdentity | null> {
+  if (await idbGet(RECORD_KEY)) await idbDelete(RECORD_KEY)
+  const record = readTabIdentity()
+  if (!record) return null
+  const signedOutSince = record.savedAt < readTimestamp(SIGNED_OUT_KEY)
+  const idle = Date.now() - readTimestamp(ACTIVITY_KEY) > SHARED_IDLE_LIMIT_MS
+  if (signedOutSince || idle) {
+    clearTabIdentity()
+    return null
+  }
+  return { keyId: record.keyId, createdAt: record.createdAt }
 }
 
 
 export async function getIdentity(): Promise<StoredIdentity | null> {
   try {
+    if (getDeviceMode() === 'shared') return await getSharedIdentity()
     const record = await idbGet<Record<string, unknown>>(RECORD_KEY)
     if (!record || typeof record.keyId !== 'string') return null
     const stored: StoredIdentity = {
@@ -148,5 +268,7 @@ export async function getIdentity(): Promise<StoredIdentity | null> {
 
 
 export async function forgetIdentity(): Promise<void> {
+  clearTabIdentity()
+  writeTimestamp(SIGNED_OUT_KEY)
   await idbDelete(RECORD_KEY)
 }

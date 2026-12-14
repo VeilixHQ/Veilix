@@ -1,8 +1,12 @@
 import logging
+from datetime import datetime
 from urllib.parse import quote
 
 import httpx
-from app.core.config import EMAIL_PROVIDER, MAILGUN_API_KEY, MAILGUN_API_URL, MAILGUN_DOMAIN, TRUSTPILOT_REVIEW_URL
+from app.core import config
+from app.core.config import MAILGUN_API_KEY, MAILGUN_API_URL, MAILGUN_DOMAIN, TRUSTPILOT_REVIEW_URL
+from app.core.dates import date_en, date_fr, day_en, day_fr
+from app.services import dkim_service, stalwart_service
 
 logger = logging.getLogger("veilix.mailgun")
 
@@ -18,18 +22,37 @@ class MailgunRejected(MailgunError):
     pass
 
 
-def send_message(data: dict, files: list | None = None, domain: str | None = None) -> None:
-    if EMAIL_PROVIDER != "mailgun":
-        raise NotImplementedError("Provider non supporte")
+def _stalwart(send, *args) -> None:
+    try:
+        send(*args)
+    except stalwart_service.SendRejected as exc:
+        raise MailgunRejected(str(exc)) from None
+    except stalwart_service.SendError as exc:
+        raise MailgunError(str(exc)) from None
+
+
+def _uses_stalwart() -> bool:
+    return config.EMAIL_PROVIDER == "stalwart"
+
+
+def _noreply() -> str:
+    return f"Veilix <noreply@{config.SENDING_DOMAIN}>"
+
+
+def send_message(data: dict, files: list | None = None, domain: str | None = None, signer: dkim_service.Signer | None = None) -> None:
+    if _uses_stalwart():
+        _stalwart(stalwart_service.send_message, data, files, signer)
+        return
     if domain:
         _post_mailgun(data, files, domain=domain)
     else:
         _post_mailgun(data, files)
 
 
-def send_mime(to: str, mime: bytes, domain: str | None = None) -> None:
-    if EMAIL_PROVIDER != "mailgun":
-        raise NotImplementedError("Provider non supporte")
+def send_mime(to: str, mime: bytes, domain: str | None = None, signer: dkim_service.Signer | None = None) -> None:
+    if _uses_stalwart():
+        _stalwart(stalwart_service.send_mime, to, mime, signer)
+        return
     _post_mailgun_mime(to, mime, domain)
 
 
@@ -50,7 +73,7 @@ def _post_mailgun_mime(to: str, mime: bytes, domain: str | None = None) -> None:
 
 def send_destination_confirmation(to_email: str, confirm_url: str):
     send_message({
-        "from":       f"Veilix <noreply@{MAILGUN_DOMAIN}>",
+        "from":       _noreply(),
         "to":         to_email,
         "subject":    "Confirmez votre adresse de destination Veilix",
         "text":       _confirmation_text(confirm_url),
@@ -101,6 +124,8 @@ def _delete_mailgun(path: str) -> None:
 
 
 def clear_suppression(address: str, lists: tuple[str, ...] = SUPPRESSION_LISTS) -> None:
+    if _uses_stalwart():
+        return
     for name in lists:
         try:
             _delete_mailgun(f"{name}/{quote(address, safe='')}")
@@ -109,12 +134,14 @@ def clear_suppression(address: str, lists: tuple[str, ...] = SUPPRESSION_LISTS) 
 
 
 PHASE_NAMES = {"private": "bêta privée", "public": "bêta publique"}
+PHASE_NAMES_EN = {"private": "private beta", "public": "public beta"}
 SIGNATURE = "\n\nL'équipe Veilix"
+SEPARATOR = "\n\n--\n\n"
 
 
 def _send_text(to_email: str, subject: str, text: str) -> None:
     send_message({
-        "from":       f"Veilix <noreply@{MAILGUN_DOMAIN}>",
+        "from":       _noreply(),
         "to":         to_email,
         "subject":    subject,
         "text":       text + SIGNATURE,
@@ -122,90 +149,121 @@ def _send_text(to_email: str, subject: str, text: str) -> None:
     })
 
 
-def send_beta_code(to_email: str, phase: str, code: str, access_url: str, expires_on: str) -> None:
+def _bilingual(french: str, english: str) -> str:
+    return f"Bonjour,\n\n{french}{SEPARATOR}Hello,\n\n{english}"
+
+
+def send_beta_code(to_email: str, phase: str, code: str, access_url: str, expires_at: datetime) -> None:
     payment = (
         "Après la création de votre clé, vous choisirez votre offre (Pro ou Pack de lancement) pour activer l'accès.\n\n"
         if phase == "public" else
         "Pendant la bêta privée, le Pack de lancement vous est offert, sans carte bancaire.\n\n"
     )
-    _send_text(to_email, "Votre code d'accès à la bêta Veilix", (
-        "Bonjour,\n\n"
+    payment_en = (
+        "Once your key is created, you will choose your plan (Pro or Launch pack) to activate access.\n\n"
+        if phase == "public" else
+        "During the private beta, the Launch pack is free for you, with no credit card.\n\n"
+    )
+    _send_text(to_email, "Votre code d'accès à la bêta Veilix", _bilingual(
         f"Bienvenue dans la {PHASE_NAMES[phase]} de Veilix. Voici votre code personnel :\n\n"
         f"    {code}\n\n"
-        f"Il est valable jusqu'au {expires_on}. Saisissez-le ici pour créer votre clé :\n"
+        f"Il est valable jusqu'au {date_fr(expires_at)}. Saisissez-le ici pour créer votre clé :\n"
         f"{access_url}\n\n"
         f"{payment}"
         "Ce code est strictement personnel : le partager, le vendre ou le publier entraîne sa révocation immédiate.\n"
-        "Pendant la bêta, un premier retour est attendu sous 7 jours après l'activation, puis à intervalles réguliers."
+        "Pendant la bêta, un premier retour est attendu sous 7 jours après l'activation, puis à intervalles réguliers.",
+        f"Welcome to the Veilix {PHASE_NAMES_EN[phase]}. Here is your personal code:\n\n"
+        f"    {code}\n\n"
+        f"It is valid until {date_en(expires_at)}. Enter it here to create your key:\n"
+        f"{access_url}\n\n"
+        f"{payment_en}"
+        "This code is strictly personal: sharing, selling or publishing it leads to its immediate revocation.\n"
+        "During the beta, a first round of feedback is expected within 7 days of activation, then at regular intervals.",
     ))
 
 
 def send_beta_waitlist(to_email: str, phase: str, position: int) -> None:
-    _send_text(to_email, "Vous êtes sur la liste d'attente de la bêta Veilix", (
-        "Bonjour,\n\n"
+    _send_text(to_email, "Vous êtes sur la liste d'attente de la bêta Veilix", _bilingual(
         f"Merci pour votre inscription à la {PHASE_NAMES[phase]} de Veilix. Toutes les places sont prises pour le moment.\n\n"
         f"Vous êtes en position {position} sur la liste d'attente. Dès qu'une place se libère, "
-        "votre code personnel vous est envoyé automatiquement à cette adresse."
+        "votre code personnel vous est envoyé automatiquement à cette adresse.",
+        f"Thank you for signing up for the Veilix {PHASE_NAMES_EN[phase]}. All seats are taken for now.\n\n"
+        f"You are number {position} on the waitlist. As soon as a seat becomes available, "
+        "your personal code will be sent to this address automatically.",
     ))
 
 
 def send_beta_code_expired(to_email: str, signup_url: str) -> None:
-    _send_text(to_email, "Votre code d'accès Veilix a expiré", (
-        "Bonjour,\n\n"
+    _send_text(to_email, "Votre code d'accès Veilix a expiré", _bilingual(
         "Votre code d'accès à la bêta n'a pas été utilisé à temps : il a expiré et votre place a été proposée à la personne suivante.\n\n"
-        f"Vous pouvez vous réinscrire ici pour reprendre une place dans la liste d'attente :\n{signup_url}"
+        f"Vous pouvez vous réinscrire ici pour reprendre une place dans la liste d'attente :\n{signup_url}",
+        "Your beta access code was not used in time: it has expired and your seat has been offered to the next person.\n\n"
+        f"You can sign up again here to get back on the waitlist:\n{signup_url}",
     ))
 
 
-def send_feedback_due(to_email: str, due_on: str, form_url: str, final: bool) -> None:
+def send_feedback_due(to_email: str, due_at: datetime, form_url: str, final: bool) -> None:
     kind = "votre retour final" if final else "votre retour"
-    _send_text(to_email, f"C'est le moment d'envoyer {kind} sur la bêta Veilix", (
-        "Bonjour,\n\n"
-        f"{kind[0].upper()}{kind[1:]} sur la bêta est attendu au plus tard le {due_on}.\n\n"
+    kind_en = "Your final feedback" if final else "Your feedback"
+    _send_text(to_email, f"C'est le moment d'envoyer {kind} sur la bêta Veilix", _bilingual(
+        f"{kind[0].upper()}{kind[1:]} sur la bêta est attendu au plus tard le {date_fr(due_at)}.\n\n"
         f"Le formulaire prend quelques minutes. Ce lien l'ouvre directement dans votre tableau de bord :\n{form_url}\n\n"
-        "Sans retour à cette date, vous recevrez un rappel, puis l'accès à la bêta sera suspendu 48 heures plus tard."
+        "Sans retour à cette date, vous recevrez un rappel, puis l'accès à la bêta sera suspendu 48 heures plus tard.",
+        f"{kind_en} on the beta is expected by {date_en(due_at)} at the latest.\n\n"
+        f"The form takes a few minutes. This link opens it directly in your dashboard:\n{form_url}\n\n"
+        "Without feedback by that date, you will receive a reminder, then your beta access will be suspended 48 hours later.",
     ))
 
 
-def send_feedback_reminder(to_email: str, due_on: str, form_url: str) -> None:
-    _send_text(to_email, "Rappel : votre retour sur la bêta Veilix est attendu", (
-        "Bonjour,\n\n"
-        f"Votre retour sur la bêta était attendu le {due_on} et nous ne l'avons pas encore reçu.\n\n"
+def send_feedback_reminder(to_email: str, due_at: datetime, form_url: str) -> None:
+    _send_text(to_email, "Rappel : votre retour sur la bêta Veilix est attendu", _bilingual(
+        f"Votre retour sur la bêta était attendu le {date_fr(due_at)} et nous ne l'avons pas encore reçu.\n\n"
         f"Il ne prend que quelques minutes. Ce lien ouvre directement le formulaire :\n{form_url}\n\n"
         "Sans retour dans les 48 heures, votre accès à la bêta sera suspendu automatiquement. "
         "Il sera réactivé dès réception de votre retour si la bêta est toujours en cours.\n\n"
-        "Un problème technique vous empêche de répondre ? Écrivez-nous en réponse à ce message."
+        "Un problème technique vous empêche de répondre ? Écrivez-nous en réponse à ce message.",
+        f"Your feedback on the beta was expected on {date_en(due_at)} and we have not received it yet.\n\n"
+        f"It only takes a few minutes. This link opens the form directly:\n{form_url}\n\n"
+        "Without feedback within 48 hours, your beta access will be suspended automatically. "
+        "It will be reactivated as soon as we receive your feedback, if the beta is still running.\n\n"
+        "Is a technical problem preventing you from answering? Reply to this message.",
     ))
 
 
 def send_beta_suspended(to_email: str, form_url: str) -> None:
-    _send_text(to_email, "Votre accès à la bêta Veilix est suspendu", (
-        "Bonjour,\n\n"
+    _send_text(to_email, "Votre accès à la bêta Veilix est suspendu", _bilingual(
         "Nous n'avons pas reçu votre retour dans les 48 heures suivant le rappel : votre accès à la bêta est suspendu. "
         "Vos alias et vos données sont conservés.\n\n"
-        f"Envoyez votre retour avec ce lien pour réactiver l'accès immédiatement :\n{form_url}"
+        f"Envoyez votre retour avec ce lien pour réactiver l'accès immédiatement :\n{form_url}",
+        "We did not receive your feedback within 48 hours of the reminder: your beta access is suspended. "
+        "Your aliases and your data are kept.\n\n"
+        f"Send your feedback with this link to reactivate access immediately:\n{form_url}",
     ))
 
 
 def send_beta_reactivated(to_email: str) -> None:
-    _send_text(to_email, "Votre accès à la bêta Veilix est réactivé", (
-        "Bonjour,\n\n"
-        "Merci pour votre retour. Votre accès à la bêta est de nouveau actif."
+    _send_text(to_email, "Votre accès à la bêta Veilix est réactivé", _bilingual(
+        "Merci pour votre retour. Votre accès à la bêta est de nouveau actif.",
+        "Thank you for your feedback. Your beta access is active again.",
     ))
 
 
-def _review_invitation() -> str:
+def _review_invitation() -> tuple[str, str]:
     if not TRUSTPILOT_REVIEW_URL:
-        return ""
+        return "", ""
     return (
         "Si vous le souhaitez, vous pouvez partager votre expérience de Veilix, positive comme négative, sur Trustpilot :\n"
         f"{TRUSTPILOT_REVIEW_URL}\n"
-        "C'est entièrement facultatif et sans aucune incidence sur votre accès ou votre offre.\n\n"
+        "C'est entièrement facultatif et sans aucune incidence sur votre accès ou votre offre.\n\n",
+        "If you wish, you can share your experience of Veilix, positive or negative, on Trustpilot:\n"
+        f"{TRUSTPILOT_REVIEW_URL}\n"
+        "This is entirely optional and has no effect on your access or your plan.\n\n",
     )
 
 
-def send_beta_closing(to_email: str, phase: str, launch_on: str | None = None) -> None:
-    launch = f"le {launch_on}" if launch_on else "prochainement"
+def send_beta_closing(to_email: str, phase: str, launch_at: datetime | None = None) -> None:
+    launch = f"le {day_fr(launch_at)}" if launch_at else "prochainement"
+    launch_en = f"on {day_en(launch_at)}" if launch_at else "soon"
     next_step = (
         f"Votre Pack de lancement reste actif jusqu'au lancement officiel, {launch}. Il continue ensuite avec 3 mois offerts : "
         "il vous suffira d'enregistrer une carte bancaire, aucun prélèvement n'aura lieu pendant ces 3 mois. "
@@ -213,35 +271,65 @@ def send_beta_closing(to_email: str, phase: str, launch_on: str | None = None) -
         if phase == "private" else
         f"Votre abonnement continue normalement. Le lancement officiel de Veilix a lieu {launch}."
     )
-    _send_text(to_email, f"Fin de la {PHASE_NAMES[phase]} Veilix", (
-        "Bonjour,\n\n"
+    next_step_en = (
+        f"Your Launch pack stays active until the official launch, {launch_en}. It then continues with 3 months free: "
+        "you will only need to register a credit card, and no payment will be taken during those 3 months. "
+        "Without a registered card, access will be cut off."
+        if phase == "private" else
+        f"Your subscription continues as usual. The official launch of Veilix takes place {launch_en}."
+    )
+    review, review_en = _review_invitation()
+    _send_text(to_email, f"Fin de la {PHASE_NAMES[phase]} Veilix", _bilingual(
         f"La {PHASE_NAMES[phase]} de Veilix est terminée. Merci pour votre participation et vos retours.\n\n"
-        f"{_review_invitation()}"
+        f"{review}"
         f"{next_step}\n\n"
-        "Vous pouvez à tout moment quitter Veilix et supprimer vos données depuis votre tableau de bord."
+        "Vous pouvez à tout moment quitter Veilix et supprimer vos données depuis votre tableau de bord.",
+        f"The Veilix {PHASE_NAMES_EN[phase]} is over. Thank you for taking part and for your feedback.\n\n"
+        f"{review_en}"
+        f"{next_step_en}\n\n"
+        "You can leave Veilix and delete your data from your dashboard at any time.",
     ))
 
 
-def send_launch_waitlist(to_email: str, launch_on: str | None, leave_url: str) -> None:
-    when = f"le {launch_on}" if launch_on else "très bientôt"
-    _send_text(to_email, "Vous serez prévenu du lancement de Veilix", (
-        "Bonjour,\n\n"
+def send_launch_waitlist(to_email: str, launch_at: datetime | None, leave_url: str) -> None:
+    when = f"le {day_fr(launch_at)}" if launch_at else "très bientôt"
+    when_en = f"on {day_en(launch_at)}" if launch_at else "very soon"
+    _send_text(to_email, "Vous serez prévenu du lancement de Veilix", _bilingual(
         "Merci pour votre intérêt. Votre adresse est bien inscrite sur la liste d'attente de Veilix.\n\n"
         f"Veilix ouvre {when}. Nous vous écrirons ce jour-là, une seule fois, puis votre adresse sera effacée de la liste. "
         "D'ici là, elle reste chiffrée et ne sert à rien d'autre.\n\n"
-        f"Pour quitter la liste à tout moment :\n{leave_url}"
+        f"Pour quitter la liste à tout moment :\n{leave_url}",
+        "Thank you for your interest. Your address is now on the Veilix waitlist.\n\n"
+        f"Veilix opens {when_en}. We will write to you that day, only once, and your address will then be erased from the list. "
+        "Until then, it stays encrypted and is used for nothing else.\n\n"
+        f"To leave the list at any time:\n{leave_url}",
     ))
 
 
-def send_launch_open(to_email: str, pricing_url: str) -> None:
-    _send_text(to_email, "Veilix est ouvert", (
-        "Bonjour,\n\n"
+def send_launch_open(to_email: str, pricing_url: str, public_beta: bool = False) -> None:
+    opening = (
+        "Vous nous aviez demandé de vous prévenir : la bêta publique de Veilix est ouverte à tous.\n\n"
+        if public_beta else
         "Vous nous aviez demandé de vous prévenir : Veilix est ouvert à tous.\n\n"
+    )
+    opening_en = (
+        "You asked us to let you know: the Veilix public beta is open to everyone.\n\n"
+        if public_beta else
+        "You asked us to let you know: Veilix is open to everyone.\n\n"
+    )
+    _send_text(to_email, "La bêta publique de Veilix est ouverte" if public_beta else "Veilix est ouvert", _bilingual(
+        f"{opening}"
         "Un alias différent pour chaque site, sans e-mail ni mot de passe pour vous connecter, "
         "avec un essai gratuit de 14 jours (moyen de paiement requis). "
         "Le Pack de lancement est limité à 100 exemplaires.\n\n"
         f"Choisir votre offre :\n{pricing_url}\n\n"
-        "Votre adresse vient d'être effacée de la liste d'attente : vous ne recevrez pas d'autre message de notre part."
+        "Votre adresse vient d'être effacée de la liste d'attente : vous ne recevrez pas d'autre message de notre part.",
+        f"{opening_en}"
+        "A different alias for every site, with no email or password to sign in, "
+        "and a 14-day free trial (payment method required). "
+        "The Launch pack is limited to 100 copies.\n\n"
+        f"Choose your plan:\n{pricing_url}\n\n"
+        "Your address has just been erased from the waitlist: you will not receive any other message from us.",
     ))
 
 
@@ -257,6 +345,72 @@ def send_reply_undelivered(to_email: str, alias_email: str, correspondent: str) 
     ))
 
 
+def send_payment_required(to_email: str, pricing_url: str, free_days: int) -> None:
+    _send_text(to_email, "Veilix est lancé : ajoutez votre carte pour garder votre accès", _bilingual(
+        "Veilix est officiellement lancé. Comme annoncé à la fin de la bêta privée, votre Pack de lancement continue "
+        f"avec {free_days} jours offerts dès que vous enregistrez une carte bancaire. Aucun prélèvement n'a lieu pendant cette période.\n\n"
+        "En attendant, l'accès à votre tableau de bord est suspendu. Vos alias et vos données sont conservés.\n\n"
+        f"Enregistrer votre carte :\n{pricing_url}\n\n"
+        "Vous pouvez aussi quitter Veilix et supprimer vos données depuis votre tableau de bord.",
+        "Veilix has officially launched. As announced at the end of the private beta, your Launch pack continues "
+        f"with {free_days} days free as soon as you register a credit card. No payment is taken during this period.\n\n"
+        "In the meantime, access to your dashboard is suspended. Your aliases and your data are kept.\n\n"
+        f"Register your card:\n{pricing_url}\n\n"
+        "You can also leave Veilix and delete your data from your dashboard.",
+    ))
+
+
+def send_pack_sold_out(to_email: str, pricing_url: str) -> None:
+    _send_text(to_email, "Pack de lancement épuisé : votre paiement est remboursé", _bilingual(
+        "Les 100 Packs de lancement ont tous trouvé preneur juste avant la validation de votre paiement. "
+        "Votre abonnement au Pack a donc été résilié et le montant payé vous est remboursé intégralement, "
+        "sur le moyen de paiement utilisé, dans les prochains jours.\n\n"
+        f"Vous pouvez choisir l'offre Pro pour garder votre compte :\n{pricing_url}",
+        "All 100 Launch packs were taken just before your payment went through. "
+        "Your Launch pack subscription has therefore been cancelled and the amount paid will be refunded in full "
+        "to the payment method you used within the next few days.\n\n"
+        f"You can choose the Pro plan to keep your account:\n{pricing_url}",
+    ))
+
+
+def _listing(filenames: list[str]) -> str:
+    return "\n".join(f"- {name}" for name in filenames)
+
+
+def send_reply_attachments_removed(to_email: str, alias_email: str, correspondent: str, filenames: list[str], unverifiable: list[str] = ()) -> None:
+    french, english = [], []
+    if filenames:
+        french.append(
+            "Ces pièces jointes ont été retirées car elles contenaient votre adresse personnelle :\n\n"
+            f"{_listing(filenames)}\n\n"
+            "Retirez votre adresse de ces fichiers puis renvoyez-les si nécessaire."
+        )
+        english.append(f"These attachments were removed because they contained your personal address:\n\n{_listing(filenames)}")
+    if unverifiable:
+        french.append(
+            "Ces pièces jointes ont été retirées car Veilix ne peut pas vérifier qu'elles ne contiennent pas votre adresse personnelle "
+            "(archive chiffrée ou protégée par mot de passe, format de compression non pris en charge, fichier chiffré) :\n\n"
+            f"{_listing(unverifiable)}\n\n"
+            "Envoyez-les si nécessaire dans un format ordinaire : ZIP sans mot de passe, PDF, image ou texte."
+        )
+        english.append(
+            "These attachments were removed because Veilix cannot check that they do not contain your personal address "
+            "(encrypted or password-protected archive, unsupported compression format, encrypted file):\n\n"
+            f"{_listing(unverifiable)}\n\n"
+            "If needed, send them in an ordinary format: ZIP without a password, PDF, image or text."
+        )
+    _send_text(to_email, "Pièces jointes retirées de votre réponse via Veilix", (
+        "Bonjour,\n\n"
+        f"Votre réponse envoyée depuis l'alias {alias_email} à {correspondent} est bien partie, "
+        "mais certaines pièces jointes ont été retirées.\n\n"
+        + "\n\n".join(french)
+        + "\n\n--\n\n"
+        f"Your reply sent from your alias {alias_email} to {correspondent} was delivered, "
+        "but some attachments were removed.\n\n"
+        + "\n\n".join(english)
+    ))
+
+
 def send_alias_disabled_after_complaint(to_email: str, alias_email: str, dashboard_url: str) -> None:
     _send_text(to_email, "Un alias Veilix a été désactivé après un signalement", (
         "Bonjour,\n\n"
@@ -269,4 +423,60 @@ def send_alias_disabled_after_complaint(to_email: str, alias_email: str, dashboa
         f"A message forwarded by your alias {alias_email} was reported as spam from your mailbox, so this alias has been disabled. "
         "To stop a sender, disable the alias instead of reporting the message. "
         f"You can re-enable it from your dashboard:\n{dashboard_url}"
+    ))
+
+
+DOMAIN_PROBLEMS = {
+    "ownership": (
+        "l'enregistrement TXT de vérification ({host}) est introuvable",
+        "the TXT verification record ({host}) can no longer be found",
+    ),
+    "receiving": (
+        "les enregistrements MX ne pointent plus vers Veilix",
+        "the MX records no longer point to Veilix",
+    ),
+    "sending": (
+        "la clé DKIM de Veilix (veilix._domainkey) est introuvable ou différente",
+        "the Veilix DKIM key (veilix._domainkey) is missing or different",
+    ),
+}
+
+
+def _domain_problems(domain: str, problems: list[str], language: int) -> str:
+    host = f"_veilix.{domain}"
+    return "\n".join(f"- {DOMAIN_PROBLEMS[problem][language].format(host=host)}" for problem in problems if problem in DOMAIN_PROBLEMS)
+
+
+def send_domain_dns_warning(to_email: str, domain: str, problems: list[str], settings_url: str) -> None:
+    _send_text(to_email, f"Problème DNS détecté sur votre domaine {domain}", (
+        "Bonjour,\n\n"
+        f"Lors de notre contrôle quotidien, la configuration DNS de votre domaine {domain} ne correspond plus à celle attendue par Veilix :\n\n"
+        f"{_domain_problems(domain, problems, 0)}\n\n"
+        "Votre domaine reste actif pour l'instant et vos alias continuent de recevoir vos messages. "
+        "Si le problème persiste lors des deux prochains contrôles (environ 48 heures), le domaine sera désactivé "
+        "et ses alias ne recevront plus rien jusqu'à sa nouvelle vérification.\n\n"
+        f"Les enregistrements attendus sont rappelés dans vos réglages :\n{settings_url}\n\n"
+        "Si vous venez de modifier votre DNS, attendez sa propagation : aucune action n'est nécessaire si tout rentre dans l'ordre.\n\n"
+        "--\n\n"
+        f"During our daily check, the DNS configuration of your domain {domain} no longer matches what Veilix expects:\n\n"
+        f"{_domain_problems(domain, problems, 1)}\n\n"
+        "Your domain stays active for now and your aliases keep receiving mail. "
+        "If the problem persists over the next two checks (about 48 hours), the domain will be deactivated "
+        "and its aliases will stop receiving mail until it is verified again.\n\n"
+        f"The expected records are listed in your settings:\n{settings_url}"
+    ))
+
+
+def send_domain_unverified(to_email: str, domain: str, settings_url: str) -> None:
+    _send_text(to_email, f"Votre domaine {domain} a été désactivé sur Veilix", (
+        "Bonjour,\n\n"
+        f"La configuration DNS de votre domaine {domain} est restée incorrecte lors de trois contrôles consécutifs. "
+        "Le domaine a donc été désactivé : ses alias ne reçoivent plus de messages.\n\n"
+        "Vos alias et vos réglages, catch-all compris, sont conservés. Pour réactiver le domaine, rétablissez "
+        f"les enregistrements DNS indiqués dans vos réglages puis cliquez sur « Vérifier » :\n{settings_url}\n\n"
+        "--\n\n"
+        f"The DNS configuration of your domain {domain} stayed incorrect over three consecutive checks, "
+        "so the domain has been deactivated: its aliases no longer receive mail.\n\n"
+        "Your aliases and settings, catch-all included, are kept. To reactivate the domain, restore "
+        f"the DNS records shown in your settings, then click “Verify”:\n{settings_url}"
     ))

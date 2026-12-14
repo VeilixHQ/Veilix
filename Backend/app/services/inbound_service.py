@@ -4,14 +4,14 @@ import logging
 from dataclasses import dataclass, field
 from email.utils import formataddr, parseaddr
 
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
-from app.core import config, dmarc, rate_limit
+from app.core import config, dmarc, mailgun, rate_limit
 from app.core.config import INTERNAL_DOMAINS
-from app.core.encryption import decrypt, is_encrypted
+from app.core.envelope import ALIAS_DESTINATION, unseal
 from app.models.alias import Alias
 from app.models.key import Key
-from app.services import alias_service, domain_service, email_service, leak_service, pgp_service, privacy, reply_service, sender_auth, sender_block_service
+from app.services import action_service, alias_service, domain_service, email_service, leak_service, mailgun_settings, pgp_service, privacy, reply_service, sender_auth, sender_block_service
 from app.services.destination_service import is_verified
 
 logger = logging.getLogger("veilix.inbound")
@@ -26,11 +26,20 @@ REFUSED_NOTICE = "[Veilix] Pièces jointes non transférées (refusées par le s
 EMPTY_BODY_NOTICE = "[Veilix] Ce message ne contient pas de texte."
 ATTACHMENT_ONLY_NOTICE = "[Veilix] Ce message ne contient pas de texte : son contenu se trouve en pièce jointe."
 NO_REPLY_NOTICE = "[Veilix] Expéditeur non authentifié : la réponse via l'alias est désactivée pour ce message."
+REMOVED_ATTACHMENT_NOTICE = "[Veilix] Une ou plusieurs pièces jointes n'ont pas été transmises."
+MAX_DISPLAY_NAME = 40
 SPAM_TAG = "[Spam ?] "
 SUSPECT_TAG = "[Expéditeur non vérifié] "
 NO_SUBJECT = "(sans objet)"
+DELIVERED_STATUSES = ("forwarded", "replied")
 IGNORED = {"status": "ignored"}
 BLOCKED = {"status": "blocked"}
+UNAUTHENTICATED_ORIGIN = "non-authentifie"
+UNREADABLE_SENDER = "Expéditeur illisible"
+MISSING_VERDICT_HINT = {
+    "mailgun": ", activer « Mark spam with MIME headers » dans Mailgun",
+    "stalwart": ", vérifier STALWART_AUTHSERV_ID et l'en-tête Authentication-Results ajouté par Stalwart",
+}
 
 
 class Deferred(Exception):
@@ -52,6 +61,10 @@ class InboundMessage:
     attachments: list[tuple[str, bytes, str]] = field(default_factory=list)
     headers: list[tuple[str, str]] = field(default_factory=list)
     dedupe_key: str | None = None
+    dmarc_domain: str | None = None
+    dmarc_failed: bool = False
+    trusted_verdicts: bool = False
+    from_address: str | None = None
 
 
 def normalize_address(value: str) -> str:
@@ -67,12 +80,36 @@ def is_internal(address: str) -> bool:
 
 
 def sender_of(message: InboundMessage) -> str:
+    if message.from_address is not None:
+        return message.from_address
     return normalize_address(message.from_header) or normalize_address(message.envelope_sender)
 
 
+def _auth_from(message: InboundMessage) -> str:
+    return message.from_address if message.from_address is not None else message.from_header
+
+
+def _unreadable_from(message: InboundMessage) -> bool:
+    return message.from_address == ""
+
+
+def without_at_sign(value: str) -> str:
+    return " ".join(value.replace("@", " at ").split())
+
+
+def display_name(from_header: str, sender: str) -> str:
+    if not sender:
+        return UNREADABLE_SENDER
+    name = clean(parseaddr(from_header or "")[0])
+    if not name or name.lower() == sender:
+        return without_at_sign(sender)
+    if len(name) > MAX_DISPLAY_NAME:
+        name = name[:MAX_DISPLAY_NAME - 1].rstrip() + "…"
+    return without_at_sign(f"{name} ({sender})")
+
+
 def destination_of(alias: Alias) -> str:
-    stored = alias.destination_email
-    return (decrypt(stored, alias.key_version) if is_encrypted(stored) else stored).strip().lower()
+    return unseal(object_session(alias), alias.key_id, alias.destination_email, alias.key_version, context=ALIAS_DESTINATION).strip().lower()
 
 
 def _deliverable(db: Session, alias: Alias | None) -> str | None:
@@ -81,7 +118,7 @@ def _deliverable(db: Session, alias: Alias | None) -> str | None:
     key = db.get(Key, alias.key_id)
     if not key or key.status != "active":
         return None
-    if alias.domain_id and not domain_service.pack_active(key):
+    if alias.domain_id and not (domain_service.pack_active(key) and domain_service.is_verified_domain(db, alias.domain_id)):
         return None
     if not is_verified(db, alias.key_id, alias.email_hmac):
         return None
@@ -97,13 +134,17 @@ def _with_notice(data: dict, notice: str) -> None:
         data["html"] = f"{data['html']}<p>{notice}</p>"
 
 
-def _content(text: str, html: str, attachments: list[tuple[str, bytes, str]], data: dict) -> list:
+def _oversized(attachments: list[tuple[str, bytes, str]]) -> bool:
+    return sum(len(content) for _, content, _ in attachments[:MAX_ATTACHMENTS]) > MAX_ATTACHMENTS_BYTES
+
+
+def _content(text: str, html: str, attachments: list[tuple[str, bytes, str]], data: dict, oversized: bool = False) -> list:
     kept = attachments[:MAX_ATTACHMENTS]
     files = [("attachment", item) for item in kept]
     data["text"] = text or ""
     if html:
         data["html"] = html
-    if sum(len(content) for _, content, _ in kept) > MAX_ATTACHMENTS_BYTES:
+    if oversized or _oversized(kept):
         files = []
         _with_notice(data, OVERSIZE_NOTICE)
     if not data["text"].strip() and not (html or "").strip():
@@ -116,12 +157,12 @@ def _outbound_id(dedupe_key: str | None, kind: str) -> str | None:
     if not dedupe_key or not config.HMAC_SECRET:
         return None
     digest = hmac.new(config.HMAC_SECRET.encode(), f"outbound:{kind}:{dedupe_key}".encode(), hashlib.sha256).hexdigest()
-    return f"<{digest[:40]}@{config.MAILGUN_DOMAIN or config.DOMAIN}>"
+    return f"<{digest[:40]}@{config.SENDING_DOMAIN or config.DOMAIN}>"
 
 
-def _send(data: dict, files: list, domain: str | None = None) -> int:
+def _send(data: dict, files: list, domain: str | None = None, signer=None) -> int:
     try:
-        email_service.send_message(data, files, domain)
+        email_service.send_message(data, files, domain, signer)
         return len(files)
     except email_service.MailgunRejected:
         if not files:
@@ -129,7 +170,7 @@ def _send(data: dict, files: list, domain: str | None = None) -> int:
     degraded = dict(data)
     _with_notice(degraded, REFUSED_NOTICE)
     try:
-        email_service.send_message(degraded, [], domain)
+        email_service.send_message(degraded, [], domain, signer)
     except email_service.MailgunRejected:
         raise Rejected()
     return 0
@@ -141,47 +182,145 @@ def _throttle(limits: tuple[tuple[str, str, int, int], ...]) -> None:
             raise Deferred()
 
 
+def _reserve(limits: tuple[tuple[str, str, int, int], ...]) -> list:
+    reservations = []
+    for scope, identifier, limit, window in limits:
+        reservation = rate_limit.reserve(scope, identifier, limit, window)
+        if reservation is None:
+            rate_limit.release(reservations)
+            raise Deferred()
+        reservations.append(reservation)
+    return reservations
+
+
+def _sender_origin(sender: str, authenticated: bool) -> str:
+    if not authenticated:
+        return UNAUTHENTICATED_ORIGIN
+    return leak_service.registrable_domain(sender) or sender.rpartition("@")[2]
+
+
+def _forward_limits(alias: Alias, sender: str, authenticated: bool) -> tuple[tuple[str, str, int, int], ...]:
+    origin = _sender_origin(sender, authenticated)
+    return (
+        ("fwd-sender-hour", f"{alias.id}:{origin}", config.FORWARD_LIMIT_PER_SENDER_HOUR, HOUR_SECONDS),
+        ("fwd-alias-hour", str(alias.id), config.FORWARD_LIMIT_PER_ALIAS_HOUR, HOUR_SECONDS),
+        ("fwd-sender-day", f"{alias.key_id}:{origin}", config.FORWARD_LIMIT_PER_SENDER_DAY, DAY_SECONDS),
+        ("fwd-key-day", str(alias.key_id), config.FORWARD_LIMIT_PER_KEY_DAY, DAY_SECONDS),
+    )
+
+
+def _drop_untrusted_verdicts(message: InboundMessage) -> None:
+    if message.trusted_verdicts:
+        return
+    if config.EMAIL_PROVIDER != "mailgun":
+        message.headers = sender_auth.without_verdicts(message.headers)
+        return
+    recipient = normalize_address(message.recipient)
+    if recipient and mailgun_settings.verdicts_disabled(recipient.rpartition("@")[2]):
+        message.headers = sender_auth.without_verdicts(message.headers)
+
+
+def sender_verified(message: InboundMessage) -> bool:
+    _drop_untrusted_verdicts(message)
+    return sender_auth.sender_authenticated(message.headers, _auth_from(message), message.envelope_sender, message.dmarc_domain, message.dmarc_failed)
+
+
 def process(db: Session, message: InboundMessage) -> dict:
     recipient = normalize_address(message.recipient)
     sender = sender_of(message)
-    if not recipient or not sender:
+    if not recipient or not (sender or _unreadable_from(message)):
         return dict(IGNORED)
+    _drop_untrusted_verdicts(message)
     token = reply_service.reply_token(recipient)
     if token is not None:
         return _reply(db, token, sender, message)
     return _forward(db, recipient, sender, message)
 
 
-def _catch_all(db: Session, recipient: str) -> Alias | None:
+def process_once(db: Session, message: InboundMessage) -> dict:
+    key = message.dedupe_key
+    if key:
+        state = mailgun.claim_message(key)
+        if state == mailgun.DONE:
+            return {"status": "duplicate"}
+        if state == mailgun.BUSY:
+            raise Deferred()
+    try:
+        result = process(db, message)
+    except Rejected:
+        if key:
+            mailgun.complete_message(key, "rejected")
+        raise
+    except BaseException:
+        if key:
+            mailgun.release_message(key)
+        raise
+    if key:
+        if result["status"] in DELIVERED_STATUSES:
+            mailgun.complete_message(key, result["status"])
+        else:
+            mailgun.release_message(key)
+    return result
+
+
+def catch_all_domain(db: Session, recipient: str):
     local, _, domain_name = recipient.partition("@")
     if not local or not domain_name or is_internal(recipient):
         return None
     domain = domain_service.find_verified(db, domain_name)
-    if domain is None or not domain.catch_all:
+    if domain is None or not domain.catch_all or alias_service.was_deleted(db, domain.id, recipient):
         return None
     owner = db.get(Key, domain.key_id)
     if owner is None or not domain_service.pack_active(owner):
         return None
-    alias = alias_service.create_catch_all_alias(db, domain, recipient)
+    return domain
+
+
+def _catch_all(db: Session, domain, recipient: str, sender: str) -> Alias | None:
+    alias = alias_service.create_catch_all_alias(db, domain, recipient, _sender_origin(sender, True))
     if alias is not None:
         logger.info("Alias créé à la volée par le catch-all d'un domaine personnalisé.")
     return alias
 
 
-def _forward(db: Session, recipient: str, sender: str, message: InboundMessage) -> dict:
-    alias = db.query(Alias).filter(Alias.alias_email == recipient).first()
-    if alias is None:
-        alias = _catch_all(db, recipient)
+def _blockable_senders(message: InboundMessage, sender: str) -> list[str]:
+    senders = [sender, normalize_address(message.envelope_sender)]
+    if not sender or _unreadable_from(message):
+        senders.append(normalize_address(message.from_header))
+    return list(dict.fromkeys(value for value in senders if value))
+
+
+def _admit(db: Session, alias: Alias, sender: str, message: InboundMessage) -> tuple[str | None, dict | None]:
     destination = _deliverable(db, alias)
     if not destination:
-        if alias is not None and alias.status == "disabled":
+        if alias.status == "disabled":
             sender_block_service.count_blocked(db, alias.id)
-        return dict(IGNORED)
-    block = sender_block_service.matching_block(db, alias.id, sender)
+        return None, dict(IGNORED)
+    block = next((found for value in _blockable_senders(message, sender) if (found := sender_block_service.matching_block(db, alias.id, value)) is not None), None)
     if block is not None:
         sender_block_service.count_blocked(db, alias.id, block.id)
         logger.info("Message refusé : expéditeur bloqué par le titulaire de l'alias.")
-        return dict(BLOCKED)
+        return None, dict(BLOCKED)
+    return destination, None
+
+
+def _count_blocked(db: Session, alias: Alias | None) -> None:
+    if alias is not None:
+        sender_block_service.count_blocked(db, alias.id)
+
+
+def _forward(db: Session, recipient: str, sender: str, message: InboundMessage) -> dict:
+    alias = db.query(Alias).filter(Alias.alias_email == recipient).first()
+    catch_all_target = None
+    destination = None
+    if alias is None:
+        catch_all_target = catch_all_domain(db, recipient)
+        if catch_all_target is None:
+            return dict(IGNORED)
+    else:
+        destination, refusal = _admit(db, alias, sender, message)
+        if refusal is not None:
+            return refusal
     headers = message.headers
     hops = sender_auth.hops(headers)
     if hops >= config.MAX_FORWARD_HOPS or sender_auth.received_count(headers) > MAX_RECEIVED_HEADERS:
@@ -190,20 +329,40 @@ def _forward(db: Session, recipient: str, sender: str, message: InboundMessage) 
     flagged, score = sender_auth.spam_verdict(headers)
     if flagged and score is not None and score >= config.SPAM_DROP_SCORE:
         logger.warning("Message refusé : classé indésirable par le filtre entrant.")
-        sender_block_service.count_blocked(db, alias.id)
+        _count_blocked(db, alias)
         return dict(IGNORED)
     policy_of = dmarc.policy if config.DMARC_ENFORCEMENT else None
-    trust = sender_auth.forward_trust(headers, message.from_header, message.envelope_sender, policy_of)
+    trust = sender_auth.forward_trust(headers, _auth_from(message), message.envelope_sender, policy_of, message.dmarc_domain, message.dmarc_failed)
     if trust == sender_auth.REJECTED:
         logger.warning("Message refusé : expéditeur usurpé (échec SPF, DKIM ou DMARC).")
-        sender_block_service.count_blocked(db, alias.id)
+        _count_blocked(db, alias)
         return dict(IGNORED)
-    _throttle((
-        ("fwd-alias-hour", str(alias.id), config.FORWARD_LIMIT_PER_ALIAS_HOUR, HOUR_SECONDS),
-        ("fwd-key-day", str(alias.key_id), config.FORWARD_LIMIT_PER_KEY_DAY, DAY_SECONDS),
-    ))
+    if trust == sender_auth.UNKNOWN:
+        logger.error("Verdict SPF/DKIM absent : message transféré comme non vérifié%s.", MISSING_VERDICT_HINT.get(config.EMAIL_PROVIDER, ""))
+    if alias is None:
+        if flagged or trust != sender_auth.AUTHENTICATED:
+            logger.info("Catch-all : aucun alias créé pour un message indésirable ou un expéditeur non authentifié.")
+            return dict(IGNORED)
+        alias = _catch_all(db, catch_all_target, recipient, sender)
+        if alias is None:
+            return dict(IGNORED)
+        destination, refusal = _admit(db, alias, sender, message)
+        if refusal is not None:
+            return refusal
+    authenticated = trust == sender_auth.AUTHENTICATED
+    reservations = _reserve(_forward_limits(alias, sender, authenticated))
+    try:
+        sent = _relay(db, alias, destination, sender, message, hops, flagged, authenticated)
+    except BaseException:
+        rate_limit.release(reservations)
+        raise
+    sender_block_service.count_forwarded(db, alias.id)
+    logger.info("Message transféré (%d pièce(s) jointe(s)).", sent)
+    return {"status": "forwarded"}
 
-    leaked_from = leak_service.observe(db, alias, sender)
+
+def _relay(db: Session, alias: Alias, destination: str, sender: str, message: InboundMessage, hops: int, flagged: bool, authenticated: bool) -> int:
+    leaked_from = leak_service.observe(db, alias, sender) if authenticated else None
     owner_key = db.get(Key, alias.key_id)
     leak_alert = leaked_from is not None and leak_service.alerts_enabled(owner_key)
 
@@ -212,11 +371,10 @@ def _forward(db: Session, recipient: str, sender: str, message: InboundMessage) 
         subject = leak_service.SUBJECT_TAG + subject
     if flagged:
         subject = SPAM_TAG + subject
-    elif trust == sender_auth.SUSPECT:
+    elif not authenticated:
         subject = SUSPECT_TAG + subject
-    display_name = clean(parseaddr(message.from_header or "")[0]) or sender
     data = {
-        "from": formataddr((f"{display_name} via Veilix", alias.alias_email)),
+        "from": formataddr((f"{display_name(message.from_header, sender)} via Veilix", alias.alias_email)),
         "to": destination,
         "subject": subject,
         "h:X-Veilix-Hops": str(hops + 1),
@@ -226,7 +384,8 @@ def _forward(db: Session, recipient: str, sender: str, message: InboundMessage) 
         (privacy.safe_filename(name, f"piece-{index}"), content, content_type)
         for index, (name, content, content_type) in enumerate(message.attachments[:MAX_ATTACHMENTS], start=1)
     ]
-    reply_allowed = trust == sender_auth.AUTHENTICATED or not config.REPLY_REQUIRE_AUTHENTICATED_SENDER
+    reply_allowed = bool(sender) and (authenticated or not config.REPLY_REQUIRE_AUTHENTICATED_SENDER)
+    reply_address = None
     if reply_allowed:
         reply_address = reply_service.reply_address(db, alias, sender)
         data["h:Reply-To"] = reply_address
@@ -239,19 +398,17 @@ def _forward(db: Session, recipient: str, sender: str, message: InboundMessage) 
         _with_notice(data, leak_service.NOTICE.format(domain=leaked_from))
     if not reply_allowed:
         _with_notice(data, NO_REPLY_NOTICE)
+    action_service.add_footer(data, alias, reply_address)
     sending_domain = domain_service.sending_domain_for(db, alias)
+    signer = domain_service.signer_for(db, alias)
     cert = pgp_service.active_cert(owner_key)
     if cert is not None:
         try:
-            email_service.send_mime(destination, pgp_service.encrypted_mime(data, files, cert), sending_domain)
+            email_service.send_mime(destination, pgp_service.encrypted_mime(data, files, cert, owner_key.pgp_protect_headers), sending_domain, signer)
         except email_service.MailgunRejected:
             raise Rejected()
-        sent = len(files)
-    else:
-        sent = _send(data, files, sending_domain)
-    sender_block_service.count_forwarded(db, alias.id)
-    logger.info("Message transféré (%d pièce(s) jointe(s)).", sent)
-    return {"status": "forwarded"}
+        return len(files)
+    return _send(data, files, sending_domain, signer)
 
 
 def _reply(db: Session, token: str, sender: str, message: InboundMessage) -> dict:
@@ -264,11 +421,11 @@ def _reply(db: Session, token: str, sender: str, message: InboundMessage) -> dic
     if not owner or sender != owner:
         logger.warning("Réponse refusée : expéditeur non autorisé.")
         return dict(IGNORED)
-    if not sender_auth.sender_authenticated(message.headers, message.from_header, message.envelope_sender):
+    if not sender_auth.sender_authenticated(message.headers, _auth_from(message), message.envelope_sender, message.dmarc_domain, message.dmarc_failed):
         if sender_auth.has_verdict(message.headers):
             logger.warning("Réponse refusée : expéditeur non authentifié par SPF ou DKIM.")
         else:
-            logger.warning("Réponse refusée : verdict SPF/DKIM absent, activer « Mark spam with MIME headers » dans Mailgun.")
+            logger.warning("Réponse refusée : verdict SPF/DKIM absent%s.", MISSING_VERDICT_HINT.get(config.EMAIL_PROVIDER, ""))
         return dict(IGNORED)
     if sender_auth.auto_submitted(message.headers):
         logger.info("Réponse automatique non relayée.")
@@ -282,20 +439,36 @@ def _reply(db: Session, token: str, sender: str, message: InboundMessage) -> dic
     ))
 
     reply_address = normalize_address(message.recipient)
-    scrubber = privacy.Scrubber({owner: alias.alias_email, reply_address: correspondent})
+    scrubber = privacy.Scrubber({owner: alias.alias_email, reply_address: correspondent}, protected=(owner,))
     data = {
         "from": alias.alias_email,
         "to": correspondent,
         "subject": scrubber.text(clean(message.subject)) or NO_SUBJECT,
     }
-    attachments = [
-        scrubber.attachment(item, index)
-        for index, item in enumerate(message.attachments[:MAX_ATTACHMENTS], start=1)
-    ]
+    attachments = []
+    removed = []
+    unverifiable = []
+    oversized = _oversized(message.attachments)
+    for index, item in enumerate([] if oversized else message.attachments[:MAX_ATTACHMENTS], start=1):
+        cleaned, verdict = scrubber.screen(item, index)
+        if cleaned is not None:
+            attachments.append(cleaned)
+            continue
+        name = privacy.safe_filename(scrubber.text(item[0]), f"piece-{index}")
+        (unverifiable if verdict == privacy.UNVERIFIABLE else removed).append(name)
     outbound_id = _outbound_id(message.dedupe_key, "reply")
     if outbound_id:
         data["h:Message-Id"] = outbound_id
-    files = _content(scrubber.text(message.text), scrubber.text(message.html), attachments, data)
-    sent = _send(data, files, domain_service.sending_domain_for(db, alias))
+    html, fallback = scrubber.html(action_service.strip_links(message.html))
+    files = _content(scrubber.text(action_service.strip_links(message.text)) or fallback, html, attachments, data, oversized)
+    if removed or unverifiable:
+        _with_notice(data, REMOVED_ATTACHMENT_NOTICE)
+        logger.warning("Réponse : pièce(s) jointe(s) retirée(s) : %d contenant l'adresse réelle du titulaire, %d impossible(s) à vérifier.", len(removed), len(unverifiable))
+    sent = _send(data, files, domain_service.sending_domain_for(db, alias), domain_service.signer_for(db, alias))
+    if removed or unverifiable:
+        try:
+            email_service.send_reply_attachments_removed(owner, alias.alias_email, correspondent, removed, unverifiable)
+        except Exception as exc:
+            logger.error("Envoi de l'avis de pièces jointes retirées impossible : %s", type(exc).__name__)
     logger.info("Réponse envoyée depuis l'alias (%d pièce(s) jointe(s)).", sent)
     return {"status": "replied"}
