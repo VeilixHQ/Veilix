@@ -134,13 +134,17 @@ def _with_notice(data: dict, notice: str) -> None:
         data["html"] = f"{data['html']}<p>{notice}</p>"
 
 
-def _content(text: str, html: str, attachments: list[tuple[str, bytes, str]], data: dict) -> list:
+def _oversized(attachments: list[tuple[str, bytes, str]]) -> bool:
+    return sum(len(content) for _, content, _ in attachments[:MAX_ATTACHMENTS]) > MAX_ATTACHMENTS_BYTES
+
+
+def _content(text: str, html: str, attachments: list[tuple[str, bytes, str]], data: dict, oversized: bool = False) -> list:
     kept = attachments[:MAX_ATTACHMENTS]
     files = [("attachment", item) for item in kept]
     data["text"] = text or ""
     if html:
         data["html"] = html
-    if sum(len(content) for _, content, _ in kept) > MAX_ATTACHMENTS_BYTES:
+    if oversized or _oversized(kept):
         files = []
         _with_notice(data, OVERSIZE_NOTICE)
     if not data["text"].strip() and not (html or "").strip():
@@ -443,7 +447,8 @@ def _reply(db: Session, token: str, sender: str, message: InboundMessage) -> dic
     }
     attachments = []
     removed = []
-    for index, item in enumerate(message.attachments[:MAX_ATTACHMENTS], start=1):
+    oversized = _oversized(message.attachments)
+    for index, item in enumerate([] if oversized else message.attachments[:MAX_ATTACHMENTS], start=1):
         cleaned = scrubber.attachment(item, index)
         if cleaned is None:
             removed.append(privacy.safe_filename(scrubber.text(item[0]), f"piece-{index}"))
@@ -453,7 +458,7 @@ def _reply(db: Session, token: str, sender: str, message: InboundMessage) -> dic
     if outbound_id:
         data["h:Message-Id"] = outbound_id
     html, fallback = scrubber.html(action_service.strip_links(message.html))
-    files = _content(scrubber.text(action_service.strip_links(message.text)) or fallback, html, attachments, data)
+    files = _content(scrubber.text(action_service.strip_links(message.text)) or fallback, html, attachments, data, oversized)
     if removed:
         _with_notice(data, REMOVED_ATTACHMENT_NOTICE)
         logger.warning("Réponse : %d pièce(s) jointe(s) retirée(s), elles contenaient l'adresse réelle du titulaire.", len(removed))
