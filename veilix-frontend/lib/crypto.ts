@@ -8,7 +8,6 @@ const RECORD_KEY = 'current'
 export interface VeilixIdentity {
   keyId: string
   seedPhrase: string
-  signingKeyHex: string
   createdAt: number
   recoveryEmail?: string
 }
@@ -155,7 +154,7 @@ function bufferToHex(buf: ArrayBuffer): string {
 }
 
 
-async function deriveFromSeed(seedBytes: Uint8Array): Promise<{ keyId: string; signingKeyHex: string }> {
+async function deriveKeyId(seedBytes: Uint8Array): Promise<string> {
   const baseKey = await crypto.subtle.importKey('raw', seedBytes.buffer as ArrayBuffer, 'HKDF', false, ['deriveBits'])
 
   const keyIdBits = await crypto.subtle.deriveBits(
@@ -163,16 +162,8 @@ async function deriveFromSeed(seedBytes: Uint8Array): Promise<{ keyId: string; s
     baseKey,
     256
   )
-  const signingBits = await crypto.subtle.deriveBits(
-    { name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(0), info: new TextEncoder().encode('veilix-signing-key-v1') },
-    baseKey,
-    256
-  )
 
-  return {
-    keyId: bufferToHex(keyIdBits),
-    signingKeyHex: bufferToHex(signingBits),
-  }
+  return bufferToHex(keyIdBits)
 }
 
 
@@ -180,12 +171,11 @@ export async function generateIdentity(): Promise<VeilixIdentity> {
   const entropy = crypto.getRandomValues(new Uint8Array(16))
   const seedPhrase = bip39.entropyToMnemonic(Buffer.from(entropy))
   const seedBytes = await bip39.mnemonicToSeed(seedPhrase)
-  const { keyId, signingKeyHex } = await deriveFromSeed(new Uint8Array(seedBytes).slice(0, 32))
+  const keyId = await deriveKeyId(new Uint8Array(seedBytes).slice(0, 32))
 
   return {
     keyId,
     seedPhrase,
-    signingKeyHex,
     createdAt: Date.now(),
   }
 }
@@ -196,12 +186,11 @@ export async function restoreIdentityFromSeed(seedPhrase: string): Promise<Veili
   if (!bip39.validateMnemonic(normalized)) return null
 
   const seedBytes = await bip39.mnemonicToSeed(normalized)
-  const { keyId, signingKeyHex } = await deriveFromSeed(new Uint8Array(seedBytes).slice(0, 32))
+  const keyId = await deriveKeyId(new Uint8Array(seedBytes).slice(0, 32))
 
   return {
     keyId,
     seedPhrase: normalized,
-    signingKeyHex,
     createdAt: Date.now(),
   }
 }
