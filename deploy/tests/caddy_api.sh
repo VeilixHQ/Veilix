@@ -8,7 +8,7 @@ name=veilix-caddy-test
 tmp="$(mktemp -d)"
 
 cleanup() {
-	docker rm -f "$name" "$name-amont" >/dev/null 2>&1 || true
+	docker rm -f "$name" "$name-amont" "$name-staging" >/dev/null 2>&1 || true
 	rm -rf "$tmp"
 }
 trap cleanup EXIT
@@ -26,6 +26,11 @@ http://:8080 {
 
 http://:8081 {
 	import api 18998
+}
+
+http://:8083 {
+	import private
+	respond "prive" 200
 }
 CADDY
 cp "$here/edge/sites/mail.caddy" "$tmp/sites-enabled/"
@@ -56,7 +61,10 @@ class Amont(BaseHTTPRequestHandler):
 ThreadingHTTPServer(("127.0.0.1", 18999), Amont).serve_forever()
 PY
 
-docker run -d --name "$name" -p 127.0.0.1:58080:8080 -p 127.0.0.1:58081:8081 -p 127.0.0.1:58082:80 \
+staging_password="$(head -c 18 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+printf 'veilix %s\n' "$(docker run --rm "$image" caddy hash-password --algorithm bcrypt --bcrypt-cost 14 --plaintext "$staging_password")" > "$tmp/auth/users"
+
+docker run -d --name "$name" -p 127.0.0.1:58080:8080 -p 127.0.0.1:58081:8081 -p 127.0.0.1:58082:80 -p 127.0.0.1:58083:8083 \
 	-v "$here/edge/Caddyfile:/etc/caddy/Caddyfile:ro" \
 	-v "$tmp/sites-enabled:/etc/caddy/sites-enabled:ro" \
 	-v "$tmp/auth:/etc/caddy/auth:ro" \
@@ -68,7 +76,7 @@ for _ in $(seq 1 30); do
 done
 
 status() {
-	curl -s -o /dev/null -w '%{http_code}' "$@"
+	curl -s -o /dev/null -w '%{http_code}' "$@" || true
 }
 
 for _ in $(seq 1 30); do
@@ -108,6 +116,30 @@ duree=$(( $(date +%s) - debut ))
 [ "$(status -H 'Host: mx.veilix.fr' http://127.0.0.1:58082/)" = "404" ] || fail "site mx.veilix.fr ouvert au-delà du défi ACME"
 [ "$(status -H 'Host: mx.veilix.fr' http://127.0.0.1:58082/.well-known/acme-challenge/jeton)" != "404" ] || fail "défi ACME de mx.veilix.fr non transmis à Stalwart"
 
+gateway="$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.Gateway}}{{end}}' "$name")"
+docker run -d --name "$name-staging" -p 127.0.0.1:58093:8083 -e STAGING_ALLOWED_IPS="192.0.2.0/24 $gateway/32" \
+	-v "$here/edge/Caddyfile:/etc/caddy/Caddyfile:ro" \
+	-v "$tmp/sites-enabled:/etc/caddy/sites-enabled:ro" \
+	-v "$tmp/auth:/etc/caddy/auth:ro" \
+	"$image" >/dev/null
+for _ in $(seq 1 30); do
+	[ "$(status http://127.0.0.1:58093/)" = "401" ] && break
+	sleep 1
+done
+[ "$(status http://127.0.0.1:58083/)" = "000" ] || fail "staging ouvert à une adresse hors de STAGING_ALLOWED_IPS"
+[ "$(status -u "veilix:$staging_password" http://127.0.0.1:58083/)" = "000" ] || fail "staging ouvert avec le mot de passe à une adresse non autorisée"
+[ "$(status http://127.0.0.1:58083/robots.txt)" = "000" ] || fail "staging répond à une adresse non autorisée"
+debut=$(date +%s%N)
+for essai in $(seq 1 10); do
+	status -u "veilix:mauvais-$essai" http://127.0.0.1:58083/ >/dev/null
+done
+duree=$(( ($(date +%s%N) - debut) / 1000000 ))
+[ "$duree" -lt 1000 ] || fail "10 mots de passe refusés hors liste en $duree ms : le hachage est calculé avant le filtre d'adresse"
+[ "$(status http://127.0.0.1:58093/)" = "401" ] || fail "mot de passe non demandé à une adresse autorisée"
+[ "$(status -u veilix:mauvais http://127.0.0.1:58093/)" = "401" ] || fail "mauvais mot de passe accepté"
+[ "$(status -u "veilix:$staging_password" http://127.0.0.1:58093/)" = "200" ] || fail "bon mot de passe refusé à une adresse autorisée"
+[ "$(status http://127.0.0.1:58093/robots.txt)" = "200" ] || fail "robots.txt de staging non servi à une adresse autorisée"
+
 status -H 'X-Veilix-Key-Id: canari-identifiant' -H 'Authorization: Bearer canari-jeton' "http://127.0.0.1:58081/aliases?q=canari-requete" >/dev/null
 sleep 1
 logs="$(docker logs "$name" 2>&1)"
@@ -115,4 +147,4 @@ grep -q '"status":502' <<<"$logs" || fail "erreur 502 absente du journal"
 if grep -q 'canari' <<<"$logs"; then fail "le journal contient l'URI ou un en-tête de la requête"; fi
 if grep -qE '"(remote_ip|client_ip|remote_port)"' <<<"$logs"; then fail "le journal contient l'adresse du client"; fi
 
-echo "OK : corps limités (40 Mio acceptés pour un message, 43 Mio et JSON de 3 Mio refusés, 256 Kio ailleurs, 1 Mio pour les webhooks, corps inachevé coupé), hook Stalwart fermé, seul le défi ACME de mx.veilix.fr transmis, journal d'erreurs sans IP, URI ni en-têtes"
+echo "OK : corps limités (40 Mio acceptés pour un message, 43 Mio et JSON de 3 Mio refusés, 256 Kio ailleurs, 1 Mio pour les webhooks, corps inachevé coupé), staging fermé hors STAGING_ALLOWED_IPS avant tout calcul de mot de passe, hook Stalwart fermé, seul le défi ACME de mx.veilix.fr transmis, journal d'erreurs sans IP, URI ni en-têtes"
