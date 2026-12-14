@@ -82,7 +82,7 @@ export default function Transparence() {
           ['Expéditeurs bloqués', 'Bloquer une adresse ou un domaine', 'Chiffrés, avec empreinte HMAC', "Jusqu'au déblocage ou à la suppression"],
           ['Correspondants à qui vous répondez', 'Acheminer vos réponses depuis l’alias', 'Adresse chiffrée', "Jusqu'à la suppression de l'alias"],
           ['Clé PGP publique et son empreinte', 'Chiffrer les messages relayés', 'Chiffrées (AES-256-GCM) avec la clé de votre compte', "Jusqu'à son retrait ou la suppression du compte"],
-          ['Clés API', 'Accès programmatique', 'Empreinte SHA-256 uniquement', "Jusqu'à leur révocation"],
+          ['Clés API', 'Accès programmatique', 'Empreinte SHA-256, plus les 12 premiers caractères (« vlx_ » et 8 caractères) pour les reconnaître dans la liste, et le nom que vous leur donnez, en clair', "Jusqu'à leur révocation, au renouvellement de votre clé ou à la suppression du compte"],
           ['État de délivrabilité de vos destinations', 'Suspendre les envois vers une adresse qui rejette les messages ou les signale comme indésirables', "Empreinte HMAC de l'adresse, jamais l'adresse", "Jusqu'à la suppression du compte"],
           ['Domaines qui signalent vos réponses', 'Suspendre un compte dont les réponses sont signalées comme indésirables par plusieurs domaines différents, chaque domaine ne comptant qu’une fois', "Empreinte HMAC du domaine du correspondant, jamais son adresse", "Jusqu'à la suppression du compte"],
           ['Alias supprimés d’un domaine personnalisé', 'Empêcher le catch-all de recréer un alias que vous avez supprimé', "Empreinte HMAC de l'adresse de l'alias", "Jusqu'à la suppression du domaine ou du compte"],
