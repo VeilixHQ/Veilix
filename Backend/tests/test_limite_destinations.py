@@ -135,3 +135,47 @@ def test_refus_par_le_plafond_de_l_adresse_ne_consomme_pas_le_plafond_du_compte(
         conn.execute(text("UPDATE rate_limits SET window_start = window_start - interval '25 hours' WHERE bucket LIKE 'dest-confirm:%'"))
     codes = [ajouter_puis_retirer(client, dernier, "victime@example.com").status_code for _ in range(4)]
     assert codes == [200, 200, 200, 429]
+
+
+def test_limite_de_destinations_verifiee_sous_le_verrou(client, db, monkeypatch):
+    import threading
+
+    from fastapi import HTTPException
+
+    from app.core.keys import stored_key_id
+    from app.db.session import SessionLocal
+    from app.services import destination_service
+
+    cle = inscrire(client)
+    key_id = db.query(Key).filter(Key.key_id == stored_key_id(cle)).one().id
+    original = destination_service.list_destinations
+    concurrente: dict = {}
+
+    def ajout_concurrent():
+        session = SessionLocal()
+        try:
+            destination_service.add_destination(session, key_id, "seconde@example.com", 1)
+            concurrente["resultat"] = "ajoutee"
+        except HTTPException as refus:
+            concurrente["resultat"] = refus.detail
+        finally:
+            session.close()
+
+    def lister_puis_laisser_passer_une_requete(session, cle_id):
+        resultat = original(session, cle_id)
+        if "fil" not in concurrente:
+            concurrente["fil"] = threading.Thread(target=ajout_concurrent)
+            concurrente["fil"].start()
+            concurrente["fil"].join(timeout=2)
+        return resultat
+
+    monkeypatch.setattr(destination_service, "list_destinations", lister_puis_laisser_passer_une_requete)
+    session = SessionLocal()
+    try:
+        destination_service.add_destination(session, key_id, "premiere@example.com", 1)
+    finally:
+        session.close()
+    concurrente["fil"].join(timeout=10)
+    assert concurrente["resultat"] == "DESTINATION_LIMIT"
+    monkeypatch.setattr(destination_service, "list_destinations", original)
+    assert len(original(db, key_id)) == 1

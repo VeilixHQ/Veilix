@@ -318,6 +318,7 @@ def set_default(db: Session, key_id: int, email_hmac: str) -> None:
 def add_destination(db: Session, key_id: int, email: str, limit: int | None) -> str:
     destination = validate_destination(db, email)
     email_hmac = hash_email(destination)
+    _serialize(db, key_id, email_hmac)
     known = list_destinations(db, key_id)
     if limit is not None and email_hmac not in {item["id"] for item in known} and len(known) >= limit:
         raise HTTPException(status_code=403, detail="DESTINATION_LIMIT")
