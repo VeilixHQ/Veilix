@@ -6,7 +6,7 @@ from pydantic import BaseModel, EmailStr
 from sqlalchemy.orm import Session
 
 from app.core.rate_limit import enforce_daily_limit, ip_limit
-from app.core.security import get_current_key, get_current_key_id_str
+from app.core.security import get_current_key, get_current_key_id_str, require_key_header
 from app.db.session import get_db
 from app.models.key import Key
 from app.plans import destination_limit, get_effective_plan
@@ -41,7 +41,7 @@ def list_all(key: Key = Depends(get_current_key), db: Session = Depends(get_db))
     return [DestinationResponse(**item) for item in destination_service.list_destinations(db, key.id)]
 
 
-@router.post("/destinations", response_model=list[DestinationResponse])
+@router.post("/destinations", response_model=list[DestinationResponse], dependencies=[Depends(require_key_header)])
 def add(body: AddDestinationRequest, key: Key = Depends(get_current_key), key_id_str: str = Depends(get_current_key_id_str), db: Session = Depends(get_db)):
     enforce_daily_limit(key_id_str)
     plan = get_effective_plan(key.key_id, key.plan, key.is_admin)
@@ -49,21 +49,21 @@ def add(body: AddDestinationRequest, key: Key = Depends(get_current_key), key_id
     return list_all(key, db)
 
 
-@router.post("/destinations/{destination_id}/default", response_model=list[DestinationResponse])
+@router.post("/destinations/{destination_id}/default", response_model=list[DestinationResponse], dependencies=[Depends(require_key_header)])
 def make_default(destination_id: str, key: Key = Depends(get_current_key), key_id_str: str = Depends(get_current_key_id_str), db: Session = Depends(get_db)):
     enforce_daily_limit(key_id_str)
     destination_service.set_default(db, key.id, destination_id)
     return list_all(key, db)
 
 
-@router.post("/destinations/{destination_id}/resend")
+@router.post("/destinations/{destination_id}/resend", dependencies=[Depends(require_key_header)])
 def resend(destination_id: str, key: Key = Depends(get_current_key), key_id_str: str = Depends(get_current_key_id_str), db: Session = Depends(get_db)):
     enforce_daily_limit(key_id_str)
     destination_service.resend(db, key.id, destination_id)
     return {"status": "sent"}
 
 
-@router.delete("/destinations/{destination_id}", response_model=list[DestinationResponse])
+@router.delete("/destinations/{destination_id}", response_model=list[DestinationResponse], dependencies=[Depends(require_key_header)])
 def remove(destination_id: str, key: Key = Depends(get_current_key), key_id_str: str = Depends(get_current_key_id_str), db: Session = Depends(get_db)):
     enforce_daily_limit(key_id_str)
     destination_service.remove_destination(db, key.id, destination_id)
