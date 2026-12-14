@@ -110,10 +110,21 @@ def _register_admin(db: Session, key_id: str) -> Key:
 
 
 def revoke_removed_admins(db: Session) -> int:
-    removed = db.query(Key).filter(Key.is_admin.is_(True), Key.key_id.notin_(plans.ADMIN_KEYS))
-    revoked = removed.update({Key.is_admin: False}, synchronize_session=False)
+    from app.models.api_token import ApiToken
+    from app.services.billing_service import has_access
+
+    removed = db.query(Key).filter(Key.is_admin.is_(True), Key.key_id.notin_(plans.ADMIN_KEYS)).all()
+    for key in removed:
+        key.is_admin = False
+        db.query(ApiToken).filter(ApiToken.key_id == key.id).delete(synchronize_session=False)
+        if has_access(key):
+            continue
+        if key.founder_number is None:
+            key.plan = "pro"
+        if key.status == "active":
+            key.status = "pending_payment"
     db.commit()
-    return revoked
+    return len(removed)
 
 
 def ensure_admin_key(db: Session, key_id: str) -> Key | None:

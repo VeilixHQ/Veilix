@@ -402,6 +402,7 @@ def release_unpaid(db: Session, now: datetime) -> int:
 def release_abandoned_signups(db: Session, now: datetime) -> int:
     limit = now - timedelta(days=config.BETA_CODE_VALID_DAYS)
     with_code = db.query(AccessCode.key_id).filter(AccessCode.key_id.isnot(None))
+    with_alias = db.query(Alias.key_id)
     stale = (
         db.query(Key)
         .filter(
@@ -410,6 +411,7 @@ def release_abandoned_signups(db: Session, now: datetime) -> int:
             Key.is_admin.is_(False),
             Key.terms_accepted_at <= limit,
             Key.id.notin_(with_code),
+            Key.id.notin_(with_alias),
         )
         .all()
     )
