@@ -122,6 +122,8 @@ Pour **prod** : `prod.env`, `COMPOSE_PROJECT_NAME=veilix-prod`, `STACK_ENV_FILE=
 docker compose --env-file prod.env exec api python -m scripts.chiffrement_par_compte --rewrap
 ```
 
+En production, l'API ne relit que les clés de compte enveloppées par le fournisseur configuré : une clé restée en local renvoie 503 jusqu'à ce `--rewrap`, seul chemin qui relit encore les autres fournisseurs. La même commande lie chaque clé de compte à son compte et réécrit les données chiffrées au format lié à leur colonne (`v4:`). Après le déploiement de ce format, lancez-la, puis vérifiez que `--dry-run` affiche `Champs à convertir : 0. Clés à ré-envelopper : 0.` ; ensuite seulement, `ENCRYPTION_BOUND_ONLY=true` fait refuser les anciens formats (désactivé par défaut).
+
 L'API se connecte avec le compte `veilix_app`, propriétaire de la base mais sans aucun privilège d'administration : une faille dans l'API ne permet ni d'exécuter des commandes, ni de lire des fichiers du conteneur. `veilix` reste le superutilisateur, utilisable seulement depuis l'intérieur du conteneur (sauvegardes, maintenance). Renseignez `DB_APP_PASSWORD` (au moins 32 caractères alphanumériques), démarrez la base seule, créez le compte, puis lancez toute la pile :
 
 ```bash

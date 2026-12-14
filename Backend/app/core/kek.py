@@ -12,8 +12,11 @@ from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from app.core import config
 
 LOCAL_PREFIX = "local1:"
+LOCAL_BOUND_PREFIX = "local2:"
 TRANSIT_PREFIX = "transit:"
+TRANSIT_BOUND_PREFIX = "transit2:"
 SCALEWAY_PREFIX = "scw:"
+SCALEWAY_BOUND_PREFIX = "scw2:"
 LOCAL_INFO = b"veilix-kek-v1"
 NONCE_BYTES = 12
 TIMEOUT_SECONDS = 5.0
@@ -45,16 +48,20 @@ def _local_kek() -> bytes:
     return HKDF(algorithm=hashes.SHA256(), length=32, salt=None, info=LOCAL_INFO).derive(master)
 
 
-def _local_wrap(dek: bytes) -> str:
+def _local_aad(context: str | None) -> bytes:
+    return LOCAL_INFO if context is None else LOCAL_INFO + b"|" + context.encode()
+
+
+def _local_wrap(dek: bytes, context: str | None) -> str:
     nonce = os.urandom(NONCE_BYTES)
-    return LOCAL_PREFIX + base64.urlsafe_b64encode(nonce + AESGCM(_local_kek()).encrypt(nonce, dek, LOCAL_INFO)).decode()
+    return base64.urlsafe_b64encode(nonce + AESGCM(_local_kek()).encrypt(nonce, dek, _local_aad(context))).decode()
 
 
-def _local_unwrap(wrapped: str) -> bytes:
-    raw = base64.urlsafe_b64decode(wrapped[len(LOCAL_PREFIX):])
+def _local_unwrap(body: str, context: str | None) -> bytes:
     try:
-        return AESGCM(_local_kek()).decrypt(raw[:NONCE_BYTES], raw[NONCE_BYTES:], LOCAL_INFO)
-    except InvalidTag as error:
+        raw = base64.urlsafe_b64decode(body)
+        return AESGCM(_local_kek()).decrypt(raw[:NONCE_BYTES], raw[NONCE_BYTES:], _local_aad(context))
+    except (InvalidTag, binascii.Error, ValueError) as error:
         raise KekError("Clé de chiffrement locale incorrecte.") from error
 
 
@@ -83,6 +90,12 @@ def _field(data: dict, *path: str) -> str:
     return value
 
 
+def _with_context(body: dict, context: str | None) -> dict:
+    if context is not None:
+        body["associated_data"] = _b64(context.encode())
+    return body
+
+
 def _transit_url(operation: str) -> str:
     return f"{config.KEK_TRANSIT_ADDR}/v1/{config.KEK_TRANSIT_MOUNT}/{operation}/{config.KEK_TRANSIT_KEY}"
 
@@ -91,13 +104,13 @@ def _transit_headers() -> dict:
     return {"X-Vault-Token": config.KEK_TRANSIT_TOKEN}
 
 
-def _transit_wrap(dek: bytes) -> str:
-    data = _post(_transit_url("encrypt"), _transit_headers(), {"plaintext": _b64(dek)})
-    return TRANSIT_PREFIX + _field(data, "data", "ciphertext")
+def _transit_wrap(dek: bytes, context: str | None) -> str:
+    data = _post(_transit_url("encrypt"), _transit_headers(), _with_context({"plaintext": _b64(dek)}, context))
+    return _field(data, "data", "ciphertext")
 
 
-def _transit_unwrap(wrapped: str) -> bytes:
-    data = _post(_transit_url("decrypt"), _transit_headers(), {"ciphertext": wrapped[len(TRANSIT_PREFIX):]})
+def _transit_unwrap(body: str, context: str | None) -> bytes:
+    data = _post(_transit_url("decrypt"), _transit_headers(), _with_context({"ciphertext": body}, context))
     return _unb64(_field(data, "data", "plaintext"))
 
 
@@ -109,38 +122,57 @@ def _scaleway_headers() -> dict:
     return {"X-Auth-Token": config.KEK_SCALEWAY_SECRET_KEY}
 
 
-def _scaleway_wrap(dek: bytes) -> str:
-    data = _post(_scaleway_url("encrypt"), _scaleway_headers(), {"plaintext": _b64(dek)})
-    return SCALEWAY_PREFIX + _field(data, "ciphertext")
+def _scaleway_wrap(dek: bytes, context: str | None) -> str:
+    data = _post(_scaleway_url("encrypt"), _scaleway_headers(), _with_context({"plaintext": _b64(dek)}, context))
+    return _field(data, "ciphertext")
 
 
-def _scaleway_unwrap(wrapped: str) -> bytes:
-    data = _post(_scaleway_url("decrypt"), _scaleway_headers(), {"ciphertext": wrapped[len(SCALEWAY_PREFIX):]})
+def _scaleway_unwrap(body: str, context: str | None) -> bytes:
+    data = _post(_scaleway_url("decrypt"), _scaleway_headers(), _with_context({"ciphertext": body}, context))
     return _unb64(_field(data, "plaintext"))
 
 
 WRAPPERS = {"local": _local_wrap, "transit": _transit_wrap, "scaleway": _scaleway_wrap}
-UNWRAPPERS = ((LOCAL_PREFIX, _local_unwrap), (TRANSIT_PREFIX, _transit_unwrap), (SCALEWAY_PREFIX, _scaleway_unwrap))
+UNWRAPPERS = {"local": _local_unwrap, "transit": _transit_unwrap, "scaleway": _scaleway_unwrap}
+PREFIXES = {
+    "local": (LOCAL_PREFIX, LOCAL_BOUND_PREFIX),
+    "transit": (TRANSIT_PREFIX, TRANSIT_BOUND_PREFIX),
+    "scaleway": (SCALEWAY_PREFIX, SCALEWAY_BOUND_PREFIX),
+}
 
 
-def provider_of(wrapped: str) -> str | None:
-    for name, (prefix, _) in zip(("local", "transit", "scaleway"), UNWRAPPERS):
-        if wrapped.startswith(prefix):
-            return name
+def _parse(wrapped: str) -> tuple[str, bool, str] | None:
+    for name, prefixes in PREFIXES.items():
+        for bound, prefix in enumerate(prefixes):
+            if wrapped.startswith(prefix):
+                return name, bool(bound), wrapped[len(prefix):]
     return None
 
 
-def wrap(dek: bytes, provider: str | None = None) -> str:
-    return WRAPPERS[provider or config.KEK_PROVIDER](dek)
+def provider_of(wrapped: str) -> str | None:
+    parsed = _parse(wrapped)
+    return parsed[0] if parsed else None
 
 
-def unwrap(wrapped: str, *, migration: bool = False) -> bytes:
-    provider = provider_of(wrapped)
-    if provider is None:
+def is_bound(wrapped: str | None) -> bool:
+    parsed = _parse(wrapped or "")
+    return bool(parsed and parsed[1])
+
+
+def wrap(dek: bytes, provider: str | None = None, context: str | None = None) -> str:
+    name = provider or config.KEK_PROVIDER
+    return PREFIXES[name][context is not None] + WRAPPERS[name](dek, context)
+
+
+def unwrap(wrapped: str, context: str | None = None, *, migration: bool = False) -> bytes:
+    parsed = _parse(wrapped)
+    if parsed is None:
         raise KekError("Format de clé enveloppée inconnu.")
-    if config.APP_ENV == "production" and provider != config.KEK_PROVIDER and not migration:
+    provider, bound, body = parsed
+    if not migration and config.APP_ENV == "production" and provider != config.KEK_PROVIDER:
         raise KekError("Clé enveloppée par un autre fournisseur que celui configuré.")
-    for prefix, unwrapper in UNWRAPPERS:
-        if wrapped.startswith(prefix):
-            return unwrapper(wrapped)
-    raise KekError("Format de clé enveloppée inconnu.")
+    if not migration and not bound and config.ENCRYPTION_BOUND_ONLY:
+        raise KekError("Clé enveloppée sans lien à son compte refusée.")
+    if bound and context is None:
+        raise KekError("Contexte manquant pour une clé enveloppée liée à son compte.")
+    return UNWRAPPERS[provider](body, context if bound else None)

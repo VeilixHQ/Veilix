@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from app.core import rate_limit
 from app.core.config import FRONTEND_URL, INTERNAL_DOMAINS
 from app.core.encryption import hash_email
-from app.core.envelope import seal, unseal
+from app.core.envelope import ALIAS_DESTINATION, DESTINATION_EMAIL, seal, unseal
 from app.models.alias import Alias
 from app.models.custom_domain import CustomDomain
 from app.models.delivery import DestinationHealth
@@ -200,19 +200,19 @@ def confirm_destination(db: Session, token: str) -> int:
 
 def _remember_email(db: Session, record: DestinationVerification, key_id: int, email: str) -> None:
     if not record.email_encrypted and email:
-        record.email_encrypted = seal(db, key_id, email.strip())[0]
+        record.email_encrypted = seal(db, key_id, email.strip(), DESTINATION_EMAIL)[0]
 
 
 def _alias_email(db: Session, key_id: int, email_hmac: str) -> str | None:
     alias = db.query(Alias).filter(Alias.key_id == key_id, Alias.email_hmac == email_hmac).first()
     if not alias:
         return None
-    return unseal(db, key_id, alias.destination_email, alias.key_version)
+    return unseal(db, key_id, alias.destination_email, alias.key_version, context=ALIAS_DESTINATION)
 
 
 def _email_of(db: Session, key_id: int, record: DestinationVerification | None, email_hmac: str) -> str | None:
     if record and record.email_encrypted:
-        return unseal(db, key_id, record.email_encrypted)
+        return unseal(db, key_id, record.email_encrypted, context=DESTINATION_EMAIL)
     return _alias_email(db, key_id, email_hmac)
 
 
@@ -306,7 +306,7 @@ def set_default(db: Session, key_id: int, email_hmac: str) -> None:
             raise HTTPException(status_code=404, detail="DESTINATION_NOT_FOUND")
         record = DestinationVerification(key_id=key_id, email_hmac=email_hmac, sent_in_window=0, created_at=_now())
         db.add(record)
-        record.email_encrypted = seal(db, key_id, email)[0]
+        record.email_encrypted = seal(db, key_id, email, DESTINATION_EMAIL)[0]
         db.flush()
     db.query(DestinationVerification).filter(
         DestinationVerification.key_id == key_id, DestinationVerification.id != record.id
@@ -325,7 +325,7 @@ def add_destination(db: Session, key_id: int, email: str, limit: int | None) -> 
     request_confirmation(db, key_id, destination, email_hmac)
     record = _find(db, key_id, email_hmac)
     if record and not record.email_encrypted:
-        record.email_encrypted = seal(db, key_id, destination)[0]
+        record.email_encrypted = seal(db, key_id, destination, DESTINATION_EMAIL)[0]
         db.commit()
     if not had_default:
         set_default(db, key_id, email_hmac)

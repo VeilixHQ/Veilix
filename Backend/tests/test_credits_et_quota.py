@@ -4,7 +4,7 @@ import pytest
 from sqlalchemy.exc import IntegrityError
 
 from app.core.encryption import hash_email
-from app.core.envelope import seal
+from app.core.envelope import ALIAS_DESTINATION, seal
 from app.models.alias import Alias
 from app.models.key import Key
 from app.plans import check_alias_allowance
@@ -33,7 +33,7 @@ def compte(client, cle):
 
 def remplir(db, nombre):
     proprietaire = db.query(Key).one()
-    chiffre, version = seal(db, proprietaire.id, "alice@example.com")
+    chiffre, version = seal(db, proprietaire.id, "alice@example.com", ALIAS_DESTINATION)
     db.add_all([
         Alias(key_id=proprietaire.id, alias_email=f"r{i}@alias.veilix-tests.fr", destination_email=chiffre,
               key_version=version, email_hmac=hash_email("alice@example.com"), status="active")

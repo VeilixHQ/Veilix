@@ -8,7 +8,7 @@ from app.models.key import Key
 from app.core import config, rate_limit
 from app.core.config import DOMAIN, INTERNAL_DOMAINS
 from app.core.encryption import hash_email
-from app.core.envelope import seal
+from app.core.envelope import ALIAS_DESTINATION, seal
 from app.plans import alias_quota, get_effective_plan, check_alias_allowance, destination_limit, limit_detail
 from app.services.key_service import get_key_by_id
 from app.services.destination_service import is_verified
@@ -99,7 +99,7 @@ def create_alias(db: Session, key_arg, destination_email: str, label: str | None
     _check_destination_limit(db, key_obj, email_hmac)
     _reserve_slot(db, key_obj)
 
-    encrypted_dest, key_version = seal(db, key_obj.id, destination)
+    encrypted_dest, key_version = seal(db, key_obj.id, destination, ALIAS_DESTINATION)
 
     alias = Alias(
         key_id=key_obj.id,
@@ -194,7 +194,7 @@ def create_catch_all_alias(db: Session, domain, recipient: str) -> Alias | None:
         _reserve_slot(db, key_obj)
     except HTTPException:
         return None
-    encrypted_dest, key_version = seal(db, key_obj.id, destination)
+    encrypted_dest, key_version = seal(db, key_obj.id, destination, ALIAS_DESTINATION)
     alias = Alias(
         key_id=key_obj.id,
         alias_email=recipient,

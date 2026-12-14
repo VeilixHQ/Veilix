@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session, object_session
 
 from app.core import config
 from app.core.encryption import hash_email
-from app.core.envelope import contact_of, seal, seal_service, unseal, unseal_service
+from app.core.envelope import CATCH_ALL_DESTINATION, contact_of, seal, seal_service, unseal, unseal_service
 from app.models.alias import Alias
 from app.models.custom_domain import CustomDomain
 from app.models.key import Key
@@ -378,7 +378,7 @@ def configure_catch_all(db: Session, key: Key, domain_id: int, enabled: bool, de
     known = db.query(Alias.id).filter(Alias.key_id == key.id, Alias.email_hmac == email_hmac).first()
     if not known:
         raise HTTPException(status_code=400, detail="CATCH_ALL_DESTINATION_UNKNOWN")
-    encrypted, version = seal(db, key.id, clean)
+    encrypted, version = seal(db, key.id, clean, CATCH_ALL_DESTINATION)
     domain.catch_all = True
     domain.catch_all_destination = encrypted
     domain.catch_all_destination_hmac = email_hmac
@@ -391,7 +391,7 @@ def configure_catch_all(db: Session, key: Key, domain_id: int, enabled: bool, de
 def catch_all_destination(domain: CustomDomain) -> str | None:
     if not domain.catch_all_destination:
         return None
-    return unseal(object_session(domain), domain.key_id, domain.catch_all_destination, domain.catch_all_key_version or 1)
+    return unseal(object_session(domain), domain.key_id, domain.catch_all_destination, domain.catch_all_key_version or 1, context=CATCH_ALL_DESTINATION)
 
 
 def remove_domain(db: Session, key: Key, domain_id: int) -> None:

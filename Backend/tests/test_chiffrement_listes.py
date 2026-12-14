@@ -45,7 +45,7 @@ def test_listes_et_retours_chiffres_par_la_cle_de_service(client, emails, db, be
         assert valeur.startswith(envelope.SERVICE_PREFIX)
         assert not valeur.startswith("v2:")
         assert "example.com" not in valeur and "libellé" not in valeur
-    assert db.query(ServiceKey.dek_wrapped).scalar().startswith(kek.LOCAL_PREFIX)
+    assert db.query(ServiceKey.dek_wrapped).scalar().startswith(kek.LOCAL_BOUND_PREFIX)
     envelope.forget()
     assert envelope.unseal_service(db, envelope.BETA_SIGNUP_EMAIL, stockees[envelope.BETA_SIGNUP_EMAIL]) == "testeur@example.com"
     assert envelope.unseal_service(db, envelope.LAUNCH_SIGNUP_EMAIL, stockees[envelope.LAUNCH_SIGNUP_EMAIL]) == "lea@example.com"
@@ -64,7 +64,7 @@ def test_valeur_d_une_liste_illisible_sous_un_autre_usage(client, emails, db, be
 def test_listes_illisibles_sans_le_gestionnaire_de_cles(client, emails, db, beta, lancement, scaleway, monkeypatch):
     monkeypatch.setattr(config, "KEK_PROVIDER", "scaleway")
     inscriptions_et_retour(client, emails)
-    assert db.query(ServiceKey.dek_wrapped).scalar().startswith(kek.SCALEWAY_PREFIX)
+    assert db.query(ServiceKey.dek_wrapped).scalar().startswith(kek.SCALEWAY_BOUND_PREFIX)
     envelope.forget()
     scaleway.panne = True
     for usage, valeur in valeurs_stockees(db).items():

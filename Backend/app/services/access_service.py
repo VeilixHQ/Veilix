@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from app import plans
 from app.core.config import HMAC_SECRET
 from app.core.encryption import hash_email
-from app.core.envelope import BETA_SIGNUP_EMAIL, seal, unseal_service
+from app.core.envelope import BETA_SIGNUP_EMAIL, CONTACT_EMAIL, seal, unseal_service
 from app.core.keys import stored_key_id
 from app.models.access_code import AccessCode
 from app.models.beta import BetaSignup
@@ -170,7 +170,7 @@ def register_with_code(db: Session, key_id: str, code: str, contact_email: str |
     db.add(key)
     try:
         db.flush()
-        key.contact_email = seal(db, key.id, contact)[0]
+        key.contact_email = seal(db, key.id, contact, CONTACT_EMAIL)[0]
         if key.plan == "pack" and pack_service.assign_founder_number(db, key) is None:
             key.plan = "pro"
         access.status = "used"
@@ -210,7 +210,7 @@ def register_open(db: Session, key_id: str, contact_email: str | None, accept_te
     try:
         db.flush()
         if contact:
-            key.contact_email = seal(db, key.id, contact)[0]
+            key.contact_email = seal(db, key.id, contact, CONTACT_EMAIL)[0]
         db.commit()
     except IntegrityError:
         db.rollback()

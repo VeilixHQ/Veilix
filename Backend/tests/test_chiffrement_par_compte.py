@@ -29,17 +29,17 @@ def cache_vide():
 def test_chaque_compte_a_sa_propre_cle_enveloppee(client, db):
     premiere = cle_en_base(db, inscrire(client))
     seconde = cle_en_base(db, inscrire(client))
-    assert premiere.dek_wrapped.startswith(kek.LOCAL_PREFIX)
-    assert seconde.dek_wrapped.startswith(kek.LOCAL_PREFIX)
+    assert premiere.dek_wrapped.startswith(kek.LOCAL_BOUND_PREFIX)
+    assert seconde.dek_wrapped.startswith(kek.LOCAL_BOUND_PREFIX)
     assert premiere.dek_wrapped != seconde.dek_wrapped
-    assert kek.unwrap(premiere.dek_wrapped) != kek.unwrap(seconde.dek_wrapped)
+    assert kek.unwrap(premiere.dek_wrapped, envelope._key_context(premiere.id)) != kek.unwrap(seconde.dek_wrapped, envelope._key_context(seconde.id))
 
 
 def test_donnee_d_un_compte_illisible_avec_la_cle_d_un_autre(client, db):
     premiere = cle_en_base(db, inscrire(client))
     seconde = cle_en_base(db, inscrire(client))
-    scelle, version = envelope.seal(db, premiere.id, "alice@example.com")
-    assert version == 3
+    scelle, version = envelope.seal(db, premiere.id, "alice@example.com", envelope.ALIAS_DESTINATION)
+    assert version == 4
     assert envelope.unseal(db, premiere.id, scelle, version) == "alice@example.com"
     with pytest.raises(HTTPException) as erreur:
         envelope.unseal(db, seconde.id, scelle, version)
@@ -59,8 +59,8 @@ def test_anciennes_donnees_v2_refusees_a_la_lecture_et_converties(client, db):
     assert convert(db) >= 1
     db.commit()
     db.refresh(alias)
-    assert alias.destination_email.startswith("v3:")
-    assert alias.key_version == 3
+    assert alias.destination_email.startswith("v4:")
+    assert alias.key_version == 4
     assert client.get("/alias", headers=entetes(cle)).json()[0]["destination_email"] == "alice@example.com"
     assert remaining(db) == 0
     assert convert(db) == 0
@@ -93,13 +93,13 @@ def test_cle_creee_puis_annulee_n_est_jamais_reutilisee(client, db):
     cle = cle_en_base(db, inscrire(client))
     db.query(Key).filter(Key.id == cle.id).update({Key.dek_wrapped: None})
     db.commit()
-    envelope.seal(db, cle.id, "perdu@example.com")
+    envelope.seal(db, cle.id, "perdu@example.com", envelope.CONTACT_EMAIL)
     db.rollback()
     assert db.query(Key.dek_wrapped).filter(Key.id == cle.id).scalar() is None
-    scelle, version = envelope.seal(db, cle.id, "garde@example.com")
+    scelle, version = envelope.seal(db, cle.id, "garde@example.com", envelope.CONTACT_EMAIL)
     db.commit()
     envelope.forget()
-    assert envelope.unseal(db, cle.id, scelle, version) == "garde@example.com"
+    assert envelope.unseal(db, cle.id, scelle, version, context=envelope.CONTACT_EMAIL) == "garde@example.com"
 
 
 def test_service_de_cles_indisponible_renvoie_503(client, db, monkeypatch):
@@ -107,25 +107,24 @@ def test_service_de_cles_indisponible_renvoie_503(client, db, monkeypatch):
     client.post("/alias", headers=entetes(cle), json={"destination_email": "alice@example.com"})
     envelope.forget()
 
-    def panne(_):
+    def panne(*_):
         raise kek.KekError("panne")
 
-    monkeypatch.setattr(kek, "_local_unwrap", panne)
-    monkeypatch.setattr(kek, "UNWRAPPERS", ((kek.LOCAL_PREFIX, panne),))
+    monkeypatch.setattr(kek, "UNWRAPPERS", {"local": panne})
     reponse = client.get("/alias", headers=entetes(cle))
     assert reponse.status_code == 503
 
 
 def test_cache_evite_un_appel_au_service_de_cles_par_message(client, db, monkeypatch):
     cle = cle_en_base(db, inscrire(client))
-    scelle, version = envelope.seal(db, cle.id, "alice@example.com")
+    scelle, version = envelope.seal(db, cle.id, "alice@example.com", envelope.ALIAS_DESTINATION)
     db.commit()
     appels = []
     original = kek.unwrap
 
-    def compter(wrapped):
+    def compter(wrapped, *args, **kwargs):
         appels.append(wrapped)
-        return original(wrapped)
+        return original(wrapped, *args, **kwargs)
 
     monkeypatch.setattr(kek, "unwrap", compter)
     envelope.forget()
@@ -141,25 +140,30 @@ def test_fournisseur_transit_et_reenveloppement(client, db, monkeypatch):
         assert headers == {"X-Vault-Token": "jeton"}
         if url.endswith("/v1/transit/encrypt/veilix"):
             jeton = "vault:v1:" + secrets.token_hex(8)
-            coffre[jeton] = json["plaintext"]
+            coffre[jeton] = (json["plaintext"], json.get("associated_data"))
             return httpx.Response(200, json={"data": {"ciphertext": jeton}})
         if url.endswith("/v1/transit/decrypt/veilix"):
-            return httpx.Response(200, json={"data": {"plaintext": coffre[json["ciphertext"]]}})
+            clair, donnees_associees = coffre[json["ciphertext"]]
+            if donnees_associees != json.get("associated_data"):
+                return httpx.Response(400, json={"errors": ["cipher: message authentication failed"]})
+            return httpx.Response(200, json={"data": {"plaintext": clair}})
         return httpx.Response(404)
 
     monkeypatch.setattr(kek.httpx, "post", faux_post)
     monkeypatch.setattr(config, "KEK_TRANSIT_ADDR", "https://coffre.invalid")
     monkeypatch.setattr(config, "KEK_TRANSIT_TOKEN", "jeton")
     cle = cle_en_base(db, inscrire(client))
-    scelle, version = envelope.seal(db, cle.id, "alice@example.com")
+    scelle, version = envelope.seal(db, cle.id, "alice@example.com", envelope.ALIAS_DESTINATION)
     db.commit()
     db.refresh(cle)
 
     assert envelope.rewrap(db, cle, "transit") is True
     db.commit()
     db.refresh(cle)
-    assert cle.dek_wrapped.startswith("transit:vault:v1:")
-    assert base64.b64decode(next(iter(coffre.values())))
+    assert cle.dek_wrapped.startswith("transit2:vault:v1:")
+    clair, donnees_associees = coffre[cle.dek_wrapped[len(kek.TRANSIT_BOUND_PREFIX):]]
+    assert base64.b64decode(clair)
+    assert base64.b64decode(donnees_associees) == envelope._key_context(cle.id).encode()
     envelope.forget()
     assert envelope.unseal(db, cle.id, scelle, version) == "alice@example.com"
     assert envelope.rewrap(db, cle, "transit") is False
@@ -168,6 +172,7 @@ def test_fournisseur_transit_et_reenveloppement(client, db, monkeypatch):
 class FauxScaleway:
     def __init__(self):
         self.coffre = {}
+        self.donnees_associees = {}
         self.panne = False
 
     def post(self, url, headers=None, json=None, timeout=None):
@@ -178,9 +183,12 @@ class FauxScaleway:
         if url.endswith("/cle-1/encrypt"):
             chiffre = "scw-" + secrets.token_hex(8)
             self.coffre[chiffre] = json["plaintext"]
-            return httpx.Response(200, json={"ciphertext": chiffre})
+            self.donnees_associees[chiffre] = json.get("associated_data")
+            return httpx.Response(200, json={"key_id": "cle-1", "ciphertext": chiffre})
         if url.endswith("/cle-1/decrypt"):
-            return httpx.Response(200, json={"plaintext": self.coffre[json["ciphertext"]]})
+            if self.donnees_associees.get(json["ciphertext"]) != json.get("associated_data"):
+                return httpx.Response(400, json={"message": "decryption failed"})
+            return httpx.Response(200, json={"key_id": "cle-1", "plaintext": self.coffre[json["ciphertext"]]})
         return httpx.Response(404)
 
 
@@ -197,16 +205,18 @@ def scaleway(monkeypatch):
 
 def test_fournisseur_scaleway_et_reenveloppement(client, db, scaleway):
     cle = cle_en_base(db, inscrire(client))
-    scelle, version = envelope.seal(db, cle.id, "alice@example.com")
+    scelle, version = envelope.seal(db, cle.id, "alice@example.com", envelope.ALIAS_DESTINATION)
     db.commit()
     db.refresh(cle)
-    dek = kek.unwrap(cle.dek_wrapped)
+    dek = kek.unwrap(cle.dek_wrapped, envelope._key_context(cle.id))
 
     assert envelope.rewrap(db, cle, "scaleway") is True
     db.commit()
     db.refresh(cle)
-    assert cle.dek_wrapped.startswith(kek.SCALEWAY_PREFIX)
-    assert base64.b64decode(scaleway.coffre[cle.dek_wrapped[len(kek.SCALEWAY_PREFIX):]]) == dek
+    assert cle.dek_wrapped.startswith(kek.SCALEWAY_BOUND_PREFIX)
+    chiffre = cle.dek_wrapped[len(kek.SCALEWAY_BOUND_PREFIX):]
+    assert base64.b64decode(scaleway.coffre[chiffre]) == dek
+    assert base64.b64decode(scaleway.donnees_associees[chiffre]) == envelope._key_context(cle.id).encode()
     envelope.forget()
     assert envelope.unseal(db, cle.id, scelle, version) == "alice@example.com"
     assert envelope.rewrap(db, cle, "scaleway") is False
@@ -216,7 +226,7 @@ def test_nouveau_compte_enveloppe_par_scaleway(client, db, scaleway, monkeypatch
     monkeypatch.setattr(config, "KEK_PROVIDER", "scaleway")
     cle = inscrire(client)
     client.post("/alias", headers=entetes(cle), json={"destination_email": "alice@example.com"})
-    assert cle_en_base(db, cle).dek_wrapped.startswith(kek.SCALEWAY_PREFIX)
+    assert cle_en_base(db, cle).dek_wrapped.startswith(kek.SCALEWAY_BOUND_PREFIX)
     envelope.forget()
     assert client.get("/alias", headers=entetes(cle)).json()[0]["destination_email"] == "alice@example.com"
 
@@ -269,6 +279,6 @@ def test_migration_0018_convertit_les_anciennes_donnees_au_deploiement(client, d
     db.expire_all()
     envelope.forget()
     assert remaining(db) == 0
-    assert db.query(Alias).one().destination_email.startswith("v3:")
+    assert db.query(Alias).one().destination_email.startswith("v4:")
     assert envelope.contact_of(cle_en_base(db, cle)) == "contact@example.com"
     assert client.get("/alias", headers=entetes(cle)).json()[0]["destination_email"] == "alice@example.com"
