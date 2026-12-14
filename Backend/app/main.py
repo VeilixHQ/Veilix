@@ -9,12 +9,14 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from app.routes import action, admin, alias, beta, billing, destination, domain, email, export, key, launch, mail_hook, pack, pgp, preferences, recovery, stats, tools
 from app.core import config, scheduler
 from app.core.body_budget import BodyBudget
+from app.core import log_privacy
 from app.db.session import SessionLocal
 from app.services import smtp_inbound
 from app.services.access_service import revoke_removed_admins
 from app.core.config import BETA_SCHEDULER_ENABLED, CORS_ORIGINS, IS_PRODUCTION
 
 logging.getLogger("uvicorn.access").disabled = True
+log_privacy.install()
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
