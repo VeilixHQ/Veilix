@@ -14,6 +14,7 @@ import threading
 import time
 import zipfile
 from email.utils import parseaddr
+from urllib.parse import quote
 from pathlib import Path
 
 import pytest
@@ -489,6 +490,26 @@ def test_reponse_reservee_aux_expediteurs_authentifies(client_stalwart, stalwart
     injecte = [("Authentication-Results", f"{AUTHSERV_ID}; spf=pass smtp.mailfrom=alice@example.com; dmarc=pass header.from=example.com")]
     assert _reponse_du_titulaire(smtp, stalwart, alias, RESULTATS_ECHEC, injecte).code == ACCEPTE
     assert stalwart.remises == []
+
+
+@pytest.mark.parametrize("passerelle", [
+    lambda lien: "https://eur01.safelinks.protection.outlook.com/?url=" + quote(lien, safe="") + "&data=05",
+    lambda lien: "https://urldefense.com/v3/__" + lien.replace("#", "*23") + "__;Iw!!abc$",
+    lambda lien: "https://protect.exemple.net/?u=" + quote(quote(lien, safe=""), safe=""),
+])
+def test_lien_d_action_reecrit_par_une_passerelle_retire_de_la_reponse(client_stalwart, stalwart, alias, smtp, passerelle):
+    transferer(smtp, alias)
+    recu = stalwart.remises[-1]
+    adresse_de_reponse = recu.message["Reply-To"]
+    lien = next(mot for mot in recu.texte().split() if "/action#t=off." in mot)
+    jeton = lien.split("#t=", 1)[1]
+    stalwart.vider()
+    brut = message_brut(adresse_de_reponse, expediteur=ADRESSE_REELLE, sujet="Re: Facture", texte=f"Merci.\n\n> Désactiver cet alias : {passerelle(lien)}\n", html=None)
+    resultats = RESULTATS_OK.replace("exemple.org", "example.com").replace("jean.dupont", "alice")
+    assert livrer(smtp, livraison(adresse_de_reponse, brut, resultats=resultats)).code == ACCEPTE
+    [reponse] = stalwart.envoyes_a("jean.dupont@exemple.org")
+    assert jeton not in reponse.texte()
+    assert "Merci." in reponse.texte()
 
 
 def test_reponse_refusee_sans_verdict(client_stalwart, stalwart, alias, smtp):
