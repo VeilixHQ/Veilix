@@ -4,6 +4,7 @@ import json
 import logging
 import time
 from datetime import datetime, timedelta, timezone
+from urllib.parse import urlencode
 
 import httpx
 from fastapi import HTTPException
@@ -156,9 +157,11 @@ def checkout_url(db: Session, key: Key, plan: str, interval: str, now: datetime 
         interval = "yearly"
         if key.founder_number is None and pack_service.availability(db)["remaining"] <= 0:
             raise HTTPException(status_code=409, detail="Le Pack de lancement est épuisé.")
+    customer = _customer(db, key)
+    expire_open_sessions(customer)
     data = {
         "mode": "subscription",
-        "customer": _customer(db, key),
+        "customer": customer,
         "client_reference_id": str(key.id),
         "line_items[0][price]": _prices()[(plan, interval)],
         "line_items[0][quantity]": "1",
@@ -181,16 +184,40 @@ def portal_url(key: Key) -> str:
     return session["url"]
 
 
-def cancel_subscription(key: Key) -> None:
-    if not key.stripe_subscription_id:
-        return
-    path = f"subscriptions/{key.stripe_subscription_id}"
+def _list(path: str, **filters: str) -> list[dict]:
+    listing = _request("GET", f"{path}?{urlencode({**filters, 'limit': '100'})}") or {}
+    return [item for item in listing.get("data") or [] if isinstance(item, dict) and item.get("id")]
+
+
+def open_sessions(customer: str) -> list[dict]:
+    return _list("checkout/sessions", customer=customer, status="open")
+
+
+def expire_open_sessions(customer: str) -> None:
+    for session in open_sessions(customer):
+        try:
+            _request("POST", f"checkout/sessions/{session['id']}/expire", missing_ok=True)
+        except HTTPException:
+            logger.warning("Session de paiement déjà close : expiration inutile.")
+
+
+def _cancel(subscription_id: str) -> None:
+    path = f"subscriptions/{subscription_id}"
     subscription = _request("GET", path, missing_ok=True)
     if subscription is None:
         logger.warning("Abonnement Stripe introuvable : considéré comme déjà résilié.")
         return
     if subscription.get("status") not in ENDED_STATUSES and _request("DELETE", path, missing_ok=True) is None:
         logger.warning("Abonnement Stripe disparu pendant la résiliation : considéré comme déjà résilié.")
+
+
+def cancel_subscription(key: Key) -> None:
+    subscriptions = [key.stripe_subscription_id] if key.stripe_subscription_id else []
+    if key.stripe_customer_id and config.STRIPE_SECRET_KEY:
+        listed = _list("subscriptions", customer=key.stripe_customer_id, status="all")
+        subscriptions += [item["id"] for item in listed if item.get("status") not in ENDED_STATUSES]
+    for subscription_id in dict.fromkeys(subscriptions):
+        _cancel(subscription_id)
 
 
 def verify_event(payload: bytes, header: str | None, now: float | None = None) -> dict:

@@ -3,6 +3,7 @@ import hmac
 import json
 import time
 from dataclasses import dataclass, field
+from urllib.parse import parse_qs
 
 import httpx
 
@@ -14,22 +15,43 @@ PRIX = {"pro_mensuel": "price_pro_m", "pro_annuel": "price_pro_a", "pack": "pric
 class FauxStripe:
     appels: list[tuple[str, str, dict]] = field(default_factory=list)
     abonnements: dict[str, dict] = field(default_factory=dict)
+    sessions: dict[str, dict] = field(default_factory=dict)
     clients: int = 0
 
     def request(self, method, url, auth=None, data=None, headers=None, timeout=None):
         chemin = url.split("/v1/", 1)[1]
         self.appels.append((method, chemin, dict(data or {})))
+        chemin, _, requete = chemin.partition("?")
+        filtres = {nom: valeurs[0] for nom, valeurs in parse_qs(requete).items()}
         if chemin == "customers":
             self.clients += 1
             return httpx.Response(200, json={"id": f"cus_{self.clients}"})
+        if chemin == "checkout/sessions" and method == "POST":
+            identifiant = f"cs_{len(self.sessions) + 1}"
+            self.sessions[identifiant] = {"id": identifiant, "customer": (data or {}).get("customer"), "status": "open", "url": f"https://checkout.stripe.test/c/{identifiant}"}
+            return httpx.Response(200, json=self.sessions[identifiant])
         if chemin == "checkout/sessions":
-            return httpx.Response(200, json={"id": "cs_1", "url": "https://checkout.stripe.test/c/cs_1"})
+            trouvees = [s for s in self.sessions.values() if s["customer"] == filtres.get("customer") and filtres.get("status") in (None, s["status"])]
+            return httpx.Response(200, json={"object": "list", "data": trouvees, "has_more": False})
+        if chemin.startswith("checkout/sessions/") and chemin.endswith("/expire"):
+            session = self.sessions.get(chemin.split("/")[2])
+            if session is None:
+                return httpx.Response(404, json={"error": {"code": "resource_missing"}})
+            if session["status"] != "open":
+                return httpx.Response(400, json={"error": {"message": "session non ouverte"}})
+            session["status"] = "expired"
+            return httpx.Response(200, json=session)
         if chemin == "billing_portal/sessions":
             return httpx.Response(200, json={"url": "https://billing.stripe.test/p/1"})
+        if chemin == "subscriptions":
+            trouves = [a for a in self.abonnements.values() if a["customer"] == filtres.get("customer")]
+            return httpx.Response(200, json={"object": "list", "data": trouves, "has_more": False})
         if chemin.startswith("subscriptions/"):
             abonnement = self.abonnements.get(chemin.split("/", 1)[1])
             if abonnement is None:
                 return httpx.Response(404, json={"error": {"message": "inconnu"}})
+            if method == "DELETE":
+                abonnement["status"] = "canceled"
             return httpx.Response(200, json=abonnement)
         return httpx.Response(400, json={"error": {"message": "chemin inconnu"}})
 

@@ -209,3 +209,29 @@ def test_passage_admin_hors_planificateur_execute_les_taches(client, db, emails)
     reponse = client.post("/admin/beta/tick", headers=entetes(nouvel_admin(client, db)))
     assert reponse.status_code == 200
     assert "payment_requested" in reponse.json()
+
+
+def test_suppression_du_compte_resilie_tous_les_abonnements_du_client(client, db, lance, stripe):
+    from tests.outils_paiement import PRIX, envoyer_evenement
+
+    cle = inscrire_sans_code(client)
+    for _ in range(2):
+        assert client.post("/billing/checkout", headers=entetes(cle), json={"plan": "pro", "interval": "monthly"}).status_code == 200
+    compte = compte_de(db, cle)
+    identifiant, client_stripe = compte.id, compte.stripe_customer_id
+    for abonnement in ("sub_a", "sub_b"):
+        stripe.abonnement(abonnement, client_stripe, PRIX["pro_mensuel"], statut="active")
+        evenement = {"client_reference_id": str(identifiant), "customer": client_stripe, "subscription": abonnement}
+        envoyer_evenement(client, "checkout.session.completed", evenement)
+    stripe.abonnement("sub_ancien", client_stripe, PRIX["pro_mensuel"], statut="canceled")
+
+    assert client.delete("/key/me", headers=entetes(cle)).status_code == 204
+    resilies = {chemin for methode, chemin, _ in stripe.appels if methode == "DELETE"}
+    assert resilies == {"subscriptions/sub_a", "subscriptions/sub_b"}
+
+
+def test_nouvelle_session_de_paiement_expire_la_precedente(client, db, lance, stripe):
+    cle = inscrire_sans_code(client)
+    for _ in range(2):
+        assert client.post("/billing/checkout", headers=entetes(cle), json={"plan": "pro", "interval": "monthly"}).status_code == 200
+    assert [s["status"] for s in stripe.sessions.values()] == ["expired", "open"]
