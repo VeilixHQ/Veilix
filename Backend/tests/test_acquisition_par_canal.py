@@ -43,6 +43,13 @@ def test_liste_d_attente_comptee(client, db, beta):
     assert (ligne.channel, ligne.event, ligne.count) == ("reddit", "waitlist", 1)
 
 
+def test_liste_d_attente_beta_comptee_une_seule_fois_par_adresse(client, db, beta):
+    for _ in range(3):
+        assert postuler(client, "doublon@example.com", channel="reddit").status_code == 202
+    ligne = db.query(AcquisitionDaily).one()
+    assert (ligne.channel, ligne.event, ligne.count) == ("reddit", "waitlist", 1)
+
+
 def test_inscription_refusee_non_comptee(client, db):
     assert client.post("/key/register", json={**corps_d_inscription(nouvelle_cle(), "CODE-INEXISTANT"), "channel": "x"}).status_code >= 400
     assert db.query(AcquisitionDaily).count() == 0
