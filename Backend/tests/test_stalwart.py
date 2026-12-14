@@ -1231,6 +1231,7 @@ def test_dmarc_pass_d_un_autre_domaine_non_retenu(client_stalwart, stalwart, ali
     ("Jean Dupont <jean.dupont@Exemple.ORG>", "EXEMPLE.org."),
     ("Jean <jean@café.example>", "xn--caf-dma.example"),
     ("Jean <jean@xn--caf-dma.example>", "café.example"),
+    ("Jean <jean@faß.example>", "xn--fa-hia.example"),
 ])
 def test_dmarc_pass_du_domaine_affiche_retenu(client_stalwart, stalwart, alias, expediteur, domaine, smtp):
     brut = _brut_avec_from(alias["alias_email"], [expediteur], sujet="Facture de novembre")
@@ -1238,6 +1239,29 @@ def test_dmarc_pass_du_domaine_affiche_retenu(client_stalwart, stalwart, alias, 
     [remise] = stalwart.remises
     assert remise.message["Subject"] == "Facture de novembre"
     assert remise.message["Reply-To"].startswith("reply+")
+
+
+@pytest.mark.parametrize("domaine, attendu", [
+    ("faß.example", "xn--fa-hia.example"),
+    ("Straße.de.", "xn--strae-oqa.de"),
+    ("café.example", "xn--caf-dma.example"),
+    ("Exemple.ORG", "exemple.org"),
+    ("ab--cd.example", "ab--cd.example"),
+    ("a_b.example", "a_b.example"),
+    ("xn--fa-hia.example", "xn--fa-hia.example"),
+])
+def test_domaine_compare_selon_idna_2008(domaine, attendu):
+    from app.services import sender_auth
+
+    assert sender_auth.comparable_domain(domaine) == attendu
+
+
+def test_domaine_ss_distinct_du_eszett():
+    from app.services import sender_auth
+
+    assert sender_auth.dmarc_aligned("jean@faß.example", "xn--fa-hia.example")
+    assert not sender_auth.dmarc_aligned("jean@faß.example", "fass.example")
+    assert not sender_auth.dmarc_aligned("jean@fass.example", "faß.example")
 
 
 def test_reponse_refusee_si_from_illisible_meme_avec_enveloppe_du_titulaire(client_stalwart, stalwart, alias, smtp):
