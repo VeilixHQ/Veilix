@@ -19,16 +19,22 @@ MAX_INSPECTED_BYTES = 100 * 1024 * 1024
 MAX_ARCHIVE_ENTRIES = 2000
 ZIP_MAGIC = b"PK\x03\x04"
 PDF_MAGIC = b"%PDF"
-COMPRESSED_MAGICS = (
-    (b"\x1f\x8b", lambda: zlib.decompressobj(wbits=31)),
-    (b"BZh", bz2.BZ2Decompressor),
+COMPRESSED_FORMATS = (
+    (b"\x1f\x8b", lambda: zlib.decompressobj(wbits=31), 8),
+    (b"BZh", bz2.BZ2Decompressor, 10),
 )
+INFLATE_WINDOW = 65536
+CONTAINER_MAGICS = (ZIP_MAGIC, PDF_MAGIC, *(magic for magic, _, _ in COMPRESSED_FORMATS))
+SHORT_DECODED_BYTES = 256
 _FOLDING = re.compile(rb"\r?\n[ \t]")
 _TAG = re.compile(r"<[^>]*>")
 _BLOCK_END = re.compile(r"(?i)<br\s*/?>|</(p|div|li|tr|h[1-6]|blockquote)>")
 _PDF_STREAM = re.compile(rb"stream\r?\n(.*?)endstream", re.S)
-_BASE64_RUN = re.compile(rb"(?:[A-Za-z0-9+/]{16,}={0,2}[ \t]*\r?\n?)+")
-_BASE64_PADDING = re.compile(rb"=+")
+_ENCODED_BREAK = rb"(?:[ \t]*(?:\r\n?|\n|\\r\\n|\\n|\\r|<[bB][rR]\s*/?>)+[ \t>|]*)"
+_ENCODED_RUN = re.compile(rb"[A-Za-z0-9+/_-]{16,}=*(?:" + _ENCODED_BREAK + rb"[A-Za-z0-9+/_-]+=*)*")
+_ENCODED_SEPARATOR = re.compile(_ENCODED_BREAK)
+_ENCODED_PADDING = re.compile(rb"=+")
+_URL_SAFE_ALPHABET = bytes.maketrans(b"-_", b"+/")
 
 
 class _TooLarge(Exception):
@@ -65,6 +71,14 @@ def safe_filename(filename: str, fallback: str) -> str:
     return name[:MAX_FILENAME_LENGTH] or fallback
 
 
+def _decoded(chunk: bytes) -> bytes:
+    usable = len(chunk) - (len(chunk) % 4 == 1)
+    try:
+        return base64.b64decode(chunk[:usable] + b"=" * (-usable % 4))
+    except ValueError:
+        return b""
+
+
 def html_to_text(value: str) -> str:
     lines = html_lib.unescape(_TAG.sub("", _BLOCK_END.sub("\n", value or ""))).splitlines()
     return "\n".join(" ".join(line.split()) for line in lines).strip()
@@ -84,6 +98,7 @@ class Scrubber:
         guarded = self._replacements if protected is None else [address.lower() for address in protected if address]
         self._guarded = list(guarded)
         self._needles = self._build_needles()
+        self._shortest = min((len(needle) for needle in self._needles), default=0)
 
     def _build_needles(self) -> list[bytes]:
         needles = []
@@ -133,49 +148,67 @@ class Scrubber:
             raise _TooLarge()
         if self._found_bytes(value):
             return True
-        if depth > 2:
-            return False
-        if value.startswith(ZIP_MAGIC):
-            return self._inspect_zip(value, budget, depth)
-        if value.startswith(PDF_MAGIC):
-            return self._inspect_pdf(value, budget, depth)
-        for magic, inflater in COMPRESSED_MAGICS:
-            if value.startswith(magic):
-                return self._inspect_compressed(value, magic, inflater, budget, depth)
-        head = value[:65536].lower()
-        if (b"\ncontent-type:" in head or head.startswith(b"content-type:")) and self._inspect_mime(value, budget, depth):
-            return True
-        return self._inspect_base64(value, budget, depth)
-
-    def _inspect_compressed(self, value: bytes, magic: bytes, inflater, budget: list[int], depth: int) -> bool:
-        rest = value
-        while rest.startswith(magic):
-            stream = inflater()
-            try:
-                data = stream.decompress(rest, max(budget[0], 0) + 1)
-            except (zlib.error, OSError, EOFError, ValueError):
-                return False
-            if self._inspect(data, budget, depth + 1):
-                return True
-            if not stream.eof:
-                return False
-            rest = stream.unused_data
-            budget[0] -= len(rest)
-            if budget[0] < 0:
-                raise _TooLarge()
-        return False
-
-    def _inspect_base64(self, value: bytes, budget: list[int], depth: int) -> bool:
-        for match in _BASE64_RUN.finditer(value):
-            for chunk in _BASE64_PADDING.split(b"".join(match.group(0).split())):
-                chunk = chunk[:len(chunk) - 1] if len(chunk) % 4 == 1 else chunk
-                try:
-                    data = base64.b64decode(chunk + b"=" * (-len(chunk) % 4))
-                except ValueError:
-                    continue
-                if data and self._inspect(data, budget, depth + 1):
+        if depth <= 2:
+            if value.startswith(ZIP_MAGIC):
+                return self._inspect_zip(value, budget, depth)
+            if value.startswith(PDF_MAGIC):
+                return self._inspect_pdf(value, budget, depth)
+            for magic, opener, trailer in COMPRESSED_FORMATS:
+                if value.startswith(magic) and self._inspect_compressed(value, magic, opener, trailer, budget, depth):
                     return True
-        return False
+            head = value[:65536].lower()
+            if b"\ncontent-type:" in head or head.startswith(b"content-type:"):
+                found = self._inspect_mime(value, budget, depth)
+                if found is not None:
+                    return found
+        return self._inspect_encoded(value, budget, depth)
+
+    def _inspect_compressed(self, value: bytes, magic: bytes, opener, trailer: int, budget: list[int], depth: int) -> bool:
+        view = memoryview(value)
+        held = len(view) - trailer
+        room = budget[0]
+        output = []
+        position = 0
+        members = 0
+        complete = True
+        while complete and view[position:position + len(magic)] == magic:
+            members += 1
+            if members > MAX_ARCHIVE_ENTRIES:
+                raise _TooLarge()
+            stream = opener()
+            while not stream.eof and position < len(view):
+                end = min(position + INFLATE_WINDOW, held) if position < held else len(view)
+                try:
+                    data = stream.decompress(view[position:end], room + 1)
+                except (zlib.error, OSError, EOFError, ValueError):
+                    complete = False
+                    break
+                position = end - len(stream.unused_data)
+                room -= len(data)
+                if room < 0:
+                    raise _TooLarge()
+                output.append(data)
+            complete = complete and stream.eof
+        return any(output) and self._inspect(b"".join(output), budget, depth + 1)
+
+    def _inspect_encoded(self, value: bytes, budget: list[int], depth: int) -> bool:
+        text = value.replace(b"\x00", b"") if b"\x00" in value[:4096] else value
+        short = []
+        shifted = []
+        for match in _ENCODED_RUN.finditer(text):
+            run = _ENCODED_SEPARATOR.sub(b"", match.group(0)).translate(_URL_SAFE_ALPHABET)
+            for chunk in _ENCODED_PADDING.split(run):
+                if len(chunk) * 3 // 4 < self._shortest:
+                    continue
+                data = _decoded(chunk)
+                shifted.extend(_decoded(chunk[shift:]) for shift in (1, 2, 3))
+                if len(data) < SHORT_DECODED_BYTES and not data.startswith(CONTAINER_MAGICS):
+                    short.append(data)
+                elif self._inspect(data, budget, depth):
+                    return True
+        if self._found_bytes(b"\x01".join(shifted)):
+            return True
+        return bool(short) and self._inspect(b"\x01".join(short), budget, depth)
 
     def _inspect_zip(self, value: bytes, budget: list[int], depth: int) -> bool:
         try:
@@ -209,14 +242,15 @@ class Scrubber:
                 return True
         return False
 
-    def _inspect_mime(self, value: bytes, budget: list[int], depth: int) -> bool:
+    def _inspect_mime(self, value: bytes, budget: list[int], depth: int) -> bool | None:
         try:
             parsed = message_from_bytes(value, policy=email_policy.default)
             headers = [str(header) for _, header in parsed.items()]
         except Exception:
-            return False
+            return None
         if any(self._found_text(header) for header in headers):
             return True
+        delegated = None
         for part in parsed.walk():
             if part.is_multipart():
                 continue
@@ -224,9 +258,12 @@ class Scrubber:
                 payload = part.get_payload(decode=True)
             except Exception:
                 continue
-            if isinstance(payload, bytes) and payload != value and self._inspect(payload, budget, depth + 1):
+            if not isinstance(payload, bytes) or payload == value:
+                continue
+            delegated = False
+            if self._inspect(payload, budget, depth + 1):
                 return True
-        return False
+        return delegated
 
     def reveals(self, value: bytes) -> bool:
         if not self._guarded or not value:
