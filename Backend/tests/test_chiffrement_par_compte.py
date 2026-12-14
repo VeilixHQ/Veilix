@@ -40,9 +40,9 @@ def test_donnee_d_un_compte_illisible_avec_la_cle_d_un_autre(client, db):
     seconde = cle_en_base(db, inscrire(client))
     scelle, version = envelope.seal(db, premiere.id, "alice@example.com", envelope.ALIAS_DESTINATION)
     assert version == 4
-    assert envelope.unseal(db, premiere.id, scelle, version) == "alice@example.com"
+    assert envelope.unseal(db, premiere.id, scelle, version, context=envelope.ALIAS_DESTINATION) == "alice@example.com"
     with pytest.raises(HTTPException) as erreur:
-        envelope.unseal(db, seconde.id, scelle, version)
+        envelope.unseal(db, seconde.id, scelle, version, context=envelope.ALIAS_DESTINATION)
     assert erreur.value.status_code == 500
     assert "alice" not in str(erreur.value.detail)
 
@@ -70,7 +70,7 @@ def test_anciennes_donnees_v2_refusees_a_la_lecture_et_converties(client, db):
 def test_valeur_hors_enveloppe_du_compte_refusee(client, db, stockee):
     proprietaire = cle_en_base(db, inscrire(client))
     with pytest.raises(HTTPException) as erreur:
-        envelope.unseal(db, proprietaire.id, stockee, 2)
+        envelope.unseal(db, proprietaire.id, stockee, 2, context=envelope.ALIAS_DESTINATION)
     assert erreur.value.status_code == 500
     assert "autre" not in str(erreur.value.detail)
 
@@ -129,7 +129,7 @@ def test_cache_evite_un_appel_au_service_de_cles_par_message(client, db, monkeyp
     monkeypatch.setattr(kek, "unwrap", compter)
     envelope.forget()
     for _ in range(5):
-        assert envelope.unseal(db, cle.id, scelle, version) == "alice@example.com"
+        assert envelope.unseal(db, cle.id, scelle, version, context=envelope.ALIAS_DESTINATION) == "alice@example.com"
     assert len(appels) == 1
 
 
@@ -165,7 +165,7 @@ def test_fournisseur_transit_et_reenveloppement(client, db, monkeypatch):
     assert base64.b64decode(clair)
     assert base64.b64decode(donnees_associees) == envelope._key_context(cle.id).encode()
     envelope.forget()
-    assert envelope.unseal(db, cle.id, scelle, version) == "alice@example.com"
+    assert envelope.unseal(db, cle.id, scelle, version, context=envelope.ALIAS_DESTINATION) == "alice@example.com"
     assert envelope.rewrap(db, cle, "transit") is False
 
 
@@ -218,7 +218,7 @@ def test_fournisseur_scaleway_et_reenveloppement(client, db, scaleway):
     assert base64.b64decode(scaleway.coffre[chiffre]) == dek
     assert base64.b64decode(scaleway.donnees_associees[chiffre]) == envelope._key_context(cle.id).encode()
     envelope.forget()
-    assert envelope.unseal(db, cle.id, scelle, version) == "alice@example.com"
+    assert envelope.unseal(db, cle.id, scelle, version, context=envelope.ALIAS_DESTINATION) == "alice@example.com"
     assert envelope.rewrap(db, cle, "scaleway") is False
 
 

@@ -187,7 +187,7 @@ def seal(db: Session, owner_id: int, value: str | None, context: str) -> tuple[s
     return _encrypt(V4_PREFIX, _dek(db, owner_id, create=True), aad, value), V4_VERSION
 
 
-def unseal(db: Session, owner_id: int, value: str | None, version: int = 1, context: str = ALIAS_DESTINATION, *, legacy: bool = False) -> str | None:
+def unseal(db: Session, owner_id: int, value: str | None, version: int = 1, *, context: str, legacy: bool = False) -> str | None:
     aad = _bound_aad(context, owner_id)
     if not value:
         return value
