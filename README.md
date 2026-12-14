@@ -187,7 +187,7 @@ Toutes les variables de l'API sont listées dans [`Backend/.env.example`](Backen
 | `DATABASE_URL` | Connexion PostgreSQL |
 | `APP_ENV` | `development`, `test`, `staging` ou `production` ; `staging` et `production` activent les contrôles de configuration au démarrage, et `production` exige une clé maîtresse hors du serveur |
 | `DOMAIN`, `REPLY_DOMAIN` | Domaine des alias et des adresses de réponse |
-| `EMAIL_PROVIDER` | `stalwart` en production ; `mailgun`, l'ancien mode, reste la valeur par défaut jusqu'à son retrait |
+| `EMAIL_PROVIDER` | `stalwart` par défaut ; l'ancien mode Mailgun n'est utilisé que si `EMAIL_PROVIDER=mailgun` est fixé explicitement |
 | `STALWART_SMTP_HOST`, `STALWART_SMTP_PORT`, `STALWART_SMTP_USER`, `STALWART_SMTP_PASSWORD` | Envoi par Stalwart (port 587 de son réseau interne) |
 | `STALWART_INBOUND_SECRET`, `STALWART_INBOUND_PORT`, `STALWART_AUTHSERV_ID` | Réception interne : secret partagé avec Stalwart, port (2525) et identifiant dont l'API croit les résultats SPF, DKIM et DMARC (`mx.veilix.fr`) |
 | `MAILGUN_API_KEY`, `MAILGUN_DOMAIN`, `MAILGUN_SIGNING_KEY`, `MAILGUN_API_URL` | Ancien mode Mailgun, plus utilisé en production |
