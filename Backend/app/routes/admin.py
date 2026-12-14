@@ -143,13 +143,13 @@ def reactivate(key_id: int, admin: Key = Depends(require_admin), db: Session = D
     key = db.query(Key).filter(Key.id == key_id).first()
     if not key or key.status != "suspended":
         raise HTTPException(status_code=404, detail="Clé introuvable ou déjà active")
-    key.status = "active"
+    key.status = billing_service.status_after_suspension(db, key)
     key.suspension_reason = None
     key.feedback_reminded_at = None
     if key.feedback_due_at and key.feedback_due_at < beta_service.now_utc():
         key.feedback_due_at = beta_service.now_utc() + beta_service.FEEDBACK_PERIOD["private"]
     db.commit()
-    return {"status": "active"}
+    return {"status": key.status}
 
 
 @router.post("/tick")

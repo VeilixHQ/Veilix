@@ -9,6 +9,7 @@ import httpx
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
+from app import plans
 from app.core import config
 from app.core.envelope import contact_of
 from app.models.access_code import AccessCode
@@ -21,6 +22,7 @@ SIGNATURE_TOLERANCE_SECONDS = 300
 ACCESS_STATUSES = ("trialing", "active", "past_due")
 ENDED_STATUSES = ("canceled", "incomplete_expired")
 INTERVALS = ("monthly", "yearly")
+TESTER_CODES = ("used", "revoked")
 PLANS = ("pro", "pack")
 SUBSCRIPTION_EVENTS = ("customer.subscription.created", "customer.subscription.updated", "customer.subscription.deleted")
 CLOSED = "Le paiement en ligne n'est pas encore ouvert."
@@ -95,6 +97,28 @@ def is_beta_tester(db: Session, key: Key) -> bool:
 
 def has_access(key: Key) -> bool:
     return key.subscription_status in ACCESS_STATUSES
+
+
+def payment_due(now: datetime) -> bool:
+    return configured() and config.LAUNCH_AT is not None and now >= config.LAUNCH_AT
+
+
+def _is_admin(key: Key) -> bool:
+    return bool(key.is_admin) or key.key_id in plans.ADMIN_KEYS
+
+
+def _private_tester(db: Session, key: Key) -> bool:
+    query = db.query(AccessCode.id).filter(AccessCode.key_id == key.id, AccessCode.phase == "private", AccessCode.status.in_(TESTER_CODES))
+    return query.first() is not None
+
+
+def status_after_suspension(db: Session, key: Key, now: datetime | None = None) -> str:
+    now = now or _now()
+    if _is_admin(key) or has_access(key):
+        return "active"
+    if _private_tester(db, key) and not payment_due(now):
+        return "active"
+    return "pending_payment"
 
 
 def _customer(db: Session, key: Key) -> str:
@@ -284,7 +308,7 @@ def require_payment_after_launch(db: Session, now: datetime) -> int:
     testers = (
         db.query(Key)
         .join(AccessCode, AccessCode.key_id == Key.id)
-        .filter(AccessCode.phase == "private", AccessCode.status == "used", Key.status == "active", Key.payment_requested_at.is_(None))
+        .filter(AccessCode.phase == "private", AccessCode.status.in_(TESTER_CODES), Key.status == "active", Key.payment_requested_at.is_(None))
         .all()
     )
     switched = 0

@@ -1,0 +1,123 @@
+from datetime import timedelta
+
+import pytest
+
+from app.core import config
+from app.models.access_code import AccessCode
+from app.services import beta_service
+from app.services.access_service import revoke_code
+from tests.conftest import code_d_acces, corps_d_inscription, entetes, inscrire, nouvelle_cle
+from tests.outils_paiement import RETOUR_BETA, abonner, compte_de, inscrire_sans_code, rendre_admin, resilier
+
+INVITATION = "lien-de-test"
+
+
+@pytest.fixture
+def lance(monkeypatch):
+    monkeypatch.setattr(config, "LAUNCH_AT", beta_service.now_utc() - timedelta(minutes=5))
+    monkeypatch.setattr(config, "LAUNCH_NOTIFY_ENABLED", True)
+    return monkeypatch
+
+
+@pytest.fixture
+def beta(monkeypatch):
+    reglages = {
+        "BETA_PRIVATE_INVITE_TOKEN": INVITATION,
+        "BETA_PRIVATE_SEATS": 2,
+        "BETA_PRIVATE_OPENS_AT": None,
+        "BETA_PRIVATE_SIGNUPS_CLOSE_AT": None,
+        "BETA_PRIVATE_ENDS_AT": None,
+        "BETA_CODE_VALID_DAYS": 7,
+        "LAUNCH_AT": None,
+    }
+    for nom, valeur in reglages.items():
+        monkeypatch.setattr(config, nom, valeur)
+    return monkeypatch
+
+
+def nouvel_admin(client, db):
+    admin = inscrire(client, plan="pack")
+    rendre_admin(db, admin)
+    return admin
+
+
+def test_reactivation_admin_sans_abonnement_demande_le_paiement(client, db, lance, stripe):
+    cle = inscrire_sans_code(client)
+    identifiant, client_stripe = abonner(client, db, stripe, cle, "sub_abus")
+    compte = compte_de(db, cle)
+    compte.status, compte.suspension_reason = "suspended", "abuse"
+    db.commit()
+    resilier(client, stripe, "sub_abus", identifiant, client_stripe)
+
+    reponse = client.post(f"/admin/beta/keys/{identifiant}/reactivate", headers=entetes(nouvel_admin(client, db)))
+    assert reponse.status_code == 200
+    assert reponse.json() == {"status": "pending_payment"}
+    assert compte_de(db, cle).status == "pending_payment"
+    assert client.get("/alias", headers=entetes(cle)).status_code == 402
+
+
+def test_reactivation_admin_avec_abonnement_en_cours_rend_l_acces(client, db, lance, stripe):
+    cle = inscrire_sans_code(client)
+    identifiant, _ = abonner(client, db, stripe, cle, "sub_ok")
+    compte = compte_de(db, cle)
+    compte.status, compte.suspension_reason = "suspended", "abuse"
+    db.commit()
+
+    reponse = client.post(f"/admin/beta/keys/{identifiant}/reactivate", headers=entetes(nouvel_admin(client, db)))
+    assert reponse.json() == {"status": "active"}
+    assert client.get("/alias", headers=entetes(cle)).status_code == 200
+
+
+def test_retour_beta_apres_resiliation_ne_rend_pas_le_pack(client, db, beta, lance, stripe, emails):
+    cle = nouvelle_cle()
+    assert client.post("/key/register", json=corps_d_inscription(cle, code_d_acces("private"))).status_code == 200
+    assert beta_service.tick(db)["payment_requested"] == 1
+    identifiant, client_stripe = abonner(client, db, stripe, cle, "sub_essai", offre="pack", statut="trialing")
+    echeance = compte_de(db, cle).feedback_due_at
+    beta_service.tick(db, echeance + timedelta(hours=1))
+    assert beta_service.tick(db, echeance + timedelta(hours=50))["suspended"] == 1
+    resilier(client, stripe, "sub_essai", identifiant, client_stripe)
+    emails.clear()
+
+    assert client.post("/beta/feedback", headers=entetes(cle), json=RETOUR_BETA).status_code == 200
+    assert compte_de(db, cle).status == "pending_payment"
+    assert client.get("/alias", headers=entetes(cle)).status_code == 402
+    assert not [e for e in emails if "réactivé" in e["subject"]]
+
+
+def test_retour_beta_ancien_code_public_sans_abonnement(client, db, beta, lance, stripe, emails):
+    cle = nouvelle_cle()
+    assert client.post("/key/register", json=corps_d_inscription(cle, code_d_acces("public"))).status_code == 200
+    identifiant, client_stripe = abonner(client, db, stripe, cle, "sub_pub", statut="trialing")
+    echeance = compte_de(db, cle).feedback_due_at
+    beta_service.send_reminders(db, echeance + timedelta(hours=1))
+    assert beta_service.suspend_overdue(db, echeance + timedelta(hours=50)) == 1
+    resilier(client, stripe, "sub_pub", identifiant, client_stripe)
+
+    assert client.post("/beta/feedback", headers=entetes(cle), json=RETOUR_BETA).status_code == 200
+    assert compte_de(db, cle).status == "pending_payment"
+
+
+def test_retour_beta_avant_le_lancement_reactive_le_testeur(client, db, beta, emails):
+    cle = nouvelle_cle()
+    assert client.post("/key/register", json=corps_d_inscription(cle, code_d_acces("private"))).status_code == 200
+    echeance = compte_de(db, cle).feedback_due_at
+    beta_service.send_reminders(db, echeance + timedelta(hours=1))
+    assert beta_service.suspend_overdue(db, echeance + timedelta(hours=50)) == 1
+
+    assert client.post("/beta/feedback", headers=entetes(cle), json=RETOUR_BETA).status_code == 200
+    assert compte_de(db, cle).status == "active"
+
+
+def test_testeur_revoque_puis_retabli_doit_payer_au_lancement(client, db, monkeypatch, stripe):
+    lancement = beta_service.now_utc() + timedelta(days=1)
+    monkeypatch.setattr(config, "LAUNCH_AT", lancement)
+    cle = nouvelle_cle()
+    assert client.post("/key/register", json=corps_d_inscription(cle, code_d_acces("private"))).status_code == 200
+    identifiant = compte_de(db, cle).id
+    revoke_code(db, code_id=db.query(AccessCode).one().id)
+    reponse = client.post(f"/admin/beta/keys/{identifiant}/reactivate", headers=entetes(nouvel_admin(client, db)))
+    assert reponse.json() == {"status": "active"}
+
+    beta_service.tick(db, lancement + timedelta(days=30))
+    assert compte_de(db, cle).status == "pending_payment"
