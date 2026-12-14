@@ -151,3 +151,13 @@ test('les sauvegardes sont décrites telles qu’elles sont faites : toutes les 
   expect(hosting('en')).toContain('every hour')
   expect(hosting('en')).toContain('awaiting delivery')
 })
+
+test('la page Transparence dit ce que le serveur garde des clés API', async ({ page, api }) => {
+  void api
+  test.skip(!read('Backend/app/services/api_token_service.py').includes('prefix=token[:12]'), 'préfixe des clés API non conservé')
+  await page.goto('/transparence')
+  const tokens = page.locator('#donnees + * tr', { hasText: 'Clés API' })
+  await expect(tokens).not.toContainText('uniquement')
+  await expect(tokens).toContainText('Empreinte SHA-256')
+  await expect(tokens).toContainText('12 premiers caractères')
+})
