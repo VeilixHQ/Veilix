@@ -175,6 +175,7 @@ LAUNCH_AT                    = _env_datetime("LAUNCH_AT", "2027-02-01T00:00:00+0
 PUBLIC_BETA_AT               = _env_datetime("PUBLIC_BETA_AT", "2027-01-05T00:00:00+01:00")
 VERP_TOKEN_DAYS              = int(os.getenv("VERP_TOKEN_DAYS", "30"))
 VERP_LEGACY_ACCEPTED_UNTIL   = _env_datetime("VERP_LEGACY_ACCEPTED_UNTIL", "2027-02-15T00:00:00+01:00")
+PASSKEY_LEGACY_ACCEPTED_UNTIL = _env_datetime("PASSKEY_LEGACY_ACCEPTED_UNTIL", "2027-02-01T00:00:00+01:00")
 LAUNCH_NOTIFY_ENABLED        = _env_flag("LAUNCH_NOTIFY_ENABLED", True)
 STRIPE_API_URL               = os.getenv("STRIPE_API_URL", "https://api.stripe.com").rstrip("/")
 STRIPE_SECRET_KEY            = os.getenv("STRIPE_SECRET_KEY", "").strip()

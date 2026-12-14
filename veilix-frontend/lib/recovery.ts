@@ -9,7 +9,7 @@ const KEY_ID_PATTERN = /^[0-9a-f]{64}$/
 const CONFIGURED_RP_ID = process.env.NEXT_PUBLIC_WEBAUTHN_RP_ID?.trim().toLowerCase() || ''
 const PUBLIC_KEY_ALGORITHMS = [-7, -8, -257]
 
-export type RecoveryErrorCode = 'unsupported' | 'prf-unsupported' | 'key-unsupported' | 'cancelled' | 'not-found' | 'invalid-file' | 'corrupted' | 'verification'
+export type RecoveryErrorCode = 'unsupported' | 'prf-unsupported' | 'key-unsupported' | 'cancelled' | 'not-found' | 'invalid-file' | 'corrupted' | 'verification' | 'expired'
 
 export class RecoveryError extends Error {
   code: RecoveryErrorCode
@@ -93,6 +93,7 @@ async function fetchSealed(lookupId: string, assertion?: PasskeyAssertion): Prom
   } catch (error) {
     if (error instanceof ApiError && (error.status === 404 || error.status === 422)) throw new RecoveryError('not-found')
     if (error instanceof ApiError && error.status === 401) throw new RecoveryError('verification')
+    if (error instanceof ApiError && error.status === 410) throw new RecoveryError('expired')
     throw error
   }
 }
@@ -245,6 +246,7 @@ export function recoveryErrorMessage(error: unknown, lang: 'fr' | 'en'): string 
     'corrupted': 'Impossible de déchiffrer : le moyen de récupération ne correspond pas.',
     'key-unsupported': "Ce gestionnaire de passkeys ne fournit pas la clé publique dont Veilix a besoin. Essayez un autre gestionnaire ou le fichier de récupération.",
     'verification': 'Veilix n’a pas pu vérifier cette passkey. Réessayez, ou utilisez votre fichier de récupération ou votre phrase de 12 mots.',
+    'expired': 'Cette passkey a expiré : elle date d’avant la vérification par le serveur et n’ouvre plus votre compte. Utilisez votre fichier de récupération ou votre phrase de 12 mots, puis ajoutez une nouvelle passkey.',
   }
   const en: Record<RecoveryErrorCode, string> = {
     'unsupported': 'This browser does not support passkeys. Use the recovery file instead.',
@@ -255,6 +257,7 @@ export function recoveryErrorMessage(error: unknown, lang: 'fr' | 'en'): string 
     'corrupted': 'Could not decrypt: the recovery method does not match.',
     'key-unsupported': 'This passkey manager does not provide the public key Veilix needs. Try another manager or the recovery file.',
     'verification': 'Veilix could not verify this passkey. Try again, or use your recovery file or your 12-word phrase.',
+    'expired': 'This passkey has expired: it predates server-side verification and no longer opens your account. Use your recovery file or your 12-word phrase, then add a new passkey.',
   }
   if (code) return (lang === 'fr' ? fr : en)[code]
   return lang === 'fr' ? 'Serveur inaccessible. Réessayez plus tard.' : 'Server unreachable. Try again later.'

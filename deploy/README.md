@@ -162,6 +162,8 @@ Le script est idempotent : relancez-le après chaque restauration ou copie de ba
 
 Facturation : après un paiement en échec, le compte garde l'accès au plus `PAST_DUE_GRACE_DAYS` jours (14 par défaut), puis passe en attente de paiement. Un compte Pack resté en attente de paiement plus de `PACK_SEAT_HOLD_DAYS` jours (30 par défaut) perd sa place, rendue aux autres acheteurs.
 
+Passkeys : l'API vérifie chaque déverrouillage pour l'origine `WEBAUTHN_ORIGIN` (par défaut `FRONTEND_URL`) et le domaine `WEBAUTHN_RP_ID` (par défaut celui de l'origine). Le site lit `NEXT_PUBLIC_WEBAUTHN_RP_ID` à la compilation : laissez-la vide ou donnez-lui la même valeur. Les passkeys ajoutées avant la vérification par le serveur sont signalées « À renouveler » et n'ouvrent plus aucun compte après `PASSKEY_LEGACY_ACCEPTED_UNTIL` (1er février 2027 à minuit, heure de Paris, par défaut ; vide pour ne fixer aucune limite).
+
 `NEXT_PUBLIC_API_URL` est figée dans le site à la compilation : après un changement d'`API_HOST`, relancez avec `--build`.
 
 Vérifications :

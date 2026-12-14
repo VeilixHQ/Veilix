@@ -13,7 +13,7 @@ router = APIRouter(tags=["Recovery"])
 
 
 def _response(record) -> RecoveryResponse:
-    return RecoveryResponse(id=record.id, kind=record.kind, label=record.label, created_at=record.created_at, last_used_at=record.last_used_at, needs_renewal=recovery_service.needs_renewal(record))
+    return RecoveryResponse(id=record.id, kind=record.kind, label=record.label, created_at=record.created_at, last_used_at=record.last_used_at, needs_renewal=recovery_service.needs_renewal(record), renewal_deadline=recovery_service.renewal_deadline(record))
 
 
 @router.get("/recovery", response_model=list[RecoveryResponse], dependencies=[Depends(require_key_header), Depends(ip_limit("recovery-list", 60, 60))])

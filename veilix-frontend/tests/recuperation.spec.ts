@@ -217,6 +217,42 @@ test('une passkey refusée par le serveur affiche un message clair sans connecte
   expect(pageErrors).toEqual([])
 })
 
+test('une ancienne passkey expirée affiche comment retrouver l’accès sans connecter', async ({ page, api, pageErrors }) => {
+  void api
+  await addAuthenticator(page)
+  await signIn(page)
+  await useIdentity(page, FULL_KEY_ID)
+  await page.route(`${API_ORIGIN}/recovery`, route => route.request().method() === 'POST'
+    ? route.fulfill({
+      status: 201,
+      headers: { 'access-control-allow-origin': '*' },
+      contentType: 'application/json',
+      body: JSON.stringify({ id: 1, kind: 'passkey', label: 'Veilix', created_at: '2026-12-01T09:00:00', last_used_at: null, needs_renewal: false }),
+    })
+    : route.fallback())
+  await page.goto('/settings?onglet=securite')
+  await page.getByRole('button', { name: 'Ajouter une passkey' }).click()
+  await expect(page.getByText('Passkey ajoutée')).toBeVisible()
+  await page.route(`${API_ORIGIN}/recovery/unlock`, route => route.fulfill({
+    status: 410,
+    headers: { 'access-control-allow-origin': '*' },
+    contentType: 'application/json',
+    body: JSON.stringify({ detail: 'PASSKEY_RENEWAL_EXPIRED' }),
+  }))
+  await page.route(`${API_ORIGIN}/recovery/challenge`, route => route.fulfill({
+    status: 200,
+    headers: { 'access-control-allow-origin': '*' },
+    contentType: 'application/json',
+    body: JSON.stringify({ challenge: randomBytes(32).toString('base64url'), expires_in: 120 }),
+  }))
+  await useIdentity(page, null)
+  await page.goto('/access?mode=restore')
+  await page.getByRole('button', { name: 'Avec ma passkey' }).click()
+  await expect(page.getByText('Cette passkey a expiré : elle date d’avant la vérification par le serveur et n’ouvre plus votre compte. Utilisez votre fichier de récupération ou votre phrase de 12 mots, puis ajoutez une nouvelle passkey.')).toBeVisible()
+  expect(await storedKeyIds(page)).toEqual({ indexedDb: null, tab: null })
+  expect(pageErrors).toEqual([])
+})
+
 test('une ancienne passkey sans clé publique est signalée à renouveler', async ({ page, api, pageErrors }) => {
   void api
   await signIn(page)
@@ -225,11 +261,11 @@ test('une ancienne passkey sans clé publique est signalée à renouveler', asyn
       status: 200,
       headers: { 'access-control-allow-origin': '*' },
       contentType: 'application/json',
-      body: JSON.stringify([{ id: 7, kind: 'passkey', label: 'Ancienne', created_at: '2026-11-01T09:00:00', last_used_at: null, needs_renewal: true }]),
+      body: JSON.stringify([{ id: 7, kind: 'passkey', label: 'Ancienne', created_at: '2026-11-01T09:00:00', last_used_at: null, needs_renewal: true, renewal_deadline: '2027-01-31T23:00:00' }]),
     })
     : route.fallback())
   await page.goto('/settings?onglet=securite')
-  await expect(page.getByText(/^À renouveler : passkey ajoutée avant la vérification par le serveur/)).toBeVisible()
+  await expect(page.getByText(/^À renouveler avant le 1er février 2027 : passkey ajoutée avant la vérification par le serveur/)).toBeVisible()
   expect(pageErrors).toEqual([])
 })
 

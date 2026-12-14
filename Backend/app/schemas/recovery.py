@@ -30,6 +30,7 @@ class RecoveryResponse(BaseModel):
     created_at: datetime
     last_used_at: Optional[datetime] = None
     needs_renewal: bool = False
+    renewal_deadline: Optional[datetime] = None
 
 
 class ChallengeResponse(BaseModel):

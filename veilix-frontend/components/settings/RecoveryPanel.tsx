@@ -6,6 +6,7 @@ import { createPasskey, createRecoveryFile, recoveryErrorMessage, saveFile } fro
 import { usePasskeyAvailable } from '@/hooks/usePasskeyAvailable'
 import type { Lang } from '@/lib/translations'
 import { Button, DeleteButton } from '@/components/ui'
+import { formatDate } from '@/lib/beta'
 
 const TEXT = {
   fr: {
@@ -29,6 +30,7 @@ const TEXT = {
     error: 'Opération impossible, réessayez.',
     loading: 'Chargement…',
     renew: 'À renouveler : passkey ajoutée avant la vérification par le serveur. Ajoutez une nouvelle passkey, puis révoquez celle-ci.',
+    renewBefore: (date: string) => `À renouveler avant le ${date} : passkey ajoutée avant la vérification par le serveur. Après cette date, elle n’ouvrira plus votre compte. Ajoutez une nouvelle passkey, puis révoquez celle-ci.`,
   },
   en: {
     title: 'Account recovery',
@@ -51,6 +53,7 @@ const TEXT = {
     error: 'Something went wrong, try again.',
     loading: 'Loading…',
     renew: 'Needs renewal: passkey added before server-side verification. Add a new passkey, then revoke this one.',
+    renewBefore: (date: string) => `Renew before ${date}: passkey added before server-side verification. After that date, it will no longer open your account. Add a new passkey, then revoke this one.`,
   },
 }
 
@@ -143,7 +146,7 @@ export function RecoveryPanel({ lang, onToast }: { lang: Lang; onToast: (message
                   {t.created} {new Date(method.created_at).toLocaleDateString(locale)}
                   {method.last_used_at ? `, ${t.used} ${new Date(method.last_used_at).toLocaleDateString(locale)}` : ''}
                 </div>
-                {method.needs_renewal && <div className="set-list__meta" data-tone="warn">{t.renew}</div>}
+                {method.needs_renewal && <div className="set-list__meta" data-tone="warn">{method.renewal_deadline ? t.renewBefore(formatDate(method.renewal_deadline, lang)) : t.renew}</div>}
               </div>
               <DeleteButton size="sm" label={t.revoke} openWidth={150} onClick={() => revoke(method.id)} />
             </li>

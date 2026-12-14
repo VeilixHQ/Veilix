@@ -280,6 +280,8 @@ def test_les_passkeys_existantes_sans_cle_publique_sont_signalees_a_renouveler(c
     liste = {m["id"]: m for m in client.get("/recovery", headers=entetes(cle)).json()}
     assert liste[ancienne.id]["needs_renewal"] is True
     assert [m["needs_renewal"] for i, m in liste.items() if i != ancienne.id] == [False]
+    assert liste[ancienne.id]["renewal_deadline"] == "2027-01-31T23:00:00"
+    assert [m["renewal_deadline"] for i, m in liste.items() if i != ancienne.id] == [None]
 
 
 def test_challenge_limite_en_debit(client):
@@ -295,22 +297,49 @@ def test_la_configuration_derive_l_origine_et_le_rp_id_du_site():
     assert config.WEBAUTHN_RP_ID == RP_ID
 
 
-def test_les_anciennes_passkeys_sans_cle_publique_restent_utilisables(client, db):
+def _ancienne_passkey(client, db) -> str:
+    from app.core.keys import stored_key_id
+    from app.models.key import Key
     from app.services.recovery_service import lookup_hash
 
     cle = inscrire(client)
-    compte = client.get("/key/me", headers=entetes(cle))
-    assert compte.status_code == 200
-    from app.core.keys import stored_key_id
-    from app.models.key import Key
-
     identifiant = b64(secrets.token_bytes(32))
     proprietaire = db.query(Key).filter(Key.key_id == stored_key_id(cle)).one()
     db.add(RecoveryMethod(key_id=proprietaire.id, kind="passkey", lookup_hash=lookup_hash(identifiant), sealed_secret="vrk1:" + "b" * 60))
     db.commit()
-    reponse = client.post("/recovery/unlock", json={"lookup_id": identifiant})
+    return identifiant
+
+
+def test_les_anciennes_passkeys_sans_cle_publique_restent_utilisables_avant_la_date_limite(client, db, monkeypatch):
+    from app.core import config
+
+    monkeypatch.setattr(config, "PASSKEY_LEGACY_ACCEPTED_UNTIL", datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(days=1))
+    reponse = client.post("/recovery/unlock", json={"lookup_id": _ancienne_passkey(client, db)})
     assert reponse.status_code == 200
     assert reponse.json()["sealed_secret"] == "vrk1:" + "b" * 60
+
+
+def test_les_anciennes_passkeys_sans_cle_publique_refusees_apres_la_date_limite(client, db, monkeypatch):
+    from app.core import config
+
+    monkeypatch.setattr(config, "PASSKEY_LEGACY_ACCEPTED_UNTIL", datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(seconds=1))
+    reponse = client.post("/recovery/unlock", json={"lookup_id": _ancienne_passkey(client, db)})
+    assert reponse.status_code == 410
+    assert reponse.json()["detail"] == "PASSKEY_RENEWAL_EXPIRED"
+    assert "vrk1:" not in reponse.text
+
+
+def test_les_anciennes_passkeys_sans_date_limite_restent_utilisables(client, db, monkeypatch):
+    from app.core import config
+
+    monkeypatch.setattr(config, "PASSKEY_LEGACY_ACCEPTED_UNTIL", None)
+    assert client.post("/recovery/unlock", json={"lookup_id": _ancienne_passkey(client, db)}).status_code == 200
+
+
+def test_la_date_limite_des_anciennes_passkeys_est_le_lancement():
+    from app.core import config
+
+    assert config.PASSKEY_LEGACY_ACCEPTED_UNTIL == datetime(2027, 1, 31, 23, 0)
 
 
 def test_inscription_avec_une_passkey_et_le_fichier_deja_telecharge(client):
