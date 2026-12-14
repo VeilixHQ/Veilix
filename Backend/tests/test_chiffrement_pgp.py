@@ -90,7 +90,7 @@ def test_cle_publique_et_empreinte_jamais_en_clair_en_base(client, emails, db):
     empreinte = reponse.json()["fingerprint"]
     assert empreinte == str(secrete.fingerprint).lower()
     for valeur in cle_pgp_en_base(db, cle):
-        assert valeur.startswith("v3:")
+        assert valeur.startswith("v4:")
         assert "dest@example.org" not in valeur
         assert "BEGIN PGP" not in valeur
         assert empreinte not in valeur.lower()
@@ -112,7 +112,7 @@ def test_migration_chiffre_les_cles_pgp_deja_enregistrees(client, emails, envois
 
     envelope.forget()
     cle_publique, empreinte_stockee = cle_pgp_en_base(db, cle)
-    assert cle_publique.startswith("v3:") and empreinte_stockee.startswith("v3:")
+    assert cle_publique.startswith("v4:") and empreinte_stockee.startswith("v4:")
     assert empreinte not in empreinte_stockee.lower()
     decrite = client.get("/pgp", headers=entetes(cle)).json()
     assert decrite["fingerprint"] == empreinte

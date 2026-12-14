@@ -5,7 +5,7 @@ from fastapi import HTTPException
 from sqlalchemy.exc import IntegrityError
 
 from app.core.encryption import hash_email
-from app.core.envelope import seal
+from app.core.envelope import ALIAS_DESTINATION, seal
 from app.core.rate_limit import DAILY_LIMIT, enforce_daily_limit
 from app.models.alias import Alias
 from app.models.destination import DestinationVerification
@@ -23,7 +23,7 @@ def test_destination_chiffree_en_base_et_lisible_par_son_proprietaire(client, db
     cle = inscrire(client)
     alias = creer_alias(client, cle)
     enregistrement = db.query(Alias).one()
-    assert enregistrement.destination_email.startswith("v3:")
+    assert enregistrement.destination_email.startswith("v4:")
     assert "alice" not in enregistrement.destination_email
     assert enregistrement.email_hmac == hash_email("alice@example.com")
     assert alias["destination_email"] == "alice@example.com"
@@ -113,7 +113,7 @@ def test_trop_de_destinations_en_attente_bloquees(client, emails):
 def test_quota_du_plan_pro(client, db):
     cle = inscrire(client)
     proprietaire = db.query(Key).one()
-    chiffre, version = seal(db, proprietaire.id, "alice@example.com")
+    chiffre, version = seal(db, proprietaire.id, "alice@example.com", ALIAS_DESTINATION)
     db.add_all([
         Alias(key_id=proprietaire.id, alias_email=f"a{i}@alias.veilix-tests.fr", destination_email=chiffre,
               key_version=version, email_hmac=hash_email("alice@example.com"), status="active")

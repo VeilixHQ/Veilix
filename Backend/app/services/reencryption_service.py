@@ -1,31 +1,45 @@
-from sqlalchemy import text
+from sqlalchemy import inspect, text
 from sqlalchemy.orm import Session
 
+from app.core import config
 from app.core.encryption import decrypt
 from app.core.envelope import (
+    ALIAS_DESTINATION,
     BETA_FEEDBACK_ANSWERS,
     BETA_SIGNUP_EMAIL,
+    BLOCKED_PATTERN,
+    CATCH_ALL_DESTINATION,
+    CONTACT_EMAIL,
+    DESTINATION_EMAIL,
     LAUNCH_SIGNUP_EMAIL,
-    V3_VERSION,
-    is_sealed,
+    PGP_FINGERPRINT,
+    PGP_PUBLIC_KEY,
+    REPLY_SENDER,
+    V3_PREFIX,
+    V4_VERSION,
+    is_bound,
     is_service_sealed,
+    needs_rewrap,
     seal,
     seal_service,
     unseal,
     unseal_service,
 )
+from app.models.key import Key
+from app.models.service_key import ServiceKey
 
 FIELDS = (
-    ("keys", "contact_email", None, "SELECT id, id, contact_email, 2 FROM keys WHERE contact_email IS NOT NULL AND contact_email NOT LIKE 'v3:%'"),
-    ("aliases", "destination_email", "key_version", "SELECT id, key_id, destination_email, key_version FROM aliases WHERE destination_email NOT LIKE 'v3:%'"),
-    ("blocked_senders", "pattern_encrypted", "key_version", "SELECT b.id, a.key_id, b.pattern_encrypted, b.key_version FROM blocked_senders b JOIN aliases a ON a.id = b.alias_id WHERE b.pattern_encrypted NOT LIKE 'v3:%'"),
-    ("reply_routes", "sender_email", None, "SELECT r.id, a.key_id, r.sender_email, 1 FROM reply_routes r JOIN aliases a ON a.id = r.alias_id WHERE r.sender_email NOT LIKE 'v3:%'"),
-    ("custom_domains", "catch_all_destination", "catch_all_key_version", "SELECT id, key_id, catch_all_destination, COALESCE(catch_all_key_version, 1) FROM custom_domains WHERE catch_all_destination IS NOT NULL AND catch_all_destination NOT LIKE 'v3:%'"),
+    ("keys", "contact_email", CONTACT_EMAIL, None, "SELECT id, id, contact_email, 2 FROM keys WHERE contact_email IS NOT NULL AND contact_email NOT LIKE 'v4:%'"),
+    ("aliases", "destination_email", ALIAS_DESTINATION, "key_version", "SELECT id, key_id, destination_email, key_version FROM aliases WHERE destination_email NOT LIKE 'v4:%'"),
+    ("blocked_senders", "pattern_encrypted", BLOCKED_PATTERN, "key_version", "SELECT b.id, a.key_id, b.pattern_encrypted, b.key_version FROM blocked_senders b JOIN aliases a ON a.id = b.alias_id WHERE b.pattern_encrypted NOT LIKE 'v4:%'"),
+    ("reply_routes", "sender_email", REPLY_SENDER, None, "SELECT r.id, a.key_id, r.sender_email, 1 FROM reply_routes r JOIN aliases a ON a.id = r.alias_id WHERE r.sender_email NOT LIKE 'v4:%'"),
+    ("custom_domains", "catch_all_destination", CATCH_ALL_DESTINATION, "catch_all_key_version", "SELECT id, key_id, catch_all_destination, COALESCE(catch_all_key_version, 1) FROM custom_domains WHERE catch_all_destination IS NOT NULL AND catch_all_destination NOT LIKE 'v4:%'"),
+    ("destination_verifications", "email_encrypted", DESTINATION_EMAIL, None, "SELECT id, key_id, email_encrypted, 3 FROM destination_verifications WHERE email_encrypted IS NOT NULL AND email_encrypted NOT LIKE 'v4:%'"),
 )
 
 CLEAR_FIELDS = (
-    ("keys", "pgp_public_key", None, "SELECT id, id, pgp_public_key, 3 FROM keys WHERE pgp_public_key IS NOT NULL AND pgp_public_key NOT LIKE 'v3:%'"),
-    ("keys", "pgp_fingerprint", None, "SELECT id, id, pgp_fingerprint, 3 FROM keys WHERE pgp_fingerprint IS NOT NULL AND pgp_fingerprint NOT LIKE 'v3:%'"),
+    ("keys", "pgp_public_key", PGP_PUBLIC_KEY, None, "SELECT id, id, pgp_public_key, 3 FROM keys WHERE pgp_public_key IS NOT NULL AND pgp_public_key NOT LIKE 'v4:%'"),
+    ("keys", "pgp_fingerprint", PGP_FINGERPRINT, None, "SELECT id, id, pgp_fingerprint, 3 FROM keys WHERE pgp_fingerprint IS NOT NULL AND pgp_fingerprint NOT LIKE 'v4:%'"),
 )
 
 SERVICE_FIELDS = (
@@ -50,31 +64,51 @@ class VerificationError(RuntimeError):
     pass
 
 
+def _present(db: Session, table: str, column: str) -> bool:
+    inspector = inspect(db.connection())
+    return inspector.has_table(table) and column in {item["name"] for item in inspector.get_columns(table)}
+
+
+def _pending(db: Session):
+    for fields, plaintext_of in SOURCES:
+        for table, column, context, version_column, query in fields:
+            if _present(db, table, column):
+                yield table, column, context, version_column, query, plaintext_of
+
+
 def convert(db: Session) -> int:
     changed = 0
-    for fields, plaintext_of in SOURCES:
-        for table, column, version_column, query in fields:
-            changed += _convert_field(db, table, column, version_column, query, plaintext_of)
+    for table, column, context, version_column, query, plaintext_of in _pending(db):
+        changed += _convert_field(db, table, column, context, version_column, query, plaintext_of)
     return changed
 
 
-def _convert_field(db: Session, table: str, column: str, version_column: str | None, query: str, plaintext_of) -> int:
+def _convert_field(db: Session, table: str, column: str, context: str, version_column: str | None, query: str, plaintext_of) -> int:
     changed = 0
     for row_id, owner, stored, version in db.execute(text(query)).all():
-        if not stored or is_sealed(stored):
+        if not stored or is_bound(stored):
             continue
-        plain = plaintext_of(stored, version)
-        sealed, _ = seal(db, owner, plain)
-        if unseal(db, owner, sealed, V3_VERSION) != plain:
+        if stored.startswith(V3_PREFIX):
+            plain = unseal(db, owner, stored, version, context=context, legacy=True)
+        else:
+            plain = plaintext_of(stored, version)
+        sealed, _ = seal(db, owner, plain, context)
+        if unseal(db, owner, sealed, V4_VERSION, context=context) != plain:
             raise VerificationError(f"Relecture impossible pour {table}.{column} #{row_id}")
         assignments = f"{column} = :value" + (f", {version_column} = :version" if version_column else "")
-        db.execute(text(f"UPDATE {table} SET {assignments} WHERE id = :id"), {"value": sealed, "version": V3_VERSION, "id": row_id})
+        db.execute(text(f"UPDATE {table} SET {assignments} WHERE id = :id"), {"value": sealed, "version": V4_VERSION, "id": row_id})
         changed += 1
     return changed
 
 
 def remaining(db: Session) -> int:
-    return sum(len(db.execute(text(query)).all()) for fields, _ in SOURCES for _, _, _, query in fields)
+    return sum(len(db.execute(text(query)).all()) for _, _, _, _, query, _ in _pending(db))
+
+
+def remaining_keys(db: Session) -> int:
+    wrapped = [row[0] for row in db.query(Key.dek_wrapped).filter(Key.dek_wrapped.isnot(None)).all()]
+    wrapped += [row[0] for row in db.query(ServiceKey.dek_wrapped).all()]
+    return sum(1 for value in wrapped if needs_rewrap(value, config.KEK_PROVIDER))
 
 
 def _service_pending_query(table: str, column: str) -> str:

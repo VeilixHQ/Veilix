@@ -12,7 +12,7 @@ from fastapi import HTTPException
 from sqlalchemy.orm import Session, object_session
 
 from app.core import config
-from app.core.envelope import seal, unseal
+from app.core.envelope import PGP_FINGERPRINT, PGP_PUBLIC_KEY, seal, unseal
 from app.models.key import Key
 from app.plans import get_effective_plan, has_pack_features
 
@@ -60,7 +60,7 @@ def _load(armored: str):
 
 
 def _stored_public_key(key: Key) -> str:
-    return unseal(object_session(key), key.id, key.pgp_public_key)
+    return unseal(object_session(key), key.id, key.pgp_public_key, context=PGP_PUBLIC_KEY)
 
 
 def describe(key: Key) -> dict:
@@ -68,7 +68,7 @@ def describe(key: Key) -> dict:
         return {"configured": False, "enabled": False, "protect_headers": bool(key.pgp_protect_headers), "fingerprint": None, "user_ids": [], "expires_at": None}
     fingerprint, user_ids, expires_at = None, [], None
     try:
-        fingerprint = unseal(object_session(key), key.id, key.pgp_fingerprint)
+        fingerprint = unseal(object_session(key), key.id, key.pgp_fingerprint, context=PGP_FINGERPRINT)
         cert = _sequoia().Cert.from_bytes(_stored_public_key(key).encode())
         user_ids = [str(uid.value) if hasattr(uid, "value") else str(uid) for uid in cert.user_ids]
         expires_at = cert.expiration
@@ -87,8 +87,8 @@ def describe(key: Key) -> dict:
 def set_public_key(db: Session, key: Key, armored: str) -> Key:
     _require_pack(key)
     cert = _load(armored)
-    key.pgp_public_key = seal(db, key.id, armored.strip())[0]
-    key.pgp_fingerprint = seal(db, key.id, str(cert.fingerprint).lower())[0]
+    key.pgp_public_key = seal(db, key.id, armored.strip(), PGP_PUBLIC_KEY)[0]
+    key.pgp_fingerprint = seal(db, key.id, str(cert.fingerprint).lower(), PGP_FINGERPRINT)[0]
     key.pgp_enabled = True
     db.commit()
     db.refresh(key)

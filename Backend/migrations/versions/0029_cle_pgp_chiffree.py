@@ -28,17 +28,17 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    from app.core.envelope import forget, is_sealed, unseal
+    from app.core.envelope import PGP_FINGERPRINT, PGP_PUBLIC_KEY, forget, is_sealed, unseal
 
     db = Session(bind=op.get_bind(), join_transaction_mode="create_savepoint")
     try:
-        rows = db.execute(text("SELECT id, pgp_public_key, pgp_fingerprint FROM keys WHERE pgp_public_key LIKE 'v3:%' OR pgp_fingerprint LIKE 'v3:%'")).all()
+        rows = db.execute(text("SELECT id, pgp_public_key, pgp_fingerprint FROM keys WHERE pgp_public_key LIKE 'v3:%' OR pgp_fingerprint LIKE 'v3:%' OR pgp_public_key LIKE 'v4:%' OR pgp_fingerprint LIKE 'v4:%'")).all()
         for owner, public_key, fingerprint in rows:
             db.execute(
                 text("UPDATE keys SET pgp_public_key = :public_key, pgp_fingerprint = :fingerprint WHERE id = :id"),
                 {
-                    "public_key": unseal(db, owner, public_key) if is_sealed(public_key) else public_key,
-                    "fingerprint": unseal(db, owner, fingerprint) if is_sealed(fingerprint) else fingerprint,
+                    "public_key": unseal(db, owner, public_key, context=PGP_PUBLIC_KEY, legacy=True) if is_sealed(public_key) else public_key,
+                    "fingerprint": unseal(db, owner, fingerprint, context=PGP_FINGERPRINT, legacy=True) if is_sealed(fingerprint) else fingerprint,
                     "id": owner,
                 },
             )

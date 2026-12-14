@@ -1,5 +1,5 @@
 from app.core.encryption import hash_email
-from app.core.envelope import seal
+from app.core.envelope import ALIAS_DESTINATION, seal
 from app.models.alias import Alias
 from app.models.destination import DestinationVerification
 from app.models.key import Key
@@ -8,7 +8,7 @@ from tests.conftest import entetes, inscrire, jeton_de, lien_de_confirmation
 
 def remplir(db, nombre, statut="active"):
     proprietaire = db.query(Key).one()
-    chiffre, version = seal(db, proprietaire.id, "alice@example.com")
+    chiffre, version = seal(db, proprietaire.id, "alice@example.com", ALIAS_DESTINATION)
     db.add_all([
         Alias(key_id=proprietaire.id, alias_email=f"q{statut}{i}@alias.veilix-tests.fr", destination_email=chiffre,
               key_version=version, email_hmac=hash_email("alice@example.com"), status=statut)
@@ -58,7 +58,7 @@ def test_ajout_d_une_boite_envoie_une_confirmation_et_devient_par_defaut(client,
     assert liste[0]["is_default"] is True
     assert len(emails) == 1
     enregistrement = db.query(DestinationVerification).one()
-    assert enregistrement.email_encrypted.startswith("v3:")
+    assert enregistrement.email_encrypted.startswith("v4:")
     assert "alice" not in enregistrement.email_encrypted
 
     client.post("/destination/confirm", json={"token": jeton_de(lien_de_confirmation(emails[0]))})

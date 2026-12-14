@@ -16,6 +16,7 @@ from app.models.key import Key
 from app.models.service_key import ServiceKey
 
 V3_PREFIX = "v3:"
+V4_PREFIX = "v4:"
 SERVICE_PREFIX = "s1:"
 SERVICE_KEY_NAME = "service"
 SERVICE_OWNER = 0
@@ -23,11 +24,21 @@ BETA_SIGNUP_EMAIL = "beta_signups.email"
 LAUNCH_SIGNUP_EMAIL = "launch_signups.email"
 BETA_FEEDBACK_ANSWERS = "beta_feedback.answers"
 V3_VERSION = 3
+V4_VERSION = 4
+ALIAS_DESTINATION = "aliases.destination_email"
+DESTINATION_EMAIL = "destination_verifications.email_encrypted"
+REPLY_SENDER = "reply_routes.sender_email"
+CONTACT_EMAIL = "keys.contact_email"
+BLOCKED_PATTERN = "blocked_senders.pattern_encrypted"
+CATCH_ALL_DESTINATION = "custom_domains.catch_all_destination"
+PGP_PUBLIC_KEY = "keys.pgp_public_key"
+PGP_FINGERPRINT = "keys.pgp_fingerprint"
+CONTEXTS = frozenset({ALIAS_DESTINATION, DESTINATION_EMAIL, REPLY_SENDER, CONTACT_EMAIL, BLOCKED_PATTERN, CATCH_ALL_DESTINATION, PGP_PUBLIC_KEY, PGP_FINGERPRINT})
 DEK_BYTES = 32
 NONCE_BYTES = 12
 CACHE_MAX = 2048
 
-_cache: "OrderedDict[str, tuple[int, bytes, float]]" = OrderedDict()
+_cache: "OrderedDict[tuple[int, str], tuple[bytes, float]]" = OrderedDict()
 _lock = threading.Lock()
 
 
@@ -35,20 +46,34 @@ def _aad(owner_id: int) -> bytes:
     return f"veilix-owner:{owner_id}".encode()
 
 
+def _bound_aad(context: str, owner_id: int) -> bytes:
+    if context not in CONTEXTS:
+        raise ValueError(f"Contexte de chiffrement inconnu : {context}")
+    return f"veilix-v4|{context}|{owner_id}".encode()
+
+
 def _service_aad(purpose: str) -> bytes:
     return f"veilix-service:{purpose}".encode()
 
 
-def _cached(wrapped: str) -> bytes | None:
+def _key_context(owner_id: int) -> str:
+    return f"veilix-key|keys.dek_wrapped|{owner_id}"
+
+
+def _service_key_context(name: str) -> str:
+    return f"veilix-key|service_keys.dek_wrapped|{name}"
+
+
+def _cached(owner_id: int, wrapped: str) -> bytes | None:
     with _lock:
-        entry = _cache.get(wrapped)
+        entry = _cache.get((owner_id, wrapped))
         if not entry:
             return None
-        _, dek, expires = entry
+        dek, expires = entry
         if expires < time.monotonic():
-            _cache.pop(wrapped, None)
+            _cache.pop((owner_id, wrapped), None)
             return None
-        _cache.move_to_end(wrapped)
+        _cache.move_to_end((owner_id, wrapped))
         return dek
 
 
@@ -56,8 +81,8 @@ def _remember(owner_id: int, wrapped: str, dek: bytes) -> None:
     if config.DEK_CACHE_SECONDS <= 0:
         return
     with _lock:
-        _cache[wrapped] = (owner_id, dek, time.monotonic() + config.DEK_CACHE_SECONDS)
-        _cache.move_to_end(wrapped)
+        _cache[(owner_id, wrapped)] = (dek, time.monotonic() + config.DEK_CACHE_SECONDS)
+        _cache.move_to_end((owner_id, wrapped))
         while len(_cache) > CACHE_MAX:
             _cache.popitem(last=False)
 
@@ -67,8 +92,8 @@ def forget(owner_id: int | None = None) -> None:
         if owner_id is None:
             _cache.clear()
             return
-        for wrapped in [w for w, entry in _cache.items() if entry[0] == owner_id]:
-            _cache.pop(wrapped, None)
+        for entry in [entry for entry in _cache if entry[0] == owner_id]:
+            _cache.pop(entry, None)
 
 
 def _stored_wrapped(db: Session, owner_id: int) -> str | None:
@@ -79,12 +104,12 @@ def _unavailable() -> HTTPException:
     return HTTPException(status_code=503, detail="Service de chiffrement indisponible, réessayez plus tard.")
 
 
-def _unwrap(owner_id: int, wrapped: str) -> bytes:
-    cached = _cached(wrapped)
+def _unwrap(owner_id: int, wrapped: str, context: str) -> bytes:
+    cached = _cached(owner_id, wrapped)
     if cached:
         return cached
     try:
-        dek = kek.unwrap(wrapped)
+        dek = kek.unwrap(wrapped, context)
     except kek.KekError:
         raise _unavailable()
     _remember(owner_id, wrapped, dek)
@@ -92,14 +117,15 @@ def _unwrap(owner_id: int, wrapped: str) -> bytes:
 
 
 def _dek(db: Session, owner_id: int, create: bool) -> bytes | None:
+    context = _key_context(owner_id)
     wrapped = _stored_wrapped(db, owner_id)
     if wrapped:
-        return _unwrap(owner_id, wrapped)
+        return _unwrap(owner_id, wrapped, context)
     if not create:
         return None
     fresh = os.urandom(DEK_BYTES)
     try:
-        candidate = kek.wrap(fresh)
+        candidate = kek.wrap(fresh, context=context)
     except kek.KekError:
         raise _unavailable()
     db.query(Key).filter(Key.id == owner_id, Key.dek_wrapped.is_(None)).update({Key.dek_wrapped: candidate}, synchronize_session=False)
@@ -109,7 +135,7 @@ def _dek(db: Session, owner_id: int, create: bool) -> bytes | None:
         raise HTTPException(status_code=500, detail="Clé de chiffrement introuvable pour ce compte.")
     if wrapped == candidate:
         return fresh
-    return _unwrap(owner_id, wrapped)
+    return _unwrap(owner_id, wrapped, context)
 
 
 def _stored_service_wrapped(db: Session) -> str | None:
@@ -117,14 +143,15 @@ def _stored_service_wrapped(db: Session) -> str | None:
 
 
 def _service_dek(db: Session, create: bool) -> bytes | None:
+    context = _service_key_context(SERVICE_KEY_NAME)
     wrapped = _stored_service_wrapped(db)
     if wrapped:
-        return _unwrap(SERVICE_OWNER, wrapped)
+        return _unwrap(SERVICE_OWNER, wrapped, context)
     if not create:
         return None
     fresh = os.urandom(DEK_BYTES)
     try:
-        candidate = kek.wrap(fresh)
+        candidate = kek.wrap(fresh, context=context)
     except kek.KekError:
         raise _unavailable()
     created_at = datetime.now(timezone.utc).replace(tzinfo=None)
@@ -133,7 +160,7 @@ def _service_dek(db: Session, create: bool) -> bytes | None:
     wrapped = _stored_service_wrapped(db)
     if wrapped == candidate:
         return fresh
-    return _unwrap(SERVICE_OWNER, wrapped)
+    return _unwrap(SERVICE_OWNER, wrapped, context)
 
 
 def _encrypt(prefix: str, dek: bytes, aad: bytes, value: str) -> str:
@@ -153,21 +180,27 @@ def _decrypt(prefix: str, dek: bytes, aad: bytes, value: str) -> str:
         raise HTTPException(status_code=500, detail="Erreur de déchiffrement — clé incorrecte ou données corrompues.")
 
 
-def seal(db: Session, owner_id: int, value: str | None) -> tuple[str | None, int]:
+def seal(db: Session, owner_id: int, value: str | None, context: str) -> tuple[str | None, int]:
+    aad = _bound_aad(context, owner_id)
     if not value:
-        return value, V3_VERSION
-    return _encrypt(V3_PREFIX, _dek(db, owner_id, create=True), _aad(owner_id), value), V3_VERSION
+        return value, V4_VERSION
+    return _encrypt(V4_PREFIX, _dek(db, owner_id, create=True), aad, value), V4_VERSION
 
 
-def unseal(db: Session, owner_id: int, value: str | None, version: int = 1) -> str | None:
+def unseal(db: Session, owner_id: int, value: str | None, version: int = 1, context: str = ALIAS_DESTINATION, *, legacy: bool = False) -> str | None:
+    aad = _bound_aad(context, owner_id)
     if not value:
         return value
-    if not value.startswith(V3_PREFIX):
+    if value.startswith(V4_PREFIX):
+        prefix = V4_PREFIX
+    elif value.startswith(V3_PREFIX) and (legacy or not config.ENCRYPTION_BOUND_ONLY):
+        prefix, aad = V3_PREFIX, _aad(owner_id)
+    else:
         raise _unrecognized()
     dek = _dek(db, owner_id, create=False)
     if dek is None:
         raise HTTPException(status_code=500, detail="Erreur de déchiffrement — clé du compte absente.")
-    return _decrypt(V3_PREFIX, dek, _aad(owner_id), value)
+    return _decrypt(prefix, dek, aad, value)
 
 
 def seal_service(db: Session, purpose: str, value: str) -> str:
@@ -192,18 +225,37 @@ def is_service_sealed(value: str | None) -> bool:
 
 
 def is_sealed(value: str | None) -> bool:
-    return bool(value) and value.startswith(V3_PREFIX)
+    return bool(value) and value.startswith((V3_PREFIX, V4_PREFIX))
+
+
+def is_bound(value: str | None) -> bool:
+    return bool(value) and value.startswith(V4_PREFIX)
+
+
+def _owner_and_context(key: Key | ServiceKey) -> tuple[int, str]:
+    if isinstance(key, ServiceKey):
+        return SERVICE_OWNER, _service_key_context(key.name)
+    return key.id, _key_context(key.id)
+
+
+def needs_rewrap(wrapped: str | None, provider: str) -> bool:
+    return bool(wrapped) and not (kek.provider_of(wrapped) == provider and kek.is_bound(wrapped))
 
 
 def rewrap(db: Session, key: Key | ServiceKey, provider: str) -> bool:
-    if not key.dek_wrapped or kek.provider_of(key.dek_wrapped) == provider:
+    if not needs_rewrap(key.dek_wrapped, provider):
         return False
-    dek = kek.unwrap(key.dek_wrapped, migration=True)
-    key.dek_wrapped = kek.wrap(dek, provider)
+    owner_id, context = _owner_and_context(key)
+    dek = kek.unwrap(key.dek_wrapped, context, migration=True)
+    wrapped = kek.wrap(dek, provider, context)
+    if kek.unwrap(wrapped, context, migration=True) != dek:
+        raise kek.KekError("Relecture impossible de la clé ré-enveloppée.")
+    key.dek_wrapped = wrapped
+    forget(owner_id)
     return True
 
 
 def contact_of(key: Key) -> str | None:
     if not key.contact_email:
         return None
-    return unseal(object_session(key), key.id, key.contact_email, 2)
+    return unseal(object_session(key), key.id, key.contact_email, 2, context=CONTACT_EMAIL)
