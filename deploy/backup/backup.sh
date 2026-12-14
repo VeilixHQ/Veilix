@@ -50,6 +50,18 @@ for entry in ${BACKUP_PATHS:-}; do
 	fi
 done
 
+if [ -n "${BACKUP_SECRETS:-}" ]; then
+	read -ra secrets <<<"$BACKUP_SECRETS"
+	name="secrets-$day.age"
+	if printf '%s\n' "${secrets[@]}" | grep -qv '^/'; then
+		fail_entry "secrets (chemins absolus attendus)" "$name"
+	elif tar -C / -cf - -- "${secrets[@]#/}" | age -r "$AGE_RECIPIENT" -o "$workdir/$name" && upload "$workdir/$name" "$name"; then
+		rm -f "$workdir/$name"
+	else
+		fail_entry secrets "$name"
+	fi
+fi
+
 if [ "$status" -eq 0 ] && [ -n "${HEARTBEAT_URL:-}" ]; then
 	curl -fsS -m 10 -o /dev/null "$HEARTBEAT_URL" || true
 fi

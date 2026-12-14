@@ -202,7 +202,7 @@ Gardez ce fichier dans un gestionnaire de mots de passe et sur papier. Sur le se
 cd /opt/veilix/deploy/backup && cp backup.env.example backup.env && chmod 600 backup.env
 ```
 
-Renseignez `AGE_RECIPIENT`, `STORAGEBOX_TARGET` (`utilisateur@hôte:dossier`, port 23), `BACKUP_SOURCES` (`projet:service:base:utilisateur`, séparés par des espaces) et, si besoin, `BACKUP_PATHS` (`nom=/chemin/du/dossier`) et `HEARTBEAT_URL`. Utilisez un **sous-compte** de la Storage Box limité au dossier des sauvegardes : les identifiants du compte principal ne vont jamais sur le serveur.
+Renseignez `AGE_RECIPIENT`, `STORAGEBOX_TARGET` (`utilisateur@hôte:dossier`, port 23), `BACKUP_SOURCES` (`projet:service:base:utilisateur`, séparés par des espaces), `BACKUP_SECRETS` (voir plus bas) et, si besoin, `BACKUP_PATHS` (`nom=/chemin/du/dossier`) et `HEARTBEAT_URL`. Utilisez un **sous-compte** de la Storage Box limité au dossier des sauvegardes : les identifiants du compte principal ne vont jamais sur le serveur.
 
 Le service de sauvegarde tourne en `root` (il lit les bases par `docker exec` et écrit dans `/run`) : c'est donc la clé SSH de `root` qui doit être autorisée sur la Storage Box, et l'empreinte de l'hôte enregistrée dans `/root/.ssh/known_hosts` (répondez `yes` à la première connexion) :
 
@@ -237,6 +237,14 @@ echo test | sudo sh -c 'cat > /tmp/veilix-test-instantane && printf "put /tmp/ve
 ```bash
 printf 'rm dossier/veilix-test-instantane\n' | sudo sftp -q -P 23 -b - utilisateur@hôte
 ```
+
+**Secrets de reprise.** Une base restaurée est inutilisable sans `HMAC_SECRET` (adresses hachées, jetons de réponse et d'action), `ENCRYPTION_KEY` (données des anciens formats, clé maîtresse locale de staging), les identifiants de la clé maîtresse (`KEK_SCALEWAY_KEY_ID`, `KEK_SCALEWAY_SECRET_KEY`) et les secrets de Stalwart (`mail.env`). `BACKUP_SECRETS` (chemins absolus séparés par des espaces, valeur d'exemple dans `backup.env.example`) les emporte à chaque sauvegarde dans `secrets-….age`, chiffrés pour la même clé publique age que la base, droits des fichiers conservés ; un fichier absent fait échouer la sauvegarde. Conséquence : la clé privée age ouvre à la fois la base et les clés qui la déchiffrent, gardez-la en conséquence. Restent hors des sauvegardes, à conserver dans le gestionnaire de mots de passe : la clé privée age elle-même, les identifiants du compte principal de la Storage Box et les accès aux consoles Hetzner, OVH et Scaleway (la clé maîtresse doit toujours exister chez Scaleway). Pour relire l'archive, sur votre ordinateur :
+
+```bash
+mkdir -m 700 -p ~/restauration && age -d -i veilix-backup.key secrets-3.age | tar -xf - -C ~/restauration
+```
+
+Les fichiers reprennent leur chemin d'origine sous `~/restauration/opt/veilix/deploy/`.
 
 ## 7. Restaurer
 
