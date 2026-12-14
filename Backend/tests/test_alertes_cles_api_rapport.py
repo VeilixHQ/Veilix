@@ -178,7 +178,7 @@ def test_jeton_api_refuse_sur_les_routes_reservees_a_la_cle(client, db, stripe, 
     db.query(Key).update({Key.is_admin: True, Key.stripe_customer_id: "cus_1"})
     db.commit()
     cree = client.post("/api-tokens", headers=entetes(cle), json={"name": "Script"}).json()
-    moyen = client.post("/recovery", headers=entetes(cle), json={"kind": "passkey", "lookup_id": "m" * 24, "sealed_secret": "vrk1:" + "p" * 48}).json()
+    moyen = client.post("/recovery", headers=entetes(cle), json={"kind": "file", "lookup_id": "m" * 24, "sealed_secret": "vrk1:" + "p" * 48}).json()
     bearer = {"Authorization": f"Bearer {cree['token']}"}
     assert client.get("/alias", headers=bearer).status_code == 200
 

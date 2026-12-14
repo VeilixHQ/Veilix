@@ -70,8 +70,9 @@ export async function checkAccessCode(accessCode: string): Promise<{ valid: bool
 }
 
 export type RecoveryKind = 'passkey' | 'file'
-export type RecoveryPayload = { kind: RecoveryKind; lookup_id: string; sealed_secret: string; label?: string | null }
-export type RecoveryMethod = { id: number; kind: RecoveryKind; label: string | null; created_at: string; last_used_at: string | null }
+export type RecoveryPayload = { kind: RecoveryKind; lookup_id: string; sealed_secret: string; label?: string | null; public_key?: string; public_key_alg?: number }
+export type RecoveryMethod = { id: number; kind: RecoveryKind; label: string | null; created_at: string; last_used_at: string | null; needs_renewal?: boolean }
+export type PasskeyAssertion = { client_data_json: string; authenticator_data: string; signature: string }
 
 export async function registerKey(keyId: string, accessCode: string | null, contactEmail?: string, recovery?: RecoveryPayload | null): Promise<{ recovery_saved?: boolean | null }> {
   const res = await fetch(`${API_URL}/key/register`, {
@@ -449,11 +450,16 @@ export async function pwnedPasswordRange(prefix: string): Promise<string> {
 }
 
 
-export async function unlockRecovery(lookupId: string): Promise<{ kind: RecoveryKind; sealed_secret: string }> {
+export async function getRecoveryChallenge(): Promise<{ challenge: string; expires_in: number }> {
+  const res = await fetch(`${API_URL}/recovery/challenge`, { method: 'POST', headers: { 'Content-Type': 'application/json' } })
+  return jsonOrThrow(res, 'Challenge indisponible')
+}
+
+export async function unlockRecovery(lookupId: string, assertion?: PasskeyAssertion): Promise<{ kind: RecoveryKind; sealed_secret: string }> {
   const res = await fetch(`${API_URL}/recovery/unlock`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ lookup_id: lookupId }),
+    body: JSON.stringify({ lookup_id: lookupId, ...assertion }),
   })
   return jsonOrThrow(res, 'Moyen de récupération inconnu')
 }

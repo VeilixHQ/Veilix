@@ -193,6 +193,8 @@ Every API variable is listed in [`Backend/.env.example`](Backend/.env.example), 
 | `KEK_PROVIDER` | Where the master key lives: `local`, `transit` (OpenBao or Vault) or `scaleway` (Scaleway Key Manager) |
 | `HMAC_SECRET` | Signing secret for tokens and reply addresses |
 | `FRONTEND_URL`, `CORS_ORIGINS` | Public address of the website |
+| `WEBAUTHN_ORIGIN`, `WEBAUTHN_RP_ID` | Exact origin accepted in passkey assertions (defaults to `FRONTEND_URL`) and relying party ID (defaults to that origin's domain); keep it equal to the website's `NEXT_PUBLIC_WEBAUTHN_RP_ID` |
+| `NEXT_PUBLIC_WEBAUTHN_RP_ID` | Website, at build time: passkey rpId (empty: the page's domain, `veilix.fr` in production) |
 | `CLIENT_IP_HEADER` | Header carrying the real IP behind the proxy (`X-Real-IP` with Caddy) |
 | `CUSTOM_DOMAINS_ENABLED` | Turns on custom domains (off by default, on in production) |
 | `CUSTOM_DOMAINS_MX_HOST` | MX server custom domains must publish (defaults to `STALWART_AUTHSERV_ID`) |
