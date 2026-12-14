@@ -4,7 +4,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "0033_facturation_durcie"
-down_revision: Union[str, Sequence[str], None] = "0031_dkim_domaines"
+down_revision: Union[str, Sequence[str], None] = "0032_passkeys_verifiees"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
