@@ -55,3 +55,36 @@ test('coller 12 mots remplit toute la grille de restauration', async ({ page, ap
   await expect(page.locator('#restore-word-11')).toHaveValue('accident')
   await expect(page.locator('#restore-word-0')).toHaveValue('abandon')
 })
+
+test('télécharger à nouveau le fichier de récupération redonne le même fichier, celui que le serveur enregistre', async ({ page, api }) => {
+  await page.route(url => url.pathname === '/billing/checkout', route => route.fulfill({
+    status: 200,
+    headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' },
+    contentType: 'application/json',
+    body: JSON.stringify({ url: '/pricing' }),
+  }))
+  await page.goto('/access?mode=new')
+  await settle(page)
+  await page.getByRole('checkbox', { name: /J’accepte les conditions d’utilisation/ }).check()
+  await page.getByRole('button', { name: 'Créer ma clé' }).click()
+  await expect(page.getByRole('heading', { name: 'Comment retrouver votre accès ?' })).toBeVisible()
+  const more = page.getByRole('button', { name: /Autres options/ })
+  if (await more.isVisible()) await more.click()
+  await page.getByRole('button', { name: /Fichier de récupération/ }).click()
+
+  const readDownload = async (name: RegExp) => {
+    const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name }).click()])
+    const path = await download.path()
+    const { readFile } = await import('node:fs/promises')
+    return JSON.parse(await readFile(path, 'utf8')) as { id: string; secret: string }
+  }
+  const first = await readDownload(/^Télécharger le fichier$/)
+  const second = await readDownload(/^Télécharger à nouveau$/)
+  expect(second).toEqual(first)
+
+  await page.getByRole('checkbox', { name: /J’ai rangé ce fichier en lieu sûr/ }).check()
+  await page.getByRole('button', { name: 'Continuer' }).click()
+  await expect.poll(() => api.calls.find(call => call.path === '/key/register')).toBeTruthy()
+  const register = api.calls.find(call => call.path === '/key/register')
+  expect((register?.body as { recovery?: { lookup_id?: string } }).recovery?.lookup_id).toBe(first.id)
+})
