@@ -47,7 +47,7 @@ printf 'PermitRootLogin no\nPasswordAuthentication no\nKbdInteractiveAuthenticat
 Ouvrez une **seconde** session SSH en `veilix` pour vérifier l'accès avant de fermer la première. Ensuite, en `veilix` :
 
 ```bash
-sudo apt update && sudo apt -y upgrade && sudo apt -y install unattended-upgrades age ca-certificates curl git
+sudo apt update && sudo apt -y upgrade && sudo apt -y install unattended-upgrades age ca-certificates curl git gnupg
 ```
 
 ```bash
@@ -60,11 +60,29 @@ sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapf
 
 Ce swap ne sert qu'aux processus de l'hôte : chaque conteneur limité en mémoire a `memswap_limit` égal à `mem_limit`. Une API saturée est arrêtée par le noyau à sa limite au lieu de pousser la base, Stalwart et staging dans le swap, et la mémoire des conteneurs (messages, clés de compte déchiffrées) n'est jamais écrite sur le disque par le swap.
 
-Docker, depuis le dépôt officiel :
+Docker, depuis son dépôt apt officiel (procédure « Install using the apt repository » de la documentation Docker), sans exécuter de script téléchargé. D'abord la clé de signature du dépôt :
 
 ```bash
-curl -fsSL https://get.docker.com | sudo sh && sudo usermod -aG docker veilix
+sudo install -m 0755 -d /etc/apt/keyrings && sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc && sudo chmod a+r /etc/apt/keyrings/docker.asc
 ```
+
+Vérifiez son empreinte avant de lui faire confiance. Elle doit être `9DC8 5822 9FC7 DD38 854A E2D8 8D81 803C 0EBF CD88` (celle publiée par Docker) ; sinon, la commande supprime la clé et rien d'autre ne doit être lancé :
+
+```bash
+gpg --show-keys --with-colons /etc/apt/keyrings/docker.asc | awk -F: '$1 == "fpr" { print $10; exit }' | grep -qx 9DC858229FC7DD38854AE2D88D81803C0EBFCD88 && echo "Clé Docker vérifiée" || { echo "Empreinte inattendue : clé supprimée"; sudo rm -f /etc/apt/keyrings/docker.asc; }
+```
+
+Puis le dépôt, limité à cette clé, et les paquets :
+
+```bash
+printf 'Types: deb\nURIs: https://download.docker.com/linux/ubuntu\nSuites: %s\nComponents: stable\nSigned-By: /etc/apt/keyrings/docker.asc\n' "$(. /etc/os-release && echo "${UBUNTU_CODENAME:-$VERSION_CODENAME}")" | sudo tee /etc/apt/sources.list.d/docker.sources > /dev/null
+```
+
+```bash
+sudo apt update && sudo apt -y install docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin && sudo usermod -aG docker veilix
+```
+
+Les mises à jour de Docker arrivent ensuite par `sudo apt update && sudo apt upgrade`, signées par cette même clé.
 
 Le code et les réglages de l'hôte :
 
