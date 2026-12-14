@@ -7,8 +7,14 @@ src=veilix-bt-db-1
 dst=veilix-bt-restore-1
 image="$(sed -n 's/^[[:space:]]*image: //p' "$here/app/compose.yml")"
 
+writer=veilix-bt-ecrivain
+pids=()
+
 cleanup() {
-	docker rm -f "$src" "$dst" >/dev/null 2>&1 || true
+	for pid in "${pids[@]}"; do
+		kill "$pid" 2>/dev/null || true
+	done
+	docker rm -f "$src" "$dst" "$writer" >/dev/null 2>&1 || true
 	rm -rf "$tmp"
 }
 trap cleanup EXIT
@@ -50,6 +56,26 @@ SQL
 
 age-keygen -o "$tmp/key.txt" 2>/dev/null
 recipient="$(age-keygen -y "$tmp/key.txt")"
+python3 -I -c '
+import sys
+from http.server import BaseHTTPRequestHandler, HTTPServer
+class Battement(BaseHTTPRequestHandler):
+    def do_GET(self):
+        with open(sys.argv[1], "a") as journal:
+            journal.write(self.path + "\n")
+        self.send_response(200)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+    def log_message(self, *args):
+        pass
+HTTPServer(("127.0.0.1", 58097), Battement).serve_forever()
+' "$tmp/battements" &
+pids+=($!)
+heartbeat=http://127.0.0.1:58097/battement
+for _ in $(seq 1 30); do
+	curl -fs -o /dev/null http://127.0.0.1:58097/pret && break
+	sleep 0.2
+done
 mkdir -p "$tmp/remote" "$tmp/work" "$tmp/conf/app" "$tmp/conf/mail"
 secret_canary="canari-secret-$(head -c 12 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 printf 'HMAC_SECRET=%s\nENCRYPTION_KEY=cle\n' "$secret_canary" > "$tmp/conf/app/prod.env"
@@ -61,7 +87,9 @@ AGE_RECIPIENT="$recipient" \
 	BACKUP_SOURCES="veilix-bt:db:veilix:veilix" \
 	BACKUP_SECRETS="$tmp/conf/app/prod.env $tmp/conf/mail/mail.env" \
 	BACKUP_WORKDIR="$tmp/work" \
+	HEARTBEAT_URL="$heartbeat" \
 	"$here/backup/backup.sh"
+[ "$(grep -c '^/battement$' "$tmp/battements" || true)" = "1" ] || fail "battement de cœur non envoyé après une sauvegarde réussie"
 
 file="$tmp/remote/veilix-bt-db-$(date +%u).age"
 [ -s "$file" ] || fail "sauvegarde absente : $file"
@@ -91,14 +119,44 @@ count="$(docker exec "$dst" psql -tA -U veilix -d veilix -c "SELECT count(*) FRO
 owners="$(docker exec "$dst" psql -tA -U veilix -d veilix -c "SELECT string_agg(DISTINCT tableowner, ',') FROM pg_tables WHERE schemaname = 'public'")"
 [ "$owners" = "veilix_app" ] || fail "tables restaurées hors de veilix_app : $owners"
 
-if AGE_RECIPIENT="$recipient" STORAGEBOX_TARGET="$tmp/remote2" BACKUP_SOURCES="veilix-absent:db:veilix:veilix" BACKUP_WORKDIR="$tmp/work" "$here/backup/backup.sh" 2>/dev/null; then
+if AGE_RECIPIENT="$recipient" STORAGEBOX_TARGET="$tmp/remote2" BACKUP_SOURCES="veilix-absent:db:veilix:veilix" BACKUP_WORKDIR="$tmp/work" HEARTBEAT_URL="$heartbeat" "$here/backup/backup.sh" 2>/dev/null; then
 	fail "une source introuvable doit faire échouer la sauvegarde"
 fi
 [ ! -e "$tmp/remote2" ] || [ -z "$(ls -A "$tmp/remote2")" ] || fail "fichier envoyé malgré l'échec"
+grep -qx '/battement/fail' "$tmp/battements" || fail "échec de la sauvegarde non signalé au battement de cœur"
+[ "$(grep -c '^/battement$' "$tmp/battements" || true)" = "1" ] || fail "battement de succès envoyé malgré l'échec"
+if AGE_RECIPIENT="$recipient" STORAGEBOX_TARGET="$tmp/remote4" BACKUP_SOURCES="veilix-bt:db:veilix:veilix" BACKUP_WORKDIR="$tmp/work" "$here/backup/backup.sh" 2>/dev/null; then
+	fail "une sauvegarde sans HEARTBEAT_URL doit être refusée"
+fi
+[ ! -e "$tmp/remote4" ] || fail "sauvegarde lancée sans HEARTBEAT_URL"
+grep -q '^workdir="${BACKUP_WORKDIR:-/var/lib/' "$here/backup/backup.sh" || fail "fichier de travail chiffré en mémoire vive par défaut"
+grep -q '^StateDirectory=veilix-backup$' "$here/host/veilix-backup.service" || fail "dossier de travail du service hors du disque"
+if grep -q '^RuntimeDirectory=' "$here/host/veilix-backup.service"; then fail "dossier de travail du service dans /run"; fi
 
-if AGE_RECIPIENT="$recipient" STORAGEBOX_TARGET="$tmp/remote3" BACKUP_SOURCES="veilix-bt:db:veilix:veilix" BACKUP_SECRETS="$tmp/conf/app/prod.env $tmp/conf/absent.env" BACKUP_WORKDIR="$tmp/work" "$here/backup/backup.sh" 2>/dev/null; then
+mkdir -p "$tmp/vivant" "$tmp/fige"
+head -c $((32 * 1024 * 1024)) /dev/urandom > "$tmp/vivant/journal"
+( while :; do printf '%01000d\n' 0 >> "$tmp/vivant/journal"; done ) &
+pids+=($!)
+docker run -d --name "$writer" -v "$tmp/fige:/fige" --entrypoint sh "$image" -c 'while :; do date +%s%N >> /fige/journal; done' >/dev/null
+sleep 1
+debut="$(date +%s)"
+AGE_RECIPIENT="$recipient" STORAGEBOX_TARGET="$tmp/remote5" BACKUP_SOURCES="veilix-bt:db:veilix:veilix" BACKUP_PATHS="vivant=$tmp/vivant fige=$tmp/fige@$writer" BACKUP_WORKDIR="$tmp/work" HEARTBEAT_URL="$heartbeat" \
+	"$here/backup/backup.sh" 2>"$tmp/vivant.err" || fail "dossier modifié pendant la copie : sauvegarde en échec ($(tr '\n' ' ' < "$tmp/vivant.err"))"
+kill "${pids[-1]}" 2>/dev/null || true
+grep -q "modifiés pendant la copie" "$tmp/vivant.err" || fail "le dossier n'a pas changé pendant la copie : essai non probant"
+for label in vivant fige; do
+	archive="$(find "$tmp/remote5" -name "$label-*.age" | head -n 1)"
+	[ -s "$archive" ] || fail "archive $label non envoyée"
+	age -d -i "$tmp/key.txt" "$archive" | tar -tf - | grep -qx './journal' || fail "archive $label illisible"
+done
+[ "$(docker inspect -f '{{.State.Status}}' "$writer")" = "running" ] || fail "conteneur laissé en pause après la sauvegarde"
+sleep 1
+pauses="$(docker events --since "$debut" --until "$(date +%s)" --filter "container=$writer" --filter event=pause --format '{{.Action}}' | wc -l)"
+[ "$pauses" = "1" ] || fail "conteneur non figé pendant la copie de son dossier ($pauses pause)"
+
+if AGE_RECIPIENT="$recipient" STORAGEBOX_TARGET="$tmp/remote3" BACKUP_SOURCES="veilix-bt:db:veilix:veilix" BACKUP_SECRETS="$tmp/conf/app/prod.env $tmp/conf/absent.env" BACKUP_WORKDIR="$tmp/work" HEARTBEAT_URL="$heartbeat" "$here/backup/backup.sh" 2>/dev/null; then
 	fail "un fichier de secrets introuvable doit faire échouer la sauvegarde"
 fi
 [ -z "$(find "$tmp/remote3" -name 'secrets-*.age' 2>/dev/null)" ] || fail "archive de secrets incomplète envoyée"
 
-echo "OK : sauvegarde chiffrée, envoyée, restaurée (3 lignes) sous veilix_app sans exécuter le code de la sauvegarde en superutilisateur, secrets de reprise chiffrés et relus avec la clé privée, échecs détectés"
+echo "OK : sauvegarde chiffrée, envoyée, restaurée (3 lignes) sous veilix_app sans exécuter le code de la sauvegarde en superutilisateur, secrets de reprise chiffrés et relus avec la clé privée, échecs détectés et signalés au battement de cœur (obligatoire), dossier modifié pendant la copie envoyé, conteneur figé pendant la copie, fichier de travail sur disque"
