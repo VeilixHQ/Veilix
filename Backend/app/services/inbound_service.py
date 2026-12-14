@@ -272,8 +272,8 @@ def catch_all_domain(db: Session, recipient: str):
     return domain
 
 
-def _catch_all(db: Session, domain, recipient: str) -> Alias | None:
-    alias = alias_service.create_catch_all_alias(db, domain, recipient)
+def _catch_all(db: Session, domain, recipient: str, sender: str) -> Alias | None:
+    alias = alias_service.create_catch_all_alias(db, domain, recipient, _sender_origin(sender, True))
     if alias is not None:
         logger.info("Alias créé à la volée par le catch-all d'un domaine personnalisé.")
     return alias
@@ -339,7 +339,7 @@ def _forward(db: Session, recipient: str, sender: str, message: InboundMessage) 
         if flagged or trust != sender_auth.AUTHENTICATED:
             logger.info("Catch-all : aucun alias créé pour un message indésirable ou un expéditeur non authentifié.")
             return dict(IGNORED)
-        alias = _catch_all(db, catch_all_target, recipient)
+        alias = _catch_all(db, catch_all_target, recipient, sender)
         if alias is None:
             return dict(IGNORED)
         destination, refusal = _admit(db, alias, sender, message)

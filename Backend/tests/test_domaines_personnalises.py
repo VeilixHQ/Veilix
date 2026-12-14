@@ -334,6 +334,28 @@ def test_catch_all_plafonne_par_domaine_et_par_jour(client, emails, dns, mailgun
     assert recevoir(client, "adresse0@exemple.fr").json() == {"status": "forwarded"}
 
 
+def test_catch_all_plafonne_par_expediteur(client, emails, dns, mailgun_domaines, db, monkeypatch):
+    monkeypatch.setattr(config, "CATCH_ALL_CREATIONS_PER_SENDER_DAY", 2)
+    cle = inscrire(client, plan="pack")
+    catch_all_actif(client, cle, emails, dns)
+    statuts = [recevoir(client, f"adresse{numero}@exemple.fr", expediteur=f"Spam <spam{numero}@news.attaquant.example>").json()["status"] for numero in range(3)]
+    assert statuts == ["forwarded", "forwarded", "ignored"]
+    assert recevoir(client, "adresse0@exemple.fr", expediteur="Spam <autre@attaquant.example>").json() == {"status": "forwarded"}
+    assert recevoir(client, "adresse3@exemple.fr", expediteur="Jean <jean.dupont@exemple.org>").json() == {"status": "forwarded"}
+    assert alias_catch_all(db) == 3
+
+
+def test_catch_all_plafond_par_expediteur_epargne_le_plafond_du_domaine(client, emails, dns, mailgun_domaines, db, monkeypatch):
+    monkeypatch.setattr(config, "CATCH_ALL_CREATIONS_PER_SENDER_DAY", 1)
+    monkeypatch.setattr(config, "CATCH_ALL_CREATIONS_PER_DOMAIN_DAY", 2)
+    cle = inscrire(client, plan="pack")
+    catch_all_actif(client, cle, emails, dns)
+    statuts = [recevoir(client, f"adresse{numero}@exemple.fr", expediteur="Spam <spam@attaquant.example>").json()["status"] for numero in range(5)]
+    assert statuts == ["forwarded", "ignored", "ignored", "ignored", "ignored"]
+    assert recevoir(client, "bienvenue@exemple.fr", expediteur="Jean <jean.dupont@exemple.org>").json() == {"status": "forwarded"}
+    assert alias_catch_all(db) == 2
+
+
 def test_catch_all_plafonne_par_compte(client, emails, dns, mailgun_domaines, db, monkeypatch):
     monkeypatch.setattr(config, "CATCH_ALL_MAX_ALIASES_PER_KEY", 1)
     cle = inscrire(client, plan="pack")
