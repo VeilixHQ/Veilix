@@ -287,6 +287,33 @@ def test_inondation_par_un_expediteur_ne_bloque_pas_les_autres(client_reel, mail
     assert len(mailgun.messages) == 4
 
 
+def test_rafale_d_un_expediteur_gmail_ne_differe_pas_les_autres_expediteurs_gmail(client_reel, mailgun, alias, monkeypatch):
+    monkeypatch.setattr(config, "FORWARD_LIMIT_PER_SENDER_HOUR", 3)
+    rafale = [recevoir(client_reel, alias["alias_email"], expediteur="Promo <promo.rafale@gmail.com>").status_code for _ in range(5)]
+    assert rafale == [200] * 3 + [503] * 2
+    variantes = [recevoir(client_reel, alias["alias_email"], expediteur=adresse).status_code for adresse in ("promorafale+1@gmail.com", "Promo.Rafale+x@gmail.com")]
+    assert variantes == [503, 503]
+    legitime = recevoir(client_reel, alias["alias_email"], expediteur="Marie <marie.martin@gmail.com>")
+    assert legitime.json() == {"status": "forwarded"}
+    assert len(mailgun.messages) == 4
+
+
+def test_rafale_quotidienne_d_un_expediteur_outlook_ne_differe_pas_les_autres(client_reel, mailgun, alias, monkeypatch):
+    monkeypatch.setattr(config, "FORWARD_LIMIT_PER_SENDER_DAY", 2)
+    autre = creer_alias(client_reel, mailgun, cle=alias["cle"])
+    statuts = [recevoir(client_reel, cible["alias_email"], expediteur="relance@outlook.com").status_code for cible in (alias, autre, alias)]
+    assert statuts == [200, 200, 503]
+    assert recevoir(client_reel, autre["alias_email"], expediteur="paul@outlook.com").json() == {"status": "forwarded"}
+
+
+def test_plafond_par_fournisseur_mutualise_toujours_borne(client_reel, mailgun, alias, monkeypatch):
+    monkeypatch.setattr(config, "FORWARD_LIMIT_PER_SENDER_HOUR", 1)
+    monkeypatch.setattr(config, "FORWARD_LIMIT_PER_ALIAS_HOUR", 100)
+    statuts = [recevoir(client_reel, alias["alias_email"], expediteur=f"compte{numero}@gmail.com").status_code for numero in range(inbound_service.SHARED_PROVIDER_FACTOR + 1)]
+    assert statuts == [200] * inbound_service.SHARED_PROVIDER_FACTOR + [503]
+    assert recevoir(client_reel, alias["alias_email"], expediteur="alertes@banque.example").json() == {"status": "forwarded"}
+
+
 def test_messages_differes_non_comptes_dans_le_plafond_du_compte(client_reel, mailgun, alias, monkeypatch):
     monkeypatch.setattr(config, "FORWARD_LIMIT_PER_SENDER_DAY", 2)
     monkeypatch.setattr(config, "FORWARD_LIMIT_PER_KEY_DAY", 3)
