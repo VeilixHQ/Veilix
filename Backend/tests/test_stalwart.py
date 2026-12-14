@@ -1003,7 +1003,7 @@ ENV_STALWART_PRODUCTION = {
     "STALWART_SMTP_HOST": "stalwart",
     "STALWART_SMTP_PORT": "587",
     "STALWART_SMTP_USER": "bounces@alias.veilix.fr",
-    "STALWART_SMTP_PASSWORD": "mot-de-passe-de-production",
+    "STALWART_SMTP_PASSWORD": "p" * 48,
     "STALWART_INBOUND_SECRET": "h" * 48,
     "STALWART_INBOUND_HOST": "veilix-prod-api",
     "STALWART_AUTHSERV_ID": "mx.veilix.fr",
@@ -1029,7 +1029,10 @@ def test_configuration_production_complete_demarre_sans_mailgun():
     ({"STALWART_INBOUND_SECRET": "court"}, "STALWART_INBOUND_SECRET"),
     ({"STALWART_INBOUND_HOST": ""}, "STALWART_INBOUND_HOST"),
     ({"STALWART_SMTP_PASSWORD": ""}, "STALWART_SMTP"),
+    ({"STALWART_SMTP_PASSWORD": "p" * 31}, "STALWART_SMTP_PASSWORD"),
     ({"STALWART_SMTP_HOST": ""}, "STALWART_SMTP"),
+    ({"STRIPE_WEBHOOK_SECRET": "whsec_" + "w" * 25}, "STRIPE_WEBHOOK_SECRET"),
+    ({"STATS_API_TOKEN": "s" * 31}, "STATS_API_TOKEN"),
     ({"STALWART_AUTHSERV_ID": ""}, "STALWART_AUTHSERV_ID"),
     ({"BOUNCE_ADDRESS": ""}, "BOUNCE_ADDRESS"),
     ({"BOUNCE_ADDRESS": "bounces@autre.example"}, "BOUNCE_ADDRESS"),
@@ -1041,6 +1044,16 @@ def test_configuration_production(reglages, message):
     resultat = demarrer(**reglages)
     assert resultat.returncode != 0
     assert message in resultat.stderr
+
+
+def test_secrets_partages_assez_longs_acceptes_en_production():
+    resultat = demarrer(STALWART_SMTP_PASSWORD="p" * 32, STRIPE_WEBHOOK_SECRET="whsec_" + "w" * 32, STATS_API_TOKEN="s" * 32)
+    assert resultat.returncode == 0, resultat.stderr
+
+
+def test_secrets_partages_courts_toleres_hors_production():
+    resultat = demarrer(APP_ENV="development", KEK_PROVIDER="local", STALWART_SMTP_PASSWORD="court", STRIPE_WEBHOOK_SECRET="whsec_court", STATS_API_TOKEN="court")
+    assert resultat.returncode == 0, resultat.stderr
 
 
 @pytest.mark.parametrize("valeur, attendu", [(None, 480), ("120", 120)])
