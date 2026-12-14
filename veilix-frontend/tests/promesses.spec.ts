@@ -197,3 +197,10 @@ test('la file d’attente et les empreintes gardées après une suppression pour
   expect(retention('en')).toContain('suspended for complaints')
   expect(retention('en')).toContain('HMAC fingerprint of its destination addresses')
 })
+
+test('le README donne Stalwart comme fournisseur d’e-mail par défaut', () => {
+  expect(read('README.md')).not.toContain('reste la valeur par défaut')
+  expect(read('README.en.md')).not.toContain('stays the default')
+  expect(read('README.md')).toContain('`stalwart` par défaut')
+  expect(read('README.en.md')).toContain('`stalwart` by default')
+})
