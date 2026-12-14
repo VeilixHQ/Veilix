@@ -61,6 +61,26 @@ for stack in ("app", "mail", "edge"):
                 binding = (definition.get("driver_opts") or {}).get("com.docker.network.bridge.host_binding_ipv4")
                 if binding != "127.0.0.1":
                     problems.append(f"{stack}/{net} : réseau sans publication par défaut sur 127.0.0.1")
+app = json.loads((tmp / "app.json").read_text())["services"]
+api_env = app["api"].get("environment") or {}
+for var in ("POSTGRES_PASSWORD", "DB_APP_PASSWORD"):
+    if api_env.get(var):
+        problems.append(f"app/api : {var} transmis à l'API")
+if not str(api_env.get("DATABASE_URL", "")).startswith("postgresql://veilix_api:"):
+    problems.append("app/api : l'API ne se connecte pas avec le rôle d'exécution veilix_api")
+migrate = app.get("migrate")
+if migrate is None:
+    problems.append("app : aucun service de migration")
+else:
+    migrate_env = migrate.get("environment") or {}
+    if not str(migrate_env.get("DATABASE_URL", "")).startswith("postgresql://veilix_app:"):
+        problems.append("app/migrate : les migrations ne tournent pas avec veilix_app")
+    if migrate_env.get("POSTGRES_PASSWORD"):
+        problems.append("app/migrate : POSTGRES_PASSWORD transmis aux migrations")
+    if migrate.get("image") != app["api"].get("image"):
+        problems.append("app/migrate : image différente de celle de l'API")
+    if (app["api"].get("depends_on") or {}).get("migrate", {}).get("condition") != "service_completed_successfully":
+        problems.append("app/api : démarre sans attendre la fin des migrations")
 for problem in sorted(set(problems)):
     print(problem, file=sys.stderr)
 sys.exit(1 if problems else 0)
@@ -68,3 +88,4 @@ PY
 
 echo "OK : aucun conteneur limité en mémoire ne peut utiliser le swap"
 echo "OK : aucun port publié hors de 127.0.0.1, sauf le SMTP de Stalwart"
+echo "OK : API sans droits sur le schéma ni mot de passe du superutilisateur"

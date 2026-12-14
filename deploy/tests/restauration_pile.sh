@@ -42,7 +42,7 @@ start_db() {
 }
 
 db_roles() {
-	cd "$here/app" && sed -n -E 's/^DB_[A-Z]+_PASSWORD=//p' "$stack" | ./db-roles.sh "$db" >/dev/null
+	cd "$here/app" && { sed -n 's/^DB_APP_PASSWORD=//p' "$stack"; sed -n 's/^DB_API_PASSWORD=//p' "$stack"; } | ./db-roles.sh "$db" >/dev/null
 }
 
 age-keygen -o "$tmp/key.txt" 2>/dev/null
@@ -74,6 +74,10 @@ check_restored() {
 	[ "$(sql "SELECT string_agg(DISTINCT tableowner, ',') FROM pg_tables WHERE schemaname = 'public'")" = "veilix_app" ] || fail "$1 : tables restaurées hors de veilix_app"
 	[ "$(sql "SELECT nextval('public.comptes_id_seq')")" = "4" ] || fail "$1 : séquence non restaurée"
 	[ "$(sql "SELECT rolpassword IS NULL FROM pg_authid WHERE rolname = 'veilix'")" = "t" ] || fail "$1 : mot de passe du superutilisateur rétabli"
+	[ "$(docker exec "$db" psql -tA -U veilix_api -d veilix -c "SELECT count(*) FROM public.comptes" 2>/dev/null)" = "3" ] || fail "$1 : lignes restaurées illisibles par veilix_api"
+	if docker exec "$db" psql -q -U veilix_api -d veilix -c "DROP TABLE public.comptes" >/dev/null 2>&1; then
+		fail "$1 : veilix_api peut supprimer une table restaurée"
+	fi
 }
 
 compose stop api web >/dev/null 2>&1 || true
@@ -90,4 +94,4 @@ db_roles
 db_roles
 check_restored "restauration sur une pile neuve"
 
-echo "OK : procédure de restauration du README déroulée sur la pile de deploy/app (sur place et sur une pile neuve) : données et version du schéma de la sauvegarde, tables postérieures supprimées, objets à veilix_app, superutilisateur sans mot de passe"
+echo "OK : procédure de restauration du README déroulée sur la pile de deploy/app (sur place et sur une pile neuve) : données et version du schéma de la sauvegarde, tables postérieures supprimées, objets à veilix_app, lignes accessibles à veilix_api sans droit sur le schéma, superutilisateur sans mot de passe"
