@@ -5,6 +5,12 @@ import { SHARED_IDLE_LIMIT_MS, clearTabIdentity, forgetIdentity, getDeviceMode, 
 const COUNTDOWN_S = 30
 const ACTIVITY_SHARE_INTERVAL_MS = 10 * 1000
 
+let activeWatchers = 0
+
+export function inactivityWatched(): boolean {
+  return activeWatchers > 0
+}
+
 type Options = {
   shared?: boolean
   onExpire?: () => void
@@ -76,6 +82,7 @@ export function useInactivityTimeout({ shared, onExpire }: Options = {}) {
   useEffect(() => {
     const active = shared ?? getDeviceMode() === 'shared'
     if (sessionExpired || !active) return
+    activeWatchers += 1
     const events = ['mousemove', 'keydown', 'click', 'scroll', 'touchstart']
     events.forEach(e => window.addEventListener(e, handleActivity, { passive: true }))
     const stopListening = onSessionChange(change => {
@@ -88,6 +95,7 @@ export function useInactivityTimeout({ shared, onExpire }: Options = {}) {
     })
     warningTimer.current = setTimeout(startCountdown, SHARED_IDLE_LIMIT_MS)
     return () => {
+      activeWatchers -= 1
       events.forEach(e => window.removeEventListener(e, handleActivity))
       stopListening()
       stopTimers()

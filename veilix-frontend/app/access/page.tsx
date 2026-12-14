@@ -1,5 +1,5 @@
 'use client'
-import { useState, useEffect, useRef, Suspense } from 'react'
+import { useState, useEffect, useRef, useSyncExternalStore, Suspense } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useAuth } from '@/hooks/useAuth'
 import '@/components/app/app.css'
@@ -14,6 +14,7 @@ import '@/components/app/access.css'
 import { Input } from '@/components/Input'
 import {
   generateIdentity,
+  getDeviceMode,
   restoreIdentityFromSeed,
   saveIdentity,
   type VeilixIdentity,
@@ -28,6 +29,10 @@ import { useLang } from '@/hooks/useLang'
 
 type Step = 'choice' | 'open' | 'code' | 'generating' | 'method' | 'passkey' | 'file' | 'reveal' | 'confirm' | 'contact' | 'restore'
 type PlanChoice = 'pro-yearly' | 'pro-monthly' | 'pack'
+
+const subscribeDeviceMode = () => () => {}
+const readSharedDevice = () => getDeviceMode() === 'shared'
+const serverSharedDevice = () => false
 
 function DeviceChoice({ lang, shared, onChange }: { lang: 'fr' | 'en'; shared: boolean; onChange: (value: boolean) => void }) {
   const title = lang === 'fr' ? 'Appareil partagé ou public' : 'Shared or public device'
@@ -54,7 +59,9 @@ function AccessContent() {
   const requestedPlan = searchParams.get('plan')
   const initialPlan: PlanChoice = requestedPlan === 'pack' ? 'pack' : searchParams.get('billing') === 'monthly' ? 'pro-monthly' : 'pro-yearly'
   const [selectedPlan, setSelectedPlan] = useState<PlanChoice>(initialPlan)
-  const [sharedDevice, setSharedDevice] = useState(false)
+  const deviceAlreadyShared = useSyncExternalStore(subscribeDeviceMode, readSharedDevice, serverSharedDevice)
+  const [sharedChoice, setSharedDevice] = useState<boolean | null>(null)
+  const sharedDevice = sharedChoice ?? deviceAlreadyShared
   const [packLeft, setPackLeft] = useState<boolean | null>(null)
   const [privateBetaOpen, setPrivateBetaOpen] = useState(false)
   const [showAllMethods, setShowAllMethods] = useState(false)

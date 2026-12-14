@@ -55,6 +55,10 @@ function writeTimestamp(key: string): void {
   }
 }
 
+export function sharedIdleRemainingMs(): number {
+  return SHARED_IDLE_LIMIT_MS - (Date.now() - readTimestamp(ACTIVITY_KEY))
+}
+
 export function recordActivity(): void {
   if (getDeviceMode() === 'shared') writeTimestamp(ACTIVITY_KEY)
 }
