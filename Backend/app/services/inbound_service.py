@@ -447,25 +447,27 @@ def _reply(db: Session, token: str, sender: str, message: InboundMessage) -> dic
     }
     attachments = []
     removed = []
+    unverifiable = []
     oversized = _oversized(message.attachments)
     for index, item in enumerate([] if oversized else message.attachments[:MAX_ATTACHMENTS], start=1):
-        cleaned = scrubber.attachment(item, index)
-        if cleaned is None:
-            removed.append(privacy.safe_filename(scrubber.text(item[0]), f"piece-{index}"))
-        else:
+        cleaned, verdict = scrubber.screen(item, index)
+        if cleaned is not None:
             attachments.append(cleaned)
+            continue
+        name = privacy.safe_filename(scrubber.text(item[0]), f"piece-{index}")
+        (unverifiable if verdict == privacy.UNVERIFIABLE else removed).append(name)
     outbound_id = _outbound_id(message.dedupe_key, "reply")
     if outbound_id:
         data["h:Message-Id"] = outbound_id
     html, fallback = scrubber.html(action_service.strip_links(message.html))
     files = _content(scrubber.text(action_service.strip_links(message.text)) or fallback, html, attachments, data, oversized)
-    if removed:
+    if removed or unverifiable:
         _with_notice(data, REMOVED_ATTACHMENT_NOTICE)
-        logger.warning("Réponse : %d pièce(s) jointe(s) retirée(s), elles contenaient l'adresse réelle du titulaire.", len(removed))
+        logger.warning("Réponse : pièce(s) jointe(s) retirée(s) : %d contenant l'adresse réelle du titulaire, %d impossible(s) à vérifier.", len(removed), len(unverifiable))
     sent = _send(data, files, domain_service.sending_domain_for(db, alias), domain_service.signer_for(db, alias))
-    if removed:
+    if removed or unverifiable:
         try:
-            email_service.send_reply_attachments_removed(owner, alias.alias_email, correspondent, removed)
+            email_service.send_reply_attachments_removed(owner, alias.alias_email, correspondent, removed, unverifiable)
         except Exception as exc:
             logger.error("Envoi de l'avis de pièces jointes retirées impossible : %s", type(exc).__name__)
     logger.info("Réponse envoyée depuis l'alias (%d pièce(s) jointe(s)).", sent)

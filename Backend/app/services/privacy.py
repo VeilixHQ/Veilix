@@ -3,6 +3,7 @@ import bz2
 import html as html_lib
 import io
 import re
+import tarfile
 import zipfile
 import zlib
 from email import message_from_bytes, policy as email_policy
@@ -26,10 +27,45 @@ COMPRESSED_FORMATS = (
 INFLATE_WINDOW = 65536
 CONTAINER_MAGICS = (ZIP_MAGIC, PDF_MAGIC, *(magic for magic, _, _ in COMPRESSED_FORMATS))
 SHORT_DECODED_BYTES = 256
+REVEALS = "reveals"
+UNVERIFIABLE = "unverifiable"
+OPAQUE_MAGICS = (
+    b"\xfd7zXZ\x00",
+    b"7z\xbc\xaf\x27\x1c",
+    b"Rar!\x1a\x07",
+    b"\x28\xb5\x2f\xfd",
+    b"\x04\x22\x4d\x18",
+    b"LZIP",
+    b"MSCF\x00\x00\x00\x00",
+)
+ZSTD_SKIPPABLE = b"\x2a\x4d\x18"
+DER_SEQUENCE = 0x30
+PKCS12_VERSION = b"\x02\x01\x03"
+CMS_OPAQUE_TYPES = (
+    b"\x06\x09\x2a\x86\x48\x86\xf7\x0d\x01\x07\x03",
+    b"\x06\x09\x2a\x86\x48\x86\xf7\x0d\x01\x07\x06",
+)
+PKCS7_DATA = b"\x06\x09\x2a\x86\x48\x86\xf7\x0d\x01\x07\x01"
+DER_HEADER_BYTES = 32
+PGP_PKESK = 1
+PGP_SKESK = 3
+PGP_COMPRESSED = 8
+PGP_PUBLIC_KEY_ALGORITHMS = (1, 2, 3, 16, 18, 22, 25, 26, 27, 28)
+PGP_SYMMETRIC_ALGORITHMS = range(1, 14)
+PGP_S2K_TYPES = (0, 1, 3, 4)
+PGP_AEAD_MODES = (1, 2, 3)
+PGP_FINGERPRINT_FIELDS = (0, 21, 33)
+PGP_KEY_VERSIONS = (4, 6)
+UNIX_COMPRESS_MAGIC = b"\x1f\x9d"
+ZLIB_PROBE_BYTES = 4096
+ZLIB_PROBE_OUTPUT = 1024
+TAR_MAGIC_OFFSET = 257
+TAR_MAGIC = b"ustar"
 _FOLDING = re.compile(rb"\r?\n[ \t]")
 _TAG = re.compile(r"<[^>]*>")
 _BLOCK_END = re.compile(r"(?i)<br\s*/?>|</(p|div|li|tr|h[1-6]|blockquote)>")
 _PDF_STREAM = re.compile(rb"stream\r?\n(.*?)endstream", re.S)
+_PGP_ARMORED_MESSAGE = re.compile(rb"(?im)(?:^|\\n|<br\s*/?>|[\"'])[ \t>]*-----begin pgp message-----[ \t]*(?:\r?$|\\r|\\n|<br)")
 _ENCODED_BREAK = rb"(?:[ \t]*(?:\r\n?|\n|\\r\\n|\\n|\\r|<[bB][rR]\s*/?>)+[ \t>|]*)"
 _ENCODED_RUN = re.compile(rb"[A-Za-z0-9+/_-]{16,}=*(?:" + _ENCODED_BREAK + rb"[A-Za-z0-9+/_-]+=*)*+")
 _ENCODED_SEPARATOR = re.compile(_ENCODED_BREAK)
@@ -39,6 +75,113 @@ _URL_SAFE_ALPHABET = bytes.maketrans(b"-_", b"+/")
 
 class _TooLarge(Exception):
     pass
+
+
+class _Opaque(Exception):
+    pass
+
+
+def _der_length(value: bytes, position: int) -> int | None:
+    if position >= len(value):
+        return None
+    first = value[position]
+    if first <= 0x80:
+        return position + 1
+    count = first & 0x7F
+    return position + 1 + count if 0 < count <= 4 else None
+
+
+def _encrypted_der(value: bytes) -> bool:
+    if not value or value[0] != DER_SEQUENCE:
+        return False
+    body = _der_length(value, 1)
+    if body is None:
+        return False
+    head = value[body:body + DER_HEADER_BYTES]
+    if head.startswith(PKCS12_VERSION) and PKCS7_DATA in head:
+        return True
+    return head.startswith(CMS_OPAQUE_TYPES)
+
+
+def _pgp_header(value: bytes) -> tuple[int, int, int | None] | None:
+    first = value[0]
+    if first & 0x40:
+        tag = first & 0x3F
+        octet = value[1]
+        if octet < 192:
+            return tag, 2, octet
+        if octet < 224:
+            return tag, 3, ((octet - 192) << 8) + value[2] + 192
+        if octet == 255:
+            return tag, 6, int.from_bytes(value[2:6], "big")
+        return (tag, 2, None) if tag == PGP_COMPRESSED else None
+    tag = (first >> 2) & 0x0F
+    kind = first & 0x03
+    if kind == 3:
+        return tag, 1, None
+    size = 1 << kind
+    return tag, 1 + size, int.from_bytes(value[1:1 + size], "big")
+
+
+def _pgp_session_key(tag: int, body: bytes) -> bool:
+    if len(body) < 12:
+        return False
+    version = body[0]
+    if tag == PGP_PKESK:
+        if version == 3:
+            return body[9] in PGP_PUBLIC_KEY_ALGORITHMS
+        return version == 6 and body[1] in PGP_FINGERPRINT_FIELDS and (body[1] == 0 or body[2] in PGP_KEY_VERSIONS)
+    if version == 4:
+        return body[1] in PGP_SYMMETRIC_ALGORITHMS and body[2] in PGP_S2K_TYPES
+    if version == 5:
+        return body[1] in PGP_SYMMETRIC_ALGORITHMS and body[2] in PGP_AEAD_MODES
+    return version == 6 and body[2] in PGP_SYMMETRIC_ALGORITHMS and body[3] in PGP_AEAD_MODES
+
+
+def _pgp_compressed(body: bytes) -> bool:
+    algorithm, data = body[:1], body[1:]
+    if algorithm == b"\x01":
+        return _inflates(data, -15)
+    if algorithm == b"\x02":
+        return _zlib_stream(data)
+    return algorithm == b"\x03" and data.startswith(b"BZh")
+
+
+def _pgp_opaque(value: bytes) -> bool:
+    if len(value) < 3 or not value[0] & 0x80:
+        return False
+    header = _pgp_header(value)
+    if header is None:
+        return False
+    tag, start, length = header
+    if length is not None and not 0 < length <= len(value) - start:
+        return False
+    body = value[start:]
+    if tag in (PGP_PKESK, PGP_SKESK):
+        return _pgp_session_key(tag, body)
+    return tag == PGP_COMPRESSED and _pgp_compressed(body)
+
+
+def _inflates(value: bytes, wbits: int) -> bool:
+    try:
+        zlib.decompressobj(wbits=wbits).decompress(value[:ZLIB_PROBE_BYTES], ZLIB_PROBE_OUTPUT)
+    except zlib.error:
+        return False
+    return True
+
+
+def _zlib_stream(value: bytes) -> bool:
+    if len(value) < 3 or value[0] & 0x0F != 8 or value[0] >> 4 > 7 or ((value[0] << 8) | value[1]) % 31:
+        return False
+    return _inflates(value, 15)
+
+
+def _opaque(value: bytes, whole: bool) -> bool:
+    if value.startswith(OPAQUE_MAGICS) or (value[:1] and value[0] & 0xF0 == 0x50 and value[1:4] == ZSTD_SKIPPABLE):
+        return True
+    if _PGP_ARMORED_MESSAGE.search(value[:65536]) or _encrypted_der(value):
+        return True
+    return whole and (value.startswith(UNIX_COMPRESS_MAGIC) or _pgp_opaque(value) or _zlib_stream(value))
 
 
 def _variants(address: str) -> list[str]:
@@ -142,15 +285,21 @@ class Scrubber:
         lowered = value.lower()
         return any(needle in lowered for needle in self._needles)
 
-    def _inspect(self, value: bytes, budget: list[int], depth: int = 0) -> bool:
+    def _inspect(self, value: bytes, budget: list[int], depth: int = 0, whole: bool = True) -> bool:
         budget[0] -= len(value)
         if budget[0] < 0:
             raise _TooLarge()
         if self._found_bytes(value):
             return True
+        if _opaque(value, whole):
+            raise _Opaque()
         if depth <= 2:
             if value.startswith(ZIP_MAGIC):
                 return self._inspect_zip(value, budget, depth)
+            if value[TAR_MAGIC_OFFSET:TAR_MAGIC_OFFSET + len(TAR_MAGIC)] == TAR_MAGIC:
+                found = self._inspect_tar(value, budget, depth)
+                if found is not None:
+                    return found
             if value.startswith(PDF_MAGIC):
                 return self._inspect_pdf(value, budget, depth)
             for magic, opener, trailer in COMPRESSED_FORMATS:
@@ -204,9 +353,9 @@ class Scrubber:
                 data = _decoded(chunk)
                 if len(data) < SHORT_DECODED_BYTES and not data.startswith(CONTAINER_MAGICS):
                     short.append(data)
-                elif self._inspect(data, budget, depth):
+                elif self._inspect(data, budget, depth, whole=False):
                     return True
-        return bool(short) and self._inspect(b"\x01".join(short), budget, depth)
+        return bool(short) and self._inspect(b"\x01".join(short), budget, depth, whole=False)
 
     def _inspect_zip(self, value: bytes, budget: list[int], depth: int) -> bool:
         try:
@@ -217,16 +366,35 @@ class Scrubber:
                 for info in entries:
                     if info.is_dir():
                         continue
+                    if info.flag_bits & 0x1:
+                        raise _Opaque()
                     if info.file_size > budget[0]:
                         raise _TooLarge()
                     try:
                         data = archive.read(info)
                     except (RuntimeError, NotImplementedError):
-                        continue
+                        raise _Opaque()
                     if self._inspect(data, budget, depth + 1):
                         return True
         except (zipfile.BadZipFile, zipfile.LargeZipFile, zlib.error, ValueError, OSError, EOFError):
             return False
+        return False
+
+    def _inspect_tar(self, value: bytes, budget: list[int], depth: int) -> bool | None:
+        try:
+            with tarfile.open(fileobj=io.BytesIO(value), mode="r:") as archive:
+                for count, member in enumerate(archive, start=1):
+                    if count > MAX_ARCHIVE_ENTRIES:
+                        raise _TooLarge()
+                    if not member.isfile():
+                        continue
+                    if member.size > budget[0]:
+                        raise _TooLarge()
+                    stream = archive.extractfile(member)
+                    if stream is not None and self._inspect(stream.read(), budget, depth + 1):
+                        return True
+        except (tarfile.TarError, ValueError, OSError, EOFError):
+            return None
         return False
 
     def _inspect_pdf(self, value: bytes, budget: list[int], depth: int) -> bool:
@@ -236,7 +404,7 @@ class Scrubber:
                 data = inflater.decompress(match.group(1), max(budget[0], 0) + 1)
             except zlib.error:
                 continue
-            if self._inspect(data, budget, depth + 1):
+            if self._inspect(data, budget, depth + 1, whole=False):
                 return True
         return False
 
@@ -263,13 +431,16 @@ class Scrubber:
                 return True
         return delegated
 
-    def reveals(self, value: bytes) -> bool:
+    def assess(self, value: bytes) -> str | None:
         if not self._guarded or not value:
-            return False
+            return None
         try:
-            return self._inspect(value, [MAX_INSPECTED_BYTES])
-        except _TooLarge:
-            return True
+            return REVEALS if self._inspect(value, [MAX_INSPECTED_BYTES]) else None
+        except (_TooLarge, _Opaque):
+            return UNVERIFIABLE
+
+    def reveals(self, value: bytes) -> bool:
+        return self.assess(value) is not None
 
     def _rewrite_office(self, content: bytes) -> bytes | None:
         try:
@@ -288,7 +459,7 @@ class Scrubber:
         except (zipfile.BadZipFile, zipfile.LargeZipFile, zlib.error, RuntimeError, NotImplementedError, ValueError, OSError, EOFError):
             return None
 
-    def attachment(self, item: tuple[str, bytes, str], index: int) -> tuple[str, bytes, str] | None:
+    def screen(self, item: tuple[str, bytes, str], index: int) -> tuple[tuple[str, bytes, str] | None, str | None]:
         filename, content, content_type = item
         name = safe_filename(self.text(filename), f"piece-{index}")
         if is_calendar(filename, content_type):
@@ -297,9 +468,15 @@ class Scrubber:
             content = self.content(content)
         elif is_office(filename, content):
             content = self._rewrite_office(content)
-        if content is None or self.reveals(content):
-            return None
-        return name, content, content_type
+        if content is None:
+            return None, UNVERIFIABLE
+        verdict = self.assess(content)
+        if verdict is not None:
+            return None, verdict
+        return (name, content, content_type), None
+
+    def attachment(self, item: tuple[str, bytes, str], index: int) -> tuple[str, bytes, str] | None:
+        return self.screen(item, index)[0]
 
 
 def redirect_organizer(item: tuple[str, bytes, str], organizer: str, reply_address: str) -> tuple[str, bytes, str]:

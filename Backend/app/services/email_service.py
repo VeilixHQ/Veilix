@@ -373,18 +373,41 @@ def send_pack_sold_out(to_email: str, pricing_url: str) -> None:
     ))
 
 
-def send_reply_attachments_removed(to_email: str, alias_email: str, correspondent: str, filenames: list[str]) -> None:
-    listing = "\n".join(f"- {name}" for name in filenames)
+def _listing(filenames: list[str]) -> str:
+    return "\n".join(f"- {name}" for name in filenames)
+
+
+def send_reply_attachments_removed(to_email: str, alias_email: str, correspondent: str, filenames: list[str], unverifiable: list[str] = ()) -> None:
+    french, english = [], []
+    if filenames:
+        french.append(
+            "Ces pièces jointes ont été retirées car elles contenaient votre adresse personnelle :\n\n"
+            f"{_listing(filenames)}\n\n"
+            "Retirez votre adresse de ces fichiers puis renvoyez-les si nécessaire."
+        )
+        english.append(f"These attachments were removed because they contained your personal address:\n\n{_listing(filenames)}")
+    if unverifiable:
+        french.append(
+            "Ces pièces jointes ont été retirées car Veilix ne peut pas vérifier qu'elles ne contiennent pas votre adresse personnelle "
+            "(archive chiffrée ou protégée par mot de passe, format de compression non pris en charge, fichier chiffré) :\n\n"
+            f"{_listing(unverifiable)}\n\n"
+            "Envoyez-les si nécessaire dans un format ordinaire : ZIP sans mot de passe, PDF, image ou texte."
+        )
+        english.append(
+            "These attachments were removed because Veilix cannot check that they do not contain your personal address "
+            "(encrypted or password-protected archive, unsupported compression format, encrypted file):\n\n"
+            f"{_listing(unverifiable)}\n\n"
+            "If needed, send them in an ordinary format: ZIP without a password, PDF, image or text."
+        )
     _send_text(to_email, "Pièces jointes retirées de votre réponse via Veilix", (
         "Bonjour,\n\n"
         f"Votre réponse envoyée depuis l'alias {alias_email} à {correspondent} est bien partie, "
-        "mais ces pièces jointes ont été retirées car elles contenaient votre adresse personnelle :\n\n"
-        f"{listing}\n\n"
-        "Retirez votre adresse de ces fichiers puis renvoyez-les si nécessaire.\n\n"
-        "--\n\n"
+        "mais certaines pièces jointes ont été retirées.\n\n"
+        + "\n\n".join(french)
+        + "\n\n--\n\n"
         f"Your reply sent from your alias {alias_email} to {correspondent} was delivered, "
-        "but these attachments were removed because they contained your personal address:\n\n"
-        f"{listing}"
+        "but some attachments were removed.\n\n"
+        + "\n\n".join(english)
     ))
 
 
