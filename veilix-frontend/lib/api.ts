@@ -71,7 +71,7 @@ export async function checkAccessCode(accessCode: string): Promise<{ valid: bool
 
 export type RecoveryKind = 'passkey' | 'file'
 export type RecoveryPayload = { kind: RecoveryKind; lookup_id: string; sealed_secret: string; label?: string | null; public_key?: string; public_key_alg?: number }
-export type RecoveryMethod = { id: number; kind: RecoveryKind; label: string | null; created_at: string; last_used_at: string | null; needs_renewal?: boolean }
+export type RecoveryMethod = { id: number; kind: RecoveryKind; label: string | null; created_at: string; last_used_at: string | null; needs_renewal?: boolean; renewal_deadline?: string | null }
 export type PasskeyAssertion = { client_data_json: string; authenticator_data: string; signature: string }
 
 export async function registerKey(keyId: string, accessCode: string | null, contactEmail?: string, recovery?: RecoveryPayload | null, additionalRecovery?: RecoveryPayload | null): Promise<{ recovery_saved?: boolean | null }> {
