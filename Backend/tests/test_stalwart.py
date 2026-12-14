@@ -813,7 +813,7 @@ def test_configuration_mailgun_jamais_consultee(client_stalwart, stalwart, alias
     assert len(stalwart.remises) == 1
 
 
-def test_secours_mailgun_en_mode_stalwart_sans_verdicts(client_stalwart, stalwart, alias, monkeypatch):
+def test_reception_mailgun_fermee_en_mode_stalwart(client_stalwart, stalwart, alias, monkeypatch):
     from app.core import config
     from app.services import mailgun_settings
     from tests.conftest import signature_mailgun
@@ -829,9 +829,54 @@ def test_secours_mailgun_en_mode_stalwart_sans_verdicts(client_stalwart, stalwar
         "subject": "Facture de novembre",
         "body-plain": "Bonjour",
     }
-    assert client_stalwart.post("/email/inbound", data=data).json() == {"status": "forwarded"}
-    [remise] = stalwart.remises
-    assert remise.message["Subject"].startswith("[Expéditeur non vérifié] ")
+    assert client_stalwart.post("/email/inbound", data=data).status_code == 404
+    assert stalwart.remises == []
+
+
+def test_evenements_mailgun_fermes_en_mode_stalwart(client_stalwart, stalwart, alias, db):
+    from tests.conftest import signature_mailgun
+
+    evenement = {"event": "failed", "severity": "permanent", "recipient": ADRESSE_REELLE, "message": {"headers": {"from": f"x via Veilix <{alias['alias_email']}>", "to": ADRESSE_REELLE, "subject": "x"}}}
+    assert client_stalwart.post("/email/events", json={"signature": signature_mailgun(), "event-data": evenement}).status_code == 404
+    assert client_stalwart.get("/email/events").status_code == 404
+    assert client_stalwart.get("/email/inbound").status_code == 404
+    assert sante(db) is None
+
+
+def _appel_brut(chemin):
+    from app.main import app
+
+    lectures = []
+    statuts = []
+
+    async def recevoir():
+        lectures.append(chemin)
+        return {"type": "http.request", "body": b"a=1", "more_body": False}
+
+    async def envoyer(message):
+        if message["type"] == "http.response.start":
+            statuts.append(message["status"])
+
+    entetes_http = [(b"host", b"testserver"), (b"content-type", b"application/x-www-form-urlencoded"), (b"content-length", b"3")]
+    scope = {"type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": "POST", "scheme": "http", "path": chemin, "raw_path": chemin.encode(), "query_string": b"", "root_path": "", "headers": entetes_http, "client": ("127.0.0.1", 1), "server": ("testserver", 80)}
+    asyncio.run(app(scope, recevoir, envoyer))
+    return statuts, lectures
+
+
+@pytest.mark.parametrize("chemin", ["/email/inbound", "/email/events"])
+def test_routes_mailgun_fermees_sans_lire_le_corps(stalwart, monkeypatch, chemin):
+    from app.core import config
+
+    assert _appel_brut(chemin) == ([404], [])
+    monkeypatch.setattr(config, "EMAIL_PROVIDER", "mailgun")
+    statuts, lectures = _appel_brut(chemin)
+    assert statuts != [404] and lectures
+
+
+def test_gabarit_de_production_sans_mailgun():
+    lignes = (BACKEND.parent / "deploy" / "app" / "env.example").read_text(encoding="utf-8").splitlines()
+    assert "EMAIL_PROVIDER=stalwart" in lignes
+    assert not [ligne for ligne in lignes if ligne.startswith("MAILGUN_")]
 
 
 def test_aucune_adresse_ni_ip_dans_les_journaux(client_stalwart, stalwart, alias, caplog, smtp):

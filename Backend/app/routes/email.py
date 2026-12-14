@@ -4,6 +4,8 @@ import logging
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
+from fastapi.routing import APIRoute
+from starlette.routing import Match
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import FormData, UploadFile
 from sqlalchemy.orm import Session
@@ -16,7 +18,15 @@ from app.services.inbound_service import InboundMessage
 
 logger = logging.getLogger("veilix.email")
 
-router = APIRouter(tags=["Email"])
+
+class MailgunRoute(APIRoute):
+    def matches(self, scope):
+        if config.EMAIL_PROVIDER != "mailgun":
+            return Match.NONE, {}
+        return super().matches(scope)
+
+
+router = APIRouter(tags=["Email"], route_class=MailgunRoute)
 
 MAX_BODY_BYTES = 40 * 1024 * 1024
 MAX_EVENT_BYTES = 1024 * 1024
