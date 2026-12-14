@@ -33,13 +33,13 @@ def list_all(key: Key = Depends(get_current_key), db: Session = Depends(get_db))
     return [_response(db, domain) for domain in domain_service.list_domains(db, key)]
 
 
-@router.post("/domains", response_model=DomainResponse)
+@router.post("/domains", response_model=DomainResponse, dependencies=[Depends(require_key_header)])
 def add(body: AddDomainRequest, key: Key = Depends(get_current_key), key_id_str: str = Depends(get_current_key_id_str), db: Session = Depends(get_db)):
     enforce_daily_limit(key_id_str)
     return _response(db, domain_service.add_domain(db, key, body.domain))
 
 
-@router.post("/domains/{domain_id}/verify", response_model=DomainCheckResponse)
+@router.post("/domains/{domain_id}/verify", response_model=DomainCheckResponse, dependencies=[Depends(require_key_header)])
 def verify(domain_id: int, key: Key = Depends(get_current_key), key_id_str: str = Depends(get_current_key_id_str), db: Session = Depends(get_db)):
     enforce_daily_limit(key_id_str)
     domain, status = domain_service.verify_domain(db, key, domain_id)
@@ -53,7 +53,7 @@ def catch_all(domain_id: int, body: CatchAllRequest, key: Key = Depends(get_curr
     return _response(db, domain)
 
 
-@router.delete("/domains/{domain_id}")
+@router.delete("/domains/{domain_id}", dependencies=[Depends(require_key_header)])
 def remove(domain_id: int, key: Key = Depends(get_current_key), key_id_str: str = Depends(get_current_key_id_str), db: Session = Depends(get_db)):
     enforce_daily_limit(key_id_str)
     domain_service.remove_domain(db, key, domain_id)
