@@ -74,6 +74,8 @@ from sqlalchemy import create_engine, text
 @pytest.fixture(scope="session", autouse=True)
 def base_de_test():
     url = make_url(os.environ["DATABASE_URL"])
+    if url.drivername == "postgresql":
+        url = url.set(drivername="postgresql+psycopg2")
     if not (url.database or "").startswith(TEST_DB_PREFIX):
         raise RuntimeError(f"Refus de lancer les tests sur la base « {url.database} » : son nom doit commencer par « {TEST_DB_PREFIX} ».")
     admin = create_engine(url.set(database="postgres"), isolation_level="AUTOCOMMIT")

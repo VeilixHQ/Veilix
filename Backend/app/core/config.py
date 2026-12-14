@@ -81,6 +81,8 @@ if not DATABASE_URL:
     raise RuntimeError("DATABASE_URL manquante dans les variables d'environnement (.env).")
 if DATABASE_URL.startswith("postgres://"):
     DATABASE_URL = "postgresql://" + DATABASE_URL[len("postgres://"):]
+if DATABASE_URL.startswith("postgresql://"):
+    DATABASE_URL = "postgresql+psycopg2://" + DATABASE_URL[len("postgresql://"):]
 if KEK_PROVIDER not in ("local", "transit", "scaleway"):
     raise RuntimeError("KEK_PROVIDER doit valoir « local », « transit » ou « scaleway ».")
 if KEK_PROVIDER == "transit" and not (KEK_TRANSIT_ADDR and KEK_TRANSIT_TOKEN):
