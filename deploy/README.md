@@ -134,21 +134,29 @@ docker compose --env-file prod.env exec api python -m scripts.chiffrement_par_co
 
 En production, l'API ne relit que les clés de compte enveloppées par le fournisseur configuré : une clé restée en local renvoie 503 jusqu'à ce `--rewrap`, seul chemin qui relit encore les autres fournisseurs. La même commande lie chaque clé de compte à son compte et réécrit les données chiffrées au format lié à leur colonne (`v4:`). Après le déploiement de ce format, lancez-la, puis vérifiez que `--dry-run` affiche `Champs à convertir : 0. Clés à ré-envelopper : 0.` ; ensuite seulement, `ENCRYPTION_BOUND_ONLY=true` fait refuser les anciens formats (désactivé par défaut).
 
-L'API se connecte avec le compte `veilix_app`, propriétaire de la base mais sans aucun privilège d'administration : une faille dans l'API ne permet ni d'exécuter des commandes, ni de lire des fichiers du conteneur. `veilix` reste le superutilisateur, utilisable seulement depuis l'intérieur du conteneur (sauvegardes, maintenance). Renseignez `DB_APP_PASSWORD` (au moins 32 caractères alphanumériques), démarrez la base seule, créez le compte, puis lancez toute la pile :
+Trois comptes PostgreSQL, sans aucun privilège d'administration pour les deux premiers :
+
+- `veilix_api`, le compte de l'API : lecture et écriture des lignes, rien d'autre. Une faille dans l'API ne permet ni de modifier le schéma (créer, modifier, vider ou supprimer une table, créer une fonction ou un déclencheur), ni d'exécuter des commandes, ni de lire des fichiers du conteneur.
+- `veilix_app`, propriétaire de la base et du schéma, utilisé seulement par le conteneur ponctuel `migrate` (`alembic upgrade head`) qui tourne avant chaque démarrage de l'API, et par les restaurations.
+- `veilix`, le superutilisateur, utilisable seulement depuis l'intérieur du conteneur de la base (sauvegardes, maintenance).
+
+L'API ne reçoit ni le mot de passe du superutilisateur ni celui de `veilix_app` (vidés dans `compose.yml`, bien qu'ils soient dans le fichier de la pile). Renseignez `DB_APP_PASSWORD` et `DB_API_PASSWORD` (deux valeurs différentes d'au moins 32 caractères alphanumériques, `openssl rand -hex 32`), démarrez la base seule, créez les comptes, puis lancez toute la pile :
 
 ```bash
 docker compose --env-file staging.env up -d db
 ```
 
 ```bash
-grep '^DB_APP_PASSWORD=' staging.env | cut -d= -f2- | ./db-roles.sh veilix-staging-db-1
+for v in DB_APP_PASSWORD DB_API_PASSWORD; do sed -n "s/^$v=//p" staging.env; done | ./db-roles.sh veilix-staging-db-1
 ```
 
 ```bash
 docker compose --env-file staging.env up -d --build
 ```
 
-Le script est idempotent : relancez-le après chaque restauration ou copie de base faite autrement qu'avec `copy-db.sh`.
+Le script est idempotent : relancez-le après chaque restauration ou copie de base faite autrement qu'avec `copy-db.sh`. Les tables créées ensuite par `veilix_app` (migrations, restaurations) sont ouvertes à `veilix_api` automatiquement (droits par défaut).
+
+**Pile déjà en place avant `veilix_api`.** Ajoutez `DB_API_PASSWORD` au fichier de la pile, relancez `db-roles.sh` comme ci-dessus (deux lignes), puis `docker compose --env-file staging.env up -d --build` : Compose lance `migrate`, puis recrée l'API avec le nouveau compte. Sans `DB_API_PASSWORD`, Compose refuse de démarrer la pile.
 
 `NEXT_PUBLIC_API_URL` est figée dans le site à la compilation : après un changement d'`API_HOST`, relancez avec `--build`.
 
@@ -272,7 +280,7 @@ Les fichiers reprennent leur chemin d'origine sous `~/restauration/opt/veilix/de
 
 ## 7. Restaurer
 
-La restauration se fait dans le conteneur de base de la pile : la base n'écoute sur aucun port de l'hôte et le superutilisateur `veilix` n'a plus de mot de passe (`db-roles.sh`), rien ne passe donc par le réseau. `restore.sh` vérifie que la sauvegarde se déchiffre avec la clé, **vide le schéma `public`** (les tables créées après la sauvegarde disparaissent, sinon les migrations échoueraient au redémarrage), puis restaure en une seule transaction avec le compte `veilix_app`, jamais en superutilisateur : du code glissé dans la sauvegarde (fonction appelée par une contrainte, ou commande d'un fichier forgé) ne s'exécute qu'avec les droits de l'API. Les commandes ci-dessous visent `prod` ; pour staging, remplacez `prod` par `staging`.
+La restauration se fait dans le conteneur de base de la pile : la base n'écoute sur aucun port de l'hôte et le superutilisateur `veilix` n'a plus de mot de passe (`db-roles.sh`), rien ne passe donc par le réseau. `restore.sh` vérifie que la sauvegarde se déchiffre avec la clé, **vide le schéma `public`** (les tables créées après la sauvegarde disparaissent, sinon les migrations échoueraient au redémarrage), puis restaure en une seule transaction avec le compte `veilix_app`, jamais en superutilisateur : du code glissé dans la sauvegarde (fonction appelée par une contrainte, ou commande d'un fichier forgé) ne s'exécute qu'avec les droits de `veilix_app`, jamais du superutilisateur. Les commandes ci-dessous visent `prod` ; pour staging, remplacez `prod` par `staging`.
 
 1. Dans un dossier hors du dépôt (la sauvegarde et la clé privée ne doivent jamais se retrouver dans un clone git), récupérez la sauvegarde, puis copiez-y `veilix-backup.key` depuis le gestionnaire de mots de passe :
 
@@ -286,10 +294,10 @@ mkdir -m 700 -p ~/restauration && cd ~/restauration && sftp -P 23 utilisateur@h�
 cd /opt/veilix/deploy/app && docker compose --env-file prod.env stop api web
 ```
 
-3. Démarrez la base et créez ou mettez à jour le compte de l'API (nécessaire même sur une base neuve) :
+3. Démarrez la base et créez ou mettez à jour les comptes `veilix_app` et `veilix_api` (nécessaire même sur une base neuve) :
 
 ```bash
-docker compose --env-file prod.env up -d --wait db && grep '^DB_APP_PASSWORD=' prod.env | cut -d= -f2- | ./db-roles.sh veilix-prod-db-1
+docker compose --env-file prod.env up -d --wait db && for v in DB_APP_PASSWORD DB_API_PASSWORD; do sed -n "s/^$v=//p" prod.env; done | ./db-roles.sh veilix-prod-db-1
 ```
 
 4. Restaurez :
@@ -298,10 +306,10 @@ docker compose --env-file prod.env up -d --wait db && grep '^DB_APP_PASSWORD=' p
 /opt/veilix/deploy/backup/restore.sh ~/restauration/veilix-prod-db-3-14.age ~/restauration/veilix-backup.key veilix-prod-db-1
 ```
 
-5. Relancez `db-roles.sh` (droits sur les objets restaurés), puis toute la pile : l'API applique au démarrage les migrations postérieures à la sauvegarde.
+5. Relancez `db-roles.sh` (droits sur les objets restaurés), puis toute la pile : le conteneur `migrate` applique les migrations postérieures à la sauvegarde avant le démarrage de l'API.
 
 ```bash
-grep '^DB_APP_PASSWORD=' prod.env | cut -d= -f2- | ./db-roles.sh veilix-prod-db-1 && docker compose --env-file prod.env up -d
+for v in DB_APP_PASSWORD DB_API_PASSWORD; do sed -n "s/^$v=//p" prod.env; done | ./db-roles.sh veilix-prod-db-1 && docker compose --env-file prod.env up -d
 ```
 
 6. Effacez le dossier (`rm -rf ~/restauration`), puis vérifiez : `curl -s https://api.veilix.fr/` répond, connexion et liste des alias depuis le site.
@@ -326,7 +334,7 @@ Le test crée deux bases jetables, sauvegarde (base et secrets de reprise), vér
 ./deploy/tests/db_roles_search_path.sh
 ```
 
-Ce test vérifie que `db-roles.sh` reste sûr quand `veilix_app` a placé des fonctions ou des opérateurs piégés dans la base : le script et `copy-db.sh` ne cherchent les fonctions que dans `pg_catalog`, le superutilisateur n'exécute donc jamais de code créé par l'API.
+Ce test vérifie que `db-roles.sh` reste sûr quand `veilix_app` a placé des fonctions ou des opérateurs piégés dans la base : le script et `copy-db.sh` ne cherchent les fonctions que dans `pg_catalog`, le superutilisateur n'exécute donc jamais de code créé par l'API. Il vérifie aussi que `veilix_api` lit et écrit les lignes, y compris celles de tables créées après coup ou recréées par une restauration, sans pouvoir créer, modifier, vider ou supprimer une table, un schéma ou une fonction.
 
 ```bash
 ./deploy/tests/caddy_api.sh
@@ -344,7 +352,13 @@ Ce test monte la pile `mail` du dépôt (même `compose.yml`, même plan, même 
 ./deploy/tests/restauration_pile.sh
 ```
 
-Ce test déroule la procédure de la section 7 sur la vraie pile de `deploy/app` (projet jetable, base seule) : `db-roles.sh` avec le mot de passe lu dans le fichier de la pile, sauvegarde par `backup.sh`, écritures et nouvelle table après la sauvegarde, arrêt de l'API, `db-roles.sh`, `restore.sh`, `db-roles.sh`, puis de nouveau sur une pile neuve (volume supprimé). Il vérifie les lignes, la version du schéma et la séquence restaurées, la disparition de la table postérieure, des objets tous à `veilix_app` et un superutilisateur toujours sans mot de passe.
+Ce test déroule la procédure de la section 7 sur la vraie pile de `deploy/app` (projet jetable, base seule) : `db-roles.sh` avec le mot de passe lu dans le fichier de la pile, sauvegarde par `backup.sh`, écritures et nouvelle table après la sauvegarde, arrêt de l'API, `db-roles.sh`, `restore.sh`, `db-roles.sh`, puis de nouveau sur une pile neuve (volume supprimé). Il vérifie les lignes, la version du schéma et la séquence restaurées, la disparition de la table postérieure, des objets tous à `veilix_app`, lisibles par `veilix_api` qui ne peut pas les supprimer, et un superutilisateur toujours sans mot de passe.
+
+```bash
+API_IMAGE=<image> ./deploy/tests/roles_pile.sh
+```
+
+Ce test lance la base, `migrate` et l'API de `deploy/app` avec la vraie image de l'API (construite depuis `Backend/` si `API_IMAGE` est vide) : migrations appliquées par `veilix_app`, API connectée en `veilix_api` sans droit sur le schéma, et aucun mot de passe de base de données dans l'environnement de l'API.
 
 ```bash
 ./deploy/tests/compose_durcissement.sh

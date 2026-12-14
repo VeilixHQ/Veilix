@@ -3,7 +3,7 @@ set -euo pipefail
 umask 077
 
 target="${1:-veilix-prod-db-1}"
-image="${PG_IMAGE:-$(sed -n 's/^[[:space:]]*image: //p' "$(dirname "$0")/compose.yml")}"
+image="${PG_IMAGE:-$(sed -n 's/^[[:space:]]*image: \(postgres:\)/\1/p' "$(dirname "$0")/compose.yml")}"
 dump="$(mktemp -p /dev/shm veilix-dump.XXXXXX)"
 trap 'rm -f "$dump" "$dump.src" "$dump.dst"' EXIT
 safe_path="-c search_path=pg_catalog,pg_temp"

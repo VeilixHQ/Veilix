@@ -18,6 +18,11 @@ cleanup() {
 }
 trap cleanup EXIT
 
+db_passwords() {
+	sed -n "s/^DB_APP_PASSWORD=//p" "$1"
+	sed -n "s/^DB_API_PASSWORD=//p" "$1"
+}
+
 fail() {
 	echo "ÉCHEC : $1" >&2
 	exit 1
@@ -36,16 +41,17 @@ FROM $image
 COPY version mode /
 COPY api.sh /api.sh
 COPY alembic /usr/local/bin/alembic
-ENTRYPOINT ["/api.sh"]
+ENTRYPOINT []
+CMD ["/api.sh"]
 EOF
 cat > "$root/Backend/alembic" <<'EOF'
 #!/bin/sh
-echo "$(cat /version) (head)"
-EOF
-cat > "$root/Backend/api.sh" <<'EOF'
-#!/bin/sh
 set -e
 target="$(cat /version)"
+if [ "$1" = heads ]; then
+	echo "$target (head)"
+	exit 0
+fi
 current="$(psql "$DATABASE_URL" -tAc "select version_num from alembic_version" 2>/dev/null || true)"
 if [ -z "$current" ]; then
 	psql -q -v ON_ERROR_STOP=1 "$DATABASE_URL" -c "create table alembic_version (version_num varchar(32) primary key); insert into alembic_version values ('0031_base'); create table comptes (id serial primary key, email text not null)"
@@ -56,6 +62,15 @@ if [ "$current" = 0031_base ] && [ "$target" = 0032_nouvelle ]; then
 	current=0032_nouvelle
 fi
 if [ "$current" != "$target" ]; then
+	echo "révision inconnue : $current" >&2
+	exit 1
+fi
+EOF
+cat > "$root/Backend/api.sh" <<'EOF'
+#!/bin/sh
+set -e
+current="$(psql "$DATABASE_URL" -tAc "select version_num from alembic_version" 2>/dev/null || true)"
+if [ "$current" != "$(cat /version)" ]; then
 	echo "révision inconnue : $current" >&2
 	exit 1
 fi
@@ -85,7 +100,8 @@ sed -E \
 	-e 's/^MEM_API=.*/MEM_API=128m/' \
 	-e 's/^MEM_WEB=.*/MEM_WEB=64m/' \
 	-e "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$(password)/" \
-	-e "s/^(DB_[A-Z]+_PASSWORD)=.*/\1=$(password)/" \
+	-e "s/^DB_APP_PASSWORD=.*/DB_APP_PASSWORD=$(password)/" \
+	-e "s/^DB_API_PASSWORD=.*/DB_API_PASSWORD=$(password)/" \
 	-e 's/^([A-Z_][A-Z0-9_]*)=$/\1=essai/' \
 	"$here/app/env.example" > "$root/deploy/app/mtest.env"
 
@@ -100,7 +116,7 @@ release() {
 
 release 0031_base ok
 compose up -d --wait db > /dev/null 2>&1
-sed -n -E 's/^DB_[A-Z]+_PASSWORD=//p' "$root/deploy/app/mtest.env" | "$here/app/db-roles.sh" "$project-db-1" > /dev/null
+db_passwords "$root/deploy/app/mtest.env" | "$here/app/db-roles.sh" "$project-db-1" > /dev/null
 update > "$tmp/installation.log" 2>&1 || { cat "$tmp/installation.log" >&2; fail "première installation"; }
 [ "$(sql "select version_num from alembic_version")" = 0031_base ] || fail "schéma initial absent"
 sql "insert into comptes (email) values ('a@essai.test'), ('b@essai.test'), ('c@essai.test')" > /dev/null

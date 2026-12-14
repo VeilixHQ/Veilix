@@ -3,7 +3,7 @@ set -euo pipefail
 
 here="$(cd "$(dirname "$0")/.." && pwd)"
 backend="$here/../Backend"
-db_image="$(sed -n 's/^[[:space:]]*image: //p' "$here/app/compose.yml")"
+db_image="$(sed -n 's/^[[:space:]]*image: \(postgres:\)/\1/p' "$here/app/compose.yml")"
 relay_image=ghcr.io/axllent/mailpit:v1.35.0@sha256:e8e223dffcee725fc0e54371980e4c640a8994bcc38426a381f71988ef0749ec
 python_image="$(sed -n 's/^FROM //p' "$backend/docker/Dockerfile")"
 api_image="${API_IMAGE:-}"

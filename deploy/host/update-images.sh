@@ -67,7 +67,7 @@ update_stack() {
 	cd "$deploy/app"
 	previous=()
 	remember "$(sed -n 's/^COMPOSE_PROJECT_NAME=//p' "$stack.env")"
-	stack_compose pull -q --ignore-buildable
+	stack_compose pull -q --policy missing db
 	stack_compose build -q
 	stack_compose up -d --wait --wait-timeout 180 db
 	before="$(schema_version)"
@@ -78,8 +78,7 @@ update_stack() {
 		dump="$workdir/$stack-avant-migration.dump"
 		stack_compose exec -T db pg_dump -Fc -U veilix -d veilix > "$dump"
 	fi
-	stack_compose up -d
-	if ! responds "$api" "$web"; then
+	if ! stack_compose up -d || ! responds "$api" "$web"; then
 		echo "Échec de la mise à jour de $stack : retour aux images précédentes." >&2
 		restore
 		if [ -n "$dump" ] && [ "$(schema_version)" != "$before" ]; then
@@ -107,7 +106,7 @@ fi
 update_stack staging 8001 3001
 update_stack prod 8000 3000
 cd "$deploy/edge"
-docker compose pull -q
+docker compose pull -q --policy missing
 docker compose up -d
 docker image prune -f > /dev/null
 

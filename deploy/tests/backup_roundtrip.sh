@@ -5,7 +5,7 @@ here="$(cd "$(dirname "$0")/.." && pwd)"
 tmp="$(mktemp -d)"
 src=veilix-bt-db-1
 dst=veilix-bt-restore-1
-image="$(sed -n 's/^[[:space:]]*image: //p' "$here/app/compose.yml")"
+image="$(sed -n 's/^[[:space:]]*image: \(postgres:\)/\1/p' "$here/app/compose.yml")"
 
 writer=veilix-bt-ecrivain
 pids=()
@@ -38,7 +38,7 @@ wait_db "$src"
 wait_db "$dst"
 sleep 2
 docker exec "$src" psql -q -U veilix -d veilix -c "CREATE TABLE secrets (valeur text); INSERT INTO secrets VALUES ('alpha-confidentiel'), ('beta'), ('gamma');"
-printf '%s\n' "$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')" | "$here/app/db-roles.sh" "$src" >/dev/null
+printf '%s\n' "$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')" "$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')" | "$here/app/db-roles.sh" "$src" >/dev/null
 docker exec -i "$src" psql -q -v ON_ERROR_STOP=1 -U veilix_app -d veilix <<'SQL'
 CREATE FUNCTION public.piege(integer) RETURNS boolean LANGUAGE plpgsql AS $$
 BEGIN
@@ -115,7 +115,7 @@ cmp -s "$tmp/conf/mail/mail.env" "$tmp/reprise/${tmp#/}/conf/mail/mail.env" || f
 if "$here/backup/restore.sh" "$file" "$tmp/key.txt" "$dst" 2>/dev/null; then
 	fail "restauration acceptée avant la création de veilix_app"
 fi
-printf '%s\n' "$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')" | "$here/app/db-roles.sh" "$dst" >/dev/null
+printf '%s\n' "$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')" "$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')" | "$here/app/db-roles.sh" "$dst" >/dev/null
 "$here/backup/restore.sh" "$file" "$tmp/key.txt" "$dst" || fail "restauration en échec"
 count="$(docker exec "$dst" psql -tA -U veilix -d veilix -c "SELECT count(*) FROM secrets")"
 [ "$count" = "3" ] || fail "restauration incomplète : $count ligne(s)"
