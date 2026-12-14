@@ -70,6 +70,7 @@ jobs:
       - run: ./deploy/tests/backup_roundtrip.sh
       - run: ./deploy/tests/restauration_pile.sh
       - run: ./deploy/tests/mise_a_jour.sh
+      - run: ./deploy/tests/copy_db_tls.sh
       - run: ./deploy/tests/db_roles_search_path.sh
       - run: ./deploy/tests/roles_pile.sh
       - run: ./deploy/tests/caddy_api.sh

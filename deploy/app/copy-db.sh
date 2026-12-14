@@ -32,16 +32,33 @@ fi
 SRC="${BASH_REMATCH[1]}@${BASH_REMATCH[4]}"
 encoded_password="${BASH_REMATCH[3]}"
 url_decode "$encoded_password" PGPASSWORD
-export SRC PGPASSWORD
 
-echo "Source : PostgreSQL $(docker run --rm -e SRC -e PGPASSWORD -e PGOPTIONS="$safe_path" "$image" sh -c 'psql "$SRC" -tAc "SHOW server_version"')"
-docker run --rm -e SRC -e PGPASSWORD "$image" sh -c 'pg_dump -Fc "$SRC"' > "$dump"
+if [ "${COPY_DB_LOCAL:-0}" = 1 ]; then
+	PGSSLMODE=prefer
+	echo "Copie locale (COPY_DB_LOCAL=1) : connexion à l'ancienne base sans TLS obligatoire." >&2
+else
+	PGSSLMODE=require
+	params=""
+	[[ "$SRC" == *\?* ]] && params="${SRC#*\?}"
+	IFS='&' read -r -a encoded_params <<< "$params"
+	for encoded_param in "${encoded_params[@]}"; do
+		url_decode "$encoded_param" param
+		if [[ "${param%%=*}" == sslmode && ! "${param#*=}" =~ ^(require|verify-ca|verify-full)$ ]]; then
+			echo "Adresse refusée : sslmode=${param#*=} laisserait passer la copie en clair. Retirez-le (TLS imposé par défaut) ou utilisez sslmode=verify-full. Pour une copie locale sans TLS : COPY_DB_LOCAL=1." >&2
+			exit 2
+		fi
+	done
+fi
+export SRC PGPASSWORD PGSSLMODE
+
+echo "Source : PostgreSQL $(docker run --rm -e SRC -e PGPASSWORD -e PGSSLMODE -e PGOPTIONS="$safe_path" "$image" sh -c 'psql "$SRC" -tAc "SHOW server_version"')"
+docker run --rm -e SRC -e PGPASSWORD -e PGSSLMODE "$image" sh -c 'pg_dump -Fc "$SRC"' > "$dump"
 echo "Copie : $(stat -c %s "$dump") octets"
 docker exec -i "$target" pg_restore --clean --if-exists --no-owner --no-privileges --exit-on-error -U veilix --role=veilix_app -d veilix < "$dump"
 
 query="SELECT pg_catalog.string_agg(pg_catalog.format('SELECT %L, count(*) FROM %I.%I', table_name, table_schema, table_name), ' UNION ALL ') FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'"
 sql="$(docker exec -e PGOPTIONS="$safe_path" "$target" psql -U veilix -d veilix -tAc "$query")"
-docker run --rm -e SRC -e PGPASSWORD -e SQL="$sql" -e PGOPTIONS="$safe_path" "$image" sh -c 'psql "$SRC" -tAF " " -c "$SQL"' | LC_ALL=C sort > "$dump.src"
+docker run --rm -e SRC -e PGPASSWORD -e PGSSLMODE -e SQL="$sql" -e PGOPTIONS="$safe_path" "$image" sh -c 'psql "$SRC" -tAF " " -c "$SQL"' | LC_ALL=C sort > "$dump.src"
 docker exec -e PGOPTIONS="$safe_path" "$target" psql -U veilix -d veilix -tAF " " -c "$sql" | LC_ALL=C sort > "$dump.dst"
 
 if diff "$dump.src" "$dump.dst" > /dev/null; then
