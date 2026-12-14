@@ -110,3 +110,44 @@ test('la page Transparence liste les plaintes sur les réponses et les alias sup
   expect(privacy('en', '3.')).toContain('fingerprint of each deleted alias')
   expect(privacy('en', '7.')).toContain('erased with the domain or the account')
 })
+
+test('les sauvegardes sont décrites telles qu’elles sont faites : toutes les heures, 14 jours au plus', async ({ page, api }) => {
+  void api
+  const sources = [
+    'README.md',
+    'README.en.md',
+    'veilix-frontend/app/transparence/page.tsx',
+    'veilix-frontend/app/feuille-de-route/page.tsx',
+    'veilix-frontend/app/conditions-utilisation/page.tsx',
+    'veilix-frontend/app/faits-verifies/page.tsx',
+    'veilix-frontend/lib/translations-pages.ts',
+    'veilix-frontend/public/llms.txt',
+  ].map(read).join('\n')
+  expect(sources).not.toMatch(/chaque nuit|nocturne|nightly|every night/i)
+  expect(sources).not.toMatch(/suppression est imm[ée]diate et d[ée]finitive|deletion is immediate and permanent/i)
+  expect(read('README.md')).toContain('toutes les heures')
+  expect(read('README.md')).toContain('14 jours au plus')
+  expect(read('README.en.md')).toContain('every hour')
+  expect(read('README.en.md')).toContain('14 days at most')
+
+  for (const path of ['/transparence', '/feuille-de-route', '/confidentialite', '/conditions-utilisation']) {
+    const text = await mainText(page, path)
+    expect(text, path).not.toMatch(/chaque nuit|nocturne/i)
+    expect(text, path).toContain('14 jours')
+  }
+  const transparence = await mainText(page, '/transparence')
+  expect(transparence).toContain('toutes les heures')
+  expect(transparence).toContain('file d’attente')
+  const backups = page.locator('#donnees + * tr', { hasText: 'Sauvegardes chiffrées' })
+  await expect(backups).toContainText('toutes les heures')
+  await expect(backups).toContainText('14 jours au plus')
+
+  const retention = (lang: 'fr' | 'en') => PT[lang].confidentialite.sections.find(section => section.title.startsWith('7.'))?.content ?? ''
+  const hosting = (lang: 'fr' | 'en') => PT[lang].confidentialite.sections.find(section => section.title.startsWith('6.'))?.content ?? ''
+  expect(retention('fr')).toContain('au plus tard 14 jours après')
+  expect(retention('en')).toContain('at most 14 days later')
+  expect(hosting('fr')).toContain('toutes les heures')
+  expect(hosting('fr')).toContain('en attente de remise')
+  expect(hosting('en')).toContain('every hour')
+  expect(hosting('en')).toContain('awaiting delivery')
+})
