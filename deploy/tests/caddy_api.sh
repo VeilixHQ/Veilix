@@ -32,6 +32,10 @@ http://:8083 {
 	import private
 	respond "prive" 200
 }
+
+http://:8084 {
+	import site 18999
+}
 CADDY
 cp "$here/edge/sites/mail.caddy" "$tmp/sites-enabled/"
 
@@ -50,6 +54,7 @@ class Amont(BaseHTTPRequestHandler):
         else:
             self.rfile.read(int(self.headers.get("Content-Length", 0)))
         self.send_response(200)
+        self.send_header("Strict-Transport-Security", "max-age=31536000")
         self.send_header("Content-Length", "2")
         self.end_headers()
         self.wfile.write(b"ok")
@@ -64,7 +69,7 @@ PY
 staging_password="$(head -c 18 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 printf 'veilix %s\n' "$(docker run --rm "$image" caddy hash-password --algorithm bcrypt --bcrypt-cost 14 --plaintext "$staging_password")" > "$tmp/auth/users"
 
-docker run -d --name "$name" -p 127.0.0.1:58080:8080 -p 127.0.0.1:58081:8081 -p 127.0.0.1:58082:80 -p 127.0.0.1:58083:8083 \
+docker run -d --name "$name" -p 127.0.0.1:58080:8080 -p 127.0.0.1:58081:8081 -p 127.0.0.1:58082:80 -p 127.0.0.1:58083:8083 -p 127.0.0.1:58084:8084 \
 	-v "$here/edge/Caddyfile:/etc/caddy/Caddyfile:ro" \
 	-v "$tmp/sites-enabled:/etc/caddy/sites-enabled:ro" \
 	-v "$tmp/auth:/etc/caddy/auth:ro" \
@@ -113,6 +118,15 @@ duree=$(( $(date +%s) - debut ))
 [ "$duree" -lt 50 ] || fail "connexion au corps inachevé tenue $duree s"
 
 [ "$(status -X POST --data-binary '{}' -H 'Content-Type: application/json' http://127.0.0.1:58080/email/inbound/stalwart)" = "404" ] || fail "hook Stalwart joignable depuis l'extérieur"
+
+hsts() {
+	curl -s -D - -o /dev/null -X POST --data-binary 'petit' "$1" | tr -d '\r' | grep -i '^strict-transport-security:' || true
+}
+expected_hsts="Strict-Transport-Security: max-age=31536000; includeSubDomains"
+for url in http://127.0.0.1:58080/email/inbound http://127.0.0.1:58080/email/inbound/stalwart http://127.0.0.1:58084/; do
+	[ "$(hsts "$url")" = "$expected_hsts" ] || fail "HSTS inattendu sur $url : $(hsts "$url" | tr '\n' '|')"
+done
+if hsts http://127.0.0.1:58080/email/inbound | grep -qi preload; then fail "HSTS en preload"; fi
 [ "$(status -H 'Host: mx.veilix.fr' http://127.0.0.1:58082/)" = "404" ] || fail "site mx.veilix.fr ouvert au-delà du défi ACME"
 [ "$(status -H 'Host: mx.veilix.fr' http://127.0.0.1:58082/.well-known/acme-challenge/jeton)" != "404" ] || fail "défi ACME de mx.veilix.fr non transmis à Stalwart"
 
@@ -173,4 +187,5 @@ docker exec "$name" caddy reload --config /etc/caddy/Caddyfile >/dev/null 2>&1 |
 [ "$(status http://127.0.0.1:58080/)" != "000" ] || fail "Caddy ne répond plus après caddy reload"
 
 echo "OK : API d'administration seulement sur une socket Unix du conteneur, caddy reload fonctionnel"
+echo "OK : HSTS avec includeSubDomains (sans preload) sur le site et l'API, en remplacement de l'en-tête de l'application"
 echo "OK : corps limités (40 Mio acceptés pour un message, 43 Mio et JSON de 3 Mio refusés, 256 Kio ailleurs, 1 Mio pour les webhooks, corps inachevé coupé), staging fermé hors STAGING_ALLOWED_IPS avant tout calcul de mot de passe, politique MTA-STS servie seulement si MTA_STS_SITES est renseigné, hook Stalwart fermé, seul le défi ACME de mx.veilix.fr transmis, journal d'erreurs sans IP, URI ni en-têtes"

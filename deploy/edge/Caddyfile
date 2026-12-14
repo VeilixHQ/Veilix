@@ -25,6 +25,7 @@
 
 (site) {
 	header -Server
+	header >Strict-Transport-Security "max-age=31536000; includeSubDomains"
 	encode zstd gzip
 	reverse_proxy 127.0.0.1:{args[0]}
 }
@@ -52,6 +53,7 @@
 	respond @stalwart 404
 	import body_limit
 	header -Server
+	header >Strict-Transport-Security "max-age=31536000; includeSubDomains"
 	reverse_proxy 127.0.0.1:{args[0]} {
 		header_up X-Real-IP {remote_host}
 		header_down -Server
