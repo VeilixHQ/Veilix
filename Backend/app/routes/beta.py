@@ -62,9 +62,14 @@ def signup(body: SignupRequest, request: Request, tasks: BackgroundTasks, db: Se
         return {"status": "ok"}
     limits = beta_service.config
     rate_limit.hit("beta-signup-day", rate_bucket(request), limits.BETA_SIGNUP_PER_IP_PER_DAY, 24 * 3600, "Trop de requêtes. Réessayez plus tard.")
-    rate_limit.hit("beta-signup-global", "all", limits.BETA_SIGNUP_GLOBAL_PER_HOUR, 3600, "Trop de demandes en ce moment. Réessayez dans une heure.")
+    reservation = rate_limit.reserve_or_refuse("beta-signup-global", "all", limits.BETA_SIGNUP_GLOBAL_PER_HOUR, 3600, "Trop de demandes en ce moment. Réessayez dans une heure.")
     phase = "private" if body.invitation else "public"
-    beta_service.signup(db, phase, str(body.email), body.consent, tasks, body.invitation)
+    queued = False
+    try:
+        queued = beta_service.signup(db, phase, str(body.email), body.consent, tasks, body.invitation)
+    finally:
+        if not queued:
+            rate_limit.release([reservation])
     acquisition_service.record_safely(db, "waitlist", body.channel)
     return {"status": "ok"}
 

@@ -29,8 +29,14 @@ def signup(body: LaunchSignupRequest, request: Request, tasks: BackgroundTasks, 
     if body.website:
         return {"status": "ok"}
     rate_limit.hit("launch-signup-day", rate_bucket(request), config.BETA_SIGNUP_PER_IP_PER_DAY, 24 * 3600, "Trop de requêtes. Réessayez plus tard.")
-    rate_limit.hit("launch-signup-global", "all", config.BETA_SIGNUP_GLOBAL_PER_HOUR, 3600, "Trop de demandes en ce moment. Réessayez dans une heure.")
-    if launch_service.signup(db, str(body.email), body.consent, tasks):
+    reservation = rate_limit.reserve_or_refuse("launch-signup-global", "all", config.BETA_SIGNUP_GLOBAL_PER_HOUR, 3600, "Trop de demandes en ce moment. Réessayez dans une heure.")
+    queued = False
+    try:
+        queued = launch_service.signup(db, str(body.email), body.consent, tasks)
+    finally:
+        if not queued:
+            rate_limit.release([reservation])
+    if queued:
         acquisition_service.record_safely(db, "waitlist", body.channel)
     return {"status": "ok"}
 
