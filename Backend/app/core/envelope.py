@@ -198,7 +198,7 @@ def is_sealed(value: str | None) -> bool:
 def rewrap(db: Session, key: Key | ServiceKey, provider: str) -> bool:
     if not key.dek_wrapped or kek.provider_of(key.dek_wrapped) == provider:
         return False
-    dek = kek.unwrap(key.dek_wrapped)
+    dek = kek.unwrap(key.dek_wrapped, migration=True)
     key.dek_wrapped = kek.wrap(dek, provider)
     return True
 
