@@ -298,7 +298,7 @@ def submit_feedback(db: Session, key: Key, answers: dict, now: datetime | None =
 
 
 def delete_account(db: Session, key: Key) -> None:
-    from app.services import billing_service, domain_service
+    from app.services import billing_service, domain_service, reply_service
 
     if key.stripe_customer_id and config.STRIPE_SECRET_KEY:
         billing_service.expire_open_sessions(key.stripe_customer_id)
@@ -307,6 +307,8 @@ def delete_account(db: Session, key: Key) -> None:
     phase = access.phase if access else None
     banned = access is not None and key.status == "suspended" and key.suspension_reason == "fraud"
     banned_contact = _contact(key) if banned else None
+    if key.status == "suspended" and key.suspension_reason == "abuse":
+        reply_service.ban_replies(db, [item["email"] for item in destination_service.list_destinations(db, key.id)])
 
     for domain in domain_service.list_domains(db, key):
         domain_service.unregister_from_mailgun(domain)

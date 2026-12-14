@@ -188,6 +188,45 @@ def test_plainte_d_un_correspondant_retire_la_route_puis_suspend_la_cle(client_r
     assert client_reel.get("/alias", headers=entetes(alias["cle"])).status_code == 403
 
 
+def suspendre_pour_plaintes(client, alias):
+    for i in range(5):
+        evenement(client, "complained", f"plaignant@exemple-{i}.org", alias["alias_email"])
+
+
+def reponse_depuis_un_nouveau_compte(client, mailgun, destination=ADRESSE_REELLE):
+    nouveau = creer_alias(client, mailgun, destination=destination)
+    assert recevoir(client, nouveau["alias_email"]).json() == {"status": "forwarded"}
+    retour = parseaddr(mailgun.messages[-1].message["Reply-To"])[1]
+    mailgun.vider()
+    return recevoir(client, retour, expediteur=destination).json()
+
+
+def test_compte_suspendu_pour_plaintes_supprime_puis_recree_ne_retrouve_pas_les_reponses(client_reel, mailgun, alias, db):
+    suspendre_pour_plaintes(client_reel, alias)
+    db.expire_all()
+    assert db.query(Key).one().suspension_reason == "abuse"
+    assert client_reel.delete("/key/me", headers=entetes(alias["cle"])).status_code == 204
+    assert reponse_depuis_un_nouveau_compte(client_reel, mailgun) == {"status": "ignored"}
+    assert mailgun.messages == []
+    with engine.connect() as conn:
+        lignes = conn.execute(text("SELECT * FROM reply_bans")).all()
+    assert len(lignes) == 1
+    assert "alice" not in repr(lignes) and "example.com" not in repr(lignes)
+
+
+def test_variante_d_adresse_gmail_d_un_compte_suspendu_pour_plaintes_reste_privee_de_reponses(client_reel, mailgun, db):
+    alias = creer_alias(client_reel, mailgun, destination="alice.martin@gmail.com")
+    suspendre_pour_plaintes(client_reel, alias)
+    assert client_reel.delete("/key/me", headers=entetes(alias["cle"])).status_code == 204
+    assert reponse_depuis_un_nouveau_compte(client_reel, mailgun, destination="alicemartin+neuf@gmail.com") == {"status": "ignored"}
+
+
+def test_compte_supprime_sans_suspension_garde_les_reponses_apres_reinscription(client_reel, mailgun, alias, db):
+    evenement(client_reel, "complained", "plaignant@exemple-1.org", alias["alias_email"])
+    assert client_reel.delete("/key/me", headers=entetes(alias["cle"])).status_code == 204
+    assert reponse_depuis_un_nouveau_compte(client_reel, mailgun) == {"status": "replied"}
+
+
 def test_plaintes_repetees_d_un_meme_correspondant_ne_suspendent_pas_la_cle(client_reel, mailgun, alias, db):
     for _ in range(6):
         recevoir(client_reel, alias["alias_email"])

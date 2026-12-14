@@ -443,6 +443,9 @@ def _reply(db: Session, token: str, sender: str, message: InboundMessage) -> dic
     if not owner or sender != owner:
         logger.warning("Réponse refusée : expéditeur non autorisé.")
         return dict(IGNORED)
+    if reply_service.replies_banned(db, owner):
+        logger.warning("Réponse refusée : adresse d'un compte supprimé après une suspension pour plaintes.")
+        return dict(IGNORED)
     if not sender_auth.sender_authenticated(message.headers, _auth_from(message), message.envelope_sender, message.dmarc_domain, message.dmarc_failed):
         if sender_auth.has_verdict(message.headers):
             logger.warning("Réponse refusée : expéditeur non authentifié par SPF ou DKIM.")
