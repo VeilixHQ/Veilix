@@ -188,12 +188,14 @@ La première renvoie `401` depuis une adresse de `STAGING_ALLOWED_IPS` (ailleurs
 Lisez d'abord la version de l'ancienne base (adresse fournie par l'hébergeur) :
 
 ```bash
-docker run --rm postgres:18-alpine psql "$ANCIENNE_DATABASE_URL" -tAc "SHOW server_version"
+docker run --rm -e PGSSLMODE=require postgres:18-alpine psql "$ANCIENNE_DATABASE_URL" -tAc "SHOW server_version"
 ```
 
 La pile utilise PostgreSQL 18 (image épinglée par empreinte dans `app/compose.yml`, que `copy-db.sh` et `restore.sh` reprennent). Si la version affichée est plus récente, remplacez l'image de `app/compose.yml` par la même version majeure, avec son empreinte (`docker buildx imagetools inspect postgres:<version>-alpine`), **avant** le premier démarrage de la pile.
 
 Le script lit l'adresse de l'ancienne base sur l'entrée standard (elle n'apparaît ni dans l'historique ni dans la liste des processus de l'hôte : le mot de passe passe aux conteneurs par une variable d'environnement), copie la base dans le conteneur cible, puis compare le nombre de lignes de **toutes** les tables des deux côtés. Il échoue à la moindre différence. La copie transite en mémoire (`/dev/shm`) et est effacée à la fin.
+
+La connexion à l'ancienne base est chiffrée : le script impose `sslmode=require` et refuse une adresse qui contient `sslmode=disable`, `allow` ou `prefer`. Si l'hébergeur présente un certificat signé par une autorité publique, ajoutez `?sslmode=verify-full&sslrootcert=system` à l'adresse : le certificat est alors vérifié, ce qui protège aussi contre un intermédiaire actif. Pour une copie entre deux bases du même hôte ou du même réseau Docker, sans TLS, lancez le script avec `COPY_DB_LOCAL=1` (un avertissement le rappelle).
 
 ```bash
 /opt/veilix/deploy/app/copy-db.sh veilix-prod-db-1
@@ -342,6 +344,12 @@ Le test crée deux bases jetables, sauvegarde (base et secrets de reprise), vér
 ```
 
 Ce test vérifie que `db-roles.sh` reste sûr quand `veilix_app` a placé des fonctions ou des opérateurs piégés dans la base : le script et `copy-db.sh` ne cherchent les fonctions que dans `pg_catalog`, le superutilisateur n'exécute donc jamais de code créé par l'API. Il vérifie aussi que `veilix_api` lit et écrit les lignes, y compris celles de tables créées après coup ou recréées par une restauration, sans pouvoir créer, modifier, vider ou supprimer une table, un schéma ou une fonction.
+
+```bash
+./deploy/tests/copy_db_tls.sh
+```
+
+Ce test, sans Docker (un faux `docker` enregistre les appels), vérifie que `copy-db.sh` transmet `PGSSLMODE=require` à chaque connexion vers l'ancienne base, refuse avant toute connexion une adresse en `sslmode=disable`, `allow` ou `prefer` (y compris encodée ou répétée), accepte `verify-full`, et n'autorise une copie sans TLS qu'avec `COPY_DB_LOCAL=1`.
 
 ```bash
 ./deploy/tests/caddy_api.sh
