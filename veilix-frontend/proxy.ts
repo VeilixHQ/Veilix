@@ -17,7 +17,8 @@ function buildContentSecurityPolicy(nonce: string, isDev: boolean): string {
   const directives = [
     "default-src 'none'",
     `script-src 'nonce-${nonce}' 'strict-dynamic'${isDev ? " 'unsafe-eval'" : ''}`,
-    "style-src 'self' 'unsafe-inline'",
+    `style-src 'self'${isDev ? " 'unsafe-inline'" : ''}`,
+    "style-src-attr 'unsafe-inline'",
     "font-src 'self'",
     "img-src 'self' blob: data:",
     `connect-src ${connectSources.join(' ')}`,
@@ -56,12 +57,6 @@ export function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    {
-      source: '/((?!_next/static/|_next/image|favicon\\.ico$).*)',
-      missing: [
-        { type: 'header', key: 'next-router-prefetch' },
-        { type: 'header', key: 'purpose', value: 'prefetch' },
-      ],
-    },
+    '/((?!_next/static/|_next/image$|favicon\\.ico$).*)',
   ],
 }
