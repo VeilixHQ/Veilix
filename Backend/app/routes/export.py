@@ -1,12 +1,13 @@
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
+from app.core.envelope import contact_of
 from app.core.rate_limit import ip_limit
 from app.db.session import get_db
 from app.models.key import Key
 from app.plans import get_effective_plan
 from app.routes.beta import get_existing_key
-from app.services import destination_service, pgp_service, recovery_service, sender_block_service
+from app.services import api_token_service, destination_service, pgp_service, recovery_service, sender_block_service
 from app.services.alias_service import list_aliases
 from app.services.inbound_service import destination_of
 
@@ -40,6 +41,9 @@ def export(key: Key = Depends(get_existing_key), db: Session = Depends(get_db)):
             "plan": get_effective_plan(key.key_id, key.plan, key.is_admin),
             "status": key.status,
             "created_at": _iso(key.created_at),
+            "contact_email": contact_of(key) if key.contact_email else None,
+            "terms_version": key.terms_version,
+            "terms_accepted_at": _iso(key.terms_accepted_at),
             "subscription_status": key.subscription_status,
             "billing_period_end": _iso(key.billing_period_end),
         },
@@ -51,6 +55,10 @@ def export(key: Key = Depends(get_existing_key), db: Session = Depends(get_db)):
         "recovery_methods": [
             {"kind": method.kind, "label": method.label, "created_at": _iso(method.created_at), "last_used_at": _iso(method.last_used_at)}
             for method in recovery_service.list_methods(db, key)
+        ],
+        "api_tokens": [
+            {"name": token.name, "prefix": token.prefix, "created_at": _iso(token.created_at), "expires_at": _iso(token.expires_at), "last_used_on": _iso(token.last_used_on)}
+            for token in api_token_service.list_tokens(db, key)
         ],
         "pgp": pgp_service.describe(key),
         "aliases": aliases,
