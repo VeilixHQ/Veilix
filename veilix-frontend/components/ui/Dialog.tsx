@@ -43,9 +43,16 @@ export function Dialog({ open, onClose, title, description, children, footer, wi
       e.preventDefault()
       if (dismissible) onCloseRef.current()
     }
+    const onClosed = () => {
+      if (!dismissible && dialog.isConnected) dialog.showModal()
+    }
     dialog.addEventListener('cancel', onCancel)
-    return () => dialog.removeEventListener('cancel', onCancel)
-  }, [dismissible])
+    dialog.addEventListener('close', onClosed)
+    return () => {
+      dialog.removeEventListener('cancel', onCancel)
+      dialog.removeEventListener('close', onClosed)
+    }
+  }, [dismissible, open])
 
   if (!open) return null
 
