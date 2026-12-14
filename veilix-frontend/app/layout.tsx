@@ -5,6 +5,7 @@ import localFont from 'next/font/local'
 import './globals.css'
 import '@/components/ui/ui.css'
 import { ChannelCapture } from '@/components/ChannelCapture'
+import { SharedDeviceGuard } from '@/components/SharedDeviceGuard'
 import { SkipLink } from '@/components/SkipLink'
 import { JsonLd } from '@/components/JsonLd'
 
@@ -136,6 +137,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <SkipLink lang={lang} />
         <JsonLd data={STRUCTURED_DATA} />
         <ChannelCapture />
+        <SharedDeviceGuard />
         {children}
       </body>
     </html>

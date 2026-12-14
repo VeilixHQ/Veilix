@@ -72,3 +72,54 @@ test('sur un appareil personnel, la connexion survit à la fermeture de l’ongl
   await next.getByRole('button', { name: 'Afficher ma clé' }).click()
   await expect(next.getByText(SAMPLE_KEY_ID)).toBeVisible()
 })
+
+for (const path of ['/faq', '/pricing', '/securite', '/en']) {
+  test(`sur un appareil partagé, la page ${path} oublie la clé après 15 minutes d’inactivité`, async ({ page, api }) => {
+    void api
+    await page.clock.install()
+    await signInShared(page)
+    await page.goto(path)
+    expect((await storedKeyIds(page)).tab).toBe(SAMPLE_KEY_ID)
+
+    await page.clock.runFor(IDLE_LIMIT_MS - 60 * 1000)
+    expect((await storedKeyIds(page)).tab).toBe(SAMPLE_KEY_ID)
+
+    await page.clock.runFor(2 * 60 * 1000)
+    await expect.poll(() => storedKeyIds(page)).toEqual({ indexedDb: null, tab: null })
+  })
+}
+
+test('sur un appareil partagé, l’activité sur une page publique repousse l’oubli de la clé', async ({ page, api }) => {
+  void api
+  await page.clock.install()
+  await signInShared(page)
+  await page.goto('/faq')
+  await page.clock.runFor(IDLE_LIMIT_MS - 60 * 1000)
+  await page.mouse.move(200, 200)
+  await page.mouse.move(240, 260)
+  await page.clock.runFor(2 * 60 * 1000)
+  expect((await storedKeyIds(page)).tab).toBe(SAMPLE_KEY_ID)
+  await page.clock.runFor(IDLE_LIMIT_MS)
+  await expect.poll(() => storedKeyIds(page)).toEqual({ indexedDb: null, tab: null })
+})
+
+test('un onglet partagé rouvert sur une page publique après 15 minutes oublie la clé', async ({ page, api }) => {
+  void api
+  await signInShared(page, { idleFor: IDLE_LIMIT_MS + 60 * 1000 })
+  await page.goto('/transparence')
+  await expect.poll(() => storedKeyIds(page)).toEqual({ indexedDb: null, tab: null })
+})
+
+test('sur un appareil déjà réglé en partagé, la restauration garde le mode partagé', async ({ page, api }) => {
+  void api
+  await page.goto('/robots.txt')
+  await page.evaluate(() => window.localStorage.setItem('veilix_device', 'shared'))
+  await page.goto('/access?mode=restore')
+  await expect(page.getByRole('switch', { name: 'Appareil partagé ou public' })).toBeChecked()
+})
+
+test('sur un appareil neuf, l’interrupteur d’appareil partagé reste désactivé', async ({ page, api }) => {
+  void api
+  await page.goto('/access?mode=restore')
+  await expect(page.getByRole('switch', { name: 'Appareil partagé ou public' })).not.toBeChecked()
+})
