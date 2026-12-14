@@ -7,7 +7,7 @@ from app.models.access_code import AccessCode
 from app.services import beta_service
 from app.services.access_service import revoke_code
 from tests.conftest import code_d_acces, corps_d_inscription, entetes, inscrire, nouvelle_cle
-from tests.outils_paiement import RETOUR_BETA, abonner, compte_de, inscrire_sans_code, rendre_admin, resilier
+from tests.outils_paiement import RETOUR_BETA, abonner, changer_statut, compte_de, inscrire_sans_code, rendre_admin, resilier
 
 INVITATION = "lien-de-test"
 
@@ -297,3 +297,39 @@ def test_paiement_recu_pour_un_compte_supprime_est_resilie_et_rembourse(client, 
 
     assert envoyer_evenement(client, "checkout.session.completed", evenement).json() == {"status": "canceled"}
     assert [r["idempotence"] for r in stripe.remboursements] == ["veilix-refund-in_1"]
+
+
+def test_place_du_pack_rendue_quand_l_abonnement_se_termine(client, db, lance, stripe):
+    from app.services import pack_service
+
+    for numero, fin in enumerate(("canceled", "unpaid", "incomplete_expired")):
+        cle = inscrire_sans_code(client, contact=f"acheteur{numero}@example.com")
+        identifiant, client_stripe = abonner(client, db, stripe, cle, f"sub_{numero}", offre="pack")
+        assert compte_de(db, cle).founder_number is not None
+        changer_statut(client, stripe, f"sub_{numero}", identifiant, client_stripe, fin)
+        compte = compte_de(db, cle)
+        assert (compte.founder_number, compte.plan, compte.status) == (None, "pro", "pending_payment")
+    assert pack_service.availability(db)["remaining"] == pack_service.PACK_TOTAL
+
+
+def test_place_du_pack_conservee_pendant_un_impaye(client, db, lance, stripe):
+    cle = inscrire_sans_code(client)
+    identifiant, client_stripe = abonner(client, db, stripe, cle, "sub_retard", offre="pack")
+    changer_statut(client, stripe, "sub_retard", identifiant, client_stripe, "past_due")
+    assert compte_de(db, cle).founder_number == 1
+
+
+def test_testeur_qui_ne_paie_pas_libere_sa_place_apres_le_delai(client, db, stripe, monkeypatch):
+    from app.services import billing_service, pack_service
+
+    lancement = beta_service.now_utc() - timedelta(days=60)
+    monkeypatch.setattr(config, "LAUNCH_AT", lancement)
+    cle = nouvelle_cle()
+    assert client.post("/key/register", json=corps_d_inscription(cle, code_d_acces("private"))).status_code == 200
+    assert billing_service.require_payment_after_launch(db, lancement + timedelta(minutes=1)) == 1
+    assert beta_service.tick(db, lancement + timedelta(days=config.PACK_SEAT_HOLD_DAYS - 1))["pack_seats_released"] == 0
+    assert compte_de(db, cle).founder_number == 1
+    assert beta_service.tick(db, lancement + timedelta(days=config.PACK_SEAT_HOLD_DAYS + 1))["pack_seats_released"] == 1
+    compte = compte_de(db, cle)
+    assert (compte.founder_number, compte.status) == (None, "pending_payment")
+    assert pack_service.availability(db)["remaining"] == pack_service.PACK_TOTAL

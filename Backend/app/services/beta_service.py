@@ -567,4 +567,5 @@ def tick(db: Session, now: datetime | None = None) -> dict:
 
     report["launch_notified"] = launch_service.notify_launch(db, now)
     report["payment_requested"] = billing_service.require_payment_after_launch(db, now)
+    report["pack_seats_released"] = billing_service.release_unpaid_pack_seats(db, now)
     return report
