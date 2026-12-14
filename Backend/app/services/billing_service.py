@@ -22,6 +22,7 @@ logger = logging.getLogger("veilix.billing")
 SIGNATURE_TOLERANCE_SECONDS = 300
 ACCESS_STATUSES = ("trialing", "active", "past_due")
 ENDED_STATUSES = ("canceled", "incomplete_expired")
+SEAT_RELEASE_STATUSES = ("canceled", "unpaid", "incomplete_expired")
 INTERVALS = ("monthly", "yearly")
 TESTER_CODES = ("used", "revoked")
 PLANS = ("pro", "pack")
@@ -349,8 +350,11 @@ def apply_subscription(db: Session, key: Key, subscription: dict) -> None:
             key.plan = "pro"
         if key.status == "pending_payment":
             key.status = "active"
-    elif key.status == "active":
-        key.status = "pending_payment"
+    else:
+        if status in SEAT_RELEASE_STATUSES:
+            pack_service.release(db, key)
+        if key.status == "active":
+            key.status = "pending_payment"
     db.commit()
 
 
@@ -406,3 +410,20 @@ def require_payment_after_launch(db: Session, now: datetime) -> int:
         except Exception as exc:
             logger.error("Envoi de la demande de moyen de paiement impossible : %s", type(exc).__name__)
     return switched
+
+
+def release_unpaid_pack_seats(db: Session, now: datetime) -> int:
+    limit = now - timedelta(days=config.PACK_SEAT_HOLD_DAYS)
+    stale = (
+        db.query(Key)
+        .filter(Key.founder_number.isnot(None), Key.status == "pending_payment", Key.payment_requested_at <= limit)
+        .all()
+    )
+    released = 0
+    for key in stale:
+        if has_access(key):
+            continue
+        pack_service.release(db, key)
+        released += 1
+    db.commit()
+    return released
