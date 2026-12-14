@@ -350,13 +350,13 @@ Ce test déroule la procédure de la section 7 sur la vraie pile de `deploy/app`
 ./deploy/tests/compose_durcissement.sh
 ```
 
-Ce test lit les fichiers Compose de `deploy/` tels que Docker les interprète et échoue si un conteneur limité en mémoire peut utiliser le swap.
+Ce test lit les fichiers Compose de `deploy/` tels que Docker les interprète et échoue si un conteneur limité en mémoire peut utiliser le swap, ou si un port est publié hors de `127.0.0.1` (section 9).
 
 Ces tests tournent aussi dans la CI (job `deploiement` de `tests.yml`).
 
 ## 9. Durcissement de l'hôte
 
-Pare-feu local, en plus de celui de Hetzner : tout est refusé en entrée sauf le web (80, 443), le SMTP (25) et le ping. Ce pare-feu ne voit pas les ports publiés par Docker, qui passent par la chaîne `forward` après une redirection : c'est pourquoi `host/daemon.json` publie par défaut sur `127.0.0.1` (`"ip"`), et un port ouvert sur Internet doit être écrit explicitement (`0.0.0.0:port:port`) et autorisé dans le pare-feu Hetzner, qui reste la seule barrière pour ces ports.
+Pare-feu local, en plus de celui de Hetzner : tout est refusé en entrée sauf le web (80, 443), le SMTP (25) et le ping. Ce pare-feu ne voit pas les ports publiés par Docker, qui passent par la chaîne `forward` après une redirection : c'est pourquoi chaque port publié par un fichier Compose de `deploy/` porte son adresse (`127.0.0.1:port:port`), et un port ouvert sur Internet doit être écrit explicitement (`0.0.0.0:port:port`, seul le SMTP de Stalwart l'est) et autorisé dans le pare-feu Hetzner, qui reste la seule barrière pour ces ports. L'option `"ip"` de `host/daemon.json` ne protège que le réseau `bridge` par défaut de Docker, pas les réseaux créés par Compose : ces réseaux portent donc l'option `com.docker.network.bridge.host_binding_ipv4: "127.0.0.1"`, pour qu'un port écrit sans adresse reste local. `tests/compose_durcissement.sh` échoue si un port est publié sans adresse, ailleurs que sur `127.0.0.1` (hors port 25 de Stalwart), ou depuis un réseau sans cette option. Caddy n'est pas concerné : il partage le réseau de l'hôte (`network_mode: host`) et écoute directement 80 et 443. Au premier `docker compose up -d` après cette modification, Compose recrée les réseaux et les conteneurs de la pile.
 
 ```bash
 sudo install -m 644 /opt/veilix/deploy/host/veilix-firewall.service /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now veilix-firewall
