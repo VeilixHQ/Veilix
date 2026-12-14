@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session, object_session
 
 from app.core import config, dmarc, mailgun, rate_limit
 from app.core.config import INTERNAL_DOMAINS
-from app.core.envelope import unseal
+from app.core.envelope import ALIAS_DESTINATION, unseal
 from app.models.alias import Alias
 from app.models.key import Key
 from app.services import action_service, alias_service, domain_service, email_service, leak_service, mailgun_settings, pgp_service, privacy, reply_service, sender_auth, sender_block_service
@@ -109,7 +109,7 @@ def display_name(from_header: str, sender: str) -> str:
 
 
 def destination_of(alias: Alias) -> str:
-    return unseal(object_session(alias), alias.key_id, alias.destination_email, alias.key_version).strip().lower()
+    return unseal(object_session(alias), alias.key_id, alias.destination_email, alias.key_version, context=ALIAS_DESTINATION).strip().lower()
 
 
 def _deliverable(db: Session, alias: Alias | None) -> str | None:
