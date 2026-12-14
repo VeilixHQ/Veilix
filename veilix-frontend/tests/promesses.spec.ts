@@ -181,3 +181,19 @@ test('le README décrit quand chaque suite de tests tourne', () => {
   expect(read('README.md')).toContain('qui modifient `veilix-frontend/`')
   expect(read('README.en.md')).toContain('that change `veilix-frontend/`')
 })
+
+test('la file d’attente et les empreintes gardées après une suppression pour plaintes sont annoncées', async ({ page, api }) => {
+  void api
+  const text = await mainText(page, '/transparence')
+  expect(text).not.toContain('3 jours au plus')
+  expect(text).toContain('2 jours au plus')
+  const kept = page.locator('#donnees + * tr', { hasText: 'Destinations d’un compte suspendu pour plaintes' })
+  await expect(kept).toContainText('Empreinte HMAC')
+  await expect(kept).toContainText('suppression de compte')
+  await expect(kept).toContainText('Sans limite, effaçable sur demande')
+  const retention = (lang: 'fr' | 'en') => PT[lang].confidentialite.sections.find(section => section.title.startsWith('7.'))?.content ?? ''
+  expect(retention('fr')).toContain('suspendu pour plaintes')
+  expect(retention('fr')).toContain('empreinte HMAC de ses adresses de destination')
+  expect(retention('en')).toContain('suspended for complaints')
+  expect(retention('en')).toContain('HMAC fingerprint of its destination addresses')
+})
