@@ -29,8 +29,9 @@ services:
       - internal
 
   migrate:
-    image: ${COMPOSE_PROJECT_NAME:?}-api
-    pull_policy: never
+    build:
+      context: ../../Backend
+      dockerfile: docker/Dockerfile
     command: ["alembic", "upgrade", "head"]
     restart: "no"
     depends_on:
@@ -54,7 +55,6 @@ services:
       - internal
 
   api:
-    image: ${COMPOSE_PROJECT_NAME:?}-api
     build:
       context: ../../Backend
       dockerfile: docker/Dockerfile

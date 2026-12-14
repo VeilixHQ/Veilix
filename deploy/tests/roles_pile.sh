@@ -14,7 +14,7 @@ compose() {
 
 cleanup() {
 	compose down -v > /dev/null 2>&1 || true
-	docker rmi "$project-api" > /dev/null 2>&1 || true
+	docker rmi "$project-api" "$project-migrate" > /dev/null 2>&1 || true
 	rm -rf "$tmp"
 }
 trap cleanup EXIT
@@ -39,6 +39,7 @@ if [ -n "${API_IMAGE:-}" ]; then
 else
 	docker build -q -f "$here/../Backend/docker/Dockerfile" -t "$project-api" "$here/../Backend" > /dev/null
 fi
+docker tag "$project-api" "$project-migrate"
 
 sed -E \
 	-e "s/^COMPOSE_PROJECT_NAME=.*/COMPOSE_PROJECT_NAME=$project/" \
