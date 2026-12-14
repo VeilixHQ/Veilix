@@ -70,7 +70,8 @@ def signup(body: SignupRequest, request: Request, tasks: BackgroundTasks, db: Se
     finally:
         if not queued:
             rate_limit.release([reservation])
-    acquisition_service.record_safely(db, "waitlist", body.channel)
+    if queued:
+        acquisition_service.record_safely(db, "waitlist", body.channel)
     return {"status": "ok"}
 
 
