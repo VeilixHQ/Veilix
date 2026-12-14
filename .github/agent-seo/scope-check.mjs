@@ -67,7 +67,7 @@ const codeFiles = new RegExp(guard.code_files, 'iu')
 for (const [file, lines] of addedByFile) {
   for (const rule of guard.forbidden_code) {
     if (!rule.all_files && !codeFiles.test(file)) continue
-    if (lines.some(l => new RegExp(rule.pattern, 'u').test(l))) errors.push(`code interdit ajouté (${rule.id}) : ${file}`)
+    if (lines.some(l => new RegExp(rule.pattern, rule.flags ?? 'u').test(l))) errors.push(`code interdit ajouté (${rule.id}) : ${file}`)
   }
 }
 for (const rule of guard.secrets) {

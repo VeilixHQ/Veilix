@@ -239,3 +239,69 @@ for (const chemin of [
   })
 }
 
+
+for (const [nom, ligne] of [
+  ['Reflect sur l’objet global', "const f = Reflect.get(globalThis, 'fe' + 'tch')"],
+  ['accès calculé à globalThis', "globalThis['fet' + 'ch']('https://exemple.invalid')"],
+  ['accès calculé à window', "const f = window['fet' + 'ch']"],
+  ['accès calculé à self', "const f = self['fet' + 'ch']"],
+  ['accès calculé à global', "const f = global['fet' + 'ch']"],
+  ['accès calculé à process', "const e = process['env']"],
+  ['process par alias', 'const p = process'],
+  ['fetch par alias', 'const f = fetch'],
+  ['eval par alias', 'const v = eval'],
+  ['constructeur Function', "const g = Function('return this')()"],
+  ['constructeur par une fonction', 'const F = (() => {}).constructor'],
+  ['prototype', 'const p = Object.getPrototypeOf(async () => {})'],
+  ['minuterie avec chaîne', "setTimeout('alert(1)', 0)"],
+  ['import dynamique local', "const m = await import('./donnees')"],
+  ['require local', "const m = require('./donnees')"],
+  ['module process', "import process from 'process'"],
+  ['en-têtes de la requête', "import { headers } from 'next/headers'"],
+  ['redirection serveur', "redirect('https://exemple.invalid')"],
+  ['navigation du navigateur', "location.href = 'https://exemple.invalid'"],
+  ['URL vers un hôte externe', "const u = new URL('https://exemple.invalid/collecte')"],
+  ['URL vers un hôte qui imite veilix.fr', "const u = new URL('https://veilix.fr.exemple.invalid/')"],
+  ['meta refresh en JSX', '<meta httpEquiv="refresh" content="0;url=https://exemple.invalid" />'],
+  ['meta refresh en HTML', '<meta http-equiv="refresh" content="0;url=https://exemple.invalid">'],
+  ['cadre intégré', 'const x = <iframe src="https://exemple.invalid" />'],
+  ['formulaire', 'const x = <form action="https://exemple.invalid" />'],
+  ['fermeture de script', "const t = '</script><img src=x>'"],
+  ['fermeture de script en majuscules', "const t = '</SCRIPT>'"],
+]) {
+  test(`le contournement (${nom}) est refusé dans une page`, () => {
+    const { code, sortie } = controler({ 'veilix-frontend/app/guide/page.tsx': `${ligne}\nexport default function Page() {\n  return null\n}\n` })
+    assert.equal(code, 1, sortie)
+    assert.match(sortie, /code interdit ajouté/)
+  })
+}
+
+test('une fermeture de script dans un fichier texte public est refusée', () => {
+  const { code, sortie } = controler({ 'veilix-frontend/public/llms.txt': 'fin </script>\n' })
+  assert.equal(code, 1, sortie)
+  assert.match(sortie, /code interdit ajouté/)
+})
+
+test('une URL vers veilix.fr reste autorisée', () => {
+  const page = "const u = new URL('https://veilix.fr/securite')\nexport default function Page() {\n  return <a href={u.href}>Sécurité</a>\n}\n"
+  const { code, sortie } = controler({ 'veilix-frontend/app/guide/page.tsx': page })
+  assert.equal(code, 0, sortie)
+})
+
+test('un lien vers une source externe reste autorisé', () => {
+  const page = 'export default function Page() {\n  return <a href="https://www.cnil.fr/fr/cybersecurite">CNIL</a>\n}\n'
+  const { code, sortie } = controler({ 'veilix-frontend/app/guide/page.tsx': page })
+  assert.equal(code, 0, sortie)
+})
+
+test('le composant Link et les tableaux restent autorisés', () => {
+  const page = "import Link from 'next/link'\nimport { notFound } from 'next/navigation'\nconst LIGNES = [['Alias', 'Oui']]\nexport default function Page() {\n  if (!LIGNES[0]) notFound()\n  return <Link href=\"/pricing\">{LIGNES[0][0]}</Link>\n}\n"
+  const { code, sortie } = controler({ 'veilix-frontend/app/guide/page.tsx': page })
+  assert.equal(code, 0, sortie)
+})
+
+test('la fonction d’échappement du JSON-LD ne peut pas être modifiée', () => {
+  const { code, sortie } = controler({ 'veilix-frontend/lib/seo.ts': 'export function jsonLdHtml(data: unknown): string {\n  return JSON.stringify(data)\n}\n' })
+  assert.equal(code, 1, sortie)
+  assert.match(sortie, /fichier interdit : veilix-frontend\/lib\/seo\.ts/)
+})

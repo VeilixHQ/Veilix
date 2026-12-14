@@ -47,7 +47,6 @@
     "veilix-frontend/app/",
     "veilix-frontend/components/landing/",
     "veilix-frontend/components/content/",
-    "veilix-frontend/lib/seo.ts",
     "veilix-frontend/lib/translations-pages.ts",
     "veilix-frontend/lib/translations.ts",
     "veilix-frontend/public/"
@@ -59,6 +58,7 @@
     "veilix-frontend/lib/crypto.ts",
     "veilix-frontend/lib/hooks.ts",
     "veilix-frontend/lib/beta.ts",
+    "veilix-frontend/lib/seo.ts",
     "veilix-frontend/proxy.ts",
     "veilix-frontend/next.config.ts",
     "veilix-frontend/package.json",
@@ -98,11 +98,28 @@
     },
     {
       "id": "appel_reseau",
-      "pattern": "\\b(fetch|sendBeacon|importScripts)\\s*\\(|XMLHttpRequest|new\\s+(WebSocket|EventSource|Worker|Function)\\b"
+      "pattern": "\\b(fetch|sendBeacon|importScripts|XMLHttpRequest|WebSocket|EventSource|RTCPeerConnection)\\b|new\\s+(Shared)?Worker\\b"
     },
     {
       "id": "execution_dynamique",
-      "pattern": "\\beval\\s*\\(|child_process|process\\.env"
+      "pattern": "\\b(eval|Function|Reflect|globalThis|process|constructor|prototype|__proto__|getPrototypeOf|setPrototypeOf|createRequire)\\b|child_process|\\b(require|import)\\s*\\(|\\bset(Timeout|Interval|Immediate)\\s*\\("
+    },
+    {
+      "id": "objet_global",
+      "pattern": "\\b(window|self|global|top|parent|frames|document|navigator)\\s*(\\?\\.\\s*)?\\[|\\b(window|self|global)\\.\\w"
+    },
+    {
+      "id": "redirection",
+      "pattern": "\\b(redirect|permanentRedirect)\\s*\\(|\\blocation\\s*(\\.\\s*(href|assign|replace)\\b|=(?!=))|http-?equiv",
+      "flags": "iu"
+    },
+    {
+      "id": "url_externe",
+      "pattern": "\\bnew\\s+URL\\s*\\(\\s*['\"`]\\s*(https?:)?//(?!veilix\\.fr([/:?#'\"`]|$))"
+    },
+    {
+      "id": "element_html_interdit",
+      "pattern": "<\\s*(meta|iframe|frame|frameset|form|object|embed|base|portal|link)\\b"
     },
     {
       "id": "html_brut",
@@ -111,8 +128,9 @@
     },
     {
       "id": "script",
-      "pattern": "<script\\b|next/script|javascript:",
-      "all_files": true
+      "pattern": "<\\s*/?\\s*script\\b|next/script|javascript:",
+      "all_files": true,
+      "flags": "iu"
     },
     {
       "id": "donnees_navigateur",
@@ -120,7 +138,7 @@
     },
     {
       "id": "import_sensible",
-      "pattern": "(\\bfrom\\s*|\\bimport\\s*\\(\\s*|\\brequire\\s*\\(\\s*|^\\s*import\\s*)['\"](@/lib/(api|crypto|hooks|beta|recovery|launch)(['\"/.]|$)|@/hooks/|@/components/settings/|node:|(child_process|fs|net|http|https|os|vm|worker_threads)(['\"/]))"
+      "pattern": "(\\bfrom\\s*|\\bimport\\s*\\(\\s*|\\brequire\\s*\\(\\s*|^\\s*import\\s*)['\"](@/lib/(api|crypto|hooks|beta|recovery|launch)(['\"/.]|$)|@/hooks/|@/components/settings/|node:|(child_process|fs|net|http|http2|https|os|vm|worker_threads|process|module|dns|tls|dgram|cluster|inspector|v8)(['\"/])|next/(headers|server)(['\"/]))"
     }
   ],
   "secrets": [
