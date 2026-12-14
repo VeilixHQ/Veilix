@@ -58,6 +58,7 @@ jobs:
         with:
           persist-credentials: false
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends age
+      - run: ./deploy/tests/compose_durcissement.sh
       - run: ./deploy/tests/backup_roundtrip.sh
       - run: ./deploy/tests/db_roles_search_path.sh
       - run: ./deploy/tests/caddy_api.sh

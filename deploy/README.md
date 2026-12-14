@@ -56,6 +56,8 @@ sudo dpkg-reconfigure -plow unattended-upgrades
 sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile && echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
 ```
 
+Ce swap ne sert qu'aux processus de l'hôte : chaque conteneur limité en mémoire a `memswap_limit` égal à `mem_limit`. Une API saturée est arrêtée par le noyau à sa limite au lieu de pousser la base, Stalwart et staging dans le swap, et la mémoire des conteneurs (messages, clés de compte déchiffrées) n'est jamais écrite sur le disque par le swap.
+
 Docker, depuis le dépôt officiel :
 
 ```bash
@@ -284,7 +286,13 @@ Ce test lance Caddy avec le `Caddyfile` du dépôt devant un faux service : un m
 
 Ce test monte la pile `mail` du dépôt (même `compose.yml`, même plan, même `apply.sh`) avec un vrai Stalwart, l'API construite depuis `Backend/`, une base jetable et un faux relais (Mailpit). Il vérifie : relais vers un alias actif (expéditeur réécrit, enveloppe de rebond `bounces+…`, signature DKIM `d=` du domaine, aucun en-tête d'origine), alias inconnu ignoré, relais ouvert, domaine inconnu et usurpation du domaine refusés en `550`, message de plus de 40 Mio refusé en `552`, faux `Authentication-Results` ignoré, avis de non-remise traité (destination suspendue), et journal de Stalwart sans adresse ni IP. Stalwart n'y a pas accès au DNS public (fichier Compose ajouté en second argument de `apply.sh`) : le résultat ne dépend donc pas des enregistrements réels des domaines de test. Pour réutiliser une image de l'API déjà construite : `API_IMAGE=<image> ./deploy/tests/stalwart_bout_en_bout.sh`.
 
-Les quatre tests tournent aussi dans la CI (job `deploiement` de `tests.yml`).
+```bash
+./deploy/tests/compose_durcissement.sh
+```
+
+Ce test lit les fichiers Compose de `deploy/` tels que Docker les interprète et échoue si un conteneur limité en mémoire peut utiliser le swap.
+
+Ces tests tournent aussi dans la CI (job `deploiement` de `tests.yml`).
 
 ## 9. Durcissement de l'hôte
 
