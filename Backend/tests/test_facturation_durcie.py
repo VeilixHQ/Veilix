@@ -168,3 +168,44 @@ def test_cle_retiree_des_admins_garde_un_abonnement_paye(emails, db, monkeypatch
     with _redemarrer_avec_admins(monkeypatch, set()) as client:
         assert compte_de(db, cle).status == "active"
         assert client.get("/alias", headers=entetes(cle)).status_code == 200
+
+
+def test_passage_admin_pendant_le_planificateur_n_envoie_rien_en_double(client, db, emails, stripe, monkeypatch):
+    import threading
+
+    from app.core import scheduler
+    from app.services import email_service
+
+    monkeypatch.setattr(config, "LAUNCH_AT", None)
+    monkeypatch.setattr(config, "PUBLIC_BETA_AT", None)
+    assert client.post("/launch/signup", json={"email": "attente@example.com", "consent": True}).status_code == 202
+    admin = nouvel_admin(client, db)
+    monkeypatch.setattr(config, "LAUNCH_AT", beta_service.now_utc() - timedelta(minutes=5))
+    monkeypatch.setattr(config, "LAUNCH_NOTIFY_ENABLED", True)
+
+    ouvertures = []
+    envoi_commence = threading.Event()
+    admin_a_repondu = threading.Event()
+
+    def envoi_lent(adresse, *args, **kwargs):
+        ouvertures.append(adresse)
+        envoi_commence.set()
+        admin_a_repondu.wait(timeout=10)
+
+    monkeypatch.setattr(email_service, "send_launch_open", envoi_lent)
+    planificateur = threading.Thread(target=scheduler.run_once)
+    planificateur.start()
+    assert envoi_commence.wait(timeout=10)
+    reponse = client.post("/admin/beta/tick", headers=entetes(admin))
+    admin_a_repondu.set()
+    planificateur.join(timeout=20)
+
+    assert reponse.status_code == 409
+    assert reponse.json() == {"detail": "TICK_IN_PROGRESS"}
+    assert ouvertures == ["attente@example.com"]
+
+
+def test_passage_admin_hors_planificateur_execute_les_taches(client, db, emails):
+    reponse = client.post("/admin/beta/tick", headers=entetes(nouvel_admin(client, db)))
+    assert reponse.status_code == 200
+    assert "payment_requested" in reponse.json()

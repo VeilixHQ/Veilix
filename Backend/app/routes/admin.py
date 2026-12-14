@@ -3,7 +3,7 @@ import json
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
-from app.core import config
+from app.core import config, scheduler
 from app.core.envelope import BETA_FEEDBACK_ANSWERS, BETA_SIGNUP_EMAIL, contact_of, unseal_service
 from app.core.limiter import client_ip
 from app.core.rate_limit import ip_limit
@@ -153,5 +153,8 @@ def reactivate(key_id: int, admin: Key = Depends(require_admin), db: Session = D
 
 
 @router.post("/tick")
-def run_tick(admin: Key = Depends(require_admin), db: Session = Depends(get_db)):
-    return beta_service.tick(db)
+def run_tick(admin: Key = Depends(require_admin)):
+    report = scheduler.run_beta_tick()
+    if report is None:
+        raise HTTPException(status_code=409, detail="TICK_IN_PROGRESS")
+    return report
