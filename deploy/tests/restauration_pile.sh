@@ -56,7 +56,7 @@ CREATE TABLE public.alembic_version (version_num varchar(32) PRIMARY KEY);
 INSERT INTO public.alembic_version VALUES ('0031');
 SQL
 
-AGE_RECIPIENT="$(age-keygen -y "$tmp/key.txt")" STORAGEBOX_TARGET="$tmp/remote" BACKUP_SOURCES="$project:db:veilix:veilix" BACKUP_WORKDIR="$tmp/work" \
+AGE_RECIPIENT="$(age-keygen -y "$tmp/key.txt")" STORAGEBOX_TARGET="$tmp/remote" BACKUP_SOURCES="$project:db:veilix:veilix" BACKUP_WORKDIR="$tmp/work" HEARTBEAT_URL=aucune \
 	"$here/backup/backup.sh" || fail "sauvegarde de la pile en échec"
 backup="$(find "$tmp/remote" -name "$project-db-*.age" | head -n 1)"
 [ -s "$backup" ] || fail "sauvegarde de la pile absente"

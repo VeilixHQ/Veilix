@@ -210,9 +210,9 @@ Gardez ce fichier dans un gestionnaire de mots de passe et sur papier. Sur le se
 cd /opt/veilix/deploy/backup && cp backup.env.example backup.env && chmod 600 backup.env
 ```
 
-Renseignez `AGE_RECIPIENT`, `STORAGEBOX_TARGET` (`utilisateur@hôte:dossier`, port 23), `BACKUP_SOURCES` (`projet:service:base:utilisateur`, séparés par des espaces), `BACKUP_SECRETS` (voir plus bas) et, si besoin, `BACKUP_PATHS` (`nom=/chemin/du/dossier`) et `HEARTBEAT_URL`. Utilisez un **sous-compte** de la Storage Box limité au dossier des sauvegardes : les identifiants du compte principal ne vont jamais sur le serveur.
+Renseignez `AGE_RECIPIENT`, `STORAGEBOX_TARGET` (`utilisateur@hôte:dossier`, port 23), `BACKUP_SOURCES` (`projet:service:base:utilisateur`, séparés par des espaces), `BACKUP_SECRETS` (voir plus bas), `HEARTBEAT_URL` et, si besoin, `BACKUP_PATHS` (`nom=/chemin/du/dossier`, ou `nom=/chemin/du/dossier@conteneur` pour figer le conteneur par `docker pause` le temps de la copie). Utilisez un **sous-compte** de la Storage Box limité au dossier des sauvegardes : les identifiants du compte principal ne vont jamais sur le serveur.
 
-Le service de sauvegarde tourne en `root` (il lit les bases par `docker exec` et écrit dans `/run`) : c'est donc la clé SSH de `root` qui doit être autorisée sur la Storage Box, et l'empreinte de l'hôte enregistrée dans `/root/.ssh/known_hosts` (répondez `yes` à la première connexion) :
+Le service de sauvegarde tourne en `root` (il lit les bases par `docker exec` et écrit les fichiers, déjà chiffrés, dans `/var/lib/veilix-backup`, sur disque et non en mémoire vive, avant de les envoyer) : c'est donc la clé SSH de `root` qui doit être autorisée sur la Storage Box, et l'empreinte de l'hôte enregistrée dans `/root/.ssh/known_hosts` (répondez `yes` à la première connexion) :
 
 ```bash
 sudo ssh-keygen -t ed25519 -N "" -f /root/.ssh/id_ed25519
@@ -231,6 +231,8 @@ Lancer une sauvegarde tout de suite :
 ```bash
 sudo systemctl start veilix-backup.service && systemctl status veilix-backup.service --no-pager
 ```
+
+**Alerte.** `HEARTBEAT_URL` est obligatoire : sans elle, le script refuse de démarrer, car une sauvegarde qui échoue sans prévenir personne ne se voit qu'au moment d'en avoir besoin. Après une sauvegarde complète, il appelle l'URL ; au moindre échec, il appelle `<URL>/fail`, que Better Stack et Healthchecks traitent comme une alerte immédiate (sinon l'absence de battement alerte à l'expiration du délai de la sonde). `HEARTBEAT_URL=aucune` désactive l'alerte en connaissance de cause, pour un essai.
 
 Chaque fichier porte le numéro du jour de la semaine (`veilix-prod-db-3.age`) et remplace celui de la semaine précédente, sans script de purge.
 
@@ -428,10 +430,10 @@ docker compose --env-file mail.env --profile outils run --rm -T cli query Domain
 Sauvegarde : ajoutez le volume de Stalwart (clés DKIM, file d'attente) à `BACKUP_PATHS` dans `backup/backup.env` :
 
 ```bash
-BACKUP_PATHS=stalwart=/var/lib/docker/volumes/veilix-mail_data/_data
+BACKUP_PATHS=stalwart=/var/lib/docker/volumes/veilix-mail_data/_data@veilix-mail-stalwart-1
 ```
 
-La copie est faite à chaud : si une restauration de ce volume échouait, Stalwart repart d'un volume vide, avec de nouvelles clés DKIM à republier (`./apply.sh`, puis la commande ci-dessus) ; seuls les messages en attente à cet instant seraient perdus.
+Stalwart est figé (`docker pause`) le temps de la copie, qui est donc cohérente : les connexions SMTP en cours attendent quelques secondes, rien n'est perdu. Sans `@conteneur`, un fichier modifié pendant la copie n'empêche plus l'envoi de l'archive (avertissement dans le journal), mais la copie peut être incohérente. Si une restauration de ce volume échouait, Stalwart repart d'un volume vide, avec de nouvelles clés DKIM à republier (`./apply.sh`, puis la commande ci-dessus) ; seuls les messages en attente à cet instant seraient perdus.
 
 ### DNS d'un domaine d'alias
 
