@@ -971,6 +971,11 @@ def test_gabarit_de_production_sans_mailgun():
     assert not [ligne for ligne in lignes if ligne.startswith("MAILGUN_")]
 
 
+def test_environnement_local_sans_mailgun_impose():
+    compose = (BACKEND.parent / "docker-compose.yml").read_text(encoding="utf-8")
+    assert "EMAIL_PROVIDER: ${EMAIL_PROVIDER:-stalwart}" in compose
+
+
 def test_aucune_adresse_ni_ip_dans_les_journaux(client_stalwart, stalwart, alias, caplog, smtp):
     import logging
 
@@ -1104,11 +1109,39 @@ def test_fournisseur_inconnu_refuse_meme_en_developpement():
     assert "EMAIL_PROVIDER" in resultat.stderr
 
 
-def test_mailgun_reste_le_mode_par_defaut_et_exige_ses_variables(smtp):
-    env = {k: v for k, v in ENV_STALWART_PRODUCTION.items() if k != "EMAIL_PROVIDER"}
+def _sans_fournisseur(**reglages):
+    env = dict(os.environ, **ENV_STALWART_PRODUCTION)
+    env.pop("EMAIL_PROVIDER")
+    env.update(reglages)
+    return env
+
+
+def test_stalwart_est_le_mode_par_defaut():
     resultat = subprocess.run(
         [sys.executable, "-c", "from app.core import config; print(config.EMAIL_PROVIDER)"],
-        cwd=BACKEND, env=dict(os.environ, **env), capture_output=True, text=True, timeout=60,
+        cwd=BACKEND, env=_sans_fournisseur(), capture_output=True, text=True, timeout=60,
+    )
+    assert resultat.returncode == 0, resultat.stderr
+    assert resultat.stdout.strip() == "stalwart"
+
+
+def test_sans_fournisseur_les_routes_mailgun_restent_fermees():
+    script = (
+        "from fastapi.testclient import TestClient\n"
+        "from app.main import app\n"
+        "c = TestClient(app)\n"
+        "print(c.post('/email/inbound', data={'recipient': 'a@b.fr'}).status_code, c.post('/email/events', json={}).status_code)\n"
+    )
+    env = _sans_fournisseur(APP_ENV="development", KEK_PROVIDER="local", BETA_SCHEDULER_ENABLED="false", STALWART_INBOUND_HOST="")
+    resultat = subprocess.run([sys.executable, "-c", script], cwd=BACKEND, env=env, capture_output=True, text=True, timeout=60)
+    assert resultat.returncode == 0, resultat.stderr
+    assert resultat.stdout.strip().splitlines()[-1] == "404 404"
+
+
+def test_mailgun_choisi_explicitement_exige_ses_variables(smtp):
+    resultat = subprocess.run(
+        [sys.executable, "-c", "from app.core import config; print(config.EMAIL_PROVIDER)"],
+        cwd=BACKEND, env=_sans_fournisseur(EMAIL_PROVIDER="mailgun"), capture_output=True, text=True, timeout=60,
     )
     assert resultat.returncode != 0
     assert "Mailgun" in resultat.stderr

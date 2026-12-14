@@ -49,7 +49,7 @@ services:
       DOMAIN: ${DOMAIN:-alias.example.com}
       REPLY_DOMAIN: ${REPLY_DOMAIN:-}
       BRAND_DOMAIN: ${BRAND_DOMAIN:-example.com}
-      EMAIL_PROVIDER: mailgun
+      EMAIL_PROVIDER: ${EMAIL_PROVIDER:-stalwart}
       MAILGUN_API_URL: ${MAILGUN_API_URL:-https://api.eu.mailgun.net}
       MAILGUN_DOMAIN: ${MAILGUN_DOMAIN:-}
       MAILGUN_API_KEY: ${MAILGUN_API_KEY:-}
