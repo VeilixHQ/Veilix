@@ -79,3 +79,41 @@ def test_suppression_du_compte_efface_les_moyens(client):
     client.post("/recovery", headers=entetes(cle), json=corps)
     assert client.delete("/key/me", headers=entetes(cle)).status_code == 204
     assert client.post("/recovery/unlock", json={"lookup_id": corps["lookup_id"]}).status_code == 404
+
+
+def _passer_au_statut(db, cle, statut, raison=None):
+    from app.core.keys import stored_key_id
+    from app.models.key import Key
+
+    db.query(Key).filter(Key.key_id == stored_key_id(cle)).update({Key.status: statut, Key.suspension_reason: raison})
+    db.commit()
+
+
+def test_un_compte_en_attente_de_paiement_liste_et_revoque_ses_moyens(client, db):
+    cle = nouvelle_cle()
+    corps = moyen("file")
+    inscription = client.post("/key/register", json={**corps_d_inscription(cle, code_d_acces()), "recovery": corps})
+    assert inscription.json()["recovery_saved"] is True
+    _passer_au_statut(db, cle, "pending_payment")
+
+    liste = client.get("/recovery", headers=entetes(cle))
+    assert liste.status_code == 200, liste.text
+    assert client.delete(f"/recovery/{liste.json()[0]['id']}", headers=entetes(cle)).status_code == 204
+    assert client.post("/recovery/unlock", json={"lookup_id": corps["lookup_id"]}).status_code == 404
+
+
+def test_un_compte_suspendu_liste_et_revoque_ses_moyens(client, db):
+    cle = inscrire(client)
+    corps = moyen("file")
+    cree = client.post("/recovery", headers=entetes(cle), json=corps).json()
+    _passer_au_statut(db, cle, "suspended", "feedback")
+
+    assert client.get("/recovery", headers=entetes(cle)).status_code == 200
+    assert client.delete(f"/recovery/{cree['id']}", headers=entetes(cle)).status_code == 204
+    assert db.query(RecoveryMethod).count() == 0
+
+
+def test_un_compte_suspendu_ne_peut_pas_ajouter_de_moyen(client, db):
+    cle = inscrire(client)
+    _passer_au_statut(db, cle, "suspended", "abuse")
+    assert client.post("/recovery", headers=entetes(cle), json=moyen("file")).status_code == 403
