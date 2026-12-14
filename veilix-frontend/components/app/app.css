@@ -160,3 +160,11 @@
 .choice__options--column { flex-direction: column; align-items: flex-start; }
 .set-plan-tag { margin-bottom: 10px; }
 .set-desc--flush { margin-bottom: 0; }
+.set-actions--column { flex-direction: column; align-items: stretch; }
+.set-bullets { display: grid; gap: var(--s-2); padding-left: var(--s-5); list-style: disc; font-size: var(--t-sm); line-height: 1.6; color: var(--ink-2); }
+.set-phrase { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-2); margin: var(--s-3) 0 var(--s-4); padding: var(--s-4); list-style: decimal inside; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface-sunken); font-family: var(--font-mono); font-size: var(--t-xs); color: var(--ink); }
+.set-phrase > li { overflow-wrap: anywhere; }
+.set-phrase > li::marker { color: var(--ink-3); }
+@media (max-width: 560px) {
+  .set-phrase { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

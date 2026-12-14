@@ -22,6 +22,7 @@ import { PgpPanel } from '@/components/settings/PgpPanel'
 import { ApiTokensPanel } from '@/components/settings/ApiTokensPanel'
 import { NotificationsPanel } from '@/components/settings/NotificationsPanel'
 import { RecoveryPanel } from '@/components/settings/RecoveryPanel'
+import { KeyRotationPanel } from '@/components/settings/KeyRotationPanel'
 import { DomainsPanel } from '@/components/settings/DomainsPanel'
 import { MailboxesPanel } from '@/components/settings/MailboxesPanel'
 import { Container, CopyButton, Spinner } from '@/components/ui'
@@ -68,6 +69,7 @@ export default function SettingsPage() {
   const [exporting, setExporting] = useState(false)
   const [device, setDevice] = useState<DeviceMode>('personal')
   const [showKey, setShowKey] = useState(false)
+  const [recoveryVersion, setRecoveryVersion] = useState(0)
   const { showWarning, countdown, stayConnected, sessionExpired, setSessionExpired } = useInactivityTimeout({
     shared: device === 'shared',
     onExpire: () => {
@@ -206,13 +208,19 @@ export default function SettingsPage() {
                   ))}
                 </div>
               </section>
-              <RecoveryPanel lang={lang} onToast={showToast} />
+              <RecoveryPanel key={recoveryVersion} lang={lang} onToast={showToast} />
               {account && <ApiTokensPanel lang={lang} plan={plan} apiUrl={process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:8000'} onToast={showToast} />}
               <section className="ui-panel" aria-labelledby="key-title">
                 <H2><span id="key-title">{text.keyTitle}</span></H2>
                 <P>{text.keyText}</P>
                 <Button variant="secondary" size="sm" action="reveal" onClick={() => setShowKey(true)}>{text.showKey}</Button>
               </section>
+              <KeyRotationPanel
+                lang={lang}
+                onToast={showToast}
+                onRotated={next => { setKeyId(next); setRecoveryVersion(version => version + 1) }}
+                onRecoveryCreated={() => setRecoveryVersion(version => version + 1)}
+              />
             </>
           )}
 

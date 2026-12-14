@@ -466,6 +466,10 @@ export async function addRecoveryMethod(payload: RecoveryPayload): Promise<Recov
   return jsonOrThrow(await fetchWithAuth('/recovery', { method: 'POST', body: JSON.stringify(payload) }), 'Ajout impossible')
 }
 
+export async function rotateKey(newKeyId: string): Promise<{ recovery_methods_removed: number; api_tokens_revoked: number }> {
+  return jsonOrThrow(await fetchWithAuth('/key/rotate', { method: 'POST', body: JSON.stringify({ key_id: newKeyId }) }), 'Renouvellement impossible')
+}
+
 export async function deleteRecoveryMethod(id: number): Promise<void> {
   const res = await fetchWithAuth(`/recovery/${id}`, { method: 'DELETE' })
   if (!res.ok) throw new ApiError(res.status, await errorDetail(res, 'Révocation impossible'))

@@ -25,6 +25,13 @@ class CheckCodeResponse(BaseModel):
 class VerifyKeyRequest(BaseModel):
     key_id: str = Field(pattern=KEY_ID_PATTERN)
 
+class RotateKeyRequest(BaseModel):
+    key_id: str = Field(pattern=KEY_ID_PATTERN)
+
+class RotateKeyResponse(BaseModel):
+    recovery_methods_removed: int
+    api_tokens_revoked: int
+
 class VerifyKeyResponse(BaseModel):
     exists: bool
     plan: Optional[str] = None
