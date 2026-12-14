@@ -328,6 +328,8 @@ def delete_account(db: Session, key: Key) -> None:
     billing_service.cancel_subscription(key)
     access = db.query(AccessCode).filter(AccessCode.key_id == key.id).first()
     phase = access.phase if access else None
+    banned = access is not None and key.status == "suspended" and key.suspension_reason == "fraud"
+    banned_contact = _contact(key) if banned else None
 
     for domain in domain_service.list_domains(db, key):
         domain_service.unregister_from_mailgun(domain)
@@ -337,11 +339,14 @@ def delete_account(db: Session, key: Key) -> None:
     db.query(BetaFeedback).filter(BetaFeedback.key_id == key.id).delete(synchronize_session=False)
     if access:
         signup_id = access.signup_id
-        access.status = "released"
+        if not banned:
+            access.status = "released"
         access.key_id = None
         access.signup_id = None
         db.flush()
-        if signup_id:
+        if banned:
+            _ban_address(db, access.phase, signup_id, banned_contact)
+        elif signup_id:
             db.query(BetaSignup).filter(BetaSignup.id == signup_id).delete(synchronize_session=False)
     owner_id = key.id
     db.delete(key)
@@ -349,6 +354,25 @@ def delete_account(db: Session, key: Key) -> None:
     forget(owner_id)
     if phase:
         process_queue(db, phase)
+
+
+def _ban_address(db: Session, phase: str, signup_id: int | None, contact: str | None) -> None:
+    records = []
+    if signup_id:
+        records.append(db.get(BetaSignup, signup_id))
+    if contact:
+        digest = hash_email(seat_identity(contact))
+        existing = db.query(BetaSignup).filter(BetaSignup.email_hmac == digest).first()
+        if existing is None:
+            now = now_utc()
+            existing = BetaSignup(phase=phase, email_hmac=digest, consent_at=now, created_at=now, queued_at=now)
+            db.add(existing)
+        records.append(existing)
+    for record in records:
+        if record is not None:
+            record.status = "revoked"
+            record.email = None
+            record.invited_at = None
 
 
 def _beta_keys(db: Session):

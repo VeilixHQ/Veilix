@@ -406,3 +406,57 @@ def test_impaye_compte_depuis_le_debut_de_la_periode_impayee(client, db, lance, 
     element["current_period_end"] = int(time.time()) + 300 * 86400
     changer_statut(client, stripe, "sub_ancien_retard", identifiant, client_stripe, "past_due")
     assert client.get("/alias", headers=entetes(cle)).status_code == 402
+
+
+def _testeur_revoque(client, db, emails, adresse="fraudeur@example.com"):
+    import re
+
+    assert client.post("/beta/signup", json={"email": adresse, "consent": True, "invitation": INVITATION}).status_code == 202
+    code = re.search(r"VEILIX-PRIV-[A-Z0-9]{5}-[A-Z0-9]{5}", emails[-1]["text"]).group(0)
+    cle = nouvelle_cle()
+    corps = corps_d_inscription(cle, code)
+    del corps["contact_email"]
+    assert client.post("/key/register", json=corps).status_code == 200
+    revoke_code(db, code_id=db.query(AccessCode).one().id)
+    return cle
+
+
+def test_testeur_revoque_ne_se_reinscrit_pas_apres_suppression(client, beta, emails, db):
+    from app.models.beta import BetaSignup
+
+    cle = _testeur_revoque(client, db, emails)
+    assert client.delete("/key/me", headers=entetes(cle)).status_code == 204
+    restes = db.query(BetaSignup).all()
+    assert [(r.status, r.email) for r in restes] == [("revoked", None)]
+    assert db.query(AccessCode).one().status == "revoked"
+
+    emails.clear()
+    for adresse in ("fraudeur@example.com", "Fraudeur@Example.com"):
+        assert client.post("/beta/signup", json={"email": adresse, "consent": True, "invitation": INVITATION}).status_code == 202
+    assert [e for e in emails if "VEILIX-PRIV-" in e["text"]] == []
+
+
+def test_testeur_revoque_par_code_manuel_ne_se_reinscrit_pas(client, beta, emails, db):
+    cle = nouvelle_cle()
+    assert client.post("/key/register", json=corps_d_inscription(cle, code_d_acces("private"), "manuel@example.com")).status_code == 200
+    revoke_code(db, code_id=db.query(AccessCode).one().id)
+    assert client.delete("/key/me", headers=entetes(cle)).status_code == 204
+
+    emails.clear()
+    assert client.post("/beta/signup", json={"email": "manuel@example.com", "consent": True, "invitation": INVITATION}).status_code == 202
+    assert [e for e in emails if "VEILIX-PRIV-" in e["text"]] == []
+
+
+def test_testeur_ordinaire_peut_revenir_apres_suppression(client, beta, emails, db):
+    import re
+
+    assert client.post("/beta/signup", json={"email": "honnete@example.com", "consent": True, "invitation": INVITATION}).status_code == 202
+    code = re.search(r"VEILIX-PRIV-[A-Z0-9]{5}-[A-Z0-9]{5}", emails[-1]["text"]).group(0)
+    cle = nouvelle_cle()
+    corps = corps_d_inscription(cle, code)
+    del corps["contact_email"]
+    assert client.post("/key/register", json=corps).status_code == 200
+    assert client.delete("/key/me", headers=entetes(cle)).status_code == 204
+    emails.clear()
+    assert client.post("/beta/signup", json={"email": "honnete@example.com", "consent": True, "invitation": INVITATION}).status_code == 202
+    assert [e for e in emails if "VEILIX-PRIV-" in e["text"]]
