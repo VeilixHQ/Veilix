@@ -92,6 +92,12 @@ else:
         problems.append("app/migrate : POSTGRES_PASSWORD transmis aux migrations")
     if migrate.get("build") != app["api"].get("build"):
         problems.append("app/migrate : construit autrement que l'API")
+    api_env = app["api"].get("environment") or {}
+    for name in sorted(set(api_env) - {"DATABASE_URL", "POSTGRES_PASSWORD", "DB_APP_PASSWORD", "DB_API_PASSWORD"}):
+        if migrate_env.get(name) != api_env[name]:
+            problems.append(f"app/migrate : {name} différent de l'API, la configuration de production peut refuser de démarrer")
+    if migrate.get("env_file") != app["api"].get("env_file"):
+        problems.append("app/migrate : fichier de variables différent de l'API")
     if (app["api"].get("depends_on") or {}).get("migrate", {}).get("condition") != "service_completed_successfully":
         problems.append("app/api : démarre sans attendre la fin des migrations")
 for problem in sorted(set(problems)):
