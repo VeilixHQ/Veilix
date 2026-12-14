@@ -586,6 +586,32 @@ def _message_avec_piece(nom: str, contenu: bytes) -> bytes:
     return message_brut("x@exemple.org", html=None, pieces=[(nom, contenu, "application/octet-stream")])
 
 
+def _reponse_avec_pieces(smtp, faux, alias, pieces):
+    transferer(smtp, alias)
+    adresse_de_reponse = faux.remises[-1].message["Reply-To"]
+    faux.vider()
+    brut = message_brut(adresse_de_reponse, expediteur=ADRESSE_REELLE, sujet="Re: Facture", html=None, pieces=pieces)
+    resultats = RESULTATS_OK.replace("exemple.org", "example.com").replace("jean.dupont", "alice")
+    assert livrer(smtp, livraison(adresse_de_reponse, brut, resultats=resultats)).code == ACCEPTE
+    [reponse] = faux.envoyes_a("jean.dupont@exemple.org")
+    return reponse
+
+
+def test_reponse_trop_lourde_jamais_inspectee(client_stalwart, stalwart, alias, smtp, monkeypatch):
+    from app.services import privacy
+
+    def interdit(*args, **kwargs):
+        raise AssertionError("pièce inspectée malgré le plafond d'envoi")
+
+    monkeypatch.setattr(privacy.Scrubber, "attachment", interdit)
+    monkeypatch.setattr(privacy.Scrubber, "reveals", interdit)
+    pieces = [(f"photo{numero}.jpg", b"\xff\xd8\xff" + os.urandom(8 * 1024 * 1024), "image/jpeg") for numero in range(2)]
+    reponse = _reponse_avec_pieces(smtp, stalwart, alias, pieces)
+    assert reponse.pieces() == {}
+    assert "taille supérieure à 15 Mo" in reponse.texte()
+    assert "Bonjour, voici la facture." in reponse.texte()
+
+
 def _gzip_au_controle_final_faux() -> bytes:
     archive = bytearray(gzip.compress(TEXTE_REVELATEUR))
     archive[-8] ^= 0xFF
