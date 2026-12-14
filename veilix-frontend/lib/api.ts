@@ -74,11 +74,11 @@ export type RecoveryPayload = { kind: RecoveryKind; lookup_id: string; sealed_se
 export type RecoveryMethod = { id: number; kind: RecoveryKind; label: string | null; created_at: string; last_used_at: string | null; needs_renewal?: boolean }
 export type PasskeyAssertion = { client_data_json: string; authenticator_data: string; signature: string }
 
-export async function registerKey(keyId: string, accessCode: string | null, contactEmail?: string, recovery?: RecoveryPayload | null): Promise<{ recovery_saved?: boolean | null }> {
+export async function registerKey(keyId: string, accessCode: string | null, contactEmail?: string, recovery?: RecoveryPayload | null, additionalRecovery?: RecoveryPayload | null): Promise<{ recovery_saved?: boolean | null }> {
   const res = await fetch(`${API_URL}/key/register`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ key_id: keyId, access_code: accessCode || null, contact_email: contactEmail || null, accept_terms: true, channel: getChannel(), recovery: recovery || null }),
+    body: JSON.stringify({ key_id: keyId, access_code: accessCode || null, contact_email: contactEmail || null, accept_terms: true, channel: getChannel(), recovery: recovery || null, additional_recovery: additionalRecovery || null }),
   })
   if (!res.ok) {
     throw new ApiError(res.status, await errorDetail(res, 'Enregistrement de la clé impossible'))

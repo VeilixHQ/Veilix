@@ -232,3 +232,37 @@ test('une ancienne passkey sans clé publique est signalée à renouveler', asyn
   await expect(page.getByText(/^À renouveler : passkey ajoutée avant la vérification par le serveur/)).toBeVisible()
   expect(pageErrors).toEqual([])
 })
+
+test('à l’inscription, un fichier téléchargé puis une passkey créée restent valables tous les deux', async ({ page, api, pageErrors }) => {
+  await addAuthenticator(page)
+  await page.route(`${API_ORIGIN}/billing/checkout`, route => route.fulfill({
+    status: 200,
+    headers: { 'access-control-allow-origin': '*' },
+    contentType: 'application/json',
+    body: JSON.stringify({ url: '/dashboard' }),
+  }))
+  await page.goto('/access?mode=new')
+  await page.getByRole('checkbox', { name: /J’accepte les conditions d’utilisation/ }).check()
+  await page.getByRole('button', { name: 'Créer ma clé' }).click()
+  await expect(page.getByRole('heading', { name: 'Comment retrouver votre accès ?' })).toBeVisible()
+  await page.getByRole('button', { name: /Autres options/ }).click()
+  await page.getByRole('button', { name: /Fichier de récupération/ }).click()
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Télécharger le fichier' }).click()
+  const file = JSON.parse(await (await download).createReadStream().then(async stream => {
+    const chunks: Buffer[] = []
+    for await (const chunk of stream) chunks.push(chunk as Buffer)
+    return Buffer.concat(chunks).toString('utf8')
+  }))
+  await page.getByRole('button', { name: 'Retour' }).click()
+  await page.getByRole('button', { name: /^Passkey/ }).click()
+  await expect(page.getByText('Le fichier de récupération déjà téléchargé reste valable : il sera enregistré avec la passkey.')).toBeVisible()
+  await page.getByRole('button', { name: 'Créer la passkey' }).click()
+  await expect.poll(() => api.calls.some(call => call.path === '/key/register')).toBe(true)
+
+  const body = api.calls.find(call => call.path === '/key/register')?.body as { recovery: { kind: string }; additional_recovery?: { kind: string; lookup_id: string } }
+  expect(body.recovery.kind).toBe('passkey')
+  expect(body.additional_recovery?.kind).toBe('file')
+  expect(body.additional_recovery?.lookup_id).toBe(file.id)
+  expect(pageErrors).toEqual([])
+})

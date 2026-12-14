@@ -13,6 +13,7 @@ class RegisterKeyRequest(BaseModel):
     accept_terms: bool
     channel: Optional[str] = Field(default=None, max_length=40)
     recovery: Optional[RecoveryCreate] = None
+    additional_recovery: Optional[RecoveryCreate] = None
 
 class CheckCodeRequest(BaseModel):
     access_code: str = Field(min_length=1, max_length=40)
