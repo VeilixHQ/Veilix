@@ -79,7 +79,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
-      contents: write
+      contents: read
     container:
       image: mcr.microsoft.com/playwright:v1.63.0-noble@sha256:eff16c30e6f3f4af0a03fa4b706120d5e9b0891c344a27d64559aff5900a4a27
       options: --ipc=host
@@ -103,18 +103,79 @@ jobs:
       - name: Nouvelles captures de référence
         run: npx playwright test tests/visual.spec.ts --trace off --update-snapshots=all
 
+      - name: Dépôt des captures
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: captures-reference
+          path: veilix-frontend/tests/__screenshots__
+          if-no-files-found: error
+          retention-days: 1
+
+  captures-enregistrement:
+    needs: captures
+    if: github.event_name == 'workflow_dispatch' && inputs.captures && github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+
+      - name: Récupération des captures
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: captures-reference
+          path: ${{ runner.temp }}/captures
+
+      - name: Contrôle des captures
+        env:
+          CAPTURES: ${{ runner.temp }}/captures
+        run: |
+          set -euo pipefail
+          if [ -n "$(find "$CAPTURES" -mindepth 1 ! -type f ! -type d -print -quit)" ]; then
+            echo "Élément qui n'est ni un fichier ni un dossier dans l'artefact"
+            exit 1
+          fi
+          nombre=0
+          while IFS= read -r -d '' fichier; do
+            relatif="${fichier#"$CAPTURES"/}"
+            if [[ ! "$relatif" =~ ^[a-z0-9-]+/[a-z0-9-]+\.png$ ]]; then
+              echo "Nom de capture refusé : $relatif"
+              exit 1
+            fi
+            if [ "$(head -c 8 "$fichier" | od -An -tx1 | tr -d ' \n')" != "89504e470d0a1a0a" ]; then
+              echo "Fichier qui n'est pas une image PNG : $relatif"
+              exit 1
+            fi
+            nombre=$((nombre + 1))
+          done < <(find "$CAPTURES" -type f -print0)
+          if [ "$nombre" -eq 0 ]; then
+            echo "Aucune capture dans l'artefact"
+            exit 1
+          fi
+          rm -rf veilix-frontend/tests/__screenshots__
+          mkdir -p veilix-frontend/tests/__screenshots__
+          cp -R "$CAPTURES"/. veilix-frontend/tests/__screenshots__/
+
       - name: Enregistrement sur la branche
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          if [ -z "$(git status --porcelain tests/__screenshots__)" ]; then
+          set -euo pipefail
+          GIT=(git -c core.hooksPath=/dev/null -c core.fsmonitor=false)
+          if [ -z "$("${GIT[@]}" status --porcelain -- .)" ]; then
             echo "Captures inchangées"
             exit 0
           fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add tests/__screenshots__
-          git -c core.hooksPath=/dev/null commit -m "Mise à jour des captures de référence"
+          if "${GIT[@]}" status --porcelain -- . | grep -v '^.. veilix-frontend/tests/__screenshots__/'; then
+            echo "Modification hors des captures"
+            exit 1
+          fi
+          "${GIT[@]}" config user.name "github-actions[bot]"
+          "${GIT[@]}" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          "${GIT[@]}" add -A -- veilix-frontend/tests/__screenshots__
+          "${GIT[@]}" commit -m "Mise à jour des captures de référence"
           AUTH=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
-          git -c core.hooksPath=/dev/null -c http.https://github.com/.extraheader="AUTHORIZATION: basic $AUTH" push "https://github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/${GITHUB_REF_NAME}"
+          "${GIT[@]}" -c http.https://github.com/.extraheader="AUTHORIZATION: basic $AUTH" push "https://github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/${GITHUB_REF_NAME}"
