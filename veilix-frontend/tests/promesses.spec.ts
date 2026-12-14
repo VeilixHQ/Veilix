@@ -161,3 +161,15 @@ test('la page Transparence dit ce que le serveur garde des clés API', async ({ 
   await expect(tokens).toContainText('Empreinte SHA-256')
   await expect(tokens).toContainText('12 premiers caractères')
 })
+
+test('la page Transparence liste les domaines personnalisés et les libellés des moyens de récupération', async ({ page, api }) => {
+  void api
+  await page.goto('/transparence')
+  const domains = page.locator('#donnees + * tr', { hasText: 'Domaines personnalisés' })
+  await expect(domains).toContainText('Nom du domaine en clair')
+  await expect(domains).toContainText('Clé DKIM privée chiffrée')
+  await expect(domains).toContainText('suppression du domaine ou du compte')
+  const labels = page.locator('#donnees + * tr', { hasText: 'Libellés des moyens de récupération' })
+  await expect(labels).toContainText('En clair')
+  await expect(labels).toContainText('révocation')
+})
