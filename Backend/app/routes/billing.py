@@ -56,9 +56,14 @@ async def webhook(request: Request, db: Session = Depends(get_db)):
     announced = request.headers.get("content-length", "")
     if announced.isdigit() and int(announced) > MAX_WEBHOOK_BYTES:
         raise HTTPException(status_code=413, detail="Requete trop volumineuse")
-    payload = await request.body()
-    if len(payload) > MAX_WEBHOOK_BYTES:
-        raise HTTPException(status_code=413, detail="Requete trop volumineuse")
+    chunks = []
+    size = 0
+    async for chunk in request.stream():
+        size += len(chunk)
+        if size > MAX_WEBHOOK_BYTES:
+            raise HTTPException(status_code=413, detail="Requete trop volumineuse")
+        chunks.append(chunk)
+    payload = b"".join(chunks)
     event = billing_service.verify_event(payload, request.headers.get("stripe-signature"))
     try:
         result = await run_in_threadpool(billing_service.handle_event, db, event)

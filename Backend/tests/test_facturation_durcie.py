@@ -495,3 +495,35 @@ def test_ancien_payeur_par_code_public_conserve_apres_resiliation(client, db, la
     assert beta_service.tick(db)["released_unpaid"] == 0
     db.expire_all()
     assert db.query(Key).filter(Key.key_id == stored_key_id(cle)).first() is not None
+
+
+def test_webhook_stripe_arrete_la_lecture_d_un_corps_sans_longueur_annoncee(stripe):
+    import asyncio
+
+    from app.main import app
+    from app.routes import billing
+
+    morceau = b"x" * (64 * 1024)
+    lus = 0
+    reponse = {}
+
+    async def recevoir():
+        nonlocal lus
+        if lus >= 640:
+            return {"type": "http.request", "body": b"", "more_body": False}
+        lus += 1
+        return {"type": "http.request", "body": morceau, "more_body": True}
+
+    async def envoyer(message):
+        if message["type"] == "http.response.start":
+            reponse["status"] = message["status"]
+
+    portee = {
+        "type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": "POST", "scheme": "http",
+        "path": "/billing/webhook", "raw_path": b"/billing/webhook", "query_string": b"", "root_path": "",
+        "headers": [(b"content-type", b"text/plain"), (b"transfer-encoding", b"chunked")],
+        "client": ("203.0.113.9", 4242), "server": ("testserver", 80),
+    }
+    asyncio.run(app(portee, recevoir, envoyer))
+    assert reponse["status"] == 413
+    assert lus * len(morceau) <= billing.MAX_WEBHOOK_BYTES + len(morceau)
