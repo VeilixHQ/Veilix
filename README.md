@@ -176,7 +176,7 @@ Pour la messagerie, avec Docker : ce test monte un vrai Stalwart, l'API, une bas
 ./deploy/tests/stalwart_bout_en_bout.sh
 ```
 
-Ces trois suites tournent sur GitHub Actions à chaque push sur `main` et à chaque pull request.
+Sur GitHub Actions, les tests de l'API et de la messagerie tournent à chaque push sur `main` et à chaque pull request ; ceux du site, à chaque push et à chaque pull request qui modifient `veilix-frontend/`.
 
 ## Configuration
 
