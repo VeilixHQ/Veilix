@@ -59,3 +59,5 @@ Pages : `https://mixkit.co/free-stock-video/<page>/`. Les comédiens ne sont jam
 ```bash
 node footage/fetch.mjs
 ```
+
+Chaque fichier est téléchargé avec `fetch` dans `footage/cache/` (non versionné), seulement depuis `https://assets.mixkit.co/`, redirections comprises, puis son SHA-256 est comparé au champ `sha256` de `footage/clips.json` **avant** que ffmpeg ne l'ouvre (en local, `-protocol_whitelist file`). Un écart arrête le script et supprime le fichier. Un clip sans empreinte est accepté avec un avertissement : regardez-le, puis lancez `node footage/fetch.mjs --figer`, qui écrit les empreintes manquantes dans `clips.json`, et versionnez ce fichier. Un fichier de `public/footage/` modifié après sa production est aussi refusé. Tests : `node --test footage/*.test.mjs`.
