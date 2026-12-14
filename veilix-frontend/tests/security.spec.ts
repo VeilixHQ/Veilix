@@ -28,11 +28,29 @@ async function serve(page: Page, path: string, body: unknown) {
   }))
 }
 
+function directivesOf(policy: string): string[] {
+  return policy.split(';').map(part => part.trim()).filter(Boolean)
+}
+
+function directive(policy: string, name: string): string[] {
+  const found = directivesOf(policy).filter(part => part.split(/\s+/)[0] === name)
+  expect(found, `${name} présente une seule fois`).toHaveLength(1)
+  return found[0].split(/\s+/).slice(1)
+}
+
+const API_ORIGIN_UNDER_TEST = new URL(process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:8000').origin
+const DEV_SOCKETS = ['ws://localhost:*', 'ws://127.0.0.1:*']
+
 function expectStrictPolicy(policy: string) {
-  expect(policy).toContain("default-src 'none'")
-  expect(policy).toContain("object-src 'none'")
-  expect(policy).toContain("base-uri 'none'")
-  expect(policy).toContain("frame-ancestors 'none'")
+  expect(directive(policy, 'default-src')).toEqual(["'none'"])
+  expect(directive(policy, 'object-src')).toEqual(["'none'"])
+  expect(directive(policy, 'base-uri')).toEqual(["'none'"])
+  expect(directive(policy, 'frame-ancestors')).toEqual(["'none'"])
+  expect(directive(policy, 'form-action')).toEqual(["'self'"])
+  const connect = directive(policy, 'connect-src')
+  expect(connect.slice(0, 2)).toEqual(["'self'", API_ORIGIN_UNDER_TEST])
+  expect(connect.slice(2).every(source => DEV_SOCKETS.includes(source))).toBe(true)
+  expect(connect.filter(source => source === '*' || /^[a-z][a-z0-9+.-]*:$/i.test(source) || /^https?:\/\/\*/.test(source))).toEqual([])
   const scriptSrc = policy.split(';').map(part => part.trim()).find(part => part.startsWith('script-src ')) ?? ''
   expect(scriptSrc).toMatch(/'nonce-[A-Za-z0-9+/=]{16,}'/)
   expect(scriptSrc).not.toContain("'unsafe-inline'")
@@ -87,13 +105,8 @@ test.describe('politique de sécurité du contenu', () => {
     test(`la page ${path} est servie avec une politique stricte`, async ({ request }) => {
       const response = await request.get(path)
       const policy = response.headers()['content-security-policy'] ?? ''
-      expect(policy).toContain("default-src 'none'")
-      expect(policy).toContain("object-src 'none'")
-      expect(policy).toContain("base-uri 'none'")
-      expect(policy).toContain("frame-ancestors 'none'")
+      expectStrictPolicy(policy)
       const scriptSrc = policy.split(';').map(part => part.trim()).find(part => part.startsWith('script-src ')) ?? ''
-      expect(scriptSrc).toMatch(/'nonce-[A-Za-z0-9+/=]{16,}'/)
-      expect(scriptSrc).not.toContain("'unsafe-inline'")
       expect(scriptSrc).not.toMatch(/https?:|\*/)
     })
   }
@@ -166,6 +179,32 @@ test.describe('politique de sécurité du contenu', () => {
       expect(policy).not.toContain('ws://')
     } finally {
       environment.NODE_ENV = previous
+    }
+  })
+
+  test('en production, les requêtes et les formulaires ne partent que vers le site et l’API', () => {
+    const environment = process.env as Record<string, string | undefined>
+    const previous = { NODE_ENV: environment.NODE_ENV, NEXT_PUBLIC_API_URL: environment.NEXT_PUBLIC_API_URL }
+    try {
+      environment.NODE_ENV = 'production'
+      environment.NEXT_PUBLIC_API_URL = 'https://api.veilix.fr/v1/'
+      const policy = proxy(new NextRequest('https://veilix.fr/dashboard')).headers.get('content-security-policy') ?? ''
+      const directives = directivesOf(policy)
+      expect(directives).toContain("connect-src 'self' https://api.veilix.fr")
+      expect(directives).toContain("form-action 'self'")
+      expect(directives).toContain("frame-ancestors 'none'")
+      expect(directives).toContain("base-uri 'none'")
+      expect(directives).toContain("object-src 'none'")
+      expect(directives.filter(part => /^(connect-src|form-action|frame-ancestors|base-uri|object-src) /.test(part))).toHaveLength(5)
+
+      environment.NEXT_PUBLIC_API_URL = 'pas une adresse'
+      const fallback = proxy(new NextRequest('https://veilix.fr/')).headers.get('content-security-policy') ?? ''
+      expect(directivesOf(fallback)).toContain("connect-src 'self' http://127.0.0.1:8000")
+    } finally {
+      for (const [name, value] of Object.entries(previous)) {
+        if (value === undefined) delete environment[name]
+        else environment[name] = value
+      }
     }
   })
 })
