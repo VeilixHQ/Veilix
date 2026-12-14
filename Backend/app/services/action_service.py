@@ -80,7 +80,7 @@ def strip_links(value: str | None) -> str | None:
     if not value:
         return value
     pattern = re.escape(config.FRONTEND_URL) + r"/action#t=[A-Za-z0-9._-]+"
-    return re.sub(pattern, config.FRONTEND_URL, value)
+    return TOKEN_PATTERN.sub("", re.sub(pattern, config.FRONTEND_URL, value))
 
 
 def _target(db: Session, token: str) -> tuple[str, Alias, str | None]:
