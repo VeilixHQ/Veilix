@@ -33,6 +33,7 @@ DUE_NOTICE = timedelta(hours=24)
 FIRST_FEEDBACK_DELAY = timedelta(days=7)
 MIN_USAGE_BEFORE_FEEDBACK = timedelta(days=3)
 FEEDBACK_FORM_PATH = "/dashboard?retour=1"
+NEVER_PAID_STATUSES = ("incomplete", "incomplete_expired")
 
 
 def now_utc() -> datetime:
@@ -387,6 +388,7 @@ def release_unpaid(db: Session, now: datetime) -> int:
     stale = (
         _beta_keys(db)
         .filter(AccessCode.phase == "public", Key.status == "pending_payment", Key.terms_accepted_at <= limit)
+        .filter(or_(Key.subscription_status.is_(None), Key.subscription_status.in_(NEVER_PAID_STATUSES)))
         .all()
     )
     released = 0

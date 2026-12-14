@@ -476,3 +476,22 @@ def test_admin_inscrit_avec_un_code_prive_garde_l_administration_au_lancement(cl
     assert compte_de(db, testeur).status == "pending_payment"
     assert client.get("/admin/beta", headers=entetes(cle)).status_code == 200
     assert [e["to"] for e in emails if "carte" in e["subject"]] != ["admin@example.com"]
+
+
+def test_ancien_payeur_par_code_public_conserve_apres_resiliation(client, db, lance, stripe):
+    from app.core.keys import stored_key_id
+    from app.models.key import Key
+
+    cle = nouvelle_cle()
+    assert client.post("/key/register", json=corps_d_inscription(cle, code_d_acces("public"))).status_code == 200
+    identifiant, client_stripe = abonner(client, db, stripe, cle, "sub_fidele")
+    compte = compte_de(db, cle)
+    compte.terms_accepted_at = beta_service.now_utc() - timedelta(days=200)
+    compte.feedback_due_at = None
+    db.commit()
+    resilier(client, stripe, "sub_fidele", identifiant, client_stripe)
+    assert compte_de(db, cle).status == "pending_payment"
+
+    assert beta_service.tick(db)["released_unpaid"] == 0
+    db.expire_all()
+    assert db.query(Key).filter(Key.key_id == stored_key_id(cle)).first() is not None
