@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from app import plans
 from app.core import config
+from app.core.dates import date_fr as _date_fr, day_fr as _day_fr
 from app.core.encryption import hash_email
 from app.core.envelope import BETA_FEEDBACK_ANSWERS, BETA_SIGNUP_EMAIL, contact_of, forget, seal_service, unseal_service
 from app.db.session import SessionLocal
@@ -54,31 +55,6 @@ def seat_identity(address: str) -> str:
     if domain in DOTLESS_DOMAINS:
         local = local.replace(".", "")
     return f"{local}@{domain}"
-
-
-MONTHS_FR = ("janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre")
-
-
-def _last_sunday(year: int, month: int) -> datetime:
-    day = datetime(year, month + 1, 1) - timedelta(days=1)
-    return day - timedelta(days=(day.weekday() + 1) % 7)
-
-
-def _paris(value: datetime) -> datetime:
-    summer_start = _last_sunday(value.year, 3) + timedelta(hours=1)
-    summer_end = _last_sunday(value.year, 10) + timedelta(hours=1)
-    return value + timedelta(hours=2 if summer_start <= value < summer_end else 1)
-
-
-def _day_fr(value: datetime) -> str:
-    local = _paris(value)
-    day = "1er" if local.day == 1 else str(local.day)
-    return f"{day} {MONTHS_FR[local.month - 1]} {local.year}"
-
-
-def _date_fr(value: datetime) -> str:
-    local = _paris(value)
-    return f"{_day_fr(value)} à {local:%H:%M}"
 
 
 def _frontend(path: str) -> str:
@@ -169,11 +145,11 @@ def process_queue(db: Session, phase: str, now: datetime | None = None) -> int:
         code = create_code(db, phase, config.BETA_CODE_VALID_DAYS, signup_id=signup.id)
         signup.status = "invited"
         signup.invited_at = now
-        expires_on = _date_fr(now + timedelta(days=config.BETA_CODE_VALID_DAYS))
+        expires_at = now + timedelta(days=config.BETA_CODE_VALID_DAYS)
         email = unseal_service(db, BETA_SIGNUP_EMAIL, signup.email)
         db.commit()
         try:
-            email_service.send_beta_code(email, phase, code, _frontend("/access?mode=code"), expires_on)
+            email_service.send_beta_code(email, phase, code, _frontend("/access?mode=code"), expires_at)
         except Exception as exc:
             logger.error("Envoi du code bêta impossible : %s", type(exc).__name__)
             db.query(AccessCode).filter(AccessCode.signup_id == signup.id).delete(synchronize_session=False)
@@ -478,7 +454,7 @@ def notify_due(db: Session, now: datetime) -> int:
         phase = phase_of_key(db, key)
         final = bool(phase and in_final_window(phase, now, key.created_at))
         try:
-            email_service.send_feedback_due(address, _date_fr(key.feedback_due_at), _frontend(FEEDBACK_FORM_PATH), final)
+            email_service.send_feedback_due(address, key.feedback_due_at, _frontend(FEEDBACK_FORM_PATH), final)
         except Exception as exc:
             logger.error("Envoi de l'échéance impossible : %s", type(exc).__name__)
             continue
@@ -506,7 +482,7 @@ def send_reminders(db: Session, now: datetime) -> int:
         if not address:
             continue
         try:
-            email_service.send_feedback_reminder(address, _date_fr(key.feedback_due_at), _frontend(FEEDBACK_FORM_PATH))
+            email_service.send_feedback_reminder(address, key.feedback_due_at, _frontend(FEEDBACK_FORM_PATH))
         except Exception as exc:
             logger.error("Envoi du rappel impossible : %s", type(exc).__name__)
             continue
@@ -556,7 +532,7 @@ def notify_closing(db: Session, now: datetime) -> int:
             address = _contact(key)
             if address:
                 try:
-                    email_service.send_beta_closing(address, phase, _day_fr(config.LAUNCH_AT) if config.LAUNCH_AT else None)
+                    email_service.send_beta_closing(address, phase, config.LAUNCH_AT)
                 except Exception as exc:
                     logger.error("Envoi de la clôture impossible : %s", type(exc).__name__)
             notified += 1

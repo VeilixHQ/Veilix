@@ -13,7 +13,7 @@ from app.core.encryption import hash_email
 from app.core.envelope import LAUNCH_SIGNUP_EMAIL, seal_service, unseal_service
 from app.models.launch import LaunchSignup
 from app.services import email_service
-from app.services.beta_service import _day_fr, now_utc, seat_identity
+from app.services.beta_service import now_utc, seat_identity
 
 logger = logging.getLogger("veilix.launch")
 
@@ -53,11 +53,6 @@ def is_open(now: datetime) -> bool:
     return not signup_open(now)
 
 
-def launch_day() -> str | None:
-    start = opens_at()
-    return _day_fr(start) if start else None
-
-
 def leave_token(record: LaunchSignup) -> str:
     digest = hmac.new((config.HMAC_SECRET or "").encode(), f"launch-leave:{record.id}:{record.email_hmac}".encode(), hashlib.sha256).hexdigest()
     return f"{record.id}.{digest[:32]}"
@@ -71,7 +66,7 @@ def count(db: Session) -> int:
     return db.query(LaunchSignup).count()
 
 
-def _send_waitlist_confirmation(address: str, day: str | None, leave_link: str) -> None:
+def _send_waitlist_confirmation(address: str, day: datetime | None, leave_link: str) -> None:
     try:
         email_service.send_launch_waitlist(address, day, leave_link)
     except Exception as exc:
@@ -96,7 +91,7 @@ def signup(db: Session, email: str, consent: bool, tasks: BackgroundTasks) -> bo
         db.rollback()
         return False
     db.refresh(record)
-    tasks.add_task(_send_waitlist_confirmation, address, launch_day(), leave_url(record))
+    tasks.add_task(_send_waitlist_confirmation, address, opens_at(), leave_url(record))
     return True
 
 
