@@ -1,4 +1,9 @@
 import asyncio
+import base64
+import bz2
+import gzip
+import hashlib
+import io
 import json
 import os
 import secrets
@@ -7,6 +12,7 @@ import subprocess
 import sys
 import threading
 import time
+import zipfile
 from email.utils import parseaddr
 from pathlib import Path
 
@@ -492,6 +498,130 @@ def test_reponse_refusee_sans_verdict(client_stalwart, stalwart, alias, smtp):
     brut = message_brut(adresse_de_reponse, expediteur=ADRESSE_REELLE)
     livrer(smtp, livraison(adresse_de_reponse, brut, resultats=None))
     assert stalwart.remises == []
+
+
+def _reponse_avec_piece(smtp, faux, alias, nom, contenu, type_mime):
+    transferer(smtp, alias)
+    adresse_de_reponse = faux.remises[-1].message["Reply-To"]
+    faux.vider()
+    brut = message_brut(adresse_de_reponse, expediteur=ADRESSE_REELLE, sujet="Re: Facture", html=None, pieces=[(nom, contenu, type_mime)])
+    resultats = RESULTATS_OK.replace("exemple.org", "example.com").replace("jean.dupont", "alice")
+    assert livrer(smtp, livraison(adresse_de_reponse, brut, resultats=resultats)).code == ACCEPTE
+    [reponse] = faux.envoyes_a("jean.dupont@exemple.org")
+    return reponse
+
+
+def _bloc_blinde(titre: str, binaire: bytes) -> bytes:
+    return f"-----BEGIN {titre}-----\n\n".encode() + base64.encodebytes(binaire) + f"=AbCd\n-----END {titre}-----\n".encode()
+
+
+IDENTITE_BINAIRE = b"\x99\x01\x0d\x04" + bytes(range(200)) + b"\xb4\x20Alice Martin <alice@example.com>" + bytes(range(120))
+
+
+TEXTE_REVELATEUR = b"Bonjour.\n" * 50 + b"Contact : alice@example.com\n"
+PIECES_REVELATRICES = {
+    "OpenPGP_0x1A2B3C4D5E6F7081.asc": ("application/pgp-keys", _bloc_blinde("PGP PUBLIC KEY BLOCK", IDENTITE_BINAIRE)),
+    "alice.crt": ("application/x-x509-user-cert", _bloc_blinde("CERTIFICATE", IDENTITE_BINAIRE)),
+    "identite.b64": ("application/octet-stream", base64.b64encode(IDENTITE_BINAIRE)),
+    "notes.txt.gz": ("application/gzip", gzip.compress(TEXTE_REVELATEUR)),
+    "notes.txt.bz2": ("application/x-bzip2", bz2.compress(TEXTE_REVELATEUR)),
+    "cle.asc.gz": ("application/gzip", gzip.compress(_bloc_blinde("PGP PUBLIC KEY BLOCK", IDENTITE_BINAIRE))),
+    "double.gz": ("application/gzip", gzip.compress(b"Rien ici.\n") + gzip.compress(TEXTE_REVELATEUR)),
+}
+PIECES_SANS_ADRESSE = {
+    "OpenPGP_0x99.asc": ("application/pgp-keys", _bloc_blinde("PGP PUBLIC KEY BLOCK", bytes(range(256)) * 2)),
+    "photo.b64": ("application/octet-stream", base64.encodebytes(bytes(range(256)) * 40)),
+    "notes.txt.gz": ("application/gzip", gzip.compress(b"Contact : le service client.\n")),
+    "abime.gz": ("application/gzip", gzip.compress(b"Contact : le service client.\n" * 50)[:-12]),
+    "faux.bz2": ("application/x-bzip2", b"BZh9" + bytes(range(64))),
+}
+
+
+@pytest.mark.parametrize("nom", sorted(PIECES_REVELATRICES))
+def test_reponse_piece_encodee_ou_compressee_revelant_l_adresse_retiree(client_stalwart, stalwart, alias, smtp, nom):
+    type_mime, contenu = PIECES_REVELATRICES[nom]
+    assert ADRESSE_REELLE.encode() not in contenu
+    reponse = _reponse_avec_piece(smtp, stalwart, alias, nom, contenu, type_mime)
+    assert reponse.pieces() == {}
+    assert "pièces jointes n'ont pas été transmises" in reponse.texte()
+    [avis] = stalwart.envoyes_a(ADRESSE_REELLE)
+    assert nom in avis.texte()
+
+
+def _nettoyeur():
+    from app.services import privacy
+
+    return privacy.Scrubber({ADRESSE_REELLE: "a1@alias.veilix-tests.fr"})
+
+
+def _archive_zip(nom: str, contenu: bytes) -> bytes:
+    tampon = io.BytesIO()
+    with zipfile.ZipFile(tampon, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr(nom, contenu)
+    return tampon.getvalue()
+
+
+def _message_avec_piece(nom: str, contenu: bytes) -> bytes:
+    return message_brut("x@exemple.org", html=None, pieces=[(nom, contenu, "application/octet-stream")])
+
+
+def _gzip_au_controle_final_faux() -> bytes:
+    archive = bytearray(gzip.compress(TEXTE_REVELATEUR))
+    archive[-8] ^= 0xFF
+    return bytes(archive)
+
+
+def _jeton_base64url() -> bytes:
+    charge = json.dumps({"iss": "https://login.exemple.org", "name": "Chloé Martin", "email": ADRESSE_REELLE}, ensure_ascii=False).encode()
+    return b"Authorization: Bearer eyJhbGciOiJSUzI1NiJ9." + base64.urlsafe_b64encode(charge).rstrip(b"=") + b".c2lnbmF0dXJl\n"
+
+
+BLOC = _bloc_blinde("PGP PUBLIC KEY BLOCK", IDENTITE_BINAIRE)
+CORPS_ENCODE = base64.encodebytes(IDENTITE_BINAIRE)
+PRESENTATIONS_REVELATRICES = {
+    "indente": b"cle: |\n" + b"".join(b"    " + ligne for ligne in BLOC.splitlines(keepends=True)),
+    "cite": b"".join(b"> " + ligne for ligne in BLOC.splitlines(keepends=True)),
+    "fins de ligne html": BLOC.replace(b"\n", b"<br>\n"),
+    "json echappe": json.dumps({"cle": BLOC.decode()}).encode(),
+    "utf-16": BLOC.decode().encode("utf-16"),
+    "crlf": BLOC.replace(b"\n", b"\r\n"),
+    "vcard repliee": b"BEGIN:VCARD\r\nVERSION:3.0\r\nKEY;ENCODING=b:" + CORPS_ENCODE.replace(b"\n", b"\r\n ") + b"\r\nEND:VCARD\r\n",
+    "derniere ligne courte": base64.encodebytes(b"x" * 13 + b"\nCordialement,\nAlice Martin\nalice@example.com\n"),
+    "base64url": _jeton_base64url(),
+    "colle a un chemin": b"https://lettre.exemple.org/desinscription/" + base64.b64encode(b"alice@example.com") + b"\n",
+    "gzip au controle final faux": _gzip_au_controle_final_faux(),
+    "faux bzip2 puis mime": b"BZh: 1\r\nContent-Type: text/plain\r\nContent-Transfer-Encoding: base64\r\n\r\nYWxpY2VAZXhhbXBsZS5jb20=\r\n",
+    "base64 quatre fois": base64.b64encode(base64.b64encode(base64.b64encode(base64.b64encode(IDENTITE_BINAIRE)))),
+    "zip puis message puis gzip": _archive_zip("transfert.eml", _message_avec_piece("cle.asc.gz", gzip.compress(BLOC))),
+    "gzip demesure": gzip.compress(bytes(101 * 1024 * 1024)),
+    "gzip tres morcele": gzip.compress(b"") * 200000,
+}
+PRESENTATIONS_SANS_ADRESSE = {
+    "gzip a soixante-dix membres": b"".join(gzip.compress(os.urandom(48 * 1024)) for _ in range(70)),
+    "message contenant une grosse archive": _message_avec_piece("export.zip", _archive_zip("export.csv", b"0;1;2;3;4;5;6;7\n" * (54 * 1024 * 1024 // 16))),
+    "bloc cite sans adresse": b"".join(b"> " + ligne for ligne in _bloc_blinde("PGP PUBLIC KEY BLOCK", bytes(range(256)) * 2).splitlines(keepends=True)),
+    "empreintes": b"\n".join(hashlib.sha256(str(numero).encode()).hexdigest().encode() for numero in range(2000)),
+}
+
+
+@pytest.mark.parametrize("presentation", sorted(PRESENTATIONS_REVELATRICES))
+def test_piece_revelant_l_adresse_reconnue_sous_cette_presentation(presentation):
+    contenu = PRESENTATIONS_REVELATRICES[presentation]
+    assert ADRESSE_REELLE.encode() not in contenu
+    assert _nettoyeur().reveals(contenu) is True
+
+
+@pytest.mark.parametrize("presentation", sorted(PRESENTATIONS_SANS_ADRESSE))
+def test_piece_sans_adresse_conservee_sous_cette_presentation(presentation):
+    assert _nettoyeur().reveals(PRESENTATIONS_SANS_ADRESSE[presentation]) is False
+
+
+@pytest.mark.parametrize("nom", sorted(PIECES_SANS_ADRESSE))
+def test_reponse_piece_encodee_ou_compressee_sans_adresse_conservee(client_stalwart, stalwart, alias, smtp, nom):
+    type_mime, contenu = PIECES_SANS_ADRESSE[nom]
+    reponse = _reponse_avec_piece(smtp, stalwart, alias, nom, contenu, type_mime)
+    assert reponse.pieces() == {nom: contenu}
+    assert stalwart.envoyes_a(ADRESSE_REELLE) == []
 
 
 def _rebond(smtp, faux, alias, **options):

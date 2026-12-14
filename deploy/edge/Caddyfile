@@ -22,6 +22,10 @@
 }
 
 (body_limit) {
+	@ordinary not path /email/inbound
+	request_body @ordinary {
+		max_size 2MiB
+	}
 	@json header Content-Type *json*
 	request_body @json {
 		max_size 2MiB
