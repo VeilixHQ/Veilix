@@ -6,7 +6,9 @@ import logging
 import quopri
 import re
 import smtplib
+import time
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from email import message_from_bytes, policy
 from email.message import Message
 from email.utils import parseaddr
@@ -19,6 +21,8 @@ logger = logging.getLogger("veilix.stalwart")
 SMTP_TIMEOUT_SECONDS = 60
 SMTP_LOCAL_HOSTNAME = "veilix-api"
 VERP_TAG_LENGTH = 24
+VERP_DAY_LENGTH = 4
+DAY_SECONDS = 24 * 3600
 DIRECT_LOCAL_PART = "direct"
 TRACE_HEADERS = {"received", "authentication-results", "received-spf", "return-path", "delivered-to"}
 TRACE_PREFIXES = ("x-spam-", "arc-")
@@ -58,6 +62,10 @@ class Delivery:
     from_address: str | None = None
 
 
+def _now() -> float:
+    return time.time()
+
+
 def _normalize(address: str) -> str:
     return parseaddr(address or "")[1].strip().lower()
 
@@ -69,9 +77,45 @@ def _bounce_parts() -> tuple[str, str]:
     return local, domain
 
 
-def _tag(origin: str, recipient: str) -> str:
-    material = f"verp:{_normalize(origin)}\0{_normalize(recipient)}"
+def _mac(material: str) -> str:
     return hmac.new((config.HMAC_SECRET or "").encode(), material.encode(), hashlib.sha256).hexdigest()[:VERP_TAG_LENGTH]
+
+
+def _legacy_tag(origin: str, recipient: str) -> str:
+    return _mac(f"verp:{_normalize(origin)}\0{_normalize(recipient)}")
+
+
+def _dated_tag(origin: str, recipient: str, day: int) -> str:
+    stamp = f"{day:0{VERP_DAY_LENGTH}x}"
+    return stamp + _mac(f"verp-dated:{stamp}\0{_normalize(origin)}\0{_normalize(recipient)}")
+
+
+def _today() -> int:
+    return int(_now() // DAY_SECONDS)
+
+
+def _tag(origin: str, recipient: str) -> str:
+    return _dated_tag(origin, recipient, _today())
+
+
+def _legacy_accepted() -> bool:
+    until = config.VERP_LEGACY_ACCEPTED_UNTIL
+    return until is not None and datetime.fromtimestamp(_now(), timezone.utc).replace(tzinfo=None) < until
+
+
+def tag_valid(token: str, origin: str, recipient: str) -> bool:
+    if len(token) == VERP_TAG_LENGTH:
+        return _legacy_accepted() and hmac.compare_digest(token.encode(), _legacy_tag(origin, recipient).encode())
+    if len(token) != VERP_DAY_LENGTH + VERP_TAG_LENGTH:
+        return False
+    try:
+        day = int(token[:VERP_DAY_LENGTH], 16)
+    except ValueError:
+        return False
+    age = _today() - day
+    if not -1 <= age <= config.VERP_TOKEN_DAYS:
+        return False
+    return hmac.compare_digest(token.encode(), _dated_tag(origin, recipient, day).encode())
 
 
 def bounce_sender(origin: str, recipient: str) -> str:
@@ -404,7 +448,7 @@ def dsn_events(message: Message, raw: bytes, token: str, direct: bool = False) -
         status = _field(block, "Status").split(" ")[0]
         if action != "failed" or not recipient:
             continue
-        if not token or not hmac.compare_digest(token.encode(), _tag(origin, recipient).encode()):
+        if not token or not tag_valid(token, origin, recipient):
             logger.warning("Avis de non-remise non reconnu : enveloppe de rebond invalide.")
             continue
         address_status = status.startswith(ADDRESS_STATUSES)

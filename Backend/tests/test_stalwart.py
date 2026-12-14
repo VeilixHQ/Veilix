@@ -736,6 +736,72 @@ def test_avis_de_non_remise_falsifie_ignore(client_stalwart, stalwart, alias, db
     assert sante(db) is None
 
 
+JOUR = 24 * 3600
+
+
+def _horloge(monkeypatch, instant):
+    from app.services import stalwart_service
+
+    monkeypatch.setattr(stalwart_service, "_now", lambda: instant)
+
+
+def _rebond_vers(smtp, enveloppe, origine):
+    dsn = avis_de_non_remise(enveloppe, ADRESSE_REELLE, origine)
+    return livrer(smtp, livraison(enveloppe, dsn, enveloppe="", resultats=RESULTATS_NEUTRES))
+
+
+@pytest.mark.parametrize("delai, attendu", [(0, "suspended"), (29 * JOUR, "suspended"), (31 * JOUR, None)])
+def test_jeton_de_rebond_expire_apres_trente_jours(client_stalwart, stalwart, alias, db, smtp, monkeypatch, delai, attendu):
+    depart = time.time()
+    _horloge(monkeypatch, depart)
+    transferer(smtp, alias)
+    [remise] = stalwart.remises
+    stalwart.vider()
+    _horloge(monkeypatch, depart + delai)
+    assert _rebond_vers(smtp, remise.expediteur, remise.message["From"]).code == ACCEPTE
+    assert (sante(db).state if sante(db) else None) == attendu
+
+
+def test_date_du_jeton_de_rebond_signee(client_stalwart, stalwart, alias, db, smtp, monkeypatch):
+    depart = time.time()
+    _horloge(monkeypatch, depart - 40 * JOUR)
+    transferer(smtp, alias)
+    [remise] = stalwart.remises
+    _horloge(monkeypatch, depart)
+    local, _, domaine = remise.expediteur.partition("@")
+    base, _, jeton = local.partition("+")
+    rajeuni = f"{base}+{int(depart // JOUR):04x}{jeton[4:]}@{domaine}"
+    assert rajeuni != remise.expediteur
+    assert _rebond_vers(smtp, rajeuni, remise.message["From"]).code == ACCEPTE
+    assert sante(db) is None
+
+
+def _ancien_jeton(origine, destinataire):
+    import hmac as module_hmac
+
+    from app.core import config
+
+    matiere = f"verp:{parseaddr(origine)[1].lower()}\0{destinataire.lower()}"
+    return module_hmac.new(config.HMAC_SECRET.encode(), matiere.encode(), hashlib.sha256).hexdigest()[:24]
+
+
+@pytest.mark.parametrize("avant_la_fin, attendu", [(True, "suspended"), (False, None)])
+def test_ancien_jeton_de_rebond_accepte_pendant_la_transition(client_stalwart, stalwart, alias, db, smtp, monkeypatch, avant_la_fin, attendu):
+    from datetime import datetime, timezone
+
+    from app.core import config
+
+    fin = config.VERP_LEGACY_ACCEPTED_UNTIL.replace(tzinfo=timezone.utc).timestamp()
+    transferer(smtp, alias)
+    [remise] = stalwart.remises
+    _horloge(monkeypatch, fin - JOUR if avant_la_fin else fin + 1)
+    domaine = remise.expediteur.partition("@")[2]
+    ancienne = f"bounces+{_ancien_jeton(remise.message['From'], ADRESSE_REELLE)}@{domaine}"
+    assert _rebond_vers(smtp, ancienne, remise.message["From"]).code == ACCEPTE
+    assert (sante(db).state if sante(db) else None) == attendu
+    assert datetime(2027, 1, 15) < config.VERP_LEGACY_ACCEPTED_UNTIL <= datetime(2027, 3, 1)
+
+
 def test_avis_de_non_remise_sans_entetes_ignore(client_stalwart, stalwart, alias, db, smtp):
     _rebond(smtp, stalwart, alias, avec_entetes=False)
     assert statut_alias(db, alias) == "active"
