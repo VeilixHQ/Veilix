@@ -99,6 +99,7 @@ function AccessContent() {
   const [pendingRecovery, setPendingRecovery] = useState<RecoveryPayload | null>(null)
   const [fileDownloaded, setFileDownloaded] = useState(false)
   const [fileStored, setFileStored] = useState(false)
+  const recoveryFileRef = useRef<{ keyId: string; payload: RecoveryPayload; file: Blob; filename: string } | null>(null)
   const canPasskey = usePasskeyAvailable()
   const restoreFileRef = useRef<HTMLInputElement | null>(null)
   const [publicBetaOpen, setPublicBetaOpen] = useState(false)
@@ -229,7 +230,10 @@ function AccessContent() {
 
   async function handleFileDownload() {
     if (!identity) return
-    const { payload, file, filename } = await createRecoveryFile(identity.keyId, recoveryLabel())
+    if (recoveryFileRef.current?.keyId !== identity.keyId) {
+      recoveryFileRef.current = { keyId: identity.keyId, ...(await createRecoveryFile(identity.keyId, recoveryLabel())) }
+    }
+    const { payload, file, filename } = recoveryFileRef.current
     saveFile(file, filename)
     setPendingRecovery(payload)
     setFileDownloaded(true)
