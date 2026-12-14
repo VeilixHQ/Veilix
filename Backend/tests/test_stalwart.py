@@ -653,6 +653,42 @@ def _rebond(smtp, faux, alias, **options):
     return livrer(smtp, livraison(remise.expediteur, dsn, enveloppe="", resultats=RESULTATS_NEUTRES))
 
 
+def _sans_message_id(brut: bytes) -> bytes:
+    return b"\r\n".join(ligne for ligne in brut.split(b"\r\n") if not ligne.lower().startswith(b"message-id:"))
+
+
+def test_avis_de_non_remise_sans_message_id_traite(client_stalwart, stalwart, alias, db, smtp):
+    transferer(smtp, alias)
+    [remise] = stalwart.remises
+    stalwart.vider()
+    dsn = _sans_message_id(avis_de_non_remise(remise.expediteur, ADRESSE_REELLE, remise.message["From"]))
+    requete = livraison(remise.expediteur, dsn, enveloppe="", resultats=RESULTATS_NEUTRES)
+    assert livrer(smtp, requete).code == ACCEPTE
+    assert sante(db).state == "suspended"
+    assert livrer(smtp, requete).code == ACCEPTE
+
+
+def test_message_sans_message_id_non_retransmis_apres_report(client_stalwart, stalwart, alias, smtp, monkeypatch):
+    from app.core import config
+
+    second = creer_alias(client_stalwart, stalwart, destination="bob@example.com", cle=alias["cle"])
+    monkeypatch.setattr(config, "FORWARD_LIMIT_PER_ALIAS_HOUR", 2)
+    for _ in range(2):
+        assert livrer(smtp, livraison(second["alias_email"], message_brut(second["alias_email"]))).code == ACCEPTE
+    stalwart.vider()
+    requete = livraison([alias["alias_email"], second["alias_email"]], _sans_message_id(message_brut(alias["alias_email"])))
+    codes = [livrer(smtp, requete).code for _ in range(3)]
+    assert codes == [451, 451, 451]
+    assert len(stalwart.envoyes_a(ADRESSE_REELLE)) == 1
+
+
+def test_messages_distincts_sans_message_id_tous_transmis(client_stalwart, stalwart, alias, smtp):
+    for sujet in ("Premier", "Second"):
+        brut = _sans_message_id(message_brut(alias["alias_email"], sujet=sujet))
+        assert livrer(smtp, livraison(alias["alias_email"], brut)).code == ACCEPTE
+    assert len(stalwart.envoyes_a(ADRESSE_REELLE)) == 2
+
+
 def test_avis_de_non_remise(client_stalwart, stalwart, alias, db, smtp):
     reponse = _rebond(smtp, stalwart, alias)
     assert reponse.code == ACCEPTE
