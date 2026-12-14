@@ -5,6 +5,8 @@ updates:
     schedule:
       interval: weekly
       day: monday
+    cooldown:
+      default-days: 7
 
   - package-ecosystem: docker
     directories:
@@ -13,6 +15,8 @@ updates:
     schedule:
       interval: weekly
       day: monday
+    cooldown:
+      default-days: 7
 
   - package-ecosystem: docker-compose
     directories:
@@ -23,15 +27,25 @@ updates:
     schedule:
       interval: weekly
       day: monday
+    cooldown:
+      default-days: 7
 
   - package-ecosystem: pip
     directory: /Backend
     schedule:
       interval: weekly
       day: monday
+    cooldown:
+      default-days: 7
+      semver-major-days: 14
 
   - package-ecosystem: npm
-    directory: /veilix-frontend
+    directories:
+      - /veilix-frontend
+      - /video
     schedule:
       interval: weekly
       day: monday
+    cooldown:
+      default-days: 7
+      semver-major-days: 14
