@@ -17,6 +17,7 @@ tmp="$(mktemp -d)"
 hostname=mx.veilix.test
 domain=alias.veilix.test
 staging_domain=alias.staging.veilix.test
+system_domain=notifications.veilix.test
 inbound_secret="$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 smtp_password="$(head -c 18 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 staging_password="$(head -c 18 /dev/urandom | od -An -tx1 | tr -d ' \n')"
@@ -68,6 +69,8 @@ MAIL_HOSTNAME=$hostname
 PROD_DOMAIN=$domain
 STAGING_DOMAIN=$staging_domain
 STAGING_ZONE=staging.veilix.test
+PROD_SYSTEM_DOMAIN=$system_domain
+STAGING_SYSTEM_DOMAIN=notifications.staging.veilix.test
 BOUNCE_LOCAL_PART=bounces
 PROD_INBOUND_HOST=$prefix-prod-api
 STAGING_INBOUND_HOST=$prefix-staging-api
@@ -118,6 +121,7 @@ docker create --name "$prefix-api" --memory 768m --network "$prod_net" --network
 	-e STALWART_SMTP_USER="bounces@$domain" -e STALWART_SMTP_PASSWORD="$smtp_password" \
 	-e STALWART_INBOUND_SECRET="$inbound_secret" -e STALWART_INBOUND_HOST="$prefix-prod-api" -e STALWART_AUTHSERV_ID="$hostname" \
 	-e BOUNCE_ADDRESS="bounces@$domain" \
+	-e SYSTEM_DOMAIN="$system_domain" \
 	-e CUSTOM_DOMAINS_ENABLED=true -e CUSTOM_DOMAINS_MX_HOST="$hostname" \
 	-e BETA_SCHEDULER_ENABLED=false -e BETA_PRIVATE_OPENS_AT= -e BETA_PRIVATE_SIGNUPS_CLOSE_AT= \
 	-e BETA_PRIVATE_ENDS_AT= -e PUBLIC_BETA_AT= -e DMARC_ENFORCEMENT=false \
@@ -187,7 +191,7 @@ import urllib.request
 from email.message import EmailMessage
 from email.utils import parseaddr
 
-alias, domaine, hote, domaine_staging, mot_de_passe_staging = sys.argv[1:6]
+alias, domaine, hote, domaine_staging, mot_de_passe_staging, domaine_systeme = sys.argv[1:7]
 alias_client = "contact@client.test"
 RELAIS = "http://relay:8025/api/v1"
 destination = "alice@example.com"
@@ -367,14 +371,23 @@ sujets = [m["Subject"] for m in api("messages?limit=200")["messages"]]
 for sujet in ("Alias inconnu", "Client inconnu", "Domaine client", "Relais ouvert", "Domaine inconnu", "Usurpation", "Trop gros", "Undelivered", "Injection", "Bombe"):
     if any(sujet in s for s in sujets):
         echec(f"message inattendu remis : {sujet}")
+systeme = 0
 for resume in api("messages?limit=200")["messages"]:
     if resume["Subject"] == "Entre piles":
         continue
-    if f"d={domaine};".encode() not in brut(resume["ID"]).replace(b" ", b""):
+    attendu = domaine
+    if resume["From"]["Address"].lower().endswith("@" + domaine_systeme):
+        attendu = domaine_systeme
+        systeme += 1
+        if not api(f"message/{resume['ID']}")["ReturnPath"].lower().endswith("@" + domaine_systeme):
+            echec(f"enveloppe d'un courriel du service hors de son domaine : {resume['Subject']}")
+    if f"d={attendu};".encode() not in brut(resume["ID"]).replace(b" ", b""):
         echec(f"message sortant sans signature DKIM du domaine : {resume['Subject']}")
+if not systeme:
+    echec("aucun courriel du service envoyé depuis son domaine")
 print("ok")
 PY
-docker run --rm --network "$mail_net" -v "$tmp/scenarios.py:/scenarios.py:ro" "$python_image" python -I /scenarios.py "$alias_email" "$domain" "$hostname" "$staging_domain" "$staging_password" || fail "scénarios SMTP"
+docker run --rm --network "$mail_net" -v "$tmp/scenarios.py:/scenarios.py:ro" "$python_image" python -I /scenarios.py "$alias_email" "$domain" "$hostname" "$staging_domain" "$staging_password" "$system_domain" || fail "scénarios SMTP"
 if docker logs "$prefix-api" 2>&1 | grep -q "trop complexe"; then fail "message trop complexe transmis par Stalwart à la réception interne"; fi
 direct=""
 for _ in $(seq 1 60); do
@@ -457,4 +470,4 @@ for fragment in example.org attaquant.example banque.example "$alias_email" 172.
 	if grep -qF "$fragment" <<<"$api_logs"; then fail "le journal de l'API contient « $fragment »"; fi
 done
 
-echo "OK : files de remise limitées à 2 jours, relais vers un alias actif, message 8 bits iso-8859-1 intact, From illisible non vérifié, alias inconnu ignoré, relais ouvert, domaine inconnu, usurpation, enveloppe à guillemets, message de plus de 40 Mio refusé, message à lignes très courtes refusé par Stalwart dès DATA sans avis de non-remise, lignes courtes dans le budget admises, sans dépasser 768 Mo, faux Authentication-Results ignoré (port 25 et autre pile), réception interne authentifiée et fermée hors du réseau de messagerie, administration de Stalwart fermée aux API et au port publié (défi ACME seul), avis de non-remise traité, DKIM d=$domain, journaux sans adresse ni IP"
+echo "OK : files de remise limitées à 2 jours, relais vers un alias actif, message 8 bits iso-8859-1 intact, From illisible non vérifié, alias inconnu ignoré, relais ouvert, domaine inconnu, usurpation, enveloppe à guillemets, message de plus de 40 Mio refusé, message à lignes très courtes refusé par Stalwart dès DATA sans avis de non-remise, lignes courtes dans le budget admises, sans dépasser 768 Mo, faux Authentication-Results ignoré (port 25 et autre pile), réception interne authentifiée et fermée hors du réseau de messagerie, administration de Stalwart fermée aux API et au port publié (défi ACME seul), avis de non-remise traité, DKIM d=$domain, courriels du service signés d=$system_domain, journaux sans adresse ni IP"

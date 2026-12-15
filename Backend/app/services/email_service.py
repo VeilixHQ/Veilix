@@ -36,7 +36,7 @@ def _uses_stalwart() -> bool:
 
 
 def _noreply() -> str:
-    return f"Veilix <noreply@{config.SENDING_DOMAIN}>"
+    return f"Veilix <noreply@{config.SYSTEM_DOMAIN}>"
 
 
 def send_message(data: dict, files: list | None = None, domain: str | None = None, signer: dkim_service.Signer | None = None) -> None:

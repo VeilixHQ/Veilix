@@ -118,9 +118,14 @@ def tag_valid(token: str, origin: str, recipient: str) -> bool:
     return hmac.compare_digest(token.encode(), _dated_tag(origin, recipient, day).encode())
 
 
+def _envelope_domain(origin: str, default: str) -> str:
+    domain = _normalize(origin).rpartition("@")[2]
+    return domain if domain and domain == config.SYSTEM_DOMAIN else default
+
+
 def bounce_sender(origin: str, recipient: str) -> str:
     local, domain = _bounce_parts()
-    return f"{local}+{_tag(origin, recipient)}@{domain}"
+    return f"{local}+{_tag(origin, recipient)}@{_envelope_domain(origin, domain)}"
 
 
 def direct_sender(origin: str, recipient: str) -> str:
@@ -132,7 +137,13 @@ def bounce_token(recipient: str) -> str | None:
     local, _, domain = _normalize(recipient).partition("@")
     bounce_local, bounce_domain = _bounce_parts()
     base, plus, token = local.partition("+")
-    if domain != bounce_domain or base not in (bounce_local, DIRECT_LOCAL_PART):
+    if domain == bounce_domain:
+        accepted = (bounce_local, DIRECT_LOCAL_PART)
+    elif domain == config.SYSTEM_DOMAIN:
+        accepted = (bounce_local,)
+    else:
+        accepted = ()
+    if base not in accepted:
         return None
     return token if plus else ""
 
