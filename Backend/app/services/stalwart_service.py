@@ -31,7 +31,18 @@ FORMAT_STATUS = "5.6."
 DIRECT_SCOPE = "direct-send"
 HOUR_SECONDS = 3600
 RETURNED_TYPES = ("text/rfc822-headers", "message/rfc822", "message/global-headers", "message/global")
+DIAGNOSTIC_ADDRESS = re.compile(r"\S*@\S*")
+DIAGNOSTIC_IP = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}\b|\b[0-9a-fA-F]{0,4}(?::[0-9a-fA-F]{0,4}){2,7}\b")
+DIAGNOSTIC_LENGTH = 200
 STATUS_CODE = re.compile(r"[245]\.\d{1,3}\.\d{1,3}")
+DIAGNOSTIC_LENGTH = 200
+DIAGNOSTIC_MASKS = (
+    (re.compile(r"\S*@\S*"), "<adresse>"),
+    (re.compile(r"\b(?:[0-9a-fA-F]{0,4}:){2,7}[0-9a-fA-F]{0,4}\b"), "<ip>"),
+    (re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}\b"), "<ip>"),
+    (re.compile(r"\b(?:[A-Za-z0-9-]+\.)+[A-Za-z][A-Za-z0-9-]*\b"), "<hôte>"),
+    (re.compile(r"[^\w\s.,;:()\[\]<>/'\"=+-]"), ""),
+)
 RESULT_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]*$")
 
 
@@ -433,6 +444,13 @@ def parse_delivery(envelope_sender: str, recipients: list[str], raw: bytes) -> D
     )
 
 
+def _diagnostic(block: Message) -> str:
+    text = _field(block, "Diagnostic-Code")
+    for pattern, replacement in DIAGNOSTIC_MASKS:
+        text = pattern.sub(replacement, text)
+    return " ".join(text.split())[:DIAGNOSTIC_LENGTH] or "sans diagnostic"
+
+
 def _field(block: Message, name: str) -> str:
     return _unfold(str(block.get(name, "") or ""))
 
@@ -482,6 +500,13 @@ def _status_blocks(message: Message) -> list[Message]:
     return []
 
 
+def _masked_diagnostic(value: str) -> str:
+    text = DIAGNOSTIC_ADDRESS.sub("[adresse]", _unfold(value or ""))
+    text = DIAGNOSTIC_IP.sub("[ip]", text)
+    text = "".join(char for char in text if char.isascii() and char.isprintable())
+    return text[:DIAGNOSTIC_LENGTH] or "sans diagnostic"
+
+
 def dsn_events(message: Message, raw: bytes, token: str, direct: bool = False) -> list[dict]:
     if message.get_content_type() != "multipart/report":
         return []
@@ -516,7 +541,7 @@ def dsn_events(message: Message, raw: bytes, token: str, direct: bool = False) -
             severity, reason = "temporary", "generic"
         else:
             continue
-        logger.warning("Avis de non-remise reçu (%s, %s).", status if STATUS_CODE.fullmatch(status) else "statut illisible", "envoi direct" if direct else "relais")
+        logger.warning("Avis de non-remise reçu (%s, %s) : %s", status if STATUS_CODE.fullmatch(status) else "statut illisible", "envoi direct" if direct else "relais", _masked_diagnostic(_field(block, "Diagnostic-Code")))
         events.append({
             "event": "failed",
             "severity": severity,
