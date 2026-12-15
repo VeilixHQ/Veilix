@@ -922,7 +922,7 @@ def test_adresses_acceptees_sur_le_domaine_systeme(db, domaine_systeme):
     assert rebond.endswith(f"@{DOMAINE_SYSTEME}")
     assert recipient_service.decide(db, rebond).accept
     assert not recipient_service.decide(db, f"noreply@{DOMAINE_SYSTEME}").accept
-    assert not recipient_service.decide(db, f"direct+{jeton}@{DOMAINE_SYSTEME}").accept
+    assert recipient_service.decide(db, f"direct+{jeton}@{DOMAINE_SYSTEME}").accept
     assert stalwart_service.bounce_token(f"bounces+{jeton}@autre.example") is None
 
 

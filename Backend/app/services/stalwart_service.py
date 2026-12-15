@@ -145,7 +145,7 @@ def bounce_sender(origin: str, recipient: str) -> str:
 
 def direct_sender(origin: str, recipient: str) -> str:
     _, domain = _bounce_parts()
-    return f"{DIRECT_LOCAL_PART}+{_tag(origin, recipient)}@{domain}"
+    return f"{DIRECT_LOCAL_PART}+{_tag(origin, recipient)}@{_envelope_domain(origin, domain)}"
 
 
 def bounce_token(recipient: str) -> str | None:
@@ -155,7 +155,7 @@ def bounce_token(recipient: str) -> str | None:
     if domain == bounce_domain:
         accepted = (bounce_local, DIRECT_LOCAL_PART)
     elif domain == config.SYSTEM_DOMAIN:
-        accepted = (bounce_local,)
+        accepted = (bounce_local, DIRECT_LOCAL_PART)
     else:
         accepted = ()
     if base not in accepted:
@@ -205,6 +205,10 @@ def _deliver_direct(origin: str, recipient: str, mime: bytes) -> None:
 
 
 def _relay_or_direct(origin: str, recipient: str, mime: bytes) -> None:
+    if relay_service.prefers_direct(recipient):
+        logger.info("Destinataire servi en direct : message confié à l'envoi direct.")
+        _deliver_direct(origin, recipient, mime)
+        return
     if _service_origin(origin):
         _deliver(bounce_sender(origin, recipient), recipient, mime)
         return

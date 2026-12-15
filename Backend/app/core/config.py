@@ -222,6 +222,20 @@ BETA_SIGNUP_PER_IP_PER_DAY   = int(os.getenv("BETA_SIGNUP_PER_IP_PER_DAY", "10")
 
 FORWARD_LIMIT_PER_ALIAS_HOUR = int(os.getenv("FORWARD_LIMIT_PER_ALIAS_HOUR", "60"))
 DIRECT_SEND_LIMIT_PER_HOUR = int(os.getenv("DIRECT_SEND_LIMIT_PER_HOUR", "300"))
+DIRECT_RECIPIENT_DOMAINS = frozenset(
+    domain.strip().lower()
+    for domain in os.getenv(
+        "DIRECT_RECIPIENT_DOMAINS",
+        "outlook.com,outlook.fr,outlook.be,outlook.de,outlook.es,outlook.it,hotmail.com,hotmail.fr,hotmail.be,hotmail.de,"
+        "hotmail.es,hotmail.it,hotmail.co.uk,live.com,live.fr,live.be,live.de,live.it,live.co.uk,msn.com,windowslive.com",
+    ).split(",")
+    if domain.strip()
+)
+DIRECT_RECIPIENT_MX_SUFFIXES = tuple(
+    suffix.strip().lower().strip(".")
+    for suffix in os.getenv("DIRECT_RECIPIENT_MX_SUFFIXES", "olc.protection.outlook.com").split(",")
+    if suffix.strip()
+)
 FORWARD_LIMIT_PER_KEY_DAY    = int(os.getenv("FORWARD_LIMIT_PER_KEY_DAY", "1000"))
 FORWARD_LIMIT_PER_SENDER_HOUR = int(os.getenv("FORWARD_LIMIT_PER_SENDER_HOUR", "20"))
 FORWARD_LIMIT_PER_SENDER_DAY = int(os.getenv("FORWARD_LIMIT_PER_SENDER_DAY", "200"))
