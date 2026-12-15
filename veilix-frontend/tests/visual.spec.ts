@@ -5,7 +5,7 @@ test.skip(!process.env.CI, 'captures comparées seulement dans l’image Playwri
 
 const PAGES = [
   { name: 'accueil', path: '/', fullPage: true },
-  { name: 'tarifs', path: '/pricing', fullPage: true },
+  { name: 'tarifs', path: '/pricing', fullPage: true, frozen: true },
   { name: 'securite', path: '/securite', fullPage: true },
   { name: 'acces', path: '/access', fullPage: false },
   { name: 'article', path: '/blog/arreter-le-spam', fullPage: false },
@@ -18,9 +18,10 @@ async function openDashboard(page: Page) {
   await settle(page)
 }
 
-for (const { name, path, fullPage } of PAGES) {
+for (const { name, path, fullPage, frozen } of PAGES as { name: string; path: string; fullPage: boolean; frozen?: boolean }[]) {
   test(`page ${name}`, async ({ page, api }) => {
     void api
+    if (frozen) await page.clock.setFixedTime(new Date('2026-12-01T10:00:00'))
     await page.goto(path)
     await settle(page)
     await expect(page).toHaveScreenshot(`${name}.png`, { fullPage })
