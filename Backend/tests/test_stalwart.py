@@ -460,6 +460,9 @@ def test_message_authentifie_garde_la_reponse(client_stalwart, stalwart, alias, 
 
 def test_score_de_spam_de_notre_serveur(client_stalwart, stalwart, alias, smtp):
     transferer(smtp, alias, score_spam="spam, score=6.40")
+    assert stalwart.remises == []
+    client_stalwart.patch("/preferences", headers=entetes(alias["cle"]), json={"receive_suspected_spam": True})
+    livrer(smtp, livraison(alias["alias_email"], message_brut(alias["alias_email"], message_id="<spam-1@exemple.org>"), score_spam="spam, score=6.40"))
     [remise] = stalwart.remises
     assert remise.message["Subject"].startswith("[Spam ?] ")
     stalwart.vider()

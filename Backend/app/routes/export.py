@@ -47,7 +47,7 @@ def export(key: Key = Depends(get_existing_key), db: Session = Depends(get_db)):
             "subscription_status": key.subscription_status,
             "billing_period_end": _iso(key.billing_period_end),
         },
-        "preferences": {"leak_alerts": key.leak_alerts, "weekly_digest": key.weekly_digest},
+        "preferences": {"leak_alerts": key.leak_alerts, "weekly_digest": key.weekly_digest, "receive_suspected_spam": key.receive_suspected_spam},
         "mailboxes": [
             {"email": item["email"], "verified": item["verified"], "default": item["is_default"], "aliases": item["aliases"]}
             for item in destination_service.list_destinations(db, key.id)

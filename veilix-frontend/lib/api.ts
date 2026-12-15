@@ -411,13 +411,13 @@ export async function deletePgp(): Promise<PgpStatus> {
   return jsonOrThrow(await fetchWithAuth('/pgp', { method: 'DELETE' }), 'Suppression impossible')
 }
 
-export type Preferences = { leak_alerts: boolean; weekly_digest: boolean; digest_sent_at: string | null }
+export type Preferences = { leak_alerts: boolean; weekly_digest: boolean; receive_suspected_spam: boolean; digest_sent_at: string | null }
 
 export async function getPreferences(): Promise<Preferences> {
   return jsonOrThrow(await fetchWithAuth('/preferences'), 'Préférences indisponibles')
 }
 
-export async function savePreferences(preferences: Partial<Pick<Preferences, 'leak_alerts' | 'weekly_digest'>>): Promise<Preferences> {
+export async function savePreferences(preferences: Partial<Pick<Preferences, 'leak_alerts' | 'weekly_digest' | 'receive_suspected_spam'>>): Promise<Preferences> {
   return jsonOrThrow(await fetchWithAuth('/preferences', { method: 'PATCH', body: JSON.stringify(preferences) }), 'Enregistrement impossible')
 }
 

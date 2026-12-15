@@ -17,11 +17,13 @@ router = APIRouter(tags=["Preferences"])
 class PreferencesRequest(BaseModel):
     leak_alerts: Optional[bool] = None
     weekly_digest: Optional[bool] = None
+    receive_suspected_spam: Optional[bool] = None
 
 
 class PreferencesResponse(BaseModel):
     leak_alerts: bool
     weekly_digest: bool
+    receive_suspected_spam: bool
     digest_sent_at: Optional[datetime] = None
 
 
@@ -44,7 +46,7 @@ class CreatedTokenResponse(TokenResponse):
 
 
 def _preferences(key: Key) -> PreferencesResponse:
-    return PreferencesResponse(leak_alerts=key.leak_alerts, weekly_digest=key.weekly_digest, digest_sent_at=key.digest_sent_at)
+    return PreferencesResponse(leak_alerts=key.leak_alerts, weekly_digest=key.weekly_digest, receive_suspected_spam=key.receive_suspected_spam, digest_sent_at=key.digest_sent_at)
 
 
 @router.get("/preferences", response_model=PreferencesResponse)
@@ -57,6 +59,8 @@ def update(body: PreferencesRequest, key: Key = Depends(get_current_key), key_id
     enforce_daily_limit(key_id_str)
     if body.leak_alerts is not None:
         key.leak_alerts = body.leak_alerts
+    if body.receive_suspected_spam is not None:
+        key.receive_suspected_spam = body.receive_suspected_spam
     if body.weekly_digest is not None and body.weekly_digest != key.weekly_digest:
         key.weekly_digest = body.weekly_digest
         if body.weekly_digest:
