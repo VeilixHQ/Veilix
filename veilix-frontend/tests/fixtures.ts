@@ -10,6 +10,7 @@ export type Alias = {
   status: 'active' | 'disabled' | 'pending'
   forwarded_count: number
   blocked_count: number
+  undelivered_count?: number
   created_at?: string
   last_forwarded_at?: string | null
 }

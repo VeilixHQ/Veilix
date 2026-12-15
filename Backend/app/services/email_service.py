@@ -345,6 +345,19 @@ def send_reply_undelivered(to_email: str, alias_email: str, correspondent: str) 
     ))
 
 
+def send_forward_undelivered(to_email: str, alias_email: str) -> None:
+    _send_text(to_email, "Un message pour votre alias Veilix n'a pas pu être remis", _bilingual(
+        f"Un message reçu par votre alias {alias_email} n'a pas pu vous être remis : "
+        "il a été refusé en chemin, le plus souvent à cause d'une pièce jointe d'un format bloqué.\n\n"
+        "Si vous attendiez ce message, demandez à son expéditeur de vous le renvoyer sans cette pièce jointe "
+        "ou sous un autre format. Le nombre de messages non remis est indiqué pour chaque alias dans votre tableau de bord.",
+        f"A message received by your alias {alias_email} could not be delivered to you: "
+        "it was refused on its way, most often because of an attachment in a blocked format.\n\n"
+        "If you were expecting this message, ask its sender to send it again without that attachment "
+        "or in another format. The number of undelivered messages is shown for each alias in your dashboard.",
+    ))
+
+
 def send_payment_required(to_email: str, pricing_url: str, free_days: int) -> None:
     _send_text(to_email, "Veilix est lancé : ajoutez votre carte pour garder votre accès", _bilingual(
         "Veilix est officiellement lancé. Comme annoncé à la fin de la bêta privée, votre Pack de lancement continue "

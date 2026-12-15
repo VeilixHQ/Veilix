@@ -7,6 +7,7 @@ export type Alias = {
   domain_id?: number | null
   forwarded_count?: number
   blocked_count?: number
+  undelivered_count?: number
   leak_detected_at?: string | null
 }
 

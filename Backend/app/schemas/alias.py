@@ -20,6 +20,7 @@ class AliasResponse(BaseModel):
     domain_id: Optional[int] = None
     forwarded_count: int = 0
     blocked_count: int = 0
+    undelivered_count: int = 0
     leak_detected_at: Optional[datetime] = None
     confirmation_sent: Optional[bool] = None
 

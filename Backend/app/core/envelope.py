@@ -220,6 +220,21 @@ def unseal_service(db: Session, purpose: str, value: str) -> str:
     return _decrypt(SERVICE_PREFIX, dek, _service_aad(purpose), value)
 
 
+def seal_service_bytes(db: Session, purpose: str, data: bytes) -> bytes:
+    nonce = os.urandom(NONCE_BYTES)
+    return nonce + AESGCM(_service_dek(db, create=True)).encrypt(nonce, data, _service_aad(purpose))
+
+
+def unseal_service_bytes(db: Session, purpose: str, blob: bytes) -> bytes:
+    dek = _service_dek(db, create=False)
+    if dek is None:
+        raise HTTPException(status_code=500, detail="Erreur de déchiffrement — clé de service absente.")
+    try:
+        return AESGCM(dek).decrypt(blob[:NONCE_BYTES], blob[NONCE_BYTES:], _service_aad(purpose))
+    except (InvalidTag, ValueError):
+        raise HTTPException(status_code=500, detail="Erreur de déchiffrement — clé incorrecte ou données corrompues.")
+
+
 def is_service_sealed(value: str | None) -> bool:
     return bool(value) and value.startswith(SERVICE_PREFIX)
 

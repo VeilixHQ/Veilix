@@ -1,7 +1,7 @@
 import logging
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import text
+from sqlalchemy import text, update
 from sqlalchemy.orm import Session
 
 from app.core import config, rate_limit
@@ -126,7 +126,35 @@ def _destination_event(db: Session, name: str, severity: str, reason: str, recip
         return "ignored"
     if severity == "permanent" and reason in HARD_BOUNCE_REASONS:
         return _hard_bounce(db, email_hmac, now)
-    return _soft_failure(db, email_hmac, now)
+    outcome = _soft_failure(db, email_hmac, now)
+    if severity == "permanent" and alias is not None:
+        _forward_undelivered(db, alias, recipient)
+    return outcome
+
+
+def _forward_undelivered(db: Session, alias: Alias, recipient: str) -> str:
+    db.execute(update(Alias).where(Alias.id == alias.id).values(undelivered_count=Alias.undelivered_count + 1))
+    if not rate_limit.allow("forward-failure-notice", str(alias.key_id), NOTICES_PER_DAY, DAY_SECONDS):
+        return "counted"
+    try:
+        email_service.send_forward_undelivered(recipient, alias.alias_email)
+    except Exception as exc:
+        logger.error("Envoi de l'avis de message non remis impossible : %s", type(exc).__name__)
+        return "counted"
+    return "owner_notified"
+
+
+def content_refused(db: Session, origin: str, recipient: str) -> dict:
+    recipient = normalize_address(recipient)
+    alias = db.query(Alias).filter(Alias.alias_email == normalize_address(origin)).first() if origin else None
+    if alias is None or not recipient:
+        return {"status": "ignored"}
+    if hash_email(recipient) == alias.email_hmac:
+        outcome = _forward_undelivered(db, alias, recipient)
+    else:
+        outcome = _reply_failure(db, alias, recipient, "permanent")
+    db.commit()
+    return {"status": outcome}
 
 
 def _complainant_hmac(recipient: str) -> str:

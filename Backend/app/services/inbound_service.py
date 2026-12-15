@@ -1,5 +1,6 @@
 import hashlib
 import hmac
+import html as html_lib
 import logging
 from dataclasses import dataclass, field
 from email.utils import formataddr, parseaddr
@@ -27,6 +28,16 @@ EMPTY_BODY_NOTICE = "[Veilix] Ce message ne contient pas de texte."
 ATTACHMENT_ONLY_NOTICE = "[Veilix] Ce message ne contient pas de texte : son contenu se trouve en pièce jointe."
 NO_REPLY_NOTICE = "[Veilix] Expéditeur non authentifié : la réponse via l'alias est désactivée pour ce message."
 REMOVED_ATTACHMENT_NOTICE = "[Veilix] Une ou plusieurs pièces jointes n'ont pas été transmises."
+BLOCKED_FORMAT_NOTICE = "[Veilix] Pièce jointe non transmise, son format est bloqué par les messageries pour raison de sécurité / Attachment not forwarded, its format is blocked by mail providers for security reasons\u00a0: {names}"
+BLOCKED_EXTENSIONS = frozenset((
+    "ade", "adp", "apk", "app", "appx", "appxbundle", "asp", "bas", "bat", "cab", "cer", "chm", "cmd", "com", "cpl", "crt",
+    "csh", "der", "diagcab", "diagcfg", "diagpack", "dll", "dmg", "ex_", "exe", "fxp", "gadget", "hlp", "hta", "img", "inf",
+    "ins", "iso", "isp", "its", "jar", "jnlp", "js", "jse", "ksh", "lib", "lnk", "mad", "maf", "mag", "mam", "maq", "mar",
+    "mas", "mat", "mau", "mav", "maw", "mda", "mdb", "mde", "mdt", "mdw", "mdz", "mjs", "msc", "msh", "msh1", "msh2",
+    "mshxml", "msh1xml", "msh2xml", "msi", "msix", "msixbundle", "msp", "mst", "nsh", "ops", "pcd", "pif", "plg", "prf",
+    "prg", "ps1", "ps1xml", "ps2", "ps2xml", "psc1", "psc2", "reg", "scf", "scr", "sct", "shb", "shs", "sys", "tmp", "url",
+    "vb", "vbe", "vbs", "vhd", "vps", "vsmacros", "vss", "vst", "vsw", "vxd", "ws", "wsc", "wsf", "wsh", "xll", "xnk",
+))
 MAX_DISPLAY_NAME = 40
 SPAM_TAG = "[Spam ?] "
 SUSPECT_TAG = "[Expéditeur non vérifié] "
@@ -145,12 +156,28 @@ def _oversized(attachments: list[tuple[str, bytes, str]]) -> bool:
     return sum(len(content) for _, content, _ in attachments[:MAX_ATTACHMENTS]) > MAX_ATTACHMENTS_BYTES
 
 
+def _blocked_format(name: str) -> bool:
+    base, dot, extension = (name or "").rstrip(" .").rpartition(".")
+    return bool(dot and base) and extension.lower() in BLOCKED_EXTENSIONS
+
+
+def _with_blocked_notice(data: dict, names: list[str]) -> None:
+    notice = BLOCKED_FORMAT_NOTICE.format(names=", ".join(names))
+    data["text"] = f"{data.get('text', '')}\n\n{notice}".strip()
+    if data.get("html"):
+        data["html"] = f"{data['html']}<p>{html_lib.escape(notice)}</p>"
+
+
 def _content(text: str, html: str, attachments: list[tuple[str, bytes, str]], data: dict, oversized: bool = False) -> list:
     kept = attachments[:MAX_ATTACHMENTS]
+    blocked = [item[0] for item in kept if _blocked_format(item[0])]
+    kept = [item for item in kept if not _blocked_format(item[0])]
     files = [("attachment", item) for item in kept]
     data["text"] = text or ""
     if html:
         data["html"] = html
+    if blocked:
+        _with_blocked_notice(data, blocked)
     if oversized or _oversized(kept):
         files = []
         _with_notice(data, OVERSIZE_NOTICE)

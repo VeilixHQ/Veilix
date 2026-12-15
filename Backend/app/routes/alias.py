@@ -26,6 +26,7 @@ def _to_response(alias: Alias, confirmation_sent: bool | None = None) -> AliasRe
         domain_id=alias.domain_id,
         forwarded_count=alias.forwarded_count or 0,
         blocked_count=alias.blocked_count or 0,
+        undelivered_count=alias.undelivered_count or 0,
         leak_detected_at=alias.leak_detected_at,
         confirmation_sent=confirmation_sent,
     )
