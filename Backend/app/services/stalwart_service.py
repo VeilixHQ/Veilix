@@ -31,6 +31,7 @@ FORMAT_STATUS = "5.6."
 DIRECT_SCOPE = "direct-send"
 HOUR_SECONDS = 3600
 RETURNED_TYPES = ("text/rfc822-headers", "message/rfc822", "message/global-headers", "message/global")
+STATUS_CODE = re.compile(r"[245]\.\d{1,3}\.\d{1,3}")
 RESULT_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]*$")
 
 
@@ -515,6 +516,7 @@ def dsn_events(message: Message, raw: bytes, token: str, direct: bool = False) -
             severity, reason = "temporary", "generic"
         else:
             continue
+        logger.warning("Avis de non-remise reçu (%s, %s).", status if STATUS_CODE.fullmatch(status) else "statut illisible", "envoi direct" if direct else "relais")
         events.append({
             "event": "failed",
             "severity": severity,

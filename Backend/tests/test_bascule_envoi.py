@@ -389,3 +389,16 @@ def test_migration_des_copies_de_secours(db):
     inspecteur = inspect(engine)
     assert "relay_copies" in inspecteur.get_table_names()
     assert "undelivered_count" in [c["name"] for c in inspecteur.get_columns("aliases")]
+
+
+def test_statut_des_avis_de_non_remise_journalise_sans_adresse(client_stalwart, stalwart, alias, smtp, caplog):
+    _transferer(smtp, alias, pieces=[PDF])
+    [remise] = stalwart.remises
+    stalwart.vider()
+    with caplog.at_level("WARNING", logger="veilix.stalwart"):
+        livrer(smtp, _refus_du_relais(remise, statut="5.7.509", rapporteur="mx.exemple.net"))
+        livrer(smtp, _refus_du_relais(remise, statut="5.alice@example.com", rapporteur="mx.exemple.net", message_id="<autre@exemple.org>"))
+    journal = caplog.text
+    assert "5.7.509, relais" in journal
+    assert "statut illisible" in journal
+    assert "example.com" not in journal and alias["alias_email"] not in journal
