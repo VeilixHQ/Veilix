@@ -2,11 +2,15 @@ import asyncio
 import hashlib
 import hmac
 import logging
+import threading
+import time
 from datetime import datetime, timedelta, timezone
 from email import message_from_bytes, policy
 from email.message import Message
 from email.parser import BytesHeaderParser
 
+import dns.exception
+import dns.resolver
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
@@ -19,6 +23,10 @@ logger = logging.getLogger("veilix.relay")
 COPY_LIFETIME = timedelta(minutes=10)
 COPY_PURPOSE = "relay_copies.payload"
 PURGE_INTERVAL_SECONDS = 60
+MX_CACHE_SECONDS = 3600
+MX_CACHE_MAX_ENTRIES = 5000
+MX_LOOKUP_SECONDS = 2.0
+MX_FAILURE_CACHE_SECONDS = 300
 RELAY_TYPES = frozenset({
     "text/plain",
     "text/html",
@@ -55,6 +63,53 @@ RELAY_TYPES = frozenset({
     "audio/ogg",
     "message/rfc822",
 })
+
+
+_mx_cache: dict[str, tuple[float, bool]] = {}
+_mx_lock = threading.Lock()
+
+
+def _mx(domain: str) -> list[str] | None:
+    try:
+        answers = dns.resolver.resolve(domain, "MX", lifetime=MX_LOOKUP_SECONDS)
+    except (dns.resolver.NXDOMAIN, dns.resolver.NoAnswer):
+        return []
+    except dns.exception.DNSException:
+        return None
+    return [str(answer.exchange).rstrip(".").lower() for answer in answers]
+
+
+def _direct_exchange(host: str) -> bool:
+    return any(host == suffix or host.endswith(f".{suffix}") for suffix in config.DIRECT_RECIPIENT_MX_SUFFIXES)
+
+
+def _mx_prefers_direct(domain: str) -> bool:
+    now = time.monotonic()
+    with _mx_lock:
+        cached = _mx_cache.get(domain)
+        if cached and cached[0] > now:
+            return cached[1]
+    hosts = _mx(domain)
+    verdict = hosts is not None and any(_direct_exchange(host) for host in hosts)
+    lifetime = MX_CACHE_SECONDS if hosts is not None else MX_FAILURE_CACHE_SECONDS
+    with _mx_lock:
+        if len(_mx_cache) >= MX_CACHE_MAX_ENTRIES:
+            _mx_cache.clear()
+        _mx_cache[domain] = (now + lifetime, verdict)
+    return verdict
+
+
+def clear_mx_cache() -> None:
+    with _mx_lock:
+        _mx_cache.clear()
+
+
+def prefers_direct(recipient: str) -> bool:
+    local, at, domain = recipient.strip().lower().rpartition("@")
+    domain = domain.strip(".")
+    if not (local and at and domain):
+        return False
+    return domain in config.DIRECT_RECIPIENT_DOMAINS or _mx_prefers_direct(domain)
 
 
 def _now() -> datetime:

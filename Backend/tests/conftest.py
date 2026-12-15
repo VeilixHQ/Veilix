@@ -116,6 +116,17 @@ def dns_hors_ligne(monkeypatch):
     dmarc.clear_cache()
 
 
+@pytest.fixture(autouse=True)
+def mx_hors_ligne(monkeypatch):
+    from app.services import relay_service
+
+    serveurs: dict[str, list[str]] = {}
+    monkeypatch.setattr(relay_service, "_mx", lambda domaine: serveurs.get(domaine, []))
+    relay_service.clear_mx_cache()
+    yield serveurs
+    relay_service.clear_mx_cache()
+
+
 @pytest.fixture
 def emails(monkeypatch):
     envoyes: list[dict] = []
