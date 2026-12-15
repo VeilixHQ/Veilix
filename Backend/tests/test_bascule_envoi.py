@@ -402,3 +402,43 @@ def test_statut_des_avis_de_non_remise_journalise_sans_adresse(client_stalwart, 
     assert "5.7.509, relais" in journal
     assert "statut illisible" in journal
     assert "example.com" not in journal and alias["alias_email"] not in journal
+
+
+def test_diagnostic_des_avis_journalise_sans_adresse_ni_ip():
+    from app.services import stalwart_service
+
+    brut = "smtp; 550 5.5.0 Requested action not taken: mailbox unavailable for <alice@example.com> from [203.0.113.7] and 2001:db8::1 (S2017062302)é"
+    masque = stalwart_service._masked_diagnostic(brut)
+    assert "alice" not in masque and "example.com" not in masque
+    assert "203.0.113.7" not in masque and "2001:db8" not in masque
+    assert "550 5.5.0 Requested action not taken: mailbox unavailable" in masque and "(S2017062302)" in masque
+    assert len(stalwart_service._masked_diagnostic("x" * 500)) == 200
+    assert stalwart_service._masked_diagnostic("") == "sans diagnostic"
+
+
+def test_diagnostic_present_dans_le_journal(client_stalwart, stalwart, alias, smtp, caplog):
+    _transferer(smtp, alias, pieces=[PDF])
+    [remise] = stalwart.remises
+    with caplog.at_level("WARNING", logger="veilix.stalwart"):
+        livrer(smtp, _refus_du_relais(remise, statut="5.7.509", rapporteur="mx.exemple.net"))
+    assert "550 5.7.509 utilisateur inconnu" in caplog.text
+
+
+@pytest.mark.parametrize("brut, attendu, interdits", [
+    ("smtp; 550 5.5.0 Requested action not taken: mailbox unavailable (S2017062302). [AM4PEPF00025F98.EURPRD83.prod.outlook.com 2026-12-15T17:00:39]", "mailbox unavailable (S2017062302)", ["outlook.com"]),
+    ("smtp; 550 5.7.1 alice@example.com rejected from 192.0.2.10 and 2001:db8::1 via mx.exemple.net", "5.7.1 <adresse> rejected from <ip> and <ip> via <hôte>", ["alice", "192.0.2", "2001:db8", "exemple.net"]),
+    ("", "sans diagnostic", []),
+])
+def test_diagnostic_des_avis_masque_les_adresses(brut, attendu, interdits):
+    from email.message import Message
+
+    from app.services import stalwart_service
+
+    bloc = Message()
+    if brut:
+        bloc["Diagnostic-Code"] = brut
+    texte = stalwart_service._diagnostic(bloc)
+    assert attendu in texte
+    assert len(texte) <= stalwart_service.DIAGNOSTIC_LENGTH
+    for interdit in interdits:
+        assert interdit not in texte
