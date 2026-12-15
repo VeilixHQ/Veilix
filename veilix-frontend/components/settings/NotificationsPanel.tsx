@@ -14,7 +14,7 @@ export function NotificationsPanel({ lang, plan, onToast }: { lang: Lang; plan: 
 
   useEffect(() => {
     let alive = true
-    getPreferences().then(value => { if (alive) setPrefs(value) }).catch(() => { if (alive) setPrefs({ leak_alerts: true, weekly_digest: false, digest_sent_at: null }) })
+    getPreferences().then(value => { if (alive) setPrefs(value) }).catch(() => { if (alive) setPrefs({ leak_alerts: true, weekly_digest: false, receive_suspected_spam: false, digest_sent_at: null }) })
     return () => { alive = false }
   }, [])
 
@@ -23,7 +23,7 @@ export function NotificationsPanel({ lang, plan, onToast }: { lang: Lang; plan: 
     if (!prefs) return
     setBusy(true)
     try {
-      setPrefs(await savePreferences({ leak_alerts: prefs.leak_alerts, weekly_digest: prefs.weekly_digest }))
+      setPrefs(await savePreferences({ leak_alerts: prefs.leak_alerts, weekly_digest: prefs.weekly_digest, receive_suspected_spam: prefs.receive_suspected_spam }))
       onToast(t.saved, 'success')
     } catch {
       onToast(t.error, 'error')
@@ -48,6 +48,13 @@ export function NotificationsPanel({ lang, plan, onToast }: { lang: Lang; plan: 
           <div className="ui-pref">
             <label htmlFor="pref-weekly-digest" className="ui-pref__text">{t.weeklyDigest}</label>
             <Switch id="pref-weekly-digest" checked={prefs.weekly_digest} label={t.weeklyDigest} onChange={next => setPrefs({ ...prefs, weekly_digest: next })} />
+          </div>
+          <div className="ui-pref">
+            <div className="ui-pref__body">
+              <label htmlFor="pref-suspected-spam" className="ui-pref__text">{t.suspectedSpam}</label>
+              <p id="pref-suspected-spam-hint" className="ui-pref__hint">{t.suspectedSpamHint}</p>
+            </div>
+            <Switch id="pref-suspected-spam" checked={prefs.receive_suspected_spam} label={t.suspectedSpam} describedBy="pref-suspected-spam-hint" onChange={next => setPrefs({ ...prefs, receive_suspected_spam: next })} />
           </div>
         </div>
       )}

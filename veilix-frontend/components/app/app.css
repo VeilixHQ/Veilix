@@ -71,6 +71,8 @@
 .ui-pref { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 10px 16px; padding: 14px 14px 14px 16px; }
 .ui-pref + .ui-pref { border-top: 1px solid var(--line); }
 .ui-pref__text { font-size: var(--t-sm); color: var(--ink); line-height: 1.5; cursor: pointer; }
+.ui-pref__body { display: grid; gap: var(--s-1); min-width: 0; }
+.ui-pref__hint { margin: 0; font-size: var(--t-xs); color: var(--ink-3); line-height: 1.5; }
 .ui-pref[data-locked] .ui-pref__text { color: var(--ink-3); cursor: not-allowed; }
 .ui-pref__tag { text-decoration: none; white-space: nowrap; }
 @media (max-width: 560px) {

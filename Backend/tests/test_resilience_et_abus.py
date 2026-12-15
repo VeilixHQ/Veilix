@@ -12,7 +12,7 @@ from app.core import config, dmarc, mailgun as jetons
 from app.db.session import SessionLocal, engine
 from app.models.reply_route import ReplyRoute
 from app.services import inbound_service, privacy, sender_auth
-from tests.conftest import signature_mailgun
+from tests.conftest import entetes, signature_mailgun
 from tests.outils_email import ADRESSE_REELLE, SPF_OK, creer_alias, recevoir
 
 IDENTIFIANT = [["Message-Id", "<commande-7781@exemple.org>"]]
@@ -406,12 +406,26 @@ def test_indesirable_certain_abandonne_et_douteux_etiquete(client_reel, mailgun,
     assert mailgun.appels == 0
 
     douteux = SPF_OK + [["X-Mailgun-Sflag", "Yes"], ["X-Mailgun-Sscore", "5.6"]]
-    assert recevoir(client_reel, alias["alias_email"], entetes_mailgun=douteux).json() == {"status": "forwarded"}
-    assert mailgun.messages[0].data["subject"] == "[Spam ?] Facture de novembre"
+    assert recevoir(client_reel, alias["alias_email"], entetes_mailgun=douteux).json() == {"status": "ignored"}
+    assert mailgun.appels == 0
+    [ligne] = [a for a in client_reel.get("/alias", headers=entetes(alias["cle"])).json() if a["id"] == alias["id"]]
+    assert ligne["blocked_count"] == 2
 
     sain = SPF_OK + [["X-Mailgun-Sflag", "No"], ["X-Mailgun-Sscore", "0.1"]]
     recevoir(client_reel, alias["alias_email"], entetes_mailgun=sain)
-    assert mailgun.messages[1].data["subject"] == "Facture de novembre"
+    assert mailgun.messages[0].data["subject"] == "Facture de novembre"
+
+
+def test_indesirable_douteux_transfere_si_le_titulaire_le_demande(client_reel, mailgun, alias):
+    reponse = client_reel.patch("/preferences", headers=entetes(alias["cle"]), json={"receive_suspected_spam": True})
+    assert reponse.json()["receive_suspected_spam"] is True
+    douteux = SPF_OK + [["X-Mailgun-Sflag", "Yes"], ["X-Mailgun-Sscore", "5.6"]]
+    assert recevoir(client_reel, alias["alias_email"], entetes_mailgun=douteux).json() == {"status": "forwarded"}
+    assert mailgun.messages[0].data["subject"] == "[Spam ?] Facture de novembre"
+
+    certain = SPF_OK + [["X-Mailgun-Sflag", "Yes"], ["X-Mailgun-Sscore", "12.4"]]
+    assert recevoir(client_reel, alias["alias_email"], entetes_mailgun=certain).json() == {"status": "ignored"}
+    assert mailgun.appels == 1
 
 
 def test_verdict_antispam_injecte_par_l_expediteur_sans_effet(client_reel, mailgun, alias):

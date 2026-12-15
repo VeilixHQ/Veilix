@@ -331,6 +331,11 @@ def _count_blocked(db: Session, alias: Alias | None) -> None:
         sender_block_service.count_blocked(db, alias.id)
 
 
+def _accepts_suspected_spam(db: Session, alias: Alias) -> bool:
+    owner = db.get(Key, alias.key_id)
+    return bool(owner and owner.receive_suspected_spam)
+
+
 def _forward(db: Session, recipient: str, sender: str, message: InboundMessage) -> dict:
     alias = db.query(Alias).filter(Alias.alias_email == recipient).first()
     catch_all_target = None
@@ -351,6 +356,10 @@ def _forward(db: Session, recipient: str, sender: str, message: InboundMessage) 
     flagged, score = sender_auth.spam_verdict(headers)
     if flagged and score is not None and score >= config.SPAM_DROP_SCORE:
         logger.warning("Message refusé : classé indésirable par le filtre entrant.")
+        _count_blocked(db, alias)
+        return dict(IGNORED)
+    if flagged and alias is not None and not _accepts_suspected_spam(db, alias):
+        logger.info("Message refusé : probablement indésirable, réception non demandée par le titulaire.")
         _count_blocked(db, alias)
         return dict(IGNORED)
     policy_of = dmarc.policy if config.DMARC_ENFORCEMENT else None

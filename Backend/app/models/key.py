@@ -44,6 +44,7 @@ class Key(Base):
     pgp_protect_headers = Column(Boolean, default=True, server_default=true(), nullable=False)
     leak_alerts = Column(Boolean, default=True, server_default=true(), nullable=False)
     weekly_digest = Column(Boolean, default=False, server_default=false(), nullable=False)
+    receive_suspected_spam = Column(Boolean, default=False, server_default=false(), nullable=False)
     digest_sent_at = Column(DateTime, nullable=True)
     digest_forwarded_base = Column(Integer, default=0, server_default="0", nullable=False)
     digest_blocked_base = Column(Integer, default=0, server_default="0", nullable=False)

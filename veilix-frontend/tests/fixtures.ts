@@ -74,7 +74,7 @@ function respond(state: ApiState, method: string, path: string, body: unknown): 
   if (path.startsWith('/beta/status')) return { signup_open: true, phase: 'public', spots_left: null }
   if (path.startsWith('/beta/me')) return { phase: 'public', feedback_due_at: null, overdue: false }
   if (path.startsWith('/destinations')) return [{ id: 'd1', email: 'camille@exemple.fr', verified: true, is_default: true, aliases: 3, created_at: null }, { id: 'd2', email: 'travail@exemple.fr', verified: true, is_default: false, aliases: 1, created_at: null }]
-  if (path.startsWith('/preferences')) return method === 'GET' ? { leak_alerts: true, weekly_digest: false, digest_sent_at: null } : body
+  if (path.startsWith('/preferences')) return method === 'GET' ? { leak_alerts: true, weekly_digest: false, receive_suspected_spam: false, digest_sent_at: null } : body
   if (path.startsWith('/billing/status')) return { open: true, subscription_status: null, period_end: null, can_manage: false }
   if (path.startsWith('/domains')) return []
   if (path.startsWith('/pgp')) return { configured: false, enabled: false, fingerprint: null, user_ids: [], expires_at: null }
