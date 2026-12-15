@@ -1,16 +1,16 @@
 # Domaine : flux d'email et webhooks
 
-Modèle de Veilix : Mailgun pousse les emails entrants vers `POST /email/inbound` et les événements vers `POST /email/events`, signés par HMAC avec un horodatage et un jeton anti-rejeu. Amazon SES et SNS arrivent par `inbound_ses` et `events_ses`, vérifiés par certificat SNS. L'API retrouve l'alias, applique blocages, quotas et détection de fuite, chiffre en PGP si demandé, puis réexpédie. Les réponses passent par une route de réponse (`reply_route`) qui masque l'adresse réelle.
+Modèle de Veilix : le serveur mail Stalwart remet les emails entrants et les avis de non-remise à l'API par SMTP (`smtp_inbound`, authentification par secret partagé), et consulte l'API à l'étape RCPT (`/email/inbound/stalwart/rcpt`). L'ancien chemin Mailgun (`POST /email/inbound`, `POST /email/events`, signés par HMAC avec horodatage et jeton anti-rejeu) subsiste tant que Mailgun n'est pas retiré. L'API retrouve l'alias, applique blocages, quotas et détection de fuite, chiffre en PGP si demandé, puis réexpédie. Les réponses passent par une route de réponse (`reply_route`) qui masque l'adresse réelle.
 
 ## MAIL-01 Signature Mailgun
 - Vérifier : la signature est vérifiée avant toute lecture de données ou écriture en base, la clé vide fait échouer la vérification, la fenêtre d'horodatage est bornée dans les deux sens, la comparaison est à temps constant, et le jeton est consommé une seule fois de façon atomique (`claim_token`).
 - Où : `Backend/app/core/mailgun.py`, `Backend/app/routes/email.py` (`_authenticate`, `inbound`, `events`).
 - Faille si : un traitement a lieu avant la vérification, horodatage futur accepté, jeton rejouable après un échec (`release_token`).
 
-## MAIL-02 Vérification SNS et SES
-- Vérifier : l'URL du certificat est en `https`, son hôte correspond strictement à `sns.<région>.amazonaws.com` (pas de suffixe contournable ni d'hôte avec `@`, port ou chemin piège), le certificat est mis en cache par URL validée, la signature couvre la forme canonique exacte, le `TopicArn` est dans la liste autorisée, l'horodatage est borné, et `SubscribeURL` n'est suivie qu'après validation.
-- Où : `Backend/app/services/sns_service.py`, `Backend/app/services/ses_service.py`, `routes/email.py`.
-- Faille si : SSRF par `SigningCertURL` ou `SubscribeURL`, sujet non vérifié, signature SHA1 acceptée sans contrôle de version.
+## MAIL-02 Réception Stalwart et bascule d'envoi
+- Vérifier : la réception SMTP exige le secret partagé (comparaison à temps constant) avant toute lecture du message, les avis de non-remise ne sont acceptés qu'avec un jeton d'enveloppe valide (`tag_valid`), un refus du relais n'entraîne un renvoi direct que pour un statut de format (`5.6.x`) signalé par notre propre serveur, l'envoi direct est plafonné par heure, et la copie de secours est chiffrée avec la clé de service, liée à son identifiant, et effacée après dix minutes.
+- Où : `Backend/app/services/smtp_inbound.py`, `Backend/app/services/stalwart_service.py`, `Backend/app/services/relay_service.py`.
+- Faille si : un avis forgé déclenche un renvoi, un refus pour spam ou politique est contourné par l'envoi direct, ou une copie reste lisible au-delà de son délai.
 
 ## MAIL-03 Taille et forme des charges
 - Vérifier : la limite de taille (`_capped`) s'applique avant de lire le corps, le nombre et la taille des pièces jointes sont bornés, et les champs multipart sont validés.
