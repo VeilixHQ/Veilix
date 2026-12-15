@@ -6,6 +6,7 @@
 .alias-row__top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .alias-row__addr { font-family: var(--font-mono); font-size: 14.5px; overflow-wrap: anywhere; }
 .alias-row__meta { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 6px; font-size: var(--t-xs); color: var(--ink-3); }
+.alias-row__undelivered { color: var(--warn); }
 .alias-row__actions { display: flex; align-items: center; gap: 6px; justify-content: flex-end; }
 .alias-row__leak { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 8px; padding: 6px 10px; border-radius: var(--r-sm); background: var(--err-bg); color: var(--err); font-size: var(--t-xs); width: fit-content; max-width: 100%; }
 .alias-row__leak svg { width: 14px; height: 14px; flex: none; }

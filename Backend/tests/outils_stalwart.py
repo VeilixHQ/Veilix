@@ -204,6 +204,7 @@ def avis_de_non_remise(
     mta_rapporteur: str = "mx.exemple.net",
     avec_entetes: bool = True,
     message_complet: bool = False,
+    message_id: str | None = None,
 ) -> bytes:
     limite = "limite-" + secrets.token_hex(6)
     lignes = [
@@ -248,6 +249,7 @@ def avis_de_non_remise(
             f"From: {origine}",
             f"To: {destinataire_en_echec}",
             "Subject: Facture de novembre",
+            *([f"Message-ID: {message_id}"] if message_id else []),
             "",
         ]
     lignes += [f"--{limite}--", ""]

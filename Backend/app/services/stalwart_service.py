@@ -13,8 +13,8 @@ from email import message_from_bytes, policy
 from email.message import Message
 from email.utils import parseaddr
 
-from app.core import config
-from app.services import dkim_service, mime_service, sender_auth
+from app.core import config, rate_limit
+from app.services import dkim_service, mime_service, relay_service, sender_auth
 
 logger = logging.getLogger("veilix.stalwart")
 
@@ -27,6 +27,9 @@ DIRECT_LOCAL_PART = "direct"
 TRACE_HEADERS = {"received", "authentication-results", "received-spf", "return-path", "delivered-to"}
 TRACE_PREFIXES = ("x-spam-", "arc-")
 ADDRESS_STATUSES = ("5.1.", "5.2.1")
+FORMAT_STATUS = "5.6."
+DIRECT_SCOPE = "direct-send"
+HOUR_SECONDS = 3600
 RETURNED_TYPES = ("text/rfc822-headers", "message/rfc822", "message/global-headers", "message/global")
 RESULT_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]*$")
 
@@ -178,13 +181,47 @@ def _deliver(envelope_sender: str, recipient: str, raw: bytes) -> None:
         raise SendError(type(exc).__name__) from None
 
 
+def _service_origin(origin: str) -> bool:
+    return _normalize(origin) == f"noreply@{config.SYSTEM_DOMAIN}"
+
+
+def _deliver_direct(origin: str, recipient: str, mime: bytes) -> None:
+    if not rate_limit.allow(DIRECT_SCOPE, "all", config.DIRECT_SEND_LIMIT_PER_HOUR, HOUR_SECONDS):
+        logger.warning("Limite horaire d'envoi direct atteinte : message différé.")
+        raise SendError("limite d'envoi direct atteinte")
+    _deliver(direct_sender(origin, recipient), recipient, mime)
+
+
+def _relay_or_direct(origin: str, recipient: str, mime: bytes) -> None:
+    if _service_origin(origin):
+        _deliver(bounce_sender(origin, recipient), recipient, mime)
+        return
+    if not relay_service.relay_accepts(mime):
+        logger.info("Format refusé par le relais : message confié à l'envoi direct.")
+        _deliver_direct(origin, recipient, mime)
+        return
+    copy = relay_service.keep(mime, recipient)
+    try:
+        _deliver(bounce_sender(origin, recipient), recipient, mime)
+    except SendError:
+        relay_service.discard(copy)
+        raise
+
+
 def _submit(origin: str, recipient: str, mime: bytes, signer: dkim_service.Signer | None) -> None:
     if signer is None:
-        _deliver(bounce_sender(origin, recipient), recipient, mime)
+        _relay_or_direct(origin, recipient, mime)
         return
     if _normalize(origin).rpartition("@")[2] != signer.domain:
         raise SendRejected("domaine d'expéditeur différent du domaine signé")
     _deliver(direct_sender(origin, recipient), recipient, dkim_service.sign(mime, signer))
+
+
+def resend_direct(recipient: str, mime: bytes) -> None:
+    origins = message_from_bytes(mime, policy=policy.default).get_all("From") or []
+    if len(origins) != 1:
+        raise SendRejected("en-tête From absent ou multiple")
+    _deliver_direct(str(origins[0]), _normalize(recipient), mime)
 
 
 def send_message(data: dict, files: list | None = None, signer: dkim_service.Signer | None = None) -> None:
@@ -416,10 +453,10 @@ def _decoded(body: bytes, encoding: str) -> bytes:
     return body
 
 
-def _returned_origin(message: Message, raw: bytes) -> str:
+def _returned_headers(message: Message, raw: bytes) -> Message | None:
     boundary = message.get_boundary()
     if not boundary:
-        return ""
+        return None
     for chunk in raw.split(b"--" + boundary.encode("utf-8", "replace"))[1:]:
         parts = re.split(rb"\r?\n\r?\n", chunk.lstrip(b"\r\n"), maxsplit=1)
         if len(parts) != 2:
@@ -427,9 +464,13 @@ def _returned_origin(message: Message, raw: bytes) -> str:
         head = message_from_bytes(parts[0] + b"\r\n\r\n", policy=policy.default)
         if head.get_content_type() not in RETURNED_TYPES:
             continue
-        returned = message_from_bytes(_decoded(parts[1], str(head.get("Content-Transfer-Encoding", "") or "")).lstrip(b"\r\n"), policy=policy.default)
-        return _normalize(str(returned.get("From", "") or ""))
-    return ""
+        return message_from_bytes(_decoded(parts[1], str(head.get("Content-Transfer-Encoding", "") or "")).lstrip(b"\r\n"), policy=policy.default)
+    return None
+
+
+def _returned_origin(message: Message, raw: bytes) -> str:
+    returned = _returned_headers(message, raw)
+    return _normalize(str(returned.get("From", "") or "")) if returned is not None else ""
 
 
 def _status_blocks(message: Message) -> list[Message]:
@@ -463,6 +504,8 @@ def dsn_events(message: Message, raw: bytes, token: str, direct: bool = False) -
             logger.warning("Avis de non-remise non reconnu : enveloppe de rebond invalide.")
             continue
         address_status = status.startswith(ADDRESS_STATUSES)
+        if own_report and status.startswith(FORMAT_STATUS):
+            continue
         if own_report and not address_status:
             logger.warning("Échec d'envoi signalé par notre serveur (%s) : vérifier le relais sortant.", status)
             continue
@@ -480,3 +523,30 @@ def dsn_events(message: Message, raw: bytes, token: str, direct: bool = False) -
             "message": {"headers": {"from": origin}},
         })
     return events
+
+
+def relay_refusals(message: Message, raw: bytes, token: str) -> list[tuple[str, str, str]]:
+    if message.get_content_type() != "multipart/report" or not config.STALWART_AUTHSERV_ID:
+        return []
+    blocks = _status_blocks(message)
+    if not blocks or _typed_value(_field(blocks[0], "Reporting-MTA")).lower() != config.STALWART_AUTHSERV_ID:
+        return []
+    returned = _returned_headers(message, raw)
+    if returned is None:
+        return []
+    origin = _normalize(str(returned.get("From", "") or ""))
+    message_id = " ".join(str(returned.get("Message-ID", "") or "").split())
+    if not origin:
+        return []
+    refusals = []
+    for block in blocks[1:]:
+        recipient = _normalize(_typed_value(_field(block, "Final-Recipient")) or _typed_value(_field(block, "Original-Recipient")))
+        if _field(block, "Action").lower() != "failed" or not recipient:
+            continue
+        if not _field(block, "Status").startswith(FORMAT_STATUS):
+            continue
+        if not token or not tag_valid(token, origin, recipient):
+            logger.warning("Refus du relais non reconnu : enveloppe de rebond invalide.")
+            continue
+        refusals.append((recipient, origin, message_id))
+    return refusals

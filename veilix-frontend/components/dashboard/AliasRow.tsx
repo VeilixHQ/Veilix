@@ -180,6 +180,7 @@ export function AliasRow({ alias, copied, highlighted, leaving, busy, showDestin
         <NoteField alias={alias} onToast={onToast} onSaved={onNoteSaved} lang={lang} saveNote={saveNote} />
         <div className="alias-row__meta">
           <span className="ui-num">{ft.dashboard.stats(alias.forwarded_count ?? 0, alias.blocked_count ?? 0)}</span>
+          {(alias.undelivered_count ?? 0) > 0 && <span className="alias-row__undelivered ui-num">{ft.dashboard.undelivered(alias.undelivered_count ?? 0)}</span>}
           {showDestination && <span>{text.to(alias.destination_email)}</span>}
         </div>
         {alias.leak_detected_at && (

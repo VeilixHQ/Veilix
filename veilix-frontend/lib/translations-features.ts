@@ -38,6 +38,7 @@ const fr = {
   dashboard: {
     destinations: (used: number, limit: number | null | undefined) => `Boîtes de destination : ${used}${limit ? ` / ${limit}` : ''}`,
     stats: (forwarded: number, blocked: number) => `${forwarded} transféré${forwarded > 1 ? 's' : ''}, ${blocked} bloqué${blocked > 1 ? 's' : ''}`,
+    undelivered: (count: number) => `${count} non remis, souvent à cause d’une pièce jointe d’un format bloqué`,
     leak: 'Expéditeur inhabituel',
     leakTitle: 'Un nouvel expéditeur écrit à cet alias : votre adresse a peut-être été partagée ou a fuité.',
     dismiss: 'Ignorer',
@@ -186,6 +187,7 @@ const en: Dict = {
   dashboard: {
     destinations: (used: number, limit: number | null | undefined) => `Destination inboxes: ${used}${limit ? ` / ${limit}` : ''}`,
     stats: (forwarded: number, blocked: number) => `${forwarded} forwarded, ${blocked} blocked`,
+    undelivered: (count: number) => `${count} undelivered, often because of an attachment in a blocked format`,
     leak: 'Unusual sender',
     leakTitle: 'A new sender is writing to this alias: your address may have been shared or leaked.',
     dismiss: 'Dismiss',

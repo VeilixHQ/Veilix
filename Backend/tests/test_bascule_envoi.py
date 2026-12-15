@@ -1,0 +1,391 @@
+from datetime import datetime, timedelta
+from email.message import EmailMessage
+from email import policy
+
+import pytest
+from fastapi import HTTPException
+from sqlalchemy import inspect
+
+from app.models.alias import Alias
+from app.models.relay_copy import RelayCopy
+from tests.conftest import migrations_rejouees_depuis
+from tests.outils_stalwart import (
+    ADRESSE_REELLE,
+    AUTHSERV_ID,
+    RESULTATS_NEUTRES,
+    RESULTATS_OK,
+    avis_de_non_remise,
+    livrer,
+    livraison,
+    message_brut,
+)
+from tests.test_stalwart import ACCEPTE, DIFFERE, alias, client_stalwart, domaine_systeme, smtp, stalwart
+
+PDF = ("facture.pdf", b"%PDF-1.4 contenu", "application/pdf")
+SEPT_Z = ("archive.7z", b"7z\xbc\xaf\x27\x1c" + bytes(64), "application/x-7z-compressed")
+SUJET_AVIS = "Un message pour votre alias Veilix n'a pas pu être remis"
+
+
+def _transferer(smtp, alias, pieces=None, message_id=None):
+    brut = message_brut(alias["alias_email"], pieces=pieces, message_id=message_id)
+    return livrer(smtp, livraison(alias["alias_email"], brut))
+
+
+def _refus_du_relais(remise, statut="5.6.0", rapporteur=AUTHSERV_ID, enveloppe=None, message_id=None):
+    dsn = avis_de_non_remise(
+        enveloppe or remise.expediteur,
+        remise.destinataires[0],
+        remise.message["From"],
+        statut=statut,
+        mta_rapporteur=rapporteur,
+        message_id=message_id or remise.message["Message-ID"],
+    )
+    return livraison(enveloppe or remise.expediteur, dsn, enveloppe="", resultats=RESULTATS_NEUTRES)
+
+
+def _copies(db):
+    db.expire_all()
+    return db.query(RelayCopy).all()
+
+
+def _non_remis(db, alias):
+    db.expire_all()
+    return db.query(Alias).filter(Alias.id == alias["id"]).one().undelivered_count
+
+
+def _avis(faux):
+    return [remise for remise in faux.remises if remise.message["Subject"] == SUJET_AVIS]
+
+
+def _mime(*parties, enveloppe=None):
+    message = EmailMessage(policy=policy.SMTP)
+    message["From"] = "a@example.com"
+    message["To"] = "b@example.com"
+    message["Message-ID"] = "<essai@example.com>"
+    message.set_content("Bonjour")
+    for contenu, type_mime, nom in parties:
+        principal, _, secondaire = type_mime.partition("/")
+        message.add_attachment(contenu, maintype=principal, subtype=secondaire, filename=nom)
+    return message.as_bytes()
+
+
+def test_formats_acceptes_par_le_relais():
+    from app.services import relay_service
+
+    assert relay_service.relay_accepts(message_brut(ADRESSE_REELLE))
+    assert relay_service.relay_accepts(_mime((b"%PDF", "application/pdf", "a.pdf"), (b"\x89PNG", "image/png", "b.png")))
+    docx = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    assert relay_service.relay_accepts(_mime((b"PK", docx, "c.docx")))
+
+
+@pytest.mark.parametrize("type_mime", [
+    "application/x-7z-compressed",
+    "application/zip",
+    "application/json",
+    "application/octet-stream",
+    "video/mp4",
+    "text/markdown",
+    "application/pgp-signature",
+])
+def test_formats_refuses_par_le_relais(type_mime):
+    from app.services import relay_service
+
+    assert not relay_service.relay_accepts(_mime((b"contenu", type_mime, "piece")))
+
+
+def test_message_pgp_mime_confie_a_l_envoi_direct():
+    from app.services import relay_service
+
+    brut = (
+        b"From: a@example.com\r\nTo: b@example.com\r\nMIME-Version: 1.0\r\n"
+        b'Content-Type: multipart/encrypted; protocol="application/pgp-encrypted"; boundary="b"\r\n\r\n'
+        b"--b\r\nContent-Type: application/pgp-encrypted\r\n\r\nVersion: 1\r\n"
+        b"--b\r\nContent-Type: application/octet-stream\r\n\r\n-----BEGIN PGP MESSAGE-----\r\n"
+        b"--b--\r\n"
+    )
+    assert not relay_service.relay_accepts(brut)
+
+
+def test_message_joint_accepte_sans_inspection_de_son_contenu():
+    from app.services import relay_service
+
+    interne = _mime((b"binaire", "application/octet-stream", "x.bin"))
+    externe = EmailMessage(policy=policy.SMTP)
+    externe["From"] = "a@example.com"
+    externe.set_content("Voir le message joint")
+    externe.add_attachment(interne, maintype="message", subtype="rfc822")
+    assert relay_service.relay_accepts(externe.as_bytes())
+
+
+def test_message_illisible_confie_a_l_envoi_direct():
+    from app.services import relay_service
+
+    assert relay_service.relay_accepts(b"") is True
+    assert not relay_service.relay_accepts(b"Content-Type: multipart/mixed; boundary=x\r\n\r\n--x\r\nContent-Type: application/zip\r\n\r\nPK\r\n--x--\r\n")
+
+
+def test_format_accepte_relaye_avec_copie_chiffree(client_stalwart, stalwart, alias, smtp, db):
+    assert _transferer(smtp, alias, pieces=[PDF]).code == ACCEPTE
+    [remise] = stalwart.remises
+    assert remise.expediteur.startswith("bounces+")
+    [copie] = _copies(db)
+    assert b"Facture" not in copie.payload and b"%PDF" not in copie.payload
+    assert copie.expires_at - datetime.utcnow() <= timedelta(minutes=10)
+    assert copie.expires_at - datetime.utcnow() > timedelta(minutes=9)
+
+
+@pytest.mark.parametrize("piece", [SEPT_Z, ("donnees.json", b"{}", "application/json"), ("video.mp4", bytes(32), "video/mp4")])
+def test_format_refuse_envoye_directement_sans_copie(client_stalwart, stalwart, alias, smtp, db, piece):
+    assert _transferer(smtp, alias, pieces=[piece]).code == ACCEPTE
+    [remise] = stalwart.remises
+    assert remise.expediteur.startswith("direct+")
+    assert remise.destinataires == [ADRESSE_REELLE]
+    assert piece[0] in remise.pieces()
+    assert _copies(db) == []
+
+
+def test_courriel_du_service_relaye_sans_copie(client_stalwart, stalwart, db):
+    from app.services import email_service
+
+    email_service.send_beta_reactivated("carole@example.com")
+    [remise] = stalwart.remises
+    assert remise.expediteur.startswith("bounces+")
+    assert _copies(db) == []
+
+
+def test_courriel_du_service_jamais_envoye_directement(client_stalwart, stalwart, db, domaine_systeme, monkeypatch):
+    from app.services import relay_service
+
+    monkeypatch.setattr(relay_service, "relay_accepts", lambda mime: False)
+    from app.services import email_service
+
+    email_service.send_beta_reactivated("carole@example.com")
+    [remise] = stalwart.remises
+    assert remise.expediteur.startswith("bounces+")
+
+
+def test_panne_du_relais_supprime_la_copie(client_stalwart, stalwart, alias, smtp, db):
+    import smtplib
+
+    stalwart.pannes.append(smtplib.SMTPServerDisconnected("coupure"))
+    assert _transferer(smtp, alias, pieces=[PDF], message_id="<panne-relais@exemple.org>").code == DIFFERE
+    assert _copies(db) == []
+
+
+def test_refus_de_format_renvoye_par_l_envoi_direct(client_stalwart, stalwart, alias, smtp, db):
+    _transferer(smtp, alias, pieces=[PDF])
+    [remise] = stalwart.remises
+    stalwart.vider()
+    requete = _refus_du_relais(remise)
+    assert livrer(smtp, requete).code == ACCEPTE
+    [renvoi] = stalwart.remises
+    assert renvoi.expediteur.startswith("direct+")
+    assert renvoi.destinataires == [ADRESSE_REELLE]
+    assert renvoi.brut == remise.brut
+    assert _copies(db) == []
+    assert _non_remis(db, alias) == 0
+    assert livrer(smtp, requete).code == ACCEPTE
+    assert len(stalwart.remises) == 1
+
+
+def test_renvoi_direct_differe_si_la_limite_est_atteinte(client_stalwart, stalwart, alias, smtp, db, monkeypatch):
+    from app.core import config
+
+    _transferer(smtp, alias, pieces=[PDF])
+    [remise] = stalwart.remises
+    stalwart.vider()
+    monkeypatch.setattr(config, "DIRECT_SEND_LIMIT_PER_HOUR", 0)
+    requete = _refus_du_relais(remise)
+    assert livrer(smtp, requete).code == DIFFERE
+    assert stalwart.remises == []
+    assert len(_copies(db)) == 1
+    monkeypatch.setattr(config, "DIRECT_SEND_LIMIT_PER_HOUR", 300)
+    assert livrer(smtp, requete).code == ACCEPTE
+    [renvoi] = stalwart.remises
+    assert renvoi.expediteur.startswith("direct+")
+
+
+def test_copie_expiree_previent_le_titulaire(client_stalwart, stalwart, alias, smtp, db):
+    _transferer(smtp, alias, pieces=[PDF])
+    [remise] = stalwart.remises
+    stalwart.vider()
+    db.query(RelayCopy).update({RelayCopy.expires_at: datetime.utcnow() - timedelta(seconds=1)})
+    db.commit()
+    assert livrer(smtp, _refus_du_relais(remise)).code == ACCEPTE
+    [avis] = stalwart.remises
+    assert avis.destinataires == [ADRESSE_REELLE]
+    assert avis.message["Subject"] == SUJET_AVIS
+    assert alias["alias_email"] in avis.texte()
+    assert "could not be delivered" in avis.texte()
+    assert _non_remis(db, alias) == 1
+    assert _copies(db) == []
+
+
+def test_avis_au_titulaire_plafonne(client_stalwart, stalwart, alias, smtp, db):
+    for numero in range(7):
+        _transferer(smtp, alias, pieces=[PDF], message_id=f"<plafond-{numero}@exemple.org>")
+        [remise] = stalwart.remises[-1:]
+        db.query(RelayCopy).delete()
+        db.commit()
+        livrer(smtp, _refus_du_relais(remise))
+    assert len(_avis(stalwart)) == 5
+    assert _non_remis(db, alias) == 7
+
+
+def test_refus_d_une_reponse_renvoye_par_l_envoi_direct(client_stalwart, stalwart, alias, smtp, db):
+    _transferer(smtp, alias)
+    adresse_de_reponse = stalwart.remises[-1].message["Reply-To"]
+    stalwart.vider()
+    brut = message_brut(adresse_de_reponse, expediteur=ADRESSE_REELLE, sujet="Re: Facture", pieces=[PDF])
+    resultats = RESULTATS_OK.replace("exemple.org", "example.com").replace("jean.dupont", "alice")
+    livrer(smtp, livraison(adresse_de_reponse, brut, resultats=resultats))
+    [reponse] = stalwart.remises
+    stalwart.vider()
+    assert livrer(smtp, _refus_du_relais(reponse)).code == ACCEPTE
+    [renvoi] = stalwart.remises
+    assert renvoi.expediteur.startswith("direct+")
+    assert renvoi.destinataires == ["jean.dupont@exemple.org"]
+
+
+def test_refus_d_une_reponse_sans_copie_previent_le_titulaire(client_stalwart, stalwart, alias, smtp, db):
+    _transferer(smtp, alias)
+    adresse_de_reponse = stalwart.remises[-1].message["Reply-To"]
+    stalwart.vider()
+    brut = message_brut(adresse_de_reponse, expediteur=ADRESSE_REELLE, sujet="Re: Facture")
+    resultats = RESULTATS_OK.replace("exemple.org", "example.com").replace("jean.dupont", "alice")
+    livrer(smtp, livraison(adresse_de_reponse, brut, resultats=resultats))
+    [reponse] = stalwart.remises
+    stalwart.vider()
+    db.query(RelayCopy).delete()
+    db.commit()
+    assert livrer(smtp, _refus_du_relais(reponse)).code == ACCEPTE
+    [avis] = stalwart.remises
+    assert avis.destinataires == [ADRESSE_REELLE]
+    assert "n'a pas pu être remise" in avis.texte()
+    assert _non_remis(db, alias) == 0
+
+
+def test_refus_falsifie_jamais_renvoye(client_stalwart, stalwart, alias, smtp, db):
+    _transferer(smtp, alias, pieces=[PDF])
+    [remise] = stalwart.remises
+    stalwart.vider()
+    local, _, domaine = remise.expediteur.partition("@")
+    falsifie = f"{local[:-4]}{'0000' if not local.endswith('0000') else '1111'}@{domaine}"
+    assert livrer(smtp, _refus_du_relais(remise, enveloppe=falsifie)).code == ACCEPTE
+    assert stalwart.remises == []
+    assert len(_copies(db)) == 1
+
+
+def test_refus_d_un_autre_serveur_jamais_contourne(client_stalwart, stalwart, alias, smtp, db):
+    _transferer(smtp, alias, pieces=[PDF])
+    [remise] = stalwart.remises
+    stalwart.vider()
+    assert livrer(smtp, _refus_du_relais(remise, rapporteur="mx.exemple.net")).code == ACCEPTE
+    assert [r for r in stalwart.remises if r.expediteur.startswith("direct+")] == []
+
+
+@pytest.mark.parametrize("statut", ["5.7.1", "5.7.26", "5.1.1"])
+def test_refus_hors_format_jamais_contourne(client_stalwart, stalwart, alias, smtp, db, statut):
+    _transferer(smtp, alias, pieces=[PDF])
+    [remise] = stalwart.remises
+    stalwart.vider()
+    assert livrer(smtp, _refus_du_relais(remise, statut=statut)).code == ACCEPTE
+    assert [r for r in stalwart.remises if r.expediteur.startswith("direct+")] == []
+
+
+def test_refus_d_un_envoi_direct_jamais_renvoye(client_stalwart, stalwart, alias, smtp, db):
+    _transferer(smtp, alias, pieces=[SEPT_Z])
+    [remise] = stalwart.remises
+    assert remise.expediteur.startswith("direct+")
+    stalwart.vider()
+    assert livrer(smtp, _refus_du_relais(remise)).code == ACCEPTE
+    assert [r for r in stalwart.remises if r.expediteur.startswith("direct+")] == []
+
+
+def test_envoi_direct_differe_au_dela_de_la_limite(client_stalwart, stalwart, alias, smtp, monkeypatch):
+    from app.core import config
+
+    monkeypatch.setattr(config, "DIRECT_SEND_LIMIT_PER_HOUR", 1)
+    assert _transferer(smtp, alias, pieces=[SEPT_Z], message_id="<direct-1@exemple.org>").code == ACCEPTE
+    assert _transferer(smtp, alias, pieces=[SEPT_Z], message_id="<direct-2@exemple.org>").code == DIFFERE
+    assert len(stalwart.remises) == 1
+
+
+@pytest.mark.parametrize("nom", ["outil.exe", "facture.pdf.exe", "script.JS", "installeur.msi ", "image.iso"])
+def test_piece_jointe_de_format_bloque_retiree(client_stalwart, stalwart, alias, smtp, nom):
+    assert _transferer(smtp, alias, pieces=[(nom, b"MZ" + bytes(40), "application/octet-stream"), PDF]).code == ACCEPTE
+    [remise] = stalwart.remises
+    assert list(remise.pieces()) == ["facture.pdf"]
+    assert "format est bloqué" in remise.texte() and "blocked by mail providers" in remise.texte()
+    assert nom.strip() in remise.texte()
+    assert "format est bloqué" in remise.html()
+
+
+@pytest.mark.parametrize("nom", ["exe", ".exe", "rapport.pdf", "notes.txt"])
+def test_piece_jointe_ordinaire_conservee(nom):
+    from app.services import inbound_service
+
+    assert not inbound_service._blocked_format(nom)
+
+
+def test_nom_de_piece_bloquee_echappe_dans_le_html(client_stalwart, stalwart, alias, smtp):
+    _transferer(smtp, alias, pieces=[("<img src=x onerror=y>.exe", b"MZ", "application/octet-stream")])
+    [remise] = stalwart.remises
+    assert "<img" not in remise.html()
+    assert "&lt;img src=x onerror=y&gt;.exe" in remise.html()
+
+
+def test_copie_chiffree_liee_a_son_usage(db):
+    from app.core import envelope
+
+    scelle = envelope.seal_service_bytes(db, "relay_copies.payload:a", b"contenu secret")
+    db.commit()
+    assert b"contenu secret" not in scelle
+    assert envelope.unseal_service_bytes(db, "relay_copies.payload:a", scelle) == b"contenu secret"
+    with pytest.raises(HTTPException):
+        envelope.unseal_service_bytes(db, "relay_copies.payload:b", scelle)
+    with pytest.raises(HTTPException):
+        envelope.unseal_service_bytes(db, "relay_copies.payload:a", scelle[:-1] + bytes([scelle[-1] ^ 1]))
+
+
+def test_copies_expirees_purgees(db):
+    from app.services import relay_service
+
+    maintenant = datetime.utcnow()
+    db.add(RelayCopy(lookup_hash="a" * 64, payload=b"x", expires_at=maintenant - timedelta(minutes=1)))
+    db.add(RelayCopy(lookup_hash="b" * 64, payload=b"x", expires_at=maintenant + timedelta(minutes=5)))
+    db.commit()
+    assert relay_service.purge_expired() == 1
+    assert [copie.lookup_hash for copie in _copies(db)] == ["b" * 64]
+
+
+def test_copie_introuvable_sans_message_id(db):
+    from app.services import relay_service
+
+    assert relay_service.keep(b"From: a@example.com\r\n\r\nBonjour\r\n", ADRESSE_REELLE) is None
+    assert relay_service.find(db, "", ADRESSE_REELLE) is None
+    assert _copies(db) == []
+
+
+def test_compteur_de_non_remis_expose(client_stalwart, stalwart, alias, smtp, db):
+    from tests.conftest import entetes
+
+    db.query(Alias).filter(Alias.id == alias["id"]).update({Alias.undelivered_count: 3})
+    db.commit()
+    reponse = client_stalwart.get("/alias", headers=entetes(alias["cle"]))
+    assert reponse.status_code == 200
+    [ligne] = [a for a in reponse.json() if a["id"] == alias["id"]]
+    assert ligne["undelivered_count"] == 3
+
+
+def test_migration_des_copies_de_secours(db):
+    from app.db.session import engine
+
+    db.close()
+    with migrations_rejouees_depuis("0036_spam_probable"):
+        inspecteur = inspect(engine)
+        assert "relay_copies" not in inspecteur.get_table_names()
+        assert "undelivered_count" not in [c["name"] for c in inspecteur.get_columns("aliases")]
+    inspecteur = inspect(engine)
+    assert "relay_copies" in inspecteur.get_table_names()
+    assert "undelivered_count" in [c["name"] for c in inspecteur.get_columns("aliases")]

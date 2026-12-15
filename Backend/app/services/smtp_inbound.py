@@ -10,7 +10,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.core import config, mailgun
 from app.db.session import SessionLocal
-from app.services import delivery_service, inbound_service, mime_service, sender_auth, stalwart_service
+from app.services import delivery_service, inbound_service, mime_service, relay_service, sender_auth, stalwart_service
 from app.services.inbound_service import InboundMessage
 
 logger = logging.getLogger("veilix.smtp")
@@ -119,9 +119,29 @@ def _delivery_message(delivery: stalwart_service.Delivery, recipient: str) -> In
     return message
 
 
+def _recover(db: Session, recipient: str, origin: str, message_id: str) -> None:
+    found = relay_service.find(db, message_id, recipient)
+    if found is not None:
+        lookup, mime = found
+        try:
+            stalwart_service.resend_direct(recipient, mime)
+        except stalwart_service.SendRejected:
+            relay_service.forget(db, lookup)
+        except stalwart_service.SendError:
+            raise inbound_service.Deferred()
+        else:
+            relay_service.forget(db, lookup)
+            logger.info("Message refusé par le relais : renvoyé par l'envoi direct.")
+            return
+    logger.warning("Message refusé par le relais et non renvoyable : titulaire prévenu.")
+    delivery_service.content_refused(db, origin, recipient)
+
+
 def _process_dsn(db: Session, delivery: stalwart_service.Delivery, recipient: str, token: str) -> dict:
-    events = stalwart_service.dsn_events(delivery.parsed.message, delivery.raw, token, stalwart_service.direct_bounce(recipient))
-    if not events:
+    direct = stalwart_service.direct_bounce(recipient)
+    events = stalwart_service.dsn_events(delivery.parsed.message, delivery.raw, token, direct)
+    refusals = [] if direct else stalwart_service.relay_refusals(delivery.parsed.message, delivery.raw, token)
+    if not events and not refusals:
         return {"status": "ignored"}
     key = mailgun.message_key(_identity(delivery), recipient, "dsn", False)
     state = mailgun.claim_message(key)
@@ -130,6 +150,8 @@ def _process_dsn(db: Session, delivery: stalwart_service.Delivery, recipient: st
     if state == mailgun.BUSY:
         raise inbound_service.Deferred()
     try:
+        for failed, origin, message_id in refusals:
+            _recover(db, failed, origin, message_id)
         for event in events:
             delivery_service.handle_event(db, event)
     except BaseException:

@@ -23,7 +23,7 @@ smtp_password="$(head -c 18 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 staging_password="$(head -c 18 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 
 cleanup() {
-	docker rm -f "$prefix-api" "$prefix-db" "$prefix-relay" >/dev/null 2>&1 || true
+	docker rm -f "$prefix-api" "$prefix-db" "$prefix-relay" "$prefix-tem" >/dev/null 2>&1 || true
 	if [ -f "$tmp/mail.env" ]; then
 		docker compose --project-directory "$here/mail" -f "$here/mail/compose.yml" --env-file "$tmp/mail.env" down -v >/dev/null 2>&1 || true
 	fi
@@ -37,7 +37,7 @@ trap cleanup EXIT
 
 fail() {
 	echo "ÉCHEC : $1" >&2
-	for conteneur in "$prefix-api" "$project-stalwart-1" "$prefix-relay"; do
+	for conteneur in "$prefix-api" "$project-stalwart-1" "$prefix-relay" "$prefix-tem"; do
 		echo "--- $conteneur" >&2
 		docker logs --tail 60 "$conteneur" >&2 2>&1 || true
 	done
@@ -81,7 +81,7 @@ INBOUND_SECRET_PROD=$inbound_secret
 INBOUND_SECRET_STAGING=$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')
 SMTP_PASSWORD_PROD=$smtp_password
 SMTP_PASSWORD_STAGING=$staging_password
-RELAY_HOST=relay
+RELAY_HOST=tem
 RELAY_PORT=1025
 RELAY_STARTTLS=optional
 RELAY_INVALID_CERTS=true
@@ -107,6 +107,63 @@ for id in $files; do
 	"${cli[@]}" get MtaDeliverySchedule "$id" 2>/dev/null | grep -q 'Time To Live: 2 d' || fail "file $id de Stalwart non limitée à 2 jours"
 done
 docker network connect "$mail_net" "$prefix-relay" --alias relay
+
+cat > "$tmp/tem.py" <<'PY'
+import smtplib
+import time
+from email import message_from_bytes, policy
+
+from aiosmtpd.controller import Controller
+from aiosmtpd.smtp import SMTP, AuthResult
+
+ACCEPTES = {"text/plain", "text/html", "application/pdf", "image/png", "image/jpeg", "message/rfc822", "message/delivery-status", "text/rfc822-headers"}
+MARQUE = "Refus du relais"
+
+
+def feuilles(partie):
+    if partie.get_content_maintype() == "multipart":
+        for enfant in partie.get_payload() if isinstance(partie.get_payload(), list) else []:
+            yield from feuilles(enfant)
+        return
+    yield partie.get_content_type()
+
+
+class Serveur(SMTP):
+    line_length_limit = 1 << 22
+
+
+class Relais(Controller):
+    def factory(self):
+        return Serveur(self.handler, data_size_limit=60_000_000, enable_SMTPUTF8=True, authenticator=lambda *a: AuthResult(success=True), auth_require_tls=False)
+
+
+class Tem:
+    async def handle_DATA(self, server, session, envelope):
+        donnees = envelope.original_content or envelope.content
+        message = message_from_bytes(donnees, policy=policy.default)
+        refuses = [type_mime for type_mime in feuilles(message) if type_mime not in ACCEPTES]
+        if MARQUE in str(message.get("Subject", "")):
+            refuses = refuses or ["application/x-essai"]
+        if refuses:
+            print(f"refus {refuses[0]} {message.get('Subject', '')}", flush=True)
+            return f"501 5.6.0 '{refuses[0]}' is not allowed. Please refer to https://mimetypes.tem.scaleway.com"
+        with smtplib.SMTP("relay", 1025, timeout=120) as suite:
+            options = [option for option in envelope.mail_options if option.upper().startswith(("BODY=", "SMTPUTF8"))]
+            suite.sendmail(envelope.mail_from, envelope.rcpt_tos, donnees, options)
+        return "250 2.0.0 OK"
+
+
+Relais(Tem(), hostname="0.0.0.0", port=1025).start()
+print("pret", flush=True)
+while True:
+    time.sleep(3600)
+PY
+docker run -d --name "$prefix-tem" --network "$mail_net" --network-alias tem -v "$tmp/tem.py:/tem.py:ro" --entrypoint python "$api_image" -u /tem.py >/dev/null
+for _ in $(seq 1 30); do
+	docker logs "$prefix-tem" 2>&1 | grep -q pret && break
+	sleep 1
+done
+docker logs "$prefix-tem" 2>&1 | grep -q pret || fail "faux relais Scaleway indisponible"
 
 docker create --name "$prefix-api" --memory 768m --network "$prod_net" --network-alias "$prefix-prod-api" \
 	-e DATABASE_URL=postgresql://veilix:veilix@db:5432/veilix \
@@ -334,6 +391,16 @@ envoyer("jean@example.org", [alias], admis)
 if len(brut(recu_seul("Lignes courtes admises")["ID"])) < 6 * 1024 * 1024:
     echec("message à lignes courtes dans le budget de la réception interne tronqué")
 
+sept_z = EmailMessage()
+sept_z["From"] = "Jean <jean@example.org>"
+sept_z["To"] = alias
+sept_z["Subject"] = "Piece 7z"
+sept_z["Message-ID"] = "<piece-7z@example.org>"
+sept_z.set_content("Archive jointe.")
+sept_z.add_attachment(b"7z\xbc\xaf\x27\x1c" + bytes(256), maintype="application", subtype="x-7z-compressed", filename="archive.7z")
+envoyer("jean@example.org", [alias], sept_z.as_bytes())
+envoyer("jean@example.org", [alias], message("Jean <jean@example.org>", alias, "Refus du relais"))
+
 rapport = "\r\n".join([
     "From: Mail Delivery System <MAILER-DAEMON@mta.example.org>",
     f"To: <{retour}>",
@@ -368,7 +435,7 @@ envoyer("", [retour], rapport)
 
 time.sleep(5)
 sujets = [m["Subject"] for m in api("messages?limit=200")["messages"]]
-for sujet in ("Alias inconnu", "Client inconnu", "Domaine client", "Relais ouvert", "Domaine inconnu", "Usurpation", "Trop gros", "Undelivered", "Injection", "Bombe"):
+for sujet in ("Alias inconnu", "Client inconnu", "Domaine client", "Relais ouvert", "Domaine inconnu", "Usurpation", "Trop gros", "Undelivered", "Injection", "Bombe", "Piece 7z", "Refus du relais", "pas pu être remis"):
     if any(sujet in s for s in sujets):
         echec(f"message inattendu remis : {sujet}")
 systeme = 0
@@ -392,10 +459,13 @@ if docker logs "$prefix-api" 2>&1 | grep -q "trop complexe"; then fail "message 
 direct=""
 for _ in $(seq 1 60); do
 	direct="$(docker compose --project-directory "$here/mail" -f "$here/mail/compose.yml" --env-file "$tmp/mail.env" --profile outils run --rm -T cli --no-color query QueuedMessage --json 2>/dev/null | grep -c '"returnPath":"direct+' || true)"
-	[ "$direct" -ge 1 ] && break
+	[ "$direct" -ge 3 ] && break
 	sleep 1
 done
-[ "$direct" -ge 1 ] || fail "transfert depuis le domaine client non confié à la remise directe"
+[ "$direct" -eq 3 ] || fail "remises directes attendues : domaine client, format refusé par le relais, renvoi après refus (obtenu : $direct)"
+refus="$(docker logs "$prefix-tem" 2>&1 | grep '^refus ' || true)"
+[ "$(grep -c . <<<"$refus")" = 1 ] && grep -q "Refus du relais" <<<"$refus" || fail "refus du faux relais inattendus : $refus"
+docker exec "$prefix-api" python -c "from app.db.session import SessionLocal; from app.models.relay_copy import RelayCopy; from app.models.alias import Alias; s = SessionLocal(); assert sum(a.undelivered_count for a in s.query(Alias).all()) == 0" || fail "message renvoyé compté comme non remis"
 avis="$(docker compose --project-directory "$here/mail" -f "$here/mail/compose.yml" --env-file "$tmp/mail.env" --profile outils run --rm -T cli --no-color query QueuedMessage --json 2>/dev/null | grep -c '"returnPath":"<>"' || true)"
 [ "$avis" -eq 0 ] || fail "avis de non-remise mis en file par Stalwart ($avis)"
 [ "$(docker inspect -f '{{.State.OOMKilled}} {{.State.Running}}' "$prefix-api")" = "false true" ] || fail "API arrêtée par manque de mémoire"
@@ -470,4 +540,4 @@ for fragment in example.org attaquant.example banque.example "$alias_email" 172.
 	if grep -qF "$fragment" <<<"$api_logs"; then fail "le journal de l'API contient « $fragment »"; fi
 done
 
-echo "OK : files de remise limitées à 2 jours, relais vers un alias actif, message 8 bits iso-8859-1 intact, From illisible non vérifié, alias inconnu ignoré, relais ouvert, domaine inconnu, usurpation, enveloppe à guillemets, message de plus de 40 Mio refusé, message à lignes très courtes refusé par Stalwart dès DATA sans avis de non-remise, lignes courtes dans le budget admises, sans dépasser 768 Mo, faux Authentication-Results ignoré (port 25 et autre pile), réception interne authentifiée et fermée hors du réseau de messagerie, administration de Stalwart fermée aux API et au port publié (défi ACME seul), avis de non-remise traité, DKIM d=$domain, courriels du service signés d=$system_domain, journaux sans adresse ni IP"
+echo "OK : files de remise limitées à 2 jours, relais vers un alias actif, format refusé par le relais envoyé directement, refus 5.6.0 du relais renvoyé par l'envoi direct sans avis au titulaire, message 8 bits iso-8859-1 intact, From illisible non vérifié, alias inconnu ignoré, relais ouvert, domaine inconnu, usurpation, enveloppe à guillemets, message de plus de 40 Mio refusé, message à lignes très courtes refusé par Stalwart dès DATA sans avis de non-remise, lignes courtes dans le budget admises, sans dépasser 768 Mo, faux Authentication-Results ignoré (port 25 et autre pile), réception interne authentifiée et fermée hors du réseau de messagerie, administration de Stalwart fermée aux API et au port publié (défi ACME seul), avis de non-remise traité, DKIM d=$domain, courriels du service signés d=$system_domain, journaux sans adresse ni IP"

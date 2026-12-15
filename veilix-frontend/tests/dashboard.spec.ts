@@ -59,6 +59,18 @@ test('trier par nombre d’envois bloqués', async ({ page }) => {
   await expect(page.locator('.alias-row__addr').first()).toHaveText('x7k2m9pl4q@alias.veilix.fr')
 })
 
+test('les messages non remis sont signalés sur l’alias concerné', async ({ page, api, pageErrors }) => {
+  api.aliases = api.aliases.map(alias => alias.id === 2 ? { ...alias, undelivered_count: 2 } : alias)
+  await page.goto('/dashboard')
+  const ligne = page.locator('.alias-row').filter({ hasText: 'b3n8w5tr2f@alias.veilix.fr' })
+  await expect(ligne.locator('.alias-row__undelivered')).toHaveText('2 non remis, souvent à cause d’une pièce jointe d’un format bloqué')
+  await expect(page.locator('.alias-row__undelivered')).toHaveCount(1)
+  await page.evaluate(() => window.localStorage.setItem('veilix_lang', 'en'))
+  await page.reload()
+  await expect(ligne.locator('.alias-row__undelivered')).toHaveText('2 undelivered, often because of an attachment in a blocked format')
+  expect(pageErrors).toEqual([])
+})
+
 test('supprimer un alias le retire de la liste', async ({ page, api }) => {
   await page.goto('/dashboard')
   await page.getByRole('button', { name: 'Plus d’actions pour m6p1s4yz8b@alias.veilix.fr' }).click()
