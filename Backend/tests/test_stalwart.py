@@ -1182,7 +1182,7 @@ def test_domaines_personnalises_toujours_possibles_avec_mailgun():
 
 
 def test_fournisseur_inconnu_refuse_meme_en_developpement():
-    resultat = demarrer(APP_ENV="development", EMAIL_PROVIDER="ses")
+    resultat = demarrer(APP_ENV="development", EMAIL_PROVIDER="inconnu")
     assert resultat.returncode != 0
     assert "EMAIL_PROVIDER" in resultat.stderr
 
