@@ -2,6 +2,7 @@ import base64
 import binascii
 import ipaddress
 import os
+import re
 from urllib.parse import urlsplit
 
 from dotenv import load_dotenv
@@ -33,7 +34,8 @@ STALWART_INBOUND_SECRET_MIN_LENGTH = SHARED_SECRET_MIN_LENGTH
 BOUNCE_ADDRESS      = os.getenv("BOUNCE_ADDRESS", "").strip().lower()
 REPLY_DOMAIN        = (os.getenv("REPLY_DOMAIN") or (MAILGUN_DOMAIN if EMAIL_PROVIDER == "mailgun" else None) or DOMAIN).strip().lower()
 SENDING_DOMAIN      = (MAILGUN_DOMAIN if EMAIL_PROVIDER == "mailgun" else BOUNCE_ADDRESS.rpartition("@")[2]) or DOMAIN
-INTERNAL_DOMAINS    = {d.strip().lower() for d in (DOMAIN, MAILGUN_DOMAIN, REPLY_DOMAIN, SENDING_DOMAIN) if d and d.strip()}
+SYSTEM_DOMAIN       = ((os.getenv("SYSTEM_DOMAIN") or "").strip().lower().strip(".") if EMAIL_PROVIDER == "stalwart" else "") or SENDING_DOMAIN
+INTERNAL_DOMAINS    = {d.strip().lower() for d in (DOMAIN, MAILGUN_DOMAIN, REPLY_DOMAIN, SENDING_DOMAIN, SYSTEM_DOMAIN) if d and d.strip()}
 STATS_API_TOKEN = os.getenv("STATS_API_TOKEN", "").strip()
 CUSTOM_DOMAINS_ENABLED = os.getenv("CUSTOM_DOMAINS_ENABLED", "false").strip().lower() in ("1", "true", "yes")
 CUSTOM_DOMAINS_MX_HOST = (os.getenv("CUSTOM_DOMAINS_MX_HOST") or STALWART_AUTHSERV_ID).strip().lower().rstrip(".")
@@ -120,6 +122,8 @@ def _stalwart_problem() -> str | None:
         return f"BOUNCE_ADDRESS doit être une adresse sans « + » du domaine {domain}."
     if REPLY_DOMAIN != domain:
         return f"REPLY_DOMAIN doit valoir {domain}."
+    if SYSTEM_DOMAIN != domain and not re.fullmatch(r"[a-z0-9-]+(\.[a-z0-9-]+)+", SYSTEM_DOMAIN):
+        return "SYSTEM_DOMAIN doit être un nom de domaine."
     if CUSTOM_DOMAINS_ENABLED and not CUSTOM_DOMAINS_MX_HOST:
         return "CUSTOM_DOMAINS_MX_HOST est obligatoire avec CUSTOM_DOMAINS_ENABLED=true."
     return None

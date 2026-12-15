@@ -527,7 +527,9 @@ Pour `alias.staging.veilix.fr` d'abord, puis `alias.veilix.fr`. `mx.veilix.fr` a
 | `<sélecteur TEM>._domainkey.alias.staging.veilix.fr` | TXT | clé DKIM indiquée par la console TEM |
 | `_dmarc.alias.staging.veilix.fr` | TXT | `v=DMARC1; p=none; adkim=s; aspf=s; rua=mailto:<adresse des rapports>` |
 
-Pour `alias.veilix.fr`, mêmes enregistrements, DMARC inchangé (`p=reject; adkim=s; aspf=s`). Publiez SPF et DKIM **avant** de changer le MX, et gardez les enregistrements de Mailgun jusqu'à la fin de la période de retour arrière.
+Pour `alias.veilix.fr`, mêmes enregistrements, DMARC inchangé (`p=reject; adkim=s; aspf=s`).
+
+Domaine des courriels du service (`notifications.staging.veilix.fr`, puis `notifications.veilix.fr`) : mêmes enregistrements MX, SPF, DKIM de Stalwart (même commande, `--where name=<domaine>`) et DKIM de TEM. DMARC d'abord en `p=none; adkim=s; aspf=s`, puis `p=reject; adkim=s; aspf=s` une fois les premiers envois vérifiés (`dkim=pass`, `spf=pass` et `dmarc=pass` dans les en-têtes reçus). Publiez SPF et DKIM **avant** de changer le MX, et gardez les enregistrements de Mailgun jusqu'à la fin de la période de retour arrière.
 
 ### MTA-STS et TLS-RPT (préparés, désactivés)
 
@@ -573,6 +575,7 @@ STALWART_SMTP_PASSWORD=<SMTP_PASSWORD_STAGING de mail.env>
 STALWART_INBOUND_SECRET=<INBOUND_SECRET_STAGING de mail.env>
 STALWART_AUTHSERV_ID=mx.veilix.fr
 BOUNCE_ADDRESS=bounces@alias.staging.veilix.fr
+SYSTEM_DOMAIN=notifications.staging.veilix.fr
 ```
 
 ```bash
@@ -580,6 +583,8 @@ cd /opt/veilix/deploy/app && docker compose --env-file staging.env up -d api
 ```
 
 `STALWART_INBOUND_HOST` est fixé par `compose.yml` (`<pile>-api`, l'alias de l'API sur son réseau de messagerie) : l'API n'écoute le port 2525 que sur ce réseau.
+
+`SYSTEM_DOMAIN` est le domaine des courriels du service (confirmations, rapports, avis) : `Veilix <noreply@SYSTEM_DOMAIN>`, enveloppe `bounces+<jeton>@SYSTEM_DOMAIN`. Les transferts et les réponses restent sur `DOMAIN`. Les deux domaines ont ainsi chacun leur réputation : si celle des transferts baissait chez un fournisseur, les courriels de compte continueraient d'arriver. Sans `SYSTEM_DOMAIN`, ces courriels partent de `DOMAIN` comme avant. Le domaine doit être déclaré dans `mail.env` (`PROD_SYSTEM_DOMAIN`, `STAGING_SYSTEM_DOMAIN`, celui du staging sous `STAGING_ZONE`), vérifié dans la console TEM du même projet que la pile, et publié dans le DNS (tableau ci-dessous) avant d'être activé.
 
 Avec `APP_ENV` à `staging` ou `production`, l'API refuse de démarrer si une de ces valeurs manque, si le secret de réception fait moins de 32 caractères ou si `BOUNCE_ADDRESS` et `REPLY_DOMAIN` ne sont pas dans `DOMAIN`. Changez ensuite le MX du domaine.
 

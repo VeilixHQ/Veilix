@@ -55,6 +55,7 @@ REGLAGES_STALWART = {
     "STALWART_AUTHSERV_ID": AUTHSERV_ID,
     "BOUNCE_ADDRESS": ADRESSE_DE_REBOND,
     "SENDING_DOMAIN": DOMAINE_ALIAS,
+    "SYSTEM_DOMAIN": DOMAINE_ALIAS,
 }
 
 
@@ -876,6 +877,55 @@ def test_courriels_du_service_envoyes_par_stalwart(client_stalwart, stalwart):
     assert "de nouveau actif" in remise.texte()
 
 
+DOMAINE_SYSTEME = "notifications.veilix.fr"
+
+
+@pytest.fixture
+def domaine_systeme(stalwart, monkeypatch):
+    from app.core import config
+
+    monkeypatch.setattr(config, "SYSTEM_DOMAIN", DOMAINE_SYSTEME)
+    monkeypatch.setattr(config, "INTERNAL_DOMAINS", config.INTERNAL_DOMAINS | {DOMAINE_SYSTEME})
+
+
+def test_courriels_du_service_envoyes_depuis_leur_propre_domaine(client_stalwart, stalwart, domaine_systeme):
+    from app.services import email_service
+
+    email_service.send_beta_reactivated("carole@example.com")
+    [remise] = stalwart.remises
+    assert parseaddr(remise.message["From"]) == ("Veilix", f"noreply@{DOMAINE_SYSTEME}")
+    assert remise.expediteur.startswith("bounces+") and remise.expediteur.endswith(f"@{DOMAINE_SYSTEME}")
+
+
+def test_transferts_restent_sur_le_domaine_des_alias(client_stalwart, stalwart, alias, smtp, domaine_systeme):
+    transferer(smtp, alias)
+    [remise] = stalwart.remises
+    assert remise.message["From"].endswith(f"@{DOMAINE_ALIAS}>")
+    assert remise.expediteur.endswith(f"@{DOMAINE_ALIAS}")
+
+
+def test_rebond_d_un_courriel_du_service_suspend_la_destination(client_stalwart, stalwart, alias, db, smtp, domaine_systeme):
+    from app.services import email_service
+
+    email_service.send_beta_reactivated(ADRESSE_REELLE)
+    [remise] = stalwart.remises
+    stalwart.vider()
+    assert _rebond_vers(smtp, remise.expediteur, remise.message["From"]).code == ACCEPTE
+    assert sante(db).state == "suspended" and sante(db).reason == "hard_bounce"
+
+
+def test_adresses_acceptees_sur_le_domaine_systeme(db, domaine_systeme):
+    from app.services import recipient_service, stalwart_service
+
+    rebond = stalwart_service.bounce_sender(f"noreply@{DOMAINE_SYSTEME}", ADRESSE_REELLE)
+    jeton = rebond.partition("+")[2].partition("@")[0]
+    assert rebond.endswith(f"@{DOMAINE_SYSTEME}")
+    assert recipient_service.decide(db, rebond).accept
+    assert not recipient_service.decide(db, f"noreply@{DOMAINE_SYSTEME}").accept
+    assert not recipient_service.decide(db, f"direct+{jeton}@{DOMAINE_SYSTEME}").accept
+    assert stalwart_service.bounce_token(f"bounces+{jeton}@autre.example") is None
+
+
 def test_courriel_chiffre_envoye_tel_quel(client_stalwart, stalwart):
     from app.services import email_service
 
@@ -1047,6 +1097,18 @@ def test_configuration_production(reglages, message):
     resultat = demarrer(**reglages)
     assert resultat.returncode != 0
     assert message in resultat.stderr
+
+
+def test_domaine_des_courriels_du_service_reconnu_comme_interne():
+    resultat = demarrer(SYSTEM_DOMAIN="notifications.veilix.fr")
+    assert resultat.returncode == 0, resultat.stderr
+    assert "'notifications.veilix.fr'" in resultat.stdout
+
+
+def test_domaine_des_courriels_du_service_invalide_refuse():
+    resultat = demarrer(SYSTEM_DOMAIN="pas un domaine")
+    assert resultat.returncode != 0
+    assert "SYSTEM_DOMAIN" in resultat.stderr
 
 
 def test_secrets_partages_assez_longs_acceptes_en_production():

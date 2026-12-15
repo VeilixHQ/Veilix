@@ -3,7 +3,7 @@ set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
 env_file="$(realpath "${1:-$here/mail.env}")"
-variables=(MAIL_HOSTNAME PROD_DOMAIN STAGING_DOMAIN STAGING_ZONE BOUNCE_LOCAL_PART PROD_INBOUND_HOST STAGING_INBOUND_HOST INBOUND_PORT INBOUND_MEMORY_MB_PROD INBOUND_MEMORY_MB_STAGING SMTP_PASSWORD_PROD SMTP_PASSWORD_STAGING RELAY_HOST RELAY_PORT RELAY_STARTTLS RELAY_INVALID_CERTS RELAY_USER_PROD RELAY_USER_STAGING)
+variables=(MAIL_HOSTNAME PROD_DOMAIN STAGING_DOMAIN STAGING_ZONE PROD_SYSTEM_DOMAIN STAGING_SYSTEM_DOMAIN BOUNCE_LOCAL_PART PROD_INBOUND_HOST STAGING_INBOUND_HOST INBOUND_PORT INBOUND_MEMORY_MB_PROD INBOUND_MEMORY_MB_STAGING SMTP_PASSWORD_PROD SMTP_PASSWORD_STAGING RELAY_HOST RELAY_PORT RELAY_STARTTLS RELAY_INVALID_CERTS RELAY_USER_PROD RELAY_USER_STAGING)
 declare -A values=()
 
 fail() {
@@ -23,6 +23,11 @@ for name in "${variables[@]}"; do
 	[[ "$value" =~ ^[A-Za-z0-9._@:/+=-]+$ ]] || fail "$name contient des caractères non autorisés"
 done
 [[ "${values[RELAY_PORT]}" =~ ^[0-9]+$ ]] || fail "RELAY_PORT doit être un nombre"
+[[ "${values[STAGING_SYSTEM_DOMAIN]}" == *".${values[STAGING_ZONE]}" ]] || fail "STAGING_SYSTEM_DOMAIN doit se terminer par .${values[STAGING_ZONE]}"
+[[ "${values[PROD_SYSTEM_DOMAIN]}" != *".${values[STAGING_ZONE]}" ]] || fail "PROD_SYSTEM_DOMAIN ne doit pas appartenir à ${values[STAGING_ZONE]}"
+for name in PROD_SYSTEM_DOMAIN STAGING_SYSTEM_DOMAIN; do
+	[[ "${values[$name]}" != "${values[PROD_DOMAIN]}" && "${values[$name]}" != "${values[STAGING_DOMAIN]}" ]] || fail "$name doit différer des domaines d'alias"
+done
 [[ "${values[INBOUND_PORT]}" =~ ^[0-9]+$ ]] || fail "INBOUND_PORT doit être un nombre"
 for name in INBOUND_MEMORY_MB_PROD INBOUND_MEMORY_MB_STAGING; do
 	[[ "${values[$name]}" =~ ^[0-9]+$ ]] && [ "${values[$name]}" -ge 16 ] || fail "$name doit être un nombre d'au moins 16"
