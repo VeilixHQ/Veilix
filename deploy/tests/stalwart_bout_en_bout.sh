@@ -240,6 +240,7 @@ docker cp "$tmp/alias.py" "$prefix-api:/tmp/alias.py"
 alias_email="$(docker exec -w /app -e PYTHONPATH=/app "$prefix-api" python -W ignore /tmp/alias.py alice@example.com)" || fail "création de l'alias impossible"
 
 cat > "$tmp/scenarios.py" <<'PY'
+import email
 import json
 import smtplib
 import sys
@@ -448,8 +449,12 @@ for resume in api("messages?limit=200")["messages"]:
         systeme += 1
         if not api(f"message/{resume['ID']}")["ReturnPath"].lower().endswith("@" + domaine_systeme):
             echec(f"enveloppe d'un courriel du service hors de son domaine : {resume['Subject']}")
-    if f"d={attendu};".encode() not in brut(resume["ID"]).replace(b" ", b""):
+    source = brut(resume["ID"])
+    if f"d={attendu};".encode() not in source.replace(b" ", b""):
         echec(f"message sortant sans signature DKIM du domaine : {resume['Subject']}")
+    entetes = email.message_from_bytes(source.split(b"\r\n\r\n", 1)[0] + b"\r\n\r\n")
+    if not str(entetes.get("Message-ID", "")).strip().lower().endswith(f"@{attendu}>"):
+        echec(f"Message-ID hors du domaine d'envoi : {resume['Subject']}")
 if not systeme:
     echec("aucun courriel du service envoyé depuis son domaine")
 print("ok")
@@ -540,4 +545,4 @@ for fragment in example.org attaquant.example banque.example "$alias_email" 172.
 	if grep -qF "$fragment" <<<"$api_logs"; then fail "le journal de l'API contient « $fragment »"; fi
 done
 
-echo "OK : files de remise limitées à 2 jours, relais vers un alias actif, format refusé par le relais envoyé directement, refus 5.6.0 du relais renvoyé par l'envoi direct sans avis au titulaire, message 8 bits iso-8859-1 intact, From illisible non vérifié, alias inconnu ignoré, relais ouvert, domaine inconnu, usurpation, enveloppe à guillemets, message de plus de 40 Mio refusé, message à lignes très courtes refusé par Stalwart dès DATA sans avis de non-remise, lignes courtes dans le budget admises, sans dépasser 768 Mo, faux Authentication-Results ignoré (port 25 et autre pile), réception interne authentifiée et fermée hors du réseau de messagerie, administration de Stalwart fermée aux API et au port publié (défi ACME seul), avis de non-remise traité, DKIM d=$domain, courriels du service signés d=$system_domain, journaux sans adresse ni IP"
+echo "OK : files de remise limitées à 2 jours, relais vers un alias actif, format refusé par le relais envoyé directement, refus 5.6.0 du relais renvoyé par l'envoi direct sans avis au titulaire, message 8 bits iso-8859-1 intact, From illisible non vérifié, alias inconnu ignoré, relais ouvert, domaine inconnu, usurpation, enveloppe à guillemets, message de plus de 40 Mio refusé, message à lignes très courtes refusé par Stalwart dès DATA sans avis de non-remise, lignes courtes dans le budget admises, sans dépasser 768 Mo, faux Authentication-Results ignoré (port 25 et autre pile), réception interne authentifiée et fermée hors du réseau de messagerie, administration de Stalwart fermée aux API et au port publié (défi ACME seul), avis de non-remise traité, DKIM d=$domain, courriels du service signés d=$system_domain avec un Message-ID du même domaine, journaux sans adresse ni IP"

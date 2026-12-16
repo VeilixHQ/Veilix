@@ -11,10 +11,10 @@ from email.utils import formatdate, make_msgid, parseaddr
 from fastapi import HTTPException
 from sqlalchemy.orm import Session, object_session
 
-from app.core import config
 from app.core.envelope import PGP_FINGERPRINT, PGP_PUBLIC_KEY, seal, unseal
 from app.models.key import Key
 from app.plans import get_effective_plan, has_pack_features
+from app.services import mime_service
 
 logger = logging.getLogger("veilix.pgp")
 
@@ -186,7 +186,7 @@ def encrypted_mime(data: dict, files: list, cert, protect_headers: bool = True) 
         "Subject": data.get("subject"),
         "Reply-To": data.get("h:Reply-To"),
         "Date": formatdate(localtime=False),
-        "Message-Id": data.get("h:Message-Id") or make_msgid(domain=config.SENDING_DOMAIN or config.DOMAIN),
+        "Message-Id": data.get("h:Message-Id") or make_msgid(domain=mime_service.message_id_domain(data.get("from"))),
         "X-Veilix-Hops": data.get("h:X-Veilix-Hops"),
         "X-Auto-Response-Suppress": data.get("h:X-Auto-Response-Suppress"),
     }
