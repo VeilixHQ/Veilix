@@ -7,9 +7,9 @@ const COPY = {
       { icon: Send, title: 'L’expéditeur', where: 'Un site, une boutique, une lettre d’information', text: 'Il écrit à votre alias. Il ne connaît que cette adresse.' },
       { icon: Server, title: 'Réception', where: 'Stalwart, serveur Veilix à Falkenstein', text: 'Notre propre serveur de messagerie reçoit le message, sans prestataire extérieur.' },
       { icon: ShieldCheck, title: 'Relais Veilix', where: 'Hetzner, Falkenstein', checks: ['Retrouve l’alias et applique vos blocages', 'Contrôle SPF, DKIM, DMARC et anti-spam', 'Déchiffre votre adresse, en mémoire seulement', 'Chiffre le message en PGP si vous l’avez activé'] },
-      { icon: Inbox, title: 'Votre boîte', where: 'Gmail, Outlook, Proton…', text: 'Scaleway (Paris) remet le message. Votre vraie adresse n’a jamais été révélée.' },
+      { icon: Inbox, title: 'Votre boîte', where: 'Gmail, Outlook, Proton…', text: 'Scaleway (Paris) remet le message, ou notre serveur directement pour Outlook.com, Hotmail et Live. Votre vraie adresse n’a jamais été révélée.' },
     ],
-    stored: 'Le contenu de vos e-mails n’est pas stocké par Veilix : il est relayé puis oublié.',
+    stored: 'Le contenu de vos e-mails n’est pas archivé par Veilix : il est relayé, et sa copie chiffrée de secours est effacée au bout de 10 minutes au plus.',
     limit: 'Limite à connaître : sans PGP, l’e-mail n’est pas chiffré de bout en bout, comme tout e-mail classique.',
   },
   en: {
@@ -18,9 +18,9 @@ const COPY = {
       { icon: Send, title: 'The sender', where: 'A website, a shop, a newsletter', text: 'They write to your alias. That is the only address they know.' },
       { icon: Server, title: 'Reception', where: 'Stalwart, Veilix server in Falkenstein', text: 'Our own mail server receives the message, with no outside provider.' },
       { icon: ShieldCheck, title: 'Veilix relay', where: 'Hetzner, Falkenstein', checks: ['Finds the alias and applies your blocks', 'Checks SPF, DKIM, DMARC and spam', 'Decrypts your address, in memory only', 'Encrypts the message with PGP if enabled'] },
-      { icon: Inbox, title: 'Your inbox', where: 'Gmail, Outlook, Proton…', text: 'Scaleway (Paris) delivers the message. Your real address was never revealed.' },
+      { icon: Inbox, title: 'Your inbox', where: 'Gmail, Outlook, Proton…', text: 'Scaleway (Paris) delivers the message, or our server does directly for Outlook.com, Hotmail and Live. Your real address was never revealed.' },
     ],
-    stored: 'Veilix does not store the content of your emails: it relays them, then forgets them.',
+    stored: 'Veilix does not archive the content of your emails: it relays them, and their encrypted backup copy is deleted after 10 minutes at most.',
     limit: 'Worth knowing: without PGP, email is not end-to-end encrypted, like any regular email.',
   },
 } as const

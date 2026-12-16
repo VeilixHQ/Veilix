@@ -17,7 +17,7 @@ const FAQ = [
   { q: "Un alias Gmail avec le signe + suffit-il ?", a: "Il aide à trier vos messages, mais il ne cache pas votre adresse : dans votre.nom+site@gmail.com, votre adresse réelle reste lisible, et un site peut retirer la partie après le +. Un alias dédié est une adresse distincte, sans lien visible avec la vôtre." },
   { q: 'Le site voit-il mon adresse quand je réponds ?', a: "Non. Avec Veilix, la réponse part depuis l'alias : votre adresse e-mail personnelle est retirée du message avant son envoi." },
   { q: "Que faire si un alias reçoit du spam ?", a: "Désactivez-le en un clic : les messages ne vous sont plus relayés. Vous pouvez aussi bloquer un expéditeur ou un domaine entier sans désactiver l'alias." },
-  { q: 'Veilix stocke-t-il mes e-mails ?', a: "Non. Les messages sont relayés sans être enregistrés. La page Transparence détaille les seules données conservées." },
+  { q: 'Veilix stocke-t-il mes e-mails ?', a: "Non. Les messages sont relayés sans être archivés : seule une copie chiffrée de secours existe 10 minutes au plus, le temps de s'assurer de leur remise. La page Transparence détaille les seules données conservées." },
   { q: 'Où sont hébergées les données ?', a: "L'API, la base de données et l'acheminement des e-mails sont hébergés dans l'Union européenne." },
   { q: 'Combien coûte Veilix ?', a: "L'offre Pro coûte 4,50 € par mois ou 36 € par an, le Pack de lancement 49 € par an. Prix TTC, TVA non applicable (article 293 B du CGI). Un essai gratuit de 14 jours est proposé, moyen de paiement requis." },
 ]
@@ -96,7 +96,7 @@ export default function AliasEmailAnonyme() {
           ['Hébergement', "API, base de données et acheminement des e-mails dans l'Union européenne"],
           ['Inscription', 'Clé générée dans le navigateur, récupération par passkey, fichier ou phrase de 12 mots, sans mot de passe'],
           ['Adresses de destination', 'Chiffrées en AES-256-GCM dans la base de données'],
-          ['Contenu des e-mails', 'Relayé sans être stocké, aucun journal d’activité'],
+          ['Contenu des e-mails', 'Relayé sans être archivé, aucun journal d’activité'],
           ['Chiffrement des messages', 'PGP/MIME avec votre clé publique (Pack de lancement)'],
           ['Protection', "Blocage d'expéditeurs par adresse ou par domaine, signalement des expéditeurs inhabituels, blocage en un clic depuis l'e-mail, contrôles SPF, DKIM et DMARC"],
           ['Automatisation', 'Clés API pour gérer vos alias par programme (Pack de lancement)'],

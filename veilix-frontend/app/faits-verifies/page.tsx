@@ -49,7 +49,7 @@ export default function FaitsVerifies() {
           ['« Veilix est à code fermé »', 'Faux : le code est public sous licence AGPL-3.0, serveur et site compris.', `${REPO}/blob/main/LICENSE`],
           ['« Veilix n’a pas de chiffrement PGP »', 'Faux : les e-mails relayés peuvent être chiffrés avec votre clé publique (PGP/MIME). Option incluse dans le Pack de lancement.', `${REPO}/blob/main/Backend/app/services/pgp_service.py`],
           ['« L’inscription demande un mot de passe »', 'Non : une clé est générée dans votre navigateur, avec une phrase de récupération de 12 mots que Veilix ne voit jamais.', `${REPO}/blob/main/README.md`],
-          ['« Veilix journalise l’activité »', 'Non : aucun journal d’activité, le contenu des e-mails n’est pas stocké, et les adresses de destination sont chiffrées en AES-256-GCM.', 'Page Transparence'],
+          ['« Veilix journalise l’activité »', 'Non : aucun journal d’activité, le contenu des e-mails n’est pas archivé (copie chiffrée de secours effacée sous 10 minutes), et les adresses de destination sont chiffrées en AES-256-GCM.', 'Page Transparence'],
           ['« Veilix ne gère pas les domaines personnalisés »', 'Faux : jusqu’à 3 domaines avec catch-all, inclus dans le Pack de lancement, avec une clé DKIM propre à chaque domaine.', `${REPO}/blob/main/Backend/app/services/domain_service.py`],
         ]}
       />

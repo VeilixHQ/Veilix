@@ -94,13 +94,13 @@ export const HOME = {
       steps: [
         { who: 'Expéditeur', where: 'boutique.example', fact: 'Ne connaît que votre alias.' },
         { who: 'Stalwart reçoit', where: 'Messagerie Veilix, Falkenstein', fact: 'Vérifie l’expéditeur, puis passe le message au relais sans en garder de copie.' },
-        { who: 'Relais Veilix', where: 'Hetzner, Falkenstein', fact: 'Déchiffre votre adresse en mémoire, n’enregistre pas le contenu.' },
-        { who: 'Scaleway remet', where: 'Paris', fact: 'Garde un journal d’envoi : expéditeur, destinataire, statut.' },
+        { who: 'Relais Veilix', where: 'Hetzner, Falkenstein', fact: 'Déchiffre votre adresse en mémoire, n’archive pas le contenu.' },
+        { who: 'Scaleway remet', where: 'Paris', fact: 'Remet la plupart des messages et garde un journal d’envoi : expéditeur, destinataire, statut.' },
         { who: 'Votre boîte', where: 'camille@exemple.fr', fact: 'Votre vraie adresse n’a jamais été donnée au site.' },
       ],
       dropTitle: 'Jamais conservé',
       drop: [
-        { k: 'Le contenu de vos e-mails', v: 'Ni le texte, ni les pièces jointes : relayés, jamais enregistrés.' },
+        { k: 'Le contenu de vos e-mails', v: 'Ni le texte, ni les pièces jointes : relayés, jamais archivés. La copie chiffrée de secours est effacée sous 10 minutes.' },
         { k: 'L’historique de vos messages', v: 'Aucune liste des expéditeurs, des sujets ou des dates.' },
         { k: 'Un mot de passe', v: 'Il n’y en a pas : vous vous connectez avec votre clé.' },
         { k: 'Votre adresse IP en clair', v: 'Réduite à une empreinte contre les abus, effacée sous 2 jours.' },
@@ -240,13 +240,13 @@ export const HOME = {
       steps: [
         { who: 'Sender', where: 'shop.example', fact: 'Only knows your alias.' },
         { who: 'Stalwart receives', where: 'Veilix mail server, Falkenstein', fact: 'Checks the sender, then hands the message to the relay without keeping a copy.' },
-        { who: 'Veilix relay', where: 'Hetzner, Falkenstein', fact: 'Decrypts your address in memory, does not store the content.' },
-        { who: 'Scaleway delivers', where: 'Paris', fact: 'Keeps a sending log: sender, recipient, status.' },
+        { who: 'Veilix relay', where: 'Hetzner, Falkenstein', fact: 'Decrypts your address in memory, does not archive the content.' },
+        { who: 'Scaleway delivers', where: 'Paris', fact: 'Delivers most messages and keeps a sending log: sender, recipient, status.' },
         { who: 'Your inbox', where: 'camille@example.com', fact: 'Your real address was never given to the site.' },
       ],
       dropTitle: 'Never kept',
       drop: [
-        { k: 'The content of your emails', v: 'Neither the text nor the attachments: forwarded, never stored.' },
+        { k: 'The content of your emails', v: 'Neither the text nor the attachments: forwarded, never archived. The encrypted backup copy is deleted within 10 minutes.' },
         { k: 'The history of your messages', v: 'No list of senders, subjects or dates.' },
         { k: 'A password', v: 'There is none: you sign in with your key.' },
         { k: 'Your IP address in clear', v: 'Reduced to a fingerprint against abuse, deleted within 2 days.' },
