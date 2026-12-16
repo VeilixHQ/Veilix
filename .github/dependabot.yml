@@ -76,9 +76,7 @@ updates:
           - major
 
   - package-ecosystem: npm
-    directories:
-      - /veilix-frontend
-      - /video
+    directory: /veilix-frontend
     schedule:
       interval: weekly
       day: monday
