@@ -10,8 +10,12 @@ DEPLOY = BACKEND.parent / "deploy" / "app"
 CLE_MAITRESSE_SCALEWAY = {"KEK_PROVIDER": "scaleway", "KEK_SCALEWAY_KEY_ID": "cle-de-test", "KEK_SCALEWAY_SECRET_KEY": "secret-de-test"}
 
 
+RECEPTION_DE_PRODUCTION = {"STALWART_INBOUND_HOST": "veilix-api"}
+
+
 def demarrer_la_configuration(**reglages):
-    env = dict(os.environ, **reglages)
+    env = dict(os.environ, **RECEPTION_DE_PRODUCTION)
+    env.update(reglages)
     return subprocess.run([sys.executable, "-c", "import app.core.config"], cwd=BACKEND, env=env, capture_output=True, text=True, timeout=60)
 
 
@@ -45,7 +49,7 @@ def test_en_production_documentation_masquee_et_hsts_actif():
         "print(c.get('/docs').status_code, c.get('/redoc').status_code, c.get('/openapi.json').status_code)\n"
         "print(c.get('/').headers.get('strict-transport-security'))\n"
     )
-    env = dict(os.environ, APP_ENV="production", CLIENT_IP_HEADER="X-Real-IP", **CLE_MAITRESSE_SCALEWAY)
+    env = dict(os.environ, **RECEPTION_DE_PRODUCTION, APP_ENV="production", CLIENT_IP_HEADER="X-Real-IP", **CLE_MAITRESSE_SCALEWAY)
     resultat = subprocess.run([sys.executable, "-c", script], cwd=BACKEND, env=env, capture_output=True, text=True, timeout=60)
     assert resultat.returncode == 0, resultat.stderr
     codes, hsts = resultat.stdout.strip().splitlines()
@@ -154,7 +158,7 @@ def test_production_refuse_de_demarrer_sans_secrets():
     ({"KEK_PROVIDER": "transit", "KEK_TRANSIT_ADDR": "http://bao:8200", "KEK_TRANSIT_TOKEN": "jeton"}, "KEK_TRANSIT_ADDR"),
 ])
 def test_production_refuse_une_configuration_locale(reglages, message):
-    env = dict(os.environ, APP_ENV="production", CLIENT_IP_HEADER="X-Real-IP", FRONTEND_URL="https://veilix.fr", CORS_ORIGINS="https://veilix.fr", **CLE_MAITRESSE_SCALEWAY)
+    env = dict(os.environ, **RECEPTION_DE_PRODUCTION, APP_ENV="production", CLIENT_IP_HEADER="X-Real-IP", FRONTEND_URL="https://veilix.fr", CORS_ORIGINS="https://veilix.fr", **CLE_MAITRESSE_SCALEWAY)
     env.update(reglages)
     resultat = subprocess.run([sys.executable, "-c", "import app.core.config"], cwd=BACKEND, env=env, capture_output=True, text=True, timeout=60)
     assert resultat.returncode != 0
@@ -166,7 +170,7 @@ def test_production_refuse_une_configuration_locale(reglages, message):
     {"KEK_PROVIDER": "transit", "KEK_TRANSIT_ADDR": "https://bao.veilix.test:8200", "KEK_TRANSIT_TOKEN": "jeton"},
 ])
 def test_production_demarre_avec_une_configuration_complete(fournisseur):
-    env = dict(os.environ, APP_ENV="production", CLIENT_IP_HEADER="X-Real-IP", FRONTEND_URL="https://veilix.fr", CORS_ORIGINS="https://veilix.fr,https://www.veilix.fr")
+    env = dict(os.environ, **RECEPTION_DE_PRODUCTION, APP_ENV="production", CLIENT_IP_HEADER="X-Real-IP", FRONTEND_URL="https://veilix.fr", CORS_ORIGINS="https://veilix.fr,https://www.veilix.fr")
     env.update(fournisseur)
     resultat = subprocess.run([sys.executable, "-c", "import app.core.config"], cwd=BACKEND, env=env, capture_output=True, text=True, timeout=60)
     assert resultat.returncode == 0, resultat.stderr
@@ -262,7 +266,7 @@ REGLAGES_REELS = {
     "ADMIN_ALLOWED_IPS": "198.51.100.7",
     "STATS_API_TOKEN": "jeton-statistiques-reel",
     "CUSTOM_DOMAINS_ENABLED": "true",
-    "MAILGUN_SETTINGS_CHECK": "true",
+    "STALWART_INBOUND_HOST": "veilix-prod-api",
 }
 
 
@@ -272,7 +276,7 @@ def test_les_tests_ignorent_les_reglages_reels_d_un_fichier_env(tmp_path):
         "import tests.conftest\n"
         "from app.core import config\n"
         "print(config.KEK_PROVIDER, bool(config.KEK_SCALEWAY_SECRET_KEY or config.KEK_TRANSIT_TOKEN), bool(config.STRIPE_SECRET_KEY or config.STRIPE_WEBHOOK_SECRET))\n"
-        "print(config.STRIPE_API_URL, repr(config.CLIENT_IP_HEADER), config.CUSTOM_DOMAINS_ENABLED, config.MAILGUN_SETTINGS_CHECK)\n"
+        "print(config.STRIPE_API_URL, repr(config.CLIENT_IP_HEADER), config.CUSTOM_DOMAINS_ENABLED, repr(config.STALWART_INBOUND_HOST))\n"
         "print(len(config.ADMIN_ALLOWED_IPS), repr(config.STATS_API_TOKEN))\n"
     )
     env = {nom: valeur for nom, valeur in os.environ.items() if nom not in REGLAGES_REELS}
@@ -281,9 +285,9 @@ def test_les_tests_ignorent_les_reglages_reels_d_un_fichier_env(tmp_path):
     assert resultat.returncode == 0, resultat.stderr
     cle, secrets_cle, secrets_paiement = resultat.stdout.splitlines()[0].split()
     assert (cle, secrets_cle, secrets_paiement) == ("local", "False", "False")
-    url_stripe, entete_ip, domaines, controle_mailgun = resultat.stdout.splitlines()[1].split()
+    url_stripe, entete_ip, domaines, reception = resultat.stdout.splitlines()[1].split()
     assert url_stripe.endswith(".invalid")
-    assert (entete_ip, domaines, controle_mailgun) == ("''", "False", "False")
+    assert (entete_ip, domaines, reception) == ("''", "False", "''")
     assert resultat.stdout.splitlines()[2].split() == ["0", "''"]
 
 

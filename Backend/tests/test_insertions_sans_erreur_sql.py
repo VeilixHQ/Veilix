@@ -2,7 +2,7 @@ import pytest
 from sqlalchemy import event
 
 from tests.conftest import entetes, inscrire
-from tests.test_domaines_personnalises import catch_all_actif, dns, mailgun_domaines
+from tests.test_domaines_personnalises import catch_all_actif, dns, domaines_actifs
 from tests.test_recuperation import moyen
 
 
@@ -61,7 +61,7 @@ def test_moyen_de_recuperation_en_double_sans_erreur_sql(client, erreurs_sql):
     assert erreurs_sql == []
 
 
-def test_alias_catch_all_deja_cree_sans_erreur_sql(client, emails, dns, mailgun_domaines, db, erreurs_sql):
+def test_alias_catch_all_deja_cree_sans_erreur_sql(client, emails, dns, domaines_actifs, db, erreurs_sql):
     from app.models.custom_domain import CustomDomain
     from app.services import alias_service
 

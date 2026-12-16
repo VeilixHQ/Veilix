@@ -188,13 +188,11 @@ Toutes les variables de l'API sont listées dans [`Backend/.env.example`](Backen
 | `DATABASE_URL` | Connexion PostgreSQL |
 | `APP_ENV` | `development`, `test`, `staging` ou `production` ; `staging` et `production` activent les contrôles de configuration au démarrage, et `production` exige une clé maîtresse hors du serveur |
 | `DOMAIN`, `REPLY_DOMAIN` | Domaine des alias et des adresses de réponse |
-| `EMAIL_PROVIDER` | `stalwart` par défaut ; l'ancien mode Mailgun n'est utilisé que si `EMAIL_PROVIDER=mailgun` est fixé explicitement |
 | `STALWART_SMTP_HOST`, `STALWART_SMTP_PORT`, `STALWART_SMTP_USER`, `STALWART_SMTP_PASSWORD` | Envoi par Stalwart (port 587 de son réseau interne) |
 | `STALWART_INBOUND_SECRET`, `STALWART_INBOUND_PORT`, `STALWART_AUTHSERV_ID` | Réception interne : secret partagé avec Stalwart, port (2525) et identifiant dont l'API croit les résultats SPF, DKIM et DMARC (`mx.veilix.fr`) |
 | `SYSTEM_DOMAIN` | Domaine des courriels du service (`noreply@`, enveloppe `bounces+`), distinct de celui des alias ; vide : `DOMAIN` |
 | `DIRECT_SEND_LIMIT_PER_HOUR` | Plafond horaire de l'envoi direct depuis le serveur, sans le relais (300 par défaut) ; au-delà, le message est différé |
 | `DIRECT_RECIPIENT_DOMAINS`, `DIRECT_RECIPIENT_MX_SUFFIXES` | Destinataires servis en direct plutôt que par le relais : domaines (par défaut ceux d'Outlook.com, Hotmail, Live et MSN) et suffixes de MX (par défaut `olc.protection.outlook.com`), séparés par des virgules |
-| `MAILGUN_API_KEY`, `MAILGUN_DOMAIN`, `MAILGUN_SIGNING_KEY`, `MAILGUN_API_URL` | Ancien mode Mailgun, plus utilisé en production |
 | `ENCRYPTION_KEY` | Obligatoire en staging et en production, quel que soit `KEK_PROVIDER`. Clé maîtresse quand `KEK_PROVIDER=local` ; sinon, elle sert encore à ouvrir les clés de compte enveloppées localement (`local1:`) et à déchiffrer les anciennes valeurs v1 et v2 lors de leur conversion au chiffrement par compte |
 | `KEK_PROVIDER` | Où vit la clé maîtresse : `local`, `transit` (OpenBao ou Vault) ou `scaleway` (Scaleway Key Manager) |
 | `HMAC_SECRET` | Secret de signature des jetons et des adresses de réponse |

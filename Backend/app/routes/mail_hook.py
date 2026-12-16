@@ -43,7 +43,7 @@ def _recipient(payload) -> str:
 
 @router.post("/email/inbound/stalwart/rcpt")
 async def rcpt(request: Request, db: Session = Depends(get_db)):
-    if config.EMAIL_PROVIDER != "stalwart" or not _authorized(request.headers.get("authorization", "")):
+    if not _authorized(request.headers.get("authorization", "")):
         raise HTTPException(status_code=404)
     body = await request.body()
     if len(body) > MAX_BODY_BYTES:

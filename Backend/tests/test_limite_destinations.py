@@ -109,16 +109,16 @@ def test_boites_en_attente_retirees_comptees_dans_le_plafond(client, emails):
 
 def test_envoi_de_confirmation_en_echec_ne_consomme_pas_de_renvoi(client, emails, monkeypatch):
     cle = inscrire(client)
-    capturer = email_service._post_mailgun
+    capturer = email_service.stalwart_service.send_message
     pannes = [3]
 
-    def relais_en_panne(data, files=None, domain=None):
+    def relais_en_panne(data, files=None, signer=None):
         if pannes[0] > 0:
             pannes[0] -= 1
-            raise email_service.MailgunError("HTTP 503")
-        capturer(data, files, domain)
+            raise email_service.SendError("relais indisponible")
+        capturer(data, files, signer)
 
-    monkeypatch.setattr(email_service, "_post_mailgun", relais_en_panne)
+    monkeypatch.setattr(email_service.stalwart_service, "send_message", relais_en_panne)
     echecs = [client.post("/destinations", headers=entetes(cle), json={"email": "victime@example.com"}).status_code for _ in range(3)]
     assert echecs == [502] * 3
     codes = [ajouter_puis_retirer(client, cle, "victime@example.com").status_code for _ in range(4)]

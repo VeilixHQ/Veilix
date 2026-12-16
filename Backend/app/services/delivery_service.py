@@ -105,7 +105,6 @@ def _complaint(db: Session, email_hmac: str, recipient: str, alias: Alias | None
         suspend_destination(db, email_hmac, "complaint")
     alias_email = alias.alias_email if alias else None
     db.commit()
-    email_service.clear_suppression(recipient, ("complaints",))
     if alias_email and not repeated and rate_limit.allow("complaint-notice", email_hmac, 1, DAY_SECONDS):
         try:
             email_service.send_alias_disabled_after_complaint(recipient, alias_email, f"{config.FRONTEND_URL}/dashboard")
@@ -121,9 +120,6 @@ def _destination_event(db: Session, name: str, severity: str, reason: str, recip
         return _delivered(db, email_hmac, now)
     if name == "complained" or reason == "suppress-complaint":
         return _complaint(db, email_hmac, recipient, alias, now)
-    if name == "unsubscribed" or reason == "suppress-unsubscribe":
-        email_service.clear_suppression(recipient, ("unsubscribes",))
-        return "resubscribed"
     if name != "failed":
         return "ignored"
     if severity == "permanent" and reason in HARD_BOUNCE_REASONS:

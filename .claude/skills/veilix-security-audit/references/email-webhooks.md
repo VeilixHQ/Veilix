@@ -1,11 +1,11 @@
 # Domaine : flux d'email et webhooks
 
-Modèle de Veilix : le serveur mail Stalwart remet les emails entrants et les avis de non-remise à l'API par SMTP (`smtp_inbound`, authentification par secret partagé), et consulte l'API à l'étape RCPT (`/email/inbound/stalwart/rcpt`). L'ancien chemin Mailgun (`POST /email/inbound`, `POST /email/events`, signés par HMAC avec horodatage et jeton anti-rejeu) subsiste tant que Mailgun n'est pas retiré. L'API retrouve l'alias, applique blocages, quotas et détection de fuite, chiffre en PGP si demandé, puis réexpédie. Les réponses passent par une route de réponse (`reply_route`) qui masque l'adresse réelle.
+Modèle de Veilix : le serveur mail Stalwart remet les emails entrants et les avis de non-remise à l'API par SMTP (`smtp_inbound`, authentification par secret partagé), et consulte l'API à l'étape RCPT (`/email/inbound/stalwart/rcpt`). Mailgun est retiré : `POST /email/inbound` et `POST /email/events` n'existent plus et doivent répondre `404`. L'API retrouve l'alias, applique blocages, quotas et détection de fuite, chiffre en PGP si demandé, puis réexpédie. Les réponses passent par une route de réponse (`reply_route`) qui masque l'adresse réelle.
 
-## MAIL-01 Signature Mailgun
-- Vérifier : la signature est vérifiée avant toute lecture de données ou écriture en base, la clé vide fait échouer la vérification, la fenêtre d'horodatage est bornée dans les deux sens, la comparaison est à temps constant, et le jeton est consommé une seule fois de façon atomique (`claim_token`).
-- Où : `Backend/app/core/mailgun.py`, `Backend/app/routes/email.py` (`_authenticate`, `inbound`, `events`).
-- Faille si : un traitement a lieu avant la vérification, horodatage futur accepté, jeton rejouable après un échec (`release_token`).
+## MAIL-01 Anciennes routes de réception
+- Vérifier : aucune route HTTP ne reçoit plus d'email ni d'événement de remise (`/email/inbound`, `/email/events` absentes), et les en-têtes de verdicts injectés par l'expéditeur (`X-Veilix-*`, `X-Mailgun-*`) sont retirés avant toute décision.
+- Où : `Backend/app/main.py`, `Backend/app/services/sender_auth.py`, `Backend/app/services/stalwart_service.py` (`trusted_verdicts`).
+- Faille si : une route réapparaît sans authentification, ou un verdict forgé est cru.
 
 ## MAIL-02 Réception Stalwart et bascule d'envoi
 - Vérifier : la réception SMTP exige le secret partagé (comparaison à temps constant) avant toute lecture du message, les avis de non-remise ne sont acceptés qu'avec un jeton d'enveloppe valide (`tag_valid`), un refus du relais n'entraîne un renvoi direct que pour un statut de format (`5.6.x`) signalé par notre propre serveur, l'envoi direct est plafonné par heure, et la copie de secours est chiffrée avec la clé de service, liée à son identifiant, et effacée après dix minutes.
@@ -39,12 +39,12 @@ Modèle de Veilix : le serveur mail Stalwart remet les emails entrants et les av
 
 ## MAIL-08 Idempotence et concurrence
 - Vérifier : `claim_message`, `complete_message` et `release_message` empêchent un double envoi en cas de reprise, et l'état est cohérent si le processus meurt entre les étapes.
-- Où : `core/mailgun.py`, `routes/email.py` (`_process_once`, `_run_once`).
+- Où : `core/dedupe.py`, `services/inbound_service.py` (`process_once`).
 - Faille si : double livraison, ou blocage définitif d'un message légitime.
 
 ## MAIL-09 Anti-abus et limitation
 - Vérifier : `_refuse_flooders`, les quotas par alias et par compte, et les limites par IP. L'IP vient de `CLIENT_IP_HEADER` : vérifier que cet en-tête est fixé par le proxy de confiance en production et ne peut pas être forgé par le client.
-- Où : `routes/email.py`, `Backend/app/core/limiter.py`, `Backend/app/core/rate_limit.py`, `config.py`.
+- Où : `services/inbound_service.py`, `services/smtp_inbound.py`, `Backend/app/core/limiter.py`, `Backend/app/core/rate_limit.py`, `config.py`.
 - Faille si : en-tête d'IP contrôlé par le client, donc limitation contournable.
 
 ## MAIL-10 Détection de fuite et blocage d'expéditeurs
@@ -57,7 +57,7 @@ Modèle de Veilix : le serveur mail Stalwart remet les emails entrants et les av
 - Où : modèles `delivery.py`, `reply_route.py`, `alias_sender.py`, tous les `logging` et `print` du domaine.
 - Faille si : objet, corps ou adresse conservés ou journalisés.
 
-## MAIL-12 Paramètres Mailgun et scripts
-- Vérifier : `mailgun_settings.py` n'expose pas la clé d'API, et `scripts/confirm_destination.py` ne permet pas de confirmer une destination sans preuve de possession.
-- Où : `Backend/app/services/mailgun_settings.py`, `Backend/scripts/confirm_destination.py`.
-- Faille si : clé journalisée, ou destination confirmée sans vérification.
+## MAIL-12 Scripts
+- Vérifier : `scripts/confirm_destination.py` ne permet pas de confirmer une destination sans preuve de possession.
+- Où : `Backend/scripts/confirm_destination.py`.
+- Faille si : destination confirmée sans vérification.

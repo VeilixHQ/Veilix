@@ -126,9 +126,9 @@ def test_champ_piege_ignore_les_robots(client, beta, emails, db):
 
 def test_echec_d_envoi_laisse_le_candidat_en_attente(client, beta, db, monkeypatch):
     def panne(*_, **__):
-        raise email_service.MailgunError("HTTP 500")
+        raise email_service.SendError("relais indisponible")
 
-    monkeypatch.setattr(email_service, "_post_mailgun", panne)
+    monkeypatch.setattr(email_service.stalwart_service, "send_message", panne)
     postuler(client, "a@example.com")
     assert db.query(AccessCode).count() == 0
     assert db.query(BetaSignup).one().status == "waiting"

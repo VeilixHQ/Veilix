@@ -19,18 +19,8 @@ def dns(monkeypatch):
 
 
 @pytest.fixture
-def mailgun_domaines(monkeypatch):
+def domaines_actifs(monkeypatch):
     monkeypatch.setattr(config, "CUSTOM_DOMAINS_ENABLED", True)
-    appels = []
-
-    def repondre(methode, chemin, data=None):
-        appels.append((methode, chemin, data))
-        if methode == "POST":
-            return {"sending_dns_records": [{"record_type": "TXT", "name": "k1._domainkey.exemple.fr", "value": "k=rsa; p=CLE"}]}
-        return {}
-
-    monkeypatch.setattr(domain_service, "_mailgun_request", repondre)
-    return appels
 
 
 def ajouter(client, cle, nom="exemple.fr"):
@@ -38,7 +28,9 @@ def ajouter(client, cle, nom="exemple.fr"):
 
 
 def publier(dns, domaine):
-    dns[(f"_veilix.{domaine['domain']}", "TXT")] = [next(r["value"] for r in domaine["records"] if r["purpose"] == "ownership")]
+    for enregistrement in domaine["records"]:
+        if enregistrement["type"] == "TXT":
+            dns[(enregistrement["name"], "TXT")] = [enregistrement["value"]]
     dns[(domaine["domain"], "MX")] = domain_service.mx_hosts()
 
 
@@ -57,31 +49,31 @@ def destination_confirmee(client, cle, emails, adresse="alice@example.com"):
     return alias
 
 
-def test_domaines_reserves_au_pack(client, dns, mailgun_domaines):
+def test_domaines_reserves_au_pack(client, dns, domaines_actifs):
     cle = inscrire(client, plan="pro")
     reponse = ajouter(client, cle)
     assert reponse.status_code == 403
     assert reponse.json()["detail"] == "PACK_REQUIRED"
 
 
-def test_ajout_renvoie_les_enregistrements_dns(client, dns, mailgun_domaines):
+def test_ajout_renvoie_les_enregistrements_dns(client, dns, domaines_actifs):
     cle = inscrire(client, plan="pack")
     domaine = ajouter(client, cle, "Exemple.FR.").json()
     assert domaine["domain"] == "exemple.fr"
     assert domaine["verified"] is False
     types = {(r["type"], r["purpose"]) for r in domaine["records"]}
-    assert types == {("TXT", "ownership"), ("MX", "receiving")}
-    assert mailgun_domaines == []
+    assert types == {("TXT", "ownership"), ("MX", "receiving"), ("TXT", "sending")}
 
 
-def test_enregistrements_d_envoi_fournis_apres_verification(client, dns, mailgun_domaines):
+def test_enregistrements_d_envoi_fournis_apres_verification(client, dns, domaines_actifs):
     cle = inscrire(client, plan="pack")
     domaine = domaine_verifie(client, cle, dns)
-    assert any(r["value"] == "k=rsa; p=CLE" and r["purpose"] == "sending" for r in domaine["records"])
-    assert mailgun_domaines[0][:2] == ("POST", "/v4/domains")
+    [envoi] = [r for r in domaine["records"] if r["purpose"] == "sending"]
+    assert envoi["type"] == "TXT" and envoi["name"].endswith("._domainkey.exemple.fr")
+    assert envoi["value"].startswith("v=DKIM1")
 
 
-def test_verification_exige_txt_et_mx(client, dns, mailgun_domaines):
+def test_verification_exige_txt_et_mx(client, dns, domaines_actifs):
     cle = inscrire(client, plan="pack")
     domaine = ajouter(client, cle).json()
     echec = client.post(f"/domains/{domaine['id']}/verify", headers=entetes(cle)).json()
@@ -91,33 +83,33 @@ def test_verification_exige_txt_et_mx(client, dns, mailgun_domaines):
     assert succes["verified"] is True and succes["receiving"] is True
 
 
-@pytest.mark.parametrize("nom", ["alias.veilix-tests.fr", "x.mg.veilix-tests.fr", "veilix.fr", "contact.veilix.fr", "pas un domaine", "localhost", "-a.fr"])
-def test_domaines_interdits(client, dns, mailgun_domaines, nom):
+@pytest.mark.parametrize("nom", ["alias.veilix-tests.fr", "x.alias.veilix-tests.fr", "veilix.fr", "contact.veilix.fr", "pas un domaine", "localhost", "-a.fr"])
+def test_domaines_interdits(client, dns, domaines_actifs, nom):
     cle = inscrire(client, plan="pack")
     assert ajouter(client, cle, nom).status_code == 400
 
 
-def test_trois_domaines_maximum(client, dns, mailgun_domaines):
+def test_trois_domaines_maximum(client, dns, domaines_actifs):
     cle = inscrire(client, plan="pack")
     for nom in ("a.fr", "b.fr", "c.fr"):
         assert ajouter(client, cle, nom).status_code == 200
     assert ajouter(client, cle, "d.fr").json()["detail"] == "DOMAIN_LIMIT"
 
 
-def test_une_cle_ne_reclame_pas_deux_fois_le_meme_domaine(client, dns, mailgun_domaines):
+def test_une_cle_ne_reclame_pas_deux_fois_le_meme_domaine(client, dns, domaines_actifs):
     cle = inscrire(client, plan="pack")
     assert ajouter(client, cle).status_code == 200
     assert ajouter(client, cle).json()["detail"] == "DOMAIN_TAKEN"
 
 
-def test_deux_cles_peuvent_reclamer_un_domaine_non_verifie(client, dns, mailgun_domaines):
+def test_deux_cles_peuvent_reclamer_un_domaine_non_verifie(client, dns, domaines_actifs):
     premiere = inscrire(client, plan="pack")
     seconde = inscrire(client, plan="pack")
     assert ajouter(client, premiere).status_code == 200
     assert ajouter(client, seconde).status_code == 200
 
 
-def test_domaine_verifie_ailleurs_ne_peut_plus_etre_reclame(client, dns, mailgun_domaines):
+def test_domaine_verifie_ailleurs_ne_peut_plus_etre_reclame(client, dns, domaines_actifs):
     premiere = inscrire(client, plan="pack")
     domaine_verifie(client, premiere, dns)
     seconde = inscrire(client, plan="pack")
@@ -125,22 +117,25 @@ def test_domaine_verifie_ailleurs_ne_peut_plus_etre_reclame(client, dns, mailgun
     assert reponse.status_code == 409 and reponse.json()["detail"] == "DOMAIN_TAKEN"
 
 
-def test_la_premiere_verification_l_emporte(client, dns, mailgun_domaines, db):
+def test_la_premiere_verification_l_emporte(client, dns, domaines_actifs, db):
     premiere = inscrire(client, plan="pack")
     seconde = inscrire(client, plan="pack")
     domaine_a = ajouter(client, premiere).json()
     domaine_b = ajouter(client, seconde).json()
     jetons = [next(r["value"] for r in d["records"] if r["purpose"] == "ownership") for d in (domaine_a, domaine_b)]
-    dns[("_veilix.exemple.fr", "TXT")] = jetons
+    for domaine in (domaine_a, domaine_b):
+        for enregistrement in domaine["records"]:
+            if enregistrement["type"] == "TXT":
+                dns.setdefault((enregistrement["name"], "TXT"), []).append(enregistrement["value"])
     dns[("exemple.fr", "MX")] = domain_service.mx_hosts()
+    assert dns[("_veilix.exemple.fr", "TXT")] == jetons
     assert client.post(f"/domains/{domaine_a['id']}/verify", headers=entetes(premiere)).json()["verified"] is True
     refus = client.post(f"/domains/{domaine_b['id']}/verify", headers=entetes(seconde))
     assert refus.status_code == 409 and refus.json()["detail"] == "DOMAIN_TAKEN"
     assert db.query(CustomDomain).filter(CustomDomain.id == domaine_b["id"]).one().verified_at is None
-    assert [appel for appel in mailgun_domaines if appel[0] == "POST"] == [("POST", "/v4/domains", {"name": "exemple.fr", "spam_action": "tag"})]
 
 
-def test_alias_personnalise_sur_domaine_verifie(client, emails, dns, mailgun_domaines):
+def test_alias_personnalise_sur_domaine_verifie(client, emails, dns, domaines_actifs):
     cle = inscrire(client, plan="pack")
     domaine = domaine_verifie(client, cle, dns)
     alias = client.post("/alias", headers=entetes(cle), json={"destination_email": "alice@example.com", "domain_id": domaine["id"], "local_part": "Boutique"}).json()
@@ -150,21 +145,21 @@ def test_alias_personnalise_sur_domaine_verifie(client, emails, dns, mailgun_dom
     assert doublon.status_code == 409
 
 
-def test_alias_refuse_sur_domaine_non_verifie(client, dns, mailgun_domaines):
+def test_alias_refuse_sur_domaine_non_verifie(client, dns, domaines_actifs):
     cle = inscrire(client, plan="pack")
     domaine = ajouter(client, cle).json()
     reponse = client.post("/alias", headers=entetes(cle), json={"destination_email": "alice@example.com", "domain_id": domaine["id"]})
     assert reponse.json()["detail"] == "DOMAIN_NOT_VERIFIED"
 
 
-def test_destination_sur_domaine_client_refusee(client, dns, mailgun_domaines):
+def test_destination_sur_domaine_client_refusee(client, dns, domaines_actifs):
     cle = inscrire(client, plan="pack")
     domaine_verifie(client, cle, dns)
     reponse = client.post("/alias", headers=entetes(cle), json={"destination_email": "moi@exemple.fr"})
     assert reponse.status_code == 400
 
 
-def test_catch_all_cree_l_alias_et_transfere(client, emails, dns, mailgun_domaines, db):
+def test_catch_all_cree_l_alias_et_transfere(client, emails, dns, domaines_actifs, db):
     cle = inscrire(client, plan="pack")
     destination_confirmee(client, cle, emails)
     domaine = domaine_verifie(client, cle, dns)
@@ -173,26 +168,26 @@ def test_catch_all_cree_l_alias_et_transfere(client, emails, dns, mailgun_domain
     reponse = recevoir(client, "nimporte.quoi@exemple.fr")
     assert reponse.json() == {"status": "forwarded"}
     assert emails[0]["to"] == "alice@example.com"
-    assert emails[0]["_domain"] == "exemple.fr"
+    assert emails[0]["_signer"].domain == "exemple.fr"
     cree = db.query(Alias).filter(Alias.alias_email == "nimporte.quoi@exemple.fr").one()
     assert cree.label == "catch-all" and cree.status == "active"
 
 
-def test_sans_catch_all_adresse_inconnue_ignoree(client, emails, dns, mailgun_domaines):
+def test_sans_catch_all_adresse_inconnue_ignoree(client, emails, dns, domaines_actifs):
     cle = inscrire(client, plan="pack")
     destination_confirmee(client, cle, emails)
     domaine_verifie(client, cle, dns)
     assert recevoir(client, "inconnu@exemple.fr").json() == {"status": "ignored"}
 
 
-def test_catch_all_exige_une_destination_connue(client, emails, dns, mailgun_domaines):
+def test_catch_all_exige_une_destination_connue(client, emails, dns, domaines_actifs):
     cle = inscrire(client, plan="pack")
     domaine = domaine_verifie(client, cle, dns)
     reponse = client.patch(f"/domains/{domaine['id']}/catch-all", headers=entetes(cle), json={"enabled": True, "destination_email": "jamais@vu.fr"})
     assert reponse.json()["detail"] == "CATCH_ALL_DESTINATION_UNKNOWN"
 
 
-def test_suppression_refusee_si_alias_puis_acceptee(client, emails, dns, mailgun_domaines, db):
+def test_suppression_refusee_si_alias_puis_acceptee(client, emails, dns, domaines_actifs, db):
     cle = inscrire(client, plan="pack")
     domaine = domaine_verifie(client, cle, dns)
     alias = client.post("/alias", headers=entetes(cle), json={"destination_email": "alice@example.com", "domain_id": domaine["id"]}).json()
@@ -200,10 +195,9 @@ def test_suppression_refusee_si_alias_puis_acceptee(client, emails, dns, mailgun
     client.delete(f"/alias/{alias['id']}", headers=entetes(cle))
     assert client.delete(f"/domains/{domaine['id']}", headers=entetes(cle)).status_code == 200
     assert db.query(CustomDomain).count() == 0
-    assert ("DELETE", "/v3/domains/exemple.fr", None) in mailgun_domaines
 
 
-def test_domaine_d_un_autre_invisible(client, dns, mailgun_domaines):
+def test_domaine_d_un_autre_invisible(client, dns, domaines_actifs):
     cle = inscrire(client, plan="pack")
     domaine = ajouter(client, cle).json()
     autre = inscrire(client, plan="pack")
@@ -211,7 +205,7 @@ def test_domaine_d_un_autre_invisible(client, dns, mailgun_domaines):
     assert client.get("/domains", headers=entetes(autre)).json() == []
 
 
-def test_retour_au_plan_pro_coupe_domaines_et_catch_all(client, emails, dns, mailgun_domaines, db):
+def test_retour_au_plan_pro_coupe_domaines_et_catch_all(client, emails, dns, domaines_actifs, db):
     from app.models.key import Key
 
     cle = inscrire(client, plan="pack")
@@ -226,7 +220,7 @@ def test_retour_au_plan_pro_coupe_domaines_et_catch_all(client, emails, dns, mai
     assert emails == []
 
 
-def test_retour_au_pack_retablit_les_domaines(client, emails, dns, mailgun_domaines, db):
+def test_retour_au_pack_retablit_les_domaines(client, emails, dns, domaines_actifs, db):
     from app.models.key import Key
 
     cle = inscrire(client, plan="pack")
@@ -243,17 +237,14 @@ def test_retour_au_pack_retablit_les_domaines(client, emails, dns, mailgun_domai
 
 def test_domaines_indisponibles_tant_que_non_actives(client, dns, monkeypatch):
     monkeypatch.setattr(config, "CUSTOM_DOMAINS_ENABLED", False)
-    appels = []
-    monkeypatch.setattr(domain_service, "_mailgun_request", lambda *a, **k: appels.append(a))
     cle = inscrire(client, plan="pack")
     reponse = ajouter(client, cle)
     assert reponse.status_code == 503
     assert reponse.json()["detail"] == "CUSTOM_DOMAINS_UNAVAILABLE"
-    assert appels == []
     assert client.get("/key/me", headers=entetes(cle)).json()["custom_domains_available"] is False
 
 
-def test_disponibilite_annoncee_quand_activee(client, mailgun_domaines):
+def test_disponibilite_annoncee_quand_activee(client, domaines_actifs):
     cle = inscrire(client, plan="pack")
     assert client.get("/key/me", headers=entetes(cle)).json()["custom_domains_available"] is True
 
@@ -273,38 +264,38 @@ def alias_catch_all(db):
     return db.query(Alias).filter(Alias.label == "catch-all").count()
 
 
-def test_catch_all_ne_cree_rien_pour_un_message_indesirable(client, emails, dns, mailgun_domaines, db):
+def test_catch_all_ne_cree_rien_pour_un_message_indesirable(client, emails, dns, domaines_actifs, db):
     cle = inscrire(client, plan="pack")
     catch_all_actif(client, cle, emails, dns)
-    entetes_spam = [["X-Mailgun-Spf", "Pass"], ["X-Mailgun-Sflag", "Yes"], ["X-Mailgun-Sscore", "12.5"]]
-    assert recevoir(client, "spam1@exemple.fr", entetes_mailgun=entetes_spam).json() == {"status": "ignored"}
+    entetes_spam = [["Verdict-Spf", "Pass"], ["Verdict-Spam", "Yes"], ["Verdict-Score", "12.5"]]
+    assert recevoir(client, "spam1@exemple.fr", en_tetes=entetes_spam).json() == {"status": "ignored"}
     assert alias_catch_all(db) == 0
 
 
-def test_catch_all_ne_cree_rien_pour_un_expediteur_usurpe(client, emails, dns, mailgun_domaines, db):
+def test_catch_all_ne_cree_rien_pour_un_expediteur_usurpe(client, emails, dns, domaines_actifs, db):
     cle = inscrire(client, plan="pack")
     catch_all_actif(client, cle, emails, dns)
-    entetes_usurpes = [["X-Mailgun-Spf", "Fail"], ["X-Mailgun-Dkim-Check-Result", "Fail"]]
-    assert recevoir(client, "usurpe@exemple.fr", entetes_mailgun=entetes_usurpes).json() == {"status": "ignored"}
+    entetes_usurpes = [["Verdict-Spf", "Fail"], ["Verdict-Dkim", "Fail"]]
+    assert recevoir(client, "usurpe@exemple.fr", en_tetes=entetes_usurpes).json() == {"status": "ignored"}
     assert alias_catch_all(db) == 0
 
 
 @pytest.mark.parametrize("entetes_douteux", [
-    [["X-Mailgun-Spf", "Neutral"]],
-    [["X-Mailgun-Spf", "SoftFail"]],
-    [["X-Mailgun-Spf", "Pass"], ["X-Mailgun-Sflag", "Yes"], ["X-Mailgun-Sscore", "5"]],
+    [["Verdict-Spf", "Neutral"]],
+    [["Verdict-Spf", "SoftFail"]],
+    [["Verdict-Spf", "Pass"], ["Verdict-Spam", "Yes"], ["Verdict-Score", "5"]],
     [],
 ])
-def test_catch_all_ne_cree_rien_pour_un_expediteur_non_authentifie_ou_signale(client, emails, dns, mailgun_domaines, db, entetes_douteux):
+def test_catch_all_ne_cree_rien_pour_un_expediteur_non_authentifie_ou_signale(client, emails, dns, domaines_actifs, db, entetes_douteux):
     cle = inscrire(client, plan="pack")
     catch_all_actif(client, cle, emails, dns)
     emails.clear()
-    assert recevoir(client, "nouveau@exemple.fr", entetes_mailgun=entetes_douteux).json() == {"status": "ignored"}
+    assert recevoir(client, "nouveau@exemple.fr", en_tetes=entetes_douteux).json() == {"status": "ignored"}
     assert alias_catch_all(db) == 0
     assert emails == []
 
 
-def test_alias_supprime_d_un_domaine_catch_all_n_est_pas_recree(client, emails, dns, mailgun_domaines, db):
+def test_alias_supprime_d_un_domaine_catch_all_n_est_pas_recree(client, emails, dns, domaines_actifs, db):
     cle = inscrire(client, plan="pack")
     catch_all_actif(client, cle, emails, dns)
     assert recevoir(client, "boutique@exemple.fr").json() == {"status": "forwarded"}
@@ -317,14 +308,14 @@ def test_alias_supprime_d_un_domaine_catch_all_n_est_pas_recree(client, emails, 
     assert recevoir(client, "autre@exemple.fr").json() == {"status": "forwarded"}
 
 
-def test_catch_all_ne_cree_rien_si_la_destination_n_est_pas_confirmee(client, emails, dns, mailgun_domaines, db):
+def test_catch_all_ne_cree_rien_si_la_destination_n_est_pas_confirmee(client, emails, dns, domaines_actifs, db):
     cle = inscrire(client, plan="pack")
     catch_all_actif(client, cle, emails, dns, confirmer=False)
     assert recevoir(client, "attente@exemple.fr").json() == {"status": "ignored"}
     assert alias_catch_all(db) == 0
 
 
-def test_catch_all_plafonne_par_domaine_et_par_jour(client, emails, dns, mailgun_domaines, db, monkeypatch):
+def test_catch_all_plafonne_par_domaine_et_par_jour(client, emails, dns, domaines_actifs, db, monkeypatch):
     monkeypatch.setattr(config, "CATCH_ALL_CREATIONS_PER_DOMAIN_DAY", 2)
     cle = inscrire(client, plan="pack")
     catch_all_actif(client, cle, emails, dns)
@@ -334,7 +325,7 @@ def test_catch_all_plafonne_par_domaine_et_par_jour(client, emails, dns, mailgun
     assert recevoir(client, "adresse0@exemple.fr").json() == {"status": "forwarded"}
 
 
-def test_catch_all_plafonne_par_expediteur(client, emails, dns, mailgun_domaines, db, monkeypatch):
+def test_catch_all_plafonne_par_expediteur(client, emails, dns, domaines_actifs, db, monkeypatch):
     monkeypatch.setattr(config, "CATCH_ALL_CREATIONS_PER_SENDER_DAY", 2)
     cle = inscrire(client, plan="pack")
     catch_all_actif(client, cle, emails, dns)
@@ -345,7 +336,7 @@ def test_catch_all_plafonne_par_expediteur(client, emails, dns, mailgun_domaines
     assert alias_catch_all(db) == 3
 
 
-def test_catch_all_plafond_par_expediteur_epargne_le_plafond_du_domaine(client, emails, dns, mailgun_domaines, db, monkeypatch):
+def test_catch_all_plafond_par_expediteur_epargne_le_plafond_du_domaine(client, emails, dns, domaines_actifs, db, monkeypatch):
     monkeypatch.setattr(config, "CATCH_ALL_CREATIONS_PER_SENDER_DAY", 1)
     monkeypatch.setattr(config, "CATCH_ALL_CREATIONS_PER_DOMAIN_DAY", 2)
     cle = inscrire(client, plan="pack")
@@ -356,7 +347,7 @@ def test_catch_all_plafond_par_expediteur_epargne_le_plafond_du_domaine(client, 
     assert alias_catch_all(db) == 2
 
 
-def test_catch_all_plafonne_par_compte(client, emails, dns, mailgun_domaines, db, monkeypatch):
+def test_catch_all_plafonne_par_compte(client, emails, dns, domaines_actifs, db, monkeypatch):
     monkeypatch.setattr(config, "CATCH_ALL_MAX_ALIASES_PER_KEY", 1)
     cle = inscrire(client, plan="pack")
     catch_all_actif(client, cle, emails, dns)
@@ -378,7 +369,7 @@ def reverifier(db, jours):
     db.expire_all()
 
 
-def test_domaine_devient_non_verifie_apres_trois_echecs_dns(client, emails, dns, mailgun_domaines, db):
+def test_domaine_devient_non_verifie_apres_trois_echecs_dns(client, emails, dns, domaines_actifs, db):
     cle = inscrire(client, plan="pack")
     catch_all_actif(client, cle, emails, dns)
     dns.clear()
@@ -392,7 +383,7 @@ def test_domaine_devient_non_verifie_apres_trois_echecs_dns(client, emails, dns,
     assert recevoir(client, "nouveau@exemple.fr").json() == {"status": "ignored"}
 
 
-def test_dns_retabli_remet_le_compteur_a_zero(client, emails, dns, mailgun_domaines, db):
+def test_dns_retabli_remet_le_compteur_a_zero(client, emails, dns, domaines_actifs, db):
     cle = inscrire(client, plan="pack")
     domaine_verifie(client, cle, dns)
     enregistrements = dict(dns)
@@ -404,7 +395,7 @@ def test_dns_retabli_remet_le_compteur_a_zero(client, emails, dns, mailgun_domai
     assert domaine.verified_at is not None and domaine.dns_failures == 0
 
 
-def test_panne_dns_ne_devérifie_pas(client, emails, dns, mailgun_domaines, db, monkeypatch):
+def test_panne_dns_ne_devérifie_pas(client, emails, dns, domaines_actifs, db, monkeypatch):
     cle = inscrire(client, plan="pack")
     domaine_verifie(client, cle, dns)
     monkeypatch.setattr(domain_service, "_resolve", lambda nom, type_: None)
@@ -414,7 +405,7 @@ def test_panne_dns_ne_devérifie_pas(client, emails, dns, mailgun_domaines, db, 
     assert domaine.verified_at is not None and domaine.dns_failures == 0
 
 
-def test_reverification_ignore_les_domaines_controles_recemment(client, emails, dns, mailgun_domaines, db):
+def test_reverification_ignore_les_domaines_controles_recemment(client, emails, dns, domaines_actifs, db):
     cle = inscrire(client, plan="pack")
     domaine_verifie(client, cle, dns)
     dns.clear()
@@ -423,7 +414,7 @@ def test_reverification_ignore_les_domaines_controles_recemment(client, emails, 
     assert db.query(CustomDomain).one().verified_at is not None
 
 
-def test_domaine_devenu_non_verifie_ne_recoit_plus(client, emails, dns, mailgun_domaines, db):
+def test_domaine_devenu_non_verifie_ne_recoit_plus(client, emails, dns, domaines_actifs, db):
     cle = inscrire(client, plan="pack")
     destination_confirmee(client, cle, emails)
     domaine = domaine_verifie(client, cle, dns)
@@ -436,7 +427,7 @@ def test_domaine_devenu_non_verifie_ne_recoit_plus(client, emails, dns, mailgun_
     assert emails == []
 
 
-def test_reclamation_non_verifiee_ancienne_supprimee(client, dns, mailgun_domaines, db):
+def test_reclamation_non_verifiee_ancienne_supprimee(client, dns, domaines_actifs, db):
     from datetime import timedelta
 
     cle = inscrire(client, plan="pack")
@@ -456,15 +447,7 @@ def perdre_le_dns(dns, db):
     return enregistrements
 
 
-def test_domaine_devenu_non_verifie_reste_enregistre_chez_mailgun(client, emails, dns, mailgun_domaines, db):
-    cle = inscrire(client, plan="pack")
-    domaine_verifie(client, cle, dns)
-    perdre_le_dns(dns, db)
-    assert db.query(CustomDomain).one().mailgun_registered is True
-    assert not any(appel[0] == "DELETE" for appel in mailgun_domaines)
-
-
-def test_catch_all_et_enregistrements_retablis_a_la_nouvelle_verification(client, emails, dns, mailgun_domaines, db):
+def test_catch_all_et_enregistrements_retablis_a_la_nouvelle_verification(client, emails, dns, domaines_actifs, db):
     cle = inscrire(client, plan="pack")
     domaine = catch_all_actif(client, cle, emails, dns)
     enregistrements = perdre_le_dns(dns, db)
@@ -473,29 +456,14 @@ def test_catch_all_et_enregistrements_retablis_a_la_nouvelle_verification(client
     reverifie = client.post(f"/domains/{domaine['id']}/verify", headers=entetes(cle)).json()
     assert reverifie["verified"] is True and reverifie["catch_all"] is True
     assert reverifie["records"] == domaine["records"]
-    assert [appel for appel in mailgun_domaines if appel[0] == "POST"] == [("POST", "/v4/domains", {"name": "exemple.fr", "spam_action": "tag"})]
     assert recevoir(client, "retour@exemple.fr").json() == {"status": "forwarded"}
-
-
-def test_nouveau_proprietaire_recupere_le_domaine_chez_mailgun(client, emails, dns, mailgun_domaines, db):
-    ancienne = inscrire(client, plan="pack")
-    domaine_verifie(client, ancienne, dns)
-    perdre_le_dns(dns, db)
-    nouvelle = inscrire(client, plan="pack")
-    domaine = domaine_verifie(client, nouvelle, dns)
-    assert domaine["verified"] is True
-    db.expire_all()
-    ancien = db.query(CustomDomain).filter(CustomDomain.id != domaine["id"]).one()
-    assert ancien.mailgun_registered is False and ancien.mailgun_records is None
-    operations = [appel[:2] for appel in mailgun_domaines]
-    assert operations.index(("DELETE", "/v3/domains/exemple.fr")) < len(operations) - 1 - operations[::-1].index(("POST", "/v4/domains"))
 
 
 def alertes(emails):
     return [email for email in emails if "exemple.fr" in email["subject"]]
 
 
-def test_alerte_au_premier_echec_dns_puis_a_la_desactivation(client, emails, dns, mailgun_domaines, db):
+def test_alerte_au_premier_echec_dns_puis_a_la_desactivation(client, emails, dns, domaines_actifs, db):
     cle = inscrire(client, plan="pack", contact_email="proprietaire@example.com")
     domaine_verifie(client, cle, dns)
     emails.clear()
@@ -511,7 +479,7 @@ def test_alerte_au_premier_echec_dns_puis_a_la_desactivation(client, emails, dns
     assert alertes(emails)[1]["subject"] != alertes(emails)[0]["subject"]
 
 
-def test_alerte_precise_l_enregistrement_en_cause(client, emails, dns, mailgun_domaines, db):
+def test_alerte_precise_l_enregistrement_en_cause(client, emails, dns, domaines_actifs, db):
     cle = inscrire(client, plan="pack")
     domaine_verifie(client, cle, dns)
     emails.clear()
@@ -521,7 +489,7 @@ def test_alerte_precise_l_enregistrement_en_cause(client, emails, dns, mailgun_d
     assert "MX" in texte and "TXT" not in texte
 
 
-def test_pas_d_alerte_quand_la_verification_manuelle_echoue(client, emails, dns, mailgun_domaines, db):
+def test_pas_d_alerte_quand_la_verification_manuelle_echoue(client, emails, dns, domaines_actifs, db):
     cle = inscrire(client, plan="pack")
     domaine = domaine_verifie(client, cle, dns)
     emails.clear()
@@ -531,7 +499,7 @@ def test_pas_d_alerte_quand_la_verification_manuelle_echoue(client, emails, dns,
     assert alertes(emails) == []
 
 
-def test_alerte_sans_adresse_de_contact_ignoree(client, emails, dns, mailgun_domaines, db):
+def test_alerte_sans_adresse_de_contact_ignoree(client, emails, dns, domaines_actifs, db):
     from app.models.key import Key
 
     cle = inscrire(client, plan="pack")
@@ -545,7 +513,7 @@ def test_alerte_sans_adresse_de_contact_ignoree(client, emails, dns, mailgun_dom
     assert db.query(CustomDomain).one().dns_failures == 1
 
 
-def test_echec_dns_signale_dans_le_tableau_de_bord(client, emails, dns, mailgun_domaines, db):
+def test_echec_dns_signale_dans_le_tableau_de_bord(client, emails, dns, domaines_actifs, db):
     cle = inscrire(client, plan="pack")
     domaine_verifie(client, cle, dns)
     assert client.get("/domains", headers=entetes(cle)).json()[0]["dns_failing"] is False
@@ -554,7 +522,7 @@ def test_echec_dns_signale_dans_le_tableau_de_bord(client, emails, dns, mailgun_
     assert client.get("/domains", headers=entetes(cle)).json()[0]["dns_failing"] is True
 
 
-def test_reclamation_non_verifiee_ne_bloque_pas_les_destinations(client, emails, dns, mailgun_domaines):
+def test_reclamation_non_verifiee_ne_bloque_pas_les_destinations(client, emails, dns, domaines_actifs):
     squatteur = inscrire(client, plan="pack")
     ajouter(client, squatteur, "example.com")
     cle = inscrire(client, plan="pack")
@@ -562,7 +530,7 @@ def test_reclamation_non_verifiee_ne_bloque_pas_les_destinations(client, emails,
     assert reponse.status_code == 200, reponse.text
 
 
-def test_pas_d_alerte_hors_offre_pack(client, emails, dns, mailgun_domaines, db):
+def test_pas_d_alerte_hors_offre_pack(client, emails, dns, domaines_actifs, db):
     from app.models.key import Key
 
     cle = inscrire(client, plan="pack")
@@ -583,13 +551,12 @@ def test_domaine_avec_saut_de_ligne_refuse(brut):
     assert refus.value.detail == "INVALID_DOMAIN"
 
 
-def test_desactivation_gele_les_domaines_existants(client, emails, dns, mailgun_domaines, db, monkeypatch):
+def test_desactivation_gele_les_domaines_existants(client, emails, dns, domaines_actifs, db, monkeypatch):
     cle = inscrire(client, plan="pack")
     destination_confirmee(client, cle, emails)
     domaine = domaine_verifie(client, cle, dns)
     en_attente = ajouter(client, cle, "attente.fr").json()
     publier(dns, en_attente)
-    appels_avant = len(mailgun_domaines)
     monkeypatch.setattr(config, "CUSTOM_DOMAINS_ENABLED", False)
 
     verification = client.post(f"/domains/{en_attente['id']}/verify", headers=entetes(cle))
@@ -599,18 +566,16 @@ def test_desactivation_gele_les_domaines_existants(client, emails, dns, mailgun_
     alias = client.post("/alias", headers=entetes(cle), json={"destination_email": "alice@example.com", "domain_id": domaine["id"], "local_part": "boutique"})
     assert alias.status_code == 503
     assert domain_service.reverify_domains(db, maintenant() + timedelta(days=2)) == 0
-    assert len(mailgun_domaines) == appels_avant
     assert db.query(Alias).filter(Alias.domain_id.isnot(None)).count() == 0
     assert db.query(CustomDomain).filter(CustomDomain.id == en_attente["id"]).one().verified_at is None
     assert client.patch(f"/domains/{domaine['id']}/catch-all", headers=entetes(cle), json={"enabled": False}).status_code == 200
 
 
-def test_domaine_d_un_autre_inutilisable(client, emails, dns, mailgun_domaines, db):
+def test_domaine_d_un_autre_inutilisable(client, emails, dns, domaines_actifs, db):
     cle = inscrire(client, plan="pack")
     domaine = domaine_verifie(client, cle, dns)
     autre = inscrire(client, plan="pack")
     destination_confirmee(client, autre, emails)
-    appels_avant = len(mailgun_domaines)
 
     alias = client.post("/alias", headers=entetes(autre), json={"destination_email": "alice@example.com", "domain_id": domaine["id"], "local_part": "boutique"})
     assert alias.status_code == 404
@@ -621,7 +586,6 @@ def test_domaine_d_un_autre_inutilisable(client, emails, dns, mailgun_domaines, 
     assert db.query(CustomDomain).count() == 1
     assert db.query(CustomDomain).one().catch_all is False
     assert db.query(Alias).filter(Alias.domain_id.isnot(None)).count() == 0
-    assert len(mailgun_domaines) == appels_avant
 
 
 def _domaine_perdu(client, db, ancien, dns, emails):
@@ -637,7 +601,7 @@ def _domaine_perdu(client, db, ancien, dns, emails):
     return domaine, cree.json()
 
 
-def test_le_nouveau_titulaire_d_un_domaine_recupere_ses_adresses(client, emails, dns, mailgun_domaines, db):
+def test_le_nouveau_titulaire_d_un_domaine_recupere_ses_adresses(client, emails, dns, domaines_actifs, db):
     ancien = inscrire(client, plan="pack")
     _, alias_ancien = _domaine_perdu(client, db, ancien, dns, emails)
     nouveau = inscrire(client, plan="pack")
@@ -654,7 +618,7 @@ def test_le_nouveau_titulaire_d_un_domaine_recupere_ses_adresses(client, emails,
     assert [a["alias_email"] for a in client.get("/alias", headers=entetes(ancien)).json() if a["domain_id"] is not None] == []
 
 
-def test_une_adresse_d_une_ancienne_reclamation_n_est_pas_acceptee(client, emails, dns, mailgun_domaines, db):
+def test_une_adresse_d_une_ancienne_reclamation_n_est_pas_acceptee(client, emails, dns, domaines_actifs, db):
     from app.core.keys import stored_key_id
     from app.models.key import Key
     from app.services import recipient_service
@@ -668,7 +632,7 @@ def test_une_adresse_d_une_ancienne_reclamation_n_est_pas_acceptee(client, email
     assert recipient_service.decide(db, "contact@exemple.fr").accept is False
 
 
-def test_catch_all_plein_refuse_des_la_session_smtp(client, emails, dns, mailgun_domaines, db, monkeypatch):
+def test_catch_all_plein_refuse_des_la_session_smtp(client, emails, dns, domaines_actifs, db, monkeypatch):
     from app.services import recipient_service
 
     monkeypatch.setattr(config, "CATCH_ALL_MAX_ALIASES_PER_KEY", 1)
@@ -679,7 +643,7 @@ def test_catch_all_plein_refuse_des_la_session_smtp(client, emails, dns, mailgun
     assert recipient_service.decide(db, "client-legitime@exemple.fr").accept is False
 
 
-def test_verification_dns_ne_garde_pas_de_connexion_a_la_base(client, dns, mailgun_domaines, monkeypatch):
+def test_verification_dns_ne_garde_pas_de_connexion_a_la_base(client, dns, domaines_actifs, monkeypatch):
     from app.db.session import engine
 
     cle = inscrire(client, plan="pack")
@@ -697,7 +661,7 @@ def test_verification_dns_ne_garde_pas_de_connexion_a_la_base(client, dns, mailg
     assert tenues == [(0, "TXT")]
 
 
-def test_controle_periodique_sans_connexion_tenue_pendant_le_dns(client, dns, mailgun_domaines, db, monkeypatch):
+def test_controle_periodique_sans_connexion_tenue_pendant_le_dns(client, dns, domaines_actifs, db, monkeypatch):
     from app.db.session import engine
 
     cle = inscrire(client, plan="pack")

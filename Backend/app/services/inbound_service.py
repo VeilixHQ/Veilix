@@ -7,12 +7,12 @@ from email.utils import formataddr, parseaddr
 
 from sqlalchemy.orm import Session, object_session
 
-from app.core import config, dmarc, mailgun, rate_limit
+from app.core import config, dedupe, dmarc, rate_limit
 from app.core.config import INTERNAL_DOMAINS
 from app.core.envelope import ALIAS_DESTINATION, unseal
 from app.models.alias import Alias
 from app.models.key import Key
-from app.services import action_service, alias_service, domain_service, email_service, leak_service, mailgun_settings, pgp_service, privacy, reply_service, sender_auth, sender_block_service
+from app.services import action_service, alias_service, domain_service, email_service, leak_service, pgp_service, privacy, reply_service, sender_auth, sender_block_service
 from app.services.destination_service import is_verified
 
 logger = logging.getLogger("veilix.inbound")
@@ -55,10 +55,7 @@ SHARED_PROVIDERS = frozenset((
     "sfr.fr", "neuf.fr", "bbox.fr", "yandex.com", "yandex.ru", "mail.ru", "zoho.com", "tutanota.com", "tuta.io", "mailo.com",
 ))
 UNREADABLE_SENDER = "Expéditeur illisible"
-MISSING_VERDICT_HINT = {
-    "mailgun": ", activer « Mark spam with MIME headers » dans Mailgun",
-    "stalwart": ", vérifier STALWART_AUTHSERV_ID et l'en-tête Authentication-Results ajouté par Stalwart",
-}
+MISSING_VERDICT_HINT = ", vérifier STALWART_AUTHSERV_ID et l'en-tête Authentication-Results ajouté par Stalwart"
 
 
 class Deferred(Exception):
@@ -188,7 +185,6 @@ def _content(text: str, html: str, attachments: list[tuple[str, bytes, str]], da
         _with_notice(data, OVERSIZE_NOTICE)
     if not data["text"].strip() and not (html or "").strip():
         data["text"] = ATTACHMENT_ONLY_NOTICE if files else EMPTY_BODY_NOTICE
-    data["o:tracking"] = "no"
     return files
 
 
@@ -199,18 +195,18 @@ def _outbound_id(dedupe_key: str | None, kind: str) -> str | None:
     return f"<{digest[:40]}@{config.SENDING_DOMAIN or config.DOMAIN}>"
 
 
-def _send(data: dict, files: list, domain: str | None = None, signer=None) -> int:
+def _send(data: dict, files: list, signer=None) -> int:
     try:
-        email_service.send_message(data, files, domain, signer)
+        email_service.send_message(data, files, signer)
         return len(files)
-    except email_service.MailgunRejected:
+    except email_service.SendRejected:
         if not files:
             raise Rejected()
     degraded = dict(data)
     _with_notice(degraded, REFUSED_NOTICE)
     try:
-        email_service.send_message(degraded, [], domain, signer)
-    except email_service.MailgunRejected:
+        email_service.send_message(degraded, [], signer)
+    except email_service.SendRejected:
         raise Rejected()
     return 0
 
@@ -264,13 +260,7 @@ def _forward_limits(alias: Alias, sender: str, authenticated: bool) -> tuple[tup
 
 
 def _drop_untrusted_verdicts(message: InboundMessage) -> None:
-    if message.trusted_verdicts:
-        return
-    if config.EMAIL_PROVIDER != "mailgun":
-        message.headers = sender_auth.without_verdicts(message.headers)
-        return
-    recipient = normalize_address(message.recipient)
-    if recipient and mailgun_settings.verdicts_disabled(recipient.rpartition("@")[2]):
+    if not message.trusted_verdicts:
         message.headers = sender_auth.without_verdicts(message.headers)
 
 
@@ -294,26 +284,26 @@ def process(db: Session, message: InboundMessage) -> dict:
 def process_once(db: Session, message: InboundMessage) -> dict:
     key = message.dedupe_key
     if key:
-        state = mailgun.claim_message(key, message.recipient)
-        if state == mailgun.DONE:
+        state = dedupe.claim_message(key, message.recipient)
+        if state == dedupe.DONE:
             return {"status": "duplicate"}
-        if state == mailgun.BUSY:
+        if state == dedupe.BUSY:
             raise Deferred()
     try:
         result = process(db, message)
     except Rejected:
         if key:
-            mailgun.complete_message(key, "rejected")
+            dedupe.complete_message(key, "rejected")
         raise
     except BaseException:
         if key:
-            mailgun.release_message(key)
+            dedupe.release_message(key)
         raise
     if key:
         if result["status"] in DELIVERED_STATUSES:
-            mailgun.complete_message(key, result["status"])
+            dedupe.complete_message(key, result["status"])
         else:
-            mailgun.release_message(key)
+            dedupe.release_message(key)
     return result
 
 
@@ -404,7 +394,7 @@ def _forward(db: Session, recipient: str, sender: str, message: InboundMessage) 
         _count_blocked(db, alias)
         return dict(IGNORED)
     if trust == sender_auth.UNKNOWN:
-        logger.error("Verdict SPF/DKIM absent : message transféré comme non vérifié%s.", MISSING_VERDICT_HINT.get(config.EMAIL_PROVIDER, ""))
+        logger.error("Verdict SPF/DKIM absent : message transféré comme non vérifié%s.", MISSING_VERDICT_HINT)
     if alias is None:
         if flagged or trust != sender_auth.AUTHENTICATED:
             logger.info("Catch-all : aucun alias créé pour un message indésirable ou un expéditeur non authentifié.")
@@ -470,13 +460,12 @@ def _relay(db: Session, alias: Alias, destination: str, sender: str, message: In
     if not reply_allowed:
         _with_notice(data, NO_REPLY_NOTICE)
     action_service.add_footer(data, alias, reply_address)
-    sending_domain = domain_service.sending_domain_for(db, alias)
     signer = domain_service.signer_for(db, alias)
     cert = pgp_service.active_cert(owner_key)
     if cert is not None:
         try:
-            email_service.send_mime(destination, pgp_service.encrypted_mime(data, files, cert, owner_key.pgp_protect_headers), sending_domain, signer)
-        except email_service.MailgunRejected:
+            email_service.send_mime(destination, pgp_service.encrypted_mime(data, files, cert, owner_key.pgp_protect_headers), signer)
+        except email_service.SendRejected:
             raise Rejected()
         return len(files)
     if pgp_service.paused_by_plan(owner_key) and rate_limit.allow("pgp-paused-notice", str(owner_key.key_id), 1, WEEK_SECONDS):
@@ -484,7 +473,7 @@ def _relay(db: Session, alias: Alias, destination: str, sender: str, message: In
             email_service.send_pgp_paused(destination, f"{config.FRONTEND_URL}/pricing")
         except Exception as exc:
             logger.error("Envoi de l'avis de chiffrement suspendu impossible : %s", type(exc).__name__)
-    return _send(data, files, sending_domain, signer)
+    return _send(data, files, signer)
 
 
 def _reply(db: Session, token: str, sender: str, message: InboundMessage) -> dict:
@@ -504,7 +493,7 @@ def _reply(db: Session, token: str, sender: str, message: InboundMessage) -> dic
         if sender_auth.has_verdict(message.headers):
             logger.warning("Réponse refusée : expéditeur non authentifié par SPF ou DKIM.")
         else:
-            logger.warning("Réponse refusée : verdict SPF/DKIM absent%s.", MISSING_VERDICT_HINT.get(config.EMAIL_PROVIDER, ""))
+            logger.warning("Réponse refusée : verdict SPF/DKIM absent%s.", MISSING_VERDICT_HINT)
         return dict(IGNORED)
     if sender_auth.auto_submitted(message.headers):
         logger.info("Réponse automatique non relayée.")
@@ -553,7 +542,7 @@ def _reply(db: Session, token: str, sender: str, message: InboundMessage) -> dic
         logger.warning("Réponse : pièce(s) jointe(s) retirée(s) : %d contenant l'adresse réelle du titulaire, %d impossible(s) à vérifier.", len(removed), len(unverifiable))
     if signed:
         logger.info("Réponse : signature électronique du titulaire retirée.")
-    sent = _send(data, files, domain_service.sending_domain_for(db, alias), domain_service.signer_for(db, alias))
+    sent = _send(data, files, domain_service.signer_for(db, alias))
     notify_signature = signed and rate_limit.allow("reply-signature-notice", str(alias.key_id), 1, DAY_SECONDS)
     if removed or unverifiable or notify_signature:
         try:

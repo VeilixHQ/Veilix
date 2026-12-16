@@ -50,9 +50,6 @@ def test_export_contient_les_correspondants_les_domaines_et_les_retours(client, 
     reply_service.reply_address(db, ligne, "jean.dupont@exemple.org")
     ligne.leak_detected_at = datetime(2026, 12, 1, 10, 0)
     db.commit()
-    from app.services import domain_service
-
-    monkeypatch.setattr(domain_service, "_mailgun_request", lambda *args, **kwargs: {})
     assert client.post("/domains", headers=entetes(cle), json={"domain": "boutique-export.fr"}).status_code == 200
     key = db.query(Key).one()
     key.stripe_customer_id = "cus_export"

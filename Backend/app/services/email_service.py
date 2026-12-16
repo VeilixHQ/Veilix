@@ -1,74 +1,24 @@
-import logging
 from datetime import datetime
-from urllib.parse import quote
 
-import httpx
 from app.core import config
-from app.core.config import MAILGUN_API_KEY, MAILGUN_API_URL, MAILGUN_DOMAIN, TRUSTPILOT_REVIEW_URL
+from app.core.config import TRUSTPILOT_REVIEW_URL
 from app.core.dates import date_en, date_fr, day_en, day_fr
 from app.services import dkim_service, stalwart_service
+from app.services.stalwart_service import SendError, SendRejected
 
-logger = logging.getLogger("veilix.mailgun")
-
-REJECTED_STATUS = (400, 413)
-SUPPRESSION_LISTS = ("bounces", "complaints", "unsubscribes")
-
-
-class MailgunError(Exception):
-    pass
-
-
-class MailgunRejected(MailgunError):
-    pass
-
-
-def _stalwart(send, *args) -> None:
-    try:
-        send(*args)
-    except stalwart_service.SendRejected as exc:
-        raise MailgunRejected(str(exc)) from None
-    except stalwart_service.SendError as exc:
-        raise MailgunError(str(exc)) from None
-
-
-def _uses_stalwart() -> bool:
-    return config.EMAIL_PROVIDER == "stalwart"
+__all__ = ["SendError", "SendRejected"]
 
 
 def _noreply() -> str:
     return f"Veilix <noreply@{config.SYSTEM_DOMAIN}>"
 
 
-def send_message(data: dict, files: list | None = None, domain: str | None = None, signer: dkim_service.Signer | None = None) -> None:
-    if _uses_stalwart():
-        _stalwart(stalwart_service.send_message, data, files, signer)
-        return
-    if domain:
-        _post_mailgun(data, files, domain=domain)
-    else:
-        _post_mailgun(data, files)
+def send_message(data: dict, files: list | None = None, signer: dkim_service.Signer | None = None) -> None:
+    stalwart_service.send_message(data, files, signer)
 
 
-def send_mime(to: str, mime: bytes, domain: str | None = None, signer: dkim_service.Signer | None = None) -> None:
-    if _uses_stalwart():
-        _stalwart(stalwart_service.send_mime, to, mime, signer)
-        return
-    _post_mailgun_mime(to, mime, domain)
-
-
-def _post_mailgun_mime(to: str, mime: bytes, domain: str | None = None) -> None:
-    response = httpx.post(
-        f"{MAILGUN_API_URL}/v3/{domain or MAILGUN_DOMAIN}/messages.mime",
-        auth=("api", MAILGUN_API_KEY),
-        data={"to": to, "o:tracking": "no"},
-        files={"message": ("message.mime", mime, "message/rfc822")},
-        timeout=httpx.Timeout(60.0, connect=10.0),
-    )
-    if response.status_code in (200, 202):
-        return
-    if response.status_code in REJECTED_STATUS:
-        raise MailgunRejected(f"HTTP {response.status_code}")
-    raise MailgunError(f"HTTP {response.status_code}")
+def send_mime(to: str, mime: bytes, signer: dkim_service.Signer | None = None) -> None:
+    stalwart_service.send_mime(to, mime, signer)
 
 
 def send_destination_confirmation(to_email: str, confirm_url: str):
@@ -96,41 +46,6 @@ def _confirmation_text(confirm_url: str) -> str:
         "If this was not you, ignore this message: no email will be forwarded to you.\n\n"
         "Veilix"
     )
-
-
-def _post_mailgun(data: dict, files: list | None = None, domain: str | None = None):
-    response = httpx.post(
-        f"{MAILGUN_API_URL}/v3/{domain or MAILGUN_DOMAIN}/messages",
-        auth=("api", MAILGUN_API_KEY),
-        data=data,
-        files=files or None,
-        timeout=httpx.Timeout(60.0, connect=10.0),
-    )
-    if response.status_code in (200, 202):
-        return
-    if response.status_code in REJECTED_STATUS:
-        raise MailgunRejected(f"HTTP {response.status_code}")
-    raise MailgunError(f"HTTP {response.status_code}")
-
-
-def _delete_mailgun(path: str) -> None:
-    response = httpx.delete(
-        f"{MAILGUN_API_URL}/v3/{MAILGUN_DOMAIN}/{path}",
-        auth=("api", MAILGUN_API_KEY),
-        timeout=httpx.Timeout(10.0, connect=5.0),
-    )
-    if response.status_code not in (200, 404):
-        raise MailgunError(f"HTTP {response.status_code}")
-
-
-def clear_suppression(address: str, lists: tuple[str, ...] = SUPPRESSION_LISTS) -> None:
-    if _uses_stalwart():
-        return
-    for name in lists:
-        try:
-            _delete_mailgun(f"{name}/{quote(address, safe='')}")
-        except Exception as exc:
-            logger.error("Retrait de la liste de suppression impossible : %s", type(exc).__name__)
 
 
 PHASE_NAMES = {"private": "bêta privée", "public": "bêta publique"}

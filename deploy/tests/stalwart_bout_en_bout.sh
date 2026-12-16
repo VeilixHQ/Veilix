@@ -174,7 +174,6 @@ docker create --name "$prefix-api" --memory 768m --network "$prod_net" --network
 	-e ENCRYPTION_KEY="$(head -c 32 /dev/urandom | base64 | tr '+/' '-_')" \
 	-e HMAC_SECRET="$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')" \
 	-e KEK_PROVIDER=local \
-	-e EMAIL_PROVIDER=stalwart \
 	-e STALWART_SMTP_HOST=stalwart -e STALWART_SMTP_PORT=587 \
 	-e STALWART_SMTP_USER="bounces@$domain" -e STALWART_SMTP_PASSWORD="$smtp_password" \
 	-e STALWART_INBOUND_SECRET="$inbound_secret" -e STALWART_INBOUND_HOST="$prefix-prod-api" -e STALWART_AUTHSERV_ID="$hostname" \

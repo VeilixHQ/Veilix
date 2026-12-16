@@ -24,7 +24,7 @@ Modèle de Veilix : chaque compte a une clé de données (DEK) qui chiffre en AE
 
 ## CRYPTO-05 Séparation des clés
 - Vérifier : `ENCRYPTION_KEY`, `HMAC_SECRET` et la KEK servent chacun un seul usage, et aucun n'a de valeur par défaut utilisable (voir `HMAC_SECRET or ""` dans `rate_limit.py`).
-- Où : `config.py`, `rate_limit.py`, `mailgun.py`, `privacy.py`.
+- Où : `config.py`, `rate_limit.py`, `dedupe.py`, `privacy.py`.
 - Faille si : HMAC avec une clé vide en production, ou même clé pour chiffrer et pour signer.
 
 ## CRYPTO-06 Recherches déterministes

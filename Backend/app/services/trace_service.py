@@ -1,6 +1,6 @@
 from sqlalchemy.orm import Session
 
-from app.core import mailgun, rate_limit
+from app.core import dedupe, rate_limit
 from app.core.owners import address_owner, route_owner
 from app.models.alias import Alias
 from app.models.custom_domain import CustomDomain
@@ -13,7 +13,7 @@ def _forget(db: Session, aliases, keys=(), domains=()) -> None:
     addresses = [alias.alias_email for alias in aliases]
     tokens = [row[0] for row in db.query(ReplyRoute.token_hash).filter(ReplyRoute.alias_id.in_(alias_ids))] if alias_ids else []
     relay_service.forget_origins(db, addresses)
-    mailgun.forget_messages([address_owner(address) for address in addresses] + [route_owner(token) for token in tokens])
+    dedupe.forget_messages([address_owner(address) for address in addresses] + [route_owner(token) for token in tokens])
     rate_limit.forget_owners(rate_limit.owners_of(keys, alias_ids, domains))
 
 

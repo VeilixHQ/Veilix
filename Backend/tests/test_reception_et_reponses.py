@@ -1,6 +1,4 @@
-import json
 import logging
-from email.utils import parseaddr
 
 import pytest
 
@@ -8,7 +6,8 @@ from app.models.alias import Alias
 from app.models.key import Key
 from app.models.reply_route import ReplyRoute
 from app.models.destination import DestinationVerification
-from tests.conftest import entetes, inscrire, jeton_de, lien_de_confirmation, signature_mailgun
+from tests.conftest import entetes, inscrire, jeton_de, lien_de_confirmation
+from tests.outils_email import SPF_OK, recevoir
 
 CORRESPONDANT = "Jean Dupont <jean.dupont@exemple.org>"
 
@@ -20,24 +19,6 @@ def alias_actif(client, emails):
     client.post("/destination/confirm", json={"token": jeton_de(lien_de_confirmation(emails[0]))})
     emails.clear()
     return {"cle": cle, **alias}
-
-
-SPF_OK = [["X-Mailgun-Spf", "Pass"]]
-
-
-def recevoir(client, destinataire, expediteur=CORRESPONDANT, fichiers=None, entetes_mailgun=SPF_OK, **champs):
-    data = {
-        **signature_mailgun(),
-        "recipient": destinataire,
-        "from": expediteur,
-        "sender": parseaddr(expediteur)[1],
-        "message-headers": json.dumps(entetes_mailgun),
-        "subject": "Facture de novembre",
-        "body-plain": "Bonjour, voici la facture.",
-        "body-html": "<p>Bonjour, voici la facture.</p>",
-        **champs,
-    }
-    return client.post("/email/inbound", data=data, files=fichiers)
 
 
 def adresse_de_reponse(email):
@@ -57,8 +38,7 @@ def test_transfert_complet_avec_html_et_pieces_jointes(client, emails, alias_act
     assert envoye["subject"] == "Facture de novembre"
     assert envoye["html"].startswith("<p>Bonjour, voici la facture.</p>")
     assert "Bloquer cet expéditeur" in envoye["html"] and "Désactiver cet alias" in envoye["html"]
-    assert envoye["o:tracking"] == "no"
-    assert adresse_de_reponse(envoye).startswith("reply+") and adresse_de_reponse(envoye).endswith("@mg.veilix-tests.fr")
+    assert adresse_de_reponse(envoye).startswith("reply+") and adresse_de_reponse(envoye).endswith("@alias.veilix-tests.fr")
     assert [nom for _, (nom, _, _) in envoye["_files"]] == ["facture.pdf", "photo.png"]
     assert envoye["_files"][0][1][1] == b"%PDF-1.4 contenu"
 
@@ -165,29 +145,7 @@ def test_nombre_de_pieces_jointes_limite(client, emails, alias_actif):
     assert len(emails[0]["_files"]) == 20
 
 
-def test_message_trop_volumineux_refuse_avant_lecture(client, emails, alias_actif):
-    reponse = client.post("/email/inbound", content=b"x", headers={"content-length": str(41 * 1024 * 1024), "content-type": "application/x-www-form-urlencoded"})
-    assert reponse.status_code == 413
-
-
-def test_fichiers_non_lus_si_signature_fausse(client, emails, alias_actif, monkeypatch):
-    from app.routes import email as route
-
-    lus = []
-    original = route._read_attachments
-
-    async def espion(uploads):
-        lus.append(len(uploads))
-        return await original(uploads)
-
-    monkeypatch.setattr(route, "_read_attachments", espion)
-    fichiers = [("attachment-1", ("a.pdf", b"%PDF", "application/pdf"))]
-    reponse = recevoir(client, alias_actif["alias_email"], fichiers=fichiers, signature="0" * 64)
-    assert reponse.status_code == 403
-    assert lus == []
-
-
-@pytest.mark.parametrize("destination", ["boucle@alias.veilix-tests.fr", "x@MG.veilix-tests.fr"])
+@pytest.mark.parametrize("destination", ["boucle@alias.veilix-tests.fr", "x@ALIAS.veilix-tests.fr"])
 def test_adresse_veilix_refusee_comme_destination(client, destination):
     cle = inscrire(client)
     reponse = client.post("/alias", headers=entetes(cle), json={"destination_email": destination})
@@ -227,8 +185,8 @@ def adresse_de_reponse_pour(client, alias_actif):
         return reply_service.reply_address(session, alias, "jean.dupont@exemple.org")
 
 
-def repondre(client, retour, entetes_mailgun, enveloppe="alice@example.com", expediteur="Alice <alice@example.com>"):
-    return recevoir(client, retour, expediteur=expediteur, entetes_mailgun=entetes_mailgun, sender=enveloppe).json()
+def repondre(client, retour, en_tetes, enveloppe="alice@example.com", expediteur="Alice <alice@example.com>"):
+    return recevoir(client, retour, expediteur=expediteur, en_tetes=en_tetes, sender=enveloppe).json()
 
 
 def test_reponse_sujet_nettoye_des_retours_a_la_ligne(client, emails, alias_actif):
@@ -244,14 +202,14 @@ def test_reponse_refusee_sans_verdict_spf_dkim(client, emails, alias_actif, capl
     retour = preparer_reponse(client, emails, alias_actif)
     with caplog.at_level(logging.WARNING):
         assert repondre(client, retour, []) == {"status": "ignored"}
-    assert "Mark spam with MIME headers" in caplog.text
+    assert "STALWART_AUTHSERV_ID" in caplog.text
     assert emails == []
 
 
 @pytest.mark.parametrize("verdict", ["Fail", "SoftFail", "Neutral"])
 def test_reponse_refusee_si_spf_non_valide(client, emails, alias_actif, verdict):
     retour = preparer_reponse(client, emails, alias_actif)
-    assert repondre(client, retour, [["X-Mailgun-Spf", verdict]]) == {"status": "ignored"}
+    assert repondre(client, retour, [["Verdict-Spf", verdict]]) == {"status": "ignored"}
     assert emails == []
 
 
@@ -270,8 +228,8 @@ def test_reponse_acceptee_avec_sous_domaine_aligne(client, emails, alias_actif):
 def test_reponse_acceptee_par_dkim_aligne_meme_si_spf_echoue(client, emails, alias_actif):
     retour = preparer_reponse(client, emails, alias_actif)
     entetes_dkim = [
-        ["X-Mailgun-Spf", "Fail"],
-        ["X-Mailgun-Dkim-Check-Result", "Pass"],
+        ["Verdict-Spf", "Fail"],
+        ["Verdict-Dkim", "Pass"],
         ["DKIM-Signature", "v=1; a=rsa-sha256; d=example.com; s=s1; b=abc"],
     ]
     assert repondre(client, retour, entetes_dkim, enveloppe="pirate@attaquant.org") == {"status": "replied"}
@@ -280,7 +238,7 @@ def test_reponse_acceptee_par_dkim_aligne_meme_si_spf_echoue(client, emails, ali
 def test_dkim_refuse_si_une_signature_vient_d_un_autre_domaine(client, emails, alias_actif):
     retour = preparer_reponse(client, emails, alias_actif)
     entetes_dkim = [
-        ["X-Mailgun-Dkim-Check-Result", "Pass"],
+        ["Verdict-Dkim", "Pass"],
         ["DKIM-Signature", "v=1; d=attaquant.org; s=s1; b=abc"],
         ["DKIM-Signature", "v=1; d=example.com; s=s1; b=faux"],
     ]
@@ -289,44 +247,21 @@ def test_dkim_refuse_si_une_signature_vient_d_un_autre_domaine(client, emails, a
 
 def test_dkim_refuse_sans_signature(client, emails, alias_actif):
     retour = preparer_reponse(client, emails, alias_actif)
-    assert repondre(client, retour, [["X-Mailgun-Dkim-Check-Result", "Pass"]], enveloppe="pirate@attaquant.org") == {"status": "ignored"}
-
-
-@pytest.mark.parametrize("entetes_injectes", [
-    [["X-Mailgun-Spf", "Fail"], ["X-Mailgun-Spf", "Pass"]],
-    [["x-mailgun-spf", "Pass"], ["X-Mailgun-Spf", "Fail"]],
-    [["X-Mailgun-Dkim-Check-Result", "Pass"], ["X-Mailgun-Dkim-Check-Result", "Fail"], ["X-Mailgun-Spf", "Fail"], ["DKIM-Signature", "d=example.com; b=x"]],
-])
-def test_verdict_injecte_par_l_expediteur_rend_le_message_suspect(client, emails, alias_actif, entetes_injectes):
-    retour = preparer_reponse(client, emails, alias_actif)
-    assert repondre(client, retour, entetes_injectes) == {"status": "ignored"}
-    assert emails == []
-
-
-def test_entetes_illisibles_traites_comme_absents(client, emails, alias_actif):
-    retour = preparer_reponse(client, emails, alias_actif)
-    reponse = recevoir(client, retour, expediteur="alice@example.com", sender="alice@example.com", entetes_mailgun=[], **{"message-headers": "{pas du json"})
-    assert reponse.json() == {"status": "ignored"}
+    assert repondre(client, retour, [["Verdict-Dkim", "Pass"]], enveloppe="pirate@attaquant.org") == {"status": "ignored"}
 
 
 def test_transfert_refuse_si_expediteur_manifestement_usurpe(client, emails, alias_actif):
-    reponse = recevoir(client, alias_actif["alias_email"], entetes_mailgun=[["X-Mailgun-Spf", "Fail"]])
+    reponse = recevoir(client, alias_actif["alias_email"], en_tetes=[["Verdict-Spf", "Fail"]])
     assert reponse.json() == {"status": "ignored"}
     assert emails == []
 
 
-@pytest.mark.parametrize("entetes_mailgun", [
-    [["X-Mailgun-Spf", "Fail"], ["X-Mailgun-Dkim-Check-Result", "Pass"]],
-    [["X-Mailgun-Spf", "SoftFail"]],
-    [["X-Mailgun-Spf", "Neutral"]],
+@pytest.mark.parametrize("en_tetes", [
+    [["Verdict-Spf", "Fail"], ["Verdict-Dkim", "Pass"]],
+    [["Verdict-Spf", "SoftFail"]],
+    [["Verdict-Spf", "Neutral"]],
     [],
 ])
-def test_transfert_maintenu_si_pas_d_usurpation_avere(client, emails, alias_actif, entetes_mailgun):
-    reponse = recevoir(client, alias_actif["alias_email"], entetes_mailgun=entetes_mailgun)
+def test_transfert_maintenu_si_pas_d_usurpation_avere(client, emails, alias_actif, en_tetes):
+    reponse = recevoir(client, alias_actif["alias_email"], en_tetes=en_tetes)
     assert reponse.json() == {"status": "forwarded"}
-
-
-def test_entetes_en_liste_native_acceptes():
-    from app.services import sender_auth
-
-    assert sender_auth.parse_headers(SPF_OK) == [("X-Mailgun-Spf", "Pass")]

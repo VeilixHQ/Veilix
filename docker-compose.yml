@@ -49,11 +49,6 @@ services:
       DOMAIN: ${DOMAIN:-alias.example.com}
       REPLY_DOMAIN: ${REPLY_DOMAIN:-}
       BRAND_DOMAIN: ${BRAND_DOMAIN:-example.com}
-      EMAIL_PROVIDER: ${EMAIL_PROVIDER:-stalwart}
-      MAILGUN_API_URL: ${MAILGUN_API_URL:-https://api.eu.mailgun.net}
-      MAILGUN_DOMAIN: ${MAILGUN_DOMAIN:-}
-      MAILGUN_API_KEY: ${MAILGUN_API_KEY:-}
-      MAILGUN_SIGNING_KEY: ${MAILGUN_SIGNING_KEY:-}
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
       CORS_ORIGINS: ${FRONTEND_URL:-http://localhost:3000}
       ADMIN_KEY_IDS: ${ADMIN_KEY_IDS:-}

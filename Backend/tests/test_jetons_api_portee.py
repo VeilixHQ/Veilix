@@ -3,7 +3,7 @@ import warnings
 import pytest
 
 from tests.conftest import entetes, inscrire, jeton_de, lien_de_confirmation
-from tests.test_domaines_personnalises import destination_confirmee, dns, domaine_verifie, mailgun_domaines
+from tests.test_domaines_personnalises import destination_confirmee, dns, domaine_verifie, domaines_actifs
 
 
 def porteur(jeton: str) -> dict:
@@ -93,7 +93,7 @@ def test_retrait_de_la_boite_par_defaut_designe_explicitement_la_suivante(client
     assert [r.is_default for r in db.query(DestinationVerification).all()] == [True]
 
 
-def test_jeton_ne_detourne_pas_une_adresse_du_domaine_personnalise(client, emails, dns, mailgun_domaines):
+def test_jeton_ne_detourne_pas_une_adresse_du_domaine_personnalise(client, emails, dns, domaines_actifs):
     from tests.test_reception_et_reponses import recevoir
 
     cle = inscrire(client, plan="pack")
@@ -126,7 +126,7 @@ def test_jeton_ne_lit_pas_les_adresses_reelles(client, compte):
     assert client.get("/alias", headers=entetes(compte["cle"])).json()[0]["destination_email"] == "vraie.adresse@example.com"
 
 
-def test_jeton_ne_lit_pas_la_boite_du_catch_all(client, emails, dns, mailgun_domaines):
+def test_jeton_ne_lit_pas_la_boite_du_catch_all(client, emails, dns, domaines_actifs):
     cle = inscrire(client, plan="pack")
     destination_confirmee(client, cle, emails, "vraie.adresse@example.com")
     domaine = domaine_verifie(client, cle, dns)
@@ -191,7 +191,7 @@ def test_jeton_ne_touche_pas_au_chiffrement_pgp(client, compte):
     assert etat["fingerprint"] == empreinte and etat["enabled"] is True
 
 
-def test_jeton_ne_redirige_pas_le_catch_all(client, emails, dns, mailgun_domaines):
+def test_jeton_ne_redirige_pas_le_catch_all(client, emails, dns, domaines_actifs):
     cle = inscrire(client, plan="pack")
     destination_confirmee(client, cle, emails)
     domaine = domaine_verifie(client, cle, dns)
@@ -212,12 +212,11 @@ def test_jeton_garde_la_gestion_des_alias(client, compte):
     assert client.get("/domains", headers=h).status_code == 200
 
 
-def test_jeton_ne_gere_pas_les_domaines(client, emails, dns, mailgun_domaines):
+def test_jeton_ne_gere_pas_les_domaines(client, emails, dns, domaines_actifs):
     cle = inscrire(client, plan="pack")
     destination_confirmee(client, cle, emails)
     domaine = domaine_verifie(client, cle, dns)
     h = porteur(client.post("/api-tokens", headers=entetes(cle), json={"name": "script"}).json()["token"])
-    appels_avant = list(mailgun_domaines)
     reponses = [
         client.post("/domains", headers=h, json={"domain": "autre-exemple.fr"}),
         client.post(f"/domains/{domaine['id']}/verify", headers=h),
@@ -225,7 +224,6 @@ def test_jeton_ne_gere_pas_les_domaines(client, emails, dns, mailgun_domaines):
     ]
     assert [reponse.status_code for reponse in reponses] == [403, 403, 403]
     assert all(reponse.json()["detail"] == "KEY_REQUIRED" for reponse in reponses)
-    assert mailgun_domaines == appels_avant
     assert [d["domain"] for d in client.get("/domains", headers=entetes(cle)).json()] == ["exemple.fr"]
 
 

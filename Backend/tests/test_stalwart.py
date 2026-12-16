@@ -21,7 +21,7 @@ import pytest
 
 from app.models.alias import Alias
 from app.models.delivery import DestinationHealth
-from tests.conftest import entetes, inscrire, jeton_de
+from tests.conftest import entetes
 from tests.outils_stalwart import (
     ADRESSE_DE_REBOND,
     ADRESSE_REELLE,
@@ -46,7 +46,6 @@ BACKEND = Path(__file__).resolve().parent.parent
 ACCEPTE = 250
 DIFFERE = 451
 REGLAGES_STALWART = {
-    "EMAIL_PROVIDER": "stalwart",
     "STALWART_SMTP_HOST": "stalwart",
     "STALWART_SMTP_PORT": 587,
     "STALWART_SMTP_USER": ADRESSE_DE_REBOND,
@@ -62,16 +61,11 @@ REGLAGES_STALWART = {
 @pytest.fixture
 def stalwart(monkeypatch):
     from app.core import config
-    from app.services import email_service, stalwart_service
+    from app.services import stalwart_service
 
     for nom, valeur in REGLAGES_STALWART.items():
         monkeypatch.setattr(config, nom, valeur)
 
-    def interdit(*args, **kwargs):
-        raise AssertionError("aucun appel à Mailgun en mode Stalwart")
-
-    monkeypatch.setattr(email_service.httpx, "post", interdit)
-    monkeypatch.setattr(email_service.httpx, "delete", interdit)
     faux = FauxStalwart()
     monkeypatch.setattr(stalwart_service.smtplib, "SMTP", faux.connexion)
     return faux
@@ -126,11 +120,7 @@ def sante(db):
     return db.query(DestinationHealth).one_or_none()
 
 
-@pytest.mark.parametrize("mode", ["mailgun", "stalwart"])
-def test_route_http_du_hook_supprimee(client, monkeypatch, mode):
-    from app.core import config
-
-    monkeypatch.setattr(config, "EMAIL_PROVIDER", mode)
+def test_route_http_du_hook_supprimee(client):
     reponse = client.post("/email/inbound/stalwart", content=b"{}", headers={"Content-Type": "application/json", "Authorization": f"Bearer {SECRET_RECEPTION}"})
     assert reponse.status_code in (404, 405)
 
@@ -437,8 +427,11 @@ def test_faux_authentication_results_ignore(client_stalwart, stalwart, alias, sm
     assert stalwart.remises == []
 
 
-def test_verdicts_mailgun_injectes_ignores(client_stalwart, stalwart, alias, smtp):
-    injecte = [("X-Mailgun-Spf", "Pass"), ("X-Mailgun-Dkim-Check-Result", "Pass"), ("X-Mailgun-Sflag", "No")]
+@pytest.mark.parametrize("injecte", [
+    [("X-Veilix-Spf", "Pass"), ("X-Veilix-Dkim", "Pass"), ("X-Veilix-Spam-Flag", "No")],
+    [("Verdict-Spf", "Pass"), ("Verdict-Dkim", "Pass"), ("Verdict-Spam", "No")],
+])
+def test_verdicts_injectes_ignores(client_stalwart, stalwart, alias, smtp, injecte):
     brut = message_brut(alias["alias_email"], entetes_supplementaires=injecte)
     livrer(smtp, livraison(alias["alias_email"], brut, resultats=RESULTATS_NEUTRES))
     [remise] = stalwart.remises
@@ -955,54 +948,13 @@ def test_courriel_chiffre_envoye_tel_quel(client_stalwart, stalwart):
     assert remise.expediteur.startswith("bounces+")
 
 
-def test_suppression_sans_appel_au_fournisseur(stalwart):
-    from app.services import email_service
-
-    email_service.clear_suppression(ADRESSE_REELLE)
-    assert stalwart.remises == []
-
-
-def test_configuration_mailgun_jamais_consultee(client_stalwart, stalwart, alias, monkeypatch, smtp):
-    from app.core import config
-    from app.services import mailgun_settings
-
-    def interdit(domaine):
-        raise AssertionError("mailgun_settings consulté en mode Stalwart")
-
-    monkeypatch.setattr(config, "MAILGUN_SETTINGS_CHECK", True)
-    monkeypatch.setattr(mailgun_settings, "_spam_action", interdit)
-    monkeypatch.setattr(mailgun_settings, "verdicts_disabled", interdit)
-    assert transferer(smtp, alias).code == ACCEPTE
-    assert len(stalwart.remises) == 1
-
-
-def test_reception_mailgun_fermee_en_mode_stalwart(client_stalwart, stalwart, alias, monkeypatch):
-    from app.core import config
-    from app.services import mailgun_settings
-    from tests.conftest import signature_mailgun
-
-    monkeypatch.setattr(config, "MAILGUN_SETTINGS_CHECK", True)
-    monkeypatch.setattr(mailgun_settings, "_spam_action", lambda domaine: (_ for _ in ()).throw(AssertionError("consulté")))
-    data = {
-        **signature_mailgun(),
-        "recipient": alias["alias_email"],
-        "from": CORRESPONDANT,
-        "sender": "jean.dupont@exemple.org",
-        "message-headers": json.dumps([["X-Mailgun-Spf", "Pass"]]),
-        "subject": "Facture de novembre",
-        "body-plain": "Bonjour",
-    }
-    assert client_stalwart.post("/email/inbound", data=data).status_code == 404
-    assert stalwart.remises == []
-
-
-def test_evenements_mailgun_fermes_en_mode_stalwart(client_stalwart, stalwart, alias, db):
-    from tests.conftest import signature_mailgun
-
+def test_anciennes_routes_de_reception_absentes(client_stalwart, stalwart, alias, db):
     evenement = {"event": "failed", "severity": "permanent", "recipient": ADRESSE_REELLE, "message": {"headers": {"from": f"x via Veilix <{alias['alias_email']}>", "to": ADRESSE_REELLE, "subject": "x"}}}
-    assert client_stalwart.post("/email/events", json={"signature": signature_mailgun(), "event-data": evenement}).status_code == 404
+    assert client_stalwart.post("/email/events", json={"event-data": evenement}).status_code == 404
+    assert client_stalwart.post("/email/inbound", data={"recipient": alias["alias_email"], "from": CORRESPONDANT, "body-plain": "Bonjour"}).status_code == 404
     assert client_stalwart.get("/email/events").status_code == 404
     assert client_stalwart.get("/email/inbound").status_code == 404
+    assert stalwart.remises == []
     assert sante(db) is None
 
 
@@ -1027,24 +979,19 @@ def _appel_brut(chemin):
 
 
 @pytest.mark.parametrize("chemin", ["/email/inbound", "/email/events"])
-def test_routes_mailgun_fermees_sans_lire_le_corps(stalwart, monkeypatch, chemin):
-    from app.core import config
-
+def test_anciennes_routes_refusees_sans_lire_le_corps(stalwart, chemin):
     assert _appel_brut(chemin) == ([404], [])
-    monkeypatch.setattr(config, "EMAIL_PROVIDER", "mailgun")
-    statuts, lectures = _appel_brut(chemin)
-    assert statuts != [404] and lectures
 
 
-def test_gabarit_de_production_sans_mailgun():
+def test_gabarit_de_production_sans_fournisseur_historique():
     lignes = (BACKEND.parent / "deploy" / "app" / "env.example").read_text(encoding="utf-8").splitlines()
-    assert "EMAIL_PROVIDER=stalwart" in lignes
-    assert not [ligne for ligne in lignes if ligne.startswith("MAILGUN_")]
+    assert not [ligne for ligne in lignes if ligne.startswith(("MAILGUN_", "EMAIL_PROVIDER"))]
 
 
-def test_environnement_local_sans_mailgun_impose():
+def test_environnement_local_sans_fournisseur_historique():
     compose = (BACKEND.parent / "docker-compose.yml").read_text(encoding="utf-8")
-    assert "EMAIL_PROVIDER: ${EMAIL_PROVIDER:-stalwart}" in compose
+    assert "EMAIL_PROVIDER" not in compose
+    assert "MAILGUN" not in compose
 
 
 def test_aucune_adresse_ni_ip_dans_les_journaux(client_stalwart, stalwart, alias, caplog, smtp):
@@ -1067,10 +1014,6 @@ ENV_STALWART_PRODUCTION = {
     "KEK_SCALEWAY_SECRET_KEY": "secret-de-test",
     "DOMAIN": "alias.veilix.fr",
     "REPLY_DOMAIN": "alias.veilix.fr",
-    "EMAIL_PROVIDER": "stalwart",
-    "MAILGUN_API_KEY": "",
-    "MAILGUN_DOMAIN": "",
-    "MAILGUN_SIGNING_KEY": "",
     "STALWART_SMTP_HOST": "stalwart",
     "STALWART_SMTP_PORT": "587",
     "STALWART_SMTP_USER": "bounces@alias.veilix.fr",
@@ -1089,7 +1032,7 @@ def demarrer(**reglages):
     return subprocess.run([sys.executable, "-c", script], cwd=BACKEND, env=env, capture_output=True, text=True, timeout=60)
 
 
-def test_configuration_production_complete_demarre_sans_mailgun():
+def test_configuration_production_complete_demarre():
     resultat = demarrer()
     assert resultat.returncode == 0, resultat.stderr
     assert resultat.stdout.split()[0] == "alias.veilix.fr"
@@ -1159,16 +1102,15 @@ def _port_libre() -> int:
         return prise.getsockname()[1]
 
 
-@pytest.mark.parametrize("mode, ecoute", [("stalwart", True), ("mailgun", False)])
-def test_reception_demarree_avec_l_api_en_mode_stalwart(stalwart, monkeypatch, mode, ecoute):
+@pytest.mark.parametrize("hote, ecoute", [("127.0.0.1", True), ("", False)])
+def test_reception_demarree_avec_l_api(stalwart, monkeypatch, hote, ecoute):
     from fastapi.testclient import TestClient
 
     from app.core import config
     from app.main import app
 
     port = _port_libre()
-    monkeypatch.setattr(config, "EMAIL_PROVIDER", mode)
-    monkeypatch.setattr(config, "STALWART_INBOUND_HOST", "127.0.0.1")
+    monkeypatch.setattr(config, "STALWART_INBOUND_HOST", hote)
     monkeypatch.setattr(config, "STALWART_INBOUND_PORT", port)
     with TestClient(app):
         if ecoute:
@@ -1192,55 +1134,11 @@ def test_zone_de_test_des_domaines_refusee_en_production():
     assert "CUSTOM_DOMAINS_TEST_ZONE" in resultat.stderr
 
 
-def test_domaines_personnalises_toujours_possibles_avec_mailgun():
-    env = dict(os.environ, APP_ENV="development", EMAIL_PROVIDER="mailgun", CUSTOM_DOMAINS_ENABLED="true")
-    resultat = subprocess.run([sys.executable, "-c", "from app.core import config; print(config.CUSTOM_DOMAINS_ENABLED)"], cwd=BACKEND, env=env, capture_output=True, text=True, timeout=60)
+def test_anciennes_variables_mailgun_ignorees():
+    resultat = demarrer(EMAIL_PROVIDER="mailgun", MAILGUN_API_KEY="cle", MAILGUN_DOMAIN="mg.veilix.fr", MAILGUN_SIGNING_KEY="signature")
     assert resultat.returncode == 0, resultat.stderr
-    assert resultat.stdout.strip() == "True"
-
-
-def test_fournisseur_inconnu_refuse_meme_en_developpement():
-    resultat = demarrer(APP_ENV="development", EMAIL_PROVIDER="inconnu")
-    assert resultat.returncode != 0
-    assert "EMAIL_PROVIDER" in resultat.stderr
-
-
-def _sans_fournisseur(**reglages):
-    env = dict(os.environ, **ENV_STALWART_PRODUCTION)
-    env.pop("EMAIL_PROVIDER")
-    env.update(reglages)
-    return env
-
-
-def test_stalwart_est_le_mode_par_defaut():
-    resultat = subprocess.run(
-        [sys.executable, "-c", "from app.core import config; print(config.EMAIL_PROVIDER)"],
-        cwd=BACKEND, env=_sans_fournisseur(), capture_output=True, text=True, timeout=60,
-    )
-    assert resultat.returncode == 0, resultat.stderr
-    assert resultat.stdout.strip() == "stalwart"
-
-
-def test_sans_fournisseur_les_routes_mailgun_restent_fermees():
-    script = (
-        "from fastapi.testclient import TestClient\n"
-        "from app.main import app\n"
-        "c = TestClient(app)\n"
-        "print(c.post('/email/inbound', data={'recipient': 'a@b.fr'}).status_code, c.post('/email/events', json={}).status_code)\n"
-    )
-    env = _sans_fournisseur(APP_ENV="development", KEK_PROVIDER="local", BETA_SCHEDULER_ENABLED="false", STALWART_INBOUND_HOST="")
-    resultat = subprocess.run([sys.executable, "-c", script], cwd=BACKEND, env=env, capture_output=True, text=True, timeout=60)
-    assert resultat.returncode == 0, resultat.stderr
-    assert resultat.stdout.strip().splitlines()[-1] == "404 404"
-
-
-def test_mailgun_choisi_explicitement_exige_ses_variables(smtp):
-    resultat = subprocess.run(
-        [sys.executable, "-c", "from app.core import config; print(config.EMAIL_PROVIDER)"],
-        cwd=BACKEND, env=_sans_fournisseur(EMAIL_PROVIDER="mailgun"), capture_output=True, text=True, timeout=60,
-    )
-    assert resultat.returncode != 0
-    assert "Mailgun" in resultat.stderr
+    assert resultat.stdout.split()[0] == "alias.veilix.fr"
+    assert "mg.veilix.fr" not in resultat.stdout
 
 
 INJECTION_GUILLEMETS = (
@@ -1402,30 +1300,6 @@ def test_reponse_refusee_si_from_illisible_meme_avec_enveloppe_du_titulaire(clie
         resultats = "dkim=pass header.d=attaquant.example; spf=pass smtp.mailfrom=alice@example.com; dmarc=pass header.from=attaquant.example"
         assert livrer(smtp, livraison(adresse_de_reponse, brut, enveloppe=ADRESSE_REELLE, resultats=resultats)).code == ACCEPTE
     assert stalwart.remises == []
-
-
-def test_mode_mailgun_inchange_pour_un_from_multiple(client, emails):
-    from tests.conftest import signature_mailgun
-
-    cle = inscrire(client)
-    alias = client.post("/alias", headers=entetes(cle), json={"destination_email": "dest@example.com"}).json()
-    lien = [e for e in emails if e["to"] == "dest@example.com"][-1]["text"]
-    debut = lien.index("https://app.veilix.test/confirm")
-    assert client.post("/destination/confirm", json={"token": jeton_de(lien[debut:].split()[0])}).status_code == 200
-    emails.clear()
-    data = {
-        **signature_mailgun(),
-        "recipient": alias["alias_email"],
-        "from": "a@attaquant.example, b@attaquant.example",
-        "sender": "pdg@banque.example",
-        "message-headers": json.dumps([["X-Mailgun-Spf", "None"], ["X-Mailgun-Dkim-Check-Result", "Fail"]]),
-        "subject": "Virement urgent",
-        "body-plain": "Payez.",
-    }
-    assert client.post("/email/inbound", data=data).json() == {"status": "forwarded"}
-    [envoye] = emails
-    assert envoye["from"].startswith('"pdg at banque.example via Veilix"')
-    assert envoye["subject"].startswith("[Expéditeur non vérifié] ")
 
 
 def test_reservation_agrandie_pendant_la_lecture(monkeypatch):

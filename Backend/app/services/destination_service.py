@@ -146,7 +146,7 @@ def request_confirmation(db: Session, key_id: int, destination_email: str, email
 
     token = secrets.token_urlsafe(32)
     try:
-        _send_confirmation(db, destination_email, token, suspension is not None)
+        _send_confirmation(db, destination_email, token)
     except BaseException:
         rate_limit.release(reservations)
         raise
@@ -162,9 +162,7 @@ def request_confirmation(db: Session, key_id: int, destination_email: str, email
         db.rollback()
         raise HTTPException(status_code=429, detail="Un e-mail de confirmation vient d'être envoyé. Patientez quelques minutes.")
 
-def _send_confirmation(db: Session, destination_email: str, token: str, bounced: bool) -> None:
-    if bounced:
-        email_service.clear_suppression(destination_email, ("bounces",))
+def _send_confirmation(db: Session, destination_email: str, token: str) -> None:
     try:
         email_service.send_destination_confirmation(destination_email, f"{FRONTEND_URL}/confirm#token={token}")
     except Exception as exc:
@@ -254,10 +252,6 @@ def forget_delivery_health(db: Session, key_id: int) -> None:
         health = db.query(DestinationHealth).filter(DestinationHealth.email_hmac == email_hmac).with_for_update().first()
         if not health:
             continue
-        if health.state == "suspended":
-            address = _email_of(db, key_id, _find(db, key_id, email_hmac), email_hmac)
-            if address:
-                email_service.clear_suppression(address)
         db.delete(health)
 
 

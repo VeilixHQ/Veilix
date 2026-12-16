@@ -1,9 +1,6 @@
 import base64
-import hashlib
-import hmac
 import os
 import secrets
-import time
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -27,7 +24,6 @@ def _test_database_url() -> str:
     return explicit
 
 
-TEST_SIGNING_KEY = secrets.token_hex(32)
 PAIR_PROXY_LOCAL = ("127.0.0.1", 50000)
 
 os.environ.update({
@@ -35,16 +31,20 @@ os.environ.update({
     "APP_ENV": "development",
     "ENCRYPTION_KEY": base64.urlsafe_b64encode(secrets.token_bytes(32)).decode(),
     "HMAC_SECRET": secrets.token_hex(32),
-    "EMAIL_PROVIDER": "mailgun",
-    "MAILGUN_SIGNING_KEY": TEST_SIGNING_KEY,
-    "MAILGUN_API_KEY": "cle-de-test",
-    "MAILGUN_DOMAIN": "mg.veilix-tests.fr",
-    "MAILGUN_API_URL": "https://mailgun.invalid",
+    "STALWART_SMTP_HOST": "stalwart",
+    "STALWART_SMTP_PORT": "587",
+    "STALWART_SMTP_USER": "bounces@alias.veilix-tests.fr",
+    "STALWART_SMTP_PASSWORD": "mot-de-passe-de-test-" + "m" * 32,
+    "STALWART_INBOUND_SECRET": "secret-de-reception-" + "s" * 40,
+    "STALWART_INBOUND_HOST": "",
+    "STALWART_AUTHSERV_ID": "mx.veilix-tests.fr",
+    "BOUNCE_ADDRESS": "bounces@alias.veilix-tests.fr",
+    "SYSTEM_DOMAIN": "",
     "DOMAIN": "alias.veilix-tests.fr",
     "FRONTEND_URL": "https://app.veilix.test",
     "CORS_ORIGINS": "https://app.veilix.test",
     "ADMIN_KEY_IDS": "",
-    "REPLY_DOMAIN": "mg.veilix-tests.fr",
+    "REPLY_DOMAIN": "",
     "BETA_SCHEDULER_ENABLED": "false",
     "BETA_PRIVATE_OPENS_AT": "",
     "BETA_PRIVATE_SIGNUPS_CLOSE_AT": "",
@@ -66,7 +66,6 @@ os.environ.update({
     "ADMIN_ALLOWED_IPS": "",
     "STATS_API_TOKEN": "",
     "CUSTOM_DOMAINS_ENABLED": "false",
-    "MAILGUN_SETTINGS_CHECK": "false",
 })
 
 import pytest
@@ -101,7 +100,7 @@ def etat_propre(base_de_test):
     from app.db.session import engine
 
     with engine.begin() as conn:
-        conn.execute(text("TRUNCATE recovery_methods, acquisition_daily, beta_feedback, access_codes, beta_signups, launch_signups, destination_verifications, aliases, keys, rate_limits, webhook_tokens, inbound_messages, destination_health, service_keys, reply_bans, relay_copies RESTART IDENTITY CASCADE"))
+        conn.execute(text("TRUNCATE recovery_methods, acquisition_daily, beta_feedback, access_codes, beta_signups, launch_signups, destination_verifications, aliases, keys, rate_limits, inbound_messages, destination_health, service_keys, reply_bans, relay_copies RESTART IDENTITY CASCADE"))
     yield
 
 
@@ -135,13 +134,17 @@ def mx_hors_ligne(monkeypatch):
 @pytest.fixture
 def emails(monkeypatch):
     envoyes: list[dict] = []
-    from app.services import email_service
+    from app.services import stalwart_service
+    from tests.outils_stalwart import FauxStalwart
 
-    def capturer(data, files=None, domain=None):
-        envoyes.append({**data, "_files": list(files or []), "_domain": domain})
+    envoi_reel = stalwart_service.send_message
 
-    monkeypatch.setattr(email_service, "_post_mailgun", capturer)
-    monkeypatch.setattr(email_service, "_delete_mailgun", lambda chemin: None)
+    def capturer(data, files=None, signer=None):
+        envoyes.append({**data, "_files": list(files or []), "_signer": signer})
+        envoi_reel(data, files, signer)
+
+    monkeypatch.setattr(stalwart_service.smtplib, "SMTP", FauxStalwart().connexion)
+    monkeypatch.setattr(stalwart_service, "send_message", capturer)
     return envoyes
 
 
@@ -232,26 +235,18 @@ def jeton_de(lien: str) -> str:
     return lien.split("#token=", 1)[1]
 
 
-def signature_mailgun(timestamp: str | None = None, token: str | None = None, cle: str = TEST_SIGNING_KEY) -> dict:
-    timestamp = timestamp or str(int(time.time()))
-    token = token or secrets.token_hex(25)
-    signature = hmac.new(cle.encode(), f"{timestamp}{token}".encode(), hashlib.sha256).hexdigest()
-    return {"timestamp": timestamp, "token": token, "signature": signature}
-
-
 @pytest.fixture
-def mailgun(monkeypatch):
-    from app.services import email_service
-    from tests.outils_email import FauxMailgun
+def envois(monkeypatch):
+    from app.services import stalwart_service
+    from tests.outils_email import FauxEnvois
 
-    faux = FauxMailgun()
-    monkeypatch.setattr(email_service.httpx, "post", faux.post)
-    monkeypatch.setattr(email_service.httpx, "delete", faux.delete)
+    faux = FauxEnvois()
+    monkeypatch.setattr(stalwart_service.smtplib, "SMTP", faux.connexion)
     return faux
 
 
 @pytest.fixture
-def client_reel(mailgun):
+def client_reel(envois):
     from app.main import app
 
     return TestClient(app, client=PAIR_PROXY_LOCAL)
