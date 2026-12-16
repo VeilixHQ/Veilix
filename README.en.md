@@ -188,13 +188,11 @@ Every API variable is listed in [`Backend/.env.example`](Backend/.env.example), 
 | `DATABASE_URL` | PostgreSQL connection |
 | `APP_ENV` | `development`, `test`, `staging` or `production`; `staging` and `production` turn on configuration checks at startup, and `production` requires the master key to live off the server |
 | `DOMAIN`, `REPLY_DOMAIN` | Domain of the aliases and of the reply addresses |
-| `EMAIL_PROVIDER` | `stalwart` by default; the former Mailgun mode is only used if `EMAIL_PROVIDER=mailgun` is set explicitly |
 | `STALWART_SMTP_HOST`, `STALWART_SMTP_PORT`, `STALWART_SMTP_USER`, `STALWART_SMTP_PASSWORD` | Sending through Stalwart (port 587 on its internal network) |
 | `STALWART_INBOUND_SECRET`, `STALWART_INBOUND_PORT`, `STALWART_AUTHSERV_ID` | Internal reception: secret shared with Stalwart, port (2525) and the identifier whose SPF, DKIM and DMARC results the API trusts (`mx.veilix.fr`) |
 | `SYSTEM_DOMAIN` | Domain of the service emails (`noreply@`, `bounces+` envelope), separate from the alias domain; empty: `DOMAIN` |
 | `DIRECT_SEND_LIMIT_PER_HOUR` | Hourly cap on direct sending from the server, without the relay (300 by default); beyond it, the message is deferred |
 | `DIRECT_RECIPIENT_DOMAINS`, `DIRECT_RECIPIENT_MX_SUFFIXES` | Recipients served directly rather than through the relay: domains (by default those of Outlook.com, Hotmail, Live and MSN) and MX suffixes (by default `olc.protection.outlook.com`), comma-separated |
-| `MAILGUN_API_KEY`, `MAILGUN_DOMAIN`, `MAILGUN_SIGNING_KEY`, `MAILGUN_API_URL` | Former Mailgun mode, no longer used in production |
 | `ENCRYPTION_KEY` | Required in staging and production, whatever `KEK_PROVIDER` is. Master key when `KEK_PROVIDER=local`; otherwise, it is still used to open account keys wrapped locally (`local1:`) and to decrypt old v1 and v2 values when they are converted to per-account encryption |
 | `KEK_PROVIDER` | Where the master key lives: `local`, `transit` (OpenBao or Vault) or `scaleway` (Scaleway Key Manager) |
 | `HMAC_SECRET` | Signing secret for tokens and reply addresses |

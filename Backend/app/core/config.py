@@ -12,12 +12,6 @@ load_dotenv(encoding="utf-8-sig")
 DATABASE_URL        = os.getenv("DATABASE_URL")
 DOMAIN              = os.getenv("DOMAIN", "alias.veilix.fr")
 BRAND_DOMAIN        = os.getenv("BRAND_DOMAIN", "veilix.fr").strip().lower()
-MAILGUN_API_KEY     = os.getenv("MAILGUN_API_KEY")
-MAILGUN_DOMAIN      = os.getenv("MAILGUN_DOMAIN")
-MAILGUN_SIGNING_KEY = os.getenv("MAILGUN_SIGNING_KEY", "").strip()
-MAILGUN_API_URL     = os.getenv("MAILGUN_API_URL", "https://api.eu.mailgun.net").rstrip("/")
-EMAIL_PROVIDER      = os.getenv("EMAIL_PROVIDER", "stalwart").strip().lower() or "stalwart"
-EMAIL_PROVIDERS     = ("mailgun", "stalwart")
 STALWART_SMTP_HOST  = os.getenv("STALWART_SMTP_HOST", "").strip()
 STALWART_SMTP_PORT  = int(os.getenv("STALWART_SMTP_PORT", "587"))
 STALWART_SMTP_USER  = os.getenv("STALWART_SMTP_USER", "").strip()
@@ -32,10 +26,10 @@ STALWART_AUTHSERV_ID = os.getenv("STALWART_AUTHSERV_ID", "").strip().lower()
 SHARED_SECRET_MIN_LENGTH = 32
 STALWART_INBOUND_SECRET_MIN_LENGTH = SHARED_SECRET_MIN_LENGTH
 BOUNCE_ADDRESS      = os.getenv("BOUNCE_ADDRESS", "").strip().lower()
-REPLY_DOMAIN        = (os.getenv("REPLY_DOMAIN") or (MAILGUN_DOMAIN if EMAIL_PROVIDER == "mailgun" else None) or DOMAIN).strip().lower()
-SENDING_DOMAIN      = (MAILGUN_DOMAIN if EMAIL_PROVIDER == "mailgun" else BOUNCE_ADDRESS.rpartition("@")[2]) or DOMAIN
-SYSTEM_DOMAIN       = ((os.getenv("SYSTEM_DOMAIN") or "").strip().lower().strip(".") if EMAIL_PROVIDER == "stalwart" else "") or SENDING_DOMAIN
-INTERNAL_DOMAINS    = {d.strip().lower() for d in (DOMAIN, MAILGUN_DOMAIN, REPLY_DOMAIN, SENDING_DOMAIN, SYSTEM_DOMAIN) if d and d.strip()}
+REPLY_DOMAIN        = (os.getenv("REPLY_DOMAIN") or DOMAIN).strip().lower()
+SENDING_DOMAIN      = BOUNCE_ADDRESS.rpartition("@")[2] or DOMAIN
+SYSTEM_DOMAIN       = (os.getenv("SYSTEM_DOMAIN") or "").strip().lower().strip(".") or SENDING_DOMAIN
+INTERNAL_DOMAINS    = {d.strip().lower() for d in (DOMAIN, REPLY_DOMAIN, SENDING_DOMAIN, SYSTEM_DOMAIN) if d and d.strip()}
 STATS_API_TOKEN = os.getenv("STATS_API_TOKEN", "").strip()
 CUSTOM_DOMAINS_ENABLED = os.getenv("CUSTOM_DOMAINS_ENABLED", "false").strip().lower() in ("1", "true", "yes")
 CUSTOM_DOMAINS_MX_HOST = (os.getenv("CUSTOM_DOMAINS_MX_HOST") or STALWART_AUTHSERV_ID).strip().lower().rstrip(".")
@@ -93,16 +87,12 @@ if KEK_PROVIDER == "scaleway" and not (KEK_SCALEWAY_KEY_ID and KEK_SCALEWAY_SECR
     raise RuntimeError("KEK_PROVIDER=scaleway nécessite KEK_SCALEWAY_KEY_ID et KEK_SCALEWAY_SECRET_KEY.")
 if APP_ENV == "production" and KEK_PROVIDER == "local":
     raise RuntimeError("En production, la clé maîtresse doit rester hors du serveur : KEK_PROVIDER doit valoir « scaleway » ou « transit ».")
-if EMAIL_PROVIDER not in EMAIL_PROVIDERS:
-    raise RuntimeError("EMAIL_PROVIDER doit valoir « mailgun » ou « stalwart ».")
 if CUSTOM_DOMAINS_TEST_ZONE and APP_ENV == "production":
     raise RuntimeError("CUSTOM_DOMAINS_TEST_ZONE est réservé aux environnements de test : laissez-le vide en production.")
 if IS_PRODUCTION and not HMAC_SECRET:
     raise RuntimeError("Configuration de production incomplète : HMAC_SECRET est obligatoire.")
 if IS_PRODUCTION and KEK_PROVIDER == "local" and not ENCRYPTION_KEY:
     raise RuntimeError("Configuration de production incomplète : ENCRYPTION_KEY est obligatoire avec KEK_PROVIDER=local.")
-if IS_PRODUCTION and EMAIL_PROVIDER == "mailgun" and not all((MAILGUN_SIGNING_KEY, MAILGUN_API_KEY, MAILGUN_DOMAIN)):
-    raise RuntimeError("Configuration de production incomplète : les variables Mailgun sont obligatoires.")
 
 
 def _stalwart_problem() -> str | None:
@@ -131,7 +121,7 @@ def _stalwart_problem() -> str | None:
     return None
 
 
-if IS_PRODUCTION and EMAIL_PROVIDER == "stalwart" and (_problem := _stalwart_problem()):
+if IS_PRODUCTION and (_problem := _stalwart_problem()):
     raise RuntimeError("Configuration de production incomplète : " + _problem)
 
 
@@ -252,9 +242,7 @@ REPLY_LIMIT_PER_KEY_DAY      = int(os.getenv("REPLY_LIMIT_PER_KEY_DAY", "100"))
 REPLY_REQUIRE_AUTHENTICATED_SENDER = _env_flag("REPLY_REQUIRE_AUTHENTICATED_SENDER", True)
 MAX_FORWARD_HOPS             = int(os.getenv("MAX_FORWARD_HOPS", "3"))
 DMARC_ENFORCEMENT            = _env_flag("DMARC_ENFORCEMENT", True)
-MAILGUN_SETTINGS_CHECK       = _env_flag("MAILGUN_SETTINGS_CHECK", IS_PRODUCTION)
 SPAM_DROP_SCORE              = float(os.getenv("SPAM_DROP_SCORE", "8"))
-WEBHOOK_BAD_SIGNATURES_PER_HOUR = int(os.getenv("WEBHOOK_BAD_SIGNATURES_PER_HOUR", "20"))
 CATCH_ALL_CREATIONS_PER_DOMAIN_DAY = int(os.getenv("CATCH_ALL_CREATIONS_PER_DOMAIN_DAY", "200"))
 CATCH_ALL_CREATIONS_PER_SENDER_DAY = int(os.getenv("CATCH_ALL_CREATIONS_PER_SENDER_DAY", "10"))
 CATCH_ALL_MAX_ALIASES_PER_KEY = int(os.getenv("CATCH_ALL_MAX_ALIASES_PER_KEY", "2000"))

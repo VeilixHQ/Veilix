@@ -8,7 +8,7 @@ from aiosmtpd.smtp import SMTP, AuthResult, LoginPassword, syntax
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
-from app.core import config, mailgun
+from app.core import config, dedupe
 from app.db.session import SessionLocal
 from app.services import delivery_service, inbound_service, mime_service, relay_service, sender_auth, stalwart_service
 from app.services.inbound_service import InboundMessage
@@ -114,7 +114,7 @@ def _delivery_message(delivery: stalwart_service.Delivery, recipient: str) -> In
         trusted_verdicts=True,
         from_address=delivery.from_address,
     )
-    message.dedupe_key = mailgun.message_key(
+    message.dedupe_key = dedupe.message_key(
         _identity(delivery),
         inbound_service.normalize_address(recipient),
         inbound_service.sender_of(message),
@@ -153,11 +153,11 @@ def _process_dsn(db: Session, delivery: stalwart_service.Delivery, recipient: st
         relay_service.forget_delivered(db, delivered)
     if not events and not refusals:
         return {"status": "delivered" if delivered else "ignored"}
-    key = mailgun.message_key(_identity(delivery), recipient, "dsn", False)
-    state = mailgun.claim_message(key, stalwart_service.dsn_origin(delivery.parsed.message, delivery.raw))
-    if state == mailgun.DONE:
+    key = dedupe.message_key(_identity(delivery), recipient, "dsn", False)
+    state = dedupe.claim_message(key, stalwart_service.dsn_origin(delivery.parsed.message, delivery.raw))
+    if state == dedupe.DONE:
         return {"status": "duplicate"}
-    if state == mailgun.BUSY:
+    if state == dedupe.BUSY:
         raise inbound_service.Deferred()
     try:
         for failed, origin, message_id in refusals:
@@ -165,9 +165,9 @@ def _process_dsn(db: Session, delivery: stalwart_service.Delivery, recipient: st
         for event in events:
             delivery_service.handle_event(db, event)
     except BaseException:
-        mailgun.release_message(key)
+        dedupe.release_message(key)
         raise
-    mailgun.complete_message(key, "dsn")
+    dedupe.complete_message(key, "dsn")
     return {"status": "dsn"}
 
 
@@ -373,7 +373,7 @@ class _Receiver(SMTP):
 
 
 def enabled() -> bool:
-    return config.EMAIL_PROVIDER == "stalwart" and bool(config.STALWART_INBOUND_HOST)
+    return bool(config.STALWART_INBOUND_HOST)
 
 
 async def start(host: str | None = None, port: int | None = None) -> asyncio.AbstractServer:

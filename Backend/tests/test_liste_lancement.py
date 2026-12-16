@@ -181,7 +181,7 @@ def chronologie_d_une_requete(monkeypatch, chemin, corps):
     from app.services import email_service
 
     chronologie = []
-    monkeypatch.setattr(email_service, "_post_mailgun", lambda data, files=None, domain=None: chronologie.append("e-mail"))
+    monkeypatch.setattr(email_service.stalwart_service, "send_message", lambda data, files=None, signer=None: chronologie.append("e-mail"))
     contenu = json.dumps(corps).encode()
     corps_lu = False
 

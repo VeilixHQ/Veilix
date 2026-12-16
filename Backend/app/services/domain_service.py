@@ -1,4 +1,3 @@
-import json
 import logging
 import re
 import secrets
@@ -7,7 +6,6 @@ from types import SimpleNamespace
 
 import dns.exception
 import dns.resolver
-import httpx
 import idna
 from fastapi import HTTPException
 from sqlalchemy import inspect, or_
@@ -44,19 +42,8 @@ def _utc_now() -> datetime:
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
-def _eu_region() -> bool:
-    return ".eu." in config.MAILGUN_API_URL
-
-
-def _stalwart() -> bool:
-    return config.EMAIL_PROVIDER == "stalwart"
-
-
 def mx_hosts() -> list[str]:
-    if _stalwart():
-        return [config.CUSTOM_DOMAINS_MX_HOST]
-    suffix = "eu.mailgun.org" if _eu_region() else "mailgun.org"
-    return [f"mxa.{suffix}", f"mxb.{suffix}"]
+    return [config.CUSTOM_DOMAINS_MX_HOST]
 
 
 def normalize_domain(raw: str) -> str:
@@ -93,55 +80,8 @@ def _require_enabled() -> None:
         raise HTTPException(status_code=503, detail="CUSTOM_DOMAINS_UNAVAILABLE")
 
 
-def _mailgun_request(method: str, path: str, data: dict | None = None) -> dict | None:
-    if not config.MAILGUN_API_KEY:
-        return None
-    response = httpx.request(
-        method,
-        f"{config.MAILGUN_API_URL}{path}",
-        auth=("api", config.MAILGUN_API_KEY),
-        data=data,
-        timeout=httpx.Timeout(15.0, connect=5.0),
-    )
-    if response.status_code >= 400:
-        raise httpx.HTTPStatusError(f"HTTP {response.status_code}", request=response.request, response=response)
-    try:
-        return response.json()
-    except ValueError:
-        return {}
-
-
-def _sending_records(payload: dict | None) -> list[dict]:
-    records = []
-    for record in (payload or {}).get("sending_dns_records", []) or []:
-        if record.get("record_type") and record.get("name") and record.get("value"):
-            records.append({"type": record["record_type"], "name": record["name"], "value": record["value"]})
-    return records
-
-
-def _register_with_mailgun(domain: CustomDomain) -> None:
-    try:
-        payload = _mailgun_request("POST", "/v4/domains", {"name": domain.domain, "spam_action": "tag"})
-    except Exception as exc:
-        logger.error("Enregistrement du domaine auprès de Mailgun impossible : %s", type(exc).__name__)
-        return
-    if payload is None:
-        return
-    domain.mailgun_registered = True
-    domain.mailgun_records = json.dumps(_sending_records(payload))
-
-
-def unregister_from_mailgun(domain: CustomDomain) -> None:
-    if not domain.mailgun_registered:
-        return
-    try:
-        _mailgun_request("DELETE", f"/v3/domains/{domain.domain}")
-    except Exception as exc:
-        logger.error("Suppression du domaine chez Mailgun impossible : %s", type(exc).__name__)
-
-
 def ensure_dkim(db: Session, domain: CustomDomain) -> bool:
-    if not _stalwart() or domain.dkim_private_key:
+    if domain.dkim_private_key:
         return False
     if inspect(domain).persistent:
         db.refresh(domain, with_for_update=True)
@@ -163,12 +103,8 @@ def required_records(domain: CustomDomain) -> list[dict]:
         {"type": "TXT", "name": f"{VERIFICATION_HOST}.{domain.domain}", "value": f"{VERIFICATION_PREFIX}{domain.verification_token}", "purpose": "ownership"},
     ]
     records += [{"type": "MX", "name": domain.domain, "value": host, "priority": 10, "purpose": "receiving"} for host in mx_hosts()]
-    if _stalwart():
-        if domain.dkim_public_key:
-            records.append({"type": "TXT", "name": _dkim_name(domain), "value": dkim_service.dns_record(domain.dkim_public_key), "purpose": "sending"})
-        return records
-    stored = json.loads(domain.mailgun_records) if domain.mailgun_records else []
-    records += [{**record, "purpose": "sending"} for record in stored]
+    if domain.dkim_public_key:
+        records.append({"type": "TXT", "name": _dkim_name(domain), "value": dkim_service.dns_record(domain.dkim_public_key), "purpose": "sending"})
     return records
 
 
@@ -205,8 +141,6 @@ def dns_status(domain: CustomDomain) -> dict:
     expected = f"{VERIFICATION_PREFIX}{domain.verification_token}"
     ownership = bool(txt) and any(value.strip() == expected for value in txt)
     receiving = bool(mx) and all(host in set(mx) for host in mx_hosts()) and set(mx) <= set(mx_hosts())
-    if not _stalwart():
-        return {"ownership": ownership, "receiving": receiving, "sending": True, "lookup_failed": txt is None or mx is None}
     dkim = _resolve(_dkim_name(domain), "TXT") if domain.dkim_public_key else []
     sending = bool(dkim) and domain.dkim_public_key in dkim_service.published_keys(dkim)
     return {"ownership": ownership, "receiving": receiving, "sending": sending, "lookup_failed": txt is None or mx is None or dkim is None}
@@ -288,21 +222,6 @@ def _release_previous_claims(db: Session, domain: CustomDomain) -> None:
         logger.info("Adresses d'une ancienne réclamation libérées : %d.", released)
 
 
-def _release_previous_registration(domain: CustomDomain) -> None:
-    db = object_session(domain)
-    if db is None:
-        return
-    previous = (
-        db.query(CustomDomain)
-        .filter(CustomDomain.domain == domain.domain, CustomDomain.id != domain.id, CustomDomain.mailgun_registered.is_(True))
-        .all()
-    )
-    for other in previous:
-        unregister_from_mailgun(other)
-        other.mailgun_registered = False
-        other.mailgun_records = None
-
-
 def _complete(status: dict) -> bool:
     return status["ownership"] and status["receiving"] and status.get("sending", True)
 
@@ -315,16 +234,6 @@ def _apply_status(domain: CustomDomain, status: dict, now: datetime) -> str | No
         domain.dns_failures = 0
         if domain.verified_at is None:
             domain.verified_at = now
-        if _stalwart():
-            return None
-        if not domain.mailgun_registered:
-            _release_previous_registration(domain)
-            _register_with_mailgun(domain)
-        if domain.mailgun_registered:
-            try:
-                _mailgun_request("PUT", f"/v4/domains/{domain.domain}/verify")
-            except Exception as exc:
-                logger.error("Vérification Mailgun du domaine impossible : %s", type(exc).__name__)
         return None
     if domain.verified_at is None:
         return None
@@ -429,7 +338,6 @@ def remove_domain(db: Session, key: Key, domain_id: int) -> None:
     domain = get_domain(db, key, domain_id)
     if db.query(Alias.id).filter(Alias.domain_id == domain.id).first():
         raise HTTPException(status_code=409, detail="DOMAIN_IN_USE")
-    unregister_from_mailgun(domain)
     db.delete(domain)
     db.commit()
 
@@ -462,19 +370,8 @@ def normalize_local_part(raw: str) -> str:
     return value
 
 
-def sending_domain_for(db: Session, alias: Alias) -> str | None:
-    if not alias.domain_id:
-        return None
-    domain = db.get(CustomDomain, alias.domain_id)
-    if domain is None or domain.verified_at is None:
-        return None
-    if _stalwart():
-        return domain.domain if domain.dkim_private_key else None
-    return domain.domain if domain.mailgun_registered else None
-
-
 def signer_for(db: Session, alias: Alias) -> dkim_service.Signer | None:
-    if not _stalwart() or not alias.domain_id:
+    if not alias.domain_id:
         return None
     domain = db.get(CustomDomain, alias.domain_id)
     if domain is None or domain.verified_at is None or not domain.dkim_private_key:

@@ -56,9 +56,6 @@ sed -E \
 	-e 's/^KEK_PROVIDER=.*/KEK_PROVIDER=local/' \
 	-e 's/^BETA_SCHEDULER_ENABLED=.*/BETA_SCHEDULER_ENABLED=false/' \
 	-e 's/^LAUNCH_NOTIFY_ENABLED=.*/LAUNCH_NOTIFY_ENABLED=false/' \
-	-e 's/^MAILGUN_DOMAIN=$/MAILGUN_DOMAIN=essai.invalid/' \
-	-e 's/^MAILGUN_API_KEY=$/MAILGUN_API_KEY=essai/' \
-	-e 's/^MAILGUN_SIGNING_KEY=$/MAILGUN_SIGNING_KEY=essai/' \
 	"$here/app/env.example" > "$stack"
 
 compose up -d --wait db > /dev/null 2>&1 || fail "base indisponible"

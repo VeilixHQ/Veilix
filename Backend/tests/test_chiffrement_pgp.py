@@ -27,7 +27,7 @@ def paire():
 @pytest.fixture
 def envois_mime(monkeypatch):
     envoyes = []
-    monkeypatch.setattr(email_service, "_post_mailgun_mime", lambda to, mime, domain=None: envoyes.append((to, mime, domain)))
+    monkeypatch.setattr(email_service.stalwart_service, "send_mime", lambda to, mime, signer=None: envoyes.append((to, mime, signer)))
     return envoyes
 
 

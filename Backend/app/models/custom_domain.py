@@ -23,8 +23,6 @@ class CustomDomain(Base):
     verified_at = Column(DateTime, nullable=True)
     last_checked_at = Column(DateTime, nullable=True)
     dns_failures = Column(Integer, nullable=False, default=0, server_default="0")
-    mailgun_registered = Column(Boolean, nullable=False, default=False, server_default=false())
-    mailgun_records = Column(Text, nullable=True)
     dkim_selector = Column(String(63), nullable=True)
     dkim_private_key = Column(Text, nullable=True)
     dkim_public_key = Column(Text, nullable=True)

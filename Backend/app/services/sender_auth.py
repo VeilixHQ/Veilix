@@ -1,4 +1,3 @@
-import json
 import logging
 import re
 from email.utils import getaddresses, parseaddr
@@ -6,30 +5,15 @@ from email.utils import getaddresses, parseaddr
 import idna
 from publicsuffixlist import PublicSuffixList
 
-SPF_HEADER = "x-mailgun-spf"
-DKIM_RESULT_HEADER = "x-mailgun-dkim-check-result"
+SPF_HEADER = "x-veilix-spf"
+DKIM_RESULT_HEADER = "x-veilix-dkim"
 DKIM_SIGNATURE_HEADER = "dkim-signature"
-VERDICT_HEADERS = (SPF_HEADER, DKIM_RESULT_HEADER, "x-mailgun-sflag", "x-mailgun-sscore")
+VERDICT_HEADERS = (SPF_HEADER, DKIM_RESULT_HEADER, "x-veilix-spam-flag", "x-veilix-spam-score")
 
 DOMAIN_FORM = re.compile(r"^[a-z0-9_-]+(\.[a-z0-9_-]+)*$")
 
 logger = logging.getLogger("veilix.sender_auth")
 _SUFFIXES = PublicSuffixList()
-
-
-def parse_headers(raw) -> list[tuple[str, str]]:
-    if isinstance(raw, str):
-        try:
-            raw = json.loads(raw)
-        except ValueError:
-            return []
-    if not isinstance(raw, list):
-        return []
-    return [
-        (item[0], item[1])
-        for item in raw
-        if isinstance(item, (list, tuple)) and len(item) == 2 and all(isinstance(part, str) for part in item)
-    ]
 
 
 def _values(headers: list[tuple[str, str]], name: str) -> list[str]:
@@ -106,9 +90,9 @@ def with_trusted_verdicts(headers: list[tuple[str, str]], spf: str | None, dkim:
         trusted.append((SPF_HEADER, spf))
     if dkim:
         trusted.append((DKIM_RESULT_HEADER, dkim))
-    trusted.append(("x-mailgun-sflag", "Yes" if spam else "No"))
+    trusted.append(("x-veilix-spam-flag", "Yes" if spam else "No"))
     if score is not None:
-        trusted.append(("x-mailgun-sscore", f"{score:.2f}"))
+        trusted.append(("x-veilix-spam-score", f"{score:.2f}"))
     return trusted
 
 
@@ -213,9 +197,9 @@ def auto_submitted(headers: list[tuple[str, str]]) -> bool:
 
 
 def spam_verdict(headers: list[tuple[str, str]]) -> tuple[bool, float | None]:
-    flagged = any(value.lower() == "yes" for value in _values(headers, "x-mailgun-sflag"))
+    flagged = any(value.lower() == "yes" for value in _values(headers, "x-veilix-spam-flag"))
     scores = []
-    for value in _values(headers, "x-mailgun-sscore"):
+    for value in _values(headers, "x-veilix-spam-score"):
         try:
             scores.append(float(value))
         except ValueError:

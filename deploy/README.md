@@ -514,7 +514,7 @@ Le journal du service (`journalctl -u veilix-update`) dit ce qui a été tiré (
 
 ## 10. Messagerie avec Stalwart
 
-Stalwart remplace Mailgun pour la réception et l'envoi : les piles `prod` et `staging` sont passées à `EMAIL_PROVIDER=stalwart` le 13 décembre 2026. Dans le code, `stalwart` est le mode par défaut : une pile sans `EMAIL_PROVIDER` utilise Stalwart, et le retour à Mailgun demande `EMAIL_PROVIDER=mailgun` explicitement. Les routes de Mailgun (`/email/inbound`, `/email/events`) répondent `404` sans lire le corps tant que `EMAIL_PROVIDER` ne vaut pas `mailgun`. Retirez `MAILGUN_API_KEY` et `MAILGUN_SIGNING_KEY` des fichiers `prod.env` et `staging.env` : le gabarit `env.example` ne les contient plus.
+Stalwart assure seul la réception et l'envoi depuis le 13 décembre 2026 ; Mailgun a été retiré du code le 20 décembre 2026 (routes `/email/inbound` et `/email/events` supprimées, migration `0040_retrait_mailgun`). Les variables `EMAIL_PROVIDER` et `MAILGUN_*` ne sont plus lues : retirez-les des fichiers `prod.env` et `staging.env`.
 
 **Une seule instance pour prod et staging.** Le serveur n'a qu'une adresse IPv4 et le port 25 ne s'ouvre qu'une fois ; deux instances demanderaient une seconde IP et le double de mémoire. L'isolement passe par la configuration : un domaine, un compte d'envoi, une route de réception et un secret par environnement. Chaque API ne voit Stalwart que par son réseau `veilix-<pile>-mail`, interne (sans accès à Internet), créé par sa pile ; le compte d'envoi d'une pile ne peut envoyer qu'avec une adresse de son propre domaine. Le serveur HTTP de Stalwart (port 8080, joignable depuis ces réseaux) répond `403` à toute requête qui ne vient pas de `127.0.0.1` dans son conteneur, sauf `/.well-known/acme-challenge/` : les API n'atteignent ni l'interface ni l'API d'administration. La CLI (`docker compose --profile outils run cli`, qui partage le réseau du conteneur) et le contrôle de santé passent par `127.0.0.1` ; le port publié sur l'hôte ne sert plus que le défi ACME, l'interface web n'est donc pas utilisable par un tunnel SSH.
 
@@ -617,7 +617,7 @@ Pour `alias.staging.veilix.fr` d'abord, puis `alias.veilix.fr`. `mx.veilix.fr` a
 
 Pour `alias.veilix.fr`, mêmes enregistrements, DMARC inchangé (`p=reject; adkim=s; aspf=s`).
 
-Domaine des courriels du service (`notifications.staging.veilix.fr`, puis `notifications.veilix.fr`) : mêmes enregistrements MX, SPF, DKIM de Stalwart (même commande, `--where name=<domaine>`) et DKIM de TEM. DMARC d'abord en `p=none; adkim=s; aspf=s`, puis `p=reject; adkim=s; aspf=s` une fois les premiers envois vérifiés (`dkim=pass`, `spf=pass` et `dmarc=pass` dans les en-têtes reçus). Publiez SPF et DKIM **avant** de changer le MX, et gardez les enregistrements de Mailgun jusqu'à la fin de la période de retour arrière.
+Domaine des courriels du service (`notifications.staging.veilix.fr`, puis `notifications.veilix.fr`) : mêmes enregistrements MX, SPF, DKIM de Stalwart (même commande, `--where name=<domaine>`) et DKIM de TEM. DMARC d'abord en `p=none; adkim=s; aspf=s`, puis `p=reject; adkim=s; aspf=s` une fois les premiers envois vérifiés (`dkim=pass`, `spf=pass` et `dmarc=pass` dans les en-têtes reçus). Publiez SPF et DKIM **avant** de changer le MX.
 
 **Échéances.** Une politique laissée en `p=none` permet d'envoyer au nom du domaine sans être rejeté. Notez la date de chaque étape à côté de ce tableau, dans votre suivi :
 
@@ -666,7 +666,6 @@ L'`id` (20 caractères alphanumériques au plus) change à chaque modification d
 Dans `staging.env` (pour la production : `prod.env`, domaine `alias.veilix.fr`, secrets `*_PROD`) :
 
 ```bash
-EMAIL_PROVIDER=stalwart
 REPLY_DOMAIN=alias.staging.veilix.fr
 STALWART_SMTP_USER=bounces@alias.staging.veilix.fr
 STALWART_SMTP_PASSWORD=<SMTP_PASSWORD_STAGING de mail.env>
@@ -698,17 +697,9 @@ Pour essayer sur le staging, `CUSTOM_DOMAINS_TEST_ZONE=staging.veilix.fr` dans `
 
 Vérifications : un message envoyé depuis Gmail vers un alias arrive en boîte de réception avec un expéditeur réécrit ; la réponse depuis l'alias arrive avec `dkim=pass header.d=alias.…` et `dmarc=pass` ; un envoi vers une adresse inexistante met la destination en attente ; `journalctl CONTAINER_NAME=veilix-mail-stalwart-1` ne contient aucune adresse ni IP ; depuis l'extérieur, `nc -z mx.veilix.fr 8080` échoue.
 
-### Revenir à Mailgun
+### Retour arrière
 
-1. Remettre le MX du domaine sur Mailgun (`mxa.eu.mailgun.org` et `mxb.eu.mailgun.org`) et l'`include` de Mailgun dans le SPF.
-2. Attendre l'expiration du TTL, puis vérifier que la file de Stalwart est vide (sinon attendre : la réception interne n'écoute plus une fois l'API repassée sur Mailgun) :
-
-```bash
-cd /opt/veilix/deploy/mail && docker compose --env-file mail.env --profile outils run --rm -T cli query QueuedMessage --json
-```
-
-3. `EMAIL_PROVIDER=mailgun` dans le fichier de la pile, avec `MAILGUN_API_URL`, `MAILGUN_DOMAIN`, `MAILGUN_API_KEY` et `MAILGUN_SIGNING_KEY` remis, puis `docker compose --env-file prod.env up -d api`.
-4. Stalwart peut rester démarré ; pour l'arrêter : `docker compose --env-file mail.env down` (le volume, donc les clés DKIM, est conservé).
+Il n'y a plus de second fournisseur : en cas de panne de Stalwart, les messages restent dans la file des serveurs expéditeurs (jusqu'à 5 jours en général) le temps de rétablir le service. Arrêter Stalwart sans supprimer son volume conserve les clés DKIM : `docker compose --env-file mail.env down`.
 
 
 ## 11. Réglages GitHub des workflows

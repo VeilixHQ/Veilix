@@ -12,7 +12,7 @@ from app.db.session import SessionLocal
 from app.schemas.recovery import RecoveryCreate
 from app.services import api_token_service, key_service, recovery_service
 from tests.conftest import entetes, inscrire, jeton_de, lien_de_confirmation, nouvelle_cle
-from tests.test_domaines_personnalises import dns, mailgun_domaines
+from tests.test_domaines_personnalises import dns, domaines_actifs
 
 
 def moyen(kind="file"):
@@ -143,7 +143,7 @@ def test_le_renouvellement_annule_les_liens_de_confirmation_en_attente(client, e
     assert db.get(Alias, alias["id"]).status == "pending"
 
 
-def test_le_renouvellement_coupe_le_catch_all(client, emails, db, dns, mailgun_domaines):
+def test_le_renouvellement_coupe_le_catch_all(client, emails, db, dns, domaines_actifs):
     from tests.test_domaines_personnalises import destination_confirmee, domaine_verifie
     from tests.test_reception_et_reponses import recevoir
 
@@ -188,9 +188,9 @@ def test_l_echec_de_l_avis_ne_bloque_pas_le_renouvellement(client, monkeypatch):
     from app.services import email_service
 
     def panne(*args, **kwargs):
-        raise email_service.MailgunError("HTTP 500")
+        raise email_service.SendError("HTTP 500")
 
-    monkeypatch.setattr(email_service, "_post_mailgun", panne)
+    monkeypatch.setattr(email_service, "send_message", panne)
     cle = inscrire(client, plan="pack", contact_email="contact@example.com")
     nouvelle = nouvelle_cle()
     assert client.post("/key/rotate", headers=entetes(cle), json={"key_id": nouvelle}).status_code == 200
