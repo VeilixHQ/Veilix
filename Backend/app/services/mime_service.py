@@ -1,14 +1,19 @@
+import base64
+import binascii
+import quopri
 import re
 from dataclasses import dataclass, field
 from email import message_from_bytes, policy
+from email.header import decode_header, make_header
 from email.message import EmailMessage, Message
-from email.utils import formatdate, make_msgid
+from email.utils import formatdate, make_msgid, parseaddr
 
 from app.core import config
 
 OMITTED_HEADERS = {"message-id", "from", "to", "subject", "date", "mime-version", "content-type", "content-transfer-encoding"}
 MIME_TOKEN = re.compile(r"^[A-Za-z0-9!#$&^_.+-]{1,64}$")
 MAX_PART_DELIMITERS = 10000
+LINE_BREAKS = re.compile(r"[\r\n]+")
 
 
 class Unparseable(ValueError):
@@ -32,13 +37,20 @@ def _content_type(value: str | None) -> tuple[str, str]:
     return maintype, subtype
 
 
+def message_id_domain(sender: str | None) -> str:
+    domain = parseaddr(sender or "")[1].rpartition("@")[2].strip().lower().rstrip(".")
+    if domain and domain == config.SYSTEM_DOMAIN:
+        return domain
+    return config.SENDING_DOMAIN or config.DOMAIN
+
+
 def build_mime(data: dict, files: list | None = None) -> bytes:
     message = EmailMessage(policy=policy.SMTP)
     message["From"] = data["from"]
     message["To"] = data["to"]
     message["Subject"] = data.get("subject") or ""
     message["Date"] = formatdate()
-    message["Message-ID"] = data.get("h:Message-Id") or make_msgid(domain=config.SENDING_DOMAIN or config.DOMAIN)
+    message["Message-ID"] = data.get("h:Message-Id") or make_msgid(domain=message_id_domain(data["from"]))
     message["MIME-Version"] = "1.0"
     for key, value in data.items():
         if key.startswith("h:") and key[2:].strip().lower() not in OMITTED_HEADERS:
@@ -69,6 +81,18 @@ def _message_bytes(part: Message) -> bytes:
         return part.as_bytes(policy=policy.compat32)
 
 
+def _decoded_message(content: bytes, encoding: str) -> bytes:
+    encoding = encoding.strip().lower()
+    try:
+        if encoding == "base64":
+            return base64.b64decode(b"".join(content.split()))
+        if encoding == "quoted-printable":
+            return quopri.decodestring(content.lstrip(b"\r\n"))
+    except (binascii.Error, ValueError):
+        return content
+    return content
+
+
 def _attachments(message: Message, skipped: tuple) -> list[tuple[str, bytes, str]]:
     found = []
 
@@ -79,6 +103,7 @@ def _attachments(message: Message, skipped: tuple) -> list[tuple[str, bytes, str
         if content_type.startswith("message/"):
             inner = part.get_payload()
             content = _message_bytes(inner[0] if isinstance(inner, list) and inner else part)
+            content = _decoded_message(content, str(part.get("Content-Transfer-Encoding", "") or ""))
             found.append((part.get_filename() or f"message-{len(found) + 1}.eml", content, "application/octet-stream"))
             return
         if part.is_multipart():
@@ -92,6 +117,18 @@ def _attachments(message: Message, skipped: tuple) -> list[tuple[str, bytes, str
     return found
 
 
+def _header(message: Message, name: str) -> str:
+    try:
+        return LINE_BREAKS.sub(" ", str(message.get(name, "") or ""))
+    except (ValueError, TypeError, IndexError):
+        raw = next((value for key, value in message.raw_items() if key.strip().lower() == name.lower()), "")
+        try:
+            decoded = str(make_header(decode_header(str(raw))))
+        except (ValueError, LookupError, UnicodeError):
+            decoded = str(raw)
+        return LINE_BREAKS.sub(" ", decoded)
+
+
 def parse_message(raw: bytes) -> ParsedMessage:
     if raw.count(b"\n--") > MAX_PART_DELIMITERS:
         raise Unparseable("trop de parties MIME")
@@ -101,8 +138,8 @@ def parse_message(raw: bytes) -> ParsedMessage:
         html_part = message.get_body(("html",))
         return ParsedMessage(
             message=message,
-            subject=str(message.get("Subject", "") or ""),
-            from_header=str(message.get("From", "") or ""),
+            subject=_header(message, "Subject"),
+            from_header=_header(message, "From"),
             text=_text_of(text_part),
             html=_text_of(html_part),
             attachments=_attachments(message, (text_part, html_part)),
