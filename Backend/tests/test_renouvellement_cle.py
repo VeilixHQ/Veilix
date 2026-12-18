@@ -1,11 +1,16 @@
 import secrets
+import threading
 
 import pytest
+from fastapi import HTTPException
 
 from app.core.keys import stored_key_id
 from app.models.api_token import ApiToken
 from app.models.key import Key
 from app.models.recovery import RecoveryMethod
+from app.db.session import SessionLocal
+from app.schemas.recovery import RecoveryCreate
+from app.services import api_token_service, key_service, recovery_service
 from tests.conftest import entetes, inscrire, jeton_de, lien_de_confirmation, nouvelle_cle
 from tests.test_domaines_personnalises import dns, mailgun_domaines
 
@@ -205,3 +210,64 @@ def test_le_renouvellement_est_limite_par_compte(client, monkeypatch):
         if reponse.status_code == 200:
             cle = suivante
     assert codes == [200, 200, 200, 429]
+
+
+def _pendant_le_renouvellement(monkeypatch, action):
+    original = key_service._evict_previous_holder
+    concurrente: dict = {}
+
+    def dans_un_fil():
+        session = SessionLocal()
+        try:
+            concurrente["resultat"] = action(session)
+        except HTTPException as refus:
+            concurrente["resultat"] = refus.status_code
+        finally:
+            session.close()
+
+    def evincer_puis_laisser_passer(db, key_id):
+        resultat = original(db, key_id)
+        if "fil" not in concurrente:
+            concurrente["fil"] = threading.Thread(target=dans_un_fil)
+            concurrente["fil"].start()
+            concurrente["fil"].join(timeout=1)
+        return resultat
+
+    monkeypatch.setattr(key_service, "_evict_previous_holder", evincer_puis_laisser_passer)
+    return concurrente
+
+
+def _compte(session, cle):
+    return session.query(Key).filter(Key.key_id == stored_key_id(cle)).one()
+
+
+def test_un_jeton_cree_pendant_le_renouvellement_ne_lui_survit_pas(client, db, monkeypatch):
+    cle = inscrire(client, plan="pack")
+    concurrente = _pendant_le_renouvellement(monkeypatch, lambda session: api_token_service.create_token(session, _compte(session, cle), "Intrus")[1])
+    assert client.post("/key/rotate", headers=entetes(cle), json={"key_id": nouvelle_cle()}).status_code == 200
+    concurrente["fil"].join(timeout=10)
+    assert concurrente["resultat"] == 401
+    db.expire_all()
+    assert db.query(ApiToken).count() == 0
+
+
+def test_un_moyen_de_recuperation_ajoute_pendant_le_renouvellement_ne_lui_survit_pas(client, db, monkeypatch):
+    cle = inscrire(client, plan="pack")
+    concurrente = _pendant_le_renouvellement(monkeypatch, lambda session: recovery_service.add_method(session, _compte(session, cle), RecoveryCreate(**moyen())).id)
+    assert client.post("/key/rotate", headers=entetes(cle), json={"key_id": nouvelle_cle()}).status_code == 200
+    concurrente["fil"].join(timeout=10)
+    assert concurrente["resultat"] == 401
+    db.expire_all()
+    assert db.query(RecoveryMethod).count() == 0
+
+
+def test_un_second_renouvellement_avec_l_ancienne_cle_est_refuse(client, db, monkeypatch):
+    cle = inscrire(client, plan="pack")
+    intrus = nouvelle_cle()
+    concurrente = _pendant_le_renouvellement(monkeypatch, lambda session: key_service.rotate_key(session, _compte(session, cle), intrus))
+    titulaire = nouvelle_cle()
+    assert client.post("/key/rotate", headers=entetes(cle), json={"key_id": titulaire}).status_code == 200
+    concurrente["fil"].join(timeout=10)
+    assert concurrente["resultat"] == 409
+    assert client.post("/key/verify", json={"key_id": titulaire}).json()["exists"] is True
+    assert client.post("/key/verify", json={"key_id": intrus}).json()["exists"] is False

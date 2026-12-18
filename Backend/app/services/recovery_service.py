@@ -11,6 +11,7 @@ from app.core import config, webauthn
 from app.models.key import Key
 from app.models.recovery import RecoveryMethod, WebauthnChallenge
 from app.schemas.recovery import RecoveryCreate, UnlockRequest
+from app.services.key_service import lock_presented_key
 
 CHALLENGE_BYTES = 32
 
@@ -49,6 +50,7 @@ def check_new_methods(db: Session, methods: list[RecoveryCreate]) -> None:
 
 
 def add_method(db: Session, key: Key, body: RecoveryCreate) -> RecoveryMethod:
+    key = lock_presented_key(db, key)
     if db.query(RecoveryMethod).filter(RecoveryMethod.key_id == key.id).count() >= MAX_METHODS_PER_KEY:
         raise HTTPException(status_code=403, detail="RECOVERY_LIMIT")
     _check_public_key(body)
