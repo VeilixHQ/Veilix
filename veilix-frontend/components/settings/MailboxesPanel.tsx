@@ -71,7 +71,7 @@ export function MailboxesPanel({ limit, onToast, lang = 'fr' }: { limit: number 
               <div className="set-actions">
                 {!item.verified && <Button variant="secondary" size="sm" action="send" disabled={busy !== null} onClick={() => run(item.id, () => resendMailbox(item.id), text.linkResent(item.email))}>{text.resend}</Button>}
                 {!item.is_default && <Button variant="secondary" size="sm" disabled={busy !== null} onClick={() => run(item.id, () => setDefaultMailbox(item.id), text.defaultChanged)}>{text.setDefault}</Button>}
-                {item.aliases === 0 && <DeleteButton size="sm" label={text.remove} disabled={busy !== null} onClick={() => run(item.id, () => removeMailbox(item.id), text.removed)} />}
+                {item.aliases === 0 && <DeleteButton size="sm" label={text.remove} disabled={busy !== null} onClick={() => { if (window.confirm(text.removeConfirm(item.email))) run(item.id, () => removeMailbox(item.id), text.removed) }} />}
               </div>
             </li>
           ))}
