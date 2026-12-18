@@ -435,7 +435,11 @@ def send_reply_attachments_removed(to_email: str, alias_email: str, corresponden
             f"{_listing(filenames)}\n\n"
             "Retirez votre adresse de ces fichiers puis renvoyez-les si nécessaire."
         )
-        english.append(f"These attachments were removed because they contained your personal address:\n\n{_listing(filenames)}")
+        english.append(
+            "These attachments were removed because they contained your personal address:\n\n"
+            f"{_listing(filenames)}\n\n"
+            "Remove your address from these files, then send them again if needed."
+        )
     if unverifiable:
         french.append(
             "Ces pièces jointes ont été retirées car Veilix ne peut pas vérifier qu'elles ne contiennent pas votre adresse personnelle "
