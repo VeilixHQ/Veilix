@@ -146,7 +146,7 @@ def unlock(db: Session, body: UnlockRequest) -> RecoveryMethod:
         raise HTTPException(status_code=404, detail="RECOVERY_UNKNOWN")
     if record.kind == "passkey" and record.public_key:
         _verify_passkey(db, record, body)
-    elif needs_renewal(record) and config.PASSKEY_LEGACY_ACCEPTED_UNTIL and _now() >= config.PASSKEY_LEGACY_ACCEPTED_UNTIL:
+    elif needs_renewal(record) and (config.PASSKEY_LEGACY_ACCEPTED_UNTIL is None or _now() >= config.PASSKEY_LEGACY_ACCEPTED_UNTIL):
         raise HTTPException(status_code=410, detail="PASSKEY_RENEWAL_EXPIRED")
     record.last_used_at = _now()
     db.commit()
