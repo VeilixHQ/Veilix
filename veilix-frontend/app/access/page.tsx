@@ -286,7 +286,9 @@ function AccessContent() {
         setFileDownloaded(false)
         setFileStored(false)
         setStep('code')
-      } else if (error instanceof ApiError && (error.status === 409 || error.status === 429 || error.status === 400)) {
+      } else if (error instanceof ApiError && error.status === 429) {
+        showToast(lang === 'fr' ? 'Trop d’inscriptions en ce moment. Réessayez dans une heure.' : 'Too many signups right now. Try again in an hour.', 'error')
+      } else if (error instanceof ApiError && (error.status === 409 || error.status === 400)) {
         showToast(error.message, 'error')
       } else {
         showToast(lang === 'fr' ? 'Serveur inaccessible. Réessayez plus tard.' : 'Server unreachable. Try again later.', 'error')

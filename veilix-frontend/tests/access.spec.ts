@@ -89,7 +89,8 @@ test('télécharger à nouveau le fichier de récupération redonne le même fic
   expect((register?.body as { recovery?: { lookup_id?: string } }).recovery?.lookup_id).toBe(first.id)
 })
 
-async function inscriptionAvecFichier(page: import('@playwright/test').Page, reponse: { status: number; body: unknown }) {
+async function inscriptionAvecFichier(page: import('@playwright/test').Page, reponse: { status: number; body: unknown }, langue: 'fr' | 'en' = 'fr') {
+  const en = langue === 'en'
   await page.route(url => url.pathname === '/key/register', route => route.fulfill({
     status: route.request().method() === 'OPTIONS' ? 204 : reponse.status,
     headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' },
@@ -104,16 +105,16 @@ async function inscriptionAvecFichier(page: import('@playwright/test').Page, rep
   }))
   await page.goto('/access?mode=new')
   await settle(page)
-  await page.getByRole('checkbox', { name: /J’accepte les conditions d’utilisation/ }).check()
-  await page.getByRole('button', { name: 'Créer ma clé' }).click()
-  await expect(page.getByRole('heading', { name: 'Comment retrouver votre accès ?' })).toBeVisible()
-  const more = page.getByRole('button', { name: /Autres options/ })
+  await page.locator('#accept-cgu').check()
+  await page.getByRole('button', { name: en ? 'Create my key' : 'Créer ma clé' }).click()
+  await expect(page.getByRole('heading', { name: en ? 'How will you get back in?' : 'Comment retrouver votre accès ?' })).toBeVisible()
+  const more = page.getByRole('button', { name: en ? /Other options/ : /Autres options/ })
   if (await more.isVisible()) await more.click()
-  await page.getByRole('button', { name: /Fichier de récupération/ }).click()
-  await expect(page.getByText('Ce fichier suffit à ouvrir votre compte : gardez-le comme un mot de passe.', { exact: false })).toBeVisible()
-  await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: /^Télécharger le fichier$/ }).click()])
-  await page.getByRole('checkbox', { name: /J’ai rangé ce fichier en lieu sûr/ }).check()
-  await page.getByRole('button', { name: 'Continuer' }).click()
+  await page.getByRole('button', { name: en ? /Recovery file/ : /Fichier de récupération/ }).click()
+  await expect(page.getByText(en ? 'This file is enough to open your account: keep it like a password.' : 'Ce fichier suffit à ouvrir votre compte : gardez-le comme un mot de passe.', { exact: false })).toBeVisible()
+  await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: en ? /^Download the file$/ : /^Télécharger le fichier$/ }).click()])
+  await page.getByRole('checkbox', { name: en ? /I stored this file somewhere safe/ : /J’ai rangé ce fichier en lieu sûr/ }).check()
+  await page.getByRole('button', { name: en ? 'Continue' : 'Continuer' }).click()
 }
 
 test('un moyen de récupération refusé à l’inscription ramène au choix du moyen sans quitter la page', async ({ page, api }) => {
@@ -132,4 +133,12 @@ test('un moyen de récupération non enregistré impose la phrase de 12 mots ava
   await expect(page.getByRole('button', { name: 'Choisir un autre moyen de récupération' })).toHaveCount(0)
   await page.waitForTimeout(500)
   await expect(page).toHaveURL(/\/access/)
+})
+
+test('une inscription refusée faute de place pour l’heure s’explique en anglais aussi', async ({ page, api }) => {
+  void api
+  await page.goto('/robots.txt')
+  await page.evaluate(() => window.localStorage.setItem('veilix_lang', 'en'))
+  await inscriptionAvecFichier(page, { status: 429, body: { detail: "Trop d'inscriptions en ce moment. Réessayez dans une heure." } }, 'en')
+  await expect(page.getByText('Too many signups right now. Try again in an hour.')).toBeVisible()
 })

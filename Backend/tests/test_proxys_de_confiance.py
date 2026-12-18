@@ -76,3 +76,36 @@ def test_proxy_de_confiance_invalide_refuse_au_demarrage():
     resultat = _configuration(TRUSTED_PROXIES="172.20.0.0/16,pas-un-reseau")
     assert resultat.returncode != 0
     assert "TRUSTED_PROXIES" in resultat.stderr
+
+
+def _derriere_caddy():
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    return TestClient(app, client=("127.0.0.1", 40000))
+
+
+def test_limite_par_ip_non_contournee_par_un_prefixe_ipv6_plus_large(client, derriere_le_proxy):
+    client = _derriere_caddy()
+    codes = [
+        client.post("/key/check-code", json={"access_code": "VEILIX-PRIV-AAAAA-BBBBB"}, headers={"X-Real-IP": f"2001:db8:1:{numero:x}::1"}).status_code
+        for numero in range(41)
+    ]
+    assert 429 not in codes[:40]
+    assert codes[40] == 429
+    assert client.post("/key/check-code", json={"access_code": "VEILIX-PRIV-AAAAA-BBBBB"}, headers={"X-Real-IP": "2001:db8:2::1"}).status_code == 200
+
+
+def test_plafond_global_des_inscriptions_par_heure(client, derriere_le_proxy, monkeypatch):
+    from tests.conftest import code_d_acces, corps_d_inscription, nouvelle_cle
+
+    client = _derriere_caddy()
+    monkeypatch.setattr(config, "REGISTER_GLOBAL_PER_HOUR", 2)
+    refus = client.post("/key/register", json={"key_id": nouvelle_cle(), "accept_terms": True}, headers={"X-Real-IP": "198.51.100.1"})
+    assert refus.status_code == 403
+    codes = [
+        client.post("/key/register", json=corps_d_inscription(nouvelle_cle(), code_d_acces()), headers={"X-Real-IP": f"198.51.100.{10 + numero}"}).status_code
+        for numero in range(3)
+    ]
+    assert codes == [200, 200, 429]

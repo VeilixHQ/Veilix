@@ -1,5 +1,6 @@
 import hashlib
 import hmac
+import ipaddress
 import math
 import secrets
 
@@ -130,7 +131,25 @@ def enforce_daily_limit(key_id: str) -> None:
     )
 
 
+WIDE_IPV6_PREFIX = 48
+WIDE_IPV6_FACTOR = 4
+
+
+def _wide_ipv6_bucket(bucket: str) -> str | None:
+    try:
+        network = ipaddress.ip_network(bucket, strict=False)
+    except ValueError:
+        return None
+    if network.version != 6:
+        return None
+    return str(network.supernet(new_prefix=WIDE_IPV6_PREFIX))
+
+
 def ip_limit(scope: str, limit: int, window_seconds: int):
     def dependency(request: Request) -> None:
-        hit(scope, rate_bucket(request), limit, window_seconds, "Trop de requêtes. Réessayez plus tard.")
+        bucket = rate_bucket(request)
+        hit(scope, bucket, limit, window_seconds, "Trop de requêtes. Réessayez plus tard.")
+        wide = _wide_ipv6_bucket(bucket)
+        if wide:
+            hit(f"{scope}:wide", wide, limit * WIDE_IPV6_FACTOR, window_seconds, "Trop de requêtes. Réessayez plus tard.")
     return dependency
