@@ -75,6 +75,11 @@ def find_route(db: Session, token: str) -> tuple[Alias, str] | None:
     return alias, unseal(db, alias.key_id, route.sender_email, context=REPLY_SENDER)
 
 
+def correspondents(db: Session, alias: Alias) -> list[str]:
+    routes = db.query(ReplyRoute.sender_email).filter(ReplyRoute.alias_id == alias.id).order_by(ReplyRoute.id)
+    return sorted({unseal(db, alias.key_id, row[0], context=REPLY_SENDER) for row in routes})
+
+
 def _ban_fingerprint(address: str) -> str:
     return hash_email(f"reply-ban:{seat_identity(address)}")
 
