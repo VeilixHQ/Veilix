@@ -22,6 +22,8 @@ import {
 import { ApiError, BetaPhase, BillingInterval, BillingPlan, RecoveryPayload, billing, checkAccessCode, getBetaStatus, getPackAvailability, registerKey, verifyKey } from '@/lib/api'
 import { createPasskey, createRecoveryFile, recoveryErrorMessage, saveFile, unlockWithFile, unlockWithPasskey } from '@/lib/recovery'
 import { usePasskeyAvailable } from '@/hooks/usePasskeyAvailable'
+import { goToPayment } from '@/lib/payment'
+import { copySecret } from '@/lib/clipboard'
 import { useSignupOpen } from '@/hooks/useSignupOpen'
 import { T } from '@/lib/translations'
 import { BETA_RIGHTS, BETA_TERMS, EMAIL_PATTERN, betaRhythm } from '@/lib/beta'
@@ -198,7 +200,7 @@ function AccessContent() {
       const plan: BillingPlan = effectivePlan === 'pack' ? 'pack' : 'pro'
       const interval: BillingInterval = effectivePlan === 'pro-monthly' ? 'monthly' : 'yearly'
       const { url } = await billing.checkout(plan, interval)
-      window.location.assign(url)
+      goToPayment(url)
     } catch (error) {
       showToast(error instanceof ApiError ? error.message : (lang === 'fr' ? 'Paiement indisponible, réessayez depuis la page Tarifs.' : 'Payment unavailable, try again from the Pricing page.'), 'error')
       router.push('/pricing?paiement=requis')
@@ -250,6 +252,10 @@ function AccessContent() {
     try {
       const registered = await registerKey(identity.keyId, openSignup ? null : accessCode.trim(), needsContact ? contactEmail.trim() : undefined, recovery, additional)
       await saveIdentity({ keyId: identity.keyId, createdAt: identity.createdAt }, sharedDevice ? 'shared' : 'personal')
+      setIdentity(null)
+      setRevealed(false)
+      setConfirmWords({})
+      recoveryFileRef.current = null
       showToast(lang === 'fr' ? 'Clé créée avec succès' : 'Key created successfully', 'success')
       if (recovery && registered.recovery_saved === false) {
         showToast(lang === 'fr' ? "Moyen de récupération non enregistré : ajoutez-en un dans Paramètres, Récupération." : 'Recovery method not saved: add one in Settings, Recovery.', 'warning')
@@ -336,6 +342,7 @@ function AccessContent() {
         return
       }
       await saveIdentity(restored, sharedDevice ? 'shared' : 'personal')
+      setRestoreWords(Array(12).fill(''))
       showToast(lang === 'fr' ? 'Clé restaurée avec succès' : 'Key restored successfully', 'success')
       router.push('/dashboard')
     } catch {
@@ -676,6 +683,13 @@ function AccessContent() {
                 </p>
               </div>
               <div className="access-card">
+                {sharedDevice && (
+                  <Notice tone="warn">
+                    {lang === 'fr'
+                      ? 'Cet appareil est déclaré partagé : le fichier sera enregistré dans ses téléchargements. Déplacez-le sur une clé USB ou dans votre gestionnaire de mots de passe, puis supprimez-le de cet ordinateur.'
+                      : 'This device is marked as shared: the file will be saved to its downloads. Move it to a USB drive or your password manager, then delete it from this computer.'}
+                  </Notice>
+                )}
                 <Button variant={fileDownloaded ? 'secondary' : 'primary'} size="md" action="download" block onClick={handleFileDownload}>
                   {fileDownloaded
                     ? (lang === 'fr' ? 'Télécharger à nouveau' : 'Download again')
@@ -709,7 +723,7 @@ function AccessContent() {
 
               <div className="seed">
                 <ol className="seed__grid" data-hidden={!revealed || undefined} aria-hidden={!revealed || undefined}>
-                  {identity.seedPhrase.split(' ').map((word, i) => (
+                  {(revealed ? identity.seedPhrase.split(' ') : Array<string>(12).fill('••••••')).map((word, i) => (
                     <li key={i} className="seed__word">
                       <span className="seed__index">{i + 1}</span>
                       <span className="seed__text">{word}</span>
@@ -724,7 +738,7 @@ function AccessContent() {
                 )}
               </div>
 
-              {revealed && (
+              {revealed && !sharedDevice && (
                 <Button
                   variant="secondary"
                   action="copy"
@@ -734,14 +748,24 @@ function AccessContent() {
                   state={copiedSeed ? 'success' : 'idle'}
                   successLabel={t.access.copied}
                   onClick={() => {
-                    navigator.clipboard.writeText(identity.seedPhrase)
-                    setCopiedSeed(true)
-                    showToast(lang === 'fr' ? 'Phrase copiée' : 'Phrase copied', 'success')
-                    setTimeout(() => setCopiedSeed(false), 2000)
+                    copySecret(identity.seedPhrase).then(() => {
+                      setCopiedSeed(true)
+                      showToast(lang === 'fr' ? 'Phrase copiée, elle quittera le presse-papiers dans une minute' : 'Phrase copied, it will leave the clipboard in one minute', 'success')
+                      setTimeout(() => setCopiedSeed(false), 2000)
+                    }).catch(() => {
+                      showToast(lang === 'fr' ? 'Copie impossible : recopiez les mots à la main.' : 'Could not copy: write the words down by hand.', 'error')
+                    })
                   }}
                 >
                   {t.access.copyWords}
                 </Button>
+              )}
+              {revealed && sharedDevice && (
+                <p className="access-note">
+                  {lang === 'fr'
+                    ? 'Sur un appareil partagé, la copie est désactivée : notez les mots sur papier.'
+                    : 'On a shared device, copying is turned off: write the words down on paper.'}
+                </p>
               )}
 
               <div className="seed__warning">

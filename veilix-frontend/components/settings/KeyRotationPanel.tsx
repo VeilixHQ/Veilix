@@ -1,14 +1,42 @@
 'use client'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError, addRecoveryMethod, rotateKey, verifyKey } from '@/lib/api'
-import { VeilixIdentity, generateIdentity, getDeviceMode, saveIdentity } from '@/lib/crypto'
+import { VeilixIdentity, generateIdentity, getDeviceMode, getIdentity, holdSharedSession, saveIdentity } from '@/lib/crypto'
 import { createPasskey, createRecoveryFile, saveFile } from '@/lib/recovery'
 import { usePasskeyAvailable } from '@/hooks/usePasskeyAvailable'
 import { APP } from '@/lib/translations-app'
 import type { Lang } from '@/lib/translations'
 import { Button, Checkbox, Dialog, Notice } from '@/components/ui'
 
-type Step = 'idle' | 'confirm' | 'recovery' | 'phrase'
+type Step = 'idle' | 'confirm' | 'checking' | 'recovery' | 'phrase'
+type Outcome = 'accepted' | 'rejected' | 'unknown'
+
+const RECHECK_DELAYS_MS = [2000, 4000, 8000, 15000, 30000]
+const REJECTION_CONFIRM_MS = 1500
+
+function wait(ms: number) {
+  return new Promise(resolve => setTimeout(resolve, ms))
+}
+
+async function existsOrUnknown(keyId: string): Promise<boolean | null> {
+  try {
+    const result = await verifyKey(keyId)
+    return typeof result?.exists === 'boolean' ? result.exists : null
+  } catch {
+    return null
+  }
+}
+
+async function outcomeOf(next: string, previous: string | null): Promise<Outcome> {
+  const created = await existsOrUnknown(next)
+  if (created === true) return 'accepted'
+  if (created === false && previous && (await existsOrUnknown(previous)) === true) return 'rejected'
+  return 'unknown'
+}
+
+function explicitRefusal(error: unknown) {
+  return error instanceof ApiError && error.status >= 400 && error.status < 500
+}
 
 export function KeyRotationPanel({ lang, onToast, onRotated, onRecoveryCreated }: {
   lang: Lang
@@ -24,7 +52,10 @@ export function KeyRotationPanel({ lang, onToast, onRotated, onRecoveryCreated }
   const [identity, setIdentity] = useState<VeilixIdentity | null>(null)
   const [saveFailed, setSaveFailed] = useState(false)
   const [noted, setNoted] = useState(false)
-  const unfinished = busy || step === 'recovery' || step === 'phrase'
+  const [checking, setChecking] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  const pending = useRef<{ next: VeilixIdentity; previous: string | null } | null>(null)
+  const unfinished = busy || step === 'checking' || step === 'recovery' || step === 'phrase'
 
   useEffect(() => {
     if (!unfinished) return
@@ -33,43 +64,85 @@ export function KeyRotationPanel({ lang, onToast, onRotated, onRecoveryCreated }
       event.returnValue = ''
     }
     window.addEventListener('beforeunload', warn)
-    return () => window.removeEventListener('beforeunload', warn)
+    const release = holdSharedSession()
+    return () => {
+      window.removeEventListener('beforeunload', warn)
+      release()
+    }
   }, [unfinished])
 
   function label() {
     return `Veilix · ${new Date().toLocaleDateString(common.locale)}`
   }
 
-  async function acceptedDespite(error: unknown, keyId: string): Promise<boolean> {
-    if (error instanceof ApiError) return false
+  const accept = useCallback(async (next: VeilixIdentity) => {
+    pending.current = null
+    setIdentity(next)
+    let saved = true
     try {
-      const result = await verifyKey(keyId)
-      return result?.exists === true
+      await saveIdentity({ keyId: next.keyId, createdAt: next.createdAt }, getDeviceMode())
     } catch {
-      return false
+      saved = false
     }
-  }
+    setSaveFailed(!saved)
+    onRotated(next.keyId)
+    onToast(t.rotated, 'success')
+    setNoted(false)
+    setStep(saved ? 'recovery' : 'phrase')
+  }, [onRotated, onToast, t.rotated])
+
+  const abandon = useCallback(() => {
+    pending.current = null
+    setIdentity(null)
+    onToast(t.rotateFailed, 'error')
+    setStep('idle')
+  }, [onToast, t.rotateFailed])
+
+  const recheck = useCallback(async () => {
+    const current = pending.current
+    if (!current) return
+    setChecking(true)
+    try {
+      const outcome = await outcomeOf(current.next.keyId, current.previous)
+      if (pending.current !== current) return
+      if (outcome === 'accepted') await accept(current.next)
+      else if (outcome === 'rejected') abandon()
+      else setAttempt(value => value + 1)
+    } finally {
+      setChecking(false)
+    }
+  }, [accept, abandon])
+
+  useEffect(() => {
+    if (step !== 'checking') return
+    const timer = setTimeout(() => { void recheck() }, RECHECK_DELAYS_MS[Math.min(attempt, RECHECK_DELAYS_MS.length - 1)])
+    return () => clearTimeout(timer)
+  }, [step, attempt, recheck])
 
   async function rotate() {
     setBusy(true)
     try {
+      const previous = (await getIdentity())?.keyId ?? null
       const next = await generateIdentity()
       try {
         await rotateKey(next.keyId)
       } catch (error) {
-        if (!(await acceptedDespite(error, next.keyId))) throw error
+        if (explicitRefusal(error)) throw error
+        let outcome = await outcomeOf(next.keyId, previous)
+        if (outcome === 'rejected') {
+          await wait(REJECTION_CONFIRM_MS)
+          outcome = await outcomeOf(next.keyId, previous)
+        }
+        if (outcome === 'rejected') throw error
+        if (outcome === 'unknown') {
+          pending.current = { next, previous }
+          setIdentity(next)
+          setAttempt(0)
+          setStep('checking')
+          return
+        }
       }
-      setIdentity(next)
-      let saved = true
-      try {
-        await saveIdentity({ keyId: next.keyId, createdAt: next.createdAt }, getDeviceMode())
-      } catch {
-        saved = false
-      }
-      setSaveFailed(!saved)
-      onRotated(next.keyId)
-      onToast(t.rotated, 'success')
-      setStep(saved ? 'recovery' : 'phrase')
+      await accept(next)
     } catch (error) {
       if (error instanceof ApiError && error.message === 'ADMIN_KEY_ROTATION') onToast(t.rotateAdmin, 'error')
       else if (error instanceof ApiError && error.status === 429) onToast(t.rotateTooMany, 'error')
@@ -103,6 +176,7 @@ export function KeyRotationPanel({ lang, onToast, onRotated, onRecoveryCreated }
 
   async function addFile() {
     if (!identity) return
+    if (getDeviceMode() === 'shared' && !window.confirm(t.newRecoverySharedFile)) return
     setBusy(true)
     try {
       const { payload, file, filename } = await createRecoveryFile(identity.keyId, label())
@@ -141,6 +215,23 @@ export function KeyRotationPanel({ lang, onToast, onRotated, onRecoveryCreated }
         <ul className="set-bullets">
           {t.rotateConsequences.map(item => <li key={item}>{item}</li>)}
         </ul>
+      </Dialog>
+
+      <Dialog
+        open={step === 'checking'}
+        onClose={() => {}}
+        dismissible={false}
+        title={t.rotateCheckingTitle}
+        description={t.rotateCheckingText}
+        closeLabel={common.close}
+        footer={(
+          <Button variant="primary" size="md" action="refresh" loading={checking} pendingLabel={t.rotateCheckPending} onClick={() => { void recheck() }}>{t.rotateCheckNow}</Button>
+        )}
+      >
+        <ol className="set-phrase">
+          {identity?.seedPhrase.split(' ').map((word, index) => <li key={index}>{word}</li>)}
+        </ol>
+        {attempt > 0 && <p className="set-desc set-desc--flush" role="status">{t.rotateCheckRetry}</p>}
       </Dialog>
 
       <Dialog

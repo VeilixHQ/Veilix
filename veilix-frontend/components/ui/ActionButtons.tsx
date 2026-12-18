@@ -5,6 +5,7 @@ import { Check, Copy } from 'lucide-react'
 import { Button, type ButtonSize, type ButtonVariant } from './Button'
 import { announce } from './Toast'
 import { DeleteButton } from './DeleteButton'
+import { copySecret } from '@/lib/clipboard'
 
 type CopyProps = {
   value: string
@@ -14,18 +15,20 @@ type CopyProps = {
   appearance?: 'inline' | 'button'
   variant?: ButtonVariant
   size?: ButtonSize
+  sensitive?: boolean
   onCopied?: () => void
   onError?: () => void
 }
 
-export function CopyButton({ value, label = 'Copier', copiedLabel = 'Copié', ariaLabel, appearance = 'inline', variant = 'secondary', size = 'sm', onCopied, onError }: CopyProps) {
+export function CopyButton({ value, label = 'Copier', copiedLabel = 'Copié', ariaLabel, appearance = 'inline', variant = 'secondary', size = 'sm', sensitive = false, onCopied, onError }: CopyProps) {
   const [copied, setCopied] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current) }, [])
 
   async function copy() {
     try {
-      await navigator.clipboard.writeText(value)
+      if (sensitive) await copySecret(value)
+      else await navigator.clipboard.writeText(value)
       setCopied(true)
       announce(copiedLabel)
       onCopied?.()
