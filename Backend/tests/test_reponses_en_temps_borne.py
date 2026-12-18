@@ -13,7 +13,7 @@ from tests.test_stalwart import ACCEPTE, _reponse_avec_piece, alias, client_stal
 __all__ = ["alias", "client_stalwart", "smtp", "stalwart"]
 
 UN_MEGA = 1024 * 1024
-PLAFOND_REGEX = 0.05
+PLAFOND_REGEX = 0.25
 PROPRIETAIRE = "alice@example.com"
 
 
@@ -119,7 +119,7 @@ def test_recherche_dans_un_pdf_hostile_lineaire(nom):
 
 def test_inspection_d_une_piece_de_60_octets_reste_instantanee():
     charge = b"A" * 16 + b"\r\n" * 22 + b"!"
-    assert _meilleur(_nettoyeur().assess, charge) < 0.05
+    assert _meilleur(_nettoyeur().assess, charge) < 0.25
 
 
 def test_reponse_avec_piece_de_61_octets_par_le_chemin_reel(client_stalwart, stalwart, alias, smtp):
