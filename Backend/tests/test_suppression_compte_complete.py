@@ -4,10 +4,10 @@ from sqlalchemy import text
 
 from tests.conftest import entetes, inscrire
 from tests.outils_stalwart import RESULTATS_NEUTRES, RESULTATS_OK, avis_de_non_remise, creer_alias, livraison, livrer, message_brut
-from tests.test_domaines_personnalises import dns  # noqa: F401
-from tests.test_domaines_stalwart import domaine_verifie, domaines  # noqa: F401
+from tests.test_domaines_personnalises import dns
+from tests.test_domaines_stalwart import domaine_verifie, domaines
 from tests.test_recuperation import moyen
-from tests.test_stalwart import ACCEPTE, client_stalwart, smtp, stalwart  # noqa: F401
+from tests.test_stalwart import ACCEPTE, client_stalwart, smtp, stalwart
 
 DESTINATION = "camille.titulaire@example.com"
 SECONDE_BOITE = "camille.seconde@example.com"
@@ -83,7 +83,7 @@ def test_suppression_du_compte_ne_laisse_aucune_ligne(client_stalwart, stalwart,
     from app.core import rate_limit
     from app.core.keys import stored_key_id
     from app.db.base import Base
-    import app.models  # noqa: F401
+    import app.models
 
     initial = _contenu()
     cle, alias, adresse_de_reponse = _parcours(client_stalwart, stalwart, smtp, db, dns)

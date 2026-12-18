@@ -2,7 +2,7 @@ import pytest
 from sqlalchemy import event
 
 from tests.conftest import entetes, inscrire
-from tests.test_domaines_personnalises import catch_all_actif, dns, mailgun_domaines  # noqa: F401
+from tests.test_domaines_personnalises import catch_all_actif, dns, mailgun_domaines
 from tests.test_recuperation import moyen
 
 

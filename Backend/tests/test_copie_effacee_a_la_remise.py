@@ -2,7 +2,7 @@ import pytest
 
 from tests.outils_stalwart import AUTHSERV_ID, RESULTATS_NEUTRES, avis_de_non_remise, livraison, livrer
 from tests.test_bascule_envoi import PDF, _avis, _copies, _non_remis, _transferer
-from tests.test_stalwart import ACCEPTE, alias, client_stalwart, smtp, stalwart  # noqa: F401
+from tests.test_stalwart import ACCEPTE, alias, client_stalwart, smtp, stalwart
 
 
 def _avis_de_remise(remise, action="relayed", rapporteur=AUTHSERV_ID, enveloppe=None, destinataire=None):
