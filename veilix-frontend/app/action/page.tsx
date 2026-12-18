@@ -13,8 +13,15 @@ function subscribeToHash(onChange: () => void) {
   return () => window.removeEventListener('hashchange', onChange)
 }
 
+let capturedToken = ''
+
 function readToken(): string {
-  return new URLSearchParams(window.location.hash.replace(/^#/, '')).get('t') || ''
+  const fresh = new URLSearchParams(window.location.hash.replace(/^#/, '')).get('t')
+  if (fresh) {
+    capturedToken = fresh
+    window.history.replaceState(null, '', window.location.pathname)
+  }
+  return capturedToken
 }
 
 function readServerToken(): null {
