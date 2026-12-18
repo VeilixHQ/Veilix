@@ -131,6 +131,24 @@ test.describe('données hostiles renvoyées par l’API', () => {
     await expectInert(page)
   })
 
+  test('l’administration les affiche comme du texte', async ({ page }) => {
+    const phase = { open: true, capacity: 50, seats_taken: 1, waiting: 0, invited: 1, registered: 1, ends_at: null, opens_at: null, invite_url: `https://veilix.fr/beta?code=${SVG}` }
+    await serve(page, '/admin/beta', {
+      phases: { private: phase },
+      public_beta: { at: null, ends_at: null, open: false, signups: 0, awaiting_card: 0, trialing: 0, paying: 0, ended: 0, with_alias: 0, aliases: 0 },
+      launch: { at: null, opens_at: null, stage: 'closed', waitlist: 0, notify_enabled: false, billing_ready: false, signup_open: false },
+      metrics: { testers: 1 },
+      testers: [{ code_id: 7, phase: 'private', code_status: 'used', created_at: '2026-11-01T09:00:00Z', expires_at: '2026-12-01T09:00:00Z', used_at: null, contact: `camille${IMG}@exemple.fr`, key_id: 3, key_status: 'active', suspension_reason: null, feedback_due_at: null, reminded_at: null, feedback_count: 1, aliases: 0 }],
+    })
+    await serve(page, '/admin/beta/feedback', [{ id: 1, key_id: 3, submitted_at: '2026-11-10T09:00:00Z', is_final: false, answers: { [`question${SVG}`]: SCRIPT, liste: [IMG, LINK] } }])
+    await page.goto('/admin')
+    await expect(page.getByText(`camille${IMG}@exemple.fr`)).toBeVisible()
+    await expect(page.getByText(SCRIPT)).toBeVisible()
+    await expect(page.getByText(`question${SVG}`)).toBeVisible()
+    await expect(page.getByText(`https://veilix.fr/beta?code=${SVG}`)).toBeVisible()
+    await expectInert(page)
+  })
+
   test('un message d’erreur hostile de l’API s’affiche comme du texte', async ({ page }) => {
     await page.route(url => url.origin === API_ORIGIN && url.pathname === '/alias', route => route.request().method() === 'POST'
       ? route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, contentType: 'application/json', body: JSON.stringify({ detail: `Refus ${IMG}` }) })
