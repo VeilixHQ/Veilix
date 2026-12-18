@@ -1,5 +1,7 @@
 import { test, expect } from '@playwright/test'
+import { renderStatic } from './rendu'
 import { markdownLink } from '../lib/links'
+import { Markdown } from '../lib/markdown'
 
 const SITE = 'https://veilix.fr'
 
@@ -7,6 +9,20 @@ function links(source: string) {
   const href = source.match(/\]\(([^)]*)\)/)?.[1] ?? ''
   const link = markdownLink(href)
   return link ? [link.href] : []
+}
+
+function render(source: string) {
+  return renderStatic(Markdown, { source })
+}
+
+function hrefs(html: string) {
+  return [...html.matchAll(/href="([^"]*)"/g)].map(match => match[1].replace(/&amp;/g, '&'))
+}
+
+function expectInert(html: string) {
+  expect(html).not.toMatch(/<(script|img|iframe|object|embed|svg|style|meta|link)\b/i)
+  for (const tag of html.match(/<[a-z][^>]*>/gi) ?? []) expect(tag).not.toMatch(/\son[a-z]+\s*=/i)
+  for (const href of hrefs(html)) expect(href).toMatch(/^(\/(?![/\\])|https:\/\/)/)
 }
 
 const HOSTILE = [
@@ -37,6 +53,13 @@ const HOSTILE = [
 test.describe('liens Markdown', () => {
   for (const href of HOSTILE) {
     test(`le lien ${JSON.stringify(href)} ne mène jamais vers un autre hôte en se faisant passer pour interne`, () => {
+      const link = markdownLink(href)
+      if (link?.internal) expect(link.href).toMatch(/^\/(?![/\\])/)
+      else if (link) expect(link.href.startsWith('https://')).toBe(true)
+      else expect(link).toBeNull()
+      const html = render(`Voir [ici](${href}) maintenant.`)
+      expectInert(html)
+      if (!link) expect(hrefs(html)).toEqual([])
       for (const rendered of links(`Voir [ici](${href}) maintenant.`)) {
         const target = new URL(rendered, SITE)
         if (target.origin === SITE) {
@@ -70,5 +93,28 @@ test.describe('liens Markdown', () => {
     expect(markdownLink('https://github.com/VeilixHQ/Veilix')).toEqual({ href: 'https://github.com/VeilixHQ/Veilix', internal: false })
     expect(markdownLink('/\\evil.example')).toBeNull()
     expect(markdownLink('https:/\\evil.example')).toBeNull()
+  })
+
+  test('le rendu Markdown n’interprète jamais le HTML brut', () => {
+    const source = [
+      '<script>alert(1)</script>',
+      '<img src=x onerror=alert(1)>',
+      '**<svg onload=alert(1)>**',
+      '- <iframe src="javascript:alert(1)"></iframe>',
+      '> <a href="javascript:alert(1)">x</a>',
+      '### <style>body{}</style>',
+      '[clic](javascript:alert(1)) [data](data:text/html,x) [http](http://evil.example)',
+    ].join('\n\n')
+    const html = render(source)
+    expectInert(html)
+    expect(hrefs(html)).toEqual([])
+    expect(html).toContain('&lt;script&gt;')
+  })
+
+  test('le rendu Markdown garde les liens légitimes', () => {
+    const html = render('Voir [Sécurité](/securite) et [Source](https://github.com/VeilixHQ/Veilix).')
+    expectInert(html)
+    expect(hrefs(html)).toEqual(['/securite', 'https://github.com/VeilixHQ/Veilix'])
+    expect(html).toContain('rel="noopener noreferrer"')
   })
 })
