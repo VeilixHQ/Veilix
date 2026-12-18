@@ -478,7 +478,7 @@ export async function addRecoveryMethod(payload: RecoveryPayload): Promise<Recov
   return jsonOrThrow(await fetchWithAuth('/recovery', { method: 'POST', body: JSON.stringify(payload) }), 'Ajout impossible')
 }
 
-export async function rotateKey(newKeyId: string): Promise<{ recovery_methods_removed: number; api_tokens_revoked: number }> {
+export async function rotateKey(newKeyId: string): Promise<{ recovery_methods_removed: number; api_tokens_revoked: number; catch_alls_disabled: number }> {
   return jsonOrThrow(await fetchWithAuth('/key/rotate', { method: 'POST', body: JSON.stringify({ key_id: newKeyId }) }), 'Renouvellement impossible')
 }
 
