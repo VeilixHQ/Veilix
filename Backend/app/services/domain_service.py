@@ -247,6 +247,7 @@ def verify_domain(db: Session, key: Key, domain_id: int) -> tuple[CustomDomain, 
     status = dns_status(domain)
     if domain.verified_at is None and _complete(status) and _verified_elsewhere(db, domain.domain, key.id):
         raise HTTPException(status_code=409, detail="DOMAIN_TAKEN")
+    was_verified = domain.verified_at is not None
     _apply_status(domain, status, _utc_now())
     try:
         db.commit()
@@ -254,7 +255,22 @@ def verify_domain(db: Session, key: Key, domain_id: int) -> tuple[CustomDomain, 
         db.rollback()
         raise HTTPException(status_code=409, detail="DOMAIN_TAKEN")
     db.refresh(domain)
+    if not was_verified and domain.verified_at is not None:
+        _release_previous_claims(db, domain)
     return domain, status
+
+
+def _release_previous_claims(db: Session, domain: CustomDomain) -> None:
+    previous = db.query(CustomDomain.id).filter(
+        CustomDomain.domain == domain.domain,
+        CustomDomain.id != domain.id,
+        CustomDomain.key_id != domain.key_id,
+        CustomDomain.verified_at.is_(None),
+    )
+    released = db.query(Alias).filter(Alias.domain_id.in_(previous.scalar_subquery())).delete(synchronize_session=False)
+    db.commit()
+    if released:
+        logger.info("Adresses d'une ancienne réclamation libérées : %d.", released)
 
 
 def _release_previous_registration(domain: CustomDomain) -> None:
