@@ -1,4 +1,5 @@
 import base64
+import binascii
 import bz2
 import html as html_lib
 import io
@@ -34,6 +35,7 @@ INFLATE_WINDOW = 65536
 INFLATE_STEP = 1024 * 1024
 CONTAINER_MAGICS = (ZIP_MAGIC, PDF_MAGIC, *(magic for magic, _, _ in COMPRESSED_FORMATS))
 SHORT_DECODED_BYTES = 256
+TEXT_ENCODED_BYTES = 1024 * 1024
 REVEALS = "reveals"
 UNVERIFIABLE = "unverifiable"
 SIGNATURE = "signature"
@@ -348,6 +350,19 @@ def safe_filename(filename: str, fallback: str) -> str:
     return name[:MAX_FILENAME_LENGTH] or fallback
 
 
+def _text_decoded(value: bytes) -> list[bytes]:
+    compact = b"".join(value.split())
+    if len(compact) < 16 or len(compact) > TEXT_ENCODED_BYTES:
+        return []
+    found = []
+    for decoder in (binascii.unhexlify, lambda data: base64.b32decode(data, casefold=True), base64.b85decode, lambda data: base64.a85decode(data, adobe=data.startswith(b"<~"))):
+        try:
+            found.append(decoder(compact))
+        except (ValueError, binascii.Error):
+            continue
+    return found
+
+
 def _decoded(chunk: bytes) -> bytes:
     usable = len(chunk) - (len(chunk) % 4 == 1)
     try:
@@ -557,6 +572,8 @@ class Scrubber:
             if found is not None:
                 return found
         if _prefixed_zip(value) and self._inspect_zip(value, budget, depth):
+            return True
+        if any(self._inspect(data, budget, depth + 1, whole=False) for data in _text_decoded(value)):
             return True
         return self._inspect_encoded(value, budget, depth)
 

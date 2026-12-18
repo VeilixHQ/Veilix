@@ -144,6 +144,11 @@ FORMATS_REVELATEURS = {
     "lzma seul": ("n.lzma", lzma.compress(SECRET, format=lzma.FORMAT_ALONE), "application/octet-stream"),
     "zip avec prefixe": ("a.zip", _zip({"n.bin": SECRET}, prefixe=b"\x00\x00JUNK"), "application/zip"),
     "utf-32": ("n.bin", ADRESSE_REELLE.encode("utf-32-le"), "application/octet-stream"),
+    "fichier hexadecimal": ("n.txt", SECRET.hex().encode(), "application/octet-stream"),
+    "fichier hexadecimal en lignes": ("n.txt", b"\n".join(SECRET.hex().encode()[i:i + 64] for i in range(0, len(SECRET) * 2, 64)), "text/plain"),
+    "fichier base32": ("n.b32", base64.b32encode(SECRET), "application/octet-stream"),
+    "fichier base85": ("n.b85", base64.b85encode(SECRET), "application/octet-stream"),
+    "fichier ascii85": ("n.a85", base64.a85encode(SECRET), "application/octet-stream"),
     "html piece jointe entites": ("page.bin", b"<p>&#97;lice&#64;example.com</p>", "application/octet-stream"),
     "html piece jointe balises": ("page.html", b"<p>alice<span title='a>b'>@exam</span>ple.com</p>", "text/html"),
 }
@@ -155,6 +160,20 @@ def test_format_peu_courant_revelant_l_adresse_retire(nom):
     assert ADRESSE_REELLE.encode() not in piece[1]
     retenue, verdict = _nettoyeur().screen(piece, 1)
     assert retenue is None and verdict is not None
+
+
+def test_fichier_encode_volumineux_inspecte_en_temps_borne():
+    import time
+
+    contenu = base64.b85encode(bytes(range(256)) * 40_000)
+    debut = time.perf_counter()
+    _nettoyeur().screen(("n.b85", contenu, "application/octet-stream"), 1)
+    assert time.perf_counter() - debut < 0.5
+
+
+def test_texte_ordinaire_sans_adresse_conserve():
+    piece = ("notes.txt", "Compte rendu de la réunion du 3 mars. Rien à signaler.\n".encode() * 200, "text/plain")
+    assert _nettoyeur().screen(piece, 1)[1] is None
 
 
 def test_pdf_ordinaire_sans_adresse_conserve():
