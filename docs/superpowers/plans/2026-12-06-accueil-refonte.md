@@ -18,7 +18,7 @@
 - Aucune nouvelle dépendance npm ; aucun changement de backend, d'API, d'authentification ou de paiement ; `/beta` inchangé.
 - Libellé principal identique partout : `signupOpen ? t.cta1 : t.waitlist.cta`, lien `startHref(signupOpen)`.
 - Zéro violation axe-core ; aucun débordement horizontal à 360, 390 et 1280 px ; `prefers-reduced-motion` respecté.
-- Commits signés `VeilixHQ <unknown.13kr@gmail.com>`, titres courts en français, aucune mention de l'outil.
+- Commits signés avec l’identité publique du projet (voir la charte), titres courts en français, aucune mention de l'outil.
 
 ## Review Focus
 

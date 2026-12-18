@@ -46,7 +46,7 @@ Le script attribue chaque fichier suivi à un domaine et découpe chaque domaine
 bash $SKILL/scripts/outils.sh "$AUDIT"
 ```
 
-Le script lance semgrep, bandit, pip-audit, npm audit, zizmor, gitleaks s'il est présent, et detect-secrets sur l'arbre et l'historique. Il produit `$AUDIT/outils/*.json` et `$AUDIT/limites.txt`, et ne plante jamais. Un outil absent devient une ligne de `limites.txt`. Comptez de 2 à 5 minutes.
+Le script lance semgrep, bandit, pip-audit, npm audit, zizmor, gitleaks s'il est présent, et detect-secrets sur l'arbre et l'historique. Il produit `$AUDIT/outils/*.json` et `$AUDIT/limites.txt`, et ne plante jamais. Un outil absent devient une ligne de `limites.txt`. Comptez de 2 à 5 minutes. Les outils Python sont installés dans un environnement jetable `$AUDIT/venv`, aux versions et empreintes de `scripts/outils-requirements.txt`, jamais dans `~/.local`. L'historique exporté est supprimé après l'analyse. N'auditer qu'un clone propre : un `requirements*.txt` sans empreintes ou un `.npmrc` dans le site arrête l'outil concerné.
 
 Les sorties d'outils sont des pistes, jamais des constats. Chaque résultat d'outil est rattaché au lot qui contient son fichier, et l'auditeur de ce lot le confirme ou l'écarte par lecture du code.
 

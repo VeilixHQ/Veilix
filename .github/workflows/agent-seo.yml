@@ -37,18 +37,20 @@ jobs:
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
-          node-version: '22'
+          node-version: '22.24.0'
 
-      - name: Outils de l'agent
-        run: npm install -g @anthropic-ai/claude-code@2.1.322
-
-      - name: Copie protégée des scripts et réglages
+      - name: Copie protégée des scripts, réglages et outils
         run: |
-          sudo mkdir -p /opt/agent-seo
-          sudo cp .github/agent-seo/run.sh .github/agent-seo/scope-check.mjs .github/agent-seo/seo-check.mjs .github/agent-seo/guard.json .github/agent-seo/prompt.md .github/agent-seo/claude-settings.json /opt/agent-seo/
+          sudo mkdir -p /opt/agent-seo/agent
+          sudo cp .github/agent-seo/run.sh .github/agent-seo/fonctions.sh .github/agent-seo/scope-check.mjs .github/agent-seo/analyse-code.mjs .github/agent-seo/commun.mjs .github/agent-seo/brief-check.mjs .github/agent-seo/seo-check.mjs .github/agent-seo/guard.json .github/agent-seo/prompt.md .github/agent-seo/claude-settings.json .github/agent-seo/package.json .github/agent-seo/package-lock.json /opt/agent-seo/
+          sudo cp .github/agent-seo/agent/package.json .github/agent-seo/agent/package-lock.json /opt/agent-seo/agent/
           sudo cp .git/config /opt/agent-seo/git-config
+          sudo env "PATH=$PATH" npm ci --prefix /opt/agent-seo --ignore-scripts --no-audit --no-fund
+          sudo env "PATH=$PATH" npm ci --prefix /opt/agent-seo/agent --ignore-scripts --no-audit --no-fund
+          sudo env "PATH=$PATH" node /opt/agent-seo/agent/node_modules/@anthropic-ai/claude-code/install.cjs
           sudo chown -R root:root /opt/agent-seo
           sudo chmod -R a+rX,go-w /opt/agent-seo
+          echo /opt/agent-seo/agent/node_modules/.bin >> "$GITHUB_PATH"
 
       - name: Utilisateurs isolés pour l'agent et la compilation
         run: |
@@ -67,10 +69,13 @@ jobs:
           mkdir -p .agent-seo
           URL="${BRIEF_URL_INPUT:-$BRIEF_URL_SECRET}"
           [ -z "$URL" ] && exit 0
+          hote() { node -e 'console.log(new URL(process.argv[1]).host)' -- "$1" 2>/dev/null; }
           if [ "$URL" = "$BRIEF_URL_SECRET" ]; then
-            printf 'header = "Authorization: Bearer %s"\n' "$BRIEF_TOKEN" | curl -fsS -m 60 --proto '=https' -K - "$URL" -o .agent-seo/brief.json || echo "Brief indisponible, l'agent travaille sur son propre audit"
+            printf 'header = "Authorization: Bearer %s"\n' "$BRIEF_TOKEN" | curl -fsS -m 60 --max-filesize 1000000 --proto '=https' -K - "$URL" -o .agent-seo/brief.json || echo "Brief indisponible, l'agent travaille sur son propre audit"
+          elif [ -n "$BRIEF_URL_SECRET" ] && [ -n "$(hote "$URL")" ] && [ "$(hote "$URL")" = "$(hote "$BRIEF_URL_SECRET")" ]; then
+            curl -fsS -m 60 --max-filesize 1000000 --proto '=https' "$URL" -o .agent-seo/brief.json || echo "Brief indisponible, l'agent travaille sur son propre audit"
           else
-            curl -fsS -m 60 --proto '=https' "$URL" -o .agent-seo/brief.json || echo "Brief indisponible, l'agent travaille sur son propre audit"
+            echo "Adresse du brief refusée : seul l'hôte du brief habituel est accepté"
           fi
 
       - name: Passages de l'agent avec vérification
