@@ -39,6 +39,8 @@ def check(body: CheckCodeRequest, db: Session = Depends(get_db)):
 
 @router.post("/key/register", response_model=KeyResponse, dependencies=[Depends(ip_limit("register", 20, 3600))])
 def register(body: RegisterKeyRequest, db: Session = Depends(get_db)):
+    methods = [method for method in (body.recovery, body.additional_recovery) if method]
+    recovery_service.check_new_methods(db, methods)
     code = (body.access_code or "").strip()
     if code:
         key = register_with_code(db, body.key_id, code, body.contact_email, body.accept_terms)
@@ -48,9 +50,7 @@ def register(body: RegisterKeyRequest, db: Session = Depends(get_db)):
         raise HTTPException(status_code=403, detail="Un code d'accès est nécessaire jusqu'au lancement officiel.")
     acquisition_service.record_safely(db, "register", body.channel)
     recovery_saved = None
-    for method in (body.recovery, body.additional_recovery):
-        if not method:
-            continue
+    for method in methods:
         try:
             recovery_service.add_method(db, key, method)
             recovery_saved = recovery_saved is not False
