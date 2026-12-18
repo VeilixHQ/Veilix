@@ -144,3 +144,13 @@ def forget_messages(owners: list[str]) -> int:
         return 0
     with engine.begin() as conn:
         return conn.execute(_FORGET_MESSAGES, {"owners": owners}).rowcount
+
+
+def purge_messages() -> int:
+    with engine.begin() as conn:
+        return conn.execute(_PURGE_MESSAGES, {"age": MESSAGE_RETENTION_SECONDS}).rowcount
+
+
+def purge_tokens() -> int:
+    with engine.begin() as conn:
+        return conn.execute(_PURGE_TOKENS, {"age": MAX_SIGNATURE_AGE_SECONDS}).rowcount
