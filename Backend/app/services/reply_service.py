@@ -3,7 +3,6 @@ import hmac
 import string
 
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import HMAC_SECRET, REPLY_DOMAIN
@@ -37,15 +36,23 @@ def route_hash(alias_id: int, sender: str) -> str:
     return _token_hash(_token(alias_id, sender))
 
 
+def _store_route(db: Session, alias: Alias, token_hash: str, sender: str) -> bool:
+    statement = (
+        insert(ReplyRoute)
+        .values(alias_id=alias.id, token_hash=token_hash, sender_email=seal(db, alias.key_id, sender, REPLY_SENDER)[0])
+        .on_conflict_do_nothing(index_elements=[ReplyRoute.token_hash])
+        .returning(ReplyRoute.id)
+    )
+    stored = db.execute(statement).first()
+    db.commit()
+    return stored is not None
+
+
 def reply_address(db: Session, alias: Alias, sender: str) -> str:
     token = _token(alias.id, sender)
     token_hash = _token_hash(token)
     if not db.query(ReplyRoute.id).filter(ReplyRoute.token_hash == token_hash).first():
-        db.add(ReplyRoute(alias_id=alias.id, token_hash=token_hash, sender_email=seal(db, alias.key_id, sender, REPLY_SENDER)[0]))
-        try:
-            db.commit()
-        except IntegrityError:
-            db.rollback()
+        _store_route(db, alias, token_hash, sender)
     return f"{REPLY_PREFIX}{token}@{REPLY_DOMAIN}"
 
 
