@@ -384,6 +384,14 @@ for compte, mot_de_passe, enveloppe, attendu in (
     code = expediteur_refuse(compte, mot_de_passe, enveloppe)
     if code != attendu:
         echec(f"port 587 : {compte or 'sans authentification'} avec l'enveloppe « {enveloppe} » : {code} au lieu de {attendu}")
+with smtplib.SMTP("stalwart", 587, local_hostname="veilix-api", timeout=120) as smtp:
+    smtp.ehlo("veilix-api")
+    if not smtp.has_extn("dsn"):
+        echec("port 587 : extension DSN absente, les copies de relais ne seraient pas effacées à la remise")
+with smtplib.SMTP("stalwart", 25, local_hostname="mta.example.org", timeout=120) as smtp:
+    smtp.ehlo("mta.example.org")
+    if smtp.has_extn("dsn"):
+        echec("port 25 : extension DSN proposée aux expéditeurs extérieurs")
 if [a["Address"] for a in entre_piles["To"]] != [alias] or not entre_piles["ReturnPath"].endswith(f"@{domaine_staging}"):
     echec("message d'une autre pile remis sans passer par le relais sortant")
 
