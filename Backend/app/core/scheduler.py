@@ -4,12 +4,24 @@ import logging
 from sqlalchemy import text
 from starlette.concurrency import run_in_threadpool
 
-from app.core import config, rate_limit
+from app.core import config, mailgun, rate_limit
 from app.db.session import SessionLocal, engine
 
 logger = logging.getLogger("veilix.scheduler")
 
 LOCK_ID = 7_402_917
+PURGE_INTERVAL_SECONDS = 60
+
+
+def _purges() -> tuple:
+    from app.services import relay_service
+
+    return (
+        ("relay_copies_purged", "de la purge des copies de secours", relay_service.purge_expired),
+        ("inbound_messages_purged", "de la purge des empreintes de messages", mailgun.purge_messages),
+        ("webhook_tokens_purged", "de la purge des jetons de webhook", mailgun.purge_tokens),
+        ("rate_limits_purged", "de la purge des compteurs de limitation", rate_limit.purge_expired),
+    )
 
 
 def _tasks(db) -> tuple:
@@ -19,7 +31,7 @@ def _tasks(db) -> tuple:
         (None, "des tâches bêta", lambda: beta_service.tick(db)),
         ("digests", "des rapports hebdomadaires", lambda: digest_service.send_due(db)),
         ("domains", "de la revérification des domaines", lambda: domain_service.reverify_domains(db)),
-        ("rate_limits_purged", "de la purge des compteurs de limitation", rate_limit.purge_expired),
+        *_purges(),
     )
 
 
@@ -55,6 +67,16 @@ def _locked(work) -> dict | None:
             conn.commit()
 
 
+def purge_once() -> dict:
+    report = {}
+    for name, label, task in _purges():
+        try:
+            report[name] = task()
+        except Exception as exc:
+            logger.error("Échec %s : %s", label, type(exc).__name__)
+    return report
+
+
 def run_once() -> dict | None:
     return _locked(_run_tasks)
 
@@ -74,3 +96,12 @@ async def run_forever() -> None:
         except Exception as exc:
             logger.error("Échec des tâches bêta : %s", type(exc).__name__)
         await asyncio.sleep(config.BETA_SCHEDULER_INTERVAL_SECONDS)
+
+
+async def purge_forever() -> None:
+    while True:
+        try:
+            await run_in_threadpool(purge_once)
+        except Exception as exc:
+            logger.error("Échec des purges : %s", type(exc).__name__)
+        await asyncio.sleep(PURGE_INTERVAL_SECONDS)

@@ -1,4 +1,3 @@
-import asyncio
 import hashlib
 import hmac
 import logging
@@ -12,7 +11,6 @@ from email.parser import BytesHeaderParser
 import dns.exception
 import dns.resolver
 from sqlalchemy.orm import Session
-from starlette.concurrency import run_in_threadpool
 
 from app.core import config, envelope
 from app.core.owners import address_owner
@@ -23,7 +21,6 @@ logger = logging.getLogger("veilix.relay")
 
 COPY_LIFETIME = timedelta(minutes=10)
 COPY_PURPOSE = "relay_copies.payload"
-PURGE_INTERVAL_SECONDS = 60
 MX_CACHE_SECONDS = 3600
 MX_CACHE_MAX_ENTRIES = 5000
 MX_LOOKUP_SECONDS = 2.0
@@ -224,12 +221,3 @@ def purge_expired() -> int:
         removed = _purge(db)
         db.commit()
         return removed
-
-
-async def purge_forever() -> None:
-    while True:
-        try:
-            await run_in_threadpool(purge_expired)
-        except Exception as exc:
-            logger.error("Purge des copies de secours impossible : %s.", type(exc).__name__)
-        await asyncio.sleep(PURGE_INTERVAL_SECONDS)
