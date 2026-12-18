@@ -109,3 +109,62 @@ def test_les_copies_de_la_base_n_emportent_pas_les_copies_de_secours_des_message
         assert appels, script
         for ligne in appels:
             assert "--exclude-table-data=public.relay_copies" in ligne, script
+
+
+def _unite(nom):
+    reglages = {}
+    for ligne in (DEPLOY / "host" / nom).read_text().splitlines():
+        if "=" in ligne and not ligne.startswith(("#", "[")):
+            cle, valeur = ligne.split("=", 1)
+            reglages.setdefault(cle, []).append(valeur)
+    return reglages
+
+
+def _duree_en_jours(valeur):
+    nombre = re.fullmatch(r"(\d+)day", valeur)
+    assert nombre, valeur
+    return int(nombre.group(1))
+
+
+def test_le_journal_systeme_ne_garde_rien_plus_de_sept_jours():
+    journal = {cle: valeurs[-1] for cle, valeurs in _unite("journald.conf").items()}
+    assert 2 * _duree_en_jours(journal["MaxFileSec"]) + _duree_en_jours(journal["MaxRetentionSec"]) <= 7
+
+
+def test_docker_ne_produit_pas_de_vidage_memoire():
+    limites = json.loads((DEPLOY / "host" / "daemon.json").read_text())["default-ulimits"]["core"]
+    assert limites == {"Name": "core", "Hard": 0, "Soft": 0}
+
+
+def test_le_pare_feu_borne_les_connexions_et_ferme_les_metadonnees_aux_conteneurs():
+    regles = (DEPLOY / "host" / "firewall.nft").read_text()
+    assert "udp dport 443" not in regles
+    transfert = re.search(r"chain forward \{(.*?)\n\t\}", regles, re.S)
+    assert transfert
+    assert re.search(r"type filter hook forward priority -\d+; policy accept;", transfert.group(1))
+    assert "ip daddr 169.254.0.0/16 drop" in transfert.group(1)
+    for famille in ("ip saddr", "ip6 saddr"):
+        assert re.search(r"tcp dport \{ 80, 443 \} ct state new add @\w+ \{ " + famille + r" ct count over \d+ \} reject with tcp reset", regles)
+
+
+def test_le_pare_feu_echoue_ferme_et_alerte():
+    unite = _unite("veilix-firewall.service")
+    assert unite["ExecStart"] == ["/usr/sbin/nft -f /etc/veilix/firewall.nft"]
+    assert unite["ExecStartPre"] == ["/usr/sbin/nft -c -f /etc/veilix/firewall.nft"]
+    assert "ExecStop" not in unite
+    assert unite["OnFailure"] == ["veilix-alerte@%n.service"]
+    assert unite["CapabilityBoundingSet"] == ["CAP_NET_ADMIN"]
+    assert unite["ProtectSystem"] == ["strict"]
+    assert unite["NoNewPrivileges"] == ["yes"]
+    alerte = _unite("veilix-alerte@.service")
+    assert "network-online.target" in alerte["After"][0].split()
+    assert alerte["EnvironmentFile"] == ["/etc/veilix/alerte.env"]
+
+
+def test_les_services_de_l_hote_sont_confines():
+    for nom, systeme in (("veilix-backup.service", "strict"), ("veilix-update.service", "full")):
+        unite = _unite(nom)
+        assert unite["ProtectSystem"] == [systeme], nom
+        for cle in ("NoNewPrivileges", "PrivateTmp", "ProtectKernelTunables", "ProtectKernelModules", "ProtectControlGroups", "RestrictSUIDSGID", "LockPersonality"):
+            assert unite.get(cle) == ["yes"], (nom, cle)
+    assert _unite("veilix-backup.service")["ProtectHome"] == ["read-only"]
