@@ -2,6 +2,7 @@
 	admin unix//config/caddy-admin.sock
 	order abort before basic_auth
 	servers {
+		protocols h1 h2
 		timeouts {
 			read_header 10s
 			read_body 30s
@@ -26,6 +27,16 @@
 (site) {
 	header -Server
 	header >Strict-Transport-Security "max-age=31536000; includeSubDomains"
+	header ?Content-Security-Policy "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+	header ?Cross-Origin-Resource-Policy "same-origin"
+	header ?Cross-Origin-Opener-Policy "same-origin"
+	header ?Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=(), display-capture=(), browsing-topics=()"
+	header ?Referrer-Policy "no-referrer"
+	header ?X-Content-Type-Options "nosniff"
+	header ?X-Frame-Options "DENY"
+	request_body {
+		max_size 1MiB
+	}
 	encode zstd gzip
 	reverse_proxy 127.0.0.1:{args[0]}
 }
@@ -51,10 +62,16 @@
 (api) {
 	@stalwart path /email/inbound/stalwart /email/inbound/stalwart/*
 	respond @stalwart 404
+	@admin_outside {
+		path /admin /admin/* /stats /stats/*
+		not remote_ip {$ADMIN_ALLOWED_IPS:0.0.0.0/0 ::/0}
+	}
+	respond @admin_outside 404
 	import body_limit
 	header -Server
 	header >Strict-Transport-Security "max-age=31536000; includeSubDomains"
 	reverse_proxy 127.0.0.1:{args[0]} {
+		request_buffers 2MiB
 		header_up X-Real-IP {remote_host}
 		header_down -Server
 	}

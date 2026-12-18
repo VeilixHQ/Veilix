@@ -52,7 +52,7 @@ db_roles
 docker exec -i "$db" psql -q -v ON_ERROR_STOP=1 -U veilix_app -d veilix <<'SQL'
 CREATE TABLE public.comptes (id serial PRIMARY KEY, nom text NOT NULL);
 INSERT INTO public.comptes (nom) VALUES ('alice'), ('bruno'), ('chloe');
-CREATE TABLE public.alembic_version (version_num varchar(32) PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS public.alembic_version (version_num varchar(32) PRIMARY KEY);
 INSERT INTO public.alembic_version VALUES ('0031');
 SQL
 
