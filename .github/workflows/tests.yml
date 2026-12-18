@@ -66,6 +66,7 @@ jobs:
         with:
           persist-credentials: false
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends age
+      - run: sudo apt-get install -y --no-install-recommends nftables && sudo nft -c -f deploy/host/firewall.nft
       - run: ./deploy/tests/compose_durcissement.sh
       - run: ./deploy/tests/backup_roundtrip.sh
       - run: ./deploy/tests/sauvegarde_rotation.sh

@@ -5,5 +5,12 @@
   },
   "ip": "127.0.0.1",
   "live-restore": true,
-  "no-new-privileges": true
+  "no-new-privileges": true,
+  "default-ulimits": {
+    "core": {
+      "Name": "core",
+      "Hard": 0,
+      "Soft": 0
+    }
+  }
 }
