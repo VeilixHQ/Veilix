@@ -101,3 +101,11 @@ def test_le_site_borne_les_corps_et_l_api_filtre_l_administration():
     assert "not remote_ip {$ADMIN_ALLOWED_IPS:" in filtre
     assert api.index("respond @admin_outside 404") < api.index("reverse_proxy")
     assert "ADMIN_ALLOWED_IPS" in (DEPLOY / "edge" / "compose.yml").read_text()
+
+
+def test_les_copies_de_la_base_n_emportent_pas_les_copies_de_secours_des_messages():
+    for script in ("backup/backup.sh", "host/update-images.sh"):
+        appels = [ligne for ligne in (DEPLOY / script).read_text().splitlines() if "pg_dump" in ligne]
+        assert appels, script
+        for ligne in appels:
+            assert "--exclude-table-data=public.relay_copies" in ligne, script

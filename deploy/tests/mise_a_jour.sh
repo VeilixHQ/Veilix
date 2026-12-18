@@ -105,6 +105,12 @@ sed -E \
 	-e 's/^([A-Z_][A-Z0-9_]*)=$/\1=essai/' \
 	"$here/app/env.example" > "$root/deploy/app/mtest.env"
 
+age-keygen -o "$tmp/age.key" 2>/dev/null
+mkdir -p "$root/deploy/backup" "$tmp/travail"
+printf 'AGE_RECIPIENT=%s\n' "$(age-keygen -y "$tmp/age.key")" > "$root/deploy/backup/backup.env"
+echo ancienne > "$tmp/travail/mtest-avant-migration.dump.age"
+touch -d '8 days ago' "$tmp/travail/mtest-avant-migration.dump.age"
+
 update() {
 	UPDATE_WORKDIR="$tmp/travail" VEILIX_DEPLOY="$root/deploy" "$here/host/update-images.sh" mtest "$api_port" "$web_port"
 }
@@ -128,6 +134,12 @@ if update > "$tmp/echec.log" 2>&1; then
 fi
 grep -q "sauvegarde de la base" "$tmp/echec.log" || { cat "$tmp/echec.log" >&2; fail "aucune sauvegarde avant la migration"; }
 grep -q "restauration de la base" "$tmp/echec.log" || { cat "$tmp/echec.log" >&2; fail "retour arrière sans restauration de la base"; }
+[ -z "$(find "$tmp/travail" -name '*.dump' -type f)" ] || fail "copie de la base gardée en clair après l'échec"
+kept="$(find "$tmp/travail" -name '*.dump.age' -type f -newer "$root/deploy/backup/backup.env")"
+[ -n "$kept" ] || fail "copie de la base non gardée chiffrée après l'échec"
+[ "$(age -d -i "$tmp/age.key" "$kept" | head -c 5)" = PGDMP ] || fail "copie gardée illisible avec la clé des sauvegardes"
+[ "$(find "$tmp/travail" -name '*.dump.age' -type f | wc -l)" = 1 ] || fail "copie de plus de 7 jours non purgée"
+grep -q "^Commit déployé : " "$tmp/echec.log" || fail "commit déployé absent du journal"
 [ "$(sql "select version_num from alembic_version")" = 0031_base ] || fail "schéma resté migré après le retour arrière"
 [ "$(sql "select count(*) from comptes")" = 3 ] || fail "données perdues au retour arrière"
 [ "$(sql "select to_regclass('public.nouvelle') is null")" = t ] || fail "table de la migration conservée"
@@ -140,7 +152,7 @@ update > "$tmp/succes.log" 2>&1 || { cat "$tmp/succes.log" >&2; fail "mise à jo
 grep -q "sauvegarde de la base" "$tmp/succes.log" || fail "aucune sauvegarde avant la migration réussie"
 [ "$(sql "select version_num from alembic_version")" = 0032_nouvelle ] || fail "migration non appliquée"
 [ "$(sql "select count(*) from comptes")" = 3 ] || fail "données perdues pendant la migration"
-[ -z "$(find "$tmp/travail" -type f 2>/dev/null)" ] || fail "copie de la base laissée sur le disque après la réussite"
+[ -z "$(find "$tmp/travail" -name '*.dump' -type f 2>/dev/null)" ] || fail "copie de la base laissée sur le disque après la réussite"
 
 release 0032_nouvelle ok
 update > "$tmp/sans-migration.log" 2>&1 || { cat "$tmp/sans-migration.log" >&2; fail "mise à jour sans migration"; }
@@ -148,4 +160,4 @@ if grep -q "sauvegarde de la base" "$tmp/sans-migration.log"; then
 	fail "sauvegarde inutile sans migration"
 fi
 
-echo "OK : sauvegarde avant migration, retour arrière avec restauration de la base"
+echo "OK : sauvegarde avant migration, retour arrière avec restauration de la base, copie gardée chiffrée pour la clé des sauvegardes et purgée après 7 jours"

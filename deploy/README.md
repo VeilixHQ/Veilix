@@ -247,16 +247,16 @@ La connexion à l'ancienne base est chiffrée : le script impose `sslmode=requir
 Sur votre ordinateur, jamais sur le serveur :
 
 ```bash
-age-keygen -o veilix-backup.key
+age-keygen -o veilix-backup.key && age-keygen -o veilix-secrets.key
 ```
 
-Gardez ce fichier dans un gestionnaire de mots de passe et sur papier. Sur le serveur, seule la ligne `public key: age1…` sert :
+La première clé ouvre les bases et les dossiers, la seconde les secrets de reprise (voir plus bas) : une sauvegarde de la base ouverte ne donne pas les clés qui la déchiffrent. Gardez-les à deux endroits différents (par exemple deux coffres du gestionnaire de mots de passe), chacune aussi sur papier. Sur le serveur, seules les lignes `public key: age1…` servent :
 
 ```bash
 cd /opt/veilix/deploy/backup && cp backup.env.example backup.env && chmod 600 backup.env
 ```
 
-Renseignez `AGE_RECIPIENT`, `STORAGEBOX_TARGET` (`utilisateur@hôte:dossier`, port 23), `BACKUP_SOURCES` (`projet:service:base:utilisateur`, séparés par des espaces), `BACKUP_SECRETS` (voir plus bas), `HEARTBEAT_URL` et, si besoin, `BACKUP_PATHS` (`nom=/chemin/du/dossier`, ou `nom=/chemin/du/dossier@conteneur` pour figer le conteneur par `docker pause` le temps de la copie). Utilisez un **sous-compte** de la Storage Box limité au dossier des sauvegardes : les identifiants du compte principal ne vont jamais sur le serveur.
+Renseignez `AGE_RECIPIENT` (clé publique de `veilix-backup.key`), `AGE_RECIPIENT_SECRETS` (clé publique de `veilix-secrets.key`), `STORAGEBOX_TARGET` (`utilisateur@hôte:dossier`, port 23), `BACKUP_SOURCES` (`projet:service:base:utilisateur`, séparés par des espaces), `BACKUP_SECRETS` (voir plus bas), `HEARTBEAT_URL` et, si besoin, `BACKUP_PATHS` (`nom=/chemin/du/dossier`, ou `nom=/chemin/du/dossier@conteneur` pour figer le conteneur par `docker pause` le temps de la copie). Utilisez un **sous-compte** de la Storage Box limité au dossier des sauvegardes : les identifiants du compte principal ne vont jamais sur le serveur.
 
 Le service de sauvegarde tourne en `root` (il lit les bases par `docker exec` et écrit les fichiers, déjà chiffrés, dans `/var/lib/veilix-backup`, sur disque et non en mémoire vive, avant de les envoyer) : c'est donc la clé SSH de `root` qui doit être autorisée sur la Storage Box, et l'empreinte de l'hôte enregistrée dans `/root/.ssh/known_hosts` (répondez `yes` à la première connexion) :
 
@@ -282,7 +282,9 @@ sudo systemctl start veilix-backup.service && systemctl status veilix-backup.ser
 
 **Réglage de la sonde.** La sauvegarde est horaire : créez la sonde (Better Stack, Healthchecks) avec une **période d'une heure** et une **marge de 30 minutes**. Le départ peut glisser de 5 minutes (`RandomizedDelaySec`) et la copie dure quelques minutes ; au-delà d'1 h 30 sans battement, l'alerte part. Une sonde réglée sur 24 h laisserait passer près d'une journée de sauvegardes manquées sans prévenir.
 
-Chaque fichier porte le jour de la semaine et l'heure (`veilix-prod-db-3-14.age` : mercredi, 14 h) et remplace celui de la semaine précédente, sans script de purge : une semaine de sauvegardes est toujours disponible, quelle que soit la fréquence. Les fichiers de l'ancien nommage (`veilix-prod-db-3.age`, une par jour) ne sont plus remplacés : supprimez-les une fois la première semaine écoulée.
+**Durée de conservation.** Chaque fichier porte la date et l'heure UTC de la sauvegarde (`veilix-prod-db-20261216-14.age` : 16 décembre 2026, 14 h UTC). À la fin de chaque sauvegarde, le script liste le dossier de la Storage Box et supprime tout fichier de plus de 7 jours : une semaine de sauvegardes est disponible, quelle que soit la fréquence, et un fichier ne reste pas plus de 7 jours et une période du minuteur (une heure par défaut). Seule exception : si la sauvegarde d'une source échoue, sa dernière sauvegarde réussie est gardée, même au-delà de 7 jours, et le script le dit dans le journal ; l'alerte part à chaque passage tant que l'échec dure. Les fichiers de l'ancien nommage (`veilix-prod-db-3-14.age`, `veilix-prod-db-3.age`) sont supprimés dès que les sauvegardes au nouveau nom couvrent 7 jours. La sauvegarde échoue (alerte `/fail`) si la liste est illisible, si un fichier ne peut pas être supprimé ou si un fichier `.age` du dossier n'est ni une sauvegarde ni un fichier de l'ancien nommage : ne déposez rien d'autre dans ce dossier.
+
+**Contenu.** La table `relay_copies` (copies chiffrées des messages confiés au relais, gardées 10 minutes au plus pour pouvoir les renvoyer) est sauvegardée vide : `pg_dump` en garde la structure, pas les lignes. Il en va de même pour la copie faite avant une migration par `update-images.sh`.
 
 **Fréquence.** Le minuteur sauvegarde toutes les heures (à la 17ᵉ minute, avec un délai aléatoire de 5 minutes) : on perd au plus une heure d'écritures (comptes, alias, destinations, paiements) au lieu de 24. Le coût reste faible : un `pg_dump` complet par heure en priorité basse (quelques secondes pour une base de quelques centaines de Mo), 168 fichiers par source sur la Storage Box (168 fois la taille d'une sauvegarde), et Stalwart figé quelques secondes par heure si son volume est dans `BACKUP_PATHS`. Pour changer la fréquence (par exemple une fois par jour sur une grosse base), surchargez le minuteur, le nommage s'adapte seul :
 
@@ -298,7 +300,7 @@ OnCalendar=*-*-* 03:17:00
 
 Réglez alors la sonde de `HEARTBEAT_URL` sur la nouvelle période, avec la même marge (24 h et 30 minutes pour une sauvegarde quotidienne). En dessous de l'heure, il faudrait archiver en continu les journaux de transactions (WAL) de PostgreSQL vers la Storage Box (par exemple avec pgBackRest ou WAL-G), ce qui permettrait aussi la restauration à un instant donné : non mis en place.
 
-**Copie que le serveur ne peut pas effacer.** La clé SSH du serveur peut écrire, donc aussi effacer ou écraser, les fichiers de la Storage Box : un attaquant devenu `root` (ou un rançongiciel) pourrait détruire toutes les sauvegardes. Activez donc les **instantanés automatiques** de la Storage Box dans la console Hetzner (Storage Box, Snapshots, instantané automatique quotidien à 05:00, 7 instantanés conservés). Les instantanés sont en lecture seule et ne se gèrent que depuis la console ou l'API Hetzner avec les identifiants du compte, jamais avec la clé SSH d'un sous-compte : une suppression faite depuis le serveur reste récupérable pendant 7 jours. Conséquence assumée : une donnée effacée de la base peut subsister jusqu'à 14 jours dans les sauvegardes (une semaine de fichiers tournants, puis 7 jours d'instantanés), toujours chiffrée avec la clé age gardée hors du serveur.
+**Copie que le serveur ne peut pas effacer.** La clé SSH du serveur peut écrire, donc aussi effacer ou écraser, les fichiers de la Storage Box : un attaquant devenu `root` (ou un rançongiciel) pourrait détruire toutes les sauvegardes. Activez donc les **instantanés automatiques** de la Storage Box dans la console Hetzner (Storage Box, Snapshots, instantané automatique quotidien à 05:00, 7 instantanés conservés). Les instantanés sont en lecture seule et ne se gèrent que depuis la console ou l'API Hetzner avec les identifiants du compte, jamais avec la clé SSH d'un sous-compte : une suppression faite depuis le serveur reste récupérable pendant 7 jours. Conséquence assumée : une donnée effacée de la base peut subsister un peu plus de 14 jours dans les sauvegardes (7 jours et une heure de fichiers, puis 7 jours d'instantanés), toujours chiffrée avec la clé age gardée hors du serveur.
 
 Vérification, à refaire après tout changement de la Storage Box : depuis le serveur, déposez un fichier de test, attendez l'instantané suivant, supprimez-le, puis vérifiez qu'il est toujours présent dans l'instantané depuis la console Hetzner (ou par `sftp` avec le compte principal, dossier `/.zfs/snapshot`).
 
@@ -310,22 +312,30 @@ echo test | sudo sh -c 'cat > /tmp/veilix-test-instantane && printf "put /tmp/ve
 printf 'rm dossier/veilix-test-instantane\n' | sudo sftp -q -P 23 -b - utilisateur@hôte
 ```
 
-**Secrets de reprise.** Une base restaurée est inutilisable sans `HMAC_SECRET` (adresses hachées, jetons de réponse et d'action), `ENCRYPTION_KEY` (données des anciens formats, clé maîtresse locale de staging), les identifiants de la clé maîtresse (`KEK_SCALEWAY_KEY_ID`, `KEK_SCALEWAY_SECRET_KEY`) et les secrets de Stalwart (`mail.env`). `BACKUP_SECRETS` (chemins absolus séparés par des espaces, valeur d'exemple dans `backup.env.example`) les emporte à chaque sauvegarde dans `secrets-….age`, chiffrés pour la même clé publique age que la base, droits des fichiers conservés ; un fichier absent fait échouer la sauvegarde. Conséquence : la clé privée age ouvre à la fois la base et les clés qui la déchiffrent, gardez-la en conséquence. Restent hors des sauvegardes, à conserver dans le gestionnaire de mots de passe : la clé privée age elle-même, les identifiants du compte principal de la Storage Box et les accès aux consoles Hetzner, OVH et Scaleway (la clé maîtresse doit toujours exister chez Scaleway). Pour relire l'archive, sur votre ordinateur :
+**Relecture mensuelle.** Le battement de cœur prouve qu'un fichier est parti, pas qu'il se relit. Une fois par mois, sur votre ordinateur, téléchargez la dernière sauvegarde de la base et listez son contenu (Docker suffit, sans base) ; le nombre de tables doit être celui de la production, et la commande échoue si le fichier ne se déchiffre pas avec la clé :
 
 ```bash
-mkdir -m 700 -p ~/restauration && age -d -i veilix-backup.key secrets-3-14.age | tar -xf - -C ~/restauration
+mkdir -m 700 -p ~/relecture && cd ~/relecture && sftp -P 23 utilisateur@hôte:dossier/veilix-prod-db-20261216-14.age . && age -d -i veilix-backup.key veilix-prod-db-20261216-14.age | docker run --rm -i postgres:18-alpine pg_restore --list | grep -c "TABLE DATA" ; cd && rm -rf ~/relecture
+```
+
+Profitez-en pour vérifier dans la console Hetzner que les 7 instantanés quotidiens existent.
+
+**Secrets de reprise.** Une base restaurée est inutilisable sans `HMAC_SECRET` (adresses hachées, jetons de réponse et d'action), `ENCRYPTION_KEY` (données des anciens formats, clé maîtresse locale de staging), les identifiants de la clé maîtresse (`KEK_SCALEWAY_KEY_ID`, `KEK_SCALEWAY_SECRET_KEY`) et les secrets de Stalwart (`mail.env`). `BACKUP_SECRETS` (chemins absolus séparés par des espaces, valeur d'exemple dans `backup.env.example`) les emporte à chaque sauvegarde dans `secrets-….age`, chiffrés pour `AGE_RECIPIENT_SECRETS`, droits des fichiers conservés ; un fichier absent fait échouer la sauvegarde. Si `AGE_RECIPIENT_SECRETS` manque ou vaut `AGE_RECIPIENT`, les secrets sont chiffrés pour la clé de la base (pour ne jamais en manquer) et la sauvegarde échoue, alerte comprise, jusqu'à ce qu'une clé distincte soit renseignée. Les secrets comprennent les identifiants Scaleway de la clé maîtresse : pour ne plus les sauvegarder, retirez `prod.env` de `BACKUP_SECRETS` et gardez ce fichier dans le gestionnaire de mots de passe. Restent hors des sauvegardes, à conserver dans le gestionnaire de mots de passe : la clé privée age elle-même, les identifiants du compte principal de la Storage Box et les accès aux consoles Hetzner, OVH et Scaleway (la clé maîtresse doit toujours exister chez Scaleway). Pour relire l'archive, sur votre ordinateur :
+
+```bash
+mkdir -m 700 -p ~/restauration && age -d -i veilix-secrets.key secrets-20261216-14.age | tar -xf - -C ~/restauration
 ```
 
 Les fichiers reprennent leur chemin d'origine sous `~/restauration/opt/veilix/deploy/`.
 
 ## 7. Restaurer
 
-La restauration se fait dans le conteneur de base de la pile : la base n'écoute sur aucun port de l'hôte et le superutilisateur `veilix` n'a plus de mot de passe (`db-roles.sh`), rien ne passe donc par le réseau. `restore.sh` vérifie que la sauvegarde se déchiffre avec la clé, **vide le schéma `public`** (les tables créées après la sauvegarde disparaissent, sinon les migrations échoueraient au redémarrage), puis restaure en une seule transaction avec le compte `veilix_app`, jamais en superutilisateur : du code glissé dans la sauvegarde (fonction appelée par une contrainte, ou commande d'un fichier forgé) ne s'exécute qu'avec les droits de `veilix_app`, jamais du superutilisateur. Les commandes ci-dessous visent `prod` ; pour staging, remplacez `prod` par `staging`.
+La restauration se fait dans le conteneur de base de la pile : la base n'écoute sur aucun port de l'hôte et le superutilisateur `veilix` n'a plus de mot de passe (`db-roles.sh`). La sauvegarde est déchiffrée sur votre ordinateur : la clé privée ne va jamais sur le serveur, où seul le contenu déchiffré arrive, par SSH, et ne passe que par la mémoire (`/dev/shm`). `restore.sh` vérifie que ce contenu est bien une sauvegarde PostgreSQL lisible, **vide le schéma `public`** (les tables créées après la sauvegarde disparaissent, sinon les migrations échoueraient au redémarrage), puis restaure en une seule transaction avec le compte `veilix_app`, jamais en superutilisateur : du code glissé dans la sauvegarde (fonction appelée par une contrainte, ou commande d'un fichier forgé) ne s'exécute qu'avec les droits de `veilix_app`, jamais du superutilisateur. Les commandes ci-dessous visent `prod` ; pour staging, remplacez `prod` par `staging`.
 
-1. Dans un dossier hors du dépôt (la sauvegarde et la clé privée ne doivent jamais se retrouver dans un clone git), récupérez la sauvegarde, puis copiez-y `veilix-backup.key` depuis le gestionnaire de mots de passe :
+1. Sur votre ordinateur, dans un dossier hors du dépôt (la sauvegarde et la clé privée ne doivent jamais se retrouver dans un clone git), récupérez la sauvegarde, puis copiez-y `veilix-backup.key` depuis le gestionnaire de mots de passe :
 
 ```bash
-mkdir -m 700 -p ~/restauration && cd ~/restauration && sftp -P 23 utilisateur@hôte:dossier/veilix-prod-db-3-14.age .
+mkdir -m 700 -p ~/restauration && cd ~/restauration && sftp -P 23 utilisateur@hôte:dossier/veilix-prod-db-20261216-14.age .
 ```
 
 2. Arrêtez l'API et le site, pour qu'aucune écriture ne se perde pendant la restauration :
@@ -340,11 +350,13 @@ cd /opt/veilix/deploy/app && docker compose --env-file prod.env stop api web
 docker compose --env-file prod.env up -d --wait db && for v in DB_APP_PASSWORD DB_API_PASSWORD; do sed -n "s/^$v=//p" prod.env; done | ./db-roles.sh veilix-prod-db-1
 ```
 
-4. Restaurez :
+4. Restaurez, depuis votre ordinateur (`serveur` : votre accès SSH au serveur, section 9) :
 
 ```bash
-/opt/veilix/deploy/backup/restore.sh ~/restauration/veilix-prod-db-3-14.age ~/restauration/veilix-backup.key veilix-prod-db-1
+age -d -i ~/restauration/veilix-backup.key ~/restauration/veilix-prod-db-20261216-14.age | ssh serveur sudo /opt/veilix/deploy/backup/restore.sh - veilix-prod-db-1
 ```
+
+L'ancienne forme, `restore.sh <sauvegarde.age> <clé> <conteneur>`, fonctionne toujours mais demande la clé sur le serveur : réservez-la aux essais.
 
 5. Relancez `db-roles.sh` (droits sur les objets restaurés), puis toute la pile : le conteneur `migrate` applique les migrations postérieures à la sauvegarde avant le démarrage de l'API.
 
@@ -352,12 +364,12 @@ docker compose --env-file prod.env up -d --wait db && for v in DB_APP_PASSWORD D
 for v in DB_APP_PASSWORD DB_API_PASSWORD; do sed -n "s/^$v=//p" prod.env; done | ./db-roles.sh veilix-prod-db-1 && docker compose --env-file prod.env up -d
 ```
 
-6. Effacez le dossier (`rm -rf ~/restauration`), puis vérifiez : `curl -s https://api.veilix.fr/` répond, connexion et liste des alias depuis le site.
+6. Effacez le dossier de votre ordinateur (`rm -rf ~/restauration`), puis vérifiez : `curl -s https://api.veilix.fr/` répond, connexion et liste des alias depuis le site.
 
 **Serveur perdu.** Sur un serveur neuf : sections 1 et 2, puis relisez les secrets de reprise (section 6) et remettez `prod.env`, `staging.env`, `mail.env` et `auth/users` à leur place dans `/opt/veilix/deploy/` (droits `600`) ; section 3 jusqu'à `db-roles.sh` (sans lancer toute la pile), puis les étapes 4 et 5 ci-dessus. Pour Stalwart (section 10), restaurez son volume avant `./apply.sh`, Stalwart arrêté :
 
 ```bash
-age -d -i ~/restauration/veilix-backup.key ~/restauration/stalwart-3-14.age | sudo tar -xf - -C /var/lib/docker/volumes/veilix-mail_data/_data
+age -d -i ~/restauration/veilix-backup.key ~/restauration/stalwart-20261216-14.age | ssh serveur sudo tar -xf - -C /var/lib/docker/volumes/veilix-mail_data/_data
 ```
 
 Si la clé maîtresse est chez Scaleway (`KEK_PROVIDER=scaleway`), la base restaurée ne se lit qu'avec l'accès à cette clé : testez la restauration avec une API branchée sur Scaleway.
@@ -368,7 +380,13 @@ Si la clé maîtresse est chez Scaleway (`KEK_PROVIDER=scaleway`), la base resta
 ./deploy/tests/backup_roundtrip.sh
 ```
 
-Le test crée deux bases jetables, sauvegarde (base et secrets de reprise), vérifie que les fichiers sont chiffrés et qu'aucune donnée n'y est lisible, relit les secrets avec la clé privée, refuse de restaurer tant que `veilix_app` n'existe pas, restaure une base contenant une fonction piégée (appelée par une contrainte) sans qu'elle s'exécute en superutilisateur, compte les lignes, puis vérifie qu'une source ou un fichier de secrets introuvable fait échouer la sauvegarde sans rien envoyer.
+Le test crée deux bases jetables, sauvegarde (base et secrets de reprise), vérifie que les fichiers sont chiffrés et qu'aucune donnée n'y est lisible, relit les secrets avec leur clé privée (et non avec celle de la base), refuse de restaurer tant que `veilix_app` n'existe pas, restaure une base contenant une fonction piégée (appelée par une contrainte) sans qu'elle s'exécute en superutilisateur, refuse une entrée standard illisible sans toucher à la base puis restaure depuis l'entrée standard, compte les lignes, puis vérifie qu'une source ou un fichier de secrets introuvable fait échouer la sauvegarde sans rien envoyer.
+
+```bash
+./deploy/tests/sauvegarde_rotation.sh
+```
+
+Ce test, sans Docker (faux `docker` et faux `sftp`), vérifie le nommage par date et heure UTC, la purge des fichiers de plus de 7 jours sur la Storage Box et dans un dossier local, le retrait de l'ancien nommage une fois 7 jours couverts, la conservation de la dernière sauvegarde d'une source en échec, l'échec signalé pour un fichier inconnu ou une purge impossible, l'exclusion des lignes de `relay_copies`, et le chiffrement des secrets pour une clé distincte de celle de la base (repli signalé si elle manque).
 
 ```bash
 ./deploy/tests/db_roles_search_path.sh
@@ -450,7 +468,7 @@ cd /opt/veilix && git pull --ff-only && sudo systemctl start veilix-update.servi
 
 Le minuteur du dimanche à 4 h 30 UTC fait la même chose sans `git pull` : il tire les empreintes du dépôt et reconstruit l'API et le site, staging en premier ; en cas d'échec, la production n'est pas touchée. Pour une seule pile : `sudo /opt/veilix/deploy/host/update-images.sh staging 8001 3001`.
 
-Migrations : avant de démarrer une API dont la révision Alembic (`alembic heads` de la nouvelle image) diffère de celle de la base, le script copie la base (`pg_dump`) dans `/var/lib/veilix-update` (dossier `700`) ; sans copie réussie, rien n'est mis à jour. Si la pile ne répond plus, l'API et le site reviennent aux images précédentes et, si la migration a changé le schéma, la base est restaurée depuis cette copie (sous `veilix_app`, comme `backup/restore.sh`) : les écritures faites entre la migration et le retour arrière sont perdues, et la copie reste dans `/var/lib/veilix-update` pour examen. Après une mise à jour réussie, la copie est supprimée. Pour une empreinte de PostgreSQL ou de Caddy, le retour arrière se fait par `git revert` puis le même service. Stalwart n'est pas mis à jour par ce service : lisez les notes de version (le format de configuration change d'une version majeure à l'autre), puis, après une sauvegarde, `cd /opt/veilix/deploy/mail && ./apply.sh`, qui recrée le conteneur avec la nouvelle image. `tests/mise_a_jour.sh` vérifie la copie avant migration, le retour arrière des images et de la base, et l'absence de copie quand aucune migration n'est prévue. Une URL de battement de cœur (`HEARTBEAT_URL` dans `host/update.env`, droits `600`) alerte si la mise à jour échoue ou ne passe pas :
+Migrations : avant de démarrer une API dont la révision Alembic (`alembic heads` de la nouvelle image) diffère de celle de la base, le script copie la base (`pg_dump`) dans `/var/lib/veilix-update` (dossier `700`) ; sans copie réussie, rien n'est mis à jour. Si la pile ne répond plus, l'API et le site reviennent aux images précédentes et, si la migration a changé le schéma, la base est restaurée depuis cette copie (sous `veilix_app`, comme `backup/restore.sh`) : les écritures faites entre la migration et le retour arrière sont perdues, et la copie reste dans `/var/lib/veilix-update` pour examen, chiffrée pour la clé publique `AGE_RECIPIENT` de `backup/backup.env` (en clair si ce fichier manque). Chaque passage efface les copies de plus de 7 jours. Comme pour les sauvegardes, la table `relay_copies` y est vide. Après une mise à jour réussie, la copie est supprimée. Le journal du service commence par le commit déployé (`Commit déployé : …`). Pour une empreinte de PostgreSQL ou de Caddy, le retour arrière se fait par `git revert` puis le même service. Stalwart n'est pas mis à jour par ce service : lisez les notes de version (le format de configuration change d'une version majeure à l'autre), puis, après une sauvegarde, `cd /opt/veilix/deploy/mail && ./apply.sh`, qui recrée le conteneur avec la nouvelle image. `tests/mise_a_jour.sh` vérifie la copie avant migration, le retour arrière des images et de la base, la copie gardée chiffrée et purgée après 7 jours, et l'absence de copie quand aucune migration n'est prévue. Une URL de battement de cœur (`HEARTBEAT_URL` dans `host/update.env`, droits `600`) alerte si la mise à jour échoue ou ne passe pas :
 
 ```bash
 sudo install -m 644 /opt/veilix/deploy/host/veilix-update.service /opt/veilix/deploy/host/veilix-update.timer /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now veilix-update.timer
