@@ -69,12 +69,26 @@ for stack in ("app", "mail", "edge", "racine"):
             problems.append(f"{stack}/{name} : capacités non retirées (cap_drop: ALL)")
         if not service.get("pids_limit"):
             problems.append(f"{stack}/{name} : nombre de processus non limité")
-        if service.get("mem_limit") is None and service.get("network_mode") != "host" and "outils" not in (service.get("profiles") or []):
+        if service.get("mem_limit") is None and "outils" not in (service.get("profiles") or []):
             problems.append(f"{stack}/{name} : mémoire non limitée")
-for name, service in json.loads((tmp / "racine.json").read_text())["services"].items():
-    if "no-new-privileges:true" not in (service.get("security_opt") or []):
-        problems.append(f"racine/{name} : no-new-privileges absent")
-app = json.loads((tmp / "app.json").read_text())["services"]
+        if "no-new-privileges:true" not in (service.get("security_opt") or []):
+            problems.append(f"{stack}/{name} : no-new-privileges absent")
+for stack, name in (("edge", "caddy"), ("app", "api"), ("app", "migrate"), ("app", "web"), ("mail", "stalwart")):
+    if not json.loads((tmp / f"{stack}.json").read_text())["services"][name].get("read_only"):
+        problems.append(f"{stack}/{name} : système de fichiers modifiable")
+app_config = json.loads((tmp / "app.json").read_text())
+app = app_config["services"]
+db_networks = set(app["db"].get("networks") or {"default": None})
+for net in db_networks:
+    if not app_config.get("networks", {}).get(net, {}).get("internal"):
+        problems.append(f"app/db : réseau {net} avec sortie vers Internet")
+for name, service in app.items():
+    shared = db_networks & set(service.get("networks") or {"default": None})
+    if name in ("db", "api", "migrate"):
+        if name != "db" and not shared:
+            problems.append(f"app/{name} : n'atteint pas la base")
+    elif shared:
+        problems.append(f"app/{name} : atteint la base par {', '.join(sorted(shared))}")
 db_command = app["db"].get("command") or []
 for setting in ("log_min_error_statement=panic", "log_error_verbosity=terse"):
     if setting not in db_command:
@@ -113,4 +127,5 @@ echo "OK : aucun conteneur limité en mémoire ne peut utiliser le swap"
 echo "OK : aucun port publié hors de 127.0.0.1, sauf le SMTP de Stalwart"
 echo "OK : API sans droits sur le schéma ni mot de passe du superutilisateur"
 echo "OK : capacités, processus et mémoire limités, y compris dans docker-compose.yml"
+echo "OK : no-new-privileges sur chaque service, systèmes de fichiers en lecture seule, base sur un réseau interne que le site n'atteint pas"
 echo "OK : PostgreSQL n'écrit ni les requêtes en erreur ni leurs valeurs dans le journal"
