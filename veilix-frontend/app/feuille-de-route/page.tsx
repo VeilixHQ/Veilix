@@ -26,7 +26,7 @@ const AVAILABLE = [
   ['Clé maîtresse dans un coffre européen', 'La clé maîtresse reste dans Scaleway Key Manager (société française, Paris) : le serveur ne peut pas l’exporter.'],
   ['Domaines personnalisés', "Jusqu'à 3 domaines avec le Pack de lancement, pour choisir le nom de vos adresses. Trois enregistrements DNS à ajouter chez votre registraire."],
   ['Catch-all', "Toute adresse de votre domaine personnalisé devient un alias, sans la créer à l'avance. Les adresses inconnues sont refusées quand il est désactivé."],
-  ['Hébergement européen', 'Site, API et base de données sur un serveur Hetzner (société allemande) à Falkenstein, avec des sauvegardes chiffrées toutes les heures à Helsinki, conservées 14 jours au plus.'],
+  ['Hébergement européen', 'Site, API et base de données sur un serveur Hetzner (société allemande) à Falkenstein, avec des sauvegardes chiffrées toutes les heures à Helsinki, conservées 15 jours au plus.'],
   ['Acheminement européen des e-mails', 'Depuis le 13 décembre 2026, les e-mails passent par notre propre serveur de messagerie (Stalwart) et par Scaleway (société française) : plus aucun prestataire américain dans leur trajet.'],
 ]
 
@@ -67,8 +67,8 @@ export default function FeuilleDeRoute() {
       <h2 id="principes">Ce qui ne changera pas</h2>
       <ul>
         <li><strong>No Account</strong> : ni identifiant ni mot de passe.</li>
-        <li><strong>No Logs</strong> : aucun journal d&apos;activité, aucun contenu conservé.</li>
-        <li><strong>Open Source</strong> : tout ce qui tourne en production reste public.</li>
+        <li><strong>No Logs</strong> : aucun journal de vos e-mails, aucun contenu archivé.</li>
+        <li><strong>Open Source</strong> : tout le code du service reste public.</li>
       </ul>
 
       <h2 id="idees">Proposer une idée</h2>

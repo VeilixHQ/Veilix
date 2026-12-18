@@ -93,7 +93,7 @@ export default function Comparatif() {
       <h2 id="mieux-ailleurs">Ce que les autres font mieux</h2>
       <ul>
         <li><strong>Une offre gratuite</strong> : SimpleLogin, Proton Pass, addy.io, Firefox Relay et DuckDuckGo en proposent une. Veilix n&apos;en a pas : il offre un essai de 14 jours, puis le Pro à 4,50 € par mois ou 36 € par an.</li>
-        <li><strong>Les domaines personnalisés et le catch-all</strong> : disponibles aujourd&apos;hui chez SimpleLogin, Proton Pass et addy.io, seulement annoncés chez Veilix.</li>
+        <li><strong>Les domaines personnalisés</strong> : illimités chez SimpleLogin et proposés depuis des années chez Proton Pass et addy.io, alors que Veilix en accepte 3 au plus, avec le Pack de lancement.</li>
         <li><strong>Les extensions et applications</strong> : SimpleLogin, Proton Pass et DuckDuckGo s&apos;intègrent au navigateur ou au téléphone, et Relay est intégré à Firefox. Veilix s&apos;utilise depuis son site web.</li>
         <li><strong>L&apos;ancienneté</strong> : ces services fonctionnent depuis plusieurs années. Veilix ouvre en février 2027.</li>
         <li><strong>Écrire en premier depuis un alias</strong> : possible chez SimpleLogin et Proton Pass. Veilix permet de répondre, pas encore d&apos;initier un nouvel échange.</li>
