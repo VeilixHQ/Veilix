@@ -217,7 +217,8 @@ def test_retour_au_plan_pro_retire_le_chiffrement(client, emails, envois_mime, p
     db.query(Key).update({Key.plan: "pro"})
     db.commit()
     recevoir(client, alias["alias_email"])
-    assert envois_mime == [] and len(emails) == 1
+    assert envois_mime == [] and len(emails) == 2
+    assert [email["subject"] for email in emails].count("Vos messages Veilix ne sont plus chiffrés") == 1
 
 
 def test_retour_au_pack_reactive_le_chiffrement(client, emails, envois_mime, paire, db):

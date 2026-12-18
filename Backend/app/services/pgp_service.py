@@ -47,16 +47,59 @@ def _load(armored: str):
         raise HTTPException(status_code=400, detail="INVALID_PGP_KEY")
     if cert.has_secret_keys:
         raise HTTPException(status_code=400, detail="PGP_SECRET_KEY_REJECTED")
-    if cert.is_revoked:
+    try:
+        revoked, expiration = cert.is_revoked, cert.expiration
+    except Exception:
+        raise HTTPException(status_code=400, detail="PGP_KEY_CANNOT_ENCRYPT")
+    if revoked:
         raise HTTPException(status_code=400, detail="PGP_KEY_REVOKED")
-    expiration = cert.expiration
     if expiration is not None and expiration <= datetime.now(timezone.utc):
         raise HTTPException(status_code=400, detail="PGP_KEY_EXPIRED")
     try:
         _sequoia().encrypt(b"veilix", recipients=[cert])
+        usable = _valid_encryption_key(list(_sequoia().packet.PacketPile.from_bytes(armored.strip().encode())))
     except Exception:
         raise HTTPException(status_code=400, detail="PGP_KEY_CANNOT_ENCRYPT")
+    if not usable:
+        raise HTTPException(status_code=400, detail="PGP_KEY_CANNOT_ENCRYPT")
     return cert
+
+
+def _encrypts(flags) -> bool:
+    return flags is not None and (flags.transport_encryption or flags.storage_encryption)
+
+
+def _valid_encryption_key(packets: list) -> bool:
+    packet = _sequoia().packet
+    keys = []
+    for item in packets:
+        if item.tag in (packet.Tag.PublicKey, packet.Tag.PublicSubkey):
+            keys.append({"primary": item.tag == packet.Tag.PublicKey, "created": item.key_created, "signed": None, "flags": None, "validity": None, "revoked": False})
+            continue
+        if item.tag != packet.Tag.Signature or not keys:
+            continue
+        current = keys[-1]
+        kind = item.signature_type
+        if kind in (packet.SignatureType.SubkeyRevocation, packet.SignatureType.KeyRevocation):
+            current["revoked"] = True
+            continue
+        binding = kind == packet.SignatureType.SubkeyBinding if not current["primary"] else kind in (
+            packet.SignatureType.DirectKey,
+            packet.SignatureType.PositiveCertification,
+            packet.SignatureType.GenericCertification,
+            packet.SignatureType.CasualCertification,
+            packet.SignatureType.PersonaCertification,
+        )
+        if not binding or item.key_flags is None:
+            continue
+        created = item.signature_created
+        if current["signed"] is None or (created is not None and created >= current["signed"]):
+            current["signed"], current["flags"], current["validity"] = created, item.key_flags, item.key_validity_period
+    now = datetime.now(timezone.utc)
+    return any(
+        _encrypts(key["flags"]) and not key["revoked"] and (key["validity"] is None or key["created"] + key["validity"] > now)
+        for key in keys
+    )
 
 
 def _stored_public_key(key: Key) -> str:
@@ -115,6 +158,12 @@ def remove_public_key(db: Session, key: Key) -> Key:
     db.commit()
     db.refresh(key)
     return key
+
+
+def paused_by_plan(key: Key | None) -> bool:
+    if not key or not key.pgp_enabled or not key.pgp_public_key:
+        return False
+    return not has_pack_features(get_effective_plan(key.key_id, key.plan, key.is_admin))
 
 
 def active_cert(key: Key | None):
