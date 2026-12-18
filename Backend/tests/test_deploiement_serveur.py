@@ -168,3 +168,12 @@ def test_les_services_de_l_hote_sont_confines():
         for cle in ("NoNewPrivileges", "PrivateTmp", "ProtectKernelTunables", "ProtectKernelModules", "ProtectControlGroups", "RestrictSUIDSGID", "LockPersonality"):
             assert unite.get(cle) == ["yes"], (nom, cle)
     assert _unite("veilix-backup.service")["ProtectHome"] == ["read-only"]
+
+
+def test_la_mise_a_jour_ne_tire_que_du_code_verifie():
+    unite = _unite("veilix-update.service")
+    assert unite["ExecStartPre"] == ["/opt/veilix/deploy/host/pull-code.sh"]
+    script = (DEPLOY / "host" / "pull-code.sh").read_text()
+    assert "gpg.minTrustLevel=fully" in script
+    assert "--ff-only" in script
+    assert "setpriv" in script

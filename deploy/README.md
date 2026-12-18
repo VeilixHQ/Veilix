@@ -476,13 +476,33 @@ Toutes les images de base (PostgreSQL, Caddy, Stalwart, Python, Node) sont épin
 cd /opt/veilix && git pull --ff-only && sudo systemctl start veilix-update.service
 ```
 
-Le minuteur du dimanche à 4 h 30 UTC fait la même chose sans `git pull` : il tire les empreintes du dépôt et reconstruit l'API et le site, staging en premier ; en cas d'échec, la production n'est pas touchée. Pour une seule pile : `sudo /opt/veilix/deploy/host/update-images.sh staging 8001 3001`.
+Le minuteur du dimanche à 4 h 30 UTC fait la même chose sans `git pull` (sauf avec `UPDATE_PULL=true`, voir plus bas) : il tire les empreintes du dépôt et reconstruit l'API et le site, staging en premier ; en cas d'échec, la production n'est pas touchée. Pour une seule pile : `sudo /opt/veilix/deploy/host/update-images.sh staging 8001 3001`.
 
 Migrations : avant de démarrer une API dont la révision Alembic (`alembic heads` de la nouvelle image) diffère de celle de la base, le script copie la base (`pg_dump`) dans `/var/lib/veilix-update` (dossier `700`) ; sans copie réussie, rien n'est mis à jour. Si la pile ne répond plus, l'API et le site reviennent aux images précédentes et, si la migration a changé le schéma, la base est restaurée depuis cette copie (sous `veilix_app`, comme `backup/restore.sh`) : les écritures faites entre la migration et le retour arrière sont perdues, et la copie reste dans `/var/lib/veilix-update` pour examen, chiffrée pour la clé publique `AGE_RECIPIENT` de `backup/backup.env` (en clair si ce fichier manque). Chaque passage efface les copies de plus de 7 jours. Comme pour les sauvegardes, la table `relay_copies` y est vide. Après une mise à jour réussie, la copie est supprimée. Le journal du service commence par le commit déployé (`Commit déployé : …`). Pour une empreinte de PostgreSQL ou de Caddy, le retour arrière se fait par `git revert` puis le même service. Stalwart n'est pas mis à jour par ce service : lisez les notes de version (le format de configuration change d'une version majeure à l'autre), puis, après une sauvegarde, `cd /opt/veilix/deploy/mail && ./apply.sh`, qui recrée le conteneur avec la nouvelle image. `tests/mise_a_jour.sh` vérifie la copie avant migration, le retour arrière des images et de la base, la copie gardée chiffrée et purgée après 7 jours, et l'absence de copie quand aucune migration n'est prévue. Une URL de battement de cœur (`HEARTBEAT_URL` dans `host/update.env`, droits `600`) alerte si la mise à jour échoue ou ne passe pas :
 
 ```bash
 sudo install -m 644 /opt/veilix/deploy/host/veilix-update.service /opt/veilix/deploy/host/veilix-update.timer /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now veilix-update.timer
 ```
+
+**Code vérifié avant déploiement.** Par défaut, le service ne touche pas au code : `git pull` reste manuel. Avec `UPDATE_PULL=true` dans `host/update.env`, il commence par `host/pull-code.sh`, qui récupère `main` (ou `UPDATE_BRANCH`) et ne l'applique (avance rapide seulement) que si la tête est signée par une clé que vous avez approuvée. Il refuse un arbre modifié localement, un historique réécrit, une tête non signée ou signée par une autre clé, et tout tirage si aucune vérification n'est configurée : le service échoue alors, sans mise à jour des images, et la sonde `HEARTBEAT_URL` alerte. Git tourne sous le propriétaire du dépôt (`veilix`), jamais en root, et le script impose ses propres réglages de vérification (programme `gpg`, niveau de confiance `fully`, aucun crochet) : ceux de `.git/config` ne comptent pas. Seule la tête compte : elle atteste tout l'historique qui y mène, les commits intermédiaires (Dependabot, demandes de fusion) n'ont pas à être signés. Les fusions faites dans l'interface de GitHub sont signées par GitHub, pas par vous : faites le dernier commit vous-même, signé (`git commit -S`, ou `git config commit.gpgsign true`), avant de pousser.
+
+Trois réglages possibles, du plus sûr au moins sûr :
+
+- `UPDATE_GNUPGHOME` : dossier GnuPG de `veilix` qui ne contient que vos clés publiques OpenPGP, chacune marquée de confiance absolue. Une clé présente sans cette confiance est refusée.
+- `UPDATE_ALLOWED_SIGNERS` : fichier de signataires SSH au format de Git (`gpg.ssh.allowedSignersFile`), par exemple `vous@exemple.fr namespaces="git" ssh-ed25519 AAAA…`, lisible par `veilix`.
+- `UPDATE_ALLOWED_AUTHORS` (adresses séparées par des espaces), seulement à défaut de signature : l'auteur et le committeur de la tête doivent y figurer. Une adresse se déclare librement dans un commit : ce réglage ne protège pas d'un compte GitHub compromis.
+
+Pour une clé OpenPGP (`EMPREINTE` : son empreinte complète), exportée depuis votre ordinateur dans `cle.asc` puis copiée sur le serveur :
+
+```bash
+sudo -u veilix sh -c 'umask 077 && mkdir -p ~/.gnupg-deploiement && GNUPGHOME=~/.gnupg-deploiement gpg --batch --import' < cle.asc && echo "EMPREINTE:6:" | sudo -u veilix sh -c 'GNUPGHOME=~/.gnupg-deploiement gpg --batch --import-ownertrust'
+```
+
+```bash
+printf 'UPDATE_PULL=true\nUPDATE_GNUPGHOME=/home/veilix/.gnupg-deploiement\n' | sudo tee -a /opt/veilix/deploy/host/update.env > /dev/null
+```
+
+Le journal du service (`journalctl -u veilix-update`) dit ce qui a été tiré (`Code tiré : … vers …`) ou pourquoi rien ne l'a été. Pour déployer peu après chaque poussée plutôt que le dimanche, rendez le minuteur plus fréquent (`sudo systemctl edit veilix-update.timer`, `OnCalendar=hourly`) : sans nouveau commit vérifié, le passage ne fait que remettre à jour les images. `tests/code_verifie.sh` (sans Docker, en root) vérifie chacun de ces refus avec des clés OpenPGP de test ; la variante SSH repose sur le même mécanisme de Git mais n'y est pas testée.
 
 
 ## 10. Messagerie avec Stalwart
