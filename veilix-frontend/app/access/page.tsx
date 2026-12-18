@@ -839,8 +839,8 @@ function AccessContent() {
                 </h1>
                 <p className="access-sub pre-line">
                   {lang === 'fr'
-                    ? 'Obligatoire pendant la bêta. Elle sert uniquement à vous écrire : rappels de retours, incidents et fin de bêta.'
-                    : 'Required during the beta. It is only used to write to you: feedback reminders, incidents and the end of the beta.'}
+                    ? 'Obligatoire pendant la bêta. Elle sert uniquement à vous écrire au sujet de votre compte : bêta, paiement, alertes sur vos domaines, renouvellement de votre clé.'
+                    : 'Required during the beta. It is only used to write to you about your account: beta, payment, alerts about your domains, renewal of your key.'}
                 </p>
               </div>
 
@@ -857,8 +857,8 @@ function AccessContent() {
 
                 <Notice title={lang === 'fr' ? 'Comment elle est protégée' : 'How it is protected'}>
                   {lang === 'fr'
-                    ? "Elle est chiffrée en AES-256-GCM avant d'être enregistrée, avec une clé propre à votre compte, elle-même chiffrée par une clé conservée à part de la base de données. Le serveur la déchiffre uniquement pour vous envoyer un message. Elle n'est jamais gardée dans votre navigateur."
-                    : 'It is encrypted with AES-256-GCM before being stored, with a key unique to your account, itself encrypted by a key kept apart from the database. The server only decrypts it to send you a message. It is never kept in your browser.'}
+                    ? "Elle est chiffrée en AES-256-GCM avant d'être enregistrée, avec une clé propre à votre compte, elle-même chiffrée par une clé conservée à part de la base de données. Le serveur ne la déchiffre que pour vous écrire, pour l'export de vos données et, pendant la bêta, pour la liste des testeurs consultée par l'équipe Veilix. Elle n'est jamais gardée dans votre navigateur."
+                    : 'It is encrypted with AES-256-GCM before being stored, with a key unique to your account, itself encrypted by a key kept apart from the database. The server only decrypts it to write to you, for the export of your data and, during the beta, for the list of testers viewed by the Veilix team. It is never kept in your browser.'}
                 </Notice>
 
                 <Button variant="primary" size="lg" action="signup" block loading={loading} onClick={() => handleFinalize()} disabled={!EMAIL_PATTERN.test(contactEmail.trim())}>
