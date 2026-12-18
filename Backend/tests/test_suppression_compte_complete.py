@@ -16,7 +16,7 @@ CORRESPONDANT = "Odile Banque <odile.conseillere@exemple.org>"
 ADRESSE_CORRESPONDANT = "odile.conseillere@exemple.org"
 DOMAINE = "camille-boutique.fr"
 TABLES_GLOBALES = {"alembic_version", "service_keys", "acquisition_daily"}
-PORTEES_SANS_COMPTE = {"register", "confirm", "delete-account", "verify", "me", "check-code", "recovery-add", "dest-confirm", "direct-send"}
+PORTEES_SANS_COMPTE = {"register", "confirm", "delete-account", "verify", "me", "check-code", "recovery-add", "dest-confirm", "direct-send", "register-global"}
 
 
 def _tables(conn):
