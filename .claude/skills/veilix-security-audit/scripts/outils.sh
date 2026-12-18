@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -uo pipefail
+umask 077
 
 if [ $# -ne 1 ]; then
   echo "Usage : bash outils.sh <dossier_sortie_hors_depot>" >&2
@@ -17,22 +18,34 @@ case "$SORTIE/" in
     ;;
 esac
 
+ICI=$(cd "$(dirname "$0")" && pwd)
 OUTILS="$SORTIE/outils"
 LIMITES="$SORTIE/limites.txt"
+VENV="$SORTIE/venv"
 mkdir -p "$OUTILS"
 : > "$LIMITES"
-export PATH="$HOME/.local/bin:$PATH"
+export PATH="$VENV/bin:$PATH"
 cd "$RACINE" || exit 1
 
 limite() {
   printf '%s\n' "$1" | tee -a "$LIMITES" >&2
 }
 
-installer_pip() {
-  command -v "$1" > /dev/null 2>&1 && return 0
-  pip install --user -q "$2" > /dev/null 2>&1 || pip install --user -q --break-system-packages "$2" > /dev/null 2>&1
-  command -v "$1" > /dev/null 2>&1
+installer_outils() {
+  local outil manquant=0
+  for outil in semgrep bandit pip-audit zizmor detect-secrets; do
+    [ -x "$VENV/bin/$outil" ] || manquant=1
+  done
+  [ "$manquant" -eq 0 ] && return 0
+  python3 -m venv "$VENV" > /dev/null 2>&1 \
+    && "$VENV/bin/pip" install -q --require-hashes --no-deps --only-binary :all: -r "$ICI/outils-requirements.txt" > /dev/null 2>&1
 }
+
+disponible() {
+  [ -x "$VENV/bin/$1" ]
+}
+
+installer_outils || limite "outils d'analyse : installation épinglée impossible dans $VENV."
 
 lancer() {
   local nom="$1" duree="$2"
@@ -46,7 +59,7 @@ lancer() {
   return 0
 }
 
-if installer_pip semgrep semgrep; then
+if disponible semgrep; then
   lancer semgrep 1200 semgrep scan --metrics=off --json -q \
     --config p/default --config p/python --config p/typescript --config p/react \
     --config p/nextjs --config p/secrets --config p/dockerfile --config p/github-actions \
@@ -57,33 +70,39 @@ else
   limite "semgrep : installation impossible, analyse statique multi-langage non faite."
 fi
 
-if installer_pip bandit bandit; then
+if disponible bandit; then
   lancer bandit 600 bandit -r Backend/app Backend/scripts -f json -q -o "$OUTILS/bandit.json"
   [ -s "$OUTILS/bandit.json" ] || limite "bandit : aucune sortie."
 else
   limite "bandit : installation impossible, analyse statique Python non faite."
 fi
 
-if installer_pip pip-audit pip-audit; then
+if disponible pip-audit; then
   for req in Backend/requirements.txt Backend/requirements-dev.txt; do
     nom=$(basename "$req" .txt)
-    lancer "pip-audit $nom" 900 pip-audit -r "$req" -f json -o "$OUTILS/pip-audit-$nom.json" --progress-spinner off
+    if ! grep -q -- '--hash=' "$req" || grep -qE '^\s*(-e|--editable|-r|-c|--index-url|--extra-index-url|-i|-f|--find-links)\b|(git\+|https?://|file:)' "$req"; then
+      limite "pip-audit $nom : fichier sans empreintes ou avec une source externe, non résolu."
+      continue
+    fi
+    lancer "pip-audit $nom" 900 pip-audit --disable-pip --require-hashes -r "$req" -f json -o "$OUTILS/pip-audit-$nom.json" --progress-spinner off
     [ -s "$OUTILS/pip-audit-$nom.json" ] || limite "pip-audit $nom : aucune sortie."
   done
 else
   limite "pip-audit : installation impossible, dépendances Python non auditées."
 fi
 
-if command -v npm > /dev/null 2>&1; then
+if [ -e veilix-frontend/.npmrc ]; then
+  limite "npm audit : veilix-frontend/.npmrc présent, audit non lancé."
+elif command -v npm > /dev/null 2>&1; then
   echo "== npm audit"
-  (cd veilix-frontend && timeout 300 npm audit --json > "$OUTILS/npm-audit.json" 2> /dev/null)
+  (cd veilix-frontend && timeout 300 npm audit --json --registry=https://registry.npmjs.org/ --userconfig /dev/null > "$OUTILS/npm-audit.json" 2> /dev/null)
   [ -s "$OUTILS/npm-audit.json" ] || limite "npm audit : aucune sortie (registre injoignable ?)."
 else
   limite "npm audit : npm absent, dépendances JavaScript non auditées."
 fi
 
-if installer_pip zizmor zizmor; then
-  lancer zizmor 300 sh -c "zizmor --offline --format json .github/workflows > '$OUTILS/zizmor.json'"
+if disponible zizmor; then
+  lancer zizmor 300 sh -c 'zizmor --offline --format json .github/workflows > "$1"' sh "$OUTILS/zizmor.json"
   [ -s "$OUTILS/zizmor.json" ] || limite "zizmor : aucune sortie."
 else
   limite "zizmor : installation impossible, workflows GitHub Actions non analysés par outil."
@@ -96,10 +115,10 @@ else
   limite "gitleaks : absent, remplacé par detect-secrets (arbre et historique exporté)."
 fi
 
-if installer_pip detect-secrets detect-secrets; then
-  lancer "detect-secrets arbre" 600 sh -c "detect-secrets scan --all-files --exclude-files 'node_modules|package-lock\.json|sitemap-hashes\.json' > '$OUTILS/detect-secrets-arbre.json'"
-  git log --all -p --no-color --no-ext-diff > "$OUTILS/historique.patch"
-  lancer "detect-secrets historique" 900 sh -c "cd '$OUTILS' && detect-secrets scan --all-files historique.patch > detect-secrets-historique.json"
+if disponible detect-secrets; then
+  lancer "detect-secrets arbre" 600 sh -c 'detect-secrets scan --all-files --exclude-files "$2" > "$1"' sh "$OUTILS/detect-secrets-arbre.json" '(^|/)node_modules/|(^|/)package-lock\.json$|^\.github/sitemap-hashes\.json$'
+  git -c core.attributesFile=/dev/null log --all -p --no-color --no-ext-diff --no-textconv > "$OUTILS/historique.patch"
+  lancer "detect-secrets historique" 900 sh -c 'cd "$1" && detect-secrets scan --all-files historique.patch > detect-secrets-historique.json' sh "$OUTILS"
   python3 -I - "$OUTILS" <<'PY'
 import json, re, sys
 from pathlib import Path
@@ -126,12 +145,13 @@ for r in hist["results"].get("historique.patch", []):
         if m:
             commit = m.group(1)
             break
-    if re.search(r"(package-lock|sitemap-hashes)\.json$", fichier):
+    if re.search(r"(^|/)package-lock\.json$|^\.github/sitemap-hashes\.json$", fichier):
         continue
     uniques[h] = {"type": r["type"], "commit": commit, "fichier": fichier, "ligne_patch": r["line_number"], "hashed_secret": h}
 (o / "secrets-historique-disparus.json").write_text(json.dumps(list(uniques.values()), indent=2, ensure_ascii=False))
 print(f"Secrets présents dans l'historique mais plus dans l'arbre : {len(uniques)}")
 PY
+  rm -f "$OUTILS/historique.patch"
 else
   limite "detect-secrets : installation impossible, secrets non recherchés par outil."
 fi

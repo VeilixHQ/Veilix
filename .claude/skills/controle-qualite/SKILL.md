@@ -24,7 +24,7 @@ Avant de livrer, lancer aussi `npm run build` dans `veilix-frontend`.
 - Configuration : `veilix-frontend/playwright.config.ts`. Deux projets : `desktop` (1280 × 900) et `mobile` (390 × 844, tactile). Mouvement réduit activé, locale `fr-FR`.
 - En local, Playwright réutilise un serveur déjà lancé sur le port 3100 :
   ```bash
-  cd veilix-frontend && NODE_USE_ENV_PROXY=1 npx next dev -p 3100
+  cd veilix-frontend && NODE_USE_ENV_PROXY=1 npx --no-install next dev -p 3100
   ```
   Après une modification de CSS importé globalement, redémarrer le serveur et supprimer `.next/dev`.
 - L'API n'est jamais appelée réellement : `tests/fixtures.ts` intercepte `http://127.0.0.1:8000`, `/api/github-stars` et `/api/status`, garde un état en mémoire (alias, offre) et enregistre chaque appel dans `api.calls` pour vérifier ce qui est envoyé. `api.failures.set('/alias', 1)` simule une panne sur le prochain appel.
