@@ -40,6 +40,8 @@ def add_method(db: Session, key: Key, body: RecoveryCreate) -> RecoveryMethod:
         except webauthn.WebauthnError as error:
             raise HTTPException(status_code=422, detail=error.code)
     label = (body.label or "").strip()[:64] or None
+    if db.query(RecoveryMethod.id).filter(RecoveryMethod.lookup_hash == lookup_hash(body.lookup_id)).first():
+        raise HTTPException(status_code=409, detail="RECOVERY_EXISTS")
     record = RecoveryMethod(
         key_id=key.id,
         kind=body.kind,

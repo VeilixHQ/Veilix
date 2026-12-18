@@ -294,7 +294,7 @@ def process(db: Session, message: InboundMessage) -> dict:
 def process_once(db: Session, message: InboundMessage) -> dict:
     key = message.dedupe_key
     if key:
-        state = mailgun.claim_message(key)
+        state = mailgun.claim_message(key, message.recipient)
         if state == mailgun.DONE:
             return {"status": "duplicate"}
         if state == mailgun.BUSY:
