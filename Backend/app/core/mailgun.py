@@ -49,7 +49,8 @@ _CLAIM_MESSAGE = text(
 )
 _MESSAGE_COMPLETED = text("SELECT completed_at IS NOT NULL FROM inbound_messages WHERE message_hash = :message_hash")
 _COMPLETE_MESSAGE = text(
-    "UPDATE inbound_messages SET completed_at = now(), result = :result WHERE message_hash = :message_hash"
+    "UPDATE inbound_messages SET completed_at = date_trunc('hour', now()), claimed_at = date_trunc('hour', claimed_at), result = NULL"
+    " WHERE message_hash = :message_hash"
 )
 _RELEASE_MESSAGE = text("DELETE FROM inbound_messages WHERE message_hash = :message_hash AND completed_at IS NULL")
 
@@ -127,7 +128,7 @@ def claim_message(key: str) -> str:
 
 def complete_message(key: str, result: str) -> None:
     with engine.begin() as conn:
-        conn.execute(_COMPLETE_MESSAGE, {"message_hash": key, "result": result[:16]})
+        conn.execute(_COMPLETE_MESSAGE, {"message_hash": key})
 
 
 def release_message(key: str) -> None:
