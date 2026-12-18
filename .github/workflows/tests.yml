@@ -68,6 +68,7 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends age
       - run: ./deploy/tests/compose_durcissement.sh
       - run: ./deploy/tests/backup_roundtrip.sh
+      - run: ./deploy/tests/sauvegarde_rotation.sh
       - run: ./deploy/tests/restauration_pile.sh
       - run: ./deploy/tests/mise_a_jour.sh
       - run: ./deploy/tests/copy_db_tls.sh
