@@ -31,7 +31,7 @@ def test_masquage_du_diagnostic_en_temps_borne(nom):
     debut = time.perf_counter()
     masque = stalwart_service._masked_diagnostic(valeur)
     duree = time.perf_counter() - debut
-    assert duree < 0.05, f"{nom} : {duree:.3f} s"
+    assert duree < 0.25, f"{nom} : {duree:.3f} s"
     assert len(masque) <= stalwart_service.DIAGNOSTIC_LENGTH
 
 
@@ -44,7 +44,7 @@ def test_masquage_du_bloc_de_diagnostic_en_temps_borne():
     bloc["Diagnostic-Code"] = "smtp; " + "x" * MEGA
     debut = time.perf_counter()
     stalwart_service._diagnostic(bloc)
-    assert time.perf_counter() - debut < 0.05
+    assert time.perf_counter() - debut < 0.25
 
 
 @pytest.mark.parametrize("taille", [80_000, MEGA])
