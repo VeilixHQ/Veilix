@@ -250,7 +250,7 @@ import urllib.request
 from email.message import EmailMessage
 from email.utils import parseaddr
 
-alias, domaine, hote, domaine_staging, mot_de_passe_staging, domaine_systeme = sys.argv[1:7]
+alias, domaine, hote, domaine_staging, mot_de_passe_staging, domaine_systeme, mot_de_passe_prod = sys.argv[1:8]
 alias_client = "contact@client.test"
 RELAIS = "http://relay:8025/api/v1"
 destination = "alice@example.com"
@@ -358,6 +358,32 @@ with smtplib.SMTP("stalwart", 587, local_hostname="staging", timeout=120) as smt
     smtp.login(f"bounces@{domaine_staging}", mot_de_passe_staging)
     smtp.sendmail(f"bounces@{domaine_staging}", [alias], message("PDG <pdg@banque.example>", alias, "Entre piles", [("Authentication-Results", forge)]))
 entre_piles = recu_seul("Entre piles")
+
+
+def expediteur_refuse(compte, mot_de_passe, enveloppe):
+    time.sleep(1)
+    with smtplib.SMTP("stalwart", 587, local_hostname="veilix-api", timeout=120) as smtp:
+        if compte:
+            smtp.login(compte, mot_de_passe)
+        code, _ = smtp.mail(enveloppe)
+    return code
+
+
+compte_staging = f"bounces@{domaine_staging}"
+compte_prod = f"bounces@{domaine}"
+for compte, mot_de_passe, enveloppe, attendu in (
+    (compte_staging, mot_de_passe_staging, f"bounces+x@{domaine}", 550),
+    (compte_staging, mot_de_passe_staging, f"direct+x@{domaine}", 550),
+    (compte_staging, mot_de_passe_staging, f"bounces+x@{domaine_systeme}", 550),
+    (compte_staging, mot_de_passe_staging, "", 550),
+    (compte_prod, mot_de_passe_prod, f"bounces+x@{domaine_staging}", 550),
+    (compte_prod, mot_de_passe_prod, "pdg@banque.example", 550),
+    (compte_prod, mot_de_passe_prod, "", 550),
+    (None, None, f"x@{domaine}", 503),
+):
+    code = expediteur_refuse(compte, mot_de_passe, enveloppe)
+    if code != attendu:
+        echec(f"port 587 : {compte or 'sans authentification'} avec l'enveloppe « {enveloppe} » : {code} au lieu de {attendu}")
 if [a["Address"] for a in entre_piles["To"]] != [alias] or not entre_piles["ReturnPath"].endswith(f"@{domaine_staging}"):
     echec("message d'une autre pile remis sans passer par le relais sortant")
 
@@ -465,7 +491,7 @@ if not systeme:
     echec("aucun courriel du service envoyé depuis son domaine")
 print("ok")
 PY
-docker run --rm --network "$mail_net" -v "$tmp/scenarios.py:/scenarios.py:ro" "$python_image" python -I /scenarios.py "$alias_email" "$domain" "$hostname" "$staging_domain" "$staging_password" "$system_domain" || fail "scénarios SMTP"
+docker run --rm --network "$mail_net" -v "$tmp/scenarios.py:/scenarios.py:ro" "$python_image" python -I /scenarios.py "$alias_email" "$domain" "$hostname" "$staging_domain" "$staging_password" "$system_domain" "$smtp_password" || fail "scénarios SMTP"
 if docker logs "$prefix-api" 2>&1 | grep -q "trop complexe"; then fail "message trop complexe transmis par Stalwart à la réception interne"; fi
 direct=""
 for _ in $(seq 1 60); do
