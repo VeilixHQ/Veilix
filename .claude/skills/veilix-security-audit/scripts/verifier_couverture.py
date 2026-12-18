@@ -21,7 +21,11 @@ def main() -> int:
     references = Path(sys.argv[2])
 
     attendus: dict[str, str] = {}
-    for ligne in (sortie / "inventaire.tsv").read_text().splitlines():
+    lignes_invalides: list[str] = []
+    for numero, ligne in enumerate((sortie / "inventaire.tsv").read_text().splitlines(), 1):
+        if "\t" not in ligne:
+            lignes_invalides.append(f"inventaire.tsv ligne {numero}")
+            continue
         domaine, chemin = ligne.split("\t", 1)
         if domaine not in DOMAINES_HORS_LECTURE:
             attendus[chemin] = domaine
@@ -36,12 +40,25 @@ def main() -> int:
         except json.JSONDecodeError as e:
             lots_invalides.append(f"{fichier.name} : JSON invalide ({e})")
             continue
-        lus.update(lot.get("fichiers_lus", []))
+        if not isinstance(lot, dict):
+            lots_invalides.append(f"{fichier.name} : un objet JSON est attendu")
+            continue
+        fichiers_lus = lot.get("fichiers_lus", [])
+        if not isinstance(fichiers_lus, list) or not all(isinstance(f, str) for f in fichiers_lus):
+            lots_invalides.append(f"{fichier.name} : fichiers_lus doit être une liste de chemins")
+            fichiers_lus = []
+        lus.update(fichiers_lus)
         domaine = lot.get("domaine", "")
         brut = lot.get("controles", [])
         if isinstance(brut, dict):
             brut = [{"id": k, **(v if isinstance(v, dict) else {"resultat": v})} for k, v in brut.items()]
+        if not isinstance(brut, list):
+            lots_invalides.append(f"{fichier.name} : controles doit être une liste")
+            brut = []
         for c in brut:
+            if not isinstance(c, dict):
+                lots_invalides.append(f"{fichier.name} : contrôle illisible")
+                continue
             resultat = str(c.get("resultat") or c.get("verdict") or "").strip().lower()
             if resultat in {"conforme", "constat", "non applicable"}:
                 controles_traites.setdefault(domaine, set()).add(c.get("id", ""))
@@ -71,15 +88,18 @@ def main() -> int:
         print(f"  SANS VERDICT\t{c}")
     for l in lots_invalides:
         print(f"  LOT INVALIDE\t{l}")
+    for l in lignes_invalides:
+        print(f"  LIGNE INVALIDE\t{l}")
 
     (sortie / "couverture-finale.json").write_text(json.dumps({
         "fichiers_a_lire": total,
         "fichiers_non_lus": manquants,
         "controles_sans_verdict": controles_manquants,
         "lots_invalides": lots_invalides,
+        "lignes_invalides": lignes_invalides,
     }, indent=2, ensure_ascii=False))
 
-    return 4 if manquants or controles_manquants or lots_invalides else 0
+    return 4 if manquants or controles_manquants or lots_invalides or lignes_invalides else 0
 
 
 if __name__ == "__main__":
