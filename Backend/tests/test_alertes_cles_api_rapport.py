@@ -110,8 +110,10 @@ def test_preferences_enregistrees(client):
     assert reponse.json()["leak_alerts"] is False and reponse.json()["weekly_digest"] is True
 
 
-def test_cle_api_creee_utilisable_puis_revoquee(client, db):
+def test_cle_api_creee_utilisable_puis_revoquee(client, db, emails):
     cle = inscrire(client, plan="pack")
+    assert client.post("/destinations", headers=entetes(cle), json={"email": "alice@example.com"}).status_code == 200
+    client.post("/destination/confirm", json={"token": jeton_de(lien_de_confirmation(emails[-1]))})
     cree = client.post("/api-tokens", headers=entetes(cle), json={"name": "Script"}).json()
     jeton = cree["token"]
     assert jeton.startswith("vlx_") and cree["prefix"] == jeton[:12]

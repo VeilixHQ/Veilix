@@ -341,8 +341,17 @@ def remove_destination(db: Session, key_id: int, email_hmac: str) -> None:
         raise HTTPException(status_code=404, detail="DESTINATION_NOT_FOUND")
     if record.verified_at is None and record.created_at > _now() - SEND_WINDOW:
         rate_limit.record(REMOVED_PENDING_SCOPE, str(key_id), SEND_WINDOW_SECONDS)
+    was_default = record.is_default
     db.delete(record)
     db.commit()
+    if was_default:
+        _promote_default(db, key_id)
+
+
+def _promote_default(db: Session, key_id: int) -> None:
+    successor = next((item for item in list_destinations(db, key_id) if item["is_default"]), None)
+    if successor is not None:
+        set_default(db, key_id, successor["id"])
 
 
 def resend(db: Session, key_id: int, email_hmac: str) -> None:

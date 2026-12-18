@@ -36,7 +36,7 @@ def confirm(body: ConfirmDestinationRequest, db: Session = Depends(get_db)):
     return ConfirmDestinationResponse(status="confirmed", activated_aliases=activated)
 
 
-@router.get("/destinations", response_model=list[DestinationResponse])
+@router.get("/destinations", response_model=list[DestinationResponse], dependencies=[Depends(require_key_header)])
 def list_all(key: Key = Depends(get_current_key), db: Session = Depends(get_db)):
     return [DestinationResponse(**item) for item in destination_service.list_destinations(db, key.id)]
 

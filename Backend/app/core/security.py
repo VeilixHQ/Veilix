@@ -38,3 +38,14 @@ def get_current_key_id_str(key: Key = Depends(get_current_key)) -> str:
 def require_key_header(x_veilix_key_id: str | None = Header(None, alias=KEY_ID_HEADER)) -> None:
     if x_veilix_key_id is None:
         raise HTTPException(status_code=403, detail="KEY_REQUIRED")
+
+
+def is_token_request(x_veilix_key_id: str | None = Header(None, alias=KEY_ID_HEADER)) -> bool:
+    return x_veilix_key_id is None
+
+
+def mask_email(address: str | None) -> str | None:
+    if not address:
+        return address
+    local, _, domain = address.rpartition("@")
+    return f"{local[:1]}•••@{domain}" if local else "•••"
