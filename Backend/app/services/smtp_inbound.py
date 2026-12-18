@@ -147,7 +147,7 @@ def _process_dsn(db: Session, delivery: stalwart_service.Delivery, recipient: st
     if not events and not refusals:
         return {"status": "delivered" if delivered else "ignored"}
     key = mailgun.message_key(_identity(delivery), recipient, "dsn", False)
-    state = mailgun.claim_message(key)
+    state = mailgun.claim_message(key, stalwart_service.dsn_origin(delivery.parsed.message, delivery.raw))
     if state == mailgun.DONE:
         return {"status": "duplicate"}
     if state == mailgun.BUSY:

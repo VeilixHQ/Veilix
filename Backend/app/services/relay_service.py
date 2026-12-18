@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
 from app.core import config, envelope
+from app.core.owners import address_owner
 from app.db.session import SessionLocal
 from app.models.relay_copy import RelayCopy
 
@@ -154,7 +155,7 @@ def _purge(db: Session) -> int:
     return db.query(RelayCopy).filter(RelayCopy.expires_at < _now()).delete(synchronize_session=False)
 
 
-def keep(mime: bytes, recipient: str) -> str | None:
+def keep(mime: bytes, recipient: str, origin: str | None = None) -> str | None:
     message_id = _message_id(mime)
     if not message_id or not config.HMAC_SECRET:
         return None
@@ -163,7 +164,7 @@ def keep(mime: bytes, recipient: str) -> str | None:
         with SessionLocal() as db:
             _purge(db)
             payload = envelope.seal_service_bytes(db, _purpose(lookup), mime)
-            db.merge(RelayCopy(lookup_hash=lookup, payload=payload, expires_at=_now() + COPY_LIFETIME))
+            db.merge(RelayCopy(lookup_hash=lookup, payload=payload, expires_at=_now() + COPY_LIFETIME, origin_hash=address_owner(origin)))
             db.commit()
     except Exception as exc:
         logger.error("Copie de secours impossible : %s.", type(exc).__name__)
@@ -209,6 +210,13 @@ def forget_delivered(db: Session, deliveries) -> int:
     removed = db.query(RelayCopy).filter(RelayCopy.lookup_hash.in_(lookups)).delete(synchronize_session=False)
     db.commit()
     return removed
+
+
+def forget_origins(db: Session, addresses) -> int:
+    owners = {owner for owner in (address_owner(address) for address in addresses) if owner}
+    if not owners:
+        return 0
+    return db.query(RelayCopy).filter(RelayCopy.origin_hash.in_(owners)).delete(synchronize_session=False)
 
 
 def purge_expired() -> int:
