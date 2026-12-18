@@ -141,8 +141,11 @@ def _process_dsn(db: Session, delivery: stalwart_service.Delivery, recipient: st
     direct = stalwart_service.direct_bounce(recipient)
     events = stalwart_service.dsn_events(delivery.parsed.message, delivery.raw, token, direct)
     refusals = [] if direct else stalwart_service.relay_refusals(delivery.parsed.message, delivery.raw, token)
+    delivered = [] if direct else stalwart_service.relay_deliveries(delivery.parsed.message, delivery.raw, token)
+    if delivered:
+        relay_service.forget_delivered(db, delivered)
     if not events and not refusals:
-        return {"status": "ignored"}
+        return {"status": "delivered" if delivered else "ignored"}
     key = mailgun.message_key(_identity(delivery), recipient, "dsn", False)
     state = mailgun.claim_message(key)
     if state == mailgun.DONE:

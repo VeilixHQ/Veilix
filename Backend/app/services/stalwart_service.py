@@ -28,6 +28,9 @@ TRACE_HEADERS = {"received", "authentication-results", "received-spf", "return-p
 TRACE_PREFIXES = ("x-spam-", "arc-")
 ADDRESS_STATUSES = ("5.1.", "5.2.1")
 FORMAT_STATUS = "5.6."
+DELIVERED_ACTIONS = ("delivered", "relayed", "expanded")
+NOTIFY_OPTIONS = ("NOTIFY=SUCCESS,DELAY,FAILURE",)
+RETURN_OPTIONS = ("RET=HDRS",)
 DIRECT_SCOPE = "direct-send"
 HOUR_SECONDS = 3600
 RETURNED_TYPES = ("text/rfc822-headers", "message/rfc822", "message/global-headers", "message/global")
@@ -167,13 +170,16 @@ def direct_bounce(recipient: str) -> bool:
     return _normalize(recipient).partition("@")[0].partition("+")[0] == DIRECT_LOCAL_PART
 
 
-def _deliver(envelope_sender: str, recipient: str, raw: bytes) -> None:
+def _deliver(envelope_sender: str, recipient: str, raw: bytes, notify: bool = False) -> None:
     try:
         with smtplib.SMTP(config.STALWART_SMTP_HOST, config.STALWART_SMTP_PORT, timeout=SMTP_TIMEOUT_SECONDS, local_hostname=SMTP_LOCAL_HOSTNAME) as smtp:
             smtp.ehlo(SMTP_LOCAL_HOSTNAME)
             if config.STALWART_SMTP_USER:
                 smtp.login(config.STALWART_SMTP_USER, config.STALWART_SMTP_PASSWORD)
-            smtp.sendmail(envelope_sender, [recipient], raw)
+            if notify and smtp.has_extn("dsn"):
+                smtp.sendmail(envelope_sender, [recipient], raw, mail_options=RETURN_OPTIONS, rcpt_options=NOTIFY_OPTIONS)
+            else:
+                smtp.sendmail(envelope_sender, [recipient], raw)
     except smtplib.SMTPRecipientsRefused as exc:
         codes = [code for code, _ in exc.recipients.values()]
         if codes and all(500 <= code < 600 for code in codes):
@@ -218,7 +224,7 @@ def _relay_or_direct(origin: str, recipient: str, mime: bytes) -> None:
         return
     copy = relay_service.keep(mime, recipient)
     try:
-        _deliver(bounce_sender(origin, recipient), recipient, mime)
+        _deliver(bounce_sender(origin, recipient), recipient, mime, notify=copy is not None)
     except SendError:
         relay_service.discard(copy)
         raise
@@ -581,3 +587,26 @@ def relay_refusals(message: Message, raw: bytes, token: str) -> list[tuple[str, 
             continue
         refusals.append((recipient, origin, message_id))
     return refusals
+
+
+def relay_deliveries(message: Message, raw: bytes, token: str) -> list[tuple[str, str]]:
+    if message.get_content_type() != "multipart/report" or not token:
+        return []
+    blocks = _status_blocks(message)
+    returned = _returned_headers(message, raw) if blocks else None
+    if returned is None:
+        return []
+    origin = _normalize(str(returned.get("From", "") or ""))
+    message_id = " ".join(str(returned.get("Message-ID", "") or "").split())
+    if not origin or not message_id:
+        return []
+    deliveries = []
+    for block in blocks[1:]:
+        recipient = _normalize(_typed_value(_field(block, "Final-Recipient")) or _typed_value(_field(block, "Original-Recipient")))
+        if _field(block, "Action").lower() not in DELIVERED_ACTIONS or not recipient:
+            continue
+        if not tag_valid(token, origin, recipient):
+            logger.warning("Avis de remise non reconnu : enveloppe de rebond invalide.")
+            continue
+        deliveries.append((recipient, message_id))
+    return deliveries
