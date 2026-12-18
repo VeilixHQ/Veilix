@@ -98,7 +98,7 @@ sudo cp /opt/veilix/deploy/host/daemon.json /etc/docker/daemon.json && sudo mkdi
 sudo systemctl restart systemd-journald docker && sudo apt -y purge rsyslog
 ```
 
-N'activez pas `ufw` : Docker le contourne. Le pare-feu se règle dans la console Hetzner : en entrée, seulement 80 et 443 TCP et 443 UDP, plus 22 TCP **limité à votre adresse IP** le temps de l'installation. Retirez cette règle 22 une fois la section 9 appliquée (SSH n'écoute alors plus qu'en interne). Le port 25 s'ouvre avec Stalwart (section 10).
+N'activez pas `ufw` : Docker le contourne. Le pare-feu se règle dans la console Hetzner : en entrée, seulement 80 et 443 TCP, plus 22 TCP **limité à votre adresse IP** le temps de l'installation. Retirez cette règle 22 une fois la section 9 appliquée (SSH n'écoute alors plus qu'en interne). Le port 25 s'ouvre avec Stalwart (section 10).
 
 Vérifications : `ssh root@<ip>` est refusé, `docker info | grep "Logging Driver"` affiche `journald`, `journalctl --disk-usage` répond et `/var/log/journal` existe (journal conservé 7 jours).
 
@@ -115,6 +115,14 @@ Les sites servis sont ceux copiés dans `edge/sites-enabled/`. Staging est priv�
 ```bash
 cd /opt/veilix/deploy/edge && umask 077 && printf 'STAGING_ALLOWED_IPS=203.0.113.4/32 2001:db8:1234::/48\n' > .env && docker compose up -d
 ```
+
+**Administration.** Les routes `/admin` et `/stats` de l'API de production ne sont servies qu'aux adresses de `ADMIN_ALLOWED_IPS` (même format, dans le même `edge/.env`) : ailleurs, Caddy répond `404` sans joindre l'API. Sans cette variable, toutes les adresses sont admises ; présente mais vide, elle ferme ces routes à tous. Mettez-y votre adresse et celle du service qui lit `/stats`, puis recréez le conteneur :
+
+```bash
+cd /opt/veilix/deploy/edge && umask 077 && printf 'ADMIN_ALLOWED_IPS=203.0.113.4/32\n' >> .env && docker compose up -d
+```
+
+**Corps des requêtes.** Caddy reçoit le corps d'une requête vers l'API (jusqu'à 2 Mio, au-delà le reste suit en flux) avant d'ouvrir la connexion vers elle : un client qui envoie son corps au compte-gouttes occupe Caddy, pas l'une des places de l'API (`API_LIMIT_CONCURRENCY`), et il est coupé au bout de 30 secondes (`read_body`). Caddy ne parle que HTTP/1.1 et HTTP/2 : en HTTP/3 ce délai n'est pas garanti. Le site n'accepte pas de corps de plus de 1 Mio. Caddy est limité à `MEM_CADDY` (384 Mio par défaut, à mettre dans `edge/.env`).
 
 Créez ensuite le fichier des accès (ignoré par git) :
 
@@ -376,7 +384,7 @@ Ce test, sans Docker (un faux `docker` enregistre les appels), vérifie que `cop
 ./deploy/tests/caddy_api.sh
 ```
 
-Ce test lance Caddy avec le `Caddyfile` du dépôt devant un faux service : staging coupe la connexion d'une adresse absente de `STAGING_ALLOWED_IPS` sans calculer de hachage et ne demande le mot de passe qu'aux adresses autorisées, la politique MTA-STS n'est servie (en `text/plain`, mode `testing`) que pour les noms de `MTA_STS_SITES`, un message de 40 Mio passe, un corps de 43 Mio (annoncé ou non) et un JSON de 3 Mio sont refusés en `413`, l'ancienne route du hook de Stalwart (`/email/inbound/stalwart`) répond `404` depuis l'extérieur, le site `mx.veilix.fr` ne transmet que le défi ACME, l'erreur `502` d'un service arrêté est journalisée sans IP, URI ni en-têtes, le site et l'API envoient un seul en-tête HSTS avec `includeSubDomains` et sans `preload` (même quand l'application envoie le sien ou que Caddy répond seul), et l'API d'administration n'écoute pas en TCP tandis que `caddy reload` fonctionne.
+Ce test lance Caddy avec le `Caddyfile` du dépôt devant un faux service : staging coupe la connexion d'une adresse absente de `STAGING_ALLOWED_IPS` sans calculer de hachage et ne demande le mot de passe qu'aux adresses autorisées, la politique MTA-STS n'est servie (en `text/plain`, mode `testing`) que pour les noms de `MTA_STS_SITES`, un message de 40 Mio passe, un corps de 43 Mio (annoncé ou non) et un JSON de 3 Mio sont refusés en `413`, un corps inachevé n'atteint pas l'API (ni sur une route ordinaire ni sur `/email/inbound`), le site refuse un corps de 3 Mio, le hook de Stalwart (`/email/inbound/stalwart` et `/email/inbound/stalwart/rcpt`) répond `404` depuis l'extérieur, `/admin` et `/stats` répondent `404` (même encodés ou avec une double barre) à une adresse absente de `ADMIN_ALLOWED_IPS` et passent sans cette variable, le site `mx.veilix.fr` ne transmet que le défi ACME, l'erreur `502` d'un service arrêté est journalisée sans IP, URI ni en-têtes, le site et l'API envoient un seul en-tête HSTS avec `includeSubDomains` et sans `preload` (même quand l'application envoie le sien ou que Caddy répond seul), et l'API d'administration n'écoute pas en TCP tandis que `caddy reload` fonctionne.
 
 ```bash
 ./deploy/tests/apply_mail.sh

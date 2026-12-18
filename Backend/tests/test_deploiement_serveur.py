@@ -68,3 +68,36 @@ def test_le_filtre_anti_spam_ne_garde_rien_et_n_interroge_pas_le_contenu():
 
 def test_le_planning_des_files_reste_la_derniere_ligne_du_plan():
     assert _operations_du_plan()[-1]["object"] == "MtaDeliverySchedule"
+
+
+def _bloc_caddy(texte, entete):
+    debut = texte.index(entete + " {")
+    profondeur = 0
+    for position in range(debut + len(entete) + 1, len(texte)):
+        if texte[position] == "{":
+            profondeur += 1
+        elif texte[position] == "}":
+            profondeur -= 1
+            if profondeur == 0:
+                return texte[debut : position + 1]
+    raise AssertionError(entete)
+
+
+def test_caddy_recoit_les_corps_en_entier_avant_de_joindre_l_api():
+    caddyfile = (DEPLOY / "edge" / "Caddyfile").read_text()
+    staging = (DEPLOY / "edge" / "sites" / "staging.caddy").read_text()
+    for bloc in (_bloc_caddy(caddyfile, "(api)"), _bloc_caddy(staging, "handle_path /api/*")):
+        proxy = _bloc_caddy(bloc, "reverse_proxy 127.0.0.1:" + ("{args[0]}" if "{args[0]}" in bloc else "8001"))
+        assert re.search(r"^\s*request_buffers 2MiB$", proxy, re.M)
+    assert re.search(r"^\s*protocols h1 h2$", _bloc_caddy(caddyfile, "servers"), re.M)
+
+
+def test_le_site_borne_les_corps_et_l_api_filtre_l_administration():
+    caddyfile = (DEPLOY / "edge" / "Caddyfile").read_text()
+    assert re.search(r"max_size 1MiB", _bloc_caddy(caddyfile, "(site)"))
+    api = _bloc_caddy(caddyfile, "(api)")
+    filtre = _bloc_caddy(api, "@admin_outside")
+    assert "path /admin /admin/* /stats /stats/*" in filtre
+    assert "not remote_ip {$ADMIN_ALLOWED_IPS:" in filtre
+    assert api.index("respond @admin_outside 404") < api.index("reverse_proxy")
+    assert "ADMIN_ALLOWED_IPS" in (DEPLOY / "edge" / "compose.yml").read_text()
