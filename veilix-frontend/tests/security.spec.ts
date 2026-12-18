@@ -74,7 +74,7 @@ const SECURITY_HEADERS: Record<string, string> = {
   'strict-transport-security': 'max-age=31536000; includeSubDomains',
 }
 
-const BLOCKED_FEATURES = ['camera', 'microphone', 'geolocation', 'payment', 'usb', 'serial', 'hid', 'display-capture', 'browsing-topics']
+const BLOCKED_FEATURES = ['camera', 'microphone', 'geolocation', 'payment', 'usb', 'serial', 'hid', 'display-capture', 'browsing-topics', 'bluetooth']
 
 async function expectInert(page: Page) {
   expect(await page.evaluate(() => (window as { __xss?: number }).__xss)).toBeUndefined()
