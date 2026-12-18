@@ -37,14 +37,27 @@ def require_active_key(db: Session, key_id: str) -> Key:
     return key
 
 
+def lock_presented_key(db: Session, key: Key) -> Key:
+    presented = key.key_id
+    locked = db.query(Key).filter(Key.id == key.id, Key.key_id == presented).populate_existing().with_for_update().first()
+    if locked is None:
+        db.rollback()
+        raise HTTPException(status_code=401, detail="Clé inconnue")
+    return locked
+
+
 def rotate_key(db: Session, key: Key, new_key_id: str) -> tuple[int, int, int]:
     if key.is_admin or key.key_id in plans.ADMIN_KEYS:
         raise HTTPException(status_code=409, detail="ADMIN_KEY_ROTATION")
     new_stored = stored_key_id(new_key_id)
     if new_stored == key.key_id or db.query(Key.id).filter(Key.key_id == new_stored).first():
         raise HTTPException(status_code=409, detail="KEY_TAKEN")
+    presented = key.key_id
     try:
-        locked = db.query(Key).filter(Key.id == key.id).with_for_update().one()
+        locked = db.query(Key).filter(Key.id == key.id).populate_existing().with_for_update().one()
+        if locked.key_id != presented:
+            db.rollback()
+            raise HTTPException(status_code=409, detail="KEY_CHANGED")
         removed = db.query(RecoveryMethod).filter(RecoveryMethod.key_id == locked.id).delete(synchronize_session=False)
         revoked = db.query(ApiToken).filter(ApiToken.key_id == locked.id).delete(synchronize_session=False)
         disabled = _evict_previous_holder(db, locked.id)
