@@ -493,3 +493,23 @@ def send_domain_unverified(to_email: str, domain: str, settings_url: str) -> Non
         "Your aliases and settings, catch-all included, are kept. To reactivate the domain, restore "
         f"the DNS records shown in your settings, then click “Verify”:\n{settings_url}"
     ))
+
+
+KEY_ROTATED_SUBJECT = "Votre clé Veilix a été renouvelée / Your Veilix key was renewed"
+
+
+def send_key_rotated(to_email: str, rotated_at: datetime) -> None:
+    _send_text(to_email, KEY_ROTATED_SUBJECT, _bilingual(
+        f"La clé d'accès de votre compte Veilix a été renouvelée le {date_fr(rotated_at)}. L'ancienne clé ne fonctionne plus.\n\n"
+        "En même temps, les passkeys, les fichiers de récupération et les clés d'API du compte ont été supprimés, "
+        "les liens des e-mails déjà transférés (désactiver un alias, bloquer un expéditeur) et les confirmations de boîte en attente ont été annulés, "
+        "et le catch-all de vos domaines personnalisés a été coupé.\n\n"
+        "Si vous êtes à l'origine de ce renouvellement, vérifiez vos boîtes de réception dans les paramètres, puis réactivez le catch-all si vous l'utilisiez.\n\n"
+        "Si ce n'est pas vous, une personne qui connaissait votre clé l'a remplacée : écrivez sans attendre à support@veilix.fr depuis cette adresse.",
+        f"The access key of your Veilix account was renewed on {date_en(rotated_at)}. The old key no longer works.\n\n"
+        "At the same time, the account's passkeys, recovery files and API keys were deleted, "
+        "the links in emails already forwarded (disable an alias, block a sender) and pending inbox confirmations were cancelled, "
+        "and the catch-all of your custom domains was turned off.\n\n"
+        "If you renewed the key yourself, check your inboxes in the settings, then turn the catch-all back on if you used it.\n\n"
+        "If this was not you, someone who knew your key has replaced it: write to support@veilix.fr from this address right away.",
+    ))

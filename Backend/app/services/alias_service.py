@@ -151,6 +151,7 @@ def enable_alias(db: Session, key_arg, alias_id: int):
     if alias.status == "disabled":
         key_obj = _lock_key(db, key_obj)
         _check_reactivation(db, key_obj)
+        alias.action_epoch = (alias.action_epoch or 0) + 1
     alias.status = "active" if is_verified(db, key_obj.id, alias.email_hmac) else "pending"
     db.commit()
     return alias
