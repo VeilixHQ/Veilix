@@ -7,6 +7,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding
 
 from app.core import config
+from app.models.alias import Alias
 from app.services import dkim_service, domain_service, reply_service, stalwart_service
 from tests.conftest import entetes, inscrire
 from tests.outils_stalwart import AUTHSERV_ID, DOMAINE_ALIAS, RESULTATS_NEUTRES, RESULTATS_OK, SECRET_RECEPTION, avis_de_non_remise, creer_alias, livraison, livrer, message_brut
@@ -179,6 +180,11 @@ def test_refus_d_un_envoi_direct_signale_par_notre_serveur_pris_en_compte(client
     remise = domaines.envoyes_a(alias["destination_email"])[-1]
     assert stalwart_service.direct_bounce(remise.expediteur)
     dsn = avis_de_non_remise(remise.expediteur, alias["destination_email"], remise.message["From"], statut="5.7.1", mta_rapporteur=AUTHSERV_ID)
+    assert livrer(smtp, livraison(remise.expediteur, dsn, enveloppe="", resultats=RESULTATS_NEUTRES)).code == 250
+    db.expire_all()
+    assert db.query(Alias).filter(Alias.alias_email == "contact@boutique.fr").one().undelivered_count == 1
+    assert sante(db) is None
+    dsn = avis_de_non_remise(remise.expediteur, alias["destination_email"], remise.message["From"], statut="4.2.2", mta_rapporteur=AUTHSERV_ID)
     assert livrer(smtp, livraison(remise.expediteur, dsn, enveloppe="", resultats=RESULTATS_NEUTRES)).code == 250
     assert sante(db) is not None
 

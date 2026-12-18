@@ -28,7 +28,10 @@ TRACE_HEADERS = {"received", "authentication-results", "received-spf", "return-p
 TRACE_PREFIXES = ("x-spam-", "arc-")
 ADDRESS_STATUSES = ("5.1.", "5.2.1")
 FORMAT_STATUS = "5.6."
+CONTENT_STATUSES = ("5.6.", "5.7.", "5.3.4")
 DIRECT_SCOPE = "direct-send"
+DIRECT_ORIGIN_SCOPE = "direct-send-origin"
+DIRECT_SHARES = 5
 HOUR_SECONDS = 3600
 RETURNED_TYPES = ("text/rfc822-headers", "message/rfc822", "message/global-headers", "message/global")
 STATUS_CODE = re.compile(r"[245]\.\d{1,3}\.\d{1,3}")
@@ -196,11 +199,32 @@ def _service_origin(origin: str) -> bool:
     return _normalize(origin) == f"noreply@{config.SYSTEM_DOMAIN}"
 
 
+def _direct_reservations(origin: str) -> list | None:
+    limit = config.DIRECT_SEND_LIMIT_PER_HOUR
+    share = max(1, limit // DIRECT_SHARES)
+    if _service_origin(origin):
+        taken = rate_limit.reserve(DIRECT_SCOPE, "all", limit, HOUR_SECONDS)
+        return [taken] if taken is not None else None
+    own = rate_limit.reserve(DIRECT_ORIGIN_SCOPE, _normalize(origin), share, HOUR_SECONDS)
+    if own is None:
+        return None
+    taken = rate_limit.reserve(DIRECT_SCOPE, "all", limit - share if limit > share else limit, HOUR_SECONDS)
+    if taken is None:
+        rate_limit.release([own])
+        return None
+    return [own, taken]
+
+
 def _deliver_direct(origin: str, recipient: str, mime: bytes) -> None:
-    if not rate_limit.allow(DIRECT_SCOPE, "all", config.DIRECT_SEND_LIMIT_PER_HOUR, HOUR_SECONDS):
+    reservations = _direct_reservations(origin)
+    if reservations is None:
         logger.warning("Limite horaire d'envoi direct atteinte : message différé.")
         raise SendError("limite d'envoi direct atteinte")
-    _deliver(direct_sender(origin, recipient), recipient, mime)
+    try:
+        _deliver(direct_sender(origin, recipient), recipient, mime)
+    except SendError:
+        rate_limit.release(reservations)
+        raise
 
 
 def _relay_or_direct(origin: str, recipient: str, mime: bytes) -> None:
@@ -565,7 +589,7 @@ def dsn_events(message: Message, raw: bytes, token: str, direct: bool = False) -
             logger.warning("Échec d'envoi signalé par notre serveur (%s) : vérifier le relais sortant.", status)
             continue
         if status.startswith("5."):
-            severity, reason = "permanent", "bounce" if address_status else "generic"
+            severity, reason = "permanent", "bounce" if address_status else "content" if status.startswith(CONTENT_STATUSES) else "generic"
         elif status.startswith("4."):
             severity, reason = "temporary", "generic"
         else:
