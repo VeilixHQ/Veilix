@@ -23,6 +23,7 @@ ENVOIS = {
     "ouverture": (lambda a: email_service.send_launch_open(a, LIEN, False), ["open to everyone"]),
     "ouverture_beta": (lambda a: email_service.send_launch_open(a, LIEN, True), ["public beta is open"]),
     "paiement": (lambda a: email_service.send_payment_required(a, LIEN, 90), ["90 jours", "90 days"]),
+    "cle_renouvelee": (lambda a: email_service.send_key_rotated(a, MOMENT), ["1er juillet 2027 à 12:00", "1 July 2027 at 12:00", "support@veilix.fr"]),
 }
 
 

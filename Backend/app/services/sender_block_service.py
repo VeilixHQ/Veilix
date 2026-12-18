@@ -106,6 +106,7 @@ def remove_block(db: Session, alias: Alias, block_id: int) -> None:
     if not block:
         raise HTTPException(status_code=404, detail="Expéditeur bloqué introuvable")
     db.delete(block)
+    alias.action_epoch = (alias.action_epoch or 0) + 1
     db.commit()
 
 

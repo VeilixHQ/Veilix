@@ -22,6 +22,7 @@ class Alias(Base):
     forwarded_count   = Column(Integer, nullable=False, default=0, server_default="0")
     blocked_count     = Column(Integer, nullable=False, default=0, server_default="0")
     undelivered_count = Column(Integer, nullable=False, default=0, server_default="0")
+    action_epoch      = Column(Integer, nullable=False, default=0, server_default="0")
     leak_detected_at  = Column(DateTime, nullable=True)
     domain_id         = Column(Integer, ForeignKey("custom_domains.id", ondelete="CASCADE"), nullable=True, index=True)
     created_at        = Column(DateTime, default=lambda: datetime.now(timezone.utc))

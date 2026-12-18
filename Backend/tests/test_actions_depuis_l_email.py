@@ -5,6 +5,7 @@ from fastapi import HTTPException
 
 from app.models.alias import Alias
 from app.services import action_service
+from tests.conftest import entetes, nouvelle_cle
 from tests.test_reception_et_reponses import adresse_de_reponse, alias_actif, recevoir
 
 assert alias_actif
@@ -94,3 +95,50 @@ def test_jeton_d_action_mal_forme_refuse_sans_erreur_interne(client, jeton):
         reponse = client.post(chemin, json={"token": jeton})
         assert reponse.status_code == 400
         assert reponse.json()["detail"] == "ACTION_INVALID"
+
+
+def test_lien_d_action_a_usage_unique(client, emails, alias_actif):
+    recevoir(client, alias_actif["alias_email"])
+    _, couper = jetons(emails[0])
+    assert client.post("/action/apply", json={"token": couper}).json()["done"] is True
+    assert client.patch(f"/alias/{alias_actif['id']}/enable", headers=entetes(alias_actif["cle"])).json()["status"] == "active"
+    rejeu = client.post("/action/apply", json={"token": couper})
+    assert rejeu.status_code == 400
+    assert rejeu.json()["detail"] == "ACTION_EXPIRED"
+    assert client.get("/alias", headers=entetes(alias_actif["cle"])).json()[0]["status"] == "active"
+
+
+def test_lien_de_blocage_inutilisable_apres_deblocage(client, emails, alias_actif):
+    recevoir(client, alias_actif["alias_email"])
+    bloquer, _ = jetons(emails[0])
+    blocage = client.post("/action/apply", json={"token": bloquer}).json()
+    assert blocage["done"] is True
+    [entree] = client.get(f"/alias/{alias_actif['id']}/blocked-senders", headers=entetes(alias_actif["cle"])).json()
+    client.delete(f"/alias/{alias_actif['id']}/blocked-senders/{entree['id']}", headers=entetes(alias_actif["cle"]))
+    assert client.post("/action/apply", json={"token": bloquer}).status_code == 400
+    assert client.get(f"/alias/{alias_actif['id']}/blocked-senders", headers=entetes(alias_actif["cle"])).json() == []
+
+
+def test_lien_d_action_invalide_apres_renouvellement_de_la_cle(client, emails, alias_actif):
+    recevoir(client, alias_actif["alias_email"])
+    _, couper = jetons(emails[0])
+    nouvelle = nouvelle_cle()
+    assert client.post("/key/rotate", headers=entetes(alias_actif["cle"]), json={"key_id": nouvelle}).status_code == 200
+    assert client.post("/action/preview", json={"token": couper}).status_code == 400
+    assert client.post("/action/apply", json={"token": couper}).status_code == 400
+    assert client.get("/alias", headers=entetes(nouvelle)).json()[0]["status"] == "active"
+
+
+def test_lien_d_action_de_l_ancien_format_reste_valable(client, emails, alias_actif, db):
+    import time
+
+    expires = int(time.time()) + 3600
+    charge = f"off.{alias_actif['id']}.-.{expires}"
+    jeton = f"{charge}.{action_service._sign(charge)}"
+    assert client.post("/action/apply", json={"token": jeton}).json()["done"] is True
+    db.expire_all()
+    assert db.get(Alias, alias_actif["id"]).status == "disabled"
+
+
+def test_lien_d_action_valable_trente_jours():
+    assert action_service.TOKEN_TTL_SECONDS == 30 * 24 * 3600
