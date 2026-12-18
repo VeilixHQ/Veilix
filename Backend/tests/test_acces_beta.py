@@ -1,11 +1,15 @@
+import os
 import re
+import subprocess
+import sys
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
+from app.core.keys import stored_key_id
 from app.models.access_code import AccessCode
 from app.models.key import Key
 from app.services.access_service import BETA_TERMS_VERSION, generate_codes, revoke_code
-from tests.conftest import code_d_acces, corps_d_inscription, entetes, nouvelle_cle
+from tests.conftest import BACKEND, code_d_acces, corps_d_inscription, entetes, nouvelle_cle
 
 
 def inscription(client, code, key_id=None, contact=None, **surcharges):
@@ -188,3 +192,12 @@ def test_cle_admin_absente_de_la_base_se_restaure(client, db, monkeypatch):
     assert client.get("/admin/beta", headers=entetes(admin)).status_code == 200
     assert client.post("/key/verify", json={"key_id": nouvelle_cle()}).json()["exists"] is False
     assert db.query(Key).count() == 1
+
+
+def test_la_cle_d_administration_peut_etre_configuree_sous_sa_forme_hachee():
+    brute, hachee = nouvelle_cle(), nouvelle_cle()
+    env = dict(os.environ, ADMIN_KEY_IDS=f"{brute}, {stored_key_id(hachee)}")
+    script = "from app import plans; print(' '.join(sorted(plans.ADMIN_KEYS)))"
+    resultat = subprocess.run([sys.executable, "-c", script], cwd=BACKEND, env=env, capture_output=True, text=True, timeout=60)
+    assert resultat.returncode == 0, resultat.stderr
+    assert sorted(resultat.stdout.split()) == sorted([stored_key_id(brute), stored_key_id(hachee)])
