@@ -150,7 +150,6 @@ function MailboxSetup({ mailboxes, onChanged, onToast, lang }: { mailboxes: Mail
 }
 
 export default function Dashboard() {
-  const { showWarning, countdown, stayConnected, sessionExpired, setSessionExpired } = useInactivityTimeout()
   const router = useRouter()
   const { user, loading: authLoading } = useAuth()
   const { toast, showToast, hideToast } = useToast()
@@ -186,6 +185,20 @@ export default function Dashboard() {
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const busyRef = useRef(new Set<number>())
   const searchRef = useRef<HTMLInputElement>(null)
+  const { showWarning, countdown, stayConnected, sessionExpired, endReason } = useInactivityTimeout({
+    onExpire: () => {
+      setAliases([])
+      setMailboxes(null)
+      setAccount(null)
+      setDomains([])
+      setSendersFor(null)
+      setDeleting(null)
+      setUpgradeReason(null)
+      setPaletteOpen(false)
+      setShortcutsOpen(false)
+      setOptionNote('')
+    },
+  })
 
   useEffect(() => {
     if (!authLoading && !user) router.push('/access?mode=restore')
@@ -449,6 +462,9 @@ export default function Dashboard() {
     [aliases, statusFilter, search, sortOrder],
   )
 
+  if (sessionExpired) {
+    return <div className="app-shell app-shell--center"><SessionExpiredModal reason={endReason} lang={lang} /></div>
+  }
   if (authLoading) {
     return <div className="app-shell app-shell--center"><Spinner label={common.loading} /></div>
   }
@@ -469,7 +485,6 @@ export default function Dashboard() {
   return (
     <div className="app-shell app-shell--flex">
       {showWarning && <InactivityWarning countdown={countdown} onStay={stayConnected} lang={lang} />}
-      {sessionExpired && <SessionExpiredModal onClose={() => setSessionExpired(false)} lang={lang} />}
       {upgradeReason && <UpgradeModal reason={upgradeReason} onClose={() => setUpgradeReason(null)} lang={lang} />}
       {toast && <Toast key={toast.id} message={toast.message} type={toast.type} title={toast.title} action={toast.action} onClose={hideToast} lang={lang} />}
       <SiteNav t={t} lang={lang} setLang={setLang} mode="app" rightSlot={<UserMenu plan={planLabel(account?.plan, lang)} lang={lang} />} />

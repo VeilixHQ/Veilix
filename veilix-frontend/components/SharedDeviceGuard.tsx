@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect } from 'react'
-import { SHARED_IDLE_LIMIT_MS, clearTabIdentity, getDeviceMode, getIdentity, onSessionChange, recordActivity, sharedIdleRemainingMs } from '@/lib/crypto'
+import { SHARED_IDLE_LIMIT_MS, clearTabIdentity, getDeviceMode, getIdentity, markTabHidden, onSessionChange, recordActivity, resumeTab, sharedIdleRemainingMs } from '@/lib/crypto'
 import { inactivityWatched } from '@/hooks/useInactivityTimeout'
 
 const ACTIVITY_SHARE_INTERVAL_MS = 10 * 1000
@@ -43,14 +43,30 @@ export function SharedDeviceGuard() {
       schedule()
     }
 
+    const hide = () => markTabHidden()
+    const show = () => {
+      resumeTab()
+      check()
+    }
+    const recheck = () => {
+      if (document.visibilityState !== 'hidden') check()
+    }
+
     const stopListening = onSessionChange(change => {
-      if (change === 'signed-out' && getDeviceMode() === 'shared') clearTabIdentity()
+      if (change !== 'activity' && getDeviceMode() === 'shared') clearTabIdentity()
       schedule()
     })
     ACTIVITY_EVENTS.forEach(name => window.addEventListener(name, handleActivity, { passive: true }))
+    window.addEventListener('pagehide', hide)
+    window.addEventListener('pageshow', show)
+    document.addEventListener('visibilitychange', recheck)
+    resumeTab()
     check()
     return () => {
       ACTIVITY_EVENTS.forEach(name => window.removeEventListener(name, handleActivity))
+      window.removeEventListener('pagehide', hide)
+      window.removeEventListener('pageshow', show)
+      document.removeEventListener('visibilitychange', recheck)
       stopListening()
       if (timer) clearTimeout(timer)
     }

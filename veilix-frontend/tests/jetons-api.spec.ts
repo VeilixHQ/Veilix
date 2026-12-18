@@ -30,3 +30,25 @@ test('une clé API se crée avec une durée choisie et affiche son expiration', 
   await expect(nouveau).toContainText(/expire le 14\/12\/2027|expires 14\/12\/2027/)
   await expect(nouveau).toContainText(/jamais utilisée|never used/)
 })
+
+test('le jeton créé n’apparaît pas dans l’exemple et se masque après copie', async ({ page, api }) => {
+  api.plan = 'pack'
+  await page.route(url => url.pathname === '/api-tokens', async route => {
+    const request = route.request()
+    if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS })
+    if (request.method() === 'POST') {
+      return route.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify({ id: 2, name: 'Sauvegarde', prefix: 'vlx_nouveau1', created_at: '2026-12-14T09:00:00Z', expires_at: '2027-12-14T09:00:00Z', last_used_on: null, token: 'vlx_secret_unique' }) })
+    }
+    return route.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: '[]' })
+  })
+  await signIn(page)
+  await page.goto('/settings?onglet=securite')
+  await page.getByRole('textbox', { name: 'Nom de la clé' }).fill('Sauvegarde')
+  await page.getByRole('button', { name: 'Créer une clé' }).click()
+  await expect(page.locator('.set-secret code')).toHaveText('vlx_secret_unique')
+  await expect(page.locator('.set-pre')).not.toContainText('vlx_secret_unique')
+  await page.getByRole('button', { name: 'J’ai copié la clé, la masquer' }).click()
+  await expect(page.locator('.set-secret')).toHaveCount(0)
+  await expect(page.locator('.set-list li', { hasText: 'Sauvegarde' })).toBeVisible()
+  expect(await page.content()).not.toContain('vlx_secret_unique')
+})

@@ -5,13 +5,16 @@ const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "no-referrer" },
   { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
-  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), hid=(), display-capture=(), browsing-topics=(), bluetooth=()" },
+  { key: "Cross-Origin-Resource-Policy", value: "same-origin" },
   { key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" },
 ];
 
 const fallbackContentSecurityPolicy = "default-src 'none'; img-src 'self'; style-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
 
 const outsideProxy = ["/_next/static/:path*", "/_next/image", "/favicon.ico"];
+
+const sharedAssets = ["/logo.png", "/vlx-mark.svg", "/vlx-mark-white.png", "/vlx-black.svg", "/vlx-white.svg"];
 
 const nextConfig: NextConfig = {
   output: "standalone",
@@ -28,6 +31,10 @@ const nextConfig: NextConfig = {
       ...outsideProxy.map((source) => ({
         source,
         headers: [{ key: "Content-Security-Policy", value: fallbackContentSecurityPolicy }],
+      })),
+      ...sharedAssets.map((source) => ({
+        source,
+        headers: [{ key: "Cross-Origin-Resource-Policy", value: "cross-origin" }],
       })),
     ];
   },

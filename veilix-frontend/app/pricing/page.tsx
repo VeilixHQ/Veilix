@@ -12,6 +12,7 @@ import { startHref } from '@/lib/launch'
 import { useSignupOpen } from '@/hooks/useSignupOpen'
 import { FAQS } from '@/lib/pricing-faq'
 import { useLang } from '@/hooks/useLang'
+import { goToPayment } from '@/lib/payment'
 
 const PACK_REFRESH_MS = 60_000
 
@@ -194,7 +195,7 @@ export default function Pricing() {
     setPayError('')
     try {
       const { url } = await billing.checkout(plan, interval)
-      window.location.assign(url)
+      goToPayment(url)
     } catch (error) {
       setPayError(error instanceof ApiError ? error.message : 'Paiement indisponible pour le moment. Réessayez plus tard.')
       setPaying(null)
@@ -207,7 +208,7 @@ export default function Pricing() {
     setPayError('')
     try {
       const { url } = await billing.portal()
-      window.location.assign(url)
+      goToPayment(url)
     } catch (error) {
       setPayError(error instanceof ApiError ? error.message : 'Espace de paiement indisponible pour le moment.')
       setPaying(null)
