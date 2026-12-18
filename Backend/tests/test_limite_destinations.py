@@ -1,6 +1,7 @@
 from sqlalchemy import text
 
-from app.db.session import engine
+from app.db.session import SessionLocal, engine
+from app.models.destination import DestinationVerification
 from app.models.key import Key
 from app.services import email_service
 from tests.conftest import entetes, inscrire
@@ -91,8 +92,9 @@ def test_plafond_par_adresse_tous_comptes_confondus(client, emails):
     for cle in comptes:
         for _ in range(2):
             assert ajouter_puis_retirer(client, cle, "victime@example.com").status_code == 200
-    assert ajouter_puis_retirer(client, inscrire(client), "victime@example.com").status_code == 429
-    assert confirmations_envoyees_a(emails, "victime@example.com") == 6
+    quatrieme = inscrire(client)
+    assert [ajouter_puis_retirer(client, quatrieme, "victime@example.com").status_code for _ in range(2)] == [200, 200]
+    assert confirmations_envoyees_a(emails, "victime@example.com") == 7
 
 
 def test_boites_en_attente_retirees_comptees_dans_le_plafond(client, emails):
@@ -124,17 +126,52 @@ def test_envoi_de_confirmation_en_echec_ne_consomme_pas_de_renvoi(client, emails
     assert confirmations_envoyees_a(emails, "victime@example.com") == 3
 
 
-def test_refus_par_le_plafond_de_l_adresse_ne_consomme_pas_le_plafond_du_compte(client, emails):
+def test_le_plafond_de_l_adresse_laisse_un_premier_envoi_a_chaque_compte(client, emails):
     for _ in range(3):
         cle = inscrire(client)
         for _ in range(2):
             assert ajouter_puis_retirer(client, cle, "victime@example.com").status_code == 200
+    assert confirmations_envoyees_a(emails, "victime@example.com") == 6
+    emails.clear()
     dernier = inscrire(client)
-    assert [ajouter_puis_retirer(client, dernier, "victime@example.com").status_code for _ in range(3)] == [429] * 3
+    assert [ajouter_puis_retirer(client, dernier, "victime@example.com").status_code for _ in range(3)] == [200] * 3
+    assert confirmations_envoyees_a(emails, "victime@example.com") == 1
     with engine.begin() as conn:
         conn.execute(text("UPDATE rate_limits SET window_start = window_start - interval '25 hours' WHERE bucket LIKE 'dest-confirm:%'"))
-    codes = [ajouter_puis_retirer(client, dernier, "victime@example.com").status_code for _ in range(4)]
-    assert codes == [200, 200, 200, 429]
+    codes = [ajouter_puis_retirer(client, dernier, "victime@example.com").status_code for _ in range(3)]
+    assert codes == [200, 200, 429]
+    assert confirmations_envoyees_a(emails, "victime@example.com") == 3
+
+
+def test_deux_comptes_n_empechent_pas_une_personne_de_confirmer_sa_boite(client, emails):
+    for cle in (inscrire(client), inscrire(client)):
+        for _ in range(3):
+            assert ajouter_puis_retirer(client, cle, "victime@example.com").status_code == 200
+    emails.clear()
+    victime = inscrire(client)
+    ajout = client.post("/destinations", headers=entetes(victime), json={"email": "victime@example.com"})
+    assert ajout.status_code == 200
+    assert [e["to"] for e in emails] == ["victime@example.com"]
+    alias = client.post("/alias", headers=entetes(inscrire(client)), json={"destination_email": "victime@example.com"})
+    assert alias.json()["confirmation_sent"] is True
+
+
+def test_le_plafond_de_l_adresse_ne_revele_pas_les_autres_comptes(client, emails):
+    for cle in (inscrire(client), inscrire(client)):
+        for _ in range(3):
+            ajouter_puis_retirer(client, cle, "cible@example.com")
+    tiers = inscrire(client)
+    sollicitee = client.post("/destinations", headers=entetes(tiers), json={"email": "cible@example.com"})
+    neuve = client.post("/destinations", headers=entetes(tiers), json={"email": "jamais.vue@example.com"})
+    assert sollicitee.status_code == neuve.status_code == 200
+    session = SessionLocal()
+    try:
+        session.query(DestinationVerification).update({DestinationVerification.last_sent_at: None})
+        session.commit()
+    finally:
+        session.close()
+    [boite] = [b for b in sollicitee.json() if b["email"] == "cible@example.com"]
+    assert client.post(f"/destinations/{boite['id']}/resend", headers=entetes(tiers)).status_code == 200
 
 
 def test_limite_de_destinations_verifiee_sous_le_verrou(client, db, monkeypatch):
