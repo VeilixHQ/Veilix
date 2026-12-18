@@ -298,7 +298,7 @@ def submit_feedback(db: Session, key: Key, answers: dict, now: datetime | None =
 
 
 def delete_account(db: Session, key: Key) -> None:
-    from app.services import billing_service, domain_service, reply_service
+    from app.services import billing_service, domain_service, reply_service, trace_service
 
     if key.stripe_customer_id and config.STRIPE_SECRET_KEY:
         billing_service.expire_open_sessions(key.stripe_customer_id)
@@ -313,18 +313,20 @@ def delete_account(db: Session, key: Key) -> None:
     for domain in domain_service.list_domains(db, key):
         domain_service.unregister_from_mailgun(domain)
     destination_service.forget_delivery_health(db, key.id)
+    trace_service.forget_account(db, key.id)
     db.query(Alias).filter(Alias.key_id == key.id).delete(synchronize_session=False)
     db.query(DestinationVerification).filter(DestinationVerification.key_id == key.id).delete(synchronize_session=False)
     db.query(BetaFeedback).filter(BetaFeedback.key_id == key.id).delete(synchronize_session=False)
     if access:
         signup_id = access.signup_id
-        if not banned:
-            access.status = "released"
-        access.key_id = None
-        access.signup_id = None
+        if banned:
+            access.key_id = None
+            access.signup_id = None
+        else:
+            db.delete(access)
         db.flush()
         if banned:
-            _ban_address(db, access.phase, signup_id, banned_contact)
+            _ban_address(db, phase, signup_id, banned_contact)
         elif signup_id:
             db.query(BetaSignup).filter(BetaSignup.id == signup_id).delete(synchronize_session=False)
     owner_id = key.id

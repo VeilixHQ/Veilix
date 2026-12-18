@@ -1,4 +1,3 @@
-import asyncio
 import hashlib
 import hmac
 import logging
@@ -12,9 +11,9 @@ from email.parser import BytesHeaderParser
 import dns.exception
 import dns.resolver
 from sqlalchemy.orm import Session
-from starlette.concurrency import run_in_threadpool
 
 from app.core import config, envelope
+from app.core.owners import address_owner
 from app.db.session import SessionLocal
 from app.models.relay_copy import RelayCopy
 
@@ -22,7 +21,6 @@ logger = logging.getLogger("veilix.relay")
 
 COPY_LIFETIME = timedelta(minutes=10)
 COPY_PURPOSE = "relay_copies.payload"
-PURGE_INTERVAL_SECONDS = 60
 MX_CACHE_SECONDS = 3600
 MX_CACHE_MAX_ENTRIES = 5000
 MX_LOOKUP_SECONDS = 2.0
@@ -154,7 +152,7 @@ def _purge(db: Session) -> int:
     return db.query(RelayCopy).filter(RelayCopy.expires_at < _now()).delete(synchronize_session=False)
 
 
-def keep(mime: bytes, recipient: str) -> str | None:
+def keep(mime: bytes, recipient: str, origin: str | None = None) -> str | None:
     message_id = _message_id(mime)
     if not message_id or not config.HMAC_SECRET:
         return None
@@ -163,7 +161,7 @@ def keep(mime: bytes, recipient: str) -> str | None:
         with SessionLocal() as db:
             _purge(db)
             payload = envelope.seal_service_bytes(db, _purpose(lookup), mime)
-            db.merge(RelayCopy(lookup_hash=lookup, payload=payload, expires_at=_now() + COPY_LIFETIME))
+            db.merge(RelayCopy(lookup_hash=lookup, payload=payload, expires_at=_now() + COPY_LIFETIME, origin_hash=address_owner(origin)))
             db.commit()
     except Exception as exc:
         logger.error("Copie de secours impossible : %s.", type(exc).__name__)
@@ -200,17 +198,26 @@ def forget(db: Session, lookup: str) -> None:
     db.commit()
 
 
+def forget_delivered(db: Session, deliveries) -> int:
+    if not config.HMAC_SECRET:
+        return 0
+    lookups = {_lookup(message_id, recipient) for recipient, message_id in deliveries if message_id and recipient}
+    if not lookups:
+        return 0
+    removed = db.query(RelayCopy).filter(RelayCopy.lookup_hash.in_(lookups)).delete(synchronize_session=False)
+    db.commit()
+    return removed
+
+
+def forget_origins(db: Session, addresses) -> int:
+    owners = {owner for owner in (address_owner(address) for address in addresses) if owner}
+    if not owners:
+        return 0
+    return db.query(RelayCopy).filter(RelayCopy.origin_hash.in_(owners)).delete(synchronize_session=False)
+
+
 def purge_expired() -> int:
     with SessionLocal() as db:
         removed = _purge(db)
         db.commit()
         return removed
-
-
-async def purge_forever() -> None:
-    while True:
-        try:
-            await run_in_threadpool(purge_expired)
-        except Exception as exc:
-            logger.error("Purge des copies de secours impossible : %s.", type(exc).__name__)
-        await asyncio.sleep(PURGE_INTERVAL_SECONDS)

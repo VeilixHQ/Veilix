@@ -73,7 +73,7 @@ def test_pas_d_alerte_pendant_l_apprentissage_ni_pour_un_domaine_connu(client, e
 ])
 def test_expediteur_appris_avec_l_ancienne_regle_reste_connu(client, emails, db, expediteur, ancien_domaine, domaine):
     cle, alias = alias_confirme(client, emails)
-    db.add(AliasSender(alias_id=alias["id"], domain_hmac=hash_email(f"sender-domain:{ancien_domaine}"), first_seen_at=maintenant() - timedelta(days=30)))
+    db.add(AliasSender(alias_id=alias["id"], domain_hmac=hash_email(f"sender-domain:{ancien_domaine}")))
     db.commit()
     vieillir(db, alias["id"])
     assert recevoir(client, alias["alias_email"], expediteur=expediteur).json() == {"status": "forwarded"}

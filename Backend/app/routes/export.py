@@ -1,13 +1,16 @@
+import json
+
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
-from app.core.envelope import contact_of
+from app.core.envelope import BETA_FEEDBACK_ANSWERS, contact_of, unseal_service
 from app.core.rate_limit import ip_limit
 from app.db.session import get_db
+from app.models.beta import BetaFeedback
 from app.models.key import Key
 from app.plans import get_effective_plan
 from app.routes.beta import get_existing_key
-from app.services import api_token_service, destination_service, pgp_service, recovery_service, sender_block_service
+from app.services import api_token_service, destination_service, domain_service, pgp_service, recovery_service, reply_service, sender_block_service
 from app.services.alias_service import list_aliases
 from app.services.inbound_service import destination_of
 
@@ -31,6 +34,8 @@ def export(key: Key = Depends(get_existing_key), db: Session = Depends(get_db)):
             "forwarded": alias.forwarded_count or 0,
             "blocked": alias.blocked_count or 0,
             "undelivered": alias.undelivered_count or 0,
+            "leak_detected_at": _iso(alias.leak_detected_at),
+            "correspondents": reply_service.correspondents(db, alias),
             "blocked_senders": [
                 {"sender": sender_block_service.pattern_of(block), "blocked": block.blocked_count or 0, "created_at": _iso(block.created_at)}
                 for block in sender_block_service.list_blocks(db, alias)
@@ -63,4 +68,19 @@ def export(key: Key = Depends(get_existing_key), db: Session = Depends(get_db)):
         ],
         "pgp": pgp_service.describe(key),
         "aliases": aliases,
+        "domains": [
+            {
+                "domain": domain.domain,
+                "verified": domain.verified_at is not None,
+                "created_at": _iso(domain.created_at),
+                "catch_all": bool(domain.catch_all),
+                "catch_all_destination": domain_service.catch_all_destination(domain),
+            }
+            for domain in domain_service.list_domains(db, key)
+        ],
+        "billing": {"customer_id": key.stripe_customer_id},
+        "beta_feedback": [
+            {"submitted_at": _iso(item.submitted_at), "final": bool(item.is_final), "answers": json.loads(unseal_service(db, BETA_FEEDBACK_ANSWERS, item.answers))}
+            for item in db.query(BetaFeedback).filter(BetaFeedback.key_id == key.id).order_by(BetaFeedback.id)
+        ],
     }
