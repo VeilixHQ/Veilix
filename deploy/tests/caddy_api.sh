@@ -51,6 +51,10 @@ class Amont(BaseHTTPRequestHandler):
     def do_GET(self):
         corps = str(recues["n"]).encode() if self.path == "/__compteur" else b"ok"
         self.send_response(200)
+        if self.path == "/avec-entetes":
+            self.send_header("Content-Security-Policy", "script-src 'nonce-essai'")
+            self.send_header("Cross-Origin-Resource-Policy", "cross-origin")
+            self.send_header("Permissions-Policy", "camera=(self)")
         self.send_header("Content-Length", str(len(corps)))
         self.end_headers()
         self.wfile.write(corps)
@@ -148,6 +152,26 @@ for chemin in /admin/beta /stats/acquisition; do
 	[ "$(status "http://127.0.0.1:58080$chemin")" = "200" ] || fail "$chemin refusé alors que ADMIN_ALLOWED_IPS est vide"
 done
 
+entetes() {
+	curl -s -D - -o /dev/null "$1" | tr -d '\r'
+}
+repli="$(entetes http://127.0.0.1:58084/)"
+for attendu in \
+	"Content-Security-Policy: default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'" \
+	"Cross-Origin-Resource-Policy: same-origin" \
+	"Cross-Origin-Opener-Policy: same-origin" \
+	"X-Content-Type-Options: nosniff" \
+	"X-Frame-Options: DENY" \
+	"Referrer-Policy: no-referrer"; do
+	printf '%s\n' "$repli" | grep -qixF "$attendu" || fail "en-tête de repli absent du site : $attendu"
+done
+printf '%s\n' "$repli" | grep -qi '^permissions-policy: .*camera=()' || fail "Permissions-Policy de repli absente du site"
+propres="$(entetes http://127.0.0.1:58084/avec-entetes)"
+[ "$(printf '%s\n' "$propres" | grep -ci '^content-security-policy:')" = "1" ] || fail "CSP du site doublée par le repli"
+printf '%s\n' "$propres" | grep -qixF "Content-Security-Policy: script-src 'nonce-essai'" || fail "CSP du site remplacée par le repli"
+printf '%s\n' "$propres" | grep -qixF "Cross-Origin-Resource-Policy: cross-origin" || fail "CORP du site remplacé par le repli"
+printf '%s\n' "$propres" | grep -qixF "Permissions-Policy: camera=(self)" || fail "Permissions-Policy du site remplacée par le repli"
+
 hsts() {
 	curl -s -D - -o /dev/null -X POST --data-binary 'petit' "$1" | tr -d '\r' | grep -i '^strict-transport-security:' || true
 }
@@ -222,4 +246,4 @@ docker exec "$name" caddy reload --config /etc/caddy/Caddyfile >/dev/null 2>&1 |
 echo "OK : API d'administration seulement sur une socket Unix du conteneur, caddy reload fonctionnel"
 echo "OK : HSTS avec includeSubDomains (sans preload) sur le site et l'API, en remplacement de l'en-tête de l'application"
 echo "OK : corps reçus en entier par Caddy avant d'atteindre l'API, routes d'administration et de statistiques fermées hors ADMIN_ALLOWED_IPS"
-echo "OK : corps limités (40 Mio acceptés pour un message, 43 Mio et JSON de 3 Mio refusés, 256 Kio ailleurs, 1 Mio pour les webhooks et le site, corps inachevé coupé), staging fermé hors STAGING_ALLOWED_IPS avant tout calcul de mot de passe, politique MTA-STS servie seulement si MTA_STS_SITES est renseigné, hook Stalwart fermé, seul le défi ACME de mx.veilix.fr transmis, journal d'erreurs sans IP, URI ni en-têtes"
+echo "OK : en-têtes de sécurité de repli sur le site sans remplacer ceux de l'application, corps limités (40 Mio acceptés pour un message, 43 Mio et JSON de 3 Mio refusés, 256 Kio ailleurs, 1 Mio pour les webhooks et le site, corps inachevé coupé), staging fermé hors STAGING_ALLOWED_IPS avant tout calcul de mot de passe, politique MTA-STS servie seulement si MTA_STS_SITES est renseigné, hook Stalwart fermé, seul le défi ACME de mx.veilix.fr transmis, journal d'erreurs sans IP, URI ni en-têtes"

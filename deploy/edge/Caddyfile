@@ -27,6 +27,13 @@
 (site) {
 	header -Server
 	header >Strict-Transport-Security "max-age=31536000; includeSubDomains"
+	header ?Content-Security-Policy "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+	header ?Cross-Origin-Resource-Policy "same-origin"
+	header ?Cross-Origin-Opener-Policy "same-origin"
+	header ?Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=(), display-capture=(), browsing-topics=()"
+	header ?Referrer-Policy "no-referrer"
+	header ?X-Content-Type-Options "nosniff"
+	header ?X-Frame-Options "DENY"
 	request_body {
 		max_size 1MiB
 	}
