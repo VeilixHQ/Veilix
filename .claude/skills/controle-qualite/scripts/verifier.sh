@@ -1,15 +1,19 @@
 #!/usr/bin/env bash
 set -uo pipefail
 ROOT="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)/veilix-frontend"
-cd "$ROOT"
+cd "$ROOT" || exit 1
+if [ ! -d node_modules ]; then
+  echo "Dépendances absentes : npm ci requis dans veilix-frontend avant la vérification." >&2
+  exit 1
+fi
 status=0
 step() { printf '\n== %s ==\n' "$1"; }
 
 step "Types"
-npx tsc --noEmit -p . || status=1
+npx --no-install tsc --noEmit -p . || status=1
 
 step "Lint"
-npx eslint . --max-warnings=0 || status=1
+npx --no-install eslint . --max-warnings=0 || status=1
 
 step "Commentaires hors crédits Uiverse"
 grep -rnE '^\s*(//|/\*|\{/\*)' app components lib hooks proxy.ts --include='*.ts' --include='*.tsx' --include='*.css' \
@@ -23,6 +27,6 @@ grep -rc 'style={{' app components --include='*.tsx' | awk -F: '$2>0' | sort -t:
 printf 'total : '; grep -ro 'style={{' app components --include='*.tsx' | wc -l
 
 step "Tests navigateur"
-if [ "${SKIP_E2E:-0}" != "1" ]; then npx playwright test "$@" || status=1; else echo "ignorés (SKIP_E2E=1)"; fi
+if [ "${SKIP_E2E:-0}" != "1" ]; then npx --no-install playwright test "$@" || status=1; else echo "ignorés (SKIP_E2E=1)"; fi
 
 exit $status
