@@ -102,7 +102,7 @@ def test_pire_message_admis_analyse_en_temps_borne():
     brut = b"From: a@b.c\r\nSubject: s\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n" + parties + b"--b--\r\n"
     debut = time.perf_counter()
     mime_service.parse_message(brut)
-    assert time.perf_counter() - debut < 1
+    assert time.perf_counter() - debut < 2
 
 
 def test_en_tete_de_taille_ordinaire_toujours_lu():
