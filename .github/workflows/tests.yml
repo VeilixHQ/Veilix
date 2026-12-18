@@ -59,6 +59,7 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 .github/scripts/skills_lock.py
+      - run: python3 -m unittest discover -s .github/scripts/tests -v
 
   deploiement:
     runs-on: ubuntu-latest
