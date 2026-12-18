@@ -80,7 +80,7 @@ def observe(db: Session, alias: Alias, sender: str, now: datetime | None = None)
     if _adopt_legacy(db, alias, sender, domain_hmac):
         return None
     had_senders = db.query(AliasSender.id).filter(AliasSender.alias_id == alias.id).first() is not None
-    db.add(AliasSender(alias_id=alias.id, domain_hmac=domain_hmac, first_seen_at=now))
+    db.add(AliasSender(alias_id=alias.id, domain_hmac=domain_hmac))
     try:
         db.commit()
     except IntegrityError:
