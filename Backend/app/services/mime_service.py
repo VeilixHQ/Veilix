@@ -5,6 +5,7 @@ import re
 from dataclasses import dataclass, field
 from email import message_from_bytes, policy
 from email.header import decode_header, make_header
+from email.headerregistry import Address
 from email.message import EmailMessage, Message
 from email.utils import formatdate, make_msgid, parseaddr
 
@@ -44,9 +45,24 @@ def message_id_domain(sender: str | None) -> str:
     return config.SENDING_DOMAIN or config.DOMAIN
 
 
+def _sender(value: str) -> str | Address:
+    name, address = parseaddr(value or "")
+    if not name or not address:
+        return value
+    if value.lstrip().startswith("=?"):
+        try:
+            name = str(make_header(decode_header(name)))
+        except (LookupError, ValueError, UnicodeError):
+            return value
+    try:
+        return Address(display_name=name, addr_spec=address)
+    except (ValueError, IndexError, TypeError):
+        return value
+
+
 def build_mime(data: dict, files: list | None = None) -> bytes:
     message = EmailMessage(policy=policy.SMTP)
-    message["From"] = data["from"]
+    message["From"] = _sender(data["from"])
     message["To"] = data["to"]
     message["Subject"] = data.get("subject") or ""
     message["Date"] = formatdate()

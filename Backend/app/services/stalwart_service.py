@@ -31,16 +31,15 @@ FORMAT_STATUS = "5.6."
 DIRECT_SCOPE = "direct-send"
 HOUR_SECONDS = 3600
 RETURNED_TYPES = ("text/rfc822-headers", "message/rfc822", "message/global-headers", "message/global")
-DIAGNOSTIC_ADDRESS = re.compile(r"\S*@\S*")
-DIAGNOSTIC_IP = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}\b|\b[0-9a-fA-F]{0,4}(?::[0-9a-fA-F]{0,4}){2,7}\b")
-DIAGNOSTIC_LENGTH = 200
 STATUS_CODE = re.compile(r"[245]\.\d{1,3}\.\d{1,3}")
 DIAGNOSTIC_LENGTH = 200
+DIAGNOSTIC_INPUT = 4 * DIAGNOSTIC_LENGTH
 DIAGNOSTIC_MASKS = (
-    (re.compile(r"\S*@\S*"), "<adresse>"),
+    (re.compile(r"(?<!\S)[^\s@]*+@\S*+"), "<adresse>"),
     (re.compile(r"\b(?:[0-9a-fA-F]{0,4}:){2,7}[0-9a-fA-F]{0,4}\b"), "<ip>"),
     (re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}\b"), "<ip>"),
-    (re.compile(r"\b(?:[A-Za-z0-9-]+\.)+[A-Za-z][A-Za-z0-9-]*\b"), "<hôte>"),
+    (re.compile(r"\b(?:[A-Za-z0-9-]++\.)+[A-Za-z][A-Za-z0-9-]*\b"), "<hôte>"),
+    (re.compile(r"=[^\s;,()\[\]<>]++"), "=<id>"),
     (re.compile(r"[^\w\s.,;:()\[\]<>/'\"=+-]"), ""),
 )
 RESULT_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]*$")
@@ -449,14 +448,19 @@ def parse_delivery(envelope_sender: str, recipients: list[str], raw: bytes) -> D
 
 
 def _diagnostic(block: Message) -> str:
-    text = _field(block, "Diagnostic-Code")
-    for pattern, replacement in DIAGNOSTIC_MASKS:
-        text = pattern.sub(replacement, text)
-    return " ".join(text.split())[:DIAGNOSTIC_LENGTH] or "sans diagnostic"
+    return _masked_diagnostic(_raw_field(block, "Diagnostic-Code"))
 
 
 def _field(block: Message, name: str) -> str:
     return _unfold(str(block.get(name, "") or ""))
+
+
+def _raw_field(block: Message, name: str) -> str:
+    wanted = name.lower()
+    for key, value in block.raw_items():
+        if key.lower() == wanted:
+            return value if isinstance(value, str) else str(value)
+    return ""
 
 
 def _typed_value(value: str) -> str:
@@ -491,9 +495,26 @@ def _returned_headers(message: Message, raw: bytes) -> Message | None:
     return None
 
 
+def _origin_of(returned: Message) -> str:
+    values = returned.get_all("From") or []
+    if len(values) != 1:
+        return ""
+    addresses = [address.addr_spec for address in getattr(values[0], "addresses", ()) if address.domain]
+    if len(addresses) > 1:
+        return ""
+    if addresses:
+        return addresses[0].strip().lower()
+    raw = str(values[0])
+    start = raw.rfind("<")
+    end = raw.find(">", start + 1)
+    if start < 0 or end < 0:
+        return _normalize(raw)
+    return _normalize(raw[start:end + 1])
+
+
 def _returned_origin(message: Message, raw: bytes) -> str:
     returned = _returned_headers(message, raw)
-    return _normalize(str(returned.get("From", "") or "")) if returned is not None else ""
+    return _origin_of(returned) if returned is not None else ""
 
 
 def _status_blocks(message: Message) -> list[Message]:
@@ -505,10 +526,14 @@ def _status_blocks(message: Message) -> list[Message]:
 
 
 def _masked_diagnostic(value: str) -> str:
-    text = DIAGNOSTIC_ADDRESS.sub("[adresse]", _unfold(value or ""))
-    text = DIAGNOSTIC_IP.sub("[ip]", text)
+    value = value or ""
+    text = _unfold(value[:DIAGNOSTIC_INPUT])
+    if len(value) > DIAGNOSTIC_INPUT and not value[DIAGNOSTIC_INPUT].isspace():
+        text = text.rpartition(" ")[0]
     text = "".join(char for char in text if char.isascii() and char.isprintable())
-    return text[:DIAGNOSTIC_LENGTH] or "sans diagnostic"
+    for pattern, replacement in DIAGNOSTIC_MASKS:
+        text = pattern.sub(replacement, text)
+    return " ".join(text.split())[:DIAGNOSTIC_LENGTH] or "sans diagnostic"
 
 
 def dsn_events(message: Message, raw: bytes, token: str, direct: bool = False) -> list[dict]:
@@ -545,7 +570,7 @@ def dsn_events(message: Message, raw: bytes, token: str, direct: bool = False) -
             severity, reason = "temporary", "generic"
         else:
             continue
-        logger.warning("Avis de non-remise reçu (%s, %s) : %s", status if STATUS_CODE.fullmatch(status) else "statut illisible", "envoi direct" if direct else "relais", _masked_diagnostic(_field(block, "Diagnostic-Code")))
+        logger.warning("Avis de non-remise reçu (%s, %s) : %s", status if STATUS_CODE.fullmatch(status) else "statut illisible", "envoi direct" if direct else "relais", _diagnostic(block))
         events.append({
             "event": "failed",
             "severity": severity,
@@ -565,7 +590,7 @@ def relay_refusals(message: Message, raw: bytes, token: str) -> list[tuple[str, 
     returned = _returned_headers(message, raw)
     if returned is None:
         return []
-    origin = _normalize(str(returned.get("From", "") or ""))
+    origin = _origin_of(returned)
     message_id = " ".join(str(returned.get("Message-ID", "") or "").split())
     if not origin:
         return []

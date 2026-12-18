@@ -139,6 +139,9 @@ def _recover(db: Session, recipient: str, origin: str, message_id: str) -> None:
 
 def _process_dsn(db: Session, delivery: stalwart_service.Delivery, recipient: str, token: str) -> dict:
     direct = stalwart_service.direct_bounce(recipient)
+    if delivery.envelope_sender:
+        logger.info("Avis de non-remise avec une enveloppe d'expéditeur non vide : ignoré.")
+        return {"status": "ignored"}
     events = stalwart_service.dsn_events(delivery.parsed.message, delivery.raw, token, direct)
     refusals = [] if direct else stalwart_service.relay_refusals(delivery.parsed.message, delivery.raw, token)
     if not events and not refusals:
