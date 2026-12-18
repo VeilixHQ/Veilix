@@ -1,0 +1,7 @@
+{
+  "name": "veilix-agent-seo-controles",
+  "private": true,
+  "dependencies": {
+    "typescript": "5.9.3"
+  }
+}

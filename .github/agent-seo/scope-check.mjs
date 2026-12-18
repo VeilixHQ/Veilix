@@ -1,5 +1,7 @@
 import { execFileSync } from 'node:child_process'
-import { lstatSync, readFileSync } from 'node:fs'
+import { existsSync, lstatSync, readFileSync } from 'node:fs'
+import { nouveauxConstats } from './analyse-code.mjs'
+import { contientExtraitDuBrief, lienAutorise, liensDuTexte, normaliser } from './commun.mjs'
 
 const guard = JSON.parse(readFileSync(new URL('./guard.json', import.meta.url), 'utf8'))
 const env = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_ATTR_NOSYSTEM: '1' }
@@ -63,23 +65,62 @@ for (const line of git(...DIFF, '--unified=0', 'HEAD').split('\n')) {
   }
 }
 const added = [...addedByFile.values()].flat().join('\n')
+const addedText = normaliser(added)
 const codeFiles = new RegExp(guard.code_files, 'iu')
+const lire = chemin => {
+  try {
+    return lstatSync(chemin).isFile() ? readFileSync(chemin, 'utf8') : null
+  } catch {
+    return null
+  }
+}
+const versionDeBase = chemin => {
+  try {
+    return git('show', `HEAD:${chemin}`)
+  } catch {
+    return null
+  }
+}
 for (const [file, lines] of addedByFile) {
   for (const rule of guard.forbidden_code) {
     if (!rule.all_files && !codeFiles.test(file)) continue
     if (lines.some(l => new RegExp(rule.pattern, rule.flags ?? 'u').test(l))) errors.push(`code interdit ajouté (${rule.id}) : ${file}`)
   }
+  if (codeFiles.test(file)) {
+    const contenu = lire(file)
+    if (contenu === null) continue
+    for (const cle of nouveauxConstats(versionDeBase(file), contenu, file, guard)) {
+      const [regle, ...detail] = cle.split(':')
+      const precision = regle === 'lien' ? `lien externe non autorisé ${detail.join(':')}` : [regle, ...detail].join(' ')
+      errors.push(`code interdit ajouté (${precision}) : ${file}`)
+    }
+  } else {
+    for (const lien of new Set(lines.flatMap(liensDuTexte))) {
+      if (!lienAutorise(lien, guard.liens_autorises)) errors.push(`lien externe non autorisé : ${lien} (${file})`)
+    }
+  }
 }
+const summary = lire('.agent-seo/summary.md') ?? ''
 for (const rule of guard.secrets) {
-  if (new RegExp(rule.pattern, 'u').test(added)) errors.push(`secret probable ajouté (${rule.id}), contenu masqué`)
+  if (new RegExp(rule.pattern, 'u').test(`${added}\n${summary}`)) errors.push(`secret probable ajouté (${rule.id}), contenu masqué`)
 }
 for (const rule of guard.forbidden) {
-  const match = added.match(new RegExp(rule.pattern, 'iu'))
+  const match = addedText.match(new RegExp(rule.pattern, 'iu'))
   if (match) errors.push(`affirmation interdite ajoutée (${rule.id}) : « ${match[0]} »`)
 }
 for (const pattern of guard.signatures) {
-  const match = added.match(new RegExp(pattern, 'iu'))
+  const match = addedText.match(new RegExp(pattern, 'iu'))
   if (match) errors.push(`signature interdite ajoutée : « ${match[0]} »`)
+}
+const briefBrut = existsSync('.agent-seo/brief.json') ? lire('.agent-seo/brief.json') : null
+if (briefBrut !== null) {
+  let brief = null
+  try {
+    brief = JSON.parse(briefBrut)
+  } catch {
+    brief = briefBrut
+  }
+  if (contientExtraitDuBrief(brief, [added, summary])) errors.push('extrait du brief recopié dans le site ou dans le résumé, contenu masqué')
 }
 
 console.log(`Fichiers modifiés : ${files.length}, lignes : ${changed}`)

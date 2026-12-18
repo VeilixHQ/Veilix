@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { normaliser } from './commun.mjs'
 
 import { existsSync, writeFileSync } from 'node:fs'
 
@@ -89,7 +90,7 @@ async function checkPage(url) {
     }
   }
 
-  const text = visibleText(html)
+  const text = normaliser(visibleText(html))
   const words = (text.match(/[\p{L}\p{N}]+/gu) || []).length
   if (words < 300) warn(url, `contenu court (${words} mots)`)
   for (const rule of guard.forbidden) {

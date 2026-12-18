@@ -4,6 +4,7 @@ set -uo pipefail
 ROOT=$(git rev-parse --show-toplevel)
 WORK="$ROOT/.agent-seo"
 TRUSTED="${AGENT_SEO_DIR:?AGENT_SEO_DIR doit désigner la copie protégée des scripts}"
+source "$TRUSTED/fonctions.sh"
 BUILDER="${AGENT_SEO_BUILDER:-seo-build}"
 SITE="/home/$BUILDER/site"
 AGENT="${AGENT_SEO_USER:-seo-agent}"
@@ -12,7 +13,6 @@ AGENT_REPO="$AGENT_HOME/repo"
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 MAX_ATTEMPTS=${AGENT_MAX_ATTEMPTS:-3}
 PORT=3123
-GIT_SAFE=(-c core.hooksPath=/dev/null -c core.fsmonitor=false)
 mkdir -p "$WORK"
 cd "$ROOT" || exit 1
 
@@ -87,6 +87,7 @@ collect_agent() {
   sudo rsync -a --delete --no-links --no-specials --no-devices --chmod=D755,F644 --exclude node_modules --exclude .next \
     "$AGENT_REPO/veilix-frontend/" "$ROOT/veilix-frontend/"
   sudo chown -R "$(id -u):$(id -g)" "$ROOT/veilix-frontend"
+  retirer_fichiers_ignores
   rm -f "$WORK/summary.md"
   local summary="$AGENT_REPO/.agent-seo/summary.md"
   if sudo test -f "$summary" && ! sudo test -L "$summary"; then
@@ -110,7 +111,7 @@ stop_site() {
 }
 
 build_site() {
-  as_builder npm run build > "$WORK/build.log" 2>&1 || { tail -n 80 "$WORK/build.log"; return 1; }
+  as_builder npm run build > "$WORK/build.log" 2>&1 || { tail -n 80 "$WORK/build.log" | sed 's/^/| /'; return 1; }
 }
 
 scope_check() {
@@ -128,7 +129,7 @@ verify() {
   echo "== Compilation"
   build_site || return 1
   echo "== Contrôle SEO"
-  start_site || { echo "Le site ne démarre pas"; tail -n 40 "$WORK/next.log"; return 1; }
+  start_site || { echo "Le site ne démarre pas"; tail -n 40 "$WORK/next.log" | sed 's/^/| /'; return 1; }
   node "$TRUSTED/seo-check.mjs" "http://127.0.0.1:$PORT" https://veilix.fr --baseline "$TRUSTED/baseline.json"
   local rc=$?
   stop_site
@@ -137,15 +138,18 @@ verify() {
 
 echo "== État de départ"
 restore_environment
+if [ -e "$WORK/brief.json" ] && ! node "$TRUSTED/brief-check.mjs" "$WORK/brief.json"; then
+  rm -f "$WORK/brief.json"
+fi
 sync_site
-as_builder npm ci --no-audit --no-fund > "$WORK/npm.log" 2>&1 || { tail -n 40 "$WORK/npm.log"; exit 1; }
+as_builder npm ci --no-audit --no-fund > "$WORK/npm.log" 2>&1 || { tail -n 40 "$WORK/npm.log" | sed 's/^/| /'; exit 1; }
 isolate_builder_network || { echo "Impossible de couper le réseau du compte de compilation"; exit 1; }
 build_site || exit 1
 start_site || exit 1
 node "$TRUSTED/seo-check.mjs" "http://127.0.0.1:$PORT" https://veilix.fr --write-baseline "$WORK/baseline.json" > "$WORK/audit.txt"
 stop_site
 sudo install -m 644 "$WORK/baseline.json" "$TRUSTED/baseline.json"
-cat "$WORK/audit.txt"
+afficher_journal "$WORK/audit.txt"
 
 FEEDBACK=""
 PASSED=0
@@ -168,25 +172,24 @@ $FEEDBACK"
     --allowedTools "Read(./veilix-frontend/**)" "Read(./.agent-seo/**)" "Edit(./veilix-frontend/**)" "Write(./veilix-frontend/**)" "Write(./.agent-seo/summary.md)" "Glob" "Grep" \
     --disallowedTools "Bash" "WebFetch" "WebSearch" "NotebookEdit" "Task" \
     --max-turns "${AGENT_MAX_TURNS:-80}" > "$WORK/agent-$attempt.log" 2>&1
-  tail -n 30 "$WORK/agent-$attempt.log"
+  echo "Réponse de l'agent : $(wc -l < "$WORK/agent-$attempt.log") lignes, non affichées"
   collect_agent
   restore_environment
 
-  if scope_check | grep -q "AUCUN CHANGEMENT"; then
+  if grep -q "AUCUN CHANGEMENT" <<< "$(scope_check)"; then
     echo "Aucune modification proposée"
     echo "none" > "$WORK/result"
     exit 0
   fi
 
   if verify > "$WORK/verify-$attempt.log" 2>&1; then
-    cat "$WORK/verify-$attempt.log"
+    afficher_journal "$WORK/verify-$attempt.log"
     PASSED=1
     break
   fi
   stop_site
-  cat "$WORK/verify-$attempt.log"
-  FEEDBACK="$(grep -E "ERREUR|error|Error|ÉCHEC|Type error|Failed" "$WORK/verify-$attempt.log" | head -n 60)"
-  [ -z "$FEEDBACK" ] && FEEDBACK="$(tail -n 60 "$WORK/verify-$attempt.log")"
+  afficher_journal "$WORK/verify-$attempt.log"
+  FEEDBACK="$(retour_pour_agent "$WORK/verify-$attempt.log")"
 done
 
 if [ "$PASSED" != 1 ] || ! scope_check > "$WORK/scope-final.log" 2>&1; then
@@ -199,7 +202,8 @@ fi
 TITLE="$(head -n 1 "$WORK/summary.md" 2>/dev/null | tr -d '\r' | cut -c1-90)"
 [ -z "$TITLE" ] && TITLE="SEO : améliorations du référencement"
 BODY="$(tail -n +2 "$WORK/summary.md" 2>/dev/null | head -n 40)"
-if printf '%s\n%s' "$TITLE" "$BODY" | grep -qiE 'claude|anthropic|co-authored-by|généré par'; then
+if grep -qiE 'claude|anthropic|co-authored-by|généré par' <<< "$TITLE
+$BODY"; then
   TITLE="SEO : améliorations du référencement"
   BODY=""
 fi

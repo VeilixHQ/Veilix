@@ -1,0 +1,7 @@
+{
+  "name": "veilix-agent-seo-outils",
+  "private": true,
+  "dependencies": {
+    "@anthropic-ai/claude-code": "2.1.322"
+  }
+}
