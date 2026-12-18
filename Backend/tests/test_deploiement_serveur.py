@@ -168,6 +168,8 @@ def test_les_services_de_l_hote_sont_confines():
         for cle in ("NoNewPrivileges", "PrivateTmp", "ProtectKernelTunables", "ProtectKernelModules", "ProtectControlGroups", "RestrictSUIDSGID", "LockPersonality"):
             assert unite.get(cle) == ["yes"], (nom, cle)
     assert _unite("veilix-backup.service")["ProtectHome"] == ["read-only"]
+    for nom in ("veilix-backup.service", "veilix-update.service"):
+        assert {"BASH_ENV", "ENV"} <= set(" ".join(_unite(nom).get("UnsetEnvironment", [])).split()), nom
 
 
 def test_la_mise_a_jour_ne_tire_que_du_code_verifie():
