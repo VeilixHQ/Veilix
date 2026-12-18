@@ -64,6 +64,10 @@ class Deferred(Exception):
     pass
 
 
+class Throttled(Deferred):
+    pass
+
+
 class Rejected(Exception):
     pass
 
@@ -408,7 +412,12 @@ def _forward(db: Session, recipient: str, sender: str, message: InboundMessage) 
         if refusal is not None:
             return refusal
     authenticated = trust == sender_auth.AUTHENTICATED
-    reservations = _reserve(_forward_limits(alias, sender, authenticated))
+    try:
+        reservations = _reserve(_forward_limits(alias, sender, authenticated))
+    except Deferred:
+        if authenticated:
+            raise
+        raise Throttled() from None
     try:
         sent = _relay(db, alias, destination, sender, message, hops, flagged, authenticated)
     except BaseException:

@@ -14,6 +14,9 @@ from app.core import config
 OMITTED_HEADERS = {"message-id", "from", "to", "subject", "date", "mime-version", "content-type", "content-transfer-encoding"}
 MIME_TOKEN = re.compile(r"^[A-Za-z0-9!#$&^_.+-]{1,64}$")
 MAX_PART_DELIMITERS = 10000
+MAX_STRUCTURED_HEADER_BYTES = 4096
+MAX_STRUCTURED_HEADERS_BYTES = 32 * 1024
+STRUCTURED_HEADER = re.compile(rb"(?im)^(?:content-type|content-disposition|from|subject)[ \t]*+:")
 LINE_BREAKS = re.compile(r"[\r\n]+")
 
 
@@ -136,7 +139,7 @@ def _attachments(message: Message, skipped: tuple) -> list[tuple[str, bytes, str
 def _header(message: Message, name: str) -> str:
     try:
         return LINE_BREAKS.sub(" ", str(message.get(name, "") or ""))
-    except (ValueError, TypeError, IndexError):
+    except (ValueError, TypeError, IndexError, AttributeError, KeyError):
         raw = next((value for key, value in message.raw_items() if key.strip().lower() == name.lower()), "")
         try:
             decoded = str(make_header(decode_header(str(raw))))
@@ -145,9 +148,31 @@ def _header(message: Message, name: str) -> str:
         return LINE_BREAKS.sub(" ", decoded)
 
 
+def _field_end(raw: bytes, position: int, limit: int) -> int:
+    while True:
+        end = raw.find(b"\n", position)
+        if end < 0:
+            return len(raw)
+        if raw[end + 1:end + 2] not in (b" ", b"\t") or end > limit:
+            return end
+        position = end + 1
+
+
+def _oversized_headers(raw: bytes) -> bool:
+    total = 0
+    for match in STRUCTURED_HEADER.finditer(raw):
+        length = _field_end(raw, match.end(), match.start() + MAX_STRUCTURED_HEADER_BYTES) - match.start()
+        total += length
+        if length > MAX_STRUCTURED_HEADER_BYTES or total > MAX_STRUCTURED_HEADERS_BYTES:
+            return True
+    return False
+
+
 def parse_message(raw: bytes) -> ParsedMessage:
     if raw.count(b"\n--") > MAX_PART_DELIMITERS:
         raise Unparseable("trop de parties MIME")
+    if _oversized_headers(raw):
+        raise Unparseable("en-têtes MIME démesurés")
     try:
         message = message_from_bytes(raw, policy=policy.default)
         text_part = message.get_body(("plain",))
@@ -162,3 +187,5 @@ def parse_message(raw: bytes) -> ParsedMessage:
         )
     except RecursionError:
         raise Unparseable("imbrication MIME trop profonde") from None
+    except Exception as exc:
+        raise Unparseable(f"structure MIME illisible ({type(exc).__name__})") from None

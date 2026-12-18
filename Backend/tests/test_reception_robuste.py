@@ -1,0 +1,187 @@
+import asyncio
+import time
+from types import SimpleNamespace
+
+import pytest
+
+from tests.outils_stalwart import ADRESSE_REELLE, RESULTATS_NEUTRES, livraison, livrer, message_brut
+from tests.test_stalwart import ACCEPTE, DIFFERE, alias, client_stalwart, smtp, stalwart
+
+__all__ = ["alias", "client_stalwart", "smtp", "stalwart"]
+
+MAL_FORMES = [
+    b"From: groupe:;boundary=\r\nSubject: x\r\n\r\nx\r\n",
+    b"From: a@b.c\r\nSubject: ok\r\nContent-Type: text/plain; format*0*\r\n\r\nabc\r\n",
+]
+
+
+@pytest.mark.parametrize("brut", MAL_FORMES)
+def test_message_mal_forme_classe_illisible(brut):
+    from app.services import mime_service
+
+    try:
+        mime_service.parse_message(brut)
+    except mime_service.Unparseable:
+        pass
+
+
+@pytest.mark.parametrize("brut", MAL_FORMES)
+def test_message_mal_forme_n_est_pas_differe(brut):
+    from app.services import smtp_inbound
+
+    assert smtp_inbound.deliver("expediteur@exemple.org", ["inconnu@alias.veilix-tests.fr"], brut) is False
+
+
+@pytest.mark.parametrize("brut", MAL_FORMES)
+def test_message_mal_forme_accepte_par_la_reception(client_stalwart, stalwart, alias, smtp, brut):
+    assert livrer(smtp, livraison(alias["alias_email"], brut, enveloppe="a@b.c")).code == ACCEPTE
+
+
+def _parametres(nombre: int, replies: bool = False) -> bytes:
+    separateur = b";\r\n " if replies else b"; "
+    return separateur.join([b"text/plain"] + [f"p{numero}=v{numero}".encode() for numero in range(nombre)])
+
+
+def _message_a_en_tete(nom: bytes, valeur: bytes, destinataire: str) -> bytes:
+    return b"From: jean.dupont@exemple.org\r\nTo: " + destinataire.encode() + b"\r\nSubject: Parametres\r\n" + nom + b": " + valeur + b"\r\n\r\nBonjour\r\n"
+
+
+@pytest.mark.parametrize("nombre, replies", [(5000, False), (8000, False), (8000, True), (16000, False)])
+def test_content_type_a_milliers_de_parametres_traite_en_temps_borne(nombre, replies):
+    from app.services import smtp_inbound
+
+    brut = _message_a_en_tete(b"Content-Type", _parametres(nombre, replies), "inconnu@alias.veilix-tests.fr")
+    debut = time.perf_counter()
+    assert smtp_inbound.deliver("jean.dupont@exemple.org", ["inconnu@alias.veilix-tests.fr"], brut) is False
+    assert time.perf_counter() - debut < 0.5
+
+
+@pytest.mark.parametrize("nom, valeur", [
+    (b"Content-Disposition", b"attachment; " + b"; ".join(f"p{numero}=v".encode() for numero in range(8000))),
+    (b"From", b", ".join(f"a{numero}@exemple.org".encode() for numero in range(6000))),
+    (b"Subject", b"=?utf-8?q?a?= " * 8000),
+])
+def test_en_tete_structurant_demesure_traite_en_temps_borne(nom, valeur):
+    from app.services import mime_service
+
+    brut = _message_a_en_tete(nom, valeur, "inconnu@alias.veilix-tests.fr")
+    debut = time.perf_counter()
+    with pytest.raises(mime_service.Unparseable):
+        mime_service.parse_message(brut)
+    assert time.perf_counter() - debut < 0.5
+
+
+def test_en_tete_demesure_dans_une_partie_imbriquee_refuse():
+    from app.services import mime_service
+
+    partie = b"--b\r\nContent-Type: " + _parametres(8000) + b"\r\n\r\nx\r\n--b--\r\n"
+    brut = b"From: a@b.c\r\nSubject: s\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n" + partie
+    debut = time.perf_counter()
+    with pytest.raises(mime_service.Unparseable):
+        mime_service.parse_message(brut)
+    assert time.perf_counter() - debut < 0.5
+
+
+def test_nombreuses_parties_aux_en_tetes_denses_bornees():
+    from app.services import mime_service
+
+    dense = b"; ".join([b"text/plain"] + [f"p{numero}=v".encode() for numero in range(400)])[:4000]
+    parties = b"".join(b"--b\r\nContent-Type: " + dense + b"\r\n\r\nx\r\n" for _ in range(40))
+    brut = b"From: a@b.c\r\nSubject: s\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n" + parties + b"--b--\r\n"
+    debut = time.perf_counter()
+    with pytest.raises(mime_service.Unparseable):
+        mime_service.parse_message(brut)
+    assert time.perf_counter() - debut < 0.5
+
+
+def test_pire_message_admis_analyse_en_temps_borne():
+    from app.services import mime_service
+
+    dense = b"; ".join([b"text/plain"] + [f"p{numero}=v".encode() for numero in range(400)])[:4000]
+    parties = b"".join(b"--b\r\nContent-Type: " + dense + b"\r\n\r\nx\r\n" for _ in range(7))
+    brut = b"From: a@b.c\r\nSubject: s\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n" + parties + b"--b--\r\n"
+    debut = time.perf_counter()
+    mime_service.parse_message(brut)
+    assert time.perf_counter() - debut < 1
+
+
+def test_en_tete_de_taille_ordinaire_toujours_lu():
+    from app.services import mime_service
+
+    nom = "facture-" + "é" * 300 + ".pdf"
+    brut = message_brut("a1@alias.veilix-tests.fr", pieces=[(nom, b"%PDF-1.4", "application/pdf")])
+    analyse = mime_service.parse_message(brut)
+    assert [piece[0] for piece in analyse.attachments] == [nom]
+
+
+def test_message_a_parametres_innombrables_par_le_chemin_reel(client_stalwart, stalwart, alias, smtp):
+    requete = livraison(alias["alias_email"], _message_a_en_tete(b"Content-Type", _parametres(8000), alias["alias_email"]), enveloppe="jean.dupont@exemple.org")
+    debut = time.monotonic()
+    assert livrer(smtp, requete).code == ACCEPTE
+    assert time.monotonic() - debut < 1
+    assert stalwart.remises == []
+
+
+async def _lire(contenu: bytes, budget_octets: int):
+    from app.services import smtp_inbound
+
+    budget = smtp_inbound._Budget()
+    recepteur = smtp_inbound._Receiver(smtp_inbound._Handler(budget), asyncio.get_running_loop())
+    recepteur._reader = asyncio.StreamReader()
+    recepteur._reader.feed_data(contenu + b".\r\n")
+    recepteur._reader.feed_eof()
+    return await recepteur._read_data()
+
+
+@pytest.mark.parametrize("fin", [b"\n", b"\r"])
+def test_lignes_sans_crlf_comptees_a_la_lecture(monkeypatch, fin):
+    from app.services import smtp_inbound
+
+    monkeypatch.setattr(smtp_inbound, "MEMORY_BUDGET_BYTES", 5_000_000)
+    corps = b"Subject: x\r\n\r\n" + b"x" + (b"x" + fin) * 100_000 + b"\r\n"
+    _, refus = asyncio.run(_lire(corps, 5_000_000))
+    assert refus == smtp_inbound.TOO_COMPLEX
+
+
+def test_lignes_crlf_ordinaires_comptees_une_fois(monkeypatch):
+    from app.services import smtp_inbound
+
+    monkeypatch.setattr(smtp_inbound, "MEMORY_BUDGET_BYTES", 5_000_000)
+    corps = b"Subject: x\r\n\r\n" + b"y\r\n" * 40_000
+    contenu, refus = asyncio.run(_lire(corps, 5_000_000))
+    assert refus is None and contenu == corps
+
+
+@pytest.mark.parametrize("fin", [b"\n", b"\r"])
+def test_message_seul_au_dela_du_budget_jamais_analyse(monkeypatch, fin):
+    from app.services import smtp_inbound
+
+    monkeypatch.setattr(smtp_inbound, "MEMORY_BUDGET_BYTES", 5_000_000)
+    appels = []
+    monkeypatch.setattr(smtp_inbound, "deliver", lambda *args: appels.append(args) or False)
+    contenu = b"Subject: x\r\n\r\n" + (b"x" + fin) * 100_000
+    budget = smtp_inbound._Budget()
+    gestionnaire = smtp_inbound._Handler(budget)
+    serveur = SimpleNamespace(reserved=0)
+    enveloppe = SimpleNamespace(original_content=contenu, mail_from="a@b.c", rcpt_tos=["x@alias.veilix-tests.fr"])
+    reponse = asyncio.run(gestionnaire.handle_DATA(serveur, None, enveloppe))
+    assert reponse == smtp_inbound.TOO_COMPLEX
+    assert appels == []
+    assert budget.used == 0
+
+
+def test_limite_de_transfert_d_un_expediteur_non_authentifie_sans_report(client_stalwart, stalwart, alias, smtp, monkeypatch):
+    from app.core import config
+
+    monkeypatch.setattr(config, "FORWARD_LIMIT_PER_SENDER_HOUR", 2)
+    codes = [livrer(smtp, livraison(alias["alias_email"], message_brut(alias["alias_email"], message_id=f"<anonyme-{numero}@exemple.org>"), resultats=RESULTATS_NEUTRES)).code for numero in range(4)]
+    assert codes == [ACCEPTE] * 4
+    assert len(stalwart.envoyes_a(ADRESSE_REELLE)) == 2
+
+
+def test_limite_de_transfert_d_un_expediteur_authentifie_reportee(client_stalwart, stalwart, alias, smtp, monkeypatch):
+    from app.core import config
+
+    monkeypatch.setattr(config, "FORWARD_LIMIT_PER_SENDER_HOUR", 2)
+    codes = [livrer(smtp, livraison(alias["alias_email"], message_brut(alias["alias_email"], message_id=f"<signe-{numero}@exemple.org>"))).code for numero in range(3)]
+    assert codes == [ACCEPTE, ACCEPTE, DIFFERE]
