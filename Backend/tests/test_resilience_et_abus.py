@@ -196,7 +196,7 @@ def test_message_totalement_vide_transfere_quand_meme(client_reel, mailgun, alia
     assert mailgun.messages[0].data["text"].strip()
 
 
-def test_signature_smime_et_binaire_transmis_a_l_octet_pres(client_reel, mailgun, alias):
+def test_signature_smime_transmise_a_l_octet_pres_et_retiree_des_reponses(client_reel, mailgun, alias):
     signature_p7s = bytes(range(256)) * 8
     fichiers = [("attachment-1", ("smime.p7s", signature_p7s, "application/pkcs7-signature"))]
     recevoir(client_reel, alias["alias_email"], fichiers=fichiers)
@@ -205,7 +205,8 @@ def test_signature_smime_et_binaire_transmis_a_l_octet_pres(client_reel, mailgun
     retour = parseaddr(mailgun.messages[0].message["Reply-To"])[1]
     mailgun.vider()
     repondre(client_reel, retour, fichiers=fichiers)
-    assert mailgun.messages[0].piece("smime.p7s") == signature_p7s
+    reponse = next(message for message in mailgun.messages if message.data["to"] != "alice@example.com")
+    assert [partie.get_filename() for partie in reponse.message.iter_attachments()] == []
 
 
 def test_encodages_exotiques_et_caracteres_de_controle(client_reel, mailgun, alias):

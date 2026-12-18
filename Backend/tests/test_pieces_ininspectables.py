@@ -145,7 +145,6 @@ PIECES_ORDINAIRES = {
     "dossier.tar.gz": ("application/gzip", lambda: _tar_gz({"notes.txt": TEXTE_NEUTRE})),
     "donnees.bin": ("application/octet-stream", lambda: _alea(4096)),
     "guide.txt": ("text/plain", lambda: b"Un message chiffre commence par -----BEGIN PGP MESSAGE----- puis un bloc base64.\n"),
-    "signature.asc": ("application/pgp-signature", lambda: pysequoia.sign(_certificat_openpgp().secrets.signer(), TEXTE_NEUTRE, mode=pysequoia.SignatureMode.DETACHED)),
 }
 
 
