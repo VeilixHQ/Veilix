@@ -509,26 +509,37 @@ def _reply(db: Session, token: str, sender: str, message: InboundMessage) -> dic
     attachments = []
     removed = []
     unverifiable = []
+    signed = False
+    budget = privacy.message_budget()
     oversized = _oversized(message.attachments)
     for index, item in enumerate([] if oversized else message.attachments[:MAX_ATTACHMENTS], start=1):
-        cleaned, verdict = scrubber.screen(item, index)
+        cleaned, verdict = scrubber.screen(item, index, budget)
         if cleaned is not None:
             attachments.append(cleaned)
+            continue
+        if verdict == privacy.SIGNATURE:
+            signed = True
             continue
         name = privacy.safe_filename(scrubber.text(item[0]), f"piece-{index}")
         (unverifiable if verdict == privacy.UNVERIFIABLE else removed).append(name)
     outbound_id = _outbound_id(message.dedupe_key, "reply")
     if outbound_id:
         data["h:Message-Id"] = outbound_id
-    html, fallback = scrubber.html(action_service.strip_links(message.html))
-    files = _content(scrubber.text(action_service.strip_links(message.text)) or fallback, html, attachments, data, oversized)
+    text, signed_text = privacy.without_signatures(action_service.strip_links(message.text))
+    html_source, signed_html = privacy.without_signatures(action_service.strip_links(message.html))
+    signed = signed or signed_text or signed_html
+    html, fallback = scrubber.html(html_source)
+    files = _content(scrubber.text(text) or fallback, html, attachments, data, oversized)
     if removed or unverifiable:
         _with_notice(data, REMOVED_ATTACHMENT_NOTICE)
         logger.warning("Réponse : pièce(s) jointe(s) retirée(s) : %d contenant l'adresse réelle du titulaire, %d impossible(s) à vérifier.", len(removed), len(unverifiable))
+    if signed:
+        logger.info("Réponse : signature électronique du titulaire retirée.")
     sent = _send(data, files, domain_service.sending_domain_for(db, alias), domain_service.signer_for(db, alias))
-    if removed or unverifiable:
+    notify_signature = signed and rate_limit.allow("reply-signature-notice", str(alias.key_id), 1, DAY_SECONDS)
+    if removed or unverifiable or notify_signature:
         try:
-            email_service.send_reply_attachments_removed(owner, alias.alias_email, correspondent, removed, unverifiable)
+            email_service.send_reply_attachments_removed(owner, alias.alias_email, correspondent, removed, unverifiable, signature=signed)
         except Exception as exc:
             logger.error("Envoi de l'avis de pièces jointes retirées impossible : %s", type(exc).__name__)
     logger.info("Réponse envoyée depuis l'alias (%d pièce(s) jointe(s)).", sent)

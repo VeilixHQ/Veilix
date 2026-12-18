@@ -390,8 +390,19 @@ def _listing(filenames: list[str]) -> str:
     return "\n".join(f"- {name}" for name in filenames)
 
 
-def send_reply_attachments_removed(to_email: str, alias_email: str, correspondent: str, filenames: list[str], unverifiable: list[str] = ()) -> None:
+def send_reply_attachments_removed(to_email: str, alias_email: str, correspondent: str, filenames: list[str], unverifiable: list[str] = (), signature: bool = False) -> None:
     french, english = [], []
+    if signature:
+        french.append(
+            "Votre signature électronique (OpenPGP ou S/MIME) a été retirée : elle désigne votre clé "
+            "et permettrait de retrouver votre identité. Désactivez la signature automatique pour les réponses "
+            "envoyées depuis vos alias si vous ne souhaitez plus recevoir cet avis."
+        )
+        english.append(
+            "Your digital signature (OpenPGP or S/MIME) was removed: it points to your key "
+            "and could reveal your identity. Turn off automatic signing for replies sent from your aliases "
+            "if you no longer want to receive this notice."
+        )
     if filenames:
         french.append(
             "Ces pièces jointes ont été retirées car elles contenaient votre adresse personnelle :\n\n"
