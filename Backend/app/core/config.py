@@ -97,8 +97,10 @@ if EMAIL_PROVIDER not in EMAIL_PROVIDERS:
     raise RuntimeError("EMAIL_PROVIDER doit valoir « mailgun » ou « stalwart ».")
 if CUSTOM_DOMAINS_TEST_ZONE and APP_ENV == "production":
     raise RuntimeError("CUSTOM_DOMAINS_TEST_ZONE est réservé aux environnements de test : laissez-le vide en production.")
-if IS_PRODUCTION and not all((ENCRYPTION_KEY, HMAC_SECRET)):
-    raise RuntimeError("Configuration de production incomplète : ENCRYPTION_KEY et HMAC_SECRET sont obligatoires.")
+if IS_PRODUCTION and not HMAC_SECRET:
+    raise RuntimeError("Configuration de production incomplète : HMAC_SECRET est obligatoire.")
+if IS_PRODUCTION and KEK_PROVIDER == "local" and not ENCRYPTION_KEY:
+    raise RuntimeError("Configuration de production incomplète : ENCRYPTION_KEY est obligatoire avec KEK_PROVIDER=local.")
 if IS_PRODUCTION and EMAIL_PROVIDER == "mailgun" and not all((MAILGUN_SIGNING_KEY, MAILGUN_API_KEY, MAILGUN_DOMAIN)):
     raise RuntimeError("Configuration de production incomplète : les variables Mailgun sont obligatoires.")
 
@@ -141,7 +143,7 @@ def _master_key_bytes(raw: str | None) -> int:
         return 0
 
 
-if IS_PRODUCTION and _master_key_bytes(ENCRYPTION_KEY) != 32:
+if IS_PRODUCTION and (ENCRYPTION_KEY or KEK_PROVIDER == "local") and _master_key_bytes(ENCRYPTION_KEY) != 32:
     raise RuntimeError("Configuration de production incomplète : ENCRYPTION_KEY doit contenir 32 octets encodés en base64 url-safe.")
 if IS_PRODUCTION and KEK_PROVIDER == "transit" and not KEK_TRANSIT_ADDR.startswith("https://"):
     raise RuntimeError("Configuration de production incomplète : KEK_TRANSIT_ADDR doit être une adresse https.")
@@ -204,6 +206,11 @@ STRIPE_WEBHOOK_SECRET        = os.getenv("STRIPE_WEBHOOK_SECRET", "").strip()
 STRIPE_PRICE_PRO_MONTHLY     = os.getenv("STRIPE_PRICE_PRO_MONTHLY", "").strip()
 STRIPE_PRICE_PRO_YEARLY      = os.getenv("STRIPE_PRICE_PRO_YEARLY", "").strip()
 STRIPE_PRICE_PACK_YEARLY     = os.getenv("STRIPE_PRICE_PACK_YEARLY", "").strip()
+
+if IS_PRODUCTION and len(HMAC_SECRET) < SHARED_SECRET_MIN_LENGTH:
+    raise RuntimeError(f"Configuration de production incomplète : HMAC_SECRET doit contenir au moins {SHARED_SECRET_MIN_LENGTH} caractères.")
+if IS_PRODUCTION and PASSKEY_LEGACY_ACCEPTED_UNTIL is None:
+    raise RuntimeError("Configuration de production incomplète : PASSKEY_LEGACY_ACCEPTED_UNTIL doit être une date.")
 
 for _name, _secret in (("STRIPE_WEBHOOK_SECRET", STRIPE_WEBHOOK_SECRET), ("STATS_API_TOKEN", STATS_API_TOKEN)):
     if IS_PRODUCTION and _secret and len(_secret) < SHARED_SECRET_MIN_LENGTH:

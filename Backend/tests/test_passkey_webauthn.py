@@ -345,11 +345,13 @@ def test_les_anciennes_passkeys_sans_cle_publique_refusees_apres_la_date_limite(
     assert "vrk1:" not in reponse.text
 
 
-def test_les_anciennes_passkeys_sans_date_limite_restent_utilisables(client, db, monkeypatch):
+def test_les_anciennes_passkeys_sans_date_limite_sont_refusees(client, db, monkeypatch):
     from app.core import config
 
     monkeypatch.setattr(config, "PASSKEY_LEGACY_ACCEPTED_UNTIL", None)
-    assert client.post("/recovery/unlock", json={"lookup_id": _ancienne_passkey(client, db)}).status_code == 200
+    reponse = client.post("/recovery/unlock", json={"lookup_id": _ancienne_passkey(client, db)})
+    assert reponse.status_code == 410
+    assert "vrk1:" not in reponse.text
 
 
 def test_la_date_limite_des_anciennes_passkeys_est_le_lancement():
