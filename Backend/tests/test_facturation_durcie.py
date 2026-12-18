@@ -8,6 +8,7 @@ from app.services import beta_service
 from app.services.access_service import revoke_code
 from tests.conftest import code_d_acces, corps_d_inscription, entetes, inscrire, nouvelle_cle
 from tests.outils_paiement import RETOUR_BETA, abonner, changer_statut, compte_de, inscrire_sans_code, rendre_admin, resilier
+from tests.test_liste_lancement import inscrire_et_confirmer
 
 INVITATION = "lien-de-test"
 
@@ -178,7 +179,7 @@ def test_passage_admin_pendant_le_planificateur_n_envoie_rien_en_double(client, 
 
     monkeypatch.setattr(config, "LAUNCH_AT", None)
     monkeypatch.setattr(config, "PUBLIC_BETA_AT", None)
-    assert client.post("/launch/signup", json={"email": "attente@example.com", "consent": True}).status_code == 202
+    inscrire_et_confirmer(client, emails, "attente@example.com")
     admin = nouvel_admin(client, db)
     monkeypatch.setattr(config, "LAUNCH_AT", beta_service.now_utc() - timedelta(minutes=5))
     monkeypatch.setattr(config, "LAUNCH_NOTIFY_ENABLED", True)

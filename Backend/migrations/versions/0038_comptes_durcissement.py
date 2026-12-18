@@ -11,7 +11,11 @@ depends_on: Union[str, Sequence[str], None] = None
 
 def upgrade() -> None:
     op.add_column("aliases", sa.Column("action_epoch", sa.Integer(), server_default="0", nullable=False))
+    op.add_column("launch_signups", sa.Column("confirmed_at", sa.DateTime(), nullable=True))
+    op.execute("UPDATE launch_signups SET confirmed_at = created_at")
 
 
 def downgrade() -> None:
+    op.execute("DELETE FROM launch_signups WHERE confirmed_at IS NULL")
+    op.drop_column("launch_signups", "confirmed_at")
     op.drop_column("aliases", "action_epoch")

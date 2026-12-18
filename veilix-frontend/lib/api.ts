@@ -247,6 +247,16 @@ export async function joinLaunchList(email: string, website: string) {
   return res.json()
 }
 
+export async function confirmLaunchList(token: string) {
+  const res = await fetch(`${API_URL}/launch/confirm`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token }),
+  })
+  if (!res.ok) throw new ApiError(res.status, await errorDetail(res, 'Confirmation impossible'))
+  return res.json()
+}
+
 export async function leaveLaunchList(token: string) {
   const res = await fetch(`${API_URL}/launch/leave`, {
     method: 'POST',

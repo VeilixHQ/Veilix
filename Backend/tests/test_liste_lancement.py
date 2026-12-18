@@ -4,10 +4,12 @@ from datetime import timedelta
 
 import anyio
 import pytest
+from sqlalchemy import text
 
 from app.core import config
 from app.models.launch import LaunchSignup
 from app.services import beta_service, launch_service
+from tests.conftest import migrations_rejouees_depuis
 
 
 @pytest.fixture
@@ -25,22 +27,79 @@ def lien_de_retrait(email):
     return re.search(r"https://app\.veilix\.test/beta\?retrait=(\S+)", email["text"]).group(1)
 
 
+def lien_d_inscription(email):
+    return re.search(r"https://app\.veilix\.test/beta\?inscription=(\S+)", email["text"]).group(1)
+
+
+def inscrire_et_confirmer(client, emails, email):
+    debut = len(emails)
+    assert inscrire_liste(client, email).status_code == 202
+    [demande] = [e for e in emails[debut:] if e["to"] == email]
+    assert client.post("/launch/confirm", json={"token": lien_d_inscription(demande)}).status_code == 200
+    return emails[-1]
+
+
 def test_inscription_enregistre_une_adresse_chiffree_et_confirme(client, emails, db, lancement):
-    reponse = inscrire_liste(client, "lea@example.com")
-    assert reponse.status_code == 202
+    bienvenue = inscrire_et_confirmer(client, emails, "lea@example.com")
     lignes = db.query(LaunchSignup).all()
     assert len(lignes) == 1
     assert "lea@example.com" not in lignes[0].email
-    assert [e["to"] for e in emails] == ["lea@example.com"]
-    assert "liste d'attente" in emails[0]["text"]
-    assert lien_de_retrait(emails[0])
+    assert [e["to"] for e in emails] == ["lea@example.com", "lea@example.com"]
+    assert "liste d'attente" in bienvenue["text"]
+    assert lien_de_retrait(bienvenue)
+
+
+def test_inscription_attend_la_confirmation_de_l_adresse(client, emails, db, lancement):
+    assert inscrire_liste(client, "cible@example.com").status_code == 202
+    [demande] = emails
+    assert demande["to"] == "cible@example.com"
+    assert lien_d_inscription(demande)
+    assert "retrait=" not in demande["text"]
+    assert db.query(LaunchSignup).one().confirmed_at is None
+    assert launch_service.count(db) == 0
+
+
+def test_confirmation_a_usage_unique_et_jeton_verifie(client, emails, db, lancement):
+    inscrire_liste(client, "lea@example.com")
+    jeton = lien_d_inscription(emails[0])
+    identifiant = jeton.split(".")[0]
+    assert client.post("/launch/confirm", json={"token": f"{identifiant}.{'0' * 32}"}).status_code == 404
+    assert client.post("/launch/confirm", json={"token": "١.0123456789abcdef0123456789abcdef"}).status_code == 404
+    assert launch_service.count(db) == 0
+    assert client.post("/launch/confirm", json={"token": jeton}).status_code == 200
+    assert client.post("/launch/confirm", json={"token": jeton}).status_code == 200
+    assert launch_service.count(db) == 1
+    assert len(emails) == 2
+
+
+def test_une_demande_en_attente_n_est_pas_renvoyee_puis_expire(client, emails, db, lancement):
+    inscrire_liste(client, "cible@example.com")
+    inscrire_liste(client, "cible@example.com")
+    assert len(emails) == 1
+    ancienne = lien_d_inscription(emails[0])
+    db.query(LaunchSignup).update({LaunchSignup.created_at: LaunchSignup.created_at - timedelta(days=8)})
+    db.commit()
+    assert client.post("/launch/confirm", json={"token": ancienne}).status_code == 404
+    inscrire_liste(client, "autre@example.com")
+    assert db.query(LaunchSignup).count() == 1
+    inscrire_liste(client, "cible@example.com")
+    assert [e["to"] for e in emails] == ["cible@example.com", "autre@example.com", "cible@example.com"]
+
+
+def test_seules_les_adresses_confirmees_sont_prevenues(client, emails, db, lancement, stripe):
+    inscrire_et_confirmer(client, emails, "oui@example.com")
+    inscrire_liste(client, "jamais@example.com")
+    lancement.setattr(config, "LAUNCH_NOTIFY_ENABLED", True)
+    emails.clear()
+    assert launch_service.notify_launch(db, config.LAUNCH_AT + timedelta(minutes=1)) == 1
+    assert [e["to"] for e in emails] == ["oui@example.com"]
 
 
 def test_une_meme_adresse_n_est_inscrite_qu_une_fois(client, emails, db, lancement):
-    inscrire_liste(client, "camille.martin@gmail.com")
+    inscrire_et_confirmer(client, emails, "camille.martin@gmail.com")
     inscrire_liste(client, "camillemartin+lancement@gmail.com")
     assert db.query(LaunchSignup).count() == 1
-    assert len(emails) == 1
+    assert len(emails) == 2
 
 
 def test_consentement_obligatoire_et_champ_piege(client, emails, db, lancement):
@@ -58,37 +117,35 @@ def test_liste_close_des_que_l_inscription_est_ouverte(client, emails, db, lance
 
 def test_liste_reste_ouverte_tant_que_le_paiement_n_est_pas_pret(client, emails, db, lancement):
     lancement.setattr(config, "LAUNCH_AT", beta_service.now_utc() - timedelta(minutes=1))
-    assert inscrire_liste(client, "patient@example.com").status_code == 202
+    inscrire_et_confirmer(client, emails, "patient@example.com")
     assert launch_service.notify_launch(db, beta_service.now_utc()) == 0
     assert db.query(LaunchSignup).count() == 1
 
 
 def test_retrait_par_le_lien_de_l_e_mail(client, emails, db, lancement):
-    inscrire_liste(client, "partir@example.com")
-    jeton = lien_de_retrait(emails[0])
+    jeton = lien_de_retrait(inscrire_et_confirmer(client, emails, "partir@example.com"))
     assert client.post("/launch/leave", json={"token": jeton}).status_code == 200
     assert db.query(LaunchSignup).count() == 0
     assert client.post("/launch/leave", json={"token": jeton}).status_code == 404
 
 
 def test_retrait_refuse_un_jeton_falsifie(client, emails, db, lancement):
-    inscrire_liste(client, "reste@example.com")
-    identifiant = lien_de_retrait(emails[0]).split(".")[0]
+    identifiant = lien_de_retrait(inscrire_et_confirmer(client, emails, "reste@example.com")).split(".")[0]
     assert client.post("/launch/leave", json={"token": f"{identifiant}.{'0' * 32}"}).status_code == 404
     assert client.post("/launch/leave", json={"token": "abc"}).status_code == 404
     assert db.query(LaunchSignup).count() == 1
 
 
 def test_e_mail_d_ouverture_desactivable(client, emails, db, lancement, stripe):
-    inscrire_liste(client, "attente@example.com")
+    inscrire_et_confirmer(client, emails, "attente@example.com")
     apres = config.LAUNCH_AT + timedelta(minutes=1)
     assert launch_service.notify_launch(db, apres) == 0
     assert db.query(LaunchSignup).count() == 1
 
 
 def test_e_mail_d_ouverture_puis_effacement(client, emails, db, lancement, stripe):
-    inscrire_liste(client, "un@example.com")
-    inscrire_liste(client, "deux@example.com")
+    inscrire_et_confirmer(client, emails, "un@example.com")
+    inscrire_et_confirmer(client, emails, "deux@example.com")
     lancement.setattr(config, "LAUNCH_NOTIFY_ENABLED", True)
     assert launch_service.notify_launch(db, config.LAUNCH_AT - timedelta(minutes=1)) == 0
     emails.clear()
@@ -155,3 +212,15 @@ def test_reponse_envoyee_avant_tout_e_mail_que_l_adresse_soit_nouvelle_ou_non(mo
     corps = {"email": "lea@example.com", "consent": True}
     assert chronologie_d_une_requete(monkeypatch, "/launch/signup", corps) == [202, "réponse envoyée", "e-mail"]
     assert chronologie_d_une_requete(monkeypatch, "/launch/signup", corps) == [202, "réponse envoyée"]
+
+
+def test_les_inscriptions_deja_enregistrees_restent_confirmees_apres_la_migration(client, emails, db, lancement):
+    inscrire_et_confirmer(client, emails, "ancienne@example.com")
+    db.commit()
+    with migrations_rejouees_depuis("0037_copies_relais"):
+        db.execute(text("UPDATE launch_signups SET created_at = created_at - interval '30 days'"))
+        db.commit()
+    db.expire_all()
+    ligne = db.query(LaunchSignup).one()
+    assert ligne.confirmed_at == ligne.created_at
+    assert launch_service.count(db) == 1

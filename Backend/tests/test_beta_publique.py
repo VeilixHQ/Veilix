@@ -8,6 +8,7 @@ from app.models.key import Key
 from app.services import beta_service, launch_service
 from app.services.access_service import badges_for
 from tests.conftest import entetes, inscrire, nouvelle_cle
+from tests.test_liste_lancement import inscrire_et_confirmer
 
 
 @pytest.fixture
@@ -65,7 +66,7 @@ def test_badge_eclaireur_pendant_la_beta_publique_seulement(client, db, beta_pub
 
 def test_liste_d_attente_prevenue_a_l_ouverture_de_la_beta_publique(client, db, beta_publique, stripe, emails, monkeypatch):
     beta_publique.setattr(config, "PUBLIC_BETA_AT", beta_service.now_utc() + timedelta(days=1))
-    assert client.post("/launch/signup", json={"email": "attente@example.com", "consent": True}).status_code in (200, 201, 202)
+    inscrire_et_confirmer(client, emails, "attente@example.com")
     assert "attente@example.com" in [e["to"] for e in emails]
     assert launch_service.notify_launch(db, beta_service.now_utc()) == 0
 
