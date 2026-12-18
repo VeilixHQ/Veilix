@@ -1,0 +1,43 @@
+{
+  "maison": [
+    "atelier-ui",
+    "charte-veilix",
+    "controle-qualite",
+    "veilix-security-audit"
+  ],
+  "agents_maison": [],
+  "verrouillees": {
+    "impeccable": {
+      "source": "pbakaus/impeccable",
+      "version": "4.13.2",
+      "chemins": [
+        ".claude/skills/impeccable/",
+        ".claude/agents/impeccable-"
+      ],
+      "empreinte": "2a1d12d7484ca62ab3e374bf6a3d2a714b4aebd077e92668777b7d17f25718fc"
+    }
+  },
+  "executables": [
+    ".claude/skills/controle-qualite/scripts/verifier.sh",
+    ".claude/skills/impeccable/scripts/impeccable"
+  ],
+  "variables_interdites": [
+    "IMPECCABLE_BIN",
+    "IMPECCABLE_DOWNLOAD_BASE",
+    "IMPECCABLE_HOME"
+  ],
+  "moteurs": [
+    {
+      "version": ".claude/skills/impeccable/scripts/VERSION",
+      "empreintes": ".claude/skills/impeccable/scripts/engine-checksums.txt"
+    }
+  ],
+  "commandes_epinglees": [
+    ".claude/skills/atelier-ui/",
+    ".claude/skills/charte-veilix/",
+    ".claude/skills/controle-qualite/",
+    ".claude/skills/veilix-security-audit/",
+    ".claude/skills/impeccable/",
+    ".claude/agents/"
+  ]
+}
