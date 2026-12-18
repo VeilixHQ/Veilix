@@ -103,6 +103,26 @@ def test_le_site_borne_les_corps_et_l_api_filtre_l_administration():
     assert "ADMIN_ALLOWED_IPS" in (DEPLOY / "edge" / "compose.yml").read_text()
 
 
+def test_le_site_pose_des_en_tetes_de_repli_sans_ecraser_ceux_de_l_application():
+    site = _bloc_caddy((DEPLOY / "edge" / "Caddyfile").read_text(), "(site)")
+    poses = dict(re.findall(r'^\s*header \?([A-Za-z-]+) "?([^"\n]*)"?$', site, re.M))
+    attendus = {
+        "Content-Security-Policy",
+        "Cross-Origin-Resource-Policy",
+        "Cross-Origin-Opener-Policy",
+        "Permissions-Policy",
+        "Referrer-Policy",
+        "X-Content-Type-Options",
+        "X-Frame-Options",
+    }
+    assert attendus <= set(poses)
+    csp = [directive.strip() for directive in poses["Content-Security-Policy"].split(";")]
+    assert {"default-src 'none'", "frame-ancestors 'none'", "base-uri 'none'", "form-action 'none'"} <= set(csp)
+    assert poses["Cross-Origin-Resource-Policy"] == "same-origin"
+    for nom in attendus:
+        assert not re.search(r"^\s*header [>+]?" + nom + r"\b", site, re.M | re.I), nom
+
+
 def test_les_copies_de_la_base_n_emportent_pas_les_copies_de_secours_des_messages():
     for script in ("backup/backup.sh", "host/update-images.sh"):
         appels = [ligne for ligne in (DEPLOY / script).read_text().splitlines() if "pg_dump" in ligne]
