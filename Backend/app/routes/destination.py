@@ -52,19 +52,19 @@ def add(body: AddDestinationRequest, key: Key = Depends(get_current_key), key_id
 @router.post("/destinations/{destination_id}/default", response_model=list[DestinationResponse], dependencies=[Depends(require_key_header)])
 def make_default(destination_id: str, key: Key = Depends(get_current_key), key_id_str: str = Depends(get_current_key_id_str), db: Session = Depends(get_db)):
     enforce_daily_limit(key_id_str)
-    destination_service.set_default(db, key.id, destination_id)
+    destination_service.set_default(db, key.id, destination_service.resolve_id(db, key.id, destination_id))
     return list_all(key, db)
 
 
 @router.post("/destinations/{destination_id}/resend", dependencies=[Depends(require_key_header)])
 def resend(destination_id: str, key: Key = Depends(get_current_key), key_id_str: str = Depends(get_current_key_id_str), db: Session = Depends(get_db)):
     enforce_daily_limit(key_id_str)
-    destination_service.resend(db, key.id, destination_id)
+    destination_service.resend(db, key.id, destination_service.resolve_id(db, key.id, destination_id))
     return {"status": "sent"}
 
 
 @router.delete("/destinations/{destination_id}", response_model=list[DestinationResponse], dependencies=[Depends(require_key_header)])
 def remove(destination_id: str, key: Key = Depends(get_current_key), key_id_str: str = Depends(get_current_key_id_str), db: Session = Depends(get_db)):
     enforce_daily_limit(key_id_str)
-    destination_service.remove_destination(db, key.id, destination_id)
+    destination_service.remove_destination(db, key.id, destination_service.resolve_id(db, key.id, destination_id))
     return list_all(key, db)

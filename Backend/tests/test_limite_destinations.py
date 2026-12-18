@@ -185,7 +185,7 @@ def test_limite_de_destinations_verifiee_sous_le_verrou(client, db, monkeypatch)
 
     cle = inscrire(client)
     key_id = db.query(Key).filter(Key.key_id == stored_key_id(cle)).one().id
-    original = destination_service.list_destinations
+    original = destination_service._entries
     concurrente: dict = {}
 
     def ajout_concurrent():
@@ -206,7 +206,7 @@ def test_limite_de_destinations_verifiee_sous_le_verrou(client, db, monkeypatch)
             concurrente["fil"].join(timeout=2)
         return resultat
 
-    monkeypatch.setattr(destination_service, "list_destinations", lister_puis_laisser_passer_une_requete)
+    monkeypatch.setattr(destination_service, "_entries", lister_puis_laisser_passer_une_requete)
     session = SessionLocal()
     try:
         destination_service.add_destination(session, key_id, "premiere@example.com", 1)
@@ -214,5 +214,5 @@ def test_limite_de_destinations_verifiee_sous_le_verrou(client, db, monkeypatch)
         session.close()
     concurrente["fil"].join(timeout=10)
     assert concurrente["resultat"] == "DESTINATION_LIMIT"
-    monkeypatch.setattr(destination_service, "list_destinations", original)
+    monkeypatch.setattr(destination_service, "_entries", original)
     assert len(original(db, key_id)) == 1
