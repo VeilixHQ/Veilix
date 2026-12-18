@@ -200,6 +200,17 @@ def forget(db: Session, lookup: str) -> None:
     db.commit()
 
 
+def forget_delivered(db: Session, deliveries) -> int:
+    if not config.HMAC_SECRET:
+        return 0
+    lookups = {_lookup(message_id, recipient) for recipient, message_id in deliveries if message_id and recipient}
+    if not lookups:
+        return 0
+    removed = db.query(RelayCopy).filter(RelayCopy.lookup_hash.in_(lookups)).delete(synchronize_session=False)
+    db.commit()
+    return removed
+
+
 def purge_expired() -> int:
     with SessionLocal() as db:
         removed = _purge(db)
