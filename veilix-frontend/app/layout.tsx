@@ -30,7 +30,7 @@ const mono = localFont({
 })
 
 const SITE_URL = 'https://veilix.fr'
-const DESCRIPTION = "Un alias email par site, votre adresse reste privée. Sans mot de passe ni journal d'activité, open source, hébergé en Europe. Adresse de contact demandée en bêta."
+const DESCRIPTION = "Un alias email par site, votre adresse reste privée. Sans mot de passe ni archive de vos e-mails, open source, hébergé en Europe. Adresse de contact demandée en bêta."
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
