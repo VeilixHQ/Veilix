@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, expect } from './fixtures'
 import { PT } from '../lib/translations-pages'
@@ -35,8 +35,18 @@ test('les journaux techniques sont décrits exactement', () => {
   expect(texts).not.toMatch(/seules les erreurs techniques sont enregistrées/)
   expect(texts).not.toMatch(/n'enregistre que les erreurs techniques/)
   expect(texts).not.toMatch(/only (records )?technical errors( are recorded)?/)
-  expect(read('README.md')).toContain('ne contiennent ni adresse e-mail, ni adresse IP, ni contenu')
-  expect(read('README.en.md')).toContain('contain no email address, no IP address and no content')
+  expect(read('README.md')).toContain('sans contenu ni adresse IP, et masquent les adresses e-mail')
+  expect(read('README.en.md')).toContain('with no content and no IP address, and mask email addresses')
+  expect(read('Backend/app/main.py')).toContain('logging.getLogger("uvicorn.access").disabled = True')
+  const caddy = read('deploy/edge/Caddyfile')
+  expect(caddy).toMatch(/log default \{\s+level ERROR/)
+  expect(caddy).toContain('request>remote_ip delete')
+  expect(caddy).toContain('request>client_ip delete')
+  const journald = read('deploy/host/journald.conf')
+  const days = (key: string) => Number(journald.match(new RegExp(`^${key}=(\\d+)day$`, 'm'))?.[1] ?? Infinity)
+  expect(days('MaxRetentionSec') + days('MaxFileSec')).toBeLessThanOrEqual(7)
+  expect(read('README.md')).toContain('Tous ces journaux sont effacés après 7 jours au plus')
+  expect(read('README.en.md')).toContain('All these logs are erased after 7 days at most')
 })
 
 test('la date de dernière activité n’est plus annoncée', async ({ page, api }) => {
@@ -111,7 +121,7 @@ test('la page Transparence liste les plaintes sur les réponses et les alias sup
   expect(privacy('en', '7.')).toContain('erased with the domain or the account')
 })
 
-test('les sauvegardes sont décrites telles qu’elles sont faites : toutes les heures, 14 jours au plus', async ({ page, api }) => {
+test('les sauvegardes sont décrites telles qu’elles sont faites : toutes les heures, 15 jours au plus', async ({ page, api }) => {
   void api
   const sources = [
     'README.md',
@@ -126,26 +136,29 @@ test('les sauvegardes sont décrites telles qu’elles sont faites : toutes les 
   expect(sources).not.toMatch(/chaque nuit|nocturne|nightly|every night/i)
   expect(sources).not.toMatch(/suppression est imm[ée]diate et d[ée]finitive|deletion is immediate and permanent/i)
   expect(read('README.md')).toContain('toutes les heures')
-  expect(read('README.md')).toContain('14 jours au plus')
+  expect(read('README.md')).toContain('15 jours au plus')
   expect(read('README.en.md')).toContain('every hour')
-  expect(read('README.en.md')).toContain('14 days at most')
+  expect(read('README.en.md')).toContain('15 days at most')
+  expect(sources).not.toMatch(/14 jours au plus|14 days at most|au plus tard 14 jours|at most 14 days/)
+  expect(read('deploy/backup/backup.sh')).toContain('retention_days=7')
+  expect(read('deploy/README.md')).toContain('7 instantanés conservés')
 
   for (const path of ['/transparence', '/feuille-de-route', '/confidentialite', '/conditions-utilisation']) {
     const text = await mainText(page, path)
     expect(text, path).not.toMatch(/chaque nuit|nocturne/i)
-    expect(text, path).toContain('14 jours')
+    expect(text, path).toContain('15 jours')
   }
   const transparence = await mainText(page, '/transparence')
   expect(transparence).toContain('toutes les heures')
   expect(transparence).toContain('file d’attente')
   const backups = page.locator('#donnees + * tr', { hasText: 'Sauvegardes chiffrées' })
   await expect(backups).toContainText('toutes les heures')
-  await expect(backups).toContainText('14 jours au plus')
+  await expect(backups).toContainText('15 jours au plus')
 
   const retention = (lang: 'fr' | 'en') => PT[lang].confidentialite.sections.find(section => section.title.startsWith('7.'))?.content ?? ''
   const hosting = (lang: 'fr' | 'en') => PT[lang].confidentialite.sections.find(section => section.title.startsWith('6.'))?.content ?? ''
-  expect(retention('fr')).toContain('au plus tard 14 jours après')
-  expect(retention('en')).toContain('at most 14 days later')
+  expect(retention('fr')).toContain('au plus tard 15 jours après')
+  expect(retention('en')).toContain('at most 15 days later')
   expect(hosting('fr')).toContain('toutes les heures')
   expect(hosting('fr')).toContain('en attente de remise')
   expect(hosting('en')).toContain('every hour')
@@ -203,4 +216,111 @@ test('le README donne Stalwart comme fournisseur d’e-mail par défaut', () => 
   expect(read('README.en.md')).not.toContain('stays the default')
   expect(read('README.md')).toContain('`stalwart` par défaut')
   expect(read('README.en.md')).toContain('`stalwart` by default')
+})
+
+const PUBLIC_SOURCES = [
+  'README.md',
+  'README.en.md',
+  'veilix-frontend/lib/translations.ts',
+  'veilix-frontend/lib/translations-home.ts',
+  'veilix-frontend/lib/translations-pages.ts',
+  'veilix-frontend/lib/translations-features.ts',
+  'veilix-frontend/components/security/EmailFlow.tsx',
+  'veilix-frontend/app/layout.tsx',
+  'veilix-frontend/app/transparence/page.tsx',
+  'veilix-frontend/app/faits-verifies/page.tsx',
+  'veilix-frontend/app/feuille-de-route/page.tsx',
+  'veilix-frontend/app/alias-email-anonyme/page.tsx',
+  'veilix-frontend/app/a-propos/page.tsx',
+  'veilix-frontend/app/access/page.tsx',
+  'veilix-frontend/app/pricing/page.tsx',
+  'veilix-frontend/app/kit-media/page.tsx',
+  'veilix-frontend/app/comparatif/meilleurs-alias-email/page.tsx',
+  'veilix-frontend/app/conditions-utilisation/page.tsx',
+  'veilix-frontend/public/llms.txt',
+]
+
+test('aucun texte ne promet plus que ce que fait le code', () => {
+  const texts = PUBLIC_SOURCES.map(read).join('\n')
+  expect(texts).not.toMatch(/z[ée]ro (journal|log)|zero[- ]logs?\b/i)
+  expect(texts).not.toMatch(/aucune donn[ée]e (n.est )?(conserv|stock|gard)|no data (is )?(kept|stored)/i)
+  expect(texts).not.toMatch(/audit[ée] par un tiers|audit ind[ée]pendant|third[- ]party audit|independently audited/i)
+  expect(texts).not.toMatch(/uniquement en m[ée]moire|only in memory|jamais [ée]crit sur (le )?disque|never written to disk/i)
+  expect(texts).not.toMatch(/ni exp[ée]diteurs?,|no senders?,/i)
+  expect(texts).not.toMatch(/tout ce qui tourne en production|everything that runs in production/i)
+  expect(texts).not.toMatch(/sans journal|aucun journal technique|no technical logs/i)
+  expect(texts).not.toMatch(/deux compteurs|two counters/i)
+})
+
+test('la copie de secours des messages est décrite d’après le code du relais', () => {
+  const relay = read('Backend/app/services/relay_service.py')
+  const minutes = Number(relay.match(/^COPY_LIFETIME = timedelta\(minutes=(\d+)\)$/m)?.[1])
+  expect(minutes).toBe(10)
+  expect(relay).toContain('seal_service_bytes')
+  expect(relay).toContain('def forget_delivered')
+  expect(read('Backend/app/services/smtp_inbound.py')).toContain('forget_delivered')
+  expect(read('deploy/backup/backup.sh')).toContain('--exclude-table-data=public.relay_copies')
+  expect(read('deploy/host/update-images.sh')).toContain('--exclude-table-data=public.relay_copies')
+
+  const flow = read('veilix-frontend/components/security/EmailFlow.tsx')
+  expect(flow).toContain(`relayés, jamais archivés : leur copie de secours, chiffrée le temps du transit, est effacée dès la remise, au plus tard après ${minutes} minutes`)
+  expect(flow).toContain(`relayed, never archived: their backup copy, encrypted while in transit, is erased once delivered, after ${minutes} minutes at most`)
+  expect(read('README.md')).toContain(`effacée dès que la remise est confirmée, au plus tard après ${minutes} minutes, et n'entre jamais dans les sauvegardes`)
+  expect(read('README.en.md')).toContain(`erased as soon as delivery is confirmed, after ${minutes} minutes at most, and never goes into backups`)
+  const content = (lang: 'fr' | 'en') => PT[lang].confidentialite.sections.find(section => section.title.startsWith('4.'))?.content ?? ''
+  expect(content('fr')).toContain(`${minutes} minutes`)
+  expect(content('en')).toContain(`${minutes} minutes`)
+})
+
+test('les expéditeurs gardés pour la réponse n’ont aucune date, comme dans le schéma', () => {
+  const migration = read('Backend/migrations/versions/0039_donnees_minimisation.py')
+  const upgrade = migration.slice(migration.indexOf('def upgrade'), migration.indexOf('def downgrade'))
+  expect(upgrade).toContain('op.drop_column("reply_routes", "created_at")')
+  expect(upgrade).toContain('op.drop_column("alias_senders", "first_seen_at")')
+  for (const model of ['Backend/app/models/reply_route.py', 'Backend/app/models/alias_sender.py']) {
+    expect(read(model), model).not.toMatch(/DateTime|Date\b|_at\s*=/)
+  }
+  expect(read('README.md')).toContain("seule l'adresse chiffrée de chaque expéditeur authentifié est gardée, sans date")
+  expect(read('README.en.md')).toContain('only the encrypted address of each authenticated sender is kept, with no date')
+  const transparence = read('veilix-frontend/app/transparence/page.tsx')
+  expect(transparence).toContain('Adresse chiffrée de chaque expéditeur authentifié, sans date')
+  expect(transparence).toContain("Empreinte HMAC du domaine, jamais l'adresse, sans date")
+})
+
+test('les durées annoncées pour les empreintes et les compteurs suivent le code', () => {
+  expect(read('Backend/app/core/mailgun.py')).toMatch(/^MESSAGE_RETENTION_SECONDS = 3 \* 24 \* 3600$/m)
+  expect(read('Backend/app/core/rate_limit.py')).toMatch(/^PURGE_AFTER_SECONDS = 2 \* 24 \* 3600$/m)
+  expect(read('README.md')).toContain('une empreinte anti-doublon par message, effacée sous 3 jours')
+  expect(read('README.en.md')).toContain('an anti-duplicate fingerprint per message, erased within 3 days')
+  const home = read('veilix-frontend/lib/translations-home.ts')
+  expect(home).toContain('effacée sous 3 jours')
+  expect(home).toContain('erased within 3 days')
+
+  const alias = read('Backend/app/models/alias.py')
+  const counters = alias.match(/^\s+\w+_count\s+= Column\(Integer/gm) ?? []
+  expect(counters).toHaveLength(3)
+  expect(home).toContain('Trois compteurs par alias')
+  expect(home).toContain('Three counters per alias')
+})
+
+test('le code public est annoncé pour le service, pas pour tout le serveur', () => {
+  const texts = PUBLIC_SOURCES.map(read).join('\n')
+  expect(texts).toContain('Tout le code du service est dans ce dépôt')
+  expect(texts).toContain('All the code of the service is in this repository')
+  expect(read('README.md')).toContain('Restent hors du dépôt les réglages faits dans les consoles des prestataires')
+  expect(read('README.en.md')).toContain("What stays outside the repository is the settings made in providers' consoles")
+})
+
+test('les usages de l’adresse de contact sont ceux du code', () => {
+  const users = (readdirSync(join(ROOT, 'Backend/app'), { recursive: true }) as string[])
+    .filter(file => file.endsWith('.py'))
+    .filter(file => /\bcontact_of\(/.test(read(join('Backend/app', file)).split('\n').filter(line => !line.includes('import') && !line.includes('def contact_of')).join('\n')))
+    .map(file => file.replaceAll('\\', '/'))
+    .sort()
+  expect(users).toEqual(['routes/admin.py', 'routes/export.py', 'services/beta_service.py', 'services/billing_service.py', 'services/domain_service.py', 'services/key_service.py'])
+  const access = read('veilix-frontend/app/access/page.tsx')
+  expect(access).toContain("pour l'export de vos données et, pendant la bêta, pour la liste des testeurs consultée par l'équipe Veilix")
+  expect(access).toContain('for the export of your data and, during the beta, for the list of testers viewed by the Veilix team')
+  expect(read('README.md')).toContain('(bêta, paiement, alertes sur vos domaines, renouvellement de votre clé)')
+  expect(read('README.en.md')).toContain('(beta, payment, alerts about your domains, renewal of your key)')
 })

@@ -23,7 +23,7 @@ const CONTENT: Record<Lang, {
   fr: {
     kicker: 'Légal',
     title: "Conditions d'utilisation",
-    updated: 'Dernière mise à jour : 14 décembre 2026',
+    updated: 'Dernière mise à jour : 18 décembre 2026',
     tabs: { cgu: 'CGU', cgv: 'CGV', beta: 'Bêta', abus: 'Signaler un abus' },
     titles: {
       cgu: "Conditions générales d'utilisation",
@@ -43,7 +43,7 @@ const CONTENT: Record<Lang, {
         { title: '5. Limites et suspension', content: "Des limites d'envoi et de création d'alias protègent le service et sa réputation auprès des fournisseurs de messagerie. En cas de manquement aux présentes conditions, de rebonds ou de plaintes répétés, Veilix peut désactiver un alias ou suspendre une clé, si possible après avertissement." },
         { title: '6. Disponibilité', content: "Veilix s'efforce de rendre le service disponible en continu, sans garantie d'absence d'interruption, notamment pendant les maintenances et pendant la bêta. N'utilisez pas Veilix comme unique moyen de recevoir des messages indispensables." },
         { title: '7. Responsabilité', content: "Veilix n'est pas responsable du contenu des messages transférés ni des pertes indirectes. Sa responsabilité, si elle était engagée, est limitée aux sommes que vous avez versées au cours des 12 derniers mois, sauf faute lourde ou disposition légale contraire." },
-        { title: '8. Fin du service', content: "Vous pouvez supprimer à tout moment votre clé, vos alias et vos données depuis le tableau de bord. Dès la suppression, les messages envoyés à vos anciens alias ne sont plus transférés. Vos données disparaissent immédiatement de la base, puis des sauvegardes chiffrées au plus tard 14 jours après." },
+        { title: '8. Fin du service', content: "Vous pouvez supprimer à tout moment votre clé, vos alias et vos données depuis le tableau de bord. Dès la suppression, les messages envoyés à vos anciens alias ne sont plus transférés. Vos données disparaissent immédiatement de la base, puis des sauvegardes chiffrées au plus tard 15 jours après." },
         { title: '9. Données personnelles', content: 'Le traitement de vos données est décrit dans la politique de confidentialité.' },
         { title: '10. Propriété intellectuelle', content: "L'intégralité du code de Veilix, site et backend, est open source sous licence AGPL-3.0 et publiquement consultable sur github.com/VeilixHQ/Veilix. La marque Veilix et son logo restent la propriété de l'éditeur." },
         { title: '11. Modifications', content: "Toute modification importante des présentes conditions est annoncée sur le site au moins 30 jours avant son entrée en vigueur." },
@@ -80,7 +80,7 @@ const CONTENT: Record<Lang, {
   en: {
     kicker: 'Legal',
     title: 'Terms of Use',
-    updated: 'Last updated: December 14, 2026',
+    updated: 'Last updated: December 18, 2026',
     tabs: { cgu: 'Terms of Service', cgv: 'Sales Terms', beta: 'Beta', abus: 'Report Abuse' },
     titles: {
       cgu: 'Terms of Service',
@@ -100,7 +100,7 @@ const CONTENT: Record<Lang, {
         { title: '5. Limits and suspension', content: 'Sending and alias creation limits protect the service and its reputation with email providers. If these terms are breached, or after repeated bounces or complaints, Veilix may disable an alias or suspend a key, with prior warning where possible.' },
         { title: '6. Availability', content: 'Veilix aims to keep the service available at all times, without guaranteeing it will never be interrupted, especially during maintenance and the beta. Do not rely on Veilix as your only way to receive essential messages.' },
         { title: '7. Liability', content: 'Veilix is not responsible for the content of forwarded messages or for indirect losses. Its liability, if any, is limited to the amounts you paid in the last 12 months, except in case of gross negligence or where the law provides otherwise.' },
-        { title: '8. Ending the service', content: 'You can delete your key, aliases and data at any time from the dashboard. As soon as you delete them, messages sent to your former aliases are no longer forwarded. Your data disappears from the database immediately, then from the encrypted backups at most 14 days later.' },
+        { title: '8. Ending the service', content: 'You can delete your key, aliases and data at any time from the dashboard. As soon as you delete them, messages sent to your former aliases are no longer forwarded. Your data disappears from the database immediately, then from the encrypted backups at most 15 days later.' },
         { title: '9. Personal data', content: 'How your data is processed is described in the privacy policy.' },
         { title: '10. Intellectual property', content: 'All of the Veilix code, website and backend, is open source under the AGPL-3.0 license and publicly available at github.com/VeilixHQ/Veilix. The Veilix brand and logo remain the property of the publisher.' },
         { title: '11. Changes', content: 'Any significant change to these terms is announced on the site at least 30 days before it takes effect.' },

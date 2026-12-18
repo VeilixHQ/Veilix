@@ -33,7 +33,7 @@ export const T = {
       confirmFailed: 'Ce lien est invalide ou a expiré. Inscrivez-vous de nouveau pour en recevoir un autre.',
     },
     access: {
-      badge: 'Sans compte, sans journal d’activité',
+      badge: 'Sans compte, sans historique d’e-mails',
       title: 'Accédez à Veilix',
       subtitle: 'Sans e-mail de connexion ni mot de passe : une clé générée dans votre navigateur, qui vous appartient.',
       generateBtn: 'Générer ma clé',
@@ -232,7 +232,7 @@ export const T = {
       confirmFailed: 'This link is invalid or has expired. Sign up again to receive a new one.',
     },
     access: {
-      badge: 'No account, no activity logs',
+      badge: 'No account, no email history',
       title: 'Access Veilix',
       subtitle: 'No login email, no password: a key generated in your browser that belongs to you.',
       generateBtn: 'Generate my key',
