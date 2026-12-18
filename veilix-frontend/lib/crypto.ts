@@ -18,10 +18,16 @@ const DEVICE_KEY = 'veilix_device'
 const TAB_IDENTITY_KEY = 'veilix_identity'
 const SIGNED_OUT_KEY = 'veilix_signed_out'
 const ACTIVITY_KEY = 'veilix_activity'
+const TAB_CLOSED_KEY = 'veilix_tab_closed'
+const TAB_AWAY_KEY = 'veilix_tab_away'
+const SESSION_EVENT = 'veilix-session'
 
 export const SHARED_IDLE_LIMIT_MS = 15 * 60 * 1000
+export const TAB_REOPEN_GRACE_MS = 10 * 1000
 
-export type SessionChange = 'activity' | 'signed-out'
+let sessionHolds = 0
+
+export type SessionChange = 'activity' | 'signed-out' | 'tab-closed'
 
 export function getDeviceMode(): DeviceMode {
   try {
@@ -62,13 +68,80 @@ export function recordActivity(): void {
   if (getDeviceMode() === 'shared') writeTimestamp(ACTIVITY_KEY)
 }
 
+export function sharedSessionHeld(): boolean {
+  return sessionHolds > 0
+}
+
+export function holdSharedSession(): () => void {
+  sessionHolds += 1
+  let released = false
+  return () => {
+    if (released) return
+    released = true
+    sessionHolds -= 1
+    recordActivity()
+  }
+}
+
 export function onSessionChange(listener: (change: SessionChange) => void): () => void {
   const handle = (event: StorageEvent) => {
     if (event.key === ACTIVITY_KEY) listener('activity')
     else if (event.key === SIGNED_OUT_KEY) listener('signed-out')
   }
+  const handleLocal = () => listener('tab-closed')
   window.addEventListener('storage', handle)
-  return () => window.removeEventListener('storage', handle)
+  window.addEventListener(SESSION_EVENT, handleLocal)
+  return () => {
+    window.removeEventListener('storage', handle)
+    window.removeEventListener(SESSION_EVENT, handleLocal)
+  }
+}
+
+function readTabTimestamp(key: string): number {
+  try {
+    const value = Number(window.sessionStorage.getItem(key))
+    return Number.isFinite(value) ? value : 0
+  } catch {
+    return 0
+  }
+}
+
+function reopenedAfterClose(): boolean {
+  const closedAt = readTabTimestamp(TAB_CLOSED_KEY)
+  return closedAt > 0 && Date.now() - closedAt > TAB_REOPEN_GRACE_MS
+}
+
+function forgetTabMarks(): void {
+  try {
+    window.sessionStorage.removeItem(TAB_CLOSED_KEY)
+    window.sessionStorage.removeItem(TAB_AWAY_KEY)
+  } catch {
+  }
+}
+
+export function markTabHidden(): void {
+  if (getDeviceMode() !== 'shared') return
+  try {
+    if (window.sessionStorage.getItem(TAB_AWAY_KEY)) return
+    window.sessionStorage.setItem(TAB_CLOSED_KEY, String(Date.now()))
+  } catch {
+  }
+}
+
+export function leaveForPayment(): void {
+  if (getDeviceMode() !== 'shared') return
+  try {
+    window.sessionStorage.setItem(TAB_AWAY_KEY, String(Date.now()))
+  } catch {
+  }
+}
+
+export function resumeTab(): void {
+  const stale = reopenedAfterClose()
+  forgetTabMarks()
+  if (!stale || !readTabIdentity()) return
+  clearTabIdentity()
+  window.dispatchEvent(new Event(SESSION_EVENT))
 }
 
 function readTabIdentity(): (StoredIdentity & { savedAt: number }) | null {
@@ -199,6 +272,7 @@ export async function restoreIdentityFromSeed(seedPhrase: string): Promise<Veili
 async function storeIdentity(identity: StoredIdentity, mode: DeviceMode): Promise<void> {
   const stored: StoredIdentity = { keyId: identity.keyId, createdAt: identity.createdAt }
   if (mode === 'shared') {
+    forgetTabMarks()
     writeTabIdentity(stored)
     writeTimestamp(ACTIVITY_KEY)
     await idbDelete(RECORD_KEY)
@@ -228,8 +302,8 @@ async function getSharedIdentity(): Promise<StoredIdentity | null> {
   const record = readTabIdentity()
   if (!record) return null
   const signedOutSince = record.savedAt < readTimestamp(SIGNED_OUT_KEY)
-  const idle = Date.now() - readTimestamp(ACTIVITY_KEY) > SHARED_IDLE_LIMIT_MS
-  if (signedOutSince || idle) {
+  const idle = !sharedSessionHeld() && Date.now() - readTimestamp(ACTIVITY_KEY) > SHARED_IDLE_LIMIT_MS
+  if (signedOutSince || idle || reopenedAfterClose()) {
     clearTabIdentity()
     return null
   }

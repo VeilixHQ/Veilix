@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { CircleHelp, Inbox, LogOut, Settings, UserRound } from 'lucide-react'
 import { forgetIdentity } from '@/lib/crypto'
+import { clearCopiedSecret } from '@/lib/clipboard'
 import { getRecoveryMethods } from '@/lib/api'
 import { Modal } from '@/components/Modal'
 import { Button, ButtonLink, Popover } from '@/components/ui'
@@ -22,6 +23,7 @@ export function UserMenu({ plan, lang = 'fr' }: Props) {
   const [checking, setChecking] = useState(false)
 
   async function logout() {
+    await clearCopiedSecret()
     await forgetIdentity()
     router.push('/')
   }

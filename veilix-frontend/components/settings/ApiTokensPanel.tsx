@@ -70,7 +70,7 @@ export function ApiTokensPanel({ lang, plan, apiUrl, onToast }: { lang: Lang; pl
             {t.apiCreated}
             <div className="set-secret">
               <code>{created}</code>
-              <CopyButton value={created} lang={lang} />
+              <CopyButton value={created} lang={lang} sensitive />
             </div>
           </Notice>
         </div>
