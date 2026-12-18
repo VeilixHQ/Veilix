@@ -21,7 +21,7 @@ deploy/
 - Aucun journal d'accès HTTP. Le journal d'erreurs de Caddy est filtré : ni adresse IP, ni URI, ni en-têtes de requête.
 - Caddy refuse vers l'API les corps de plus de 41 Mio (2 Mio pour le JSON) avant qu'ils n'atteignent l'application.
 - Caddy envoie `Strict-Transport-Security: max-age=31536000; includeSubDomains` pour `veilix.fr`, `api.veilix.fr` et staging, à la place de l'en-tête des applications : un navigateur qui a visité le site n'ouvre plus aucun sous-domaine de `veilix.fr` en HTTP clair pendant un an. Tout nouveau sous-domaine ouvert dans un navigateur doit donc être servi en HTTPS. `mx.veilix.fr` reste en HTTP pour le défi ACME de Stalwart : Let's Encrypt n'applique pas HSTS, le renouvellement n'est pas touché. `preload` n'est pas activé : l'inscription dans la liste des navigateurs se retire difficilement et demande l'accord du propriétaire du domaine.
-- Aucun journal d'accès HTTP. Les journaux système et ceux des conteneurs passent par journald, conservés sur disque 7 jours au plus (256 Mo au maximum) : assez pour enquêter après un incident ou un redémarrage, sans historique au-delà. Ils ne contiennent aucune donnée de visiteur : pas de journal d'accès, journal d'erreurs de Caddy filtré, journal d'accès de l'API désactivé.
+- Aucun journal d'accès HTTP. Les journaux système et ceux des conteneurs passent par journald, conservés sur disque 7 jours au plus (256 Mo au maximum) : assez pour enquêter après un incident ou un redémarrage, sans historique au-delà. Ils ne contiennent aucune donnée de visiteur : pas de journal d'accès, journal d'erreurs de Caddy filtré, journal d'accès de l'API désactivé, et PostgreSQL lancé avec `log_min_error_statement=panic` et `log_error_verbosity=terse` : une requête en erreur n'y laisse que le message d'erreur, sans le texte de la requête (`STATEMENT`) ni le détail qui cite les valeurs (`DETAIL`, par exemple la clé en doublon).
 - Les sauvegardes sont chiffrées sur le serveur avec la clé publique age. La clé privée reste hors du serveur.
 
 ## 1. Préparer le serveur (Ubuntu 24.04)
@@ -394,13 +394,13 @@ Ce test déroule la procédure de la section 7 sur la vraie pile de `deploy/app`
 API_IMAGE=<image> ./deploy/tests/roles_pile.sh
 ```
 
-Ce test lance la base, `migrate` et l'API de `deploy/app` avec la vraie image de l'API (construite depuis `Backend/` si `API_IMAGE` est vide) : migrations appliquées par `veilix_app`, API connectée en `veilix_api` sans droit sur le schéma, et aucun mot de passe de base de données dans l'environnement de l'API.
+Ce test lance la base, `migrate` et l'API de `deploy/app` avec la vraie image de l'API (construite depuis `Backend/` si `API_IMAGE` est vide) : migrations appliquées par `veilix_app`, API connectée en `veilix_api` sans droit sur le schéma, aucun mot de passe de base de données dans l'environnement de l'API, et une insertion en doublon qui laisse l'erreur dans le journal de la base sans la requête ni la valeur témoin.
 
 ```bash
 ./deploy/tests/compose_durcissement.sh
 ```
 
-Ce test lit les fichiers Compose de `deploy/` tels que Docker les interprète et échoue si un conteneur limité en mémoire peut utiliser le swap, ou si un port est publié hors de `127.0.0.1` (section 9).
+Ce test lit les fichiers Compose de `deploy/` tels que Docker les interprète et échoue si un conteneur limité en mémoire peut utiliser le swap, si un port est publié hors de `127.0.0.1` (section 9), ou si la base de `deploy/app` n'est pas lancée avec les réglages de journal ci-dessus. Il ne demande que le client Docker, pas le démon.
 
 ```bash
 ./deploy/tests/mise_a_jour.sh

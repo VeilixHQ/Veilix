@@ -98,6 +98,14 @@ PY
 result="$(docker exec -i -w /app -e PYTHONPATH=/app "$api" python -W ignore - < "$tmp/sonde.py")" || fail "l'API peut modifier le schéma : $result"
 [ "$result" = "veilix_api 1" ] || fail "connexion de l'API : $result"
 
+temoin="temoin-journal-$(password)@exemple.test"
+docker exec "$db" psql -q -U veilix -d veilix -c "CREATE TABLE public.essai_journal (valeur text UNIQUE)" -c "INSERT INTO public.essai_journal VALUES ('$temoin')" > /dev/null
+! docker exec "$db" psql -q -U veilix -d veilix -c "INSERT INTO public.essai_journal VALUES ('$temoin')" > /dev/null 2>&1 || fail "doublon accepté"
+docker exec "$db" psql -q -U veilix -d veilix -c "DROP TABLE public.essai_journal" > /dev/null
+journal="$(docker logs "$db" 2>&1)"
+[[ "$journal" == *"duplicate key"* ]] || fail "erreur absente du journal de la base"
+[[ "$journal" != *"$temoin"* && "$journal" != *STATEMENT* && "$journal" != *DETAIL* ]] || fail "le journal de la base contient la requête en erreur ou sa valeur"
+
 for _ in $(seq 1 60); do
 	curl -sf -o /dev/null "http://127.0.0.1:58103/" && break
 	sleep 1
