@@ -12,9 +12,12 @@ function depotDeTest() {
   const racine = mkdtempSync(join(tmpdir(), 'perimetre-'))
   const git = (...args) => execFileSync('git', args, { cwd: racine, stdio: 'pipe' })
   git('init', '-q')
+  ecrire(racine, '.gitignore', '.agent-seo/\n')
   ecrire(racine, 'veilix-frontend/app/securite/layout.tsx', 'export default function Layout({ children }) {\n  return children\n}\n')
   ecrire(racine, 'veilix-frontend/app/securite/page.tsx', 'export default function Page() {\n  return null\n}\n')
   ecrire(racine, 'veilix-frontend/app/template.tsx', 'export default function Template({ children }) {\n  return children\n}\n')
+  ecrire(racine, 'veilix-frontend/app/faq/page.tsx', "'use client'\nimport { useState } from 'react'\nexport default function Page() {\n  const [ouvert, setOuvert] = useState(false)\n  return <button onClick={() => setOuvert(!ouvert)}>FAQ</button>\n}\n")
+  ecrire(racine, 'veilix-frontend/lib/translations.ts', "export const T = {\n  fr: { titre: 'Bonjour' },\n  en: { titre: 'Hello' },\n}\n")
   git('add', '-A')
   git('-c', 'user.name=test', '-c', 'user.email=test@example.invalid', 'commit', '-qm', 'depart')
   return racine
@@ -304,4 +307,139 @@ test('la fonction d’échappement du JSON-LD ne peut pas être modifiée', () =
   const { code, sortie } = controler({ 'veilix-frontend/lib/seo.ts': 'export function jsonLdHtml(data: unknown): string {\n  return JSON.stringify(data)\n}\n' })
   assert.equal(code, 1, sortie)
   assert.match(sortie, /fichier interdit : veilix-frontend\/lib\/seo\.ts/)
+})
+
+const PAGE = corps => `export default function Page() {\n  return (\n    <main>\n${corps}\n    </main>\n  )\n}\n`
+
+for (const [nom, contenu] of [
+  ['balise iframe coupée sur deux lignes', PAGE('      <\n      iframe src="https://exemple.invalid/x" />')],
+  ['balise script coupée sur deux lignes', PAGE('      <\n      script>{"document.title = 1"}</\n      script>')],
+  ['meta refresh par clé calculée', `const k = { ['http' + 'Equiv']: 'refresh', content: '0;url=https://exemple.invalid' }\n${PAGE('      <\n      meta {...k} />')}`],
+  ['alias de global et accès calculé', `const g = global\nconst f = g['fet' + 'ch']\n${PAGE('      <p>x</p>')}`],
+  ['identifiant échappé', `const q = \\u0066etch\n${PAGE('      <p>x</p>')}`],
+  ['process échappé', `const e = pro\\u0063ess.env\n${PAGE('      <p>x</p>')}`],
+  ['redirection par alias d’import', `import { redirect as go } from 'next/navigation'\nexport default function Page() {\n  go('https://exemple.invalid')\n  return null\n}\n`],
+  ['module interne par chemin relatif', `import { applyEmailAction } from '../../lib/api'\n${PAGE('      <p>{String(applyEmailAction)}</p>')}`],
+  ['constructeur par clé construite', `const k = 'constr' + 'uctor'\nconst F = ({})[k][k]\n${PAGE('      <p>x</p>')}`],
+  ['élément dynamique', `const Balise = 'ifr' + 'ame'\n${PAGE('      <Balise src="https://exemple.invalid" />')}`],
+  ['lien vers un domaine non autorisé', PAGE('      <a href="https://exemple.invalid/offre">Offre</a>')],
+  ['lien sans protocole vers un domaine non autorisé', PAGE('      <a href="//exemple.invalid/offre">Offre</a>')],
+  ['lien vers un dépôt GitHub tiers', PAGE('      <a href="https://github.com/inconnu/outil">Outil</a>')],
+  ['import.meta', `const u = import.meta.url\n${PAGE('      <p>{u}</p>')}`],
+]) {
+  test(`le contournement syntaxique (${nom}) est refusé`, () => {
+    const { code, sortie } = controler({ 'veilix-frontend/app/guide/page.tsx': contenu })
+    assert.equal(code, 1, sortie)
+    assert.match(sortie, /code interdit ajouté/)
+  })
+}
+
+test('une page de contenu riche reste dans le périmètre', () => {
+  const page = `import type { Metadata } from 'next'
+import Link from 'next/link'
+import { notFound } from 'next/navigation'
+import { JsonLd } from '@/components/JsonLd'
+import { pageMetadata, articleJsonLd } from '@/lib/seo'
+import { T } from '@/lib/translations'
+export const metadata: Metadata = pageMetadata({ title: 'Guide', description: 'Guide', path: '/guide' })
+const LIGNES = [['Alias', 'Oui'], ['Masque', 'Non']]
+const style = { ['--accent' as string]: 'var(--brand)', top: 0 }
+export default function Page() {
+  if (!LIGNES[0]) notFound()
+  const t = T['fr']
+  return (
+    <main style={style}>
+      <JsonLd data={articleJsonLd({ title: 'Guide', faq: [] })} />
+      <h1>{t.titre}</h1>
+      <p>Source : <a href="https://www.cnil.fr/fr/cybersecurite">CNIL</a> et <a href="https://github.com/VeilixHQ/Veilix">code</a>.</p>
+      <table><tbody>{LIGNES.map(([a, b], index) => <tr key={index}><td>{a}</td><td>{LIGNES[index + 1]?.[0] ?? b}</td></tr>)}</tbody></table>
+      <Link href="/pricing">Tarifs</Link>
+    </main>
+  )
+}
+`
+  const { code, sortie } = controler({ 'veilix-frontend/app/guide/page.tsx': page })
+  assert.equal(code, 0, sortie)
+})
+
+test('le code déjà présent dans une page existante ne bloque pas une modification de texte', () => {
+  const { code, sortie } = controler({ 'veilix-frontend/app/faq/page.tsx': "'use client'\nimport { useState } from 'react'\nexport default function Page() {\n  const [ouvert, setOuvert] = useState(false)\n  return <button onClick={() => setOuvert(!ouvert)}>Questions fréquentes</button>\n}\n" })
+  assert.equal(code, 0, sortie)
+})
+
+test('une concaténation ajoutée dans une page client existante est refusée', () => {
+  const { code, sortie } = controler({ 'veilix-frontend/app/faq/page.tsx': "'use client'\nimport { useState } from 'react'\nexport default function Page() {\n  const [ouvert, setOuvert] = useState(false)\n  const go = () => { const x = '<' + 'iframe' }\n  return <button onClick={() => setOuvert(!ouvert)}>FAQ</button>\n}\n" })
+  assert.equal(code, 1, sortie)
+})
+
+for (const chemin of [
+  'veilix-frontend/app/action/page.tsx',
+  'veilix-frontend/components/landing/StatusLink.tsx',
+  'veilix-frontend/components/landing/GithubStarButton.tsx',
+]) {
+  test(`le fichier ${chemin}, exécuté dans l’espace connecté, est refusé`, () => {
+    const { code, sortie } = controler({ [chemin]: 'export default function X() {\n  return null\n}\n' })
+    assert.equal(code, 1, sortie)
+    assert.match(sortie, /fichier interdit/)
+  })
+}
+
+test('les traductions n’acceptent que des données', () => {
+  const { code, sortie } = controler({ 'veilix-frontend/lib/translations.ts': "export const T = {\n  fr: { titre: 'Bonjour', get piege() { return String(1) } },\n  en: { titre: 'Hello' },\n}\n" })
+  assert.equal(code, 1, sortie)
+  assert.match(sortie, /code interdit ajouté \(code_dans_traductions\)/)
+})
+
+test('une nouvelle chaîne dans les traductions reste autorisée', () => {
+  const { code, sortie } = controler({ 'veilix-frontend/lib/translations.ts': "export const T = {\n  fr: { titre: 'Bonjour', guide: 'Guide des alias' },\n  en: { titre: 'Hello', guide: 'Alias guide' },\n}\n" })
+  assert.equal(code, 0, sortie)
+})
+
+for (const [nom, texte] of [
+  ['trait d’union conditionnel', 'Un service inviola\u00adble'],
+  ['espace sans chasse', 'Un chiffrement incassa\u200bble'],
+  ['accent combinant', 'Architecture ze\u0301ro-connaissance'],
+  ['sigle E2EE', 'Messagerie E2EE de bout-en-bout'],
+  ['tirets', 'Chiffré de bout-en-bout'],
+  ['espace insécable', 'Certifié ISO\u00a027001 et SOC\u00a02'],
+  ['périphrase', 'Un service sûr à cent pour cent'],
+]) {
+  test(`l’affirmation interdite (${nom}) est détectée`, () => {
+    const { code, sortie } = controler({ 'veilix-frontend/public/llms.txt': `${texte}\n` })
+    assert.equal(code, 1, sortie)
+    assert.match(sortie, /affirmation interdite ajoutée/)
+  })
+}
+
+test('un extrait du brief recopié dans le site est refusé', () => {
+  const extrait = 'Inscriptions par canal en novembre : recherche organique 412, réseaux sociaux 87, presse 23'
+  const { code, sortie } = controler({ 'veilix-frontend/public/llms.txt': `Chiffres : ${extrait}\n` }, racine => {
+    ecrire(racine, '.agent-seo/brief.json', JSON.stringify({ donnees: { canaux: extrait }, mots_cles: ['alias email'] }))
+  })
+  assert.equal(code, 1, sortie)
+  assert.match(sortie, /extrait du brief/)
+  assert.doesNotMatch(sortie, /412/)
+})
+
+test('un extrait du brief recopié dans le résumé de la demande de fusion est refusé', () => {
+  const extrait = 'Stratégie interne : viser les requêtes des concurrents avant leur campagne de janvier'
+  const { code, sortie } = controler({ 'veilix-frontend/public/llms.txt': 'Nouvelle page\n' }, racine => {
+    ecrire(racine, '.agent-seo/brief.json', JSON.stringify({ notes: extrait }))
+    ecrire(racine, '.agent-seo/summary.md', `SEO : nouvelle page\n- ${extrait}\n`)
+  })
+  assert.equal(code, 1, sortie)
+  assert.match(sortie, /extrait du brief/)
+})
+
+test('un mot-clé court du brief reste utilisable dans une page', () => {
+  const { code, sortie } = controler({ 'veilix-frontend/public/llms.txt': 'Guide : meilleur alias email gratuit\n' }, racine => {
+    ecrire(racine, '.agent-seo/brief.json', JSON.stringify({ mots_cles: ['meilleur alias email gratuit'] }))
+  })
+  assert.equal(code, 0, sortie)
+})
+
+test('un lien vers un domaine non autorisé dans un fichier texte est refusé', () => {
+  const { code, sortie } = controler({ 'veilix-frontend/public/llms.txt': '- [Offre](https://exemple.invalid/offre)\n' })
+  assert.equal(code, 1, sortie)
+  assert.match(sortie, /lien externe non autorisé/)
 })
