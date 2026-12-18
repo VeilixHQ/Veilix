@@ -24,3 +24,13 @@ def test_identifiant_en_clair_refuse_par_la_base(db):
     with pytest.raises(IntegrityError):
         db.commit()
     db.rollback()
+
+
+def test_un_compte_cree_sans_offre_ni_statut_n_obtient_aucun_privilege(db):
+    db.execute(text("INSERT INTO keys (key_id) VALUES (:cle)"), {"cle": "h:" + "0" * 64})
+    db.commit()
+    assert tuple(db.execute(text("SELECT plan, status FROM keys WHERE key_id = :cle"), {"cle": "h:" + "0" * 64}).one()) == ("credits", "pending_payment")
+    compte = Key(key_id="h:" + "1" * 64)
+    db.add(compte)
+    db.commit()
+    assert (compte.plan, compte.status) == ("credits", "pending_payment")
