@@ -358,6 +358,19 @@ def send_forward_undelivered(to_email: str, alias_email: str) -> None:
     ))
 
 
+def send_pgp_paused(to_email: str, pricing_url: str) -> None:
+    _send_text(to_email, "Vos messages Veilix ne sont plus chiffrés", _bilingual(
+        "Votre offre n'inclut plus le Pack : les messages transférés par vos alias ne sont plus chiffrés avec votre clé OpenPGP "
+        "et vous parviennent désormais en clair. Votre clé reste enregistrée et le chiffrement reprendra dès que vous reviendrez au Pack.\n\n"
+        f"Revenir au Pack :\n{pricing_url}\n\n"
+        "Si vous ne voulez plus recevoir de messages en clair, désactivez vos alias depuis votre tableau de bord.",
+        "Your plan no longer includes the Pack: messages forwarded by your aliases are no longer encrypted with your OpenPGP key "
+        "and now reach you in clear text. Your key is still saved and encryption will resume as soon as you return to the Pack.\n\n"
+        f"Return to the Pack:\n{pricing_url}\n\n"
+        "If you no longer want to receive messages in clear text, turn off your aliases from your dashboard.",
+    ))
+
+
 def send_payment_required(to_email: str, pricing_url: str, free_days: int) -> None:
     _send_text(to_email, "Veilix est lancé : ajoutez votre carte pour garder votre accès", _bilingual(
         "Veilix est officiellement lancé. Comme annoncé à la fin de la bêta privée, votre Pack de lancement continue "

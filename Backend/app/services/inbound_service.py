@@ -22,6 +22,7 @@ MAX_ATTACHMENTS_BYTES = 15 * 1024 * 1024
 MAX_RECEIVED_HEADERS = 30
 HOUR_SECONDS = 3600
 DAY_SECONDS = 24 * 3600
+WEEK_SECONDS = 7 * DAY_SECONDS
 OVERSIZE_NOTICE = "[Veilix] Pièces jointes non transférées (taille supérieure à 15 Mo)."
 REFUSED_NOTICE = "[Veilix] Pièces jointes non transférées (refusées par le service d'envoi)."
 EMPTY_BODY_NOTICE = "[Veilix] Ce message ne contient pas de texte."
@@ -475,6 +476,11 @@ def _relay(db: Session, alias: Alias, destination: str, sender: str, message: In
         except email_service.MailgunRejected:
             raise Rejected()
         return len(files)
+    if pgp_service.paused_by_plan(owner_key) and rate_limit.allow("pgp-paused-notice", str(owner_key.key_id), 1, WEEK_SECONDS):
+        try:
+            email_service.send_pgp_paused(destination, f"{config.FRONTEND_URL}/pricing")
+        except Exception as exc:
+            logger.error("Envoi de l'avis de chiffrement suspendu impossible : %s", type(exc).__name__)
     return _send(data, files, sending_domain, signer)
 
 
