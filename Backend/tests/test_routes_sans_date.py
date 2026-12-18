@@ -3,7 +3,7 @@ from datetime import datetime
 from sqlalchemy import inspect, text
 
 from tests.conftest import migrations_rejouees_depuis
-from tests.test_stalwart import ACCEPTE, alias, client_stalwart, smtp, stalwart, transferer  # noqa: F401
+from tests.test_stalwart import ACCEPTE, alias, client_stalwart, smtp, stalwart, transferer
 
 TABLES = ("reply_routes", "alias_senders")
 TYPES_DE_DATE = ("DATE", "TIME", "TIMESTAMP", "INTERVAL")

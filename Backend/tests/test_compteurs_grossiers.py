@@ -1,7 +1,7 @@
 from sqlalchemy import text
 
 from tests.conftest import migrations_rejouees_depuis
-from tests.test_stalwart import ACCEPTE, alias, client_stalwart, smtp, stalwart, transferer  # noqa: F401
+from tests.test_stalwart import ACCEPTE, alias, client_stalwart, smtp, stalwart, transferer
 
 
 def _lignes(requete):
