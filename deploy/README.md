@@ -16,12 +16,13 @@ deploy/
 
 - Caddy tourne en réseau hôte : il voit l'adresse réelle des visiteurs, en IPv4 comme en IPv6, et la transmet à l'API dans `X-Real-IP` en écrasant toute valeur envoyée par le client.
 - L'API ne croit `X-Real-IP` (nom fixé par `CLIENT_IP_HEADER`) que si la connexion vient d'un proxy de confiance : `TRUSTED_PROXIES`, liste d'adresses ou de réseaux séparés par des virgules, vaut par défaut `127.0.0.0/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7` (boucle locale et réseaux privés de Docker, d'où arrivent les requêtes de Caddy par le port publié). Venue d'ailleurs, la requête est comptée sous l'adresse de son pair direct et l'en-tête est ignoré. Une valeur invalide empêche l'API de démarrer.
-- Les piles n'exposent leurs ports que sur `127.0.0.1` : `prod` sur 3000 (site) et 8000 (API), `staging` sur 3001 et 8001. Chaque pile a son propre réseau et sa propre base.
+- Les piles n'exposent leurs ports que sur `127.0.0.1` : `prod` sur 3000 (site) et 8000 (API), `staging` sur 3001 et 8001. Chaque pile a son propre réseau et sa propre base. La base est seule sur un réseau `donnees` interne (sans accès à Internet), partagé avec l'API et les migrations : le site ne l'atteint pas. Chaque conteneur tourne avec `no-new-privileges`, et l'API, les migrations, le site, Stalwart et Caddy avec un système de fichiers en lecture seule (seul `/tmp` est modifiable, en mémoire).
 - Seul Stalwart publie un port hors Caddy : le 25 (réception SMTP). Son serveur HTTP (`127.0.0.1:8080`) ne sert que le défi ACME : l'administration n'est ouverte qu'à l'intérieur de son conteneur.
 - Aucun journal d'accès HTTP. Le journal d'erreurs de Caddy est filtré : ni adresse IP, ni URI, ni en-têtes de requête.
 - Caddy refuse vers l'API les corps de plus de 41 Mio (2 Mio pour le JSON) avant qu'ils n'atteignent l'application.
 - Caddy envoie `Strict-Transport-Security: max-age=31536000; includeSubDomains` pour `veilix.fr`, `api.veilix.fr` et staging, à la place de l'en-tête des applications : un navigateur qui a visité le site n'ouvre plus aucun sous-domaine de `veilix.fr` en HTTP clair pendant un an. Tout nouveau sous-domaine ouvert dans un navigateur doit donc être servi en HTTPS. `mx.veilix.fr` reste en HTTP pour le défi ACME de Stalwart : Let's Encrypt n'applique pas HSTS, le renouvellement n'est pas touché. `preload` n'est pas activé : l'inscription dans la liste des navigateurs se retire difficilement et demande l'accord du propriétaire du domaine.
-- Aucun journal d'accès HTTP. Les journaux système et ceux des conteneurs passent par journald, conservés sur disque 7 jours au plus (256 Mo au maximum) : assez pour enquêter après un incident ou un redémarrage, sans historique au-delà. Ils ne contiennent aucune donnée de visiteur : pas de journal d'accès, journal d'erreurs de Caddy filtré, journal d'accès de l'API désactivé.
+- Sur `veilix.fr` et le site de staging, Caddy ajoute des en-têtes de sécurité de repli (`Content-Security-Policy: default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`, `Cross-Origin-Resource-Policy: same-origin`, `Cross-Origin-Opener-Policy: same-origin`, `Permissions-Policy` fermée, `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`) seulement quand la réponse n'en porte pas (`header ?…`). Les en-têtes que le site pose lui-même (CSP à nonce, CORP `cross-origin` des logos, `Permissions-Policy` étendue) restent tels quels. Une réponse qui échapperait au proxy de Next.js ne peut donc exécuter aucun script.
+- Aucun journal d'accès HTTP. Les journaux système et ceux des conteneurs passent par journald, conservés sur disque 7 jours au plus (256 Mo au maximum : un fichier par jour, `MaxFileSec=1day`, effacé à la rotation qui suit ses 5 jours, `MaxRetentionSec=5day`) : assez pour enquêter après un incident ou un redémarrage, sans historique au-delà. Ils ne contiennent aucune donnée de visiteur : pas de journal d'accès, journal d'erreurs de Caddy filtré, journal d'accès de l'API désactivé, et PostgreSQL lancé avec `log_min_error_statement=panic` et `log_error_verbosity=terse` : une requête en erreur n'y laisse que le message d'erreur, sans le texte de la requête (`STATEMENT`) ni le détail qui cite les valeurs (`DETAIL`, par exemple la clé en doublon).
 - Les sauvegardes sont chiffrées sur le serveur avec la clé publique age. La clé privée reste hors du serveur.
 
 ## 1. Préparer le serveur (Ubuntu 24.04)
@@ -98,7 +99,9 @@ sudo cp /opt/veilix/deploy/host/daemon.json /etc/docker/daemon.json && sudo mkdi
 sudo systemctl restart systemd-journald docker && sudo apt -y purge rsyslog
 ```
 
-N'activez pas `ufw` : Docker le contourne. Le pare-feu se règle dans la console Hetzner : en entrée, seulement 80 et 443 TCP et 443 UDP, plus 22 TCP **limité à votre adresse IP** le temps de l'installation. Retirez cette règle 22 une fois la section 9 appliquée (SSH n'écoute alors plus qu'en interne). Le port 25 s'ouvre avec Stalwart (section 10).
+N'activez pas `ufw` : Docker le contourne. Le pare-feu se règle dans la console Hetzner : en entrée, seulement 80 et 443 TCP, plus 22 TCP **limité à votre adresse IP** le temps de l'installation. Retirez cette règle 22 une fois la section 9 appliquée (SSH n'écoute alors plus qu'en interne). Le port 25 s'ouvre avec Stalwart (section 10).
+
+`host/daemon.json` interdit aussi les vidages mémoire dans les conteneurs (`default-ulimits`, `core` à 0) : la mémoire d'un processus qui plante (messages, clés déchiffrées) n'est jamais écrite sur le disque. Après une modification de ce fichier, `sudo systemctl restart docker` suffit (`live-restore` garde les conteneurs en marche) ; les conteneurs n'en héritent qu'à leur recréation.
 
 Vérifications : `ssh root@<ip>` est refusé, `docker info | grep "Logging Driver"` affiche `journald`, `journalctl --disk-usage` répond et `/var/log/journal` existe (journal conservé 7 jours).
 
@@ -115,6 +118,14 @@ Les sites servis sont ceux copiés dans `edge/sites-enabled/`. Staging est priv�
 ```bash
 cd /opt/veilix/deploy/edge && umask 077 && printf 'STAGING_ALLOWED_IPS=203.0.113.4/32 2001:db8:1234::/48\n' > .env && docker compose up -d
 ```
+
+**Administration.** Les routes `/admin` et `/stats` de l'API de production ne sont servies qu'aux adresses de `ADMIN_ALLOWED_IPS` (même format, dans le même `edge/.env`) : ailleurs, Caddy répond `404` sans joindre l'API. Sans cette variable, toutes les adresses sont admises ; présente mais vide, elle ferme ces routes à tous. Mettez-y votre adresse et celle du service qui lit `/stats`, puis recréez le conteneur :
+
+```bash
+cd /opt/veilix/deploy/edge && umask 077 && printf 'ADMIN_ALLOWED_IPS=203.0.113.4/32\n' >> .env && docker compose up -d
+```
+
+**Corps des requêtes.** Caddy reçoit le corps d'une requête vers l'API (jusqu'à 2 Mio, au-delà le reste suit en flux) avant d'ouvrir la connexion vers elle : un client qui envoie son corps au compte-gouttes occupe Caddy, pas l'une des places de l'API (`API_LIMIT_CONCURRENCY`), et il est coupé au bout de 30 secondes (`read_body`). Caddy ne parle que HTTP/1.1 et HTTP/2 : en HTTP/3 ce délai n'est pas garanti. Le site n'accepte pas de corps de plus de 1 Mio. Caddy est limité à `MEM_CADDY` (384 Mio par défaut, à mettre dans `edge/.env`).
 
 Créez ensuite le fichier des accès (ignoré par git) :
 
@@ -176,7 +187,7 @@ for v in DB_APP_PASSWORD DB_API_PASSWORD; do sed -n "s/^$v=//p" staging.env; don
 docker compose --env-file staging.env up -d --build
 ```
 
-Le script est idempotent : relancez-le après chaque restauration ou copie de base faite autrement qu'avec `copy-db.sh`. Les tables créées ensuite par `veilix_app` (migrations, restaurations) sont ouvertes à `veilix_api` automatiquement (droits par défaut).
+Le script est idempotent : relancez-le après chaque restauration ou copie de base faite autrement qu'avec `copy-db.sh`. Les tables créées ensuite par `veilix_app` (migrations, restaurations) sont ouvertes à `veilix_api` automatiquement (droits par défaut), sauf `alembic_version` : le script la crée vide si elle n'existe pas encore (comme le ferait la première migration) et `veilix_api` ne peut que la lire. `veilix_api` ne peut pas non plus créer de table ou de fonction temporaire (droit `TEMPORARY` retiré à `PUBLIC`, laissé à `veilix_app`).
 
 **Pile déjà en place avant `veilix_api`.** Ajoutez `DB_API_PASSWORD` au fichier de la pile, relancez `db-roles.sh` comme ci-dessus (deux lignes), puis `docker compose --env-file staging.env up -d --build` : Compose lance `migrate`, puis recrée l'API avec le nouveau compte. Sans `DB_API_PASSWORD`, Compose refuse de démarrer la pile.
 
@@ -207,12 +218,14 @@ La première renvoie `401` depuis une adresse de `STAGING_ALLOWED_IPS` (ailleurs
 Lisez d'abord la version de l'ancienne base (adresse fournie par l'hébergeur) :
 
 ```bash
-docker run --rm -e PGSSLMODE=require postgres:18-alpine psql "$ANCIENNE_DATABASE_URL" -tAc "SHOW server_version"
+read -rsp "Mot de passe de l'ancienne base : " PGPASSWORD && export PGPASSWORD && echo && docker run --rm -e PGSSLMODE=require -e PGPASSWORD postgres:18-alpine psql "postgresql://utilisateur@hôte:port/base" -tAc "SHOW server_version"; unset PGPASSWORD
 ```
+
+Le mot de passe est lu au clavier et passe au conteneur par une variable d'environnement : il n'apparaît ni dans l'historique ni dans la liste des processus.
 
 La pile utilise PostgreSQL 18 (image épinglée par empreinte dans `app/compose.yml`, que `copy-db.sh` et `restore.sh` reprennent). Si la version affichée est plus récente, remplacez l'image de `app/compose.yml` par la même version majeure, avec son empreinte (`docker buildx imagetools inspect postgres:<version>-alpine`), **avant** le premier démarrage de la pile.
 
-Le script lit l'adresse de l'ancienne base sur l'entrée standard (elle n'apparaît ni dans l'historique ni dans la liste des processus de l'hôte : le mot de passe passe aux conteneurs par une variable d'environnement), copie la base dans le conteneur cible, puis compare le nombre de lignes de **toutes** les tables des deux côtés. Il échoue à la moindre différence. La copie transite en mémoire (`/dev/shm`) et est effacée à la fin.
+Le script lit l'adresse de l'ancienne base sur l'entrée standard (elle n'apparaît ni dans l'historique ni dans la liste des processus de l'hôte : le mot de passe passe aux conteneurs par une variable d'environnement), vérifie que `veilix_app` existe dans le conteneur cible (lancez d'abord `db-roles.sh`), y restaure la base avec ce compte, jamais en superutilisateur, retire à `veilix_api` l'écriture dans `alembic_version`, puis compare le nombre de lignes de **toutes** les tables des deux côtés. Il échoue à la moindre différence. La copie transite en mémoire (`/dev/shm`) et est effacée à la fin.
 
 La connexion à l'ancienne base est chiffrée : le script impose `sslmode=require` et refuse une adresse qui contient `sslmode=disable`, `allow` ou `prefer`. Si l'hébergeur présente un certificat signé par une autorité publique, ajoutez `?sslmode=verify-full&sslrootcert=system` à l'adresse : le certificat est alors vérifié, ce qui protège aussi contre un intermédiaire actif. Pour une copie entre deux bases du même hôte ou du même réseau Docker, sans TLS, lancez le script avec `COPY_DB_LOCAL=1` (un avertissement le rappelle).
 
@@ -232,21 +245,27 @@ La connexion à l'ancienne base est chiffrée : le script impose `sslmode=requir
 
 **Retour arrière** : remettre les anciens enregistrements DNS et redémarrer l'ancienne API. Sans risque dans les deux premières heures ; au-delà, des comptes créés sur le nouveau serveur seraient perdus, il faut d'abord y recopier la base.
 
+**Après la bascule.** `ENCRYPTION_KEY` et `HMAC_SECRET` sont repris de l'ancien hébergeur : tant que l'ancienne base, ses sauvegardes ou ses variables existent là-bas, un accès à ce compte ouvre une copie des données. Une fois le retour arrière exclu (au plus tard 7 jours après la bascule) :
+
+1. Chez l'ancien hébergeur : supprimer la base et ses sauvegardes (instantanés, copies, bases de test ou de démonstration tirées de la production), puis le service et ses variables d'environnement. Pour chaque clé d'API qu'il détenait (Stripe, Scaleway, Mailgun) : en créer une nouvelle, la mettre dans `prod.env`, recréer l'API (`docker compose --env-file prod.env up -d`), puis révoquer l'ancienne.
+2. Sur le serveur : `--rewrap` puis `ENCRYPTION_BOUND_ONLY=true` (section 3). Les anciens formats, les seuls que `ENCRYPTION_KEY` ouvre en production, sont alors refusés : une copie de l'ancienne base qui aurait échappé à la suppression ne s'ouvre plus avec cette seule clé, il faut aussi la clé maîtresse de Scaleway.
+3. `HMAC_SECRET` ne peut pas changer sans recalculer les empreintes d'adresses et invalider les jetons de réponse : l'application ne sait pas encore le faire. Il reste donc celui de l'ancien hébergeur, d'où l'importance de l'étape 1.
+
 ## 6. Sauvegardes
 
 Sur votre ordinateur, jamais sur le serveur :
 
 ```bash
-age-keygen -o veilix-backup.key
+age-keygen -o veilix-backup.key && age-keygen -o veilix-secrets.key
 ```
 
-Gardez ce fichier dans un gestionnaire de mots de passe et sur papier. Sur le serveur, seule la ligne `public key: age1…` sert :
+La première clé ouvre les bases et les dossiers, la seconde les secrets de reprise (voir plus bas) : une sauvegarde de la base ouverte ne donne pas les clés qui la déchiffrent. Gardez-les à deux endroits différents (par exemple deux coffres du gestionnaire de mots de passe), chacune aussi sur papier. Sur le serveur, seules les lignes `public key: age1…` servent :
 
 ```bash
 cd /opt/veilix/deploy/backup && cp backup.env.example backup.env && chmod 600 backup.env
 ```
 
-Renseignez `AGE_RECIPIENT`, `STORAGEBOX_TARGET` (`utilisateur@hôte:dossier`, port 23), `BACKUP_SOURCES` (`projet:service:base:utilisateur`, séparés par des espaces), `BACKUP_SECRETS` (voir plus bas), `HEARTBEAT_URL` et, si besoin, `BACKUP_PATHS` (`nom=/chemin/du/dossier`, ou `nom=/chemin/du/dossier@conteneur` pour figer le conteneur par `docker pause` le temps de la copie). Utilisez un **sous-compte** de la Storage Box limité au dossier des sauvegardes : les identifiants du compte principal ne vont jamais sur le serveur.
+Renseignez `AGE_RECIPIENT` (clé publique de `veilix-backup.key`), `AGE_RECIPIENT_SECRETS` (clé publique de `veilix-secrets.key`), `STORAGEBOX_TARGET` (`utilisateur@hôte:dossier`, port 23), `BACKUP_SOURCES` (`projet:service:base:utilisateur`, séparés par des espaces), `BACKUP_SECRETS` (voir plus bas), `HEARTBEAT_URL` et, si besoin, `BACKUP_PATHS` (`nom=/chemin/du/dossier`, ou `nom=/chemin/du/dossier@conteneur` pour figer le conteneur par `docker pause` le temps de la copie). Utilisez un **sous-compte** de la Storage Box limité au dossier des sauvegardes : les identifiants du compte principal ne vont jamais sur le serveur.
 
 Le service de sauvegarde tourne en `root` (il lit les bases par `docker exec` et écrit les fichiers, déjà chiffrés, dans `/var/lib/veilix-backup`, sur disque et non en mémoire vive, avant de les envoyer) : c'est donc la clé SSH de `root` qui doit être autorisée sur la Storage Box, et l'empreinte de l'hôte enregistrée dans `/root/.ssh/known_hosts` (répondez `yes` à la première connexion) :
 
@@ -272,7 +291,9 @@ sudo systemctl start veilix-backup.service && systemctl status veilix-backup.ser
 
 **Réglage de la sonde.** La sauvegarde est horaire : créez la sonde (Better Stack, Healthchecks) avec une **période d'une heure** et une **marge de 30 minutes**. Le départ peut glisser de 5 minutes (`RandomizedDelaySec`) et la copie dure quelques minutes ; au-delà d'1 h 30 sans battement, l'alerte part. Une sonde réglée sur 24 h laisserait passer près d'une journée de sauvegardes manquées sans prévenir.
 
-Chaque fichier porte le jour de la semaine et l'heure (`veilix-prod-db-3-14.age` : mercredi, 14 h) et remplace celui de la semaine précédente, sans script de purge : une semaine de sauvegardes est toujours disponible, quelle que soit la fréquence. Les fichiers de l'ancien nommage (`veilix-prod-db-3.age`, une par jour) ne sont plus remplacés : supprimez-les une fois la première semaine écoulée.
+**Durée de conservation.** Chaque fichier porte la date et l'heure UTC de la sauvegarde (`veilix-prod-db-20261216-14.age` : 16 décembre 2026, 14 h UTC). À la fin de chaque sauvegarde, le script liste le dossier de la Storage Box et supprime tout fichier de plus de 7 jours : une semaine de sauvegardes est disponible, quelle que soit la fréquence, et un fichier ne reste pas plus de 7 jours et une période du minuteur (une heure par défaut). Seule exception : si la sauvegarde d'une source échoue, sa dernière sauvegarde réussie est gardée, même au-delà de 7 jours, et le script le dit dans le journal ; l'alerte part à chaque passage tant que l'échec dure. Les fichiers de l'ancien nommage (`veilix-prod-db-3-14.age`, `veilix-prod-db-3.age`) sont supprimés dès que les sauvegardes au nouveau nom couvrent 7 jours. La sauvegarde échoue (alerte `/fail`) si la liste est illisible, si un fichier ne peut pas être supprimé ou si un fichier `.age` du dossier n'est ni une sauvegarde ni un fichier de l'ancien nommage : ne déposez rien d'autre dans ce dossier.
+
+**Contenu.** La table `relay_copies` (copies chiffrées des messages confiés au relais, gardées 10 minutes au plus pour pouvoir les renvoyer) est sauvegardée vide : `pg_dump` en garde la structure, pas les lignes. Il en va de même pour la copie faite avant une migration par `update-images.sh`.
 
 **Fréquence.** Le minuteur sauvegarde toutes les heures (à la 17ᵉ minute, avec un délai aléatoire de 5 minutes) : on perd au plus une heure d'écritures (comptes, alias, destinations, paiements) au lieu de 24. Le coût reste faible : un `pg_dump` complet par heure en priorité basse (quelques secondes pour une base de quelques centaines de Mo), 168 fichiers par source sur la Storage Box (168 fois la taille d'une sauvegarde), et Stalwart figé quelques secondes par heure si son volume est dans `BACKUP_PATHS`. Pour changer la fréquence (par exemple une fois par jour sur une grosse base), surchargez le minuteur, le nommage s'adapte seul :
 
@@ -288,7 +309,7 @@ OnCalendar=*-*-* 03:17:00
 
 Réglez alors la sonde de `HEARTBEAT_URL` sur la nouvelle période, avec la même marge (24 h et 30 minutes pour une sauvegarde quotidienne). En dessous de l'heure, il faudrait archiver en continu les journaux de transactions (WAL) de PostgreSQL vers la Storage Box (par exemple avec pgBackRest ou WAL-G), ce qui permettrait aussi la restauration à un instant donné : non mis en place.
 
-**Copie que le serveur ne peut pas effacer.** La clé SSH du serveur peut écrire, donc aussi effacer ou écraser, les fichiers de la Storage Box : un attaquant devenu `root` (ou un rançongiciel) pourrait détruire toutes les sauvegardes. Activez donc les **instantanés automatiques** de la Storage Box dans la console Hetzner (Storage Box, Snapshots, instantané automatique quotidien à 05:00, 7 instantanés conservés). Les instantanés sont en lecture seule et ne se gèrent que depuis la console ou l'API Hetzner avec les identifiants du compte, jamais avec la clé SSH d'un sous-compte : une suppression faite depuis le serveur reste récupérable pendant 7 jours. Conséquence assumée : une donnée effacée de la base peut subsister jusqu'à 14 jours dans les sauvegardes (une semaine de fichiers tournants, puis 7 jours d'instantanés), toujours chiffrée avec la clé age gardée hors du serveur.
+**Copie que le serveur ne peut pas effacer.** La clé SSH du serveur peut écrire, donc aussi effacer ou écraser, les fichiers de la Storage Box : un attaquant devenu `root` (ou un rançongiciel) pourrait détruire toutes les sauvegardes. Activez donc les **instantanés automatiques** de la Storage Box dans la console Hetzner (Storage Box, Snapshots, instantané automatique quotidien à 05:00, 7 instantanés conservés). Les instantanés sont en lecture seule et ne se gèrent que depuis la console ou l'API Hetzner avec les identifiants du compte, jamais avec la clé SSH d'un sous-compte : une suppression faite depuis le serveur reste récupérable pendant 7 jours. Conséquence assumée : une donnée effacée de la base peut subsister un peu plus de 14 jours dans les sauvegardes (7 jours et une heure de fichiers, puis 7 jours d'instantanés), toujours chiffrée avec la clé age gardée hors du serveur.
 
 Vérification, à refaire après tout changement de la Storage Box : depuis le serveur, déposez un fichier de test, attendez l'instantané suivant, supprimez-le, puis vérifiez qu'il est toujours présent dans l'instantané depuis la console Hetzner (ou par `sftp` avec le compte principal, dossier `/.zfs/snapshot`).
 
@@ -300,22 +321,30 @@ echo test | sudo sh -c 'cat > /tmp/veilix-test-instantane && printf "put /tmp/ve
 printf 'rm dossier/veilix-test-instantane\n' | sudo sftp -q -P 23 -b - utilisateur@hôte
 ```
 
-**Secrets de reprise.** Une base restaurée est inutilisable sans `HMAC_SECRET` (adresses hachées, jetons de réponse et d'action), `ENCRYPTION_KEY` (données des anciens formats, clé maîtresse locale de staging), les identifiants de la clé maîtresse (`KEK_SCALEWAY_KEY_ID`, `KEK_SCALEWAY_SECRET_KEY`) et les secrets de Stalwart (`mail.env`). `BACKUP_SECRETS` (chemins absolus séparés par des espaces, valeur d'exemple dans `backup.env.example`) les emporte à chaque sauvegarde dans `secrets-….age`, chiffrés pour la même clé publique age que la base, droits des fichiers conservés ; un fichier absent fait échouer la sauvegarde. Conséquence : la clé privée age ouvre à la fois la base et les clés qui la déchiffrent, gardez-la en conséquence. Restent hors des sauvegardes, à conserver dans le gestionnaire de mots de passe : la clé privée age elle-même, les identifiants du compte principal de la Storage Box et les accès aux consoles Hetzner, OVH et Scaleway (la clé maîtresse doit toujours exister chez Scaleway). Pour relire l'archive, sur votre ordinateur :
+**Relecture mensuelle.** Le battement de cœur prouve qu'un fichier est parti, pas qu'il se relit. Une fois par mois, sur votre ordinateur, téléchargez la dernière sauvegarde de la base et listez son contenu (Docker suffit, sans base) ; le nombre de tables doit être celui de la production, et la commande échoue si le fichier ne se déchiffre pas avec la clé :
 
 ```bash
-mkdir -m 700 -p ~/restauration && age -d -i veilix-backup.key secrets-3-14.age | tar -xf - -C ~/restauration
+mkdir -m 700 -p ~/relecture && cd ~/relecture && sftp -P 23 utilisateur@hôte:dossier/veilix-prod-db-20261216-14.age . && age -d -i veilix-backup.key veilix-prod-db-20261216-14.age | docker run --rm -i postgres:18-alpine pg_restore --list | grep -c "TABLE DATA" ; cd && rm -rf ~/relecture
+```
+
+Profitez-en pour vérifier dans la console Hetzner que les 7 instantanés quotidiens existent.
+
+**Secrets de reprise.** Une base restaurée est inutilisable sans `HMAC_SECRET` (adresses hachées, jetons de réponse et d'action), `ENCRYPTION_KEY` (données des anciens formats, clé maîtresse locale de staging), les identifiants de la clé maîtresse (`KEK_SCALEWAY_KEY_ID`, `KEK_SCALEWAY_SECRET_KEY`) et les secrets de Stalwart (`mail.env`). `BACKUP_SECRETS` (chemins absolus séparés par des espaces, valeur d'exemple dans `backup.env.example`) les emporte à chaque sauvegarde dans `secrets-….age`, chiffrés pour `AGE_RECIPIENT_SECRETS`, droits des fichiers conservés ; un fichier absent fait échouer la sauvegarde. Si `AGE_RECIPIENT_SECRETS` manque ou vaut `AGE_RECIPIENT`, les secrets sont chiffrés pour la clé de la base (pour ne jamais en manquer) et la sauvegarde échoue, alerte comprise, jusqu'à ce qu'une clé distincte soit renseignée. Les secrets comprennent les identifiants Scaleway de la clé maîtresse : pour ne plus les sauvegarder, retirez `prod.env` de `BACKUP_SECRETS` et gardez ce fichier dans le gestionnaire de mots de passe. Restent hors des sauvegardes, à conserver dans le gestionnaire de mots de passe : la clé privée age elle-même, les identifiants du compte principal de la Storage Box et les accès aux consoles Hetzner, OVH et Scaleway (la clé maîtresse doit toujours exister chez Scaleway). Pour relire l'archive, sur votre ordinateur :
+
+```bash
+mkdir -m 700 -p ~/restauration && age -d -i veilix-secrets.key secrets-20261216-14.age | tar -xf - -C ~/restauration
 ```
 
 Les fichiers reprennent leur chemin d'origine sous `~/restauration/opt/veilix/deploy/`.
 
 ## 7. Restaurer
 
-La restauration se fait dans le conteneur de base de la pile : la base n'écoute sur aucun port de l'hôte et le superutilisateur `veilix` n'a plus de mot de passe (`db-roles.sh`), rien ne passe donc par le réseau. `restore.sh` vérifie que la sauvegarde se déchiffre avec la clé, **vide le schéma `public`** (les tables créées après la sauvegarde disparaissent, sinon les migrations échoueraient au redémarrage), puis restaure en une seule transaction avec le compte `veilix_app`, jamais en superutilisateur : du code glissé dans la sauvegarde (fonction appelée par une contrainte, ou commande d'un fichier forgé) ne s'exécute qu'avec les droits de `veilix_app`, jamais du superutilisateur. Les commandes ci-dessous visent `prod` ; pour staging, remplacez `prod` par `staging`.
+La restauration se fait dans le conteneur de base de la pile : la base n'écoute sur aucun port de l'hôte et le superutilisateur `veilix` n'a plus de mot de passe (`db-roles.sh`). La sauvegarde est déchiffrée sur votre ordinateur : la clé privée ne va jamais sur le serveur, où seul le contenu déchiffré arrive, par SSH, et ne passe que par la mémoire (`/dev/shm`). `restore.sh` vérifie que ce contenu est bien une sauvegarde PostgreSQL lisible, **vide le schéma `public`** (les tables créées après la sauvegarde disparaissent, sinon les migrations échoueraient au redémarrage), puis restaure en une seule transaction avec le compte `veilix_app`, jamais en superutilisateur : du code glissé dans la sauvegarde (fonction appelée par une contrainte, ou commande d'un fichier forgé) ne s'exécute qu'avec les droits de `veilix_app`, jamais du superutilisateur. Les commandes ci-dessous visent `prod` ; pour staging, remplacez `prod` par `staging`.
 
-1. Dans un dossier hors du dépôt (la sauvegarde et la clé privée ne doivent jamais se retrouver dans un clone git), récupérez la sauvegarde, puis copiez-y `veilix-backup.key` depuis le gestionnaire de mots de passe :
+1. Sur votre ordinateur, dans un dossier hors du dépôt (la sauvegarde et la clé privée ne doivent jamais se retrouver dans un clone git), récupérez la sauvegarde, puis copiez-y `veilix-backup.key` depuis le gestionnaire de mots de passe :
 
 ```bash
-mkdir -m 700 -p ~/restauration && cd ~/restauration && sftp -P 23 utilisateur@hôte:dossier/veilix-prod-db-3-14.age .
+mkdir -m 700 -p ~/restauration && cd ~/restauration && sftp -P 23 utilisateur@hôte:dossier/veilix-prod-db-20261216-14.age .
 ```
 
 2. Arrêtez l'API et le site, pour qu'aucune écriture ne se perde pendant la restauration :
@@ -330,11 +359,13 @@ cd /opt/veilix/deploy/app && docker compose --env-file prod.env stop api web
 docker compose --env-file prod.env up -d --wait db && for v in DB_APP_PASSWORD DB_API_PASSWORD; do sed -n "s/^$v=//p" prod.env; done | ./db-roles.sh veilix-prod-db-1
 ```
 
-4. Restaurez :
+4. Restaurez, depuis votre ordinateur (`serveur` : votre accès SSH au serveur, section 9) :
 
 ```bash
-/opt/veilix/deploy/backup/restore.sh ~/restauration/veilix-prod-db-3-14.age ~/restauration/veilix-backup.key veilix-prod-db-1
+age -d -i ~/restauration/veilix-backup.key ~/restauration/veilix-prod-db-20261216-14.age | ssh serveur sudo /opt/veilix/deploy/backup/restore.sh - veilix-prod-db-1
 ```
+
+L'ancienne forme, `restore.sh <sauvegarde.age> <clé> <conteneur>`, fonctionne toujours mais demande la clé sur le serveur : réservez-la aux essais.
 
 5. Relancez `db-roles.sh` (droits sur les objets restaurés), puis toute la pile : le conteneur `migrate` applique les migrations postérieures à la sauvegarde avant le démarrage de l'API.
 
@@ -342,12 +373,12 @@ docker compose --env-file prod.env up -d --wait db && for v in DB_APP_PASSWORD D
 for v in DB_APP_PASSWORD DB_API_PASSWORD; do sed -n "s/^$v=//p" prod.env; done | ./db-roles.sh veilix-prod-db-1 && docker compose --env-file prod.env up -d
 ```
 
-6. Effacez le dossier (`rm -rf ~/restauration`), puis vérifiez : `curl -s https://api.veilix.fr/` répond, connexion et liste des alias depuis le site.
+6. Effacez le dossier de votre ordinateur (`rm -rf ~/restauration`), puis vérifiez : `curl -s https://api.veilix.fr/` répond, connexion et liste des alias depuis le site.
 
 **Serveur perdu.** Sur un serveur neuf : sections 1 et 2, puis relisez les secrets de reprise (section 6) et remettez `prod.env`, `staging.env`, `mail.env` et `auth/users` à leur place dans `/opt/veilix/deploy/` (droits `600`) ; section 3 jusqu'à `db-roles.sh` (sans lancer toute la pile), puis les étapes 4 et 5 ci-dessus. Pour Stalwart (section 10), restaurez son volume avant `./apply.sh`, Stalwart arrêté :
 
 ```bash
-age -d -i ~/restauration/veilix-backup.key ~/restauration/stalwart-3-14.age | sudo tar -xf - -C /var/lib/docker/volumes/veilix-mail_data/_data
+age -d -i ~/restauration/veilix-backup.key ~/restauration/stalwart-20261216-14.age | ssh serveur sudo tar -xf - -C /var/lib/docker/volumes/veilix-mail_data/_data
 ```
 
 Si la clé maîtresse est chez Scaleway (`KEK_PROVIDER=scaleway`), la base restaurée ne se lit qu'avec l'accès à cette clé : testez la restauration avec une API branchée sur Scaleway.
@@ -358,31 +389,43 @@ Si la clé maîtresse est chez Scaleway (`KEK_PROVIDER=scaleway`), la base resta
 ./deploy/tests/backup_roundtrip.sh
 ```
 
-Le test crée deux bases jetables, sauvegarde (base et secrets de reprise), vérifie que les fichiers sont chiffrés et qu'aucune donnée n'y est lisible, relit les secrets avec la clé privée, refuse de restaurer tant que `veilix_app` n'existe pas, restaure une base contenant une fonction piégée (appelée par une contrainte) sans qu'elle s'exécute en superutilisateur, compte les lignes, puis vérifie qu'une source ou un fichier de secrets introuvable fait échouer la sauvegarde sans rien envoyer.
+Le test crée deux bases jetables, sauvegarde (base et secrets de reprise), vérifie que les fichiers sont chiffrés et qu'aucune donnée n'y est lisible, relit les secrets avec leur clé privée (et non avec celle de la base), refuse de restaurer tant que `veilix_app` n'existe pas, restaure une base contenant une fonction piégée (appelée par une contrainte) sans qu'elle s'exécute en superutilisateur, refuse une entrée standard illisible sans toucher à la base puis restaure depuis l'entrée standard, compte les lignes, puis vérifie qu'une source ou un fichier de secrets introuvable fait échouer la sauvegarde sans rien envoyer.
+
+```bash
+./deploy/tests/sauvegarde_rotation.sh
+```
+
+Ce test, sans Docker (faux `docker` et faux `sftp`), vérifie le nommage par date et heure UTC, la purge des fichiers de plus de 7 jours sur la Storage Box et dans un dossier local, le retrait de l'ancien nommage une fois 7 jours couverts, la conservation de la dernière sauvegarde d'une source en échec, l'échec signalé pour un fichier inconnu ou une purge impossible, l'exclusion des lignes de `relay_copies`, et le chiffrement des secrets pour une clé distincte de celle de la base (repli signalé si elle manque).
 
 ```bash
 ./deploy/tests/db_roles_search_path.sh
 ```
 
-Ce test vérifie que `db-roles.sh` reste sûr quand `veilix_app` a placé des fonctions ou des opérateurs piégés dans la base : le script et `copy-db.sh` ne cherchent les fonctions que dans `pg_catalog`, le superutilisateur n'exécute donc jamais de code créé par l'API. Il vérifie aussi que `veilix_api` lit et écrit les lignes, y compris celles de tables créées après coup ou recréées par une restauration, sans pouvoir créer, modifier, vider ou supprimer une table, un schéma ou une fonction.
+Ce test vérifie que `db-roles.sh` reste sûr quand `veilix_app` a placé des fonctions ou des opérateurs piégés dans la base : le script et `copy-db.sh` ne cherchent les fonctions que dans `pg_catalog`, le superutilisateur n'exécute donc jamais de code créé par l'API. Il vérifie aussi que `veilix_api` lit et écrit les lignes, y compris celles de tables créées après coup ou recréées par une restauration, sans pouvoir créer, modifier, vider ou supprimer une table, un schéma ou une fonction, ni réécrire `alembic_version` ou créer un objet temporaire.
 
 ```bash
 ./deploy/tests/copy_db_tls.sh
 ```
 
-Ce test, sans Docker (un faux `docker` enregistre les appels), vérifie que `copy-db.sh` transmet `PGSSLMODE=require` à chaque connexion vers l'ancienne base, refuse avant toute connexion une adresse en `sslmode=disable`, `allow` ou `prefer` (y compris encodée ou répétée), accepte `verify-full`, et n'autorise une copie sans TLS qu'avec `COPY_DB_LOCAL=1`.
+Ce test, sans Docker (un faux `docker` enregistre les appels), vérifie que `copy-db.sh` transmet `PGSSLMODE=require` à chaque connexion vers l'ancienne base, refuse avant toute connexion une adresse en `sslmode=disable`, `allow` ou `prefer` (y compris encodée ou répétée), accepte `verify-full`, n'autorise une copie sans TLS qu'avec `COPY_DB_LOCAL=1`, restaure en `veilix_app` (jamais en superutilisateur, jamais par `--role`) et refuse de lire l'ancienne base tant que ce rôle n'existe pas.
 
 ```bash
 ./deploy/tests/caddy_api.sh
 ```
 
-Ce test lance Caddy avec le `Caddyfile` du dépôt devant un faux service : staging coupe la connexion d'une adresse absente de `STAGING_ALLOWED_IPS` sans calculer de hachage et ne demande le mot de passe qu'aux adresses autorisées, la politique MTA-STS n'est servie (en `text/plain`, mode `testing`) que pour les noms de `MTA_STS_SITES`, un message de 40 Mio passe, un corps de 43 Mio (annoncé ou non) et un JSON de 3 Mio sont refusés en `413`, l'ancienne route du hook de Stalwart (`/email/inbound/stalwart`) répond `404` depuis l'extérieur, le site `mx.veilix.fr` ne transmet que le défi ACME, l'erreur `502` d'un service arrêté est journalisée sans IP, URI ni en-têtes, le site et l'API envoient un seul en-tête HSTS avec `includeSubDomains` et sans `preload` (même quand l'application envoie le sien ou que Caddy répond seul), et l'API d'administration n'écoute pas en TCP tandis que `caddy reload` fonctionne.
+Ce test lance Caddy avec le `Caddyfile` du dépôt devant un faux service : staging coupe la connexion d'une adresse absente de `STAGING_ALLOWED_IPS` sans calculer de hachage et ne demande le mot de passe qu'aux adresses autorisées, la politique MTA-STS n'est servie (en `text/plain`, mode `testing`) que pour les noms de `MTA_STS_SITES`, un message de 40 Mio passe, un corps de 43 Mio (annoncé ou non) et un JSON de 3 Mio sont refusés en `413`, un corps inachevé n'atteint pas l'API (ni sur une route ordinaire ni sur `/email/inbound`), le site refuse un corps de 3 Mio, le site reçoit les en-têtes de sécurité de repli quand la réponse n'en a pas et garde ceux qu'elle pose (CSP, CORP, `Permissions-Policy` non doublés ni remplacés), le hook de Stalwart (`/email/inbound/stalwart` et `/email/inbound/stalwart/rcpt`) répond `404` depuis l'extérieur, `/admin` et `/stats` répondent `404` (même encodés ou avec une double barre) à une adresse absente de `ADMIN_ALLOWED_IPS` et passent sans cette variable, le site `mx.veilix.fr` ne transmet que le défi ACME, l'erreur `502` d'un service arrêté est journalisée sans IP, URI ni en-têtes, le site et l'API envoient un seul en-tête HSTS avec `includeSubDomains` et sans `preload` (même quand l'application envoie le sien ou que Caddy répond seul), et l'API d'administration n'écoute pas en TCP tandis que `caddy reload` fonctionne.
+
+```bash
+./deploy/tests/apply_mail.sh
+```
+
+Ce test, sans Docker (un faux `docker` joue le rôle de `stalwart-cli`), vérifie que `mail/apply.sh` refuse avant tout appel un relais en TLS facultatif ou à certificat non vérifié (sauf `MAIL_TEST=true`), un mot de passe de moins de 32 caractères et un `MEM_STALWART` illisible, qu'il remplit toutes les variables du plan (dont la mémoire tampon, au quart de `MEM_STALWART`), qu'il ne redémarre pas Stalwart quand le plan est refusé et qu'il signale le réglage relu qui diffère du plan.
 
 ```bash
 ./deploy/tests/stalwart_bout_en_bout.sh
 ```
 
-Ce test monte la pile `mail` du dépôt (même `compose.yml`, même plan, même `apply.sh`) avec un vrai Stalwart, l'API construite depuis `Backend/`, une base jetable et un faux relais (Mailpit). Il vérifie : relais vers un alias actif (expéditeur réécrit, enveloppe de rebond `bounces+…`, signature DKIM `d=` du domaine, aucun en-tête d'origine), alias inconnu ignoré, relais ouvert, domaine inconnu et usurpation du domaine refusés en `550`, message de plus de 40 Mio refusé en `552`, message que la réception interne refuserait refusé par Stalwart dès `DATA` sans avis de non-remise en file, faux `Authentication-Results` ignoré, avis de non-remise traité (destination suspendue), et journal de Stalwart sans adresse ni IP. Stalwart n'y a pas accès au DNS public (fichier Compose ajouté en second argument de `apply.sh`) : le résultat ne dépend donc pas des enregistrements réels des domaines de test. Pour réutiliser une image de l'API déjà construite : `API_IMAGE=<image> ./deploy/tests/stalwart_bout_en_bout.sh`.
+Ce test monte la pile `mail` du dépôt (même `compose.yml`, même plan, même `apply.sh`) avec un vrai Stalwart, l'API construite depuis `Backend/`, une base jetable et un faux relais (Mailpit). Il vérifie : relais vers un alias actif (expéditeur réécrit, enveloppe de rebond `bounces+…`, signature DKIM `d=` du domaine, aucun en-tête d'origine), alias inconnu ignoré, relais ouvert, domaine inconnu et usurpation du domaine refusés en `550`, message de plus de 40 Mio refusé en `552`, message que la réception interne refuserait (lignes courtes en CRLF, en LF seul ou en CR seul) refusé par Stalwart dès `DATA` sans avis de non-remise en file, faux `Authentication-Results` ignoré, sur le port 587 chaque compte limité aux adresses de sa propre pile (le compte de staging refusé en `550` avec une enveloppe de production ou du domaine système, le compte de production refusé avec une enveloppe de staging ou d'un domaine tiers, enveloppe vide refusée pour les deux, `503` sans authentification), avis de non-remise traité (destination suspendue), et journal de Stalwart sans adresse ni IP. Stalwart n'y a pas accès au DNS public (fichier Compose ajouté en second argument de `apply.sh`) : le résultat ne dépend donc pas des enregistrements réels des domaines de test. Pour réutiliser une image de l'API déjà construite : `API_IMAGE=<image> ./deploy/tests/stalwart_bout_en_bout.sh`.
 
 ```bash
 ./deploy/tests/restauration_pile.sh
@@ -394,13 +437,13 @@ Ce test déroule la procédure de la section 7 sur la vraie pile de `deploy/app`
 API_IMAGE=<image> ./deploy/tests/roles_pile.sh
 ```
 
-Ce test lance la base, `migrate` et l'API de `deploy/app` avec la vraie image de l'API (construite depuis `Backend/` si `API_IMAGE` est vide) : migrations appliquées par `veilix_app`, API connectée en `veilix_api` sans droit sur le schéma, et aucun mot de passe de base de données dans l'environnement de l'API.
+Ce test lance la base, `migrate` et l'API de `deploy/app` avec la vraie image de l'API (construite depuis `Backend/` si `API_IMAGE` est vide) : migrations appliquées par `veilix_app`, API connectée en `veilix_api` sans droit sur le schéma, aucun mot de passe de base de données dans l'environnement de l'API, et une insertion en doublon qui laisse l'erreur dans le journal de la base sans la requête ni la valeur témoin.
 
 ```bash
 ./deploy/tests/compose_durcissement.sh
 ```
 
-Ce test lit les fichiers Compose de `deploy/` tels que Docker les interprète et échoue si un conteneur limité en mémoire peut utiliser le swap, ou si un port est publié hors de `127.0.0.1` (section 9).
+Ce test lit les fichiers Compose de `deploy/` tels que Docker les interprète et échoue si un conteneur limité en mémoire peut utiliser le swap, si un port est publié hors de `127.0.0.1` (section 9), si un service n'a pas de limite de mémoire ou pas `no-new-privileges`, si l'API, les migrations, le site, Stalwart ou Caddy peuvent écrire sur leur système de fichiers, si la base a un réseau avec sortie vers Internet ou partage un réseau avec le site, ou si la base de `deploy/app` n'est pas lancée avec les réglages de journal ci-dessus. Il ne demande que le client Docker, pas le démon.
 
 ```bash
 ./deploy/tests/mise_a_jour.sh
@@ -412,11 +455,19 @@ Ces tests tournent aussi dans la CI (job `deploiement` de `tests.yml`).
 
 ## 9. Durcissement de l'hôte
 
-Pare-feu local, en plus de celui de Hetzner : tout est refusé en entrée sauf le web (80, 443), le SMTP (25) et le ping. Ce pare-feu ne voit pas les ports publiés par Docker, qui passent par la chaîne `forward` après une redirection : c'est pourquoi chaque port publié par un fichier Compose de `deploy/` porte son adresse (`127.0.0.1:port:port`), et un port ouvert sur Internet doit être écrit explicitement (`0.0.0.0:port:port`, seul le SMTP de Stalwart l'est) et autorisé dans le pare-feu Hetzner, qui reste la seule barrière pour ces ports. L'option `"ip"` de `host/daemon.json` ne protège que le réseau `bridge` par défaut de Docker, pas les réseaux créés par Compose : ces réseaux portent donc l'option `com.docker.network.bridge.host_binding_ipv4: "127.0.0.1"`, pour qu'un port écrit sans adresse reste local. `tests/compose_durcissement.sh` échoue si un port est publié sans adresse, ailleurs que sur `127.0.0.1` (hors port 25 de Stalwart), ou depuis un réseau sans cette option. Caddy n'est pas concerné : il partage le réseau de l'hôte (`network_mode: host`) et écoute directement 80 et 443. Au premier `docker compose up -d` après cette modification, Compose recrée les réseaux et les conteneurs de la pile.
+Pare-feu local, en plus de celui de Hetzner : tout est refusé en entrée sauf le web (80, 443 en TCP ; HTTP/3 est coupé), le SMTP (25) et le ping. Une même adresse ne peut pas tenir plus de 256 connexions simultanées vers 80 et 443 (au-delà, la connexion reçoit un `RST`). Les conteneurs ne joignent pas le service de métadonnées de Hetzner (`169.254.169.254`, chaîne `forward` placée avant celles de Docker). Ce pare-feu ne voit pas les ports publiés par Docker, qui passent par la chaîne `forward` après une redirection : c'est pourquoi chaque port publié par un fichier Compose de `deploy/` porte son adresse (`127.0.0.1:port:port`), et un port ouvert sur Internet doit être écrit explicitement (`0.0.0.0:port:port`, seul le SMTP de Stalwart l'est) et autorisé dans le pare-feu Hetzner, qui reste la seule barrière pour ces ports. L'option `"ip"` de `host/daemon.json` ne protège que le réseau `bridge` par défaut de Docker, pas les réseaux créés par Compose : ces réseaux portent donc l'option `com.docker.network.bridge.host_binding_ipv4: "127.0.0.1"`, pour qu'un port écrit sans adresse reste local. `tests/compose_durcissement.sh` échoue si un port est publié sans adresse, ailleurs que sur `127.0.0.1` (hors port 25 de Stalwart), ou depuis un réseau sans cette option. Caddy n'est pas concerné : il partage le réseau de l'hôte (`network_mode: host`) et écoute directement 80 et 443. Au premier `docker compose up -d` après cette modification, Compose recrée les réseaux et les conteneurs de la pile.
 
 ```bash
-sudo install -m 644 /opt/veilix/deploy/host/veilix-firewall.service /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now veilix-firewall
+sudo install -D -m 644 /opt/veilix/deploy/host/firewall.nft /etc/veilix/firewall.nft && sudo install -m 644 /opt/veilix/deploy/host/veilix-firewall.service /opt/veilix/deploy/host/veilix-alerte@.service /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable veilix-firewall && sudo systemctl restart veilix-firewall
 ```
+
+Les règles sont lues dans `/etc/veilix/firewall.nft`, hors du dépôt (que l'utilisateur `veilix` peut modifier) : après une modification de `host/firewall.nft`, relancez la commande ci-dessus. Le service vérifie le fichier (`nft -c`) avant de le charger, ne retire jamais les règles (pas d'`ExecStop` : arrêter le service les laisse en place) et tourne avec la seule capacité `CAP_NET_ADMIN`. S'il échoue, `veilix-alerte@.service` appelle l'URL `ALERT_URL` de `/etc/veilix/alerte.env` (droits `600`), par exemple l'URL d'une sonde Better Stack ou Healthchecks suivie de `/fail` :
+
+```bash
+sudo sh -c 'umask 077 && printf "ALERT_URL=%s\n" "https://…/fail" > /etc/veilix/alerte.env'
+```
+
+Les services de sauvegarde et de mise à jour sont confinés par systemd (`NoNewPrivileges`, `PrivateTmp`, noyau et groupes de contrôle en lecture seule) : la sauvegarde ne peut écrire que dans `/var/lib/veilix-backup` (`ProtectSystem=strict`, dossiers personnels en lecture seule), la mise à jour ni dans `/usr` ni dans `/etc` (`ProtectSystem=full`, Docker devant écrire dans `/root/.docker`). `BASH_ENV` et `ENV` sont retirés de leur environnement : une ligne ajoutée à `backup.env` ou `update.env` ne fait pas exécuter de script par bash en root. Ces services lisent toutefois leurs scripts dans le dépôt, que `veilix` peut modifier, et `veilix` est membre du groupe `docker` : ce confinement limite une erreur ou un outil défaillant, pas un compte `veilix` compromis. Après une modification de ces unités, recopiez-les dans `/etc/systemd/system/` puis `sudo systemctl daemon-reload`.
 
 SSH n'écoute plus qu'en interne (`127.0.0.1`), seul l'utilisateur `veilix` peut se connecter, par clé, sans redirection :
 
@@ -432,13 +483,33 @@ Toutes les images de base (PostgreSQL, Caddy, Stalwart, Python, Node) sont épin
 cd /opt/veilix && git pull --ff-only && sudo systemctl start veilix-update.service
 ```
 
-Le minuteur du dimanche à 4 h 30 UTC fait la même chose sans `git pull` : il tire les empreintes du dépôt et reconstruit l'API et le site, staging en premier ; en cas d'échec, la production n'est pas touchée. Pour une seule pile : `sudo /opt/veilix/deploy/host/update-images.sh staging 8001 3001`.
+Le minuteur du dimanche à 4 h 30 UTC fait la même chose sans `git pull` (sauf avec `UPDATE_PULL=true`, voir plus bas) : il tire les empreintes du dépôt et reconstruit l'API et le site, staging en premier ; en cas d'échec, la production n'est pas touchée. Pour une seule pile : `sudo /opt/veilix/deploy/host/update-images.sh staging 8001 3001`.
 
-Migrations : avant de démarrer une API dont la révision Alembic (`alembic heads` de la nouvelle image) diffère de celle de la base, le script copie la base (`pg_dump`) dans `/var/lib/veilix-update` (dossier `700`) ; sans copie réussie, rien n'est mis à jour. Si la pile ne répond plus, l'API et le site reviennent aux images précédentes et, si la migration a changé le schéma, la base est restaurée depuis cette copie (sous `veilix_app`, comme `backup/restore.sh`) : les écritures faites entre la migration et le retour arrière sont perdues, et la copie reste dans `/var/lib/veilix-update` pour examen. Après une mise à jour réussie, la copie est supprimée. Pour une empreinte de PostgreSQL ou de Caddy, le retour arrière se fait par `git revert` puis le même service. Stalwart n'est pas mis à jour par ce service : lisez les notes de version (le format de configuration change d'une version majeure à l'autre), puis, après une sauvegarde, `cd /opt/veilix/deploy/mail && ./apply.sh`, qui recrée le conteneur avec la nouvelle image. `tests/mise_a_jour.sh` vérifie la copie avant migration, le retour arrière des images et de la base, et l'absence de copie quand aucune migration n'est prévue. Une URL de battement de cœur (`HEARTBEAT_URL` dans `host/update.env`, droits `600`) alerte si la mise à jour échoue ou ne passe pas :
+Migrations : avant de démarrer une API dont la révision Alembic (`alembic heads` de la nouvelle image) diffère de celle de la base, le script copie la base (`pg_dump`) dans `/var/lib/veilix-update` (dossier `700`) ; sans copie réussie, rien n'est mis à jour. Si la pile ne répond plus, l'API et le site reviennent aux images précédentes et, si la migration a changé le schéma, la base est restaurée depuis cette copie (sous `veilix_app`, comme `backup/restore.sh`) : les écritures faites entre la migration et le retour arrière sont perdues, et la copie reste dans `/var/lib/veilix-update` pour examen, chiffrée pour la clé publique `AGE_RECIPIENT` de `backup/backup.env` (en clair si ce fichier manque). Chaque passage efface les copies de plus de 7 jours. Comme pour les sauvegardes, la table `relay_copies` y est vide. Après une mise à jour réussie, la copie est supprimée. Le journal du service commence par le commit déployé (`Commit déployé : …`). Pour une empreinte de PostgreSQL ou de Caddy, le retour arrière se fait par `git revert` puis le même service. Stalwart n'est pas mis à jour par ce service : lisez les notes de version (le format de configuration change d'une version majeure à l'autre), puis, après une sauvegarde, `cd /opt/veilix/deploy/mail && ./apply.sh`, qui recrée le conteneur avec la nouvelle image. `tests/mise_a_jour.sh` vérifie la copie avant migration, le retour arrière des images et de la base, la copie gardée chiffrée et purgée après 7 jours, et l'absence de copie quand aucune migration n'est prévue. Une URL de battement de cœur (`HEARTBEAT_URL` dans `host/update.env`, droits `600`) alerte si la mise à jour échoue ou ne passe pas :
 
 ```bash
 sudo install -m 644 /opt/veilix/deploy/host/veilix-update.service /opt/veilix/deploy/host/veilix-update.timer /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now veilix-update.timer
 ```
+
+**Code vérifié avant déploiement.** Par défaut, le service ne touche pas au code : `git pull` reste manuel. Avec `UPDATE_PULL=true` dans `host/update.env`, il commence par `host/pull-code.sh`, qui récupère `main` (ou `UPDATE_BRANCH`) et ne l'applique (avance rapide seulement) que si la tête est signée par une clé que vous avez approuvée. Il refuse un arbre modifié localement, un historique réécrit, une tête non signée ou signée par une autre clé, et tout tirage si aucune vérification n'est configurée : le service échoue alors, sans mise à jour des images, et la sonde `HEARTBEAT_URL` alerte. Git tourne sous le propriétaire du dépôt (`veilix`), jamais en root, et le script impose ses propres réglages de vérification (programme `gpg`, niveau de confiance `fully`, aucun crochet) : ceux de `.git/config` ne comptent pas. Seule la tête compte : elle atteste tout l'historique qui y mène, les commits intermédiaires (Dependabot, demandes de fusion) n'ont pas à être signés. Les fusions faites dans l'interface de GitHub sont signées par GitHub, pas par vous : faites le dernier commit vous-même, signé (`git commit -S`, ou `git config commit.gpgsign true`), avant de pousser.
+
+Trois réglages possibles, du plus sûr au moins sûr :
+
+- `UPDATE_GNUPGHOME` : dossier GnuPG de `veilix` qui ne contient que vos clés publiques OpenPGP, chacune marquée de confiance absolue. Une clé présente sans cette confiance est refusée.
+- `UPDATE_ALLOWED_SIGNERS` : fichier de signataires SSH au format de Git (`gpg.ssh.allowedSignersFile`), par exemple `vous@exemple.fr namespaces="git" ssh-ed25519 AAAA…`, lisible par `veilix`.
+- `UPDATE_ALLOWED_AUTHORS` (adresses séparées par des espaces), seulement à défaut de signature : l'auteur et le committeur de la tête doivent y figurer. Une adresse se déclare librement dans un commit : ce réglage ne protège pas d'un compte GitHub compromis.
+
+Pour une clé OpenPGP (`EMPREINTE` : son empreinte complète), exportée depuis votre ordinateur dans `cle.asc` puis copiée sur le serveur :
+
+```bash
+sudo -u veilix sh -c 'umask 077 && mkdir -p ~/.gnupg-deploiement && GNUPGHOME=~/.gnupg-deploiement gpg --batch --import' < cle.asc && echo "EMPREINTE:6:" | sudo -u veilix sh -c 'GNUPGHOME=~/.gnupg-deploiement gpg --batch --import-ownertrust'
+```
+
+```bash
+printf 'UPDATE_PULL=true\nUPDATE_GNUPGHOME=/home/veilix/.gnupg-deploiement\n' | sudo tee -a /opt/veilix/deploy/host/update.env > /dev/null
+```
+
+Le journal du service (`journalctl -u veilix-update`) dit ce qui a été tiré (`Code tiré : … vers …`) ou pourquoi rien ne l'a été. Pour déployer peu après chaque poussée plutôt que le dimanche, rendez le minuteur plus fréquent (`sudo systemctl edit veilix-update.timer`, `OnCalendar=hourly`) : sans nouveau commit vérifié, le passage ne fait que remettre à jour les images. `tests/code_verifie.sh` (sans Docker, en root) vérifie chacun de ces refus avec des clés OpenPGP de test ; la variante SSH repose sur le même mécanisme de Git mais n'y est pas testée.
 
 
 ## 10. Messagerie avec Stalwart
@@ -449,7 +520,7 @@ Stalwart remplace Mailgun pour la réception et l'envoi : les piles `prod` et `s
 
 **Réception.** Le port 25 vérifie SPF, DKIM et DMARC, passe le filtre anti-spam et ajoute en tête du message son `Authentication-Results` (identifiant `mx.veilix.fr`) et `X-Spam-Score`. Le message est mis en file, puis remis tel quel, octet pour octet, en SMTP à la réception interne de la bonne API (`veilix-prod-api:2525` pour `alias.veilix.fr`, `veilix-staging-api:2525` pour `alias.staging.veilix.fr`), joignable seulement sur le réseau `veilix-<pile>-mail`. Stalwart s'y authentifie en `AUTH PLAIN` (utilisateur `stalwart`, secret `INBOUND_SECRET_<PILE>` de `mail.env`, égal au `STALWART_INBOUND_SECRET` de la pile) ; le trafic reste sur ce réseau interne, sans TLS. L'API accepte le message (`250`) une fois traité, y compris pour un alias inconnu, et Stalwart n'en garde aucune copie. En cas de panne passagère (base indisponible, capacité atteinte), elle répond `4xx` : Stalwart garde le message et réessaie pendant 2 jours au plus (voir « Durée de la file »). La réception refuse un message de plus de 41 Mio dès l'annonce `SIZE` ou pendant `DATA` (`552`), plus de 100 destinataires par message et plus de 16 connexions simultanées (`421`). L'API ne croit que le premier `Authentication-Results` du bloc de tête, et seulement s'il porte l'identifiant `STALWART_AUTHSERV_ID` : un en-tête glissé par l'expéditeur est ignoré. Cet en-tête est lu selon la RFC 8601 (guillemets, échappements et commentaires imbriqués) : s'il est mal formé ou contient plus d'un résultat DMARC ou SPF, aucun verdict n'est retenu et le message est transféré comme non vérifié. Un `dmarc=pass` ne vaut que si l'en-tête `From` contient exactement une adresse dont le domaine est celui évalué par Stalwart (`header.from`) ; un `From` illisible ou multiple n'est jamais remplacé par l'expéditeur d'enveloppe : le message est transféré comme non vérifié, sous le nom « Expéditeur illisible », sans réponse possible. Le port 25 refuse aussi en `550` un expéditeur d'enveloppe contenant un guillemet, un point-virgule, une espace ou une parenthèse. Un domaine inconnu est refusé en `550` dès la commande `RCPT`, comme tout relais sans authentification.
 
-**Durée de la file.** `plan.ndjson` fixe l'expiration des plannings de remise `local` (réception, vers l'API : les domaines d'alias sont des domaines locaux de Stalwart) et `remote` (envoi par TEM) à 2 jours (`"expiry":{"@type":"Ttl","expire":172800000}`, en millisecondes), au lieu des 3 jours par défaut. Un message encore en file au bout de 2 jours en est retiré et Stalwart envoie un avis d'échec à l'expéditeur d'enveloppe. Les intervalles de reprise restent ceux par défaut (2, 5, 10, 15 et 30 minutes, puis 1 h, 2 h et 24 h) : la dernière tentative a lieu environ 28 heures après l'arrivée, comme avec 3 jours, puisque la suivante ne viendrait qu'après 100 heures. Les files `dsn` et `report` gardent leur expiration au nombre de tentatives. Cette ligne est la dernière du plan : si elle échouait (planning renommé dans une future version de Stalwart), les réglages précédents seraient déjà appliqués. Pour vérifier :
+**Durée de la file.** `plan.ndjson` fixe l'expiration des plannings de remise `local` (réception, vers l'API : les domaines d'alias sont des domaines locaux de Stalwart) et `remote` (envoi par TEM) à 2 jours (`"expiry":{"@type":"Ttl","expire":172800000}`, en millisecondes), au lieu des 3 jours par défaut. Un message encore en file au bout de 2 jours en est retiré. Pour un message reçu sur le port 25, l'avis de retard (après 24 h) ou d'échec que Stalwart prépare pour l'expéditeur d'enveloppe ne quitte jamais le serveur : voir « Avis et rapports » ci-dessous. Les intervalles de reprise restent ceux par défaut (2, 5, 10, 15 et 30 minutes, puis 1 h, 2 h et 24 h) : la dernière tentative a lieu environ 28 heures après l'arrivée, comme avec 3 jours, puisque la suivante ne viendrait qu'après 100 heures. Les files `dsn` et `report` gardent leur expiration au nombre de tentatives. Cette ligne est la dernière du plan : si elle échouait (planning renommé dans une future version de Stalwart), les réglages précédents seraient déjà appliqués. Pour vérifier :
 
 ```bash
 docker compose --env-file mail.env --profile outils run --rm -T cli query MtaDeliverySchedule --json
@@ -457,7 +528,11 @@ docker compose --env-file mail.env --profile outils run --rm -T cli query MtaDel
 
 Un message remis est effacé de la file, mais RocksDB peut en garder les octets dans ses fichiers jusqu'à leur prochain compactage, qu'aucun réglage du plan ne déclenche ; les sauvegardes du volume, chiffrées avec `age`, peuvent donc contenir un message déjà remis. La durée maximale de la file borne seulement les messages qui attendent encore.
 
-**Capacité de la réception interne.** Un message est entièrement tenu en mémoire : les données SMTP dans un seul tampon, puis l'analyse MIME et le message relayé. Mesuré dans le conteneur de l'API, l'analyse coûte jusqu'à 11 octets par octet reçu (texte 8 bits) plus environ 50 octets par ligne : un texte 8 bits de 40 Mio en lignes de 40 caractères monte à 510 Mio au-dessus de l'API au repos (70 Mio), et 30 Mio de lignes d'un caractère suffisaient à faire tuer l'API, faute de mémoire, à 768 Mio. La réception estime donc chaque message à 11 octets par octet plus 64 octets par ligne et n'admet pas plus de `STALWART_INBOUND_MEMORY_MB` (480 par défaut) d'estimation en cours : d'abord à `MAIL`, sur la taille annoncée (`SIZE`, sinon 41 Mio), puis à la fin de `DATA`, sur la taille et le nombre de lignes réels. Au-delà, elle répond `452` et Stalwart réessaie plus tard. Un message seul est toujours admis, sauf si son estimation dépasse à elle seule ce budget. Ce cas, Stalwart le refuse lui-même à la fin de `DATA` (`552 5.3.4`, script Sieve `limite-reception` de `plan.ndjson`) : c'est le serveur de l'expéditeur qui le prévient, et aucun avis de non-remise ne part de Veilix vers une adresse d'enveloppe peut-être usurpée. Le script majore l'estimation de l'API : 11 octets par octet du message (un octet 8 bits invalide en UTF-8 en compte 3), 32 par espace, tabulation ou fin de ligne (une ligne en a au moins deux), plus 256 Kio pour les en-têtes ajoutés par Stalwart, comparés à `INBOUND_MEMORY_MB_PROD` ou, si un destinataire relève de staging, à `INBOUND_MEMORY_MB_STAGING` (`mail.env`). Ces deux valeurs doivent être égales au `STALWART_INBOUND_MEMORY_MB` de la pile correspondante, ou plus petites. Une pièce jointe de 40 Mio passe toujours ; un texte en clair de plus de 25 Mio environ, riche en espaces, peut être refusé alors que l'API l'aurait accepté. Compter exactement les lignes dans Sieve n'est pas possible : la fonction `lines` fait tuer Stalwart, faute de mémoire, sur 30 Mio de lignes courtes. Avec 480 Mio, une pièce jointe de 40 Mio passe (environ 475 Mio estimés) ; un texte 8 bits de 40 Mio en lignes courtes, ou 30 Mio de lignes d'un caractère, sont refusés. L'image fixe `MALLOC_MMAP_THRESHOLD_=131072` : sans ce réglage, glibc ne rendait pas la mémoire des gros messages et une série de messages de 6 à 40 Mio finissait par dépasser 768 Mio. Avec lui, le pic mesuré sur cette série, messages simultanés compris, est de 620 Mio pour `MEM_API=768m`. Rien ne passe par `/tmp` (tmpfs de 128 Mio). Avec `MEM_API=320m`, mettez `STALWART_INBOUND_MEMORY_MB=120` : pic mesuré de 204 Mio, messages jusqu'à 9 Mio environ (texte 8 bits) ; au-delà, refus en `552`.
+**Avis et rapports.** Stalwart n'envoie aucun rapport à des tiers : rapports d'échec DMARC, SPF et DKIM (qui reprendraient l'adresse d'alias, l'objet, les en-têtes et l'IP de l'expéditeur d'un message reçu) et rapports agrégés DMARC et TLS sont désactivés dans `plan.ndjson` (`DmarcReportSettings`, `SpfReportSettings`, `DkimReportSettings`, `TlsReportSettings`). La première règle de la route sortante envoie de plus vers la livraison locale, qui les écarte, tout avis de non-remise et tout rapport adressé à un domaine qui n'est pas un domaine de Stalwart : un message reçu sur le port 25 que l'API refuse ou diffère au-delà de 24 h ne fait jamais partir d'avis vers son expéditeur d'enveloppe, peut-être usurpé. Les avis destinés aux enveloppes de Veilix (`bounces+…`, `direct+…`, domaines d'alias et du service, tous locaux) suivent leur route normale vers la réception interne : c'est ainsi que l'API apprend un refus du relais. Le filtre anti-spam ne garde aucun échantillon d'apprentissage (apprentissage automatique désactivé, échantillons gardés un jour au plus), ne conserve pas les rapports DMARC et TLS reçus, garde l'historique de remise un jour au plus, n'interroge aucun raccourcisseur d'adresses et ne lit pas les QR codes. Ses listes de blocage (DNSBL) restent consultées par DNS pour l'IP et les domaines de l'expéditeur et des liens, mais pour une seule adresse e-mail et une seule URL par message au plus (Stalwart n'accepte pas zéro).
+
+**Mémoire de Stalwart.** Stalwart tient en mémoire les messages en cours de réception. `apply.sh` fixe `maxBufferedMemory` au quart de `MEM_STALWART` (128 Mio pour 512 Mio) : au-delà, une nouvelle commande `MAIL` reçoit `452 4.3.1` et l'expéditeur réessaie plus tard. Mesuré sur Stalwart 1.2.4 : sans ce plafond, 14 envois inachevés de 38 Mio depuis une seule adresse faisaient monter Stalwart à 700 Mio ; avec lui, deux envois de cette taille sont admis à la fois et la mémoire reste sous 300 Mio. Après un changement de `MEM_STALWART`, relancez `./apply.sh`.
+
+**Capacité de la réception interne.** Un message est entièrement tenu en mémoire : les données SMTP dans un seul tampon, puis l'analyse MIME et le message relayé. Mesuré dans le conteneur de l'API, l'analyse coûte jusqu'à 11 octets par octet reçu (texte 8 bits) plus environ 50 octets par ligne : un texte 8 bits de 40 Mio en lignes de 40 caractères monte à 510 Mio au-dessus de l'API au repos (70 Mio), et 30 Mio de lignes d'un caractère suffisaient à faire tuer l'API, faute de mémoire, à 768 Mio. La réception estime donc chaque message à 11 octets par octet plus 64 octets par ligne et n'admet pas plus de `STALWART_INBOUND_MEMORY_MB` (480 par défaut) d'estimation en cours : d'abord à `MAIL`, sur la taille annoncée (`SIZE`, sinon 41 Mio), puis à la fin de `DATA`, sur la taille et le nombre de lignes réels. Au-delà, elle répond `452` et Stalwart réessaie plus tard. Un message seul est toujours admis, sauf si son estimation dépasse à elle seule ce budget. Ce cas, Stalwart le refuse lui-même à la fin de `DATA` (`552 5.3.4`, script Sieve `limite-reception` de `plan.ndjson`) : c'est le serveur de l'expéditeur qui le prévient, et aucun avis de non-remise ne part de Veilix vers une adresse d'enveloppe peut-être usurpée. Le script majore l'estimation de l'API : 11 octets par octet du message (un octet 8 bits invalide en UTF-8 en compte 3), 64 par espace, tabulation, retour chariot ou saut de ligne, plus 256 Kio pour les en-têtes ajoutés par Stalwart, comparés à `INBOUND_MEMORY_MB_PROD` ou, si un destinataire relève de staging, à `INBOUND_MEMORY_MB_STAGING` (`mail.env`). Ces deux valeurs doivent être égales au `STALWART_INBOUND_MEMORY_MB` de la pile correspondante, ou plus petites. Chaque fin de ligne compte ainsi au moins autant que pour l'API, qu'elle soit `CRLF`, un saut de ligne seul (`LF`) ou un retour chariot seul (`CR`) : Stalwart transmet les fins de ligne telles quelles, et l'analyseur de l'API voit une ligne à chacune. Un message de 18 Mio fait de lignes terminées par `LF` seul (9,2 millions de lignes) est donc refusé en `552`, alors qu'il passait avec 32 octets par espace et faisait dépasser 768 Mio à l'API. Compter exactement les lignes dans Sieve n'est pas possible : la fonction `lines` fait tuer Stalwart, faute de mémoire, sur 30 Mio de lignes courtes. Avec 480 Mio, un message de 36 Mio portant une pièce jointe en base64 passe, la limite se situant vers 37,9 Mio (environ 480 Mio estimés) ; un texte en clair riche en espaces passe jusqu'à 20 Mio environ, et peut être refusé au-delà alors que l'API l'aurait accepté ; un texte 8 bits de 40 Mio en lignes courtes, ou 30 Mio de lignes d'un caractère, sont refusés. L'image fixe `MALLOC_MMAP_THRESHOLD_=131072` : sans ce réglage, glibc ne rendait pas la mémoire des gros messages et une série de messages de 6 à 40 Mio finissait par dépasser 768 Mio. Avec lui, le pic mesuré sur cette série, messages simultanés compris, est de 620 Mio pour `MEM_API=768m`. Rien ne passe par `/tmp` (tmpfs de 128 Mio). Avec `MEM_API=320m`, mettez `STALWART_INBOUND_MEMORY_MB=120` : pic mesuré de 204 Mio, messages jusqu'à 9 Mio environ (texte 8 bits) ; au-delà, refus en `552`.
 
 **Messages entre alias.** Un message envoyé par une pile (port 587) à un alias de l'autre pile, ou de la même, n'a pas d'`Authentication-Results` de Stalwart : il est transféré comme non vérifié, même si l'expéditeur affiché est un alias Veilix. Faire confiance aux envois authentifiés permettrait à une pile compromise de se faire passer, auprès de l'autre, pour n'importe quel expéditeur ; ce cas reste donc volontairement non vérifié. Un `Authentication-Results` glissé dans un tel message n'est pas cru.
 
@@ -500,7 +575,7 @@ Renseignez `STALWART_ADMIN_PASSWORD`, `INBOUND_SECRET_PROD`, `INBOUND_SECRET_STA
 ./apply.sh
 ```
 
-Le script démarre Stalwart, applique `plan.ndjson` (avec `plan-tls.ndjson` si `ACME=true`) par la CLI de Stalwart, puis le redémarre. Il se relance sans risque après chaque modification de `mail.env` ou du plan.
+Le script démarre Stalwart, applique `plan.ndjson` (avec `plan-tls.ndjson` si `ACME=true`) par la CLI de Stalwart, puis le redémarre et relit chaque réglage modifié par le plan (`update`) : il échoue en nommant le réglage si Stalwart ne reflète pas la valeur du plan, et sans redémarrer Stalwart si la CLI refuse une ligne (les lignes précédentes restent appliquées). Il se relance sans risque après chaque modification de `mail.env` ou du plan. Avant tout appel à Docker, il refuse un mot de passe de moins de 32 caractères (`STALWART_ADMIN_PASSWORD`, `SMTP_PASSWORD_*`, comme l'API pour `STALWART_SMTP_PASSWORD`), un `MEM_STALWART` illisible ou inférieur à 256 Mio, et `RELAY_STARTTLS=optional` ou `RELAY_INVALID_CERTS=true` : ces valeurs ne sont admises qu'avec `MAIL_TEST=true`, réservé au test de bout en bout. Après une modification de `plan.ndjson`, relancez `./apply.sh` : les réglages ne s'appliquent qu'ainsi.
 
 Certificat : activez le site de Caddy, puis renseignez dans `mail.env` `ACME_CONTACT` (adresse de contact du compte Let's Encrypt, de préférence une adresse de rôle) et `ACME=true`, et relancez `./apply.sh` :
 
@@ -543,6 +618,16 @@ Pour `alias.staging.veilix.fr` d'abord, puis `alias.veilix.fr`. `mx.veilix.fr` a
 Pour `alias.veilix.fr`, mêmes enregistrements, DMARC inchangé (`p=reject; adkim=s; aspf=s`).
 
 Domaine des courriels du service (`notifications.staging.veilix.fr`, puis `notifications.veilix.fr`) : mêmes enregistrements MX, SPF, DKIM de Stalwart (même commande, `--where name=<domaine>`) et DKIM de TEM. DMARC d'abord en `p=none; adkim=s; aspf=s`, puis `p=reject; adkim=s; aspf=s` une fois les premiers envois vérifiés (`dkim=pass`, `spf=pass` et `dmarc=pass` dans les en-têtes reçus). Publiez SPF et DKIM **avant** de changer le MX, et gardez les enregistrements de Mailgun jusqu'à la fin de la période de retour arrière.
+
+**Échéances.** Une politique laissée en `p=none` permet d'envoyer au nom du domaine sans être rejeté. Notez la date de chaque étape à côté de ce tableau, dans votre suivi :
+
+| Étape | Condition | Au plus tard | Vérification |
+| --- | --- | --- | --- |
+| `notifications.veilix.fr` en `p=reject; adkim=s; aspf=s` | premiers envois avec `dmarc=pass` | 14 jours après le premier envoi | `dig +short TXT _dmarc.notifications.veilix.fr` |
+| `veilix.fr` en `p=reject` (et SPF en `-all`) | tous les envois légitimes de `veilix.fr` alignés (rapports DMARC agrégés) | 30 jours après la mise en place des rapports | `dig +short TXT _dmarc.veilix.fr` et `dig +short TXT veilix.fr` |
+| `alias.staging.veilix.fr` et `notifications.staging.veilix.fr` en `p=reject` | envois de staging vérifiés | 14 jours après le premier envoi | `dig +short TXT _dmarc.alias.staging.veilix.fr` |
+| MTA-STS en `mode: testing` pour `alias.veilix.fr` | certificat de `mx.veilix.fr` en place (`ACME=true`) | 7 jours après le certificat | `curl -s https://mta-sts.alias.veilix.fr/.well-known/mta-sts.txt` et `dig +short TXT _mta-sts.alias.veilix.fr` |
+| MTA-STS en `mode: enforce` | 4 semaines de rapports TLS sans échec | 6 semaines après `testing` | même commande, `mode: enforce` attendu |
 
 ### MTA-STS et TLS-RPT (préparés, désactivés)
 

@@ -1,6 +1,7 @@
 services:
   db:
     image: postgres:18-alpine@sha256:4239b4eefbca93fc6c8acc998198c6fdccfdf74d1c05f4aebf882998bdc01411
+    command: ["postgres", "-c", "log_min_error_statement=panic", "-c", "log_error_verbosity=terse"]
     restart: unless-stopped
     environment:
       POSTGRES_USER: veilix
@@ -25,8 +26,10 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+    security_opt:
+      - no-new-privileges:true
     networks:
-      - internal
+      - donnees
 
   migrate:
     build:
@@ -49,11 +52,15 @@ services:
     mem_limit: ${MEM_API:?}
     memswap_limit: ${MEM_API:?}
     pids_limit: 256
+    read_only: true
     tmpfs:
       - /tmp:size=128m
     cap_drop:
       - ALL
+    security_opt:
+      - no-new-privileges:true
     networks:
+      - donnees
       - internal
 
   api:
@@ -81,11 +88,15 @@ services:
     mem_limit: ${MEM_API:?}
     memswap_limit: ${MEM_API:?}
     pids_limit: 256
+    read_only: true
     tmpfs:
       - /tmp:size=128m
     cap_drop:
       - ALL
+    security_opt:
+      - no-new-privileges:true
     networks:
+      donnees:
       internal:
       mail:
         aliases:
@@ -110,6 +121,8 @@ services:
       - /app/.next/cache:size=128m,uid=1000,gid=1000
     cap_drop:
       - ALL
+    security_opt:
+      - no-new-privileges:true
     networks:
       - internal
 
@@ -117,6 +130,8 @@ volumes:
   db:
 
 networks:
+  donnees:
+    internal: true
   internal:
     driver_opts:
       com.docker.network.bridge.host_binding_ipv4: "127.0.0.1"

@@ -40,11 +40,28 @@ CADDY
 cp "$here/edge/sites/mail.caddy" "$tmp/sites-enabled/"
 
 cat > "$tmp/amont.py" <<'PY'
+import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+recues = {"n": 0}
+verrou = threading.Lock()
 
 
 class Amont(BaseHTTPRequestHandler):
+    def do_GET(self):
+        corps = str(recues["n"]).encode() if self.path == "/__compteur" else b"ok"
+        self.send_response(200)
+        if self.path == "/avec-entetes":
+            self.send_header("Content-Security-Policy", "script-src 'nonce-essai'")
+            self.send_header("Cross-Origin-Resource-Policy", "cross-origin")
+            self.send_header("Permissions-Policy", "camera=(self)")
+        self.send_header("Content-Length", str(len(corps)))
+        self.end_headers()
+        self.wfile.write(corps)
+
     def do_POST(self):
+        with verrou:
+            recues["n"] += 1
         if self.headers.get("Transfer-Encoding", "").lower() == "chunked":
             while True:
                 taille = int(self.rfile.readline().split(b";")[0], 16)
@@ -109,15 +126,51 @@ head -c $((1536 * 1024)) /dev/zero > "$tmp/1500kio"
 [ "$(status -X POST -H 'Content-Type: application/json' --data-binary @"$tmp/200kio" http://127.0.0.1:58080/pgp)" = "200" ] || fail "corps de 200 Kio refusé sur une route ordinaire"
 [ "$(status -X POST -H 'Content-Type: application/json' --data-binary @"$tmp/900kio" http://127.0.0.1:58080/billing/webhook)" = "200" ] || fail "webhook de 900 Kio refusé"
 [ "$(status -X POST -H 'Content-Type: application/json' --data-binary @"$tmp/1500kio" http://127.0.0.1:58080/billing/webhook)" = "413" ] || fail "webhook de 1,5 Mio accepté"
+recues() {
+	docker exec "$name-amont" python -c "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:18999/__compteur').read().decode())"
+}
 debut=$(date +%s)
+avant="$(recues)"
 exec 3<>/dev/tcp/127.0.0.1/58080
 printf 'POST /key/verify HTTP/1.1\r\nHost: essai\r\nContent-Type: text/plain\r\nContent-Length: 1000\r\n\r\nincomplet' >&3
+exec 4<>/dev/tcp/127.0.0.1/58080
+printf 'POST /email/inbound HTTP/1.1\r\nHost: essai\r\nContent-Type: multipart/form-data; boundary=x\r\nContent-Length: 100000\r\n\r\nincomplet' >&4
+sleep 3
+[ "$(recues)" = "$avant" ] || fail "corps inachevé transmis à l'API avant d'être reçu en entier"
+exec 4<&-
 timeout 60 cat <&3 >/dev/null || true
 exec 3<&-
 duree=$(( $(date +%s) - debut ))
 [ "$duree" -lt 50 ] || fail "connexion au corps inachevé tenue $duree s"
 
-[ "$(status -X POST --data-binary '{}' -H 'Content-Type: application/json' http://127.0.0.1:58080/email/inbound/stalwart)" = "404" ] || fail "hook Stalwart joignable depuis l'extérieur"
+for chemin in /email/inbound/stalwart /email/inbound/stalwart/rcpt; do
+	[ "$(status -X POST --data-binary '{}' -H 'Content-Type: application/json' "http://127.0.0.1:58080$chemin")" = "404" ] || fail "hook Stalwart joignable depuis l'extérieur ($chemin)"
+done
+[ "$(status -X POST --data-binary @"$tmp/3mio" http://127.0.0.1:58084/)" = "413" ] || fail "corps de 3 Mio accepté par le site"
+[ "$(status -X POST --data-binary 'petit' http://127.0.0.1:58084/)" = "200" ] || fail "petite requête refusée par le site"
+for chemin in /admin/beta /stats/acquisition; do
+	[ "$(status "http://127.0.0.1:58080$chemin")" = "200" ] || fail "$chemin refusé alors que ADMIN_ALLOWED_IPS est vide"
+done
+
+entetes() {
+	curl -s -D - -o /dev/null "$1" | tr -d '\r'
+}
+repli="$(entetes http://127.0.0.1:58084/)"
+for attendu in \
+	"Content-Security-Policy: default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'" \
+	"Cross-Origin-Resource-Policy: same-origin" \
+	"Cross-Origin-Opener-Policy: same-origin" \
+	"X-Content-Type-Options: nosniff" \
+	"X-Frame-Options: DENY" \
+	"Referrer-Policy: no-referrer"; do
+	printf '%s\n' "$repli" | grep -qixF "$attendu" || fail "en-tête de repli absent du site : $attendu"
+done
+printf '%s\n' "$repli" | grep -qi '^permissions-policy: .*camera=()' || fail "Permissions-Policy de repli absente du site"
+propres="$(entetes http://127.0.0.1:58084/avec-entetes)"
+[ "$(printf '%s\n' "$propres" | grep -ci '^content-security-policy:')" = "1" ] || fail "CSP du site doublée par le repli"
+printf '%s\n' "$propres" | grep -qixF "Content-Security-Policy: script-src 'nonce-essai'" || fail "CSP du site remplacée par le repli"
+printf '%s\n' "$propres" | grep -qixF "Cross-Origin-Resource-Policy: cross-origin" || fail "CORP du site remplacé par le repli"
+printf '%s\n' "$propres" | grep -qixF "Permissions-Policy: camera=(self)" || fail "Permissions-Policy du site remplacée par le repli"
 
 hsts() {
 	curl -s -D - -o /dev/null -X POST --data-binary 'petit' "$1" | tr -d '\r' | grep -i '^strict-transport-security:' || true
@@ -158,7 +211,7 @@ policy() {
 	curl -s -H "Host: $1" "http://127.0.0.1:$2/.well-known/mta-sts.txt" || true
 }
 if policy mta-sts.alias.veilix.fr 58082 | grep -q STSv1; then fail "politique MTA-STS servie sans MTA_STS_SITES"; fi
-docker run -d --name "$name-mta-sts" -p 127.0.0.1:58094:80 -e MTA_STS_SITES="http://mta-sts.alias.veilix.test, http://mta-sts.alias.staging.veilix.test" \
+docker run -d --name "$name-mta-sts" -p 127.0.0.1:58094:80 -p 127.0.0.1:58095:8080 -e MTA_STS_SITES="http://mta-sts.alias.veilix.test, http://mta-sts.alias.staging.veilix.test" -e ADMIN_ALLOWED_IPS="192.0.2.0/24" \
 	-v "$here/edge/Caddyfile:/etc/caddy/Caddyfile:ro" \
 	-v "$tmp/sites-enabled:/etc/caddy/sites-enabled:ro" \
 	-v "$tmp/auth:/etc/caddy/auth:ro" \
@@ -172,6 +225,10 @@ expected="$(printf 'version: STSv1\nmode: testing\nmx: mx.veilix.fr\nmax_age: 86
 [ "$(policy mta-sts.alias.staging.veilix.test 58094)" = "$expected" ] || fail "politique MTA-STS absente pour le second domaine"
 curl -s -o /dev/null -w '%{content_type}' -H 'Host: mta-sts.alias.veilix.test' http://127.0.0.1:58094/.well-known/mta-sts.txt | grep -q '^text/plain' || fail "politique MTA-STS servie sans text/plain"
 [ "$(status -H 'Host: mta-sts.alias.veilix.test' http://127.0.0.1:58094/)" = "404" ] || fail "site MTA-STS ouvert au-delà de la politique"
+for chemin in /admin /admin/beta /stats/acquisition /%61dmin/beta //admin/beta; do
+	[ "$(status "http://127.0.0.1:58095$chemin")" = "404" ] || fail "$chemin servi à une adresse absente de ADMIN_ALLOWED_IPS"
+done
+[ "$(status http://127.0.0.1:58095/aliases)" = "502" ] || fail "route ordinaire filtrée par ADMIN_ALLOWED_IPS"
 
 status -H 'X-Veilix-Key-Id: canari-identifiant' -H 'Authorization: Bearer canari-jeton' "http://127.0.0.1:58081/aliases?q=canari-requete" >/dev/null
 sleep 1
@@ -188,4 +245,5 @@ docker exec "$name" caddy reload --config /etc/caddy/Caddyfile >/dev/null 2>&1 |
 
 echo "OK : API d'administration seulement sur une socket Unix du conteneur, caddy reload fonctionnel"
 echo "OK : HSTS avec includeSubDomains (sans preload) sur le site et l'API, en remplacement de l'en-tête de l'application"
-echo "OK : corps limités (40 Mio acceptés pour un message, 43 Mio et JSON de 3 Mio refusés, 256 Kio ailleurs, 1 Mio pour les webhooks, corps inachevé coupé), staging fermé hors STAGING_ALLOWED_IPS avant tout calcul de mot de passe, politique MTA-STS servie seulement si MTA_STS_SITES est renseigné, hook Stalwart fermé, seul le défi ACME de mx.veilix.fr transmis, journal d'erreurs sans IP, URI ni en-têtes"
+echo "OK : corps reçus en entier par Caddy avant d'atteindre l'API, routes d'administration et de statistiques fermées hors ADMIN_ALLOWED_IPS"
+echo "OK : en-têtes de sécurité de repli sur le site sans remplacer ceux de l'application, corps limités (40 Mio acceptés pour un message, 43 Mio et JSON de 3 Mio refusés, 256 Kio ailleurs, 1 Mio pour les webhooks et le site, corps inachevé coupé), staging fermé hors STAGING_ALLOWED_IPS avant tout calcul de mot de passe, politique MTA-STS servie seulement si MTA_STS_SITES est renseigné, hook Stalwart fermé, seul le défi ACME de mx.veilix.fr transmis, journal d'erreurs sans IP, URI ni en-têtes"

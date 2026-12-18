@@ -8,11 +8,19 @@ services:
     environment:
       - STAGING_ALLOWED_IPS
       - MTA_STS_SITES
+      - ADMIN_ALLOWED_IPS
+    mem_limit: ${MEM_CADDY:-384m}
+    memswap_limit: ${MEM_CADDY:-384m}
     pids_limit: 256
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m
     cap_drop:
       - ALL
     cap_add:
       - NET_BIND_SERVICE
+    security_opt:
+      - no-new-privileges:true
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ./sites-enabled:/etc/caddy/sites-enabled:ro

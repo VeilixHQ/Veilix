@@ -51,10 +51,16 @@ else
 fi
 export SRC PGPASSWORD PGSSLMODE
 
+if [ "$(docker exec -e PGOPTIONS="$safe_path" "$target" psql -tA -U veilix -d veilix -c "SELECT count(*) FROM pg_roles WHERE rolname = 'veilix_app' AND NOT rolsuper")" != "1" ]; then
+	echo "Rôle veilix_app absent de $target : lancez d'abord db-roles.sh." >&2
+	exit 1
+fi
+
 echo "Source : PostgreSQL $(docker run --rm -e SRC -e PGPASSWORD -e PGSSLMODE -e PGOPTIONS="$safe_path" "$image" sh -c 'psql "$SRC" -tAc "SHOW server_version"')"
 docker run --rm -e SRC -e PGPASSWORD -e PGSSLMODE "$image" sh -c 'pg_dump -Fc "$SRC"' > "$dump"
 echo "Copie : $(stat -c %s "$dump") octets"
-docker exec -i "$target" pg_restore --clean --if-exists --no-owner --no-privileges --exit-on-error -U veilix --role=veilix_app -d veilix < "$dump"
+docker exec -i "$target" pg_restore --clean --if-exists --no-owner --no-privileges --exit-on-error -U veilix_app -d veilix < "$dump"
+docker exec -e PGOPTIONS="$safe_path" "$target" psql -q -v ON_ERROR_STOP=1 -U veilix_app -d veilix -c "DO \$\$ BEGIN IF to_regclass('public.alembic_version') IS NOT NULL THEN REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON public.alembic_version FROM veilix_api; END IF; END \$\$"
 
 query="SELECT pg_catalog.string_agg(pg_catalog.format('SELECT %L, count(*) FROM %I.%I', table_name, table_schema, table_name), ' UNION ALL ') FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'"
 sql="$(docker exec -e PGOPTIONS="$safe_path" "$target" psql -U veilix -d veilix -tAc "$query")"
