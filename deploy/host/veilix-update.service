@@ -6,6 +6,7 @@ After=network-online.target docker.service veilix-backup.service
 [Service]
 Type=oneshot
 EnvironmentFile=-/opt/veilix/deploy/host/update.env
+ExecStartPre=/opt/veilix/deploy/host/pull-code.sh
 ExecStart=/opt/veilix/deploy/host/update-images.sh
 TimeoutStartSec=1h
 Nice=10

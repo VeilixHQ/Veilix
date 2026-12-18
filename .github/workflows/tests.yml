@@ -72,6 +72,7 @@ jobs:
       - run: ./deploy/tests/sauvegarde_rotation.sh
       - run: ./deploy/tests/restauration_pile.sh
       - run: ./deploy/tests/mise_a_jour.sh
+      - run: sudo ./deploy/tests/code_verifie.sh
       - run: ./deploy/tests/copy_db_tls.sh
       - run: ./deploy/tests/apply_mail.sh
       - run: ./deploy/tests/db_roles_search_path.sh
