@@ -244,6 +244,12 @@ La connexion à l'ancienne base est chiffrée : le script impose `sslmode=requir
 
 **Retour arrière** : remettre les anciens enregistrements DNS et redémarrer l'ancienne API. Sans risque dans les deux premières heures ; au-delà, des comptes créés sur le nouveau serveur seraient perdus, il faut d'abord y recopier la base.
 
+**Après la bascule.** `ENCRYPTION_KEY` et `HMAC_SECRET` sont repris de l'ancien hébergeur : tant que l'ancienne base, ses sauvegardes ou ses variables existent là-bas, un accès à ce compte ouvre une copie des données. Une fois le retour arrière exclu (au plus tard 7 jours après la bascule) :
+
+1. Chez l'ancien hébergeur : supprimer la base et ses sauvegardes (instantanés, copies, bases de test ou de démonstration tirées de la production), puis le service et ses variables d'environnement. Pour chaque clé d'API qu'il détenait (Stripe, Scaleway, Mailgun) : en créer une nouvelle, la mettre dans `prod.env`, recréer l'API (`docker compose --env-file prod.env up -d`), puis révoquer l'ancienne.
+2. Sur le serveur : `--rewrap` puis `ENCRYPTION_BOUND_ONLY=true` (section 3). Les anciens formats, les seuls que `ENCRYPTION_KEY` ouvre en production, sont alors refusés : une copie de l'ancienne base qui aurait échappé à la suppression ne s'ouvre plus avec cette seule clé, il faut aussi la clé maîtresse de Scaleway.
+3. `HMAC_SECRET` ne peut pas changer sans recalculer les empreintes d'adresses et invalider les jetons de réponse : l'application ne sait pas encore le faire. Il reste donc celui de l'ancien hébergeur, d'où l'importance de l'étape 1.
+
 ## 6. Sauvegardes
 
 Sur votre ordinateur, jamais sur le serveur :
@@ -611,6 +617,16 @@ Pour `alias.staging.veilix.fr` d'abord, puis `alias.veilix.fr`. `mx.veilix.fr` a
 Pour `alias.veilix.fr`, mêmes enregistrements, DMARC inchangé (`p=reject; adkim=s; aspf=s`).
 
 Domaine des courriels du service (`notifications.staging.veilix.fr`, puis `notifications.veilix.fr`) : mêmes enregistrements MX, SPF, DKIM de Stalwart (même commande, `--where name=<domaine>`) et DKIM de TEM. DMARC d'abord en `p=none; adkim=s; aspf=s`, puis `p=reject; adkim=s; aspf=s` une fois les premiers envois vérifiés (`dkim=pass`, `spf=pass` et `dmarc=pass` dans les en-têtes reçus). Publiez SPF et DKIM **avant** de changer le MX, et gardez les enregistrements de Mailgun jusqu'à la fin de la période de retour arrière.
+
+**Échéances.** Une politique laissée en `p=none` permet d'envoyer au nom du domaine sans être rejeté. Notez la date de chaque étape à côté de ce tableau, dans votre suivi :
+
+| Étape | Condition | Au plus tard | Vérification |
+| --- | --- | --- | --- |
+| `notifications.veilix.fr` en `p=reject; adkim=s; aspf=s` | premiers envois avec `dmarc=pass` | 14 jours après le premier envoi | `dig +short TXT _dmarc.notifications.veilix.fr` |
+| `veilix.fr` en `p=reject` (et SPF en `-all`) | tous les envois légitimes de `veilix.fr` alignés (rapports DMARC agrégés) | 30 jours après la mise en place des rapports | `dig +short TXT _dmarc.veilix.fr` et `dig +short TXT veilix.fr` |
+| `alias.staging.veilix.fr` et `notifications.staging.veilix.fr` en `p=reject` | envois de staging vérifiés | 14 jours après le premier envoi | `dig +short TXT _dmarc.alias.staging.veilix.fr` |
+| MTA-STS en `mode: testing` pour `alias.veilix.fr` | certificat de `mx.veilix.fr` en place (`ACME=true`) | 7 jours après le certificat | `curl -s https://mta-sts.alias.veilix.fr/.well-known/mta-sts.txt` et `dig +short TXT _mta-sts.alias.veilix.fr` |
+| MTA-STS en `mode: enforce` | 4 semaines de rapports TLS sans échec | 6 semaines après `testing` | même commande, `mode: enforce` attendu |
 
 ### MTA-STS et TLS-RPT (préparés, désactivés)
 
