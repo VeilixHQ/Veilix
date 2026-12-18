@@ -85,6 +85,7 @@ RELAY_HOST=tem
 RELAY_PORT=1025
 RELAY_STARTTLS=optional
 RELAY_INVALID_CERTS=true
+MAIL_TEST=true
 RELAY_USER_PROD=relais-prod
 RELAY_PASSWORD_PROD=relais-prod-secret
 RELAY_USER_STAGING=relais-staging
@@ -386,6 +387,11 @@ time.sleep(1)
 bombe = f"From: jean@example.org\r\nTo: {alias}\r\nSubject: Bombe\r\nMessage-ID: <bombe@example.org>\r\n\r\n".encode() + b"x\r\n" * (30 * 1024 * 1024 // 3)
 if not refuse("jean@example.org", [alias], bombe, 552):
     echec("message trop complexe pour la réception interne accepté par Stalwart : l'avis de non-remise partirait de Veilix")
+for nom, fin in (("LF", b"\n"), ("CR", b"\r")):
+    time.sleep(1)
+    nue = f"From: jean@example.org\r\nTo: {alias}\r\nSubject: Bombe {nom}\r\nMessage-ID: <bombe-{nom}@example.org>\r\n\r\n".encode() + (b"x" + fin) * 9_200_000
+    if not refuse("jean@example.org", [alias], nue, 552):
+        echec(f"message à fins de ligne {nom} seules accepté par Stalwart : l'API le verrait au-delà de son budget")
 time.sleep(1)
 admis = f"From: Jean <jean@example.org>\r\nTo: {alias}\r\nSubject: Lignes courtes admises\r\nMessage-ID: <admis@example.org>\r\n\r\n".encode() + b"x\r\n" * (2 * 1024 * 1024)
 envoyer("jean@example.org", [alias], admis)
