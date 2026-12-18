@@ -38,8 +38,8 @@ export default function APropos() {
             <ul className="about-pillars">
               {[
                 { label: lang === 'fr' ? 'Sans compte : ni e-mail de connexion ni mot de passe' : 'No account: no login email, no password', tone: 'blue' },
-                { label: lang === 'fr' ? 'Sans journaux : vos e-mails ne sont jamais lus ni stockés' : 'No logs: your emails are never read or stored', tone: 'white' },
-                { label: lang === 'fr' ? 'Open source : code entièrement auditable publiquement' : 'Open source: code entirely publicly auditable', tone: 'red' },
+                { label: lang === 'fr' ? 'Sans archive : vos e-mails sont relayés, puis effacés' : 'No archive: your emails are relayed, then erased', tone: 'white' },
+                { label: lang === 'fr' ? 'Open source : tout le code du service est public' : 'Open source: all the code of the service is public', tone: 'red' },
               ].map(item => (
                 <li key={item.tone} data-tone={item.tone}>{item.label}</li>
               ))}

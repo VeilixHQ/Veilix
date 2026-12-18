@@ -15,9 +15,9 @@ const FAQ = [
   { q: "Qu'est-ce qu'un alias email ?", a: "C'est une adresse intermédiaire, aussi appelée alias mail ou adresse alias, que vous donnez à un site à la place de votre adresse e-mail personnelle. Les messages reçus sur l'alias vous sont relayés, et le site ne connaît jamais votre adresse personnelle." },
   { q: 'Quelle différence entre un alias email et une adresse jetable ?', a: "Une adresse jetable est une boîte temporaire, souvent publique, qui disparaît après quelques minutes ou quelques jours. Un alias est permanent : il relaie les messages vers votre propre boîte tant que vous le gardez actif, et vous pouvez répondre depuis celui-ci." },
   { q: "Un alias Gmail avec le signe + suffit-il ?", a: "Il aide à trier vos messages, mais il ne cache pas votre adresse : dans votre.nom+site@gmail.com, votre adresse réelle reste lisible, et un site peut retirer la partie après le +. Un alias dédié est une adresse distincte, sans lien visible avec la vôtre." },
-  { q: 'Le site voit-il mon adresse quand je réponds ?', a: "Non. Avec Veilix, la réponse part depuis l'alias : votre adresse e-mail personnelle est retirée du message avant son envoi." },
+  { q: 'Le site voit-il mon adresse quand je réponds ?', a: "Non. Avec Veilix, la réponse part depuis l'alias : votre adresse e-mail personnelle est retirée du message avant son envoi, comme les pièces jointes qui la contiennent. Seule limite : Veilix ne lit pas le texte d'une image ou d'un document scanné." },
   { q: "Que faire si un alias reçoit du spam ?", a: "Désactivez-le en un clic : les messages ne vous sont plus relayés. Vous pouvez aussi bloquer un expéditeur ou un domaine entier sans désactiver l'alias." },
-  { q: 'Veilix stocke-t-il mes e-mails ?', a: "Non. Les messages sont relayés sans être archivés : seule une copie chiffrée de secours existe 10 minutes au plus, le temps de s'assurer de leur remise. La page Transparence détaille les seules données conservées." },
+  { q: 'Veilix stocke-t-il mes e-mails ?', a: "Non. Les messages sont relayés, jamais archivés : leur copie de secours, chiffrée le temps du transit, est effacée dès la remise, au plus tard après 10 minutes. La page Transparence détaille les seules données conservées." },
   { q: 'Où sont hébergées les données ?', a: "L'API, la base de données et l'acheminement des e-mails sont hébergés dans l'Union européenne." },
   { q: 'Combien coûte Veilix ?', a: "L'offre Pro coûte 4,50 € par mois ou 36 € par an, le Pack de lancement 49 € par an. Prix TTC, TVA non applicable (article 293 B du CGI). Un essai gratuit de 14 jours est proposé, moyen de paiement requis." },
 ]
@@ -86,17 +86,17 @@ export default function AliasEmailAnonyme() {
 
       <h2 id="sans-mot-de-passe">Une inscription sans mot de passe</h2>
       <p>Veilix ne vous demande ni identifiant ni mot de passe. Votre navigateur génère une clé cryptographique, que vous seul possédez. Pour retrouver votre accès sur un autre appareil, vous utilisez une passkey (Face ID, empreinte, Windows Hello), un fichier de récupération ou une phrase de 12 mots (norme BIP39), au choix.</p>
-      <p>Pendant la bêta, une adresse de contact est demandée : elle sert uniquement à communiquer avec vous pendant le test, est chiffrée et ne sert jamais à vous connecter. Il n&apos;existe pas de récupération par e-mail : si vous perdez tous vos moyens de récupération, Veilix ne peut pas restaurer votre accès. Le détail figure sur la page <Link href="/transparence">Transparence</Link>.</p>
+      <p>Pendant la bêta, une adresse de contact est demandée : elle sert uniquement à vous écrire au sujet de votre compte, est chiffrée et ne sert jamais à vous connecter. Il n&apos;existe pas de récupération par e-mail : si vous perdez tous vos moyens de récupération, Veilix ne peut pas restaurer votre accès. Le détail figure sur la page <Link href="/transparence">Transparence</Link>.</p>
 
       <h2 id="differences">Ce qui distingue Veilix</h2>
       <Table
         head={['Point', 'Chez Veilix']}
         rows={[
-          ['Code source', 'Entièrement open source, sous licence AGPL-3.0'],
+          ['Code source', 'Tout le code du service est open source, sous licence AGPL-3.0'],
           ['Hébergement', "API, base de données et acheminement des e-mails dans l'Union européenne"],
           ['Inscription', 'Clé générée dans le navigateur, récupération par passkey, fichier ou phrase de 12 mots, sans mot de passe'],
           ['Adresses de destination', 'Chiffrées en AES-256-GCM dans la base de données'],
-          ['Contenu des e-mails', 'Relayé sans être archivé, aucun journal d’activité'],
+          ['Contenu des e-mails', 'Relayé, jamais archivé, effacé dès la remise'],
           ['Chiffrement des messages', 'PGP/MIME avec votre clé publique (Pack de lancement)'],
           ['Protection', "Blocage d'expéditeurs par adresse ou par domaine, signalement des expéditeurs inhabituels, blocage en un clic depuis l'e-mail, contrôles SPF, DKIM et DMARC"],
           ['Automatisation', 'Clés API pour gérer vos alias par programme (Pack de lancement)'],
