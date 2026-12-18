@@ -17,6 +17,7 @@ import { T } from '@/lib/translations'
 import { useLang } from '@/hooks/useLang'
 import { useInactivityTimeout } from '@/hooks/useInactivityTimeout'
 import { planLabel } from '@/lib/plans'
+import { goToPayment } from '@/lib/payment'
 import { APP } from '@/lib/translations-app'
 import { PgpPanel } from '@/components/settings/PgpPanel'
 import { ApiTokensPanel } from '@/components/settings/ApiTokensPanel'
@@ -123,7 +124,7 @@ export default function SettingsPage() {
     setOpeningPortal(true)
     try {
       const { url } = await billing.portal()
-      window.location.assign(url)
+      goToPayment(url)
     } catch (error) {
       showToast(error instanceof ApiError ? error.message : text.portalFailed, 'error')
       setOpeningPortal(false)

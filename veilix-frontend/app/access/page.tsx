@@ -22,6 +22,7 @@ import {
 import { ApiError, BetaPhase, BillingInterval, BillingPlan, RecoveryPayload, billing, checkAccessCode, getBetaStatus, getPackAvailability, registerKey, verifyKey } from '@/lib/api'
 import { createPasskey, createRecoveryFile, recoveryErrorMessage, saveFile, unlockWithFile, unlockWithPasskey } from '@/lib/recovery'
 import { usePasskeyAvailable } from '@/hooks/usePasskeyAvailable'
+import { goToPayment } from '@/lib/payment'
 import { copySecret } from '@/lib/clipboard'
 import { useSignupOpen } from '@/hooks/useSignupOpen'
 import { T } from '@/lib/translations'
@@ -199,7 +200,7 @@ function AccessContent() {
       const plan: BillingPlan = effectivePlan === 'pack' ? 'pack' : 'pro'
       const interval: BillingInterval = effectivePlan === 'pro-monthly' ? 'monthly' : 'yearly'
       const { url } = await billing.checkout(plan, interval)
-      window.location.assign(url)
+      goToPayment(url)
     } catch (error) {
       showToast(error instanceof ApiError ? error.message : (lang === 'fr' ? 'Paiement indisponible, réessayez depuis la page Tarifs.' : 'Payment unavailable, try again from the Pricing page.'), 'error')
       router.push('/pricing?paiement=requis')
