@@ -61,10 +61,10 @@ def test_alias_coupe_compte_les_messages_bloques(client, emails, alias_actif):
     assert alias_de(client, alias_actif)["blocked_count"] == 1
 
 
-@pytest.mark.parametrize("valeur", ["", "pas une adresse", "@", "a@", "exemple", "-mauvais.fr", "x" * 300 + ".fr"])
-def test_valeurs_invalides_refusees(client, alias_actif, valeur):
+@pytest.mark.parametrize("valeur, code", [("", 422), ("pas une adresse", 400), ("@", 422), ("a@", 422), ("exemple", 400), ("-mauvais.fr", 400), ("x" * 300 + ".fr", 400)])
+def test_valeurs_invalides_refusees(client, alias_actif, valeur, code):
     reponse = bloquer(client, alias_actif, valeur)
-    assert reponse.status_code in (400, 422)
+    assert reponse.status_code == code
 
 
 def test_impossible_de_bloquer_sur_l_alias_d_un_autre(client, alias_actif):

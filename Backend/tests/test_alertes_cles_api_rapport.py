@@ -185,7 +185,9 @@ def test_jeton_api_refuse_sur_les_routes_reservees_a_la_cle(client, db, stripe, 
     assert client.get("/alias", headers=bearer).status_code == 200
 
     reponse = client.request(methode.upper(), chemin.format(moyen=moyen["id"], jeton=cree["id"]), headers=bearer, json=corps)
-    assert reponse.status_code in (401, 403, 422)
+    detail = reponse.json()["detail"]
+    entete_exigee = reponse.status_code == 422 and [erreur["loc"] for erreur in detail] == [["header", "X-Veilix-Key-Id"]]
+    assert entete_exigee or (reponse.status_code, detail) == (403, "KEY_REQUIRED"), reponse.text
     db.expire_all()
     assert db.query(Key).count() == 1
     assert db.query(RecoveryMethod).count() == 1
