@@ -222,7 +222,7 @@ def _relay_or_direct(origin: str, recipient: str, mime: bytes) -> None:
         logger.info("Format refusé par le relais : message confié à l'envoi direct.")
         _deliver_direct(origin, recipient, mime)
         return
-    copy = relay_service.keep(mime, recipient)
+    copy = relay_service.keep(mime, recipient, _normalize(origin))
     try:
         _deliver(bounce_sender(origin, recipient), recipient, mime, notify=copy is not None)
     except SendError:
@@ -500,6 +500,10 @@ def _returned_headers(message: Message, raw: bytes) -> Message | None:
 def _returned_origin(message: Message, raw: bytes) -> str:
     returned = _returned_headers(message, raw)
     return _normalize(str(returned.get("From", "") or "")) if returned is not None else ""
+
+
+def dsn_origin(message: Message, raw: bytes) -> str:
+    return _returned_origin(message, raw) if message.get_content_type() == "multipart/report" else ""
 
 
 def _status_blocks(message: Message) -> list[Message]:

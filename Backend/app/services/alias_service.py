@@ -12,7 +12,7 @@ from app.core.envelope import ALIAS_DESTINATION, seal
 from app.plans import alias_quota, get_effective_plan, check_alias_allowance, destination_limit, limit_detail
 from app.services.key_service import get_key_by_id
 from app.services.destination_service import is_verified
-from app.services import domain_service
+from app.services import domain_service, trace_service
 
 ALIAS_LOCAL_PART_BYTES = 6
 ALIAS_GENERATION_ATTEMPTS = 5
@@ -166,6 +166,7 @@ def delete_alias(db: Session, key_arg, alias_id: int):
             .values(domain_id=alias.domain_id, address_hmac=hash_email(alias.alias_email))
             .on_conflict_do_nothing(constraint="uq_deleted_aliases_domain_address")
         )
+    trace_service.forget_alias(db, alias)
     db.delete(alias)
     db.commit()
     return {"ok": True}

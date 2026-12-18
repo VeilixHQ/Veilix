@@ -8,6 +8,7 @@ from sqlalchemy import text
 
 from app.core.config import HMAC_SECRET
 from app.core.limiter import rate_bucket
+from app.core.owners import owner_hash
 from app.db.session import engine
 
 DAILY_LIMIT = 100
@@ -15,29 +16,29 @@ DAILY_WINDOW_SECONDS = 24 * 3600
 PURGE_ONE_IN = 200
 PURGE_AFTER_SECONDS = 2 * 24 * 3600
 COARSE_GRAIN_SECONDS = 3600
-ACCOUNT_SCOPES = frozenset({
-    "daily",
-    "fwd-sender-hour",
-    "fwd-provider-hour",
-    "fwd-alias-hour",
-    "fwd-sender-day",
-    "fwd-provider-day",
-    "fwd-key-day",
-    "reply-key-hour",
-    "reply-key-day",
-    "forward-failure-notice",
-    "reply-failure-notice",
-    "dest-pending-removed",
-    "dest-confirm-key",
-    "catch-all-sender-day",
-    "catch-all-domain-day",
-})
+ACCOUNT_SCOPES = {
+    "daily": "key",
+    "fwd-sender-hour": "alias",
+    "fwd-provider-hour": "alias",
+    "fwd-alias-hour": "alias",
+    "fwd-sender-day": "key",
+    "fwd-provider-day": "key",
+    "fwd-key-day": "key",
+    "reply-key-hour": "key",
+    "reply-key-day": "key",
+    "forward-failure-notice": "key",
+    "reply-failure-notice": "key",
+    "dest-pending-removed": "key",
+    "dest-confirm-key": "key",
+    "catch-all-sender-day": "domain",
+    "catch-all-domain-day": "domain",
+}
 
 _START = "CASE WHEN :grain > 0 THEN to_timestamp(floor(extract(epoch FROM now()) / NULLIF(:grain, 0)) * :grain) ELSE now() END"
 _EXPIRED = "rate_limits.window_start <= now() - make_interval(secs => :window)"
 _UPSERT = f"""
-    INSERT INTO rate_limits (bucket, window_start, hits, expires_at)
-    VALUES (:bucket, {_START}, 1, {_START} + make_interval(secs => :window))
+    INSERT INTO rate_limits (bucket, window_start, hits, expires_at, owner_hash)
+    VALUES (:bucket, {_START}, 1, {_START} + make_interval(secs => :window), :owner)
     ON CONFLICT (bucket) DO UPDATE SET
         hits = CASE WHEN {_EXPIRED} THEN 1 ELSE rate_limits.hits + 1 END,
         window_start = CASE WHEN {_EXPIRED} THEN EXCLUDED.window_start ELSE rate_limits.window_start END,
@@ -57,6 +58,7 @@ _RELEASE = text(
     "UPDATE rate_limits SET hits = hits - 1 WHERE bucket = :bucket AND window_start = :window_start AND hits > 0"
 )
 _PURGE = text("DELETE FROM rate_limits WHERE expires_at < now() OR window_start < now() - make_interval(secs => :age)")
+_FORGET = text("DELETE FROM rate_limits WHERE owner_hash = ANY(:owners)")
 _PEEK = text(
     "SELECT hits FROM rate_limits WHERE bucket = :bucket AND window_start > now() - make_interval(secs => :window)"
 )
@@ -73,8 +75,27 @@ def _grain(scope: str, window_seconds: int) -> int:
     return min(window_seconds, COARSE_GRAIN_SECONDS)
 
 
+def _owner(scope: str, identifier: str) -> str | None:
+    kind = ACCOUNT_SCOPES.get(scope)
+    if kind is None:
+        return None
+    return owner_hash(f"limit-{kind}", identifier.removeprefix("account:").partition(":")[0])
+
+
+def owners_of(keys=(), aliases=(), domains=()) -> list[str]:
+    pairs = [*(("key", value) for value in keys), *(("alias", value) for value in aliases), *(("domain", value) for value in domains)]
+    return [owner for owner in (owner_hash(f"limit-{kind}", value) for kind, value in pairs) if owner]
+
+
+def forget_owners(owners: list[str]) -> int:
+    if not owners:
+        return 0
+    with engine.begin() as conn:
+        return conn.execute(_FORGET, {"owners": list(owners)}).rowcount
+
+
 def _params(scope: str, identifier: str, window_seconds: int) -> dict:
-    return {"bucket": _bucket(scope, identifier), "window": window_seconds, "grain": _grain(scope, window_seconds)}
+    return {"bucket": _bucket(scope, identifier), "window": window_seconds, "grain": _grain(scope, window_seconds), "owner": _owner(scope, identifier)}
 
 
 def _record(scope: str, identifier: str, window_seconds: int) -> tuple[int, float]:
