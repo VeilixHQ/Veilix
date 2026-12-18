@@ -24,3 +24,4 @@ ProtectHostname=yes
 RestrictSUIDSGID=yes
 RestrictRealtime=yes
 LockPersonality=yes
+UnsetEnvironment=BASH_ENV ENV

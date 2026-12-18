@@ -466,7 +466,7 @@ Les règles sont lues dans `/etc/veilix/firewall.nft`, hors du dépôt (que l'ut
 sudo sh -c 'umask 077 && printf "ALERT_URL=%s\n" "https://…/fail" > /etc/veilix/alerte.env'
 ```
 
-Les services de sauvegarde et de mise à jour sont confinés par systemd (`NoNewPrivileges`, `PrivateTmp`, noyau et groupes de contrôle en lecture seule) : la sauvegarde ne peut écrire que dans `/var/lib/veilix-backup` (`ProtectSystem=strict`, dossiers personnels en lecture seule), la mise à jour ni dans `/usr` ni dans `/etc` (`ProtectSystem=full`, Docker devant écrire dans `/root/.docker`). Après une modification de ces unités, recopiez-les dans `/etc/systemd/system/` puis `sudo systemctl daemon-reload`.
+Les services de sauvegarde et de mise à jour sont confinés par systemd (`NoNewPrivileges`, `PrivateTmp`, noyau et groupes de contrôle en lecture seule) : la sauvegarde ne peut écrire que dans `/var/lib/veilix-backup` (`ProtectSystem=strict`, dossiers personnels en lecture seule), la mise à jour ni dans `/usr` ni dans `/etc` (`ProtectSystem=full`, Docker devant écrire dans `/root/.docker`). `BASH_ENV` et `ENV` sont retirés de leur environnement : une ligne ajoutée à `backup.env` ou `update.env` ne fait pas exécuter de script par bash en root. Ces services lisent toutefois leurs scripts dans le dépôt, que `veilix` peut modifier, et `veilix` est membre du groupe `docker` : ce confinement limite une erreur ou un outil défaillant, pas un compte `veilix` compromis. Après une modification de ces unités, recopiez-les dans `/etc/systemd/system/` puis `sudo systemctl daemon-reload`.
 
 SSH n'écoute plus qu'en interne (`127.0.0.1`), seul l'utilisateur `veilix` peut se connecter, par clé, sans redirection :
 
