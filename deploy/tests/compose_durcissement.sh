@@ -75,6 +75,10 @@ for name, service in json.loads((tmp / "racine.json").read_text())["services"].i
     if "no-new-privileges:true" not in (service.get("security_opt") or []):
         problems.append(f"racine/{name} : no-new-privileges absent")
 app = json.loads((tmp / "app.json").read_text())["services"]
+db_command = app["db"].get("command") or []
+for setting in ("log_min_error_statement=panic", "log_error_verbosity=terse"):
+    if setting not in db_command:
+        problems.append(f"app/db : {setting} absent, les requêtes en erreur et leurs valeurs vont dans le journal")
 api_env = app["api"].get("environment") or {}
 for var in ("POSTGRES_PASSWORD", "DB_APP_PASSWORD"):
     if api_env.get(var):
@@ -109,3 +113,4 @@ echo "OK : aucun conteneur limité en mémoire ne peut utiliser le swap"
 echo "OK : aucun port publié hors de 127.0.0.1, sauf le SMTP de Stalwart"
 echo "OK : API sans droits sur le schéma ni mot de passe du superutilisateur"
 echo "OK : capacités, processus et mémoire limités, y compris dans docker-compose.yml"
+echo "OK : PostgreSQL n'écrit ni les requêtes en erreur ni leurs valeurs dans le journal"
