@@ -1,10 +1,11 @@
 'use client'
 import { useState, useSyncExternalStore } from 'react'
-import { ButtonLink } from '@/components/Button'
+import { Button, ButtonLink } from '@/components/Button'
 import { Checkbox, DeleteButton, EmailSubmitField } from '@/components/ui'
-import { leaveLaunchList } from '@/lib/api'
+import { confirmLaunchList, leaveLaunchList } from '@/lib/api'
 import { OPEN_DAY } from '@/lib/launch'
 import { useLaunchSignup } from '@/components/useLaunchSignup'
+import { T, type Lang } from '@/lib/translations'
 
 const OFFERS = [
   'Essai gratuit de 14 jours, moyen de paiement requis',
@@ -18,6 +19,10 @@ function subscribeToUrl() {
 
 function readLeaveToken() {
   return new URLSearchParams(window.location.search).get('retrait')
+}
+
+function readConfirmToken() {
+  return new URLSearchParams(window.location.search).get('inscription')
 }
 
 function noTokenOnServer() {
@@ -56,8 +61,45 @@ function LeaveCard({ token }: { token: string }) {
   )
 }
 
-export function LaunchWaitlist() {
+function ConfirmCard({ token, lang }: { token: string; lang: Lang }) {
+  const w = T[lang].waitlist
+  const [state, setState] = useState<'idle' | 'sending' | 'done' | 'error'>('idle')
+
+  async function confirm() {
+    setState('sending')
+    try {
+      await confirmLaunchList(token)
+      setState('done')
+    } catch {
+      setState('error')
+    }
+  }
+
+  if (state === 'done') {
+    return (
+      <div className="wait-card wait-card--center" role="status">
+        <p className="wait-card__title">{w.confirmedTitle}</p>
+        <p className="wait-card__text">{w.confirmedText}</p>
+      </div>
+    )
+  }
+
+  return (
+    <div className="wait-card wait-card--center">
+      <p className="wait-card__title">{w.confirmTitle}</p>
+      <p className="wait-card__text wait-card__text--spaced">{w.confirmText}</p>
+      {state === 'error' && <p role="alert" className="wait-error wait-error--spaced">{w.confirmFailed}</p>}
+      <Button variant="primary" size="lg" action="confirm" loading={state === 'sending'} onClick={confirm}>
+        {state === 'sending' ? w.confirmPending : w.confirmBtn}
+      </Button>
+    </div>
+  )
+}
+
+export function LaunchWaitlist({ lang = 'fr' }: { lang?: Lang }) {
+  const w = T[lang].waitlist
   const leaveToken = useSyncExternalStore(subscribeToUrl, readLeaveToken, noTokenOnServer)
+  const confirmToken = useSyncExternalStore(subscribeToUrl, readConfirmToken, noTokenOnServer)
   const { email, setEmail, website, setWebsite, accepted, setAccepted, sending, sent, error, canSubmit, emailInvalid, touchEmail, submit: handleSubmit } = useLaunchSignup()
 
   return (
@@ -72,10 +114,12 @@ export function LaunchWaitlist() {
 
       {leaveToken ? (
         <LeaveCard token={leaveToken} />
+      ) : confirmToken ? (
+        <ConfirmCard token={confirmToken} lang={lang} />
       ) : sent ? (
         <div className="wait-card wait-card--center" role="status">
-          <p className="wait-card__title">C&apos;est noté.</p>
-          <p className="wait-card__text">Un e-mail de confirmation vient de partir. Rendez-vous le {OPEN_DAY.fr}.</p>
+          <p className="wait-card__title">{w.checkInboxTitle}</p>
+          <p className="wait-card__text">{w.checkInboxText}</p>
         </div>
       ) : (
         <>
@@ -122,7 +166,7 @@ export function LaunchWaitlist() {
         </>
       )}
 
-      {!leaveToken && (
+      {!leaveToken && !confirmToken && (
         <div id="beta-privee" className="wait-card wait-private">
           <span className="ui-tag ui-tag--outline">Bêta privée, sur invitation</span>
           <p className="wait-card__title">Vous êtes testeur de la bêta privée ?</p>

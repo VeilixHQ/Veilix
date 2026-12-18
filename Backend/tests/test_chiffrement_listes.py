@@ -12,7 +12,7 @@ from app.models.service_key import ServiceKey
 from tests.conftest import migrations_rejouees_depuis
 from tests.test_beta_automatique import RETOUR, activer, beta, code_recu, postuler
 from tests.test_chiffrement_par_compte import scaleway
-from tests.test_liste_lancement import inscrire_liste, lancement
+from tests.test_liste_lancement import inscrire_et_confirmer, lancement
 
 
 @pytest.fixture(autouse=True)
@@ -26,7 +26,7 @@ def inscriptions_et_retour(client, emails):
     assert postuler(client, "testeur@example.com").status_code == 202
     cle = activer(client, code_recu(emails, "testeur@example.com"))
     assert client.post("/beta/feedback", headers={"X-Veilix-Key-Id": cle}, json=RETOUR).status_code == 200
-    assert inscrire_liste(client, "lea@example.com").status_code == 202
+    inscrire_et_confirmer(client, emails, "lea@example.com")
 
 
 def valeurs_stockees(db):

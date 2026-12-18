@@ -306,6 +306,19 @@ def send_launch_waitlist(to_email: str, launch_at: datetime | None, leave_url: s
     ))
 
 
+def send_launch_confirm(to_email: str, confirm_url: str) -> None:
+    _send_text(to_email, "Confirmez votre inscription à Veilix / Confirm your Veilix signup", _bilingual(
+        "Quelqu'un, sans doute vous, a demandé à être prévenu de l'ouverture de Veilix avec cette adresse.\n\n"
+        f"Pour confirmer votre inscription sur la liste d'attente :\n{confirm_url}\n\n"
+        "Si ce n'est pas vous, ignorez ce message : sans confirmation, l'adresse est effacée sous 7 jours "
+        "et vous ne recevrez rien d'autre.",
+        "Someone, probably you, asked to be notified when Veilix opens using this address.\n\n"
+        f"To confirm your place on the waitlist:\n{confirm_url}\n\n"
+        "If this was not you, ignore this message: without confirmation, the address is erased within 7 days "
+        "and you will receive nothing else.",
+    ))
+
+
 def send_launch_open(to_email: str, pricing_url: str, public_beta: bool = False) -> None:
     opening = (
         "Vous nous aviez demandé de vous prévenir : la bêta publique de Veilix est ouverte à tous.\n\n"

@@ -11,3 +11,4 @@ class LaunchSignup(Base):
     email_hmac = Column(String(64), unique=True, nullable=False)
     consent_at = Column(DateTime, nullable=False)
     created_at = Column(DateTime, nullable=False)
+    confirmed_at = Column(DateTime, nullable=True)
