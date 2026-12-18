@@ -118,6 +118,28 @@ test('sur un appareil déjà réglé en partagé, la restauration garde le mode 
   await page.evaluate(() => window.localStorage.setItem('veilix_device', 'shared'))
   await page.goto('/access?mode=restore')
   await expect(page.getByRole('switch', { name: 'Appareil partagé ou public' })).toBeChecked()
+  await page.route(url => url.pathname === '/key/verify', route => route.fulfill({
+    status: 200,
+    headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' },
+    contentType: 'application/json',
+    body: JSON.stringify({ exists: true }),
+  }))
+  const words = [...Array(11).fill('abandon'), 'about']
+  for (const [index, word] of words.entries()) await page.locator(`#restore-word-${index}`).fill(word)
+  await page.getByRole('button', { name: 'Restaurer' }).click()
+  await expect(page).toHaveURL(/\/dashboard/)
+  const stored = await storedKeyIds(page)
+  expect(stored.indexedDb).toBeNull()
+  expect(stored.tab).toMatch(/^[0-9a-f]{32,}$/)
+  const traces = await page.evaluate(keyId => {
+    const found: string[] = []
+    for (const key of Object.keys(window.localStorage)) if ((window.localStorage.getItem(key) ?? '').includes(keyId)) found.push(`localStorage.${key}`)
+    for (const key of Object.keys(window.sessionStorage)) if ((window.sessionStorage.getItem(key) ?? '').includes(keyId)) found.push(`sessionStorage.${key}`)
+    if (document.cookie.includes(keyId)) found.push('cookie')
+    if (window.location.href.includes(keyId)) found.push('url')
+    return found
+  }, stored.tab as string)
+  expect(traces).toEqual(['sessionStorage.veilix_identity'])
 })
 
 test('sur un appareil neuf, l’interrupteur d’appareil partagé reste désactivé', async ({ page, api }) => {
