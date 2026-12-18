@@ -356,7 +356,7 @@ def _apply_pack(db: Session, key: Key, paid: bool) -> bool:
 
 
 def _refuse_sold_out_pack(db: Session, key: Key, subscription_id: str) -> None:
-    logger.error("Pack de lancement payé alors qu'il est épuisé : abonnement du compte %d résilié et remboursé.", key.id)
+    logger.error("Pack de lancement payé alors qu'il est épuisé : abonnement résilié et remboursé.")
     cancel_and_refund(subscription_id)
     key.subscription_status = "canceled"
     if key.plan == "pack":
