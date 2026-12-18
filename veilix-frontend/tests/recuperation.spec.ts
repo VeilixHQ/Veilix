@@ -1,6 +1,6 @@
 import { createHash, randomBytes, verify } from 'node:crypto'
 import type { Page } from '@playwright/test'
-import { test, expect, signIn, storedKeyIds, API_ORIGIN, SAMPLE_KEY_ID } from './fixtures'
+import { test, expect, signIn, signInShared, storedKeyIds, API_ORIGIN, SAMPLE_KEY_ID } from './fixtures'
 
 const FULL_KEY_ID = 'b7e4c1d9a2f8e3b6c5d4a7f9e2b1c8d3a6f5e4b7c2d9a8f1e6b3c4d5a2f7e8b9'
 
@@ -103,9 +103,101 @@ test('après renouvellement, le fichier de récupération est créé avec la nou
   expect(pageErrors).toEqual([])
 })
 
+const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }
+
+async function serveVerify(page: Page, answer: (keyId: string, rotatedTo: string | null) => unknown, rotated: { to: string | null }) {
+  await page.route(url => url.origin === API_ORIGIN && url.pathname === '/key/verify', route => {
+    const keyId = (JSON.parse(route.request().postData() ?? '{}') as { key_id?: string }).key_id ?? ''
+    const body = answer(keyId, rotated.to)
+    if (body === 'abort') return route.abort('connectionreset')
+    return route.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify(body) })
+  })
+}
+
+test('un refus explicite du renouvellement garde la clé actuelle sans vérification', async ({ page, api, pageErrors }) => {
+  await signIn(page)
+  await page.route(url => url.origin === API_ORIGIN && url.pathname === '/key/rotate', route => route.request().method() === 'POST'
+    ? route.fulfill({ status: 409, headers: CORS, contentType: 'application/json', body: JSON.stringify({ detail: 'KEY_TAKEN' }) })
+    : route.fallback())
+  await page.goto('/settings?onglet=securite')
+  await page.getByRole('button', { name: 'Renouveler ma clé' }).click()
+  await page.getByRole('button', { name: 'Renouveler', exact: true }).click()
+  await expect(page.getByText('Renouvellement impossible, votre clé actuelle reste valable. Réessayez.')).toBeVisible()
+  expect(api.calls.filter(call => call.path === '/key/verify')).toEqual([])
+  expect(await storedKeyIds(page)).toEqual({ indexedDb: SAMPLE_KEY_ID, tab: null })
+  expect(pageErrors.filter(message => !/409/.test(message))).toEqual([])
+})
+
+test('une erreur 502 après un renouvellement validé garde la nouvelle clé', async ({ page, api }) => {
+  void api
+  await signIn(page)
+  const rotated = { to: null as string | null }
+  await page.route(url => url.origin === API_ORIGIN && url.pathname === '/key/rotate', route => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    rotated.to = (JSON.parse(route.request().postData() ?? '{}') as { key_id: string }).key_id
+    return route.fulfill({ status: 502, headers: CORS, contentType: 'text/plain', body: 'Bad Gateway' })
+  })
+  await serveVerify(page, (keyId, to) => ({ exists: keyId === to }), rotated)
+  await page.goto('/settings?onglet=securite')
+  await page.getByRole('button', { name: 'Renouveler ma clé' }).click()
+  await page.getByRole('button', { name: 'Renouveler', exact: true }).click()
+  await expect(page.getByRole('dialog', { name: 'Créez un nouveau moyen de récupération' })).toBeVisible()
+  await expect(page.getByText('Renouvellement impossible, votre clé actuelle reste valable. Réessayez.')).toHaveCount(0)
+  await expect.poll(() => storedKeyIds(page)).toEqual({ indexedDb: rotated.to, tab: null })
+})
+
+test('si l’issue du renouvellement reste inconnue, la nouvelle phrase reste affichée jusqu’à la confirmation', async ({ page, api }) => {
+  void api
+  await signIn(page)
+  const rotated = { to: null as string | null }
+  let verifies = 0
+  await page.route(url => url.origin === API_ORIGIN && url.pathname === '/key/rotate', route => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    rotated.to = (JSON.parse(route.request().postData() ?? '{}') as { key_id: string }).key_id
+    return route.abort('connectionreset')
+  })
+  await serveVerify(page, (keyId, to) => {
+    if (keyId !== to) return { exists: false }
+    verifies += 1
+    return verifies <= 2 ? 'abort' : { exists: true, plan: 'pro', status: 'active' }
+  }, rotated)
+  await page.goto('/settings?onglet=securite')
+  await page.getByRole('button', { name: 'Renouveler ma clé' }).click()
+  await page.getByRole('button', { name: 'Renouveler', exact: true }).click()
+  const checking = page.getByRole('dialog', { name: 'Renouvellement en cours de vérification' })
+  await expect(checking).toBeVisible()
+  await expect(checking.getByRole('listitem')).toHaveCount(12)
+  await expect(page.getByText('Renouvellement impossible, votre clé actuelle reste valable. Réessayez.')).toHaveCount(0)
+  await checking.getByRole('button', { name: 'Vérifier maintenant' }).click()
+  await expect(page.getByRole('dialog', { name: 'Créez un nouveau moyen de récupération' })).toBeVisible()
+  await expect.poll(() => storedKeyIds(page)).toEqual({ indexedDb: rotated.to, tab: null })
+})
+
+test('sur un appareil partagé, l’inactivité ne fait pas perdre la nouvelle clé pendant le choix du moyen de récupération', async ({ page, api }) => {
+  await page.clock.install()
+  await signInShared(page)
+  await page.goto('/settings?onglet=securite')
+  await page.getByRole('button', { name: 'Renouveler ma clé' }).click()
+  await page.getByRole('button', { name: 'Renouveler', exact: true }).click()
+  const recovery = page.getByRole('dialog', { name: 'Créez un nouveau moyen de récupération' })
+  await expect(recovery).toBeVisible()
+  const newKeyId = (api.calls.find(call => call.path === '/key/rotate')?.body as { key_id: string }).key_id
+  await page.clock.runFor(20 * 60 * 1000)
+  await expect(recovery).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Session expirée' })).toHaveCount(0)
+  expect((await storedKeyIds(page)).tab).toBe(newKeyId)
+  page.once('dialog', dialog => dialog.accept())
+  const download = page.waitForEvent('download')
+  await recovery.getByRole('button', { name: 'Télécharger un fichier de récupération' }).click()
+  await download
+  await expect(recovery).toBeHidden()
+  expect((await storedKeyIds(page)).tab).toBe(newKeyId)
+})
+
 test('un échec du renouvellement garde la clé actuelle', async ({ page, api, pageErrors }) => {
   await signIn(page)
   api.failures.set('/key/rotate', 1)
+  await serveVerify(page, keyId => ({ exists: keyId === SAMPLE_KEY_ID }), { to: null })
   await page.goto('/settings?onglet=securite')
   await page.getByRole('button', { name: 'Renouveler ma clé' }).click()
   await page.getByRole('button', { name: 'Renouveler', exact: true }).click()
@@ -175,6 +267,7 @@ test('un renouvellement accepté par le serveur mais dont la réponse se perd ga
 test('une coupure pendant un renouvellement refusé garde la clé actuelle', async ({ page, api, pageErrors }) => {
   void api
   await signIn(page)
+  await serveVerify(page, keyId => ({ exists: keyId === SAMPLE_KEY_ID }), { to: null })
   await page.route(url => url.origin === API_ORIGIN && url.pathname === '/key/rotate', route => route.request().method() === 'POST' ? route.abort('connectionreset') : route.fallback())
   await page.goto('/settings?onglet=securite')
   await page.getByRole('button', { name: 'Renouveler ma clé' }).click()

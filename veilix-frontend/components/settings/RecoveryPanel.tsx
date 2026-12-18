@@ -1,7 +1,7 @@
 'use client'
 import { useEffect, useState } from 'react'
 import { ApiError, RecoveryMethod, addRecoveryMethod, deleteRecoveryMethod, getRecoveryMethods } from '@/lib/api'
-import { getIdentity } from '@/lib/crypto'
+import { getDeviceMode, getIdentity } from '@/lib/crypto'
 import { createPasskey, createRecoveryFile, recoveryErrorMessage, saveFile } from '@/lib/recovery'
 import { usePasskeyAvailable } from '@/hooks/usePasskeyAvailable'
 import type { Lang } from '@/lib/translations'
@@ -22,6 +22,7 @@ const TEXT = {
     used: 'utilisé le',
     revoke: 'Révoquer',
     confirmRevoke: 'Révoquer ce moyen de récupération ? Il ne pourra plus ouvrir votre compte. Si quelqu’un a pu l’utiliser, révoquer ne suffit pas : renouvelez aussi votre clé, plus bas dans cette page.',
+    sharedFile: 'Cet appareil est déclaré partagé : le fichier sera enregistré dans ses téléchargements. Déplacez-le sur une clé USB ou dans votre gestionnaire de mots de passe, puis supprimez-le de cet ordinateur. Continuer ?',
     revoked: 'Moyen de récupération révoqué',
     passkeyAdded: 'Passkey ajoutée',
     fileAdded: 'Fichier téléchargé : rangez-le en lieu sûr',
@@ -45,6 +46,7 @@ const TEXT = {
     used: 'used on',
     revoke: 'Revoke',
     confirmRevoke: 'Revoke this recovery method? It will no longer open your account. If someone may have used it, revoking is not enough: also renew your key, further down this page.',
+    sharedFile: 'This device is marked as shared: the file will be saved to its downloads. Move it to a USB drive or your password manager, then delete it from this computer. Continue?',
     revoked: 'Recovery method revoked',
     passkeyAdded: 'Passkey added',
     fileAdded: 'File downloaded: keep it somewhere safe',
@@ -99,6 +101,7 @@ export function RecoveryPanel({ lang, onToast }: { lang: Lang; onToast: (message
   }
 
   async function addFile() {
+    if (getDeviceMode() === 'shared' && !window.confirm(t.sharedFile)) return
     setBusy(true)
     try {
       const { payload, file, filename } = await createRecoveryFile(await keyId(), label())
