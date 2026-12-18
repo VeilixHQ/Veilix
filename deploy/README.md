@@ -184,7 +184,7 @@ for v in DB_APP_PASSWORD DB_API_PASSWORD; do sed -n "s/^$v=//p" staging.env; don
 docker compose --env-file staging.env up -d --build
 ```
 
-Le script est idempotent : relancez-le après chaque restauration ou copie de base faite autrement qu'avec `copy-db.sh`. Les tables créées ensuite par `veilix_app` (migrations, restaurations) sont ouvertes à `veilix_api` automatiquement (droits par défaut).
+Le script est idempotent : relancez-le après chaque restauration ou copie de base faite autrement qu'avec `copy-db.sh`. Les tables créées ensuite par `veilix_app` (migrations, restaurations) sont ouvertes à `veilix_api` automatiquement (droits par défaut), sauf `alembic_version` : le script la crée vide si elle n'existe pas encore (comme le ferait la première migration) et `veilix_api` ne peut que la lire. `veilix_api` ne peut pas non plus créer de table ou de fonction temporaire (droit `TEMPORARY` retiré à `PUBLIC`, laissé à `veilix_app`).
 
 **Pile déjà en place avant `veilix_api`.** Ajoutez `DB_API_PASSWORD` au fichier de la pile, relancez `db-roles.sh` comme ci-dessus (deux lignes), puis `docker compose --env-file staging.env up -d --build` : Compose lance `migrate`, puis recrée l'API avec le nouveau compte. Sans `DB_API_PASSWORD`, Compose refuse de démarrer la pile.
 
@@ -215,12 +215,14 @@ La première renvoie `401` depuis une adresse de `STAGING_ALLOWED_IPS` (ailleurs
 Lisez d'abord la version de l'ancienne base (adresse fournie par l'hébergeur) :
 
 ```bash
-docker run --rm -e PGSSLMODE=require postgres:18-alpine psql "$ANCIENNE_DATABASE_URL" -tAc "SHOW server_version"
+read -rsp "Mot de passe de l'ancienne base : " PGPASSWORD && export PGPASSWORD && echo && docker run --rm -e PGSSLMODE=require -e PGPASSWORD postgres:18-alpine psql "postgresql://utilisateur@hôte:port/base" -tAc "SHOW server_version"; unset PGPASSWORD
 ```
+
+Le mot de passe est lu au clavier et passe au conteneur par une variable d'environnement : il n'apparaît ni dans l'historique ni dans la liste des processus.
 
 La pile utilise PostgreSQL 18 (image épinglée par empreinte dans `app/compose.yml`, que `copy-db.sh` et `restore.sh` reprennent). Si la version affichée est plus récente, remplacez l'image de `app/compose.yml` par la même version majeure, avec son empreinte (`docker buildx imagetools inspect postgres:<version>-alpine`), **avant** le premier démarrage de la pile.
 
-Le script lit l'adresse de l'ancienne base sur l'entrée standard (elle n'apparaît ni dans l'historique ni dans la liste des processus de l'hôte : le mot de passe passe aux conteneurs par une variable d'environnement), copie la base dans le conteneur cible, puis compare le nombre de lignes de **toutes** les tables des deux côtés. Il échoue à la moindre différence. La copie transite en mémoire (`/dev/shm`) et est effacée à la fin.
+Le script lit l'adresse de l'ancienne base sur l'entrée standard (elle n'apparaît ni dans l'historique ni dans la liste des processus de l'hôte : le mot de passe passe aux conteneurs par une variable d'environnement), vérifie que `veilix_app` existe dans le conteneur cible (lancez d'abord `db-roles.sh`), y restaure la base avec ce compte, jamais en superutilisateur, retire à `veilix_api` l'écriture dans `alembic_version`, puis compare le nombre de lignes de **toutes** les tables des deux côtés. Il échoue à la moindre différence. La copie transite en mémoire (`/dev/shm`) et est effacée à la fin.
 
 La connexion à l'ancienne base est chiffrée : le script impose `sslmode=require` et refuse une adresse qui contient `sslmode=disable`, `allow` ou `prefer`. Si l'hébergeur présente un certificat signé par une autorité publique, ajoutez `?sslmode=verify-full&sslrootcert=system` à l'adresse : le certificat est alors vérifié, ce qui protège aussi contre un intermédiaire actif. Pour une copie entre deux bases du même hôte ou du même réseau Docker, sans TLS, lancez le script avec `COPY_DB_LOCAL=1` (un avertissement le rappelle).
 
@@ -372,13 +374,13 @@ Le test crée deux bases jetables, sauvegarde (base et secrets de reprise), vér
 ./deploy/tests/db_roles_search_path.sh
 ```
 
-Ce test vérifie que `db-roles.sh` reste sûr quand `veilix_app` a placé des fonctions ou des opérateurs piégés dans la base : le script et `copy-db.sh` ne cherchent les fonctions que dans `pg_catalog`, le superutilisateur n'exécute donc jamais de code créé par l'API. Il vérifie aussi que `veilix_api` lit et écrit les lignes, y compris celles de tables créées après coup ou recréées par une restauration, sans pouvoir créer, modifier, vider ou supprimer une table, un schéma ou une fonction.
+Ce test vérifie que `db-roles.sh` reste sûr quand `veilix_app` a placé des fonctions ou des opérateurs piégés dans la base : le script et `copy-db.sh` ne cherchent les fonctions que dans `pg_catalog`, le superutilisateur n'exécute donc jamais de code créé par l'API. Il vérifie aussi que `veilix_api` lit et écrit les lignes, y compris celles de tables créées après coup ou recréées par une restauration, sans pouvoir créer, modifier, vider ou supprimer une table, un schéma ou une fonction, ni réécrire `alembic_version` ou créer un objet temporaire.
 
 ```bash
 ./deploy/tests/copy_db_tls.sh
 ```
 
-Ce test, sans Docker (un faux `docker` enregistre les appels), vérifie que `copy-db.sh` transmet `PGSSLMODE=require` à chaque connexion vers l'ancienne base, refuse avant toute connexion une adresse en `sslmode=disable`, `allow` ou `prefer` (y compris encodée ou répétée), accepte `verify-full`, et n'autorise une copie sans TLS qu'avec `COPY_DB_LOCAL=1`.
+Ce test, sans Docker (un faux `docker` enregistre les appels), vérifie que `copy-db.sh` transmet `PGSSLMODE=require` à chaque connexion vers l'ancienne base, refuse avant toute connexion une adresse en `sslmode=disable`, `allow` ou `prefer` (y compris encodée ou répétée), accepte `verify-full`, n'autorise une copie sans TLS qu'avec `COPY_DB_LOCAL=1`, restaure en `veilix_app` (jamais en superutilisateur, jamais par `--role`) et refuse de lire l'ancienne base tant que ce rôle n'existe pas.
 
 ```bash
 ./deploy/tests/caddy_api.sh

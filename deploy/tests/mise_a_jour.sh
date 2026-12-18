@@ -54,7 +54,7 @@ if [ "$1" = heads ]; then
 fi
 current="$(psql "$DATABASE_URL" -tAc "select version_num from alembic_version" 2>/dev/null || true)"
 if [ -z "$current" ]; then
-	psql -q -v ON_ERROR_STOP=1 "$DATABASE_URL" -c "create table alembic_version (version_num varchar(32) primary key); insert into alembic_version values ('0031_base'); create table comptes (id serial primary key, email text not null)"
+	psql -q -v ON_ERROR_STOP=1 "$DATABASE_URL" -c "create table if not exists alembic_version (version_num varchar(32) primary key); insert into alembic_version values ('0031_base'); create table comptes (id serial primary key, email text not null)"
 	current=0031_base
 fi
 if [ "$current" = 0031_base ] && [ "$target" = 0032_nouvelle ]; then

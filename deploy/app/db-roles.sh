@@ -20,10 +20,12 @@ fi
 	printf '\\set api_pw %s\n' "$api_password"
 	cat <<'SQL'
 SET search_path = pg_catalog, pg_temp;
+SET client_min_messages = warning;
 SELECT 'CREATE ROLE veilix_app' WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'veilix_app') \gexec
 ALTER ROLE veilix_app WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD :'pw';
 ALTER DATABASE veilix OWNER TO veilix_app;
 ALTER SCHEMA public OWNER TO veilix_app;
+CREATE TABLE IF NOT EXISTS public.alembic_version (version_num varchar(32) NOT NULL, CONSTRAINT alembic_version_pkc PRIMARY KEY (version_num));
 SELECT pg_catalog.format('ALTER TABLE public.%I OWNER TO veilix_app', tablename) FROM pg_tables WHERE schemaname = 'public' AND tableowner <> 'veilix_app' \gexec
 SELECT pg_catalog.format('ALTER SEQUENCE public.%I OWNER TO veilix_app', sequencename) FROM pg_sequences WHERE schemaname = 'public' AND sequenceowner <> 'veilix_app' \gexec
 SELECT pg_catalog.format('ALTER VIEW public.%I OWNER TO veilix_app', viewname) FROM pg_views WHERE schemaname = 'public' AND viewowner <> 'veilix_app' \gexec
@@ -39,6 +41,9 @@ GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA public TO veilix_api;
 ALTER DEFAULT PRIVILEGES FOR ROLE veilix_app GRANT USAGE ON SCHEMAS TO veilix_api;
 ALTER DEFAULT PRIVILEGES FOR ROLE veilix_app GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO veilix_api;
 ALTER DEFAULT PRIVILEGES FOR ROLE veilix_app GRANT USAGE, SELECT, UPDATE ON SEQUENCES TO veilix_api;
+REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON public.alembic_version FROM veilix_api;
+REVOKE TEMPORARY ON DATABASE veilix FROM PUBLIC;
+GRANT TEMPORARY ON DATABASE veilix TO veilix_app;
 REVOKE CONNECT ON DATABASE postgres FROM PUBLIC;
 REVOKE CONNECT ON DATABASE template1 FROM PUBLIC;
 ALTER ROLE veilix PASSWORD NULL;
