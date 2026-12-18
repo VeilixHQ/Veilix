@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from app.core.rate_limit import enforce_daily_limit
-from app.core.security import get_current_key, get_current_key_id_str, require_key_header
+from app.core.security import get_current_key, get_current_key_id_str, is_token_request, mask_email, require_key_header
 from app.db.session import get_db
 from app.models.alias import Alias
 from app.models.custom_domain import CustomDomain
@@ -13,7 +13,8 @@ from app.services import domain_service
 router = APIRouter(tags=["Domains"])
 
 
-def _response(db: Session, domain: CustomDomain) -> dict:
+def _response(db: Session, domain: CustomDomain, masked: bool = False) -> dict:
+    destination = domain_service.catch_all_destination(domain) if domain.catch_all else None
     return {
         "id": domain.id,
         "domain": domain.domain,
@@ -22,15 +23,15 @@ def _response(db: Session, domain: CustomDomain) -> dict:
         "last_checked_at": domain.last_checked_at,
         "dns_failing": domain.verified_at is not None and (domain.dns_failures or 0) > 0,
         "catch_all": bool(domain.catch_all),
-        "catch_all_destination": domain_service.catch_all_destination(domain) if domain.catch_all else None,
+        "catch_all_destination": mask_email(destination) if masked else destination,
         "aliases": db.query(Alias).filter(Alias.domain_id == domain.id).count(),
         "records": domain_service.required_records(domain),
     }
 
 
 @router.get("/domains", response_model=list[DomainResponse])
-def list_all(key: Key = Depends(get_current_key), db: Session = Depends(get_db)):
-    return [_response(db, domain) for domain in domain_service.list_domains(db, key)]
+def list_all(key: Key = Depends(get_current_key), via_token: bool = Depends(is_token_request), db: Session = Depends(get_db)):
+    return [_response(db, domain, masked=via_token) for domain in domain_service.list_domains(db, key)]
 
 
 @router.post("/domains", response_model=DomainResponse, dependencies=[Depends(require_key_header)])

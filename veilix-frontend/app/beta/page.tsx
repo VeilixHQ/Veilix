@@ -210,7 +210,7 @@ export default function BetaPage() {
               <p className="wait-card__text wait-card__text--spaced">Plus besoin d&apos;invitation : créez votre clé et profitez de 14 jours d&apos;essai.</p>
               <ButtonLink href="/access?mode=new" size="lg">Essayer 14 jours</ButtonLink>
             </div>
-          ) : <LaunchWaitlist />}
+          ) : <LaunchWaitlist lang={lang} />}
         </div>
       </main>
 

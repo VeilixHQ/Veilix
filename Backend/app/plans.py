@@ -1,9 +1,14 @@
 from dataclasses import dataclass
 
 from app.core.config import ADMIN_KEY_IDS
-from app.core.keys import stored_key_id
+from app.core.keys import is_stored_form, stored_key_id
 
-ADMIN_KEYS = {stored_key_id(k.strip()) for k in ADMIN_KEY_IDS.split(",") if k.strip()}
+
+def _admin_entry(value: str) -> str:
+    return value.lower() if is_stored_form(value) else stored_key_id(value)
+
+
+ADMIN_KEYS = {_admin_entry(k.strip()) for k in ADMIN_KEY_IDS.split(",") if k.strip()}
 
 PLAN_QUOTAS = {
     "credits": 0,

@@ -622,3 +622,100 @@ def test_domaine_d_un_autre_inutilisable(client, emails, dns, mailgun_domaines, 
     assert db.query(CustomDomain).one().catch_all is False
     assert db.query(Alias).filter(Alias.domain_id.isnot(None)).count() == 0
     assert len(mailgun_domaines) == appels_avant
+
+
+def _domaine_perdu(client, db, ancien, dns, emails):
+    domaine = domaine_verifie(client, ancien, dns)
+    destination_confirmee(client, ancien, emails, "ancien@example.com")
+    cree = client.post("/alias", headers=entetes(ancien), json={"destination_email": "ancien@example.com", "domain_id": domaine["id"], "local_part": "contact"})
+    assert cree.status_code == 200, cree.text
+    dns.clear()
+    for jour in range(1, 4):
+        domain_service.reverify_domains(db, domain_service._utc_now() + timedelta(days=jour, minutes=jour))
+    db.expire_all()
+    assert db.get(CustomDomain, domaine["id"]).verified_at is None
+    return domaine, cree.json()
+
+
+def test_le_nouveau_titulaire_d_un_domaine_recupere_ses_adresses(client, emails, dns, mailgun_domaines, db):
+    ancien = inscrire(client, plan="pack")
+    _, alias_ancien = _domaine_perdu(client, db, ancien, dns, emails)
+    nouveau = inscrire(client, plan="pack")
+    destination_confirmee(client, nouveau, emails, "nouveau@example.org")
+    repris = domaine_verifie(client, nouveau, dns)
+    db.expire_all()
+    assert db.get(Alias, alias_ancien["id"]) is None
+    pris = client.post("/alias", headers=entetes(nouveau), json={"destination_email": "nouveau@example.org", "domain_id": repris["id"], "local_part": "contact"})
+    libre = client.post("/alias", headers=entetes(nouveau), json={"destination_email": "nouveau@example.org", "domain_id": repris["id"], "local_part": "libre"})
+    assert (pris.status_code, libre.status_code) == (200, 200)
+    emails.clear()
+    assert recevoir(client, "contact@exemple.fr").json() == {"status": "forwarded"}
+    assert [e["to"] for e in emails] == ["nouveau@example.org"]
+    assert [a["alias_email"] for a in client.get("/alias", headers=entetes(ancien)).json() if a["domain_id"] is not None] == []
+
+
+def test_une_adresse_d_une_ancienne_reclamation_n_est_pas_acceptee(client, emails, dns, mailgun_domaines, db):
+    from app.core.keys import stored_key_id
+    from app.models.key import Key
+    from app.services import recipient_service
+
+    ancien = inscrire(client, plan="pack")
+    _domaine_perdu(client, db, ancien, dns, emails)
+    nouveau = inscrire(client, plan="pack")
+    proprietaire = db.query(Key).filter(Key.key_id == stored_key_id(nouveau)).one()
+    db.add(CustomDomain(key_id=proprietaire.id, domain="exemple.fr", verification_token="c" * 32, verified_at=domain_service._utc_now()))
+    db.commit()
+    assert recipient_service.decide(db, "contact@exemple.fr").accept is False
+
+
+def test_catch_all_plein_refuse_des_la_session_smtp(client, emails, dns, mailgun_domaines, db, monkeypatch):
+    from app.services import recipient_service
+
+    monkeypatch.setattr(config, "CATCH_ALL_MAX_ALIASES_PER_KEY", 1)
+    cle = inscrire(client, plan="pack")
+    catch_all_actif(client, cle, emails, dns)
+    assert recevoir(client, "premier@exemple.fr", expediteur="Mallory <m@attaquant.example>").json() == {"status": "forwarded"}
+    assert recipient_service.decide(db, "premier@exemple.fr").accept is True
+    assert recipient_service.decide(db, "client-legitime@exemple.fr").accept is False
+
+
+def test_verification_dns_ne_garde_pas_de_connexion_a_la_base(client, dns, mailgun_domaines, monkeypatch):
+    from app.db.session import engine
+
+    cle = inscrire(client, plan="pack")
+    domaine = ajouter(client, cle).json()
+    tenues = []
+
+    def resolution_lente(nom, type_):
+        tenues.append((engine.pool.checkedout(), type_))
+        return None
+
+    monkeypatch.setattr(domain_service, "_resolve", resolution_lente)
+    reponse = client.post(f"/domains/{domaine['id']}/verify", headers=entetes(cle))
+    assert reponse.status_code == 200
+    assert reponse.json()["lookup_failed"] is True
+    assert tenues == [(0, "TXT")]
+
+
+def test_controle_periodique_sans_connexion_tenue_pendant_le_dns(client, dns, mailgun_domaines, db, monkeypatch):
+    from app.db.session import engine
+
+    cle = inscrire(client, plan="pack")
+    domaine_verifie(client, cle, dns)
+    tenues = []
+    reel = domain_service._resolve
+
+    def mesurer(nom, type_):
+        tenues.append(engine.pool.checkedout())
+        return reel(nom, type_)
+
+    monkeypatch.setattr(domain_service, "_resolve", mesurer)
+    db.close()
+    from app.db.session import SessionLocal
+
+    session = SessionLocal()
+    try:
+        assert domain_service.reverify_domains(session, domain_service._utc_now() + timedelta(days=2)) == 1
+    finally:
+        session.close()
+    assert tenues and max(tenues) == 0, tenues

@@ -2,7 +2,7 @@ import hashlib
 import hmac
 import logging
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from fastapi import BackgroundTasks, HTTPException
 from sqlalchemy.exc import IntegrityError
@@ -19,6 +19,7 @@ logger = logging.getLogger("veilix.launch")
 
 BATCH_SIZE = 300
 LEAVE_TOKEN_PATTERN = re.compile(r"([0-9]{1,12})\.[0-9a-f]{32}")
+CONFIRM_TTL = timedelta(days=7)
 
 
 def opens_at() -> datetime | None:
@@ -53,9 +54,40 @@ def is_open(now: datetime) -> bool:
     return not signup_open(now)
 
 
-def leave_token(record: LaunchSignup) -> str:
-    digest = hmac.new((config.HMAC_SECRET or "").encode(), f"launch-leave:{record.id}:{record.email_hmac}".encode(), hashlib.sha256).hexdigest()
+def _signed_token(purpose: str, record: LaunchSignup) -> str:
+    digest = hmac.new((config.HMAC_SECRET or "").encode(), f"{purpose}:{record.id}:{record.email_hmac}".encode(), hashlib.sha256).hexdigest()
     return f"{record.id}.{digest[:32]}"
+
+
+def leave_token(record: LaunchSignup) -> str:
+    return _signed_token("launch-leave", record)
+
+
+def confirm_token(record: LaunchSignup) -> str:
+    return _signed_token("launch-confirm", record)
+
+
+def confirm_url(record: LaunchSignup) -> str:
+    return f"{config.FRONTEND_URL}/beta?inscription={confirm_token(record)}"
+
+
+def _record_for(db: Session, token: str, expected) -> LaunchSignup | None:
+    match = LEAVE_TOKEN_PATTERN.fullmatch(token or "")
+    if not match:
+        return None
+    record = db.get(LaunchSignup, int(match.group(1)))
+    if not record or not hmac.compare_digest(expected(record), token):
+        return None
+    return record
+
+
+def _expired(record: LaunchSignup, now: datetime) -> bool:
+    return record.confirmed_at is None and record.created_at <= now - CONFIRM_TTL
+
+
+def purge_unconfirmed(db: Session, now: datetime) -> None:
+    db.query(LaunchSignup).filter(LaunchSignup.confirmed_at.is_(None), LaunchSignup.created_at <= now - CONFIRM_TTL).delete(synchronize_session=False)
+    db.commit()
 
 
 def leave_url(record: LaunchSignup) -> str:
@@ -63,7 +95,7 @@ def leave_url(record: LaunchSignup) -> str:
 
 
 def count(db: Session) -> int:
-    return db.query(LaunchSignup).count()
+    return db.query(LaunchSignup).filter(LaunchSignup.confirmed_at.isnot(None)).count()
 
 
 def _send_waitlist_confirmation(address: str, day: datetime | None, leave_link: str) -> None:
@@ -71,6 +103,13 @@ def _send_waitlist_confirmation(address: str, day: datetime | None, leave_link: 
         email_service.send_launch_waitlist(address, day, leave_link)
     except Exception as exc:
         logger.error("Envoi de la confirmation de liste d'attente impossible : %s", type(exc).__name__)
+
+
+def _send_confirm_request(address: str, link: str) -> None:
+    try:
+        email_service.send_launch_confirm(address, link)
+    except Exception as exc:
+        logger.error("Envoi de la demande de confirmation de liste d'attente impossible : %s", type(exc).__name__)
 
 
 def signup(db: Session, email: str, consent: bool, tasks: BackgroundTasks) -> bool:
@@ -81,9 +120,10 @@ def signup(db: Session, email: str, consent: bool, tasks: BackgroundTasks) -> bo
         raise HTTPException(status_code=409, detail="Veilix est ouvert : la liste d'attente est close.")
     address = email.strip()
     digest = hash_email(seat_identity(address))
+    purge_unconfirmed(db, now)
     if db.query(LaunchSignup).filter(LaunchSignup.email_hmac == digest).first():
         return False
-    record = LaunchSignup(email=seal_service(db, LAUNCH_SIGNUP_EMAIL, address), email_hmac=digest, consent_at=now, created_at=now)
+    record = LaunchSignup(email=seal_service(db, LAUNCH_SIGNUP_EMAIL, address), email_hmac=digest, consent_at=now, created_at=now, confirmed_at=None)
     db.add(record)
     try:
         db.commit()
@@ -91,16 +131,30 @@ def signup(db: Session, email: str, consent: bool, tasks: BackgroundTasks) -> bo
         db.rollback()
         return False
     db.refresh(record)
+    tasks.add_task(_send_confirm_request, address, confirm_url(record))
+    return True
+
+
+def confirm(db: Session, token: str, tasks: BackgroundTasks) -> bool:
+    record = _record_for(db, token, confirm_token)
+    if not record:
+        return False
+    if record.confirmed_at is not None:
+        return True
+    now = now_utc()
+    if _expired(record, now):
+        return False
+    record.confirmed_at = now
+    record.consent_at = now
+    db.commit()
+    address = unseal_service(db, LAUNCH_SIGNUP_EMAIL, record.email)
     tasks.add_task(_send_waitlist_confirmation, address, opens_at(), leave_url(record))
     return True
 
 
 def leave(db: Session, token: str) -> bool:
-    match = LEAVE_TOKEN_PATTERN.fullmatch(token or "")
-    if not match:
-        return False
-    record = db.get(LaunchSignup, int(match.group(1)))
-    if not record or not hmac.compare_digest(leave_token(record), token):
+    record = _record_for(db, token, leave_token)
+    if not record:
         return False
     db.delete(record)
     db.commit()
@@ -110,8 +164,9 @@ def leave(db: Session, token: str) -> bool:
 def notify_launch(db: Session, now: datetime) -> int:
     if not config.LAUNCH_NOTIFY_ENABLED or not signup_open(now):
         return 0
+    purge_unconfirmed(db, now)
     sent = 0
-    for record in db.query(LaunchSignup).order_by(LaunchSignup.id).limit(BATCH_SIZE).all():
+    for record in db.query(LaunchSignup).filter(LaunchSignup.confirmed_at.isnot(None)).order_by(LaunchSignup.id).limit(BATCH_SIZE).all():
         address = unseal_service(db, LAUNCH_SIGNUP_EMAIL, record.email)
         try:
             email_service.send_launch_open(address, f"{config.FRONTEND_URL}/pricing", stage(now) == "public_beta")
