@@ -56,6 +56,8 @@ test('renouveler la clé remplace la clé du navigateur et impose un nouveau moy
   const confirm = page.getByRole('alertdialog', { name: /^Renouveler votre clé d’accès/ })
   await expect(confirm).toBeVisible()
   await expect(confirm).toContainText('vos clés d’API sont révoquées')
+  await expect(confirm).toContainText('le catch-all de vos domaines est désactivé')
+  await expect(confirm).toContainText('un avis est envoyé à votre adresse de contact et à vos boîtes confirmées')
   await confirm.getByRole('button', { name: 'Renouveler', exact: true }).click()
 
   const recovery = page.getByRole('dialog', { name: 'Créez un nouveau moyen de récupération' })
@@ -286,6 +288,7 @@ test('le renouvellement de clé est traduit en anglais', async ({ page, api, pag
   await page.goto('/settings?onglet=securite')
   await page.getByRole('button', { name: 'Renew my key' }).click()
   await expect(page.getByRole('alertdialog', { name: 'Renew your access key?' })).toBeVisible()
+  await expect(page.getByRole('alertdialog', { name: 'Renew your access key?' })).toContainText('a notice is sent to your contact address and your confirmed inboxes')
   await page.getByRole('button', { name: 'Renew', exact: true }).click()
   await expect(page.getByRole('dialog', { name: 'Create a new recovery method' })).toBeVisible()
   expect(pageErrors).toEqual([])

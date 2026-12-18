@@ -306,6 +306,23 @@ def test_les_tests_refusent_une_base_hors_de_l_espace_de_test(base):
     assert "veilix_test" in resultat.stderr
 
 
+@pytest.mark.parametrize("hote", ["db.example", "10.0.0.5", "veilix-prod-db"])
+def test_les_tests_refusent_une_base_sur_un_serveur_distant(hote):
+    resultat = _charger_les_reglages_de_test(TEST_DATABASE_URL=f"postgresql://veilix:secret@{hote}:5432/veilix_test")
+    assert resultat.returncode != 0
+    assert "TEST_DATABASE_ALLOW_REMOTE" in resultat.stderr
+
+
+def test_les_tests_acceptent_un_serveur_distant_designe_explicitement():
+    resultat = _charger_les_reglages_de_test(TEST_DATABASE_URL="postgresql://veilix:secret@db.example:5432/veilix_test", TEST_DATABASE_ALLOW_REMOTE="1")
+    assert resultat.returncode == 0, resultat.stderr
+
+
+@pytest.mark.parametrize("url", ["postgresql://veilix:secret@localhost:5432/veilix_test", "postgresql://veilix:secret@[::1]:5432/veilix_test", "postgresql://veilix@/veilix_test?host=/var/run/postgresql"])
+def test_les_tests_acceptent_une_base_locale(url):
+    assert _charger_les_reglages_de_test(TEST_DATABASE_URL=url).returncode == 0
+
+
 @pytest.mark.parametrize("base", ["veilix_test", "veilix_test_comp", "veilix_test_gw1"])
 def test_les_tests_acceptent_les_bases_veilix_test(base):
     assert _charger_les_reglages_de_test(TEST_DATABASE_URL=f"postgresql://veilix:secret@127.0.0.1:5432/{base}").returncode == 0

@@ -37,9 +37,10 @@ def _own_domain(db: Session, local: str, address: str) -> Decision:
 
 
 def _customer_domain(db: Session, local: str, address: str, name: str) -> Decision:
-    if domain_service.find_verified(db, name) is None:
+    verified = domain_service.find_verified(db, name)
+    if verified is None:
         return RELAY_DENIED
-    if local in ROLE_LOCAL_PARTS or _known_alias(db, address):
+    if local in ROLE_LOCAL_PARTS or db.query(Alias.id).filter(Alias.alias_email == address, Alias.domain_id == verified.id).first() is not None:
         return ACCEPT
     return ACCEPT if inbound_service.catch_all_domain(db, address) is not None else UNKNOWN
 

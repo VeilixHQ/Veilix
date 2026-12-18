@@ -8,6 +8,7 @@ from app.services import beta_service
 from app.services.access_service import revoke_code
 from tests.conftest import code_d_acces, corps_d_inscription, entetes, inscrire, nouvelle_cle
 from tests.outils_paiement import RETOUR_BETA, abonner, changer_statut, compte_de, inscrire_sans_code, rendre_admin, resilier
+from tests.test_liste_lancement import inscrire_et_confirmer
 
 INVITATION = "lien-de-test"
 
@@ -178,7 +179,7 @@ def test_passage_admin_pendant_le_planificateur_n_envoie_rien_en_double(client, 
 
     monkeypatch.setattr(config, "LAUNCH_AT", None)
     monkeypatch.setattr(config, "PUBLIC_BETA_AT", None)
-    assert client.post("/launch/signup", json={"email": "attente@example.com", "consent": True}).status_code == 202
+    inscrire_et_confirmer(client, emails, "attente@example.com")
     admin = nouvel_admin(client, db)
     monkeypatch.setattr(config, "LAUNCH_AT", beta_service.now_utc() - timedelta(minutes=5))
     monkeypatch.setattr(config, "LAUNCH_NOTIFY_ENABLED", True)
@@ -527,3 +528,57 @@ def test_webhook_stripe_arrete_la_lecture_d_un_corps_sans_longueur_annoncee(stri
     asyncio.run(app(portee, recevoir, envoyer))
     assert reponse["status"] == 413
     assert lus * len(morceau) <= billing.MAX_WEBHOOK_BYTES + len(morceau)
+
+
+def test_place_du_pack_seulement_apres_un_paiement(client, db, lance, stripe):
+    from app.services import pack_service
+    from tests.outils_paiement import envoyer_evenement
+
+    cle = inscrire_sans_code(client)
+    identifiant, client_stripe = abonner(client, db, stripe, cle, "sub_essai", offre="pack", statut="trialing")
+    assert compte_de(db, cle).founder_number is None
+    changer_statut(client, stripe, "sub_essai", identifiant, client_stripe, "active")
+    apres_essai = compte_de(db, cle)
+    assert (apres_essai.founder_number, apres_essai.plan) == (None, "pro")
+    changer_statut(client, stripe, "sub_essai", identifiant, client_stripe, "past_due")
+    assert compte_de(db, cle).founder_number is None
+    assert pack_service.availability(db)["remaining"] == pack_service.PACK_TOTAL
+
+    stripe.abonnements["sub_essai"]["status"] = "active"
+    stripe.facture_payee("sub_essai", intention="pi_essai")
+    reponse = envoyer_evenement(client, "invoice.paid", {"id": "in_1", "customer": client_stripe, "subscription": "sub_essai"})
+    assert reponse.json() == {"status": "updated"}
+    payee = compte_de(db, cle)
+    assert (payee.founder_number, payee.plan, payee.status) == (1, "pack", "active")
+
+
+def test_facture_a_zero_n_attribue_pas_de_place(client, db, lance, stripe):
+    cle = inscrire_sans_code(client)
+    identifiant, client_stripe = abonner(client, db, stripe, cle, "sub_zero", offre="pack", statut="trialing")
+    stripe.facture_payee("sub_zero", montant=0)
+    changer_statut(client, stripe, "sub_zero", identifiant, client_stripe, "active")
+    assert compte_de(db, cle).founder_number is None
+
+
+def test_abonnement_a_un_prix_inconnu_n_ouvre_pas_le_compte(client, db, lance, stripe):
+    from tests.outils_paiement import envoyer_evenement
+
+    cle = inscrire_sans_code(client)
+    assert compte_de(db, cle).status == "pending_payment"
+    assert client.post("/billing/checkout", headers=entetes(cle), json={"plan": "pro", "interval": "monthly"}).status_code == 200
+    compte = compte_de(db, cle)
+    stripe.abonnement("sub_autre", compte.stripe_customer_id, "price_autre_produit_a_1_euro", statut="active")
+    objet = {"id": "sub_autre", "customer": compte.stripe_customer_id, "metadata": {}}
+    assert envoyer_evenement(client, "customer.subscription.created", objet).status_code == 200
+    compte = compte_de(db, cle)
+    assert (compte.status, compte.plan) == ("pending_payment", "pro")
+
+
+def test_pack_bascule_vers_un_prix_inconnu_perd_le_pack(client, db, lance, stripe):
+    cle = inscrire_sans_code(client)
+    identifiant, client_stripe = abonner(client, db, stripe, cle, "sub_pack", offre="pack")
+    assert compte_de(db, cle).founder_number == 1
+    stripe.abonnements["sub_pack"]["items"]["data"][0]["price"]["id"] = "price_ancien_moins_cher"
+    changer_statut(client, stripe, "sub_pack", identifiant, client_stripe, "active")
+    compte = compte_de(db, cle)
+    assert (compte.founder_number, compte.plan, compte.status) == (None, "pro", "pending_payment")

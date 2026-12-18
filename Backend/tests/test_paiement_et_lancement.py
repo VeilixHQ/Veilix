@@ -238,6 +238,9 @@ def test_numero_du_pack_attribue_au_premier_paiement_apres_l_essai(client, db, l
     envoyer_evenement(client, "checkout.session.completed", {"client_reference_id": str(identifiant), "customer": "cus_1", "subscription": "sub_8"})
     stripe.abonnements["sub_8"]["status"] = "active"
     envoyer_evenement(client, "customer.subscription.updated", {"id": "sub_8", "customer": "cus_1", "metadata": {"veilix_key": str(identifiant)}})
+    assert cle_en_base(db, cle).founder_number is None
+    stripe.facture_payee("sub_8")
+    envoyer_evenement(client, "invoice.paid", {"id": "in_1", "customer": "cus_1", "subscription": "sub_8"})
     assert cle_en_base(db, cle).founder_number == 1
     stripe.abonnements["sub_8"]["status"] = "past_due"
     envoyer_evenement(client, "customer.subscription.updated", {"id": "sub_8", "customer": "cus_1", "metadata": {"veilix_key": str(identifiant)}})

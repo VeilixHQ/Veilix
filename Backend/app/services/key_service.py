@@ -1,11 +1,25 @@
+import logging
+from datetime import datetime, timezone
+
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from fastapi import HTTPException
 from app import plans
+from app.models.alias import Alias
 from app.models.api_token import ApiToken
+from app.models.custom_domain import CustomDomain
+from app.models.destination import DestinationVerification
 from app.models.key import Key
 from app.models.recovery import RecoveryMethod
+from app.core import rate_limit
+from app.core.envelope import contact_of
 from app.core.keys import stored_key_id, is_stored_form
+from app.services import email_service
+from app.services.destination_service import list_destinations
+
+logger = logging.getLogger("veilix.key")
+
+ROTATIONS_PER_DAY = 3
 
 def get_key_by_id(db: Session, key_id: str) -> Key | None:
     if not key_id or is_stored_form(key_id):
@@ -23,16 +37,30 @@ def require_active_key(db: Session, key_id: str) -> Key:
     return key
 
 
-def rotate_key(db: Session, key: Key, new_key_id: str) -> tuple[int, int]:
+def lock_presented_key(db: Session, key: Key) -> Key:
+    presented = key.key_id
+    locked = db.query(Key).filter(Key.id == key.id, Key.key_id == presented).populate_existing().with_for_update().first()
+    if locked is None:
+        db.rollback()
+        raise HTTPException(status_code=401, detail="Clé inconnue")
+    return locked
+
+
+def rotate_key(db: Session, key: Key, new_key_id: str) -> tuple[int, int, int]:
     if key.is_admin or key.key_id in plans.ADMIN_KEYS:
         raise HTTPException(status_code=409, detail="ADMIN_KEY_ROTATION")
     new_stored = stored_key_id(new_key_id)
     if new_stored == key.key_id or db.query(Key.id).filter(Key.key_id == new_stored).first():
         raise HTTPException(status_code=409, detail="KEY_TAKEN")
+    presented = key.key_id
     try:
-        locked = db.query(Key).filter(Key.id == key.id).with_for_update().one()
+        locked = db.query(Key).filter(Key.id == key.id).populate_existing().with_for_update().one()
+        if locked.key_id != presented:
+            db.rollback()
+            raise HTTPException(status_code=409, detail="KEY_CHANGED")
         removed = db.query(RecoveryMethod).filter(RecoveryMethod.key_id == locked.id).delete(synchronize_session=False)
         revoked = db.query(ApiToken).filter(ApiToken.key_id == locked.id).delete(synchronize_session=False)
+        disabled = _evict_previous_holder(db, locked.id)
         locked.key_id = new_stored
         db.commit()
     except IntegrityError:
@@ -41,4 +69,38 @@ def rotate_key(db: Session, key: Key, new_key_id: str) -> tuple[int, int]:
     except Exception:
         db.rollback()
         raise
-    return removed, revoked
+    return removed, revoked, disabled
+
+
+def _evict_previous_holder(db: Session, key_id: int) -> int:
+    db.query(DestinationVerification).filter(
+        DestinationVerification.key_id == key_id, DestinationVerification.verified_at.is_(None)
+    ).update({DestinationVerification.token_hash: None, DestinationVerification.token_expires_at: None}, synchronize_session=False)
+    db.query(Alias).filter(Alias.key_id == key_id).update({Alias.action_epoch: Alias.action_epoch + 1}, synchronize_session=False)
+    return (
+        db.query(CustomDomain)
+        .filter(CustomDomain.key_id == key_id, CustomDomain.catch_all.is_(True))
+        .update({CustomDomain.catch_all: False}, synchronize_session=False)
+    )
+
+
+def limit_rotations(key: Key) -> None:
+    rate_limit.hit("key-rotate-account", str(key.id), ROTATIONS_PER_DAY, 24 * 3600, "Trop de renouvellements. Réessayez demain.")
+
+
+def rotation_notice_recipients(db: Session, key: Key) -> list[str]:
+    addresses = [contact_of(key)] + [item["email"] for item in list_destinations(db, key.id) if item["verified"]]
+    unique: dict[str, str] = {}
+    for address in addresses:
+        if address and address.strip().lower() not in unique:
+            unique[address.strip().lower()] = address.strip()
+    return list(unique.values())
+
+
+def send_rotation_notice(addresses: list[str]) -> None:
+    moment = datetime.now(timezone.utc).replace(tzinfo=None)
+    for address in addresses:
+        try:
+            email_service.send_key_rotated(address, moment)
+        except Exception as exc:
+            logger.error("Envoi de l'avis de renouvellement impossible : %s", type(exc).__name__)

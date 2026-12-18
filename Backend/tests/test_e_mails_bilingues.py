@@ -20,9 +20,11 @@ ENVOIS = {
     "cloture_privee": (lambda a: email_service.send_beta_closing(a, "private", MOMENT), ["1er juillet 2027", "on 1 July 2027"]),
     "cloture_sans_date": (lambda a: email_service.send_beta_closing(a, "public", None), ["prochainement", "soon"]),
     "liste_lancement": (lambda a: email_service.send_launch_waitlist(a, MOMENT, LIEN), ["le 1er juillet 2027", "on 1 July 2027"]),
+    "confirmation_liste_lancement": (lambda a: email_service.send_launch_confirm(a, LIEN), ["7 jours", "7 days"]),
     "ouverture": (lambda a: email_service.send_launch_open(a, LIEN, False), ["open to everyone"]),
     "ouverture_beta": (lambda a: email_service.send_launch_open(a, LIEN, True), ["public beta is open"]),
     "paiement": (lambda a: email_service.send_payment_required(a, LIEN, 90), ["90 jours", "90 days"]),
+    "cle_renouvelee": (lambda a: email_service.send_key_rotated(a, MOMENT), ["1er juillet 2027 à 12:00", "1 July 2027 at 12:00", "support@veilix.fr"]),
 }
 
 

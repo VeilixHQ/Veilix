@@ -3,6 +3,7 @@ from datetime import timedelta
 from app.models.key import Key
 from app.services import beta_service
 from tests.conftest import code_d_acces, corps_d_inscription, entetes, nouvelle_cle
+from tests.test_beta_automatique import RETOUR
 
 
 def test_un_admin_inscrit_avec_un_code_n_est_jamais_beta_testeur(client, db, emails):
@@ -16,7 +17,7 @@ def test_un_admin_inscrit_avec_un_code_n_est_jamais_beta_testeur(client, db, ema
     db.commit()
 
     assert client.get("/beta/me", headers=entetes(cle)).json()["phase"] is None
-    assert client.post("/beta/feedback", headers=entetes(cle), json={}).status_code in (404, 422)
+    assert client.post("/beta/feedback", headers=entetes(cle), json=RETOUR).status_code == 404
 
     emails.clear()
     beta_service.send_reminders(db, maintenant)

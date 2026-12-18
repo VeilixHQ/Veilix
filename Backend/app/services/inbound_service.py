@@ -327,6 +327,9 @@ def catch_all_domain(db: Session, recipient: str):
     owner = db.get(Key, domain.key_id)
     if owner is None or not domain_service.pack_active(owner):
         return None
+    created = db.query(Alias.id).filter(Alias.key_id == owner.id, Alias.label == alias_service.CATCH_ALL_LABEL).count()
+    if created >= config.CATCH_ALL_MAX_ALIASES_PER_KEY:
+        return None
     return domain
 
 

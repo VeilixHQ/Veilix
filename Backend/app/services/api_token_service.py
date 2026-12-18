@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.models.api_token import ApiToken
 from app.models.key import Key
 from app.plans import get_effective_plan, has_pack_features
+from app.services.key_service import lock_presented_key
 
 TOKEN_PREFIX = "vlx_"
 MAX_TOKENS_PER_KEY = 10
@@ -36,6 +37,7 @@ def create_token(db: Session, key: Key, name: str, lifetime_days: int = DEFAULT_
     if lifetime_days not in LIFETIME_DAYS:
         raise HTTPException(status_code=422, detail="TOKEN_LIFETIME")
     _require_pack(key)
+    key = lock_presented_key(db, key)
     if db.query(ApiToken).filter(ApiToken.key_id == key.id).count() >= MAX_TOKENS_PER_KEY:
         raise HTTPException(status_code=403, detail="TOKEN_LIMIT")
     token = TOKEN_PREFIX + secrets.token_urlsafe(32)

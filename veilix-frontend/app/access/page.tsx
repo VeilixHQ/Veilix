@@ -102,6 +102,7 @@ function AccessContent() {
   const [additionalRecovery, setAdditionalRecovery] = useState<RecoveryPayload | null>(null)
   const [fileDownloaded, setFileDownloaded] = useState(false)
   const [fileStored, setFileStored] = useState(false)
+  const [registered, setRegistered] = useState(false)
   const recoveryFileRef = useRef<{ keyId: string; payload: RecoveryPayload; file: Blob; filename: string } | null>(null)
   const canPasskey = usePasskeyAvailable()
   const restoreFileRef = useRef<HTMLInputElement | null>(null)
@@ -156,7 +157,7 @@ function AccessContent() {
       showToast(lang === 'fr' ? 'Mots incorrects, vérifiez votre sauvegarde' : 'Incorrect words, check your backup', 'error')
       return
     }
-    if (needsContact) {
+    if (needsContact && !registered) {
       setStep('contact')
     } else {
       handleFinalize()
@@ -250,23 +251,38 @@ function AccessContent() {
     const additional = additionalOverride === undefined ? additionalRecovery : additionalOverride
     setLoading(true)
     try {
-      const registered = await registerKey(identity.keyId, openSignup ? null : accessCode.trim(), needsContact ? contactEmail.trim() : undefined, recovery, additional)
-      await saveIdentity({ keyId: identity.keyId, createdAt: identity.createdAt }, sharedDevice ? 'shared' : 'personal')
+      if (!registered) {
+        const result = await registerKey(identity.keyId, openSignup ? null : accessCode.trim(), needsContact ? contactEmail.trim() : undefined, recovery, additional)
+        await saveIdentity({ keyId: identity.keyId, createdAt: identity.createdAt }, sharedDevice ? 'shared' : 'personal')
+        setRegistered(true)
+        showToast(lang === 'fr' ? 'Clé créée avec succès' : 'Key created successfully', 'success')
+        if (recovery && result.recovery_saved === false) {
+          showToast(t.access.recoveryNotSaved, 'warning')
+          setRevealed(false)
+          setConfirmWords({})
+          setStep('reveal')
+          return
+        }
+      }
       setIdentity(null)
       setRevealed(false)
       setConfirmWords({})
       recoveryFileRef.current = null
-      showToast(lang === 'fr' ? 'Clé créée avec succès' : 'Key created successfully', 'success')
-      if (recovery && registered.recovery_saved === false) {
-        showToast(lang === 'fr' ? "Moyen de récupération non enregistré : ajoutez-en un dans Paramètres, Récupération." : 'Recovery method not saved: add one in Settings, Recovery.', 'warning')
-      }
       if (openSignup) {
         await goToCheckout()
         return
       }
       router.push(codePhase === 'public' ? '/pricing?paiement=requis' : '/dashboard')
     } catch (error) {
-      if (error instanceof ApiError && error.status === 403) {
+      if (error instanceof ApiError && error.status === 422) {
+        showToast(t.access.recoveryRefused, 'error')
+        recoveryFileRef.current = null
+        setPendingRecovery(null)
+        setAdditionalRecovery(null)
+        setFileDownloaded(false)
+        setFileStored(false)
+        setStep('method')
+      } else if (error instanceof ApiError && error.status === 403) {
         showToast(error.message, 'error')
         setIdentity(null)
         setRevealed(false)
@@ -276,7 +292,9 @@ function AccessContent() {
         setFileDownloaded(false)
         setFileStored(false)
         setStep('code')
-      } else if (error instanceof ApiError && (error.status === 409 || error.status === 429 || error.status === 400)) {
+      } else if (error instanceof ApiError && error.status === 429) {
+        showToast(lang === 'fr' ? 'Trop d’inscriptions en ce moment. Réessayez dans une heure.' : 'Too many signups right now. Try again in an hour.', 'error')
+      } else if (error instanceof ApiError && (error.status === 409 || error.status === 400)) {
         showToast(error.message, 'error')
       } else {
         showToast(lang === 'fr' ? 'Serveur inaccessible. Réessayez plus tard.' : 'Server unreachable. Try again later.', 'error')
@@ -678,8 +696,8 @@ function AccessContent() {
                 </h1>
                 <p className="access-sub pre-line">
                   {lang === 'fr'
-                    ? 'Le fichier contient une clé de déchiffrement, le serveur garde votre clé Veilix chiffrée. L’un sans l’autre ne sert à rien, et vous pouvez révoquer le fichier à tout moment.'
-                    : 'The file holds a decryption key, the server keeps your Veilix key encrypted. One is useless without the other, and you can revoke the file at any time.'}
+                    ? 'Ce fichier suffit à ouvrir votre compte : gardez-le comme un mot de passe. Vous pouvez le révoquer à tout moment.'
+                    : 'This file is enough to open your account: keep it like a password. You can revoke it at any time.'}
                 </p>
               </div>
               <div className="access-card">
@@ -768,6 +786,10 @@ function AccessContent() {
                 </p>
               )}
 
+              {registered && (
+                <Notice tone="warn" role="alert">{t.access.recoveryNotSaved}</Notice>
+              )}
+
               <div className="seed__warning">
                 <Notice tone="err"><span className="pre-line">{t.access.warningText}</span></Notice>
               </div>
@@ -775,9 +797,11 @@ function AccessContent() {
               <Button variant="primary" size="lg" action="confirm" block onClick={() => setStep('confirm')} disabled={!revealed}>
                 {t.access.notedBtn}
               </Button>
-              <button type="button" className="access-text-btn access-text-btn--spaced" onClick={() => setStep('method')}>
-                {lang === 'fr' ? 'Choisir un autre moyen de récupération' : 'Choose another recovery method'}
-              </button>
+              {!registered && (
+                <button type="button" className="access-text-btn access-text-btn--spaced" onClick={() => setStep('method')}>
+                  {lang === 'fr' ? 'Choisir un autre moyen de récupération' : 'Choose another recovery method'}
+                </button>
+              )}
             </div>
           )}
 

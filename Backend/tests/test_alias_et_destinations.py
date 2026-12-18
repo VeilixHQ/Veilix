@@ -219,3 +219,32 @@ def test_renvois_paralleles_respectent_le_delai_entre_deux_envois(client, db, mo
     envoyes.clear()
     _demandes_paralleles(lambda session: destination_service.resend(session, identifiant, empreinte))
     assert envoyes == [destination]
+
+
+def test_l_identifiant_de_boite_n_est_pas_l_empreinte_de_l_adresse(client, emails):
+    premier, second = inscrire(client), inscrire(client)
+    reponses = [client.post("/destinations", headers=entetes(cle), json={"email": "cible@exemple.org"}) for cle in (premier, second)]
+    identifiants = [next(b["id"] for b in r.json() if b["email"] == "cible@exemple.org") for r in reponses]
+    empreinte = hash_email("cible@exemple.org")
+    assert empreinte not in identifiants
+    assert identifiants[0] != identifiants[1]
+    for cle in (premier, second):
+        for route in ("/destinations", "/alias", "/account/export"):
+            assert empreinte not in client.get(route, headers=entetes(cle)).text
+
+
+def test_l_identifiant_de_boite_sert_aux_actions_sur_la_boite(client, emails):
+    cle = inscrire(client)
+    client.post("/destinations", headers=entetes(cle), json={"email": "une@exemple.org"})
+    boites = client.post("/destinations", headers=entetes(cle), json={"email": "deux@exemple.org"}).json()
+    deux = next(b["id"] for b in boites if b["email"] == "deux@exemple.org")
+    apres = client.post(f"/destinations/{deux}/default", headers=entetes(cle)).json()
+    assert next(b for b in apres if b["is_default"])["email"] == "deux@exemple.org"
+    alias = client.post("/alias", headers=entetes(cle), json={"destination_id": deux})
+    assert alias.status_code == 200
+    autre = inscrire(client)
+    assert client.post(f"/destinations/{deux}/default", headers=entetes(autre)).status_code == 404
+    une = next(b["id"] for b in apres if b["email"] == "une@exemple.org")
+    restantes = client.delete(f"/destinations/{une}", headers=entetes(cle)).json()
+    assert [b["email"] for b in restantes] == ["deux@exemple.org"]
+    assert client.delete(f"/destinations/{hash_email('deux@exemple.org')}", headers=entetes(cle)).status_code == 404

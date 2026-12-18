@@ -96,8 +96,8 @@ def _convert_field(db: Session, table: str, column: str, context: str, version_c
         if unseal(db, owner, sealed, V4_VERSION, context=context) != plain:
             raise VerificationError(f"Relecture impossible pour {table}.{column} #{row_id}")
         assignments = f"{column} = :value" + (f", {version_column} = :version" if version_column else "")
-        db.execute(text(f"UPDATE {table} SET {assignments} WHERE id = :id"), {"value": sealed, "version": V4_VERSION, "id": row_id})
-        changed += 1
+        result = db.execute(text(f"UPDATE {table} SET {assignments} WHERE id = :id AND {column} = :old"), {"value": sealed, "version": V4_VERSION, "id": row_id, "old": stored})
+        changed += result.rowcount
     return changed
 
 
@@ -125,8 +125,8 @@ def convert_service(db: Session) -> int:
             sealed = seal_service(db, purpose, plain)
             if unseal_service(db, purpose, sealed) != plain:
                 raise VerificationError(f"Relecture impossible pour {table}.{column} #{row_id}")
-            db.execute(text(f"UPDATE {table} SET {column} = :value WHERE id = :id"), {"value": sealed, "id": row_id})
-            changed += 1
+            result = db.execute(text(f"UPDATE {table} SET {column} = :value WHERE id = :id AND {column} = :old"), {"value": sealed, "id": row_id, "old": stored})
+            changed += result.rowcount
     return changed
 
 

@@ -11,6 +11,7 @@ from app.core import config, webauthn
 from app.models.key import Key
 from app.models.recovery import RecoveryMethod, WebauthnChallenge
 from app.schemas.recovery import RecoveryCreate, UnlockRequest
+from app.services.key_service import lock_presented_key
 
 CHALLENGE_BYTES = 32
 
@@ -29,9 +30,7 @@ def list_methods(db: Session, key: Key) -> list[RecoveryMethod]:
     return db.query(RecoveryMethod).filter(RecoveryMethod.key_id == key.id).order_by(RecoveryMethod.created_at.desc()).all()
 
 
-def add_method(db: Session, key: Key, body: RecoveryCreate) -> RecoveryMethod:
-    if db.query(RecoveryMethod).filter(RecoveryMethod.key_id == key.id).count() >= MAX_METHODS_PER_KEY:
-        raise HTTPException(status_code=403, detail="RECOVERY_LIMIT")
+def _check_public_key(body: RecoveryCreate) -> None:
     if body.kind == "passkey":
         if not body.public_key or body.public_key_alg is None:
             raise HTTPException(status_code=422, detail="PASSKEY_PUBLIC_KEY_REQUIRED")
@@ -39,6 +38,22 @@ def add_method(db: Session, key: Key, body: RecoveryCreate) -> RecoveryMethod:
             webauthn.load_public_key(body.public_key, body.public_key_alg)
         except webauthn.WebauthnError as error:
             raise HTTPException(status_code=422, detail=error.code)
+
+
+def check_new_methods(db: Session, methods: list[RecoveryCreate]) -> None:
+    hashes = [lookup_hash(method.lookup_id) for method in methods]
+    for method in methods:
+        _check_public_key(method)
+    taken = db.query(RecoveryMethod.id).filter(RecoveryMethod.lookup_hash.in_(hashes)).first() if hashes else None
+    if len(set(hashes)) != len(hashes) or taken:
+        raise HTTPException(status_code=422, detail="RECOVERY_EXISTS")
+
+
+def add_method(db: Session, key: Key, body: RecoveryCreate) -> RecoveryMethod:
+    key = lock_presented_key(db, key)
+    if db.query(RecoveryMethod).filter(RecoveryMethod.key_id == key.id).count() >= MAX_METHODS_PER_KEY:
+        raise HTTPException(status_code=403, detail="RECOVERY_LIMIT")
+    _check_public_key(body)
     label = (body.label or "").strip()[:64] or None
     if db.query(RecoveryMethod.id).filter(RecoveryMethod.lookup_hash == lookup_hash(body.lookup_id)).first():
         raise HTTPException(status_code=409, detail="RECOVERY_EXISTS")
@@ -133,7 +148,7 @@ def unlock(db: Session, body: UnlockRequest) -> RecoveryMethod:
         raise HTTPException(status_code=404, detail="RECOVERY_UNKNOWN")
     if record.kind == "passkey" and record.public_key:
         _verify_passkey(db, record, body)
-    elif needs_renewal(record) and config.PASSKEY_LEGACY_ACCEPTED_UNTIL and _now() >= config.PASSKEY_LEGACY_ACCEPTED_UNTIL:
+    elif needs_renewal(record) and (config.PASSKEY_LEGACY_ACCEPTED_UNTIL is None or _now() >= config.PASSKEY_LEGACY_ACCEPTED_UNTIL):
         raise HTTPException(status_code=410, detail="PASSKEY_RENEWAL_EXPIRED")
     record.last_used_at = _now()
     db.commit()
