@@ -3,6 +3,7 @@ import logging
 import re
 import secrets
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 
 import dns.exception
 import dns.resolver
@@ -185,8 +186,21 @@ def _resolve(name: str, kind: str) -> list[str] | None:
     return [str(rdata) for rdata in answers]
 
 
+def _detached(db: Session, domain: CustomDomain) -> SimpleNamespace:
+    copy = SimpleNamespace(
+        domain=domain.domain,
+        verification_token=domain.verification_token,
+        dkim_selector=domain.dkim_selector,
+        dkim_public_key=domain.dkim_public_key,
+    )
+    db.commit()
+    return copy
+
+
 def dns_status(domain: CustomDomain) -> dict:
     txt = _resolve(f"{VERIFICATION_HOST}.{domain.domain}", "TXT")
+    if txt is None:
+        return {"ownership": False, "receiving": False, "sending": False, "lookup_failed": True}
     mx = _resolve(domain.domain, "MX")
     expected = f"{VERIFICATION_PREFIX}{domain.verification_token}"
     ownership = bool(txt) and any(value.strip() == expected for value in txt)
@@ -244,7 +258,8 @@ def verify_domain(db: Session, key: Key, domain_id: int) -> tuple[CustomDomain, 
     _require_enabled()
     domain = get_domain(db, key, domain_id)
     ensure_dkim(db, domain)
-    status = dns_status(domain)
+    status = dns_status(_detached(db, domain))
+    domain = get_domain(db, key, domain_id)
     if domain.verified_at is None and _complete(status) and _verified_elsewhere(db, domain.domain, key.id):
         raise HTTPException(status_code=409, detail="DOMAIN_TAKEN")
     was_verified = domain.verified_at is not None
@@ -358,7 +373,7 @@ def reverify_domains(db: Session, now: datetime | None = None) -> int:
         .all()
     )
     for domain in due:
-        status = dns_status(domain)
+        status = dns_status(_detached(db, domain))
         event = _apply_status(domain, status, now)
         db.commit()
         if event:
