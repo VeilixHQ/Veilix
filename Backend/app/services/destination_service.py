@@ -261,7 +261,22 @@ def forget_delivery_health(db: Session, key_id: int) -> None:
         db.delete(health)
 
 
+def public_id(key_id: int, email_hmac: str) -> str:
+    return hash_email(f"dest-id:{key_id}:{email_hmac}")[:32]
+
+
 def list_destinations(db: Session, key_id: int) -> list[dict]:
+    return [{name: value for name, value in item.items() if name != "email_hmac"} for item in _entries(db, key_id)]
+
+
+def resolve_id(db: Session, key_id: int, destination_id: str) -> str:
+    for item in _entries(db, key_id):
+        if item["id"] == destination_id:
+            return item["email_hmac"]
+    raise HTTPException(status_code=404, detail="DESTINATION_NOT_FOUND")
+
+
+def _entries(db: Session, key_id: int) -> list[dict]:
     records = {r.email_hmac: r for r in db.query(DestinationVerification).filter(DestinationVerification.key_id == key_id).all()}
     counts = dict(
         db.query(Alias.email_hmac, func.count(Alias.id)).filter(Alias.key_id == key_id).group_by(Alias.email_hmac).all()
@@ -273,7 +288,8 @@ def list_destinations(db: Session, key_id: int) -> list[dict]:
         if not email:
             continue
         result.append({
-            "id": email_hmac,
+            "id": public_id(key_id, email_hmac),
+            "email_hmac": email_hmac,
             "email": email,
             "verified": bool(record and record.verified_at),
             "is_default": bool(record and record.is_default),
@@ -332,8 +348,8 @@ def add_destination(db: Session, key_id: int, email: str, limit: int | None) -> 
     destination = validate_destination(db, email)
     email_hmac = hash_email(destination)
     _serialize(db, key_id, email_hmac)
-    known = list_destinations(db, key_id)
-    if limit is not None and email_hmac not in {item["id"] for item in known} and len(known) >= limit:
+    known = _entries(db, key_id)
+    if limit is not None and email_hmac not in {item["email_hmac"] for item in known} and len(known) >= limit:
         raise HTTPException(status_code=403, detail="DESTINATION_LIMIT")
     had_default = any(item["is_default"] for item in known)
     request_confirmation(db, key_id, destination, email_hmac)
@@ -362,9 +378,9 @@ def remove_destination(db: Session, key_id: int, email_hmac: str) -> None:
 
 
 def _promote_default(db: Session, key_id: int) -> None:
-    successor = next((item for item in list_destinations(db, key_id) if item["is_default"]), None)
+    successor = next((item for item in _entries(db, key_id) if item["is_default"]), None)
     if successor is not None:
-        set_default(db, key_id, successor["id"])
+        set_default(db, key_id, successor["email_hmac"])
 
 
 def resend(db: Session, key_id: int, email_hmac: str) -> None:
