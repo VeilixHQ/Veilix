@@ -51,13 +51,11 @@
 .compare-head { max-width: 62ch; }
 .compare-head .ui-lead { margin-top: var(--s-4); }
 .compare { width: 100%; margin-top: var(--s-8); border-collapse: collapse; font-size: var(--t-sm); }
-.compare th, .compare td { padding: var(--s-4); text-align: left; vertical-align: top; line-height: 1.6; border-bottom: 1px solid var(--line); }
+.compare th, .compare td { padding: var(--s-4); text-align: left; vertical-align: top; line-height: 1.6; text-wrap: pretty; border-bottom: 1px solid var(--line); }
 .compare thead th { font-size: var(--t-xs); font-weight: 600; color: var(--ink-2); border-bottom-color: var(--line-strong); }
 .compare tbody th { width: 28%; font-weight: 600; color: var(--ink); }
 .compare td { color: var(--ink-2); }
 .compare__good { color: var(--ink); background: var(--veil-1); }
-.compare__cell { display: flex; gap: 8px; align-items: flex-start; }
-.compare__good svg { width: 16px; height: 16px; flex: none; margin-top: 4px; color: var(--ok); }
 .compare thead th:last-child { background: var(--veil-1); color: var(--ink); border-radius: var(--r-sm) var(--r-sm) 0 0; }
 @media (max-width: 1024px) {
   .safety { grid-template-columns: repeat(2, minmax(0, 1fr)); }
