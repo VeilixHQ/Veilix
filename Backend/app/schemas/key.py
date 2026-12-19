@@ -32,6 +32,7 @@ class RotateKeyRequest(BaseModel):
 class RotateKeyResponse(BaseModel):
     recovery_methods_removed: int
     api_tokens_revoked: int
+    catch_alls_disabled: int = 0
 
 class VerifyKeyResponse(BaseModel):
     exists: bool

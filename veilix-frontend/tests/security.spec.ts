@@ -54,11 +54,32 @@ function expectStrictPolicy(policy: string) {
   const scriptSrc = policy.split(';').map(part => part.trim()).find(part => part.startsWith('script-src ')) ?? ''
   expect(scriptSrc).toMatch(/'nonce-[A-Za-z0-9+/=]{16,}'/)
   expect(scriptSrc).not.toContain("'unsafe-inline'")
+  expect(directive(policy, 'img-src')).toEqual(["'self'", 'blob:', 'data:'])
+  expect(directive(policy, 'font-src')).toEqual(["'self'"])
+  expect(directive(policy, 'manifest-src')).toEqual(["'self'"])
+  expect(directive(policy, 'frame-src')).toEqual(["'none'"])
+  expect(directive(policy, 'worker-src')).toEqual(["'none'"])
+  expect(directive(policy, 'media-src')).toEqual(["'none'"])
+  expect(directive(policy, 'style-src-attr')).toEqual(["'unsafe-inline'"])
+  expect(directive(policy, 'style-src').filter(source => source !== "'unsafe-inline'")).toEqual(["'self'"])
+  const known = ['default-src', 'script-src', 'style-src', 'style-src-attr', 'font-src', 'img-src', 'connect-src', 'manifest-src', 'frame-src', 'worker-src', 'media-src', 'object-src', 'base-uri', 'form-action', 'frame-ancestors', 'upgrade-insecure-requests']
+  expect(directivesOf(policy).map(part => part.split(/\s+/)[0]).filter(name => !known.includes(name))).toEqual([])
 }
+
+const SECURITY_HEADERS: Record<string, string> = {
+  'x-frame-options': 'DENY',
+  'x-content-type-options': 'nosniff',
+  'referrer-policy': 'no-referrer',
+  'cross-origin-opener-policy': 'same-origin',
+  'strict-transport-security': 'max-age=31536000; includeSubDomains',
+}
+
+const BLOCKED_FEATURES = ['camera', 'microphone', 'geolocation', 'payment', 'usb', 'serial', 'hid', 'display-capture', 'browsing-topics', 'bluetooth']
 
 async function expectInert(page: Page) {
   expect(await page.evaluate(() => (window as { __xss?: number }).__xss)).toBeUndefined()
   await expect(page.locator('img[src="x"], svg[onload], [onerror], [onload]')).toHaveCount(0)
+  expect(await page.locator('script').evaluateAll(nodes => nodes.filter(node => (node.textContent ?? '').includes('window.__xss=1') && !(node.textContent ?? '').includes('self.__next')).length)).toBe(0)
   const hrefs = await page.locator('[href], [src], [action], [formaction]').evaluateAll(nodes => nodes.flatMap(node => ['href', 'src', 'action', 'formaction'].map(name => node.getAttribute(name) ?? '')))
   expect(hrefs.filter(value => /^\s*javascript:/i.test(value))).toEqual([])
 }
@@ -91,11 +112,51 @@ test.describe('données hostiles renvoyées par l’API', () => {
     await serve(page, '/pgp', { configured: true, enabled: true, protect_headers: true, fingerprint: `ABCD${SVG}`, user_ids: [`Camille ${IMG}`], expires_at: null })
     await serve(page, '/api-tokens', [{ id: 1, name: IMG, prefix: 'vlx_abcd', created_at: '2026-11-10T09:00:00Z', expires_at: '2027-02-08T09:00:00Z', last_used_on: null }])
     await serve(page, '/recovery', [{ id: 1, kind: 'passkey', label: SCRIPT, created_at: '2026-11-10T09:00:00Z', last_used_at: null }])
+    await page.route(url => url.origin === API_ORIGIN && url.pathname === '/key/me', route => route.fulfill({
+      status: 200,
+      headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' },
+      contentType: 'application/json',
+      body: JSON.stringify({ plan: 'pack', status: 'active', credits: 0, aliases_used: 3, alias_quota: null, destinations_used: 2, destination_limit: 10, created_at: '2026-11-01', badges: [], custom_domains_available: true }),
+    }))
+    await serve(page, '/domains', [{ id: 1, domain: `exemple${SVG}.fr`, verified: false, verified_at: null, last_checked_at: null, dns_failing: false, catch_all: false, catch_all_destination: null, aliases: 0, records: [{ type: 'TXT', name: `_veilix${IMG}`, value: SCRIPT, priority: null, purpose: 'ownership' }] }])
     await page.goto('/settings')
     await expect(page.getByText(`camille${IMG}@exemple.fr`).first()).toBeVisible()
+    await expect(page.getByText(`Camille ${IMG}`)).toBeVisible()
+    await expect(page.getByText(`exemple${SVG}.fr`).first()).toBeVisible()
     await expectInert(page)
     await page.goto('/settings?onglet=securite')
     await expect(page.getByRole('heading', { name: 'Clé d’accès' })).toBeVisible()
+    await expect(page.locator('.set-list__name', { hasText: IMG })).toBeVisible()
+    await expect(page.locator('.set-list__name', { hasText: SCRIPT })).toBeVisible()
+    await expectInert(page)
+  })
+
+  test('l’administration les affiche comme du texte', async ({ page }) => {
+    const phase = { open: true, capacity: 50, seats_taken: 1, waiting: 0, invited: 1, registered: 1, ends_at: null, opens_at: null, invite_url: `https://veilix.fr/beta?code=${SVG}` }
+    await serve(page, '/admin/beta', {
+      phases: { private: phase },
+      public_beta: { at: null, ends_at: null, open: false, signups: 0, awaiting_card: 0, trialing: 0, paying: 0, ended: 0, with_alias: 0, aliases: 0 },
+      launch: { at: null, opens_at: null, stage: 'closed', waitlist: 0, notify_enabled: false, billing_ready: false, signup_open: false },
+      metrics: { testers: 1 },
+      testers: [{ code_id: 7, phase: 'private', code_status: 'used', created_at: '2026-11-01T09:00:00Z', expires_at: '2026-12-01T09:00:00Z', used_at: null, contact: `camille${IMG}@exemple.fr`, key_id: 3, key_status: 'active', suspension_reason: null, feedback_due_at: null, reminded_at: null, feedback_count: 1, aliases: 0 }],
+    })
+    await serve(page, '/admin/beta/feedback', [{ id: 1, key_id: 3, submitted_at: '2026-11-10T09:00:00Z', is_final: false, answers: { [`question${SVG}`]: SCRIPT, liste: [IMG, LINK] } }])
+    await page.goto('/admin')
+    await expect(page.getByText(`camille${IMG}@exemple.fr`)).toBeVisible()
+    await expect(page.getByText(SCRIPT)).toBeVisible()
+    await expect(page.getByText(`question${SVG}`)).toBeVisible()
+    await expect(page.getByText(`https://veilix.fr/beta?code=${SVG}`)).toBeVisible()
+    await expectInert(page)
+  })
+
+  test('un message d’erreur hostile de l’API s’affiche comme du texte', async ({ page }) => {
+    await page.route(url => url.origin === API_ORIGIN && url.pathname === '/alias', route => route.request().method() === 'POST'
+      ? route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, contentType: 'application/json', body: JSON.stringify({ detail: `Refus ${IMG}` }) })
+      : route.fallback())
+    await page.goto('/dashboard')
+    await expect(page.locator('.alias-row')).toHaveCount(HOSTILE_ALIASES.length)
+    await page.getByRole('button', { name: 'Nouvel alias' }).first().click()
+    await expect(page.getByText(`Refus ${IMG}`)).toBeVisible()
     await expectInert(page)
   })
 })
@@ -142,6 +203,18 @@ test.describe('politique de sécurité du contenu', () => {
       expect(policy, path).toContain("form-action 'none'")
     }
   })
+
+  for (const path of ['/', '/dashboard', '/access', '/api/status', '/blog/rss.xml', '/page-inexistante', '/vlx-mark.svg', '/robots.txt', '/_next/static/inexistant.js', '/_next/image?url=%2Fvlx-mark.svg&w=64&q=75', '/favicon.ico']) {
+    test(`${path} porte les en-têtes de sécurité`, async ({ request }) => {
+      const headers = (await request.get(path, { maxRedirects: 0 })).headers()
+      for (const [name, value] of Object.entries(SECURITY_HEADERS)) expect(headers[name], `${path} ${name}`).toBe(value)
+      expect(headers['content-security-policy'] ?? '', path).toContain("default-src 'none'")
+      expect(headers['content-security-policy'] ?? '', path).toContain("frame-ancestors 'none'")
+      const permissions = (headers['permissions-policy'] ?? '').split(',').map(part => part.trim())
+      for (const feature of BLOCKED_FEATURES) expect(permissions, `${path} ${feature}`).toContain(`${feature}=()`)
+      expect(headers['cross-origin-resource-policy'], path).toBe(path === '/vlx-mark.svg' ? 'cross-origin' : 'same-origin')
+    })
+  }
 
   test('les styles en ligne ne sont autorisés qu’en attribut', () => {
     const environment = process.env as Record<string, string | undefined>
@@ -277,4 +350,36 @@ test.describe('requêtes qui portent l’identifiant de clé', () => {
       expect(reached).toEqual([])
     })
   }
+})
+
+test('l’enregistrement de la clé ne suit pas une redirection renvoyée par l’API', async ({ page, api }) => {
+  void api
+  const target = new URL('/vol-de-cle', test.info().project.use.baseURL ?? 'http://localhost:3100').toString()
+  const reached: string[] = []
+  page.on('request', request => {
+    if (new URL(request.url()).pathname === '/vol-de-cle') reached.push(`${request.method()} ${request.postData() ?? ''}`)
+  })
+  let redirected = 0
+  await page.route(url => url.origin === API_ORIGIN && url.pathname === '/key/register', route => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    redirected += 1
+    return route.fulfill({ status: 307, headers: { location: target, 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } })
+  })
+  await page.goto('/access?mode=new')
+  await page.waitForLoadState('networkidle')
+  await page.getByRole('checkbox', { name: /J’accepte les conditions d’utilisation/ }).check()
+  await page.getByRole('button', { name: 'Créer ma clé' }).click()
+  await expect(page.getByRole('heading', { name: 'Comment retrouver votre accès ?' })).toBeVisible()
+  const more = page.getByRole('button', { name: /Autres options/ })
+  if (await more.isVisible()) await more.click()
+  await page.getByRole('button', { name: /Fichier de récupération/ }).click()
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: /^Télécharger le fichier$/ }).click()
+  await download
+  await page.getByRole('checkbox', { name: /J’ai rangé ce fichier en lieu sûr/ }).check()
+  await page.getByRole('button', { name: 'Continuer' }).click()
+  await expect.poll(() => redirected).toBeGreaterThan(0)
+  await expect(page.getByText('Serveur inaccessible. Réessayez plus tard.')).toBeVisible()
+  await page.waitForLoadState('networkidle')
+  expect(reached).toEqual([])
 })

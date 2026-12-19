@@ -20,7 +20,7 @@ export function PackUpsell({ lang, title, desc }: { lang: Lang; title: string; d
   )
 }
 
-export function CopyButton({ value, lang }: { value: string; lang: Lang }) {
+export function CopyButton({ value, lang, sensitive = false }: { value: string; lang: Lang; sensitive?: boolean }) {
   const t = FT[lang].settings
-  return <UiCopyButton value={value} label={t.copy} copiedLabel={t.copied} />
+  return <UiCopyButton value={value} label={t.copy} copiedLabel={t.copied} sensitive={sensitive} />
 }

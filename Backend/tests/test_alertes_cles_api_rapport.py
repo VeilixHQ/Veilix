@@ -73,7 +73,7 @@ def test_pas_d_alerte_pendant_l_apprentissage_ni_pour_un_domaine_connu(client, e
 ])
 def test_expediteur_appris_avec_l_ancienne_regle_reste_connu(client, emails, db, expediteur, ancien_domaine, domaine):
     cle, alias = alias_confirme(client, emails)
-    db.add(AliasSender(alias_id=alias["id"], domain_hmac=hash_email(f"sender-domain:{ancien_domaine}"), first_seen_at=maintenant() - timedelta(days=30)))
+    db.add(AliasSender(alias_id=alias["id"], domain_hmac=hash_email(f"sender-domain:{ancien_domaine}")))
     db.commit()
     vieillir(db, alias["id"])
     assert recevoir(client, alias["alias_email"], expediteur=expediteur).json() == {"status": "forwarded"}
@@ -110,8 +110,10 @@ def test_preferences_enregistrees(client):
     assert reponse.json()["leak_alerts"] is False and reponse.json()["weekly_digest"] is True
 
 
-def test_cle_api_creee_utilisable_puis_revoquee(client, db):
+def test_cle_api_creee_utilisable_puis_revoquee(client, db, emails):
     cle = inscrire(client, plan="pack")
+    assert client.post("/destinations", headers=entetes(cle), json={"email": "alice@example.com"}).status_code == 200
+    client.post("/destination/confirm", json={"token": jeton_de(lien_de_confirmation(emails[-1]))})
     cree = client.post("/api-tokens", headers=entetes(cle), json={"name": "Script"}).json()
     jeton = cree["token"]
     assert jeton.startswith("vlx_") and cree["prefix"] == jeton[:12]
@@ -183,7 +185,9 @@ def test_jeton_api_refuse_sur_les_routes_reservees_a_la_cle(client, db, stripe, 
     assert client.get("/alias", headers=bearer).status_code == 200
 
     reponse = client.request(methode.upper(), chemin.format(moyen=moyen["id"], jeton=cree["id"]), headers=bearer, json=corps)
-    assert reponse.status_code in (401, 403, 422)
+    detail = reponse.json()["detail"]
+    entete_exigee = reponse.status_code == 422 and [erreur["loc"] for erreur in detail] == [["header", "X-Veilix-Key-Id"]]
+    assert entete_exigee or (reponse.status_code, detail) == (403, "KEY_REQUIRED"), reponse.text
     db.expire_all()
     assert db.query(Key).count() == 1
     assert db.query(RecoveryMethod).count() == 1

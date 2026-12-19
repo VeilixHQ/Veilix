@@ -65,6 +65,10 @@ def _cost(size: int, lines: int) -> int:
     return size * COST_PER_BYTE + lines * COST_PER_LINE
 
 
+def _breaks(content: bytes) -> int:
+    return content.count(b"\n") + content.count(b"\r") - content.count(b"\r\n")
+
+
 def _declared_size(mail_options: list[str]) -> int:
     for option in mail_options:
         name, _, value = option.partition("=")
@@ -139,12 +143,18 @@ def _recover(db: Session, recipient: str, origin: str, message_id: str) -> None:
 
 def _process_dsn(db: Session, delivery: stalwart_service.Delivery, recipient: str, token: str) -> dict:
     direct = stalwart_service.direct_bounce(recipient)
+    if delivery.envelope_sender:
+        logger.info("Avis de non-remise avec une enveloppe d'expéditeur non vide : ignoré.")
+        return {"status": "ignored"}
     events = stalwart_service.dsn_events(delivery.parsed.message, delivery.raw, token, direct)
     refusals = [] if direct else stalwart_service.relay_refusals(delivery.parsed.message, delivery.raw, token)
+    delivered = [] if direct else stalwart_service.relay_deliveries(delivery.parsed.message, delivery.raw, token)
+    if delivered:
+        relay_service.forget_delivered(db, delivered)
     if not events and not refusals:
-        return {"status": "ignored"}
+        return {"status": "delivered" if delivered else "ignored"}
     key = mailgun.message_key(_identity(delivery), recipient, "dsn", False)
-    state = mailgun.claim_message(key)
+    state = mailgun.claim_message(key, stalwart_service.dsn_origin(delivery.parsed.message, delivery.raw))
     if state == mailgun.DONE:
         return {"status": "duplicate"}
     if state == mailgun.BUSY:
@@ -188,6 +198,8 @@ def deliver(envelope_sender: str, recipients: list[str], raw: bytes) -> bool:
         for recipient in dict.fromkeys(delivery.recipients):
             try:
                 _process_recipient(db, delivery, recipient)
+            except inbound_service.Throttled:
+                logger.info("Message d'un expéditeur non authentifié abandonné : limite de transfert atteinte.")
             except inbound_service.Deferred:
                 deferred = True
                 logger.info("Message différé : limite de débit atteinte ou traitement concurrent.")
@@ -232,7 +244,11 @@ class _Handler:
 
     async def handle_DATA(self, server, session, envelope):
         content = envelope.original_content
-        cost = _cost(len(content), content.count(b"\n"))
+        cost = _cost(len(content), _breaks(content))
+        if cost > MEMORY_BUDGET_BYTES:
+            self.release(server)
+            logger.warning("Message trop complexe pour la réception interne : refusé.")
+            return TOO_COMPLEX
         if not self.budget.resize(server.reserved, cost):
             self.release(server)
             logger.info("Réception interne saturée : message différé.")
@@ -308,6 +324,7 @@ class _Receiver(SMTP):
                 if piece.startswith(b"."):
                     piece = piece[1:]
             line_start = piece.endswith(b"\r\n")
+            lines += piece.count(b"\n") + piece.count(b"\r") - 2 * piece.count(b"\r\n")
             if refusal:
                 continue
             if len(data) + len(piece) > self.data_size_limit:

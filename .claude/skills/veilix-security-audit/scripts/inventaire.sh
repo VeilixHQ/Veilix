@@ -22,7 +22,6 @@ mkdir -p "$SORTIE"
 classer() {
   local f="$1"
   case "$f" in
-    *.png|*.jpg|*.jpeg|*.gif|*.ico|*.webp|*.woff|*.woff2|*.ttf|*.otf|*.pdf) echo binaires ;;
     Backend/tests/*) echo tests ;;
     .github/*|*/Dockerfile|*Dockerfile*|*.dockerignore|docker-compose*.yml|Backend/alembic.ini|Backend/pytest.ini|Backend/.python-version|veilix-frontend/eslint.config.mjs|veilix-frontend/postcss.config.mjs|veilix-frontend/tsconfig.json|.claude/*) echo infra-ci ;;
     *requirements*.txt|*package.json|*package-lock.json|*.env.example|.gitignore|*/.gitignore|.gitattributes) echo dependances-secrets ;;
@@ -41,9 +40,26 @@ mkdir -p "$SORTIE/domaines"
 : > "$SORTIE/inventaire.tsv"
 : > "$SORTIE/non-attribues.txt"
 
+binaire() {
+  [ -f "$1" ] && [ -s "$1" ] && ! LC_ALL=C grep -Iq . -- "$1"
+}
+
 cd "$RACINE"
 while IFS= read -r -d '' fichier; do
-  domaine=$(classer "$fichier")
+  case "$fichier" in
+    *$'\n'*|*$'\t'*)
+      echo "Refus : un fichier suivi a un nom qui contient une tabulation ou un retour à la ligne." >&2
+      exit 2
+      ;;
+  esac
+done < <(git ls-files -z)
+
+while IFS= read -r -d '' fichier; do
+  if binaire "$fichier"; then
+    domaine=binaires
+  else
+    domaine=$(classer "$fichier")
+  fi
   if [ -z "$domaine" ]; then
     printf '%s\n' "$fichier" >> "$SORTIE/non-attribues.txt"
   else

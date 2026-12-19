@@ -4,7 +4,17 @@ umask 077
 
 deploy="${VEILIX_DEPLOY:-/opt/veilix/deploy}"
 workdir="${UPDATE_WORKDIR:-/var/lib/veilix-update}"
+recipient="$(sed -n 's/^AGE_RECIPIENT=["'\'']\{0,1\}\([^"'\'']*\).*/\1/p' "$deploy/backup/backup.env" 2>/dev/null || true)"
 declare -A previous=()
+
+keep_dump() {
+	if [ -n "$recipient" ] && age -r "$recipient" -o "$1.age" "$1"; then
+		rm -f "$1"
+		echo "Copie de la base chiffrée pour la clé des sauvegardes : $1.age, effacée après 7 jours." >&2
+	else
+		echo "Copie de la base gardée en clair (AGE_RECIPIENT absent de $deploy/backup/backup.env) : $1, effacée après 7 jours." >&2
+	fi
+}
 
 remember() {
 	local container image
@@ -76,7 +86,7 @@ update_stack() {
 		echo "Migration de $stack ($before vers ${after:-inconnue}) : sauvegarde de la base avant la mise à jour."
 		mkdir -p -m 700 "$workdir"
 		dump="$workdir/$stack-avant-migration.dump"
-		stack_compose exec -T db pg_dump -Fc -U veilix -d veilix > "$dump"
+		stack_compose exec -T db pg_dump -Fc --exclude-table-data=public.relay_copies -U veilix -d veilix > "$dump"
 	fi
 	if ! stack_compose up -d || ! responds "$api" "$web"; then
 		echo "Échec de la mise à jour de $stack : retour aux images précédentes." >&2
@@ -84,8 +94,10 @@ update_stack() {
 		if [ -n "$dump" ] && [ "$(schema_version)" != "$before" ]; then
 			echo "Schéma de $stack modifié par la migration : restauration de la base sauvegardée avant la mise à jour ($dump). Les écritures faites depuis sont perdues." >&2
 			restore_database "$dump"
+			keep_dump "$dump"
 		elif [ -n "$dump" ]; then
-			echo "Schéma de $stack inchangé : base conservée, sauvegarde gardée dans $dump." >&2
+			echo "Schéma de $stack inchangé : base conservée." >&2
+			keep_dump "$dump"
 		fi
 		stack_compose up -d --wait --wait-timeout 180 db
 		stack_compose up -d
@@ -96,6 +108,11 @@ update_stack() {
 	forget
 	echo "$stack à jour."
 }
+
+if [ -d "$workdir" ]; then
+	find "$workdir" -maxdepth 1 -type f -name '*-avant-migration.dump*' -mtime +6 -delete
+fi
+echo "Commit déployé : $(git -c safe.directory='*' -C "$deploy/.." rev-parse HEAD 2>/dev/null || echo inconnu)"
 
 if [ "$#" -gt 0 ]; then
 	[ "$#" -eq 3 ] || { echo "Usage : update-images.sh [<pile> <port api> <port web>]" >&2; exit 2; }

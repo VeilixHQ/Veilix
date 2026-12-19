@@ -80,7 +80,8 @@ jobs:
         run: |
           set -euo pipefail
           KEY=780c24ab83dc432dcefdb32571693a13
-          curl -fsS "https://veilix.fr/$KEY.txt" | grep -qx "$KEY"
+          PUBLIEE=$(curl -fsS "https://veilix.fr/$KEY.txt")
+          grep -qx "$KEY" <<< "$PUBLIEE"
           URLS=$(curl -fsS https://veilix.fr/sitemap.xml | grep -o '<loc>[^<]*</loc>' | sed 's#<loc>##;s#</loc>##' | jq -R . | jq -sc .)
           echo "$URLS"
           BODY=$(jq -nc --arg key "$KEY" --argjson urls "$URLS" '{host:"veilix.fr",key:$key,keyLocation:("https://veilix.fr/"+$key+".txt"),urlList:$urls}')

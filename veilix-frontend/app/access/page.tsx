@@ -22,6 +22,8 @@ import {
 import { ApiError, BetaPhase, BillingInterval, BillingPlan, RecoveryPayload, billing, checkAccessCode, getBetaStatus, getPackAvailability, registerKey, verifyKey } from '@/lib/api'
 import { createPasskey, createRecoveryFile, recoveryErrorMessage, saveFile, unlockWithFile, unlockWithPasskey } from '@/lib/recovery'
 import { usePasskeyAvailable } from '@/hooks/usePasskeyAvailable'
+import { goToPayment } from '@/lib/payment'
+import { copySecret } from '@/lib/clipboard'
 import { useSignupOpen } from '@/hooks/useSignupOpen'
 import { T } from '@/lib/translations'
 import { BETA_RIGHTS, BETA_TERMS, EMAIL_PATTERN, betaRhythm } from '@/lib/beta'
@@ -100,6 +102,7 @@ function AccessContent() {
   const [additionalRecovery, setAdditionalRecovery] = useState<RecoveryPayload | null>(null)
   const [fileDownloaded, setFileDownloaded] = useState(false)
   const [fileStored, setFileStored] = useState(false)
+  const [registered, setRegistered] = useState(false)
   const recoveryFileRef = useRef<{ keyId: string; payload: RecoveryPayload; file: Blob; filename: string } | null>(null)
   const canPasskey = usePasskeyAvailable()
   const restoreFileRef = useRef<HTMLInputElement | null>(null)
@@ -154,7 +157,7 @@ function AccessContent() {
       showToast(lang === 'fr' ? 'Mots incorrects, vérifiez votre sauvegarde' : 'Incorrect words, check your backup', 'error')
       return
     }
-    if (needsContact) {
+    if (needsContact && !registered) {
       setStep('contact')
     } else {
       handleFinalize()
@@ -198,7 +201,7 @@ function AccessContent() {
       const plan: BillingPlan = effectivePlan === 'pack' ? 'pack' : 'pro'
       const interval: BillingInterval = effectivePlan === 'pro-monthly' ? 'monthly' : 'yearly'
       const { url } = await billing.checkout(plan, interval)
-      window.location.assign(url)
+      goToPayment(url)
     } catch (error) {
       showToast(error instanceof ApiError ? error.message : (lang === 'fr' ? 'Paiement indisponible, réessayez depuis la page Tarifs.' : 'Payment unavailable, try again from the Pricing page.'), 'error')
       router.push('/pricing?paiement=requis')
@@ -248,19 +251,38 @@ function AccessContent() {
     const additional = additionalOverride === undefined ? additionalRecovery : additionalOverride
     setLoading(true)
     try {
-      const registered = await registerKey(identity.keyId, openSignup ? null : accessCode.trim(), needsContact ? contactEmail.trim() : undefined, recovery, additional)
-      await saveIdentity({ keyId: identity.keyId, createdAt: identity.createdAt }, sharedDevice ? 'shared' : 'personal')
-      showToast(lang === 'fr' ? 'Clé créée avec succès' : 'Key created successfully', 'success')
-      if (recovery && registered.recovery_saved === false) {
-        showToast(lang === 'fr' ? "Moyen de récupération non enregistré : ajoutez-en un dans Paramètres, Récupération." : 'Recovery method not saved: add one in Settings, Recovery.', 'warning')
+      if (!registered) {
+        const result = await registerKey(identity.keyId, openSignup ? null : accessCode.trim(), needsContact ? contactEmail.trim() : undefined, recovery, additional)
+        await saveIdentity({ keyId: identity.keyId, createdAt: identity.createdAt }, sharedDevice ? 'shared' : 'personal')
+        setRegistered(true)
+        showToast(lang === 'fr' ? 'Clé créée avec succès' : 'Key created successfully', 'success')
+        if (recovery && result.recovery_saved === false) {
+          showToast(t.access.recoveryNotSaved, 'warning')
+          setRevealed(false)
+          setConfirmWords({})
+          setStep('reveal')
+          return
+        }
       }
+      setIdentity(null)
+      setRevealed(false)
+      setConfirmWords({})
+      recoveryFileRef.current = null
       if (openSignup) {
         await goToCheckout()
         return
       }
       router.push(codePhase === 'public' ? '/pricing?paiement=requis' : '/dashboard')
     } catch (error) {
-      if (error instanceof ApiError && error.status === 403) {
+      if (error instanceof ApiError && error.status === 422) {
+        showToast(t.access.recoveryRefused, 'error')
+        recoveryFileRef.current = null
+        setPendingRecovery(null)
+        setAdditionalRecovery(null)
+        setFileDownloaded(false)
+        setFileStored(false)
+        setStep('method')
+      } else if (error instanceof ApiError && error.status === 403) {
         showToast(error.message, 'error')
         setIdentity(null)
         setRevealed(false)
@@ -270,7 +292,9 @@ function AccessContent() {
         setFileDownloaded(false)
         setFileStored(false)
         setStep('code')
-      } else if (error instanceof ApiError && (error.status === 409 || error.status === 429 || error.status === 400)) {
+      } else if (error instanceof ApiError && error.status === 429) {
+        showToast(lang === 'fr' ? 'Trop d’inscriptions en ce moment. Réessayez dans une heure.' : 'Too many signups right now. Try again in an hour.', 'error')
+      } else if (error instanceof ApiError && (error.status === 409 || error.status === 400)) {
         showToast(error.message, 'error')
       } else {
         showToast(lang === 'fr' ? 'Serveur inaccessible. Réessayez plus tard.' : 'Server unreachable. Try again later.', 'error')
@@ -336,6 +360,7 @@ function AccessContent() {
         return
       }
       await saveIdentity(restored, sharedDevice ? 'shared' : 'personal')
+      setRestoreWords(Array(12).fill(''))
       showToast(lang === 'fr' ? 'Clé restaurée avec succès' : 'Key restored successfully', 'success')
       router.push('/dashboard')
     } catch {
@@ -671,11 +696,18 @@ function AccessContent() {
                 </h1>
                 <p className="access-sub pre-line">
                   {lang === 'fr'
-                    ? 'Le fichier contient une clé de déchiffrement, le serveur garde votre clé Veilix chiffrée. L’un sans l’autre ne sert à rien, et vous pouvez révoquer le fichier à tout moment.'
-                    : 'The file holds a decryption key, the server keeps your Veilix key encrypted. One is useless without the other, and you can revoke the file at any time.'}
+                    ? 'Ce fichier suffit à ouvrir votre compte : gardez-le comme un mot de passe. Vous pouvez le révoquer à tout moment.'
+                    : 'This file is enough to open your account: keep it like a password. You can revoke it at any time.'}
                 </p>
               </div>
               <div className="access-card">
+                {sharedDevice && (
+                  <Notice tone="warn">
+                    {lang === 'fr'
+                      ? 'Cet appareil est déclaré partagé : le fichier sera enregistré dans ses téléchargements. Déplacez-le sur une clé USB ou dans votre gestionnaire de mots de passe, puis supprimez-le de cet ordinateur.'
+                      : 'This device is marked as shared: the file will be saved to its downloads. Move it to a USB drive or your password manager, then delete it from this computer.'}
+                  </Notice>
+                )}
                 <Button variant={fileDownloaded ? 'secondary' : 'primary'} size="md" action="download" block onClick={handleFileDownload}>
                   {fileDownloaded
                     ? (lang === 'fr' ? 'Télécharger à nouveau' : 'Download again')
@@ -709,7 +741,7 @@ function AccessContent() {
 
               <div className="seed">
                 <ol className="seed__grid" data-hidden={!revealed || undefined} aria-hidden={!revealed || undefined}>
-                  {identity.seedPhrase.split(' ').map((word, i) => (
+                  {(revealed ? identity.seedPhrase.split(' ') : Array<string>(12).fill('••••••')).map((word, i) => (
                     <li key={i} className="seed__word">
                       <span className="seed__index">{i + 1}</span>
                       <span className="seed__text">{word}</span>
@@ -724,7 +756,7 @@ function AccessContent() {
                 )}
               </div>
 
-              {revealed && (
+              {revealed && !sharedDevice && (
                 <Button
                   variant="secondary"
                   action="copy"
@@ -734,14 +766,28 @@ function AccessContent() {
                   state={copiedSeed ? 'success' : 'idle'}
                   successLabel={t.access.copied}
                   onClick={() => {
-                    navigator.clipboard.writeText(identity.seedPhrase)
-                    setCopiedSeed(true)
-                    showToast(lang === 'fr' ? 'Phrase copiée' : 'Phrase copied', 'success')
-                    setTimeout(() => setCopiedSeed(false), 2000)
+                    copySecret(identity.seedPhrase).then(() => {
+                      setCopiedSeed(true)
+                      showToast(lang === 'fr' ? 'Phrase copiée, elle quittera le presse-papiers dans une minute' : 'Phrase copied, it will leave the clipboard in one minute', 'success')
+                      setTimeout(() => setCopiedSeed(false), 2000)
+                    }).catch(() => {
+                      showToast(lang === 'fr' ? 'Copie impossible : recopiez les mots à la main.' : 'Could not copy: write the words down by hand.', 'error')
+                    })
                   }}
                 >
                   {t.access.copyWords}
                 </Button>
+              )}
+              {revealed && sharedDevice && (
+                <p className="access-note">
+                  {lang === 'fr'
+                    ? 'Sur un appareil partagé, la copie est désactivée : notez les mots sur papier.'
+                    : 'On a shared device, copying is turned off: write the words down on paper.'}
+                </p>
+              )}
+
+              {registered && (
+                <Notice tone="warn" role="alert">{t.access.recoveryNotSaved}</Notice>
               )}
 
               <div className="seed__warning">
@@ -751,9 +797,11 @@ function AccessContent() {
               <Button variant="primary" size="lg" action="confirm" block onClick={() => setStep('confirm')} disabled={!revealed}>
                 {t.access.notedBtn}
               </Button>
-              <button type="button" className="access-text-btn access-text-btn--spaced" onClick={() => setStep('method')}>
-                {lang === 'fr' ? 'Choisir un autre moyen de récupération' : 'Choose another recovery method'}
-              </button>
+              {!registered && (
+                <button type="button" className="access-text-btn access-text-btn--spaced" onClick={() => setStep('method')}>
+                  {lang === 'fr' ? 'Choisir un autre moyen de récupération' : 'Choose another recovery method'}
+                </button>
+              )}
             </div>
           )}
 
@@ -791,8 +839,8 @@ function AccessContent() {
                 </h1>
                 <p className="access-sub pre-line">
                   {lang === 'fr'
-                    ? 'Obligatoire pendant la bêta. Elle sert uniquement à vous écrire : rappels de retours, incidents et fin de bêta.'
-                    : 'Required during the beta. It is only used to write to you: feedback reminders, incidents and the end of the beta.'}
+                    ? 'Obligatoire pendant la bêta. Elle sert uniquement à vous écrire au sujet de votre compte : bêta, paiement, alertes sur vos domaines, renouvellement de votre clé.'
+                    : 'Required during the beta. It is only used to write to you about your account: beta, payment, alerts about your domains, renewal of your key.'}
                 </p>
               </div>
 
@@ -809,8 +857,8 @@ function AccessContent() {
 
                 <Notice title={lang === 'fr' ? 'Comment elle est protégée' : 'How it is protected'}>
                   {lang === 'fr'
-                    ? "Elle est chiffrée en AES-256-GCM avant d'être enregistrée, avec une clé propre à votre compte, elle-même chiffrée par une clé conservée à part de la base de données. Le serveur la déchiffre uniquement pour vous envoyer un message. Elle n'est jamais gardée dans votre navigateur."
-                    : 'It is encrypted with AES-256-GCM before being stored, with a key unique to your account, itself encrypted by a key kept apart from the database. The server only decrypts it to send you a message. It is never kept in your browser.'}
+                    ? "Elle est chiffrée en AES-256-GCM avant d'être enregistrée, avec une clé propre à votre compte, elle-même chiffrée par une clé conservée à part de la base de données. Le serveur ne la déchiffre que pour vous écrire, pour l'export de vos données et, pendant la bêta, pour la liste des testeurs consultée par l'équipe Veilix. Elle n'est jamais gardée dans votre navigateur."
+                    : 'It is encrypted with AES-256-GCM before being stored, with a key unique to your account, itself encrypted by a key kept apart from the database. The server only decrypts it to write to you, for the export of your data and, during the beta, for the list of testers viewed by the Veilix team. It is never kept in your browser.'}
                 </Notice>
 
                 <Button variant="primary" size="lg" action="signup" block loading={loading} onClick={() => handleFinalize()} disabled={!EMAIL_PATTERN.test(contactEmail.trim())}>

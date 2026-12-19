@@ -4,12 +4,15 @@ import secrets
 import httpx
 import pytest
 from fastapi import HTTPException
+from sqlalchemy import text
 
 from app.core import config, envelope, kek
 from app.core.encryption import encrypt
 from app.core.keys import stored_key_id
+from app.db.session import engine
 from app.models.alias import Alias
 from app.models.key import Key
+from app.services import reencryption_service
 from app.services.reencryption_service import convert, remaining
 from tests.conftest import entetes, inscrire, jeton_de, lien_de_confirmation
 from tests.test_reception_et_reponses import recevoir
@@ -282,3 +285,29 @@ def test_migration_0018_convertit_les_anciennes_donnees_au_deploiement(client, d
     assert db.query(Alias).one().destination_email.startswith("v4:")
     assert envelope.contact_of(cle_en_base(db, cle)) == "contact@example.com"
     assert client.get("/alias", headers=entetes(cle)).json()[0]["destination_email"] == "alice@example.com"
+
+
+def test_conversion_n_ecrase_pas_une_valeur_modifiee_pendant_la_conversion(client, db, monkeypatch):
+    cle = inscrire(client)
+    client.post("/alias", headers=entetes(cle), json={"destination_email": "alice@example.com"})
+    alias = db.query(Alias).one()
+    alias.destination_email, alias.key_version = encrypt("alice@example.com")
+    db.commit()
+    proprietaire = alias.key_id
+    nouvelle, _ = envelope.seal(db, proprietaire, "bob@example.com", envelope.ALIAS_DESTINATION)
+    db.commit()
+    sceller = reencryption_service.seal
+    modifiee = []
+
+    def sceller_pendant_une_modification(session, owner, plain, context):
+        if not modifiee:
+            modifiee.append(True)
+            with engine.begin() as connexion:
+                connexion.execute(text("UPDATE aliases SET destination_email = :valeur, key_version = 4 WHERE id = :id"), {"valeur": nouvelle, "id": alias.id})
+        return sceller(session, owner, plain, context)
+
+    monkeypatch.setattr(reencryption_service, "seal", sceller_pendant_une_modification)
+    assert convert(db) == 0
+    db.commit()
+    db.expire_all()
+    assert db.get(Alias, alias.id).destination_email == nouvelle

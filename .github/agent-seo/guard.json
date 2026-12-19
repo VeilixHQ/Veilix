@@ -2,7 +2,7 @@
   "forbidden": [
     {
       "id": "absolu_inviolable",
-      "pattern": "100\\s?%\\s?(inviolable|sécuris\\w*|sûr|anonyme|protégé)|\\binviolable\\b|incassable|inpiratable",
+      "pattern": "100\\s?%\\s?(inviolable|sécuris\\p{L}*|sûr|anonyme|protégé)|\\b(à )?cent pour cent\\b|\\binviolable\\b|incassable|inpiratable",
       "reason": "terme absolu proscrit"
     },
     {
@@ -17,12 +17,12 @@
     },
     {
       "id": "bout_en_bout",
-      "pattern": "chiffr\\w* de bout en bout|end[- ]to[- ]end encrypt",
+      "pattern": "chiffr\\p{L}* de bout en bout|end[- ]to[- ]end encrypt|encrypted end[- ]to[- ]end|\\be2ee?\\b",
       "reason": "le relais traite les messages en clair en mémoire"
     },
     {
       "id": "certification",
-      "pattern": "certifié\\w* (iso|soc|hds|anssi)|\\biso ?27001\\b|\\bsoc ?2\\b|secnumcloud",
+      "pattern": "certifi\\p{L}* (iso|soc|hds|anssi)|\\biso ?27001\\b|\\bsoc ?2\\b|secnumcloud",
       "reason": "aucune certification publiée"
     },
     {
@@ -32,13 +32,13 @@
     },
     {
       "id": "domaines_disponibles",
-      "pattern": "(domaines? personnalisés?|catch-?all).{0,30}(disponibles? (dès )?maintenant|déjà disponibles?)",
+      "pattern": "(domaines? personnalisés?|catch[- ]?all).{0,30}(disponibles? (dès )?maintenant|déjà disponibles?)",
       "reason": "fonction annoncée comme à venir"
     }
   ],
   "signatures": [
     "(généré|rédigé|écrit|créé|produit)e?s? (par|avec|grâce à) (claude|anthropic|chatgpt|une ia|l.ia|une intelligence artificielle)",
-    "co-authored-by",
+    "co[- ]authored[- ]by",
     "claude code",
     "generated with",
     "🤖"
@@ -77,7 +77,10 @@
     ".claude/",
     "CLAUDE.md",
     "veilix-frontend/components/landing/SiteNav.tsx",
-    "veilix-frontend/components/landing/SiteFooter.tsx"
+    "veilix-frontend/components/landing/SiteFooter.tsx",
+    "veilix-frontend/app/action/",
+    "veilix-frontend/components/landing/StatusLink.tsx",
+    "veilix-frontend/components/landing/GithubStarButton.tsx"
   ],
   "denied_names": [
     "^(claude|agents)\\.md$",
@@ -140,6 +143,72 @@
       "id": "import_sensible",
       "pattern": "(\\bfrom\\s*|\\bimport\\s*\\(\\s*|\\brequire\\s*\\(\\s*|^\\s*import\\s*)['\"](@/lib/(api|crypto|hooks|beta|recovery|launch)(['\"/.]|$)|@/hooks/|@/components/settings/|node:|(child_process|fs|net|http|http2|https|os|vm|worker_threads|process|module|dns|tls|dgram|cluster|inspector|v8)(['\"/])|next/(headers|server)(['\"/]))"
     }
+  ],
+  "fichiers_de_donnees": [
+    "veilix-frontend/lib/translations"
+  ],
+  "imports_autorises": {
+    "paquets": [
+      "next",
+      "next/link",
+      "next/image",
+      "next/navigation",
+      "react",
+      "lucide-react"
+    ],
+    "chemins": [
+      "veilix-frontend/app/",
+      "veilix-frontend/components/",
+      "veilix-frontend/lib/seo",
+      "veilix-frontend/lib/translations",
+      "veilix-frontend/lib/blog",
+      "veilix-frontend/lib/plans",
+      "veilix-frontend/lib/pricing-faq",
+      "veilix-frontend/public/"
+    ],
+    "chemins_interdits": [
+      "veilix-frontend/app/api/",
+      "veilix-frontend/components/settings/",
+      "veilix-frontend/components/dashboard/",
+      "veilix-frontend/lib/api",
+      "veilix-frontend/lib/crypto",
+      "veilix-frontend/lib/hooks",
+      "veilix-frontend/lib/beta",
+      "veilix-frontend/lib/recovery",
+      "veilix-frontend/lib/launch",
+      "veilix-frontend/hooks/"
+    ]
+  },
+  "liens_autorises": [
+    "veilix.fr",
+    "schema.org",
+    "www.w3.org",
+    "github.com/VeilixHQ",
+    "github.com/anonaddy",
+    "github.com/simple-login",
+    "github.com/mozilla/fx-private-relay",
+    "x.com/VeilixHQ",
+    "discord.gg/Cfze5qmvhV",
+    "gouv.fr",
+    "cnil.fr",
+    "europa.eu",
+    "legifrance.gouv.fr",
+    "haveibeenpwned.com",
+    "simplelogin.io",
+    "addy.io",
+    "proton.me",
+    "relay.firefox.com",
+    "monitor.mozilla.org",
+    "duckduckgo.com",
+    "10minutemail.com",
+    "www.scaleway.com",
+    "www.hetzner.com",
+    "blog.cloudflare.com",
+    "www.gnu.org",
+    "uiverse.io",
+    "www.techradar.com",
+    "www.journaldugeek.com",
+    "www.clubic.com"
   ],
   "secrets": [
     {

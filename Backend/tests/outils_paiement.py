@@ -77,10 +77,14 @@ class FauxStripe:
             "metadata": {},
             "items": {"data": [{"price": {"id": prix}, "current_period_end": fin or int(time.time()) + 14 * 86400}]},
         }
+        if statut == "active":
+            facture = f"in_auto_{identifiant}"
+            self.factures[facture] = {"id": facture, "amount_paid": 4800, "payment_intent": f"pi_auto_{identifiant}", "status": "paid"}
+            self.abonnements[identifiant]["latest_invoice"] = facture
         return self.abonnements[identifiant]
 
     def facture_payee(self, abonnement, montant=4800, intention="pi_1"):
-        identifiant = f"in_{len(self.factures) + 1}"
+        identifiant = f"in_{sum(1 for nom in self.factures if not nom.startswith('in_auto_')) + 1}"
         self.factures[identifiant] = {"id": identifiant, "amount_paid": montant, "payment_intent": intention, "status": "paid"}
         self.abonnements[abonnement]["latest_invoice"] = identifiant
         return identifiant

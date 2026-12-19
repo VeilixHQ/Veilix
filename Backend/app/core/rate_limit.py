@@ -1,5 +1,6 @@
 import hashlib
 import hmac
+import ipaddress
 import math
 import secrets
 
@@ -8,42 +9,57 @@ from sqlalchemy import text
 
 from app.core.config import HMAC_SECRET
 from app.core.limiter import rate_bucket
+from app.core.owners import owner_hash
 from app.db.session import engine
 
 DAILY_LIMIT = 100
 DAILY_WINDOW_SECONDS = 24 * 3600
 PURGE_ONE_IN = 200
 PURGE_AFTER_SECONDS = 2 * 24 * 3600
+COARSE_GRAIN_SECONDS = 3600
+ACCOUNT_SCOPES = {
+    "daily": "key",
+    "fwd-sender-hour": "alias",
+    "fwd-provider-hour": "alias",
+    "fwd-alias-hour": "alias",
+    "fwd-sender-day": "key",
+    "fwd-provider-day": "key",
+    "fwd-key-day": "key",
+    "reply-key-hour": "key",
+    "reply-key-day": "key",
+    "forward-failure-notice": "key",
+    "reply-failure-notice": "key",
+    "dest-pending-removed": "key",
+    "dest-confirm-key": "key",
+    "catch-all-sender-day": "domain",
+    "catch-all-domain-day": "domain",
+}
 
-_HIT = text(
-    """
-    INSERT INTO rate_limits (bucket, window_start, hits)
-    VALUES (:bucket, now(), 1)
+_START = "CASE WHEN :grain > 0 THEN to_timestamp(floor(extract(epoch FROM now()) / NULLIF(:grain, 0)) * :grain) ELSE now() END"
+_EXPIRED = "rate_limits.window_start <= now() - make_interval(secs => :window)"
+_UPSERT = f"""
+    INSERT INTO rate_limits (bucket, window_start, hits, expires_at, owner_hash)
+    VALUES (:bucket, {_START}, 1, {_START} + make_interval(secs => :window), :owner)
     ON CONFLICT (bucket) DO UPDATE SET
-        hits = CASE WHEN rate_limits.window_start <= now() - make_interval(secs => :window)
-                    THEN 1 ELSE rate_limits.hits + 1 END,
-        window_start = CASE WHEN rate_limits.window_start <= now() - make_interval(secs => :window)
-                            THEN now() ELSE rate_limits.window_start END
-    RETURNING hits, EXTRACT(EPOCH FROM (window_start + make_interval(secs => :window) - now()))
-    """
+        hits = CASE WHEN {_EXPIRED} THEN 1 ELSE rate_limits.hits + 1 END,
+        window_start = CASE WHEN {_EXPIRED} THEN EXCLUDED.window_start ELSE rate_limits.window_start END,
+        expires_at = CASE WHEN {_EXPIRED} THEN EXCLUDED.expires_at
+                          ELSE rate_limits.window_start + make_interval(secs => :window) END
+"""
+_HIT = text(
+    _UPSERT
+    + "    RETURNING hits, EXTRACT(EPOCH FROM (window_start + make_interval(secs => :window) - now()))\n"
 )
 _RESERVE = text(
-    """
-    INSERT INTO rate_limits (bucket, window_start, hits)
-    VALUES (:bucket, now(), 1)
-    ON CONFLICT (bucket) DO UPDATE SET
-        hits = CASE WHEN rate_limits.window_start <= now() - make_interval(secs => :window)
-                    THEN 1 ELSE rate_limits.hits + 1 END,
-        window_start = CASE WHEN rate_limits.window_start <= now() - make_interval(secs => :window)
-                            THEN now() ELSE rate_limits.window_start END
-    WHERE rate_limits.window_start <= now() - make_interval(secs => :window) OR rate_limits.hits < :limit
-    RETURNING window_start
-    """
+    _UPSERT
+    + f"    WHERE {_EXPIRED} OR rate_limits.hits < :limit\n"
+    + "    RETURNING window_start\n"
 )
 _RELEASE = text(
     "UPDATE rate_limits SET hits = hits - 1 WHERE bucket = :bucket AND window_start = :window_start AND hits > 0"
 )
-_PURGE = text("DELETE FROM rate_limits WHERE window_start < now() - make_interval(secs => :age)")
+_PURGE = text("DELETE FROM rate_limits WHERE expires_at < now() OR window_start < now() - make_interval(secs => :age)")
+_FORGET = text("DELETE FROM rate_limits WHERE owner_hash = ANY(:owners)")
 _PEEK = text(
     "SELECT hits FROM rate_limits WHERE bucket = :bucket AND window_start > now() - make_interval(secs => :window)"
 )
@@ -54,9 +70,38 @@ def _bucket(scope: str, identifier: str) -> str:
     return f"{scope}:{digest[:40]}"
 
 
+def _grain(scope: str, window_seconds: int) -> int:
+    if scope not in ACCOUNT_SCOPES:
+        return 0
+    return min(window_seconds, COARSE_GRAIN_SECONDS)
+
+
+def _owner(scope: str, identifier: str) -> str | None:
+    kind = ACCOUNT_SCOPES.get(scope)
+    if kind is None:
+        return None
+    return owner_hash(f"limit-{kind}", identifier.removeprefix("account:").partition(":")[0])
+
+
+def owners_of(keys=(), aliases=(), domains=()) -> list[str]:
+    pairs = [*(("key", value) for value in keys), *(("alias", value) for value in aliases), *(("domain", value) for value in domains)]
+    return [owner for owner in (owner_hash(f"limit-{kind}", value) for kind, value in pairs) if owner]
+
+
+def forget_owners(owners: list[str]) -> int:
+    if not owners:
+        return 0
+    with engine.begin() as conn:
+        return conn.execute(_FORGET, {"owners": list(owners)}).rowcount
+
+
+def _params(scope: str, identifier: str, window_seconds: int) -> dict:
+    return {"bucket": _bucket(scope, identifier), "window": window_seconds, "grain": _grain(scope, window_seconds), "owner": _owner(scope, identifier)}
+
+
 def _record(scope: str, identifier: str, window_seconds: int) -> tuple[int, float]:
     with engine.begin() as conn:
-        hits, remaining = conn.execute(_HIT, {"bucket": _bucket(scope, identifier), "window": window_seconds}).one()
+        hits, remaining = conn.execute(_HIT, _params(scope, identifier, window_seconds)).one()
         if secrets.randbelow(PURGE_ONE_IN) == 0:
             conn.execute(_PURGE, {"age": PURGE_AFTER_SECONDS})
     return hits, float(remaining)
@@ -69,14 +114,14 @@ def allow(scope: str, identifier: str, limit: int, window_seconds: int) -> bool:
 def reserve(scope: str, identifier: str, limit: int, window_seconds: int) -> tuple[str, object] | None:
     if limit < 1:
         return None
-    bucket = _bucket(scope, identifier)
+    params = _params(scope, identifier, window_seconds)
     with engine.begin() as conn:
-        window_start = conn.execute(_RESERVE, {"bucket": bucket, "window": window_seconds, "limit": limit}).scalar()
+        window_start = conn.execute(_RESERVE, {**params, "limit": limit}).scalar()
         if secrets.randbelow(PURGE_ONE_IN) == 0:
             conn.execute(_PURGE, {"age": PURGE_AFTER_SECONDS})
     if window_start is None:
         return None
-    return bucket, window_start
+    return params["bucket"], window_start
 
 
 def release(reservations) -> None:
@@ -130,7 +175,25 @@ def enforce_daily_limit(key_id: str) -> None:
     )
 
 
+WIDE_IPV6_PREFIX = 48
+WIDE_IPV6_FACTOR = 4
+
+
+def _wide_ipv6_bucket(bucket: str) -> str | None:
+    try:
+        network = ipaddress.ip_network(bucket, strict=False)
+    except ValueError:
+        return None
+    if network.version != 6:
+        return None
+    return str(network.supernet(new_prefix=WIDE_IPV6_PREFIX))
+
+
 def ip_limit(scope: str, limit: int, window_seconds: int):
     def dependency(request: Request) -> None:
-        hit(scope, rate_bucket(request), limit, window_seconds, "Trop de requêtes. Réessayez plus tard.")
+        bucket = rate_bucket(request)
+        hit(scope, bucket, limit, window_seconds, "Trop de requêtes. Réessayez plus tard.")
+        wide = _wide_ipv6_bucket(bucket)
+        if wide:
+            hit(f"{scope}:wide", wide, limit * WIDE_IPV6_FACTOR, window_seconds, "Trop de requêtes. Réessayez plus tard.")
     return dependency

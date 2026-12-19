@@ -41,7 +41,7 @@ export default function KitMedia() {
 
       <h2 id="presentation">Veilix en quelques mots</h2>
       <div className="note">
-        <p>Veilix est un service d&apos;alias email anonymes, open source et hébergé en Europe. Chaque site reçoit une adresse différente, qui relaie les messages vers votre boîte personnelle sans jamais la dévoiler. Sans compte, sans mot de passe et sans journal d&apos;activité.</p>
+        <p>Veilix est un service d&apos;alias email anonymes, open source et hébergé en Europe. Chaque site reçoit une adresse différente, qui relaie les messages vers votre boîte personnelle sans jamais la dévoiler. Sans compte, sans mot de passe, et sans archive de vos e-mails.</p>
       </div>
 
       <h2 id="faits">Faits clés</h2>

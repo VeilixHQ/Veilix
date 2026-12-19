@@ -41,6 +41,13 @@ def signup(body: LaunchSignupRequest, request: Request, tasks: BackgroundTasks, 
     return {"status": "ok"}
 
 
+@router.post("/launch/confirm", dependencies=[Depends(ip_limit("launch-confirm", 20, 3600))])
+def confirm(body: LaunchLeaveRequest, tasks: BackgroundTasks, db: Session = Depends(get_db)):
+    if not launch_service.confirm(db, body.token, tasks):
+        raise HTTPException(status_code=404, detail="Lien de confirmation invalide ou expiré. / Invalid or expired confirmation link.")
+    return {"status": "ok"}
+
+
 @router.post("/launch/leave", dependencies=[Depends(ip_limit("launch-leave", 20, 3600))])
 def leave(body: LaunchLeaveRequest, db: Session = Depends(get_db)):
     if not launch_service.leave(db, body.token):

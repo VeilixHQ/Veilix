@@ -1,0 +1,13 @@
+[Unit]
+Description=Alerte : échec de %i
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/veilix/alerte.env
+ExecStart=/usr/bin/curl -fsS -m 10 --retry 10 --retry-all-errors --retry-delay 30 -o /dev/null ${ALERT_URL}
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes

@@ -27,6 +27,7 @@ INTERVALS = ("monthly", "yearly")
 TESTER_CODES = ("used", "revoked")
 PLANS = ("pro", "pack")
 SUBSCRIPTION_EVENTS = ("customer.subscription.created", "customer.subscription.updated", "customer.subscription.deleted")
+INVOICE_EVENTS = ("invoice.paid",)
 CLOSED = "Le paiement en ligne n'est pas encore ouvert."
 UNAVAILABLE = "Paiement indisponible pour le moment. Réessayez plus tard."
 
@@ -343,6 +344,19 @@ def _price_of(subscription: dict) -> str | None:
     return (items[0].get("price") or {}).get("id")
 
 
+def _invoice_paid(subscription: dict) -> bool:
+    invoice = subscription.get("latest_invoice")
+    if isinstance(invoice, str):
+        invoice = _request("GET", f"invoices/{invoice}", missing_ok=True)
+    if not isinstance(invoice, dict):
+        return False
+    try:
+        amount = int(invoice.get("amount_paid") or 0)
+    except (TypeError, ValueError):
+        return False
+    return invoice.get("status") == "paid" and amount > 0
+
+
 def _apply_pack(db: Session, key: Key, paid: bool) -> bool:
     if not paid and key.founder_number is None:
         if key.plan == "pack":
@@ -356,7 +370,7 @@ def _apply_pack(db: Session, key: Key, paid: bool) -> bool:
 
 
 def _refuse_sold_out_pack(db: Session, key: Key, subscription_id: str) -> None:
-    logger.error("Pack de lancement payé alors qu'il est épuisé : abonnement du compte %d résilié et remboursé.", key.id)
+    logger.error("Pack de lancement payé alors qu'il est épuisé : abonnement résilié et remboursé.")
     cancel_and_refund(subscription_id)
     key.subscription_status = "canceled"
     if key.plan == "pack":
@@ -379,9 +393,11 @@ def apply_subscription(db: Session, key: Key, subscription: dict) -> None:
     key.subscription_status = status
     key.billing_period_end = _period_end(subscription)
     key.past_due_since = _past_due_since(key, subscription, _now())
-    if has_access(key):
-        plan = plan_of_price(_price_of(subscription))
-        if plan == "pack" and not _apply_pack(db, key, paid=status == "active"):
+    plan = plan_of_price(_price_of(subscription)) if has_access(key) else None
+    if has_access(key) and plan is None:
+        logger.error("Abonnement Stripe à un prix inconnu : accès non accordé au compte %d.", key.id)
+    if plan is not None:
+        if plan == "pack" and not _apply_pack(db, key, paid=status == "active" and (key.founder_number is not None or _invoice_paid(subscription))):
             _refuse_sold_out_pack(db, key, key.stripe_subscription_id)
             return
         if plan == "pro":
@@ -389,7 +405,7 @@ def apply_subscription(db: Session, key: Key, subscription: dict) -> None:
         if key.status == "pending_payment":
             key.status = "active"
     else:
-        if status in SEAT_RELEASE_STATUSES:
+        if status in SEAT_RELEASE_STATUSES or has_access(key):
             pack_service.release(db, key)
         if key.status == "active":
             key.status = "pending_payment"
@@ -420,6 +436,15 @@ def handle_event(db: Session, event: dict) -> str:
         if key.stripe_subscription_id and key.stripe_subscription_id != payload["id"] and has_access(key):
             return "ignored"
         _refresh_subscription(db, key, payload["id"])
+        return "updated"
+    if kind in INVOICE_EVENTS:
+        subscription_id = payload.get("subscription")
+        key = _key_for(db, None, payload.get("customer"))
+        if key is None or not isinstance(subscription_id, str) or not subscription_id:
+            return "ignored"
+        if key.stripe_subscription_id and key.stripe_subscription_id != subscription_id:
+            return "ignored"
+        _refresh_subscription(db, key, subscription_id)
         return "updated"
     return "ignored"
 

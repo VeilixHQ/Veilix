@@ -25,6 +25,8 @@ class Remise:
     expediteur: str
     destinataires: list[str]
     brut: bytes
+    options_mail: tuple = ()
+    options_destinataire: tuple = ()
 
     @property
     def message(self):
@@ -48,6 +50,7 @@ class FauxStalwart:
     pannes: list = field(default_factory=list)
     connexions: list[tuple[str, int]] = field(default_factory=list)
     identifiants: list[tuple[str, str]] = field(default_factory=list)
+    extensions: set = field(default_factory=lambda: {"dsn"})
 
     def connexion(self, hote, port, timeout=None, local_hostname=None):
         self.connexions.append((hote, port))
@@ -77,13 +80,16 @@ class _Session:
         self.faux.identifiants.append((utilisateur, mot_de_passe))
         return 235, b"ok"
 
-    def sendmail(self, expediteur, destinataires, message):
+    def has_extn(self, nom):
+        return nom.lower() in self.faux.extensions
+
+    def sendmail(self, expediteur, destinataires, message, mail_options=(), rcpt_options=()):
         if self.faux.pannes:
             panne = self.faux.pannes.pop(0)
             raise panne
         if isinstance(message, str):
             message = message.encode()
-        self.faux.remises.append(Remise(expediteur, list(destinataires), bytes(message)))
+        self.faux.remises.append(Remise(expediteur, list(destinataires), bytes(message), tuple(mail_options), tuple(rcpt_options)))
         return {}
 
     def quit(self):

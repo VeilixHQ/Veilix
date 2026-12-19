@@ -18,6 +18,7 @@ from app.services.inbound_service import destination_of, normalize_address
 logger = logging.getLogger("veilix.delivery")
 
 HARD_BOUNCE_REASONS = ("bounce", "suppress-bounce")
+CONTENT_REASON = "content"
 SOFT_FAILURE_THRESHOLD = 5
 SOFT_FAILURE_WINDOW = timedelta(hours=72)
 COMPLAINT_THRESHOLD = 3
@@ -68,10 +69,11 @@ def _delivered(db: Session, email_hmac: str, now: datetime) -> str:
 
 def _soft_failure(db: Session, email_hmac: str, now: datetime) -> str:
     health = _health(db, email_hmac)
+    previous = health.last_event_at
     health.last_event_at = now
     if health.state == "suspended":
         return "suspended"
-    if health.first_soft_failure_at is None:
+    if health.first_soft_failure_at is None or (previous is not None and now - previous > SOFT_FAILURE_WINDOW):
         health.first_soft_failure_at = now
         health.soft_failures = 0
     health.soft_failures += 1
@@ -126,6 +128,10 @@ def _destination_event(db: Session, name: str, severity: str, reason: str, recip
         return "ignored"
     if severity == "permanent" and reason in HARD_BOUNCE_REASONS:
         return _hard_bounce(db, email_hmac, now)
+    if reason == CONTENT_REASON:
+        if severity == "permanent" and alias is not None:
+            _forward_undelivered(db, alias, recipient)
+        return "content_refused"
     outcome = _soft_failure(db, email_hmac, now)
     if severity == "permanent" and alias is not None:
         _forward_undelivered(db, alias, recipient)

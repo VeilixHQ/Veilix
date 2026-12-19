@@ -389,3 +389,145 @@ def test_migration_des_copies_de_secours(db):
     inspecteur = inspect(engine)
     assert "relay_copies" in inspecteur.get_table_names()
     assert "undelivered_count" in [c["name"] for c in inspecteur.get_columns("aliases")]
+
+
+def test_statut_des_avis_de_non_remise_journalise_sans_adresse(client_stalwart, stalwart, alias, smtp, caplog):
+    _transferer(smtp, alias, pieces=[PDF])
+    [remise] = stalwart.remises
+    stalwart.vider()
+    with caplog.at_level("WARNING", logger="veilix.stalwart"):
+        livrer(smtp, _refus_du_relais(remise, statut="5.7.509", rapporteur="mx.exemple.net"))
+        livrer(smtp, _refus_du_relais(remise, statut="5.alice@example.com", rapporteur="mx.exemple.net", message_id="<autre@exemple.org>"))
+    journal = caplog.text
+    assert "5.7.509, relais" in journal
+    assert "statut illisible" in journal
+    assert "example.com" not in journal and alias["alias_email"] not in journal
+
+
+def test_diagnostic_des_avis_journalise_sans_adresse_ni_ip():
+    from app.services import stalwart_service
+
+    brut = "smtp; 550 5.5.0 Requested action not taken: mailbox unavailable for <alice@example.com> from [203.0.113.7] and 2001:db8::1 (S2017062302)é"
+    masque = stalwart_service._masked_diagnostic(brut)
+    assert "alice" not in masque and "example.com" not in masque
+    assert "203.0.113.7" not in masque and "2001:db8" not in masque
+    assert "550 5.5.0 Requested action not taken: mailbox unavailable" in masque and "(S2017062302)" in masque
+    assert len(stalwart_service._masked_diagnostic("x" * 500)) == 200
+    assert stalwart_service._masked_diagnostic("") == "sans diagnostic"
+
+
+def test_diagnostic_present_dans_le_journal(client_stalwart, stalwart, alias, smtp, caplog):
+    _transferer(smtp, alias, pieces=[PDF])
+    [remise] = stalwart.remises
+    with caplog.at_level("WARNING", logger="veilix.stalwart"):
+        livrer(smtp, _refus_du_relais(remise, statut="5.7.509", rapporteur="mx.exemple.net"))
+    assert "550 5.7.509 utilisateur inconnu" in caplog.text
+
+
+@pytest.mark.parametrize("brut, attendu, interdits", [
+    ("smtp; 550 5.5.0 Requested action not taken: mailbox unavailable (S2017062302). [AM4PEPF00025F98.EURPRD83.prod.outlook.com 2026-12-15T17:00:39]", "mailbox unavailable (S2017062302)", ["outlook.com"]),
+    ("smtp; 550 5.7.1 alice@example.com rejected from 192.0.2.10 and 2001:db8::1 via mx.exemple.net", "5.7.1 <adresse> rejected from <ip> and <ip> via <hôte>", ["alice", "192.0.2", "2001:db8", "exemple.net"]),
+    ("", "sans diagnostic", []),
+])
+def test_diagnostic_des_avis_masque_les_adresses(brut, attendu, interdits):
+    from email.message import Message
+
+    from app.services import stalwart_service
+
+    bloc = Message()
+    if brut:
+        bloc["Diagnostic-Code"] = brut
+    texte = stalwart_service._diagnostic(bloc)
+    assert attendu in texte
+    assert len(texte) <= stalwart_service.DIAGNOSTIC_LENGTH
+    for interdit in interdits:
+        assert interdit not in texte
+
+
+MICROSOFT = "camille@outlook.fr"
+
+
+def _alias_vers(client_stalwart, stalwart, destination):
+    from tests.outils_stalwart import creer_alias
+
+    return creer_alias(client_stalwart, stalwart, destination=destination)
+
+
+@pytest.mark.parametrize("destination", [MICROSOFT, "Camille@Hotmail.com", "camille@live.fr", "camille@msn.com"])
+def test_boites_microsoft_servies_en_direct(client_stalwart, stalwart, smtp, db, destination):
+    alias = _alias_vers(client_stalwart, stalwart, destination)
+    assert _transferer(smtp, alias, pieces=[PDF]).code == ACCEPTE
+    [remise] = stalwart.remises
+    assert remise.expediteur.startswith("direct+")
+    assert remise.destinataires == [destination.lower()]
+    assert "facture.pdf" in remise.pieces()
+    assert _copies(db) == []
+
+
+def test_domaine_heberge_chez_outlook_grand_public_servi_en_direct(client_stalwart, stalwart, smtp, mx_hors_ligne):
+    mx_hors_ligne["famille-martin.fr"] = ["eur.olc.protection.outlook.com"]
+    alias = _alias_vers(client_stalwart, stalwart, "camille@famille-martin.fr")
+    _transferer(smtp, alias)
+    [remise] = stalwart.remises
+    assert remise.expediteur.startswith("direct+")
+
+
+@pytest.mark.parametrize("serveurs", [["exemple-pro-fr.mail.protection.outlook.com"], ["mx.exemple.net"], [], None])
+def test_autres_destinataires_restent_sur_le_relais(client_stalwart, stalwart, smtp, monkeypatch, serveurs):
+    from app.services import relay_service
+
+    monkeypatch.setattr(relay_service, "_mx", lambda domaine: serveurs if domaine == "exemple-pro.fr" else [])
+    alias = _alias_vers(client_stalwart, stalwart, "camille@exemple-pro.fr")
+    _transferer(smtp, alias)
+    [remise] = stalwart.remises
+    assert remise.expediteur.startswith("bounces+")
+
+
+def test_serveurs_de_reception_mis_en_cache(monkeypatch):
+    from app.services import relay_service
+
+    appels = []
+    monkeypatch.setattr(relay_service, "_mx", lambda domaine: appels.append(domaine) or ["eur.olc.protection.outlook.com"])
+    assert relay_service.prefers_direct("a@famille.fr")
+    assert relay_service.prefers_direct("b@famille.fr")
+    assert appels == ["famille.fr"]
+    assert not relay_service.prefers_direct("sans-domaine")
+    assert not relay_service.prefers_direct("@famille.fr")
+    assert appels == ["famille.fr"]
+
+
+def test_reponse_vers_une_boite_microsoft_envoyee_en_direct(client_stalwart, stalwart, alias, smtp):
+    brut = message_brut(alias["alias_email"], expediteur="Jean <jean@outlook.com>")
+    livrer(smtp, livraison(alias["alias_email"], brut, resultats=RESULTATS_OK.replace("exemple.org", "outlook.com").replace("jean.dupont", "jean")))
+    adresse_de_reponse = stalwart.remises[-1].message["Reply-To"]
+    stalwart.vider()
+    reponse = message_brut(adresse_de_reponse, expediteur=ADRESSE_REELLE, sujet="Re: Facture")
+    resultats = RESULTATS_OK.replace("exemple.org", "example.com").replace("jean.dupont", "alice")
+    livrer(smtp, livraison(adresse_de_reponse, reponse, resultats=resultats))
+    [envoi] = stalwart.remises
+    assert envoi.destinataires == ["jean@outlook.com"]
+    assert envoi.expediteur.startswith("direct+")
+
+
+def test_courriel_du_service_vers_microsoft_envoye_en_direct_depuis_son_domaine(client_stalwart, stalwart, db, domaine_systeme):
+    from app.services import email_service, recipient_service
+    from tests.test_stalwart import DOMAINE_SYSTEME
+
+    email_service.send_beta_reactivated(MICROSOFT)
+    [remise] = stalwart.remises
+    assert remise.expediteur.startswith("direct+") and remise.expediteur.endswith(f"@{DOMAINE_SYSTEME}")
+    assert recipient_service.decide(db, remise.expediteur).accept
+
+
+def test_rebond_d_un_courriel_du_service_envoye_en_direct_traite(client_stalwart, stalwart, smtp, db, domaine_systeme):
+    from app.models.delivery import DestinationHealth
+    from app.services import email_service
+
+    email_service.send_beta_reactivated(MICROSOFT)
+    [remise] = stalwart.remises
+    stalwart.vider()
+    dsn = avis_de_non_remise(remise.expediteur, MICROSOFT, remise.message["From"])
+    assert livrer(smtp, livraison(remise.expediteur, dsn, enveloppe="", resultats=RESULTATS_NEUTRES)).code == ACCEPTE
+    db.expire_all()
+    [sante] = db.query(DestinationHealth).all()
+    assert sante.state == "suspended" and sante.reason == "hard_bounce"

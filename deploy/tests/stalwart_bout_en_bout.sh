@@ -85,6 +85,7 @@ RELAY_HOST=tem
 RELAY_PORT=1025
 RELAY_STARTTLS=optional
 RELAY_INVALID_CERTS=true
+MAIL_TEST=true
 RELAY_USER_PROD=relais-prod
 RELAY_PASSWORD_PROD=relais-prod-secret
 RELAY_USER_STAGING=relais-staging
@@ -240,6 +241,7 @@ docker cp "$tmp/alias.py" "$prefix-api:/tmp/alias.py"
 alias_email="$(docker exec -w /app -e PYTHONPATH=/app "$prefix-api" python -W ignore /tmp/alias.py alice@example.com)" || fail "création de l'alias impossible"
 
 cat > "$tmp/scenarios.py" <<'PY'
+import email
 import json
 import smtplib
 import sys
@@ -248,7 +250,7 @@ import urllib.request
 from email.message import EmailMessage
 from email.utils import parseaddr
 
-alias, domaine, hote, domaine_staging, mot_de_passe_staging, domaine_systeme = sys.argv[1:7]
+alias, domaine, hote, domaine_staging, mot_de_passe_staging, domaine_systeme, mot_de_passe_prod = sys.argv[1:8]
 alias_client = "contact@client.test"
 RELAIS = "http://relay:8025/api/v1"
 destination = "alice@example.com"
@@ -356,6 +358,40 @@ with smtplib.SMTP("stalwart", 587, local_hostname="staging", timeout=120) as smt
     smtp.login(f"bounces@{domaine_staging}", mot_de_passe_staging)
     smtp.sendmail(f"bounces@{domaine_staging}", [alias], message("PDG <pdg@banque.example>", alias, "Entre piles", [("Authentication-Results", forge)]))
 entre_piles = recu_seul("Entre piles")
+
+
+def expediteur_refuse(compte, mot_de_passe, enveloppe):
+    time.sleep(1)
+    with smtplib.SMTP("stalwart", 587, local_hostname="veilix-api", timeout=120) as smtp:
+        if compte:
+            smtp.login(compte, mot_de_passe)
+        code, _ = smtp.mail(enveloppe)
+    return code
+
+
+compte_staging = f"bounces@{domaine_staging}"
+compte_prod = f"bounces@{domaine}"
+for compte, mot_de_passe, enveloppe, attendu in (
+    (compte_staging, mot_de_passe_staging, f"bounces+x@{domaine}", 550),
+    (compte_staging, mot_de_passe_staging, f"direct+x@{domaine}", 550),
+    (compte_staging, mot_de_passe_staging, f"bounces+x@{domaine_systeme}", 550),
+    (compte_staging, mot_de_passe_staging, "", 550),
+    (compte_prod, mot_de_passe_prod, f"bounces+x@{domaine_staging}", 550),
+    (compte_prod, mot_de_passe_prod, "pdg@banque.example", 550),
+    (compte_prod, mot_de_passe_prod, "", 550),
+    (None, None, f"x@{domaine}", 503),
+):
+    code = expediteur_refuse(compte, mot_de_passe, enveloppe)
+    if code != attendu:
+        echec(f"port 587 : {compte or 'sans authentification'} avec l'enveloppe « {enveloppe} » : {code} au lieu de {attendu}")
+with smtplib.SMTP("stalwart", 587, local_hostname="veilix-api", timeout=120) as smtp:
+    smtp.ehlo("veilix-api")
+    if not smtp.has_extn("dsn"):
+        echec("port 587 : extension DSN absente, les copies de relais ne seraient pas effacées à la remise")
+with smtplib.SMTP("stalwart", 25, local_hostname="mta.example.org", timeout=120) as smtp:
+    smtp.ehlo("mta.example.org")
+    if smtp.has_extn("dsn"):
+        echec("port 25 : extension DSN proposée aux expéditeurs extérieurs")
 if [a["Address"] for a in entre_piles["To"]] != [alias] or not entre_piles["ReturnPath"].endswith(f"@{domaine_staging}"):
     echec("message d'une autre pile remis sans passer par le relais sortant")
 
@@ -385,6 +421,11 @@ time.sleep(1)
 bombe = f"From: jean@example.org\r\nTo: {alias}\r\nSubject: Bombe\r\nMessage-ID: <bombe@example.org>\r\n\r\n".encode() + b"x\r\n" * (30 * 1024 * 1024 // 3)
 if not refuse("jean@example.org", [alias], bombe, 552):
     echec("message trop complexe pour la réception interne accepté par Stalwart : l'avis de non-remise partirait de Veilix")
+for nom, fin in (("LF", b"\n"), ("CR", b"\r")):
+    time.sleep(1)
+    nue = f"From: jean@example.org\r\nTo: {alias}\r\nSubject: Bombe {nom}\r\nMessage-ID: <bombe-{nom}@example.org>\r\n\r\n".encode() + (b"x" + fin) * 9_200_000
+    if not refuse("jean@example.org", [alias], nue, 552):
+        echec(f"message à fins de ligne {nom} seules accepté par Stalwart : l'API le verrait au-delà de son budget")
 time.sleep(1)
 admis = f"From: Jean <jean@example.org>\r\nTo: {alias}\r\nSubject: Lignes courtes admises\r\nMessage-ID: <admis@example.org>\r\n\r\n".encode() + b"x\r\n" * (2 * 1024 * 1024)
 envoyer("jean@example.org", [alias], admis)
@@ -448,13 +489,17 @@ for resume in api("messages?limit=200")["messages"]:
         systeme += 1
         if not api(f"message/{resume['ID']}")["ReturnPath"].lower().endswith("@" + domaine_systeme):
             echec(f"enveloppe d'un courriel du service hors de son domaine : {resume['Subject']}")
-    if f"d={attendu};".encode() not in brut(resume["ID"]).replace(b" ", b""):
+    source = brut(resume["ID"])
+    if f"d={attendu};".encode() not in source.replace(b" ", b""):
         echec(f"message sortant sans signature DKIM du domaine : {resume['Subject']}")
+    entetes = email.message_from_bytes(source.split(b"\r\n\r\n", 1)[0] + b"\r\n\r\n")
+    if not str(entetes.get("Message-ID", "")).strip().lower().endswith(f"@{attendu}>"):
+        echec(f"Message-ID hors du domaine d'envoi : {resume['Subject']}")
 if not systeme:
     echec("aucun courriel du service envoyé depuis son domaine")
 print("ok")
 PY
-docker run --rm --network "$mail_net" -v "$tmp/scenarios.py:/scenarios.py:ro" "$python_image" python -I /scenarios.py "$alias_email" "$domain" "$hostname" "$staging_domain" "$staging_password" "$system_domain" || fail "scénarios SMTP"
+docker run --rm --network "$mail_net" -v "$tmp/scenarios.py:/scenarios.py:ro" "$python_image" python -I /scenarios.py "$alias_email" "$domain" "$hostname" "$staging_domain" "$staging_password" "$system_domain" "$smtp_password" || fail "scénarios SMTP"
 if docker logs "$prefix-api" 2>&1 | grep -q "trop complexe"; then fail "message trop complexe transmis par Stalwart à la réception interne"; fi
 direct=""
 for _ in $(seq 1 60); do
@@ -540,4 +585,4 @@ for fragment in example.org attaquant.example banque.example "$alias_email" 172.
 	if grep -qF "$fragment" <<<"$api_logs"; then fail "le journal de l'API contient « $fragment »"; fi
 done
 
-echo "OK : files de remise limitées à 2 jours, relais vers un alias actif, format refusé par le relais envoyé directement, refus 5.6.0 du relais renvoyé par l'envoi direct sans avis au titulaire, message 8 bits iso-8859-1 intact, From illisible non vérifié, alias inconnu ignoré, relais ouvert, domaine inconnu, usurpation, enveloppe à guillemets, message de plus de 40 Mio refusé, message à lignes très courtes refusé par Stalwart dès DATA sans avis de non-remise, lignes courtes dans le budget admises, sans dépasser 768 Mo, faux Authentication-Results ignoré (port 25 et autre pile), réception interne authentifiée et fermée hors du réseau de messagerie, administration de Stalwart fermée aux API et au port publié (défi ACME seul), avis de non-remise traité, DKIM d=$domain, courriels du service signés d=$system_domain, journaux sans adresse ni IP"
+echo "OK : files de remise limitées à 2 jours, relais vers un alias actif, format refusé par le relais envoyé directement, refus 5.6.0 du relais renvoyé par l'envoi direct sans avis au titulaire, message 8 bits iso-8859-1 intact, From illisible non vérifié, alias inconnu ignoré, relais ouvert, domaine inconnu, usurpation, enveloppe à guillemets, message de plus de 40 Mio refusé, message à lignes très courtes refusé par Stalwart dès DATA sans avis de non-remise, lignes courtes dans le budget admises, sans dépasser 768 Mo, faux Authentication-Results ignoré (port 25 et autre pile), réception interne authentifiée et fermée hors du réseau de messagerie, administration de Stalwart fermée aux API et au port publié (défi ACME seul), avis de non-remise traité, DKIM d=$domain, courriels du service signés d=$system_domain avec un Message-ID du même domaine, journaux sans adresse ni IP"

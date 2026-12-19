@@ -895,6 +895,7 @@ def test_courriels_du_service_envoyes_depuis_leur_propre_domaine(client_stalwart
     [remise] = stalwart.remises
     assert parseaddr(remise.message["From"]) == ("Veilix", f"noreply@{DOMAINE_SYSTEME}")
     assert remise.expediteur.startswith("bounces+") and remise.expediteur.endswith(f"@{DOMAINE_SYSTEME}")
+    assert remise.message["Message-ID"].endswith(f"@{DOMAINE_SYSTEME}>")
 
 
 def test_transferts_restent_sur_le_domaine_des_alias(client_stalwart, stalwart, alias, smtp, domaine_systeme):
@@ -902,6 +903,7 @@ def test_transferts_restent_sur_le_domaine_des_alias(client_stalwart, stalwart, 
     [remise] = stalwart.remises
     assert remise.message["From"].endswith(f"@{DOMAINE_ALIAS}>")
     assert remise.expediteur.endswith(f"@{DOMAINE_ALIAS}")
+    assert remise.message["Message-ID"].endswith(f"@{DOMAINE_ALIAS}>")
 
 
 def test_rebond_d_un_courriel_du_service_suspend_la_destination(client_stalwart, stalwart, alias, db, smtp, domaine_systeme):
@@ -914,6 +916,22 @@ def test_rebond_d_un_courriel_du_service_suspend_la_destination(client_stalwart,
     assert sante(db).state == "suspended" and sante(db).reason == "hard_bounce"
 
 
+@pytest.mark.parametrize("expediteur, attendu", [
+    (f"Veilix <noreply@{DOMAINE_SYSTEME}>", DOMAINE_SYSTEME),
+    (f"noreply@{DOMAINE_SYSTEME.upper()}", DOMAINE_SYSTEME),
+    (f"Jean <abc123@{DOMAINE_ALIAS}>", DOMAINE_ALIAS),
+    ("contact@client.example", DOMAINE_ALIAS),
+    ("", DOMAINE_ALIAS),
+])
+def test_message_id_sur_le_domaine_d_envoi(domaine_systeme, expediteur, attendu):
+    from app.services import mime_service
+
+    assert mime_service.message_id_domain(expediteur) == attendu
+    brut = mime_service.build_mime({"from": expediteur or f"x@{DOMAINE_ALIAS}", "to": "alice@example.com", "subject": "s", "text": "t"})
+    if expediteur:
+        assert f"@{attendu}>".encode() in brut.split(b"Message-ID:", 1)[1].split(b"\r\n", 1)[0]
+
+
 def test_adresses_acceptees_sur_le_domaine_systeme(db, domaine_systeme):
     from app.services import recipient_service, stalwart_service
 
@@ -922,7 +940,7 @@ def test_adresses_acceptees_sur_le_domaine_systeme(db, domaine_systeme):
     assert rebond.endswith(f"@{DOMAINE_SYSTEME}")
     assert recipient_service.decide(db, rebond).accept
     assert not recipient_service.decide(db, f"noreply@{DOMAINE_SYSTEME}").accept
-    assert not recipient_service.decide(db, f"direct+{jeton}@{DOMAINE_SYSTEME}").accept
+    assert recipient_service.decide(db, f"direct+{jeton}@{DOMAINE_SYSTEME}").accept
     assert stalwart_service.bounce_token(f"bounces+{jeton}@autre.example") is None
 
 
@@ -1531,3 +1549,35 @@ def test_piece_jointe_message_aux_en_tetes_8_bits_invalides_transferee(client_st
     ).encode() + interne + b"\r\n--m--\r\n"
     assert livrer(smtp, livraison(alias["alias_email"], brut)).code == ACCEPTE
     assert len(stalwart.remises) == 1
+
+
+@pytest.mark.parametrize("encodage, corps", [
+    ("base64", base64.b64encode(b"From: Jean <jean@exemple.org>\r\nSubject: interne\r\n\r\ncorps joint\r\n").decode()),
+    ("quoted-printable", "From: Jean <jean@exemple.org>\r\nSubject: interne\r\n\r\ncorps=20joint\r\n"),
+])
+def test_piece_jointe_message_encodee_decodee(encodage, corps):
+    from app.services import mime_service
+
+    brut = (
+        "From: Jean <jean@exemple.org>\r\nTo: x@alias.veilix-tests.fr\r\nSubject: s\r\nMIME-Version: 1.0\r\n"
+        'Content-Type: multipart/mixed; boundary="m"\r\n\r\n--m\r\nContent-Type: text/plain\r\n\r\nvoir\r\n'
+        f'--m\r\nContent-Type: message/rfc822\r\nContent-Transfer-Encoding: {encodage}\r\n'
+        'Content-Disposition: attachment; filename="joint.eml"\r\n\r\n'
+        f"{corps}\r\n--m--\r\n"
+    ).encode()
+    pieces = mime_service.parse_message(brut).attachments
+    assert [(nom, b"corps joint" in contenu) for nom, contenu, _ in pieces] == [("joint.eml", True)]
+
+
+@pytest.mark.parametrize("en_tete", ["Subject", "From"])
+def test_en_tete_encode_avec_retour_a_la_ligne_lisible(en_tete):
+    from app.services import mime_service
+
+    mot = "=?utf-8?b?" + base64.b64encode("Jean\r\nBcc: cible@exemple.org".encode()).decode() + "?="
+    valeur = f"{mot} <jean@exemple.org>" if en_tete == "From" else mot
+    autre = "Subject: s" if en_tete == "From" else "From: jean@exemple.org"
+    brut = f"{en_tete}: {valeur}\r\n{autre}\r\nTo: x@alias.veilix-tests.fr\r\n\r\ncorps\r\n".encode()
+    lu = mime_service.parse_message(brut)
+    valeur_lue = lu.from_header if en_tete == "From" else lu.subject
+    assert "\r" not in valeur_lue and "\n" not in valeur_lue and "Jean" in valeur_lue
+

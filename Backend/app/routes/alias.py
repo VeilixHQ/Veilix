@@ -1,14 +1,15 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from app.db.session import get_db
-from app.core.security import get_current_key_id, get_current_key_id_str
+from app.core.encryption import hash_email
+from app.core.security import get_current_key_id, get_current_key_id_str, is_token_request, mask_email, require_key_header
 from app.core.rate_limit import enforce_daily_limit
 from sqlalchemy.orm import object_session
 from app.core.envelope import ALIAS_DESTINATION, unseal
 from app.models.alias import Alias
 from app.schemas.alias import AliasResponse, BlockedSenderResponse, BlockSenderRequest, CreateAliasRequest, UpdateAliasRequest
 from app.services.alias_service import create_alias, get_alias, list_aliases, disable_alias, enable_alias, delete_alias
-from app.services.destination_service import default_destination, destination_by_id, request_confirmation, set_default
+from app.services.destination_service import default_destination, destination_by_id, is_verified, request_confirmation, set_default
 from app.services import leak_service, sender_block_service
 
 router = APIRouter(tags=["Alias"])
@@ -16,11 +17,12 @@ router = APIRouter(tags=["Alias"])
 def _destination_of(alias: Alias) -> str:
     return unseal(object_session(alias), alias.key_id, alias.destination_email, alias.key_version, context=ALIAS_DESTINATION)
 
-def _to_response(alias: Alias, confirmation_sent: bool | None = None) -> AliasResponse:
+def _to_response(alias: Alias, confirmation_sent: bool | None = None, masked: bool = False) -> AliasResponse:
+    destination = _destination_of(alias)
     return AliasResponse(
         id=alias.id,
         alias_email=alias.alias_email,
-        destination_email=_destination_of(alias),
+        destination_email=mask_email(destination) if masked else destination,
         label=alias.label,
         status=alias.status,
         domain_id=alias.domain_id,
@@ -49,11 +51,13 @@ def _send_confirmation_if_pending(db: Session, key_id: int, alias: Alias) -> boo
     return True
 
 @router.post("/alias", response_model=AliasResponse)
-def create(body: CreateAliasRequest, key_id: int = Depends(get_current_key_id), key_id_str: str = Depends(get_current_key_id_str), db: Session = Depends(get_db)):
+def create(body: CreateAliasRequest, key_id: int = Depends(get_current_key_id), key_id_str: str = Depends(get_current_key_id_str), via_token: bool = Depends(is_token_request), db: Session = Depends(get_db)):
     enforce_daily_limit(key_id_str)
     had_default = default_destination(db, key_id) is not None
     if body.destination_email:
         destination = str(body.destination_email)
+        if via_token and not is_verified(db, key_id, hash_email(destination)):
+            raise HTTPException(status_code=403, detail="KEY_REQUIRED")
     elif body.destination_id:
         destination = destination_by_id(db, key_id, body.destination_id)
     else:
@@ -61,28 +65,32 @@ def create(body: CreateAliasRequest, key_id: int = Depends(get_current_key_id), 
         if not destination:
             raise HTTPException(status_code=400, detail="NO_DESTINATION")
     alias = create_alias(db, key_id, destination, body.label, body.domain_id, body.local_part)
+    if via_token:
+        return _to_response(alias, masked=True)
     confirmation_sent = _send_confirmation_if_pending(db, key_id, alias)
     if not had_default:
         set_default(db, key_id, alias.email_hmac)
     return _to_response(alias, confirmation_sent)
 
 @router.get("/alias", response_model=list[AliasResponse])
-def list_all(key_id: int = Depends(get_current_key_id), db: Session = Depends(get_db)):
-    return [_to_response(alias) for alias in list_aliases(db, key_id)]
+def list_all(key_id: int = Depends(get_current_key_id), via_token: bool = Depends(is_token_request), db: Session = Depends(get_db)):
+    return [_to_response(alias, masked=via_token) for alias in list_aliases(db, key_id)]
 
 @router.patch("/alias/{alias_id}/disable", response_model=AliasResponse)
-def disable(alias_id: int, key_id: int = Depends(get_current_key_id), key_id_str: str = Depends(get_current_key_id_str), db: Session = Depends(get_db)):
+def disable(alias_id: int, key_id: int = Depends(get_current_key_id), key_id_str: str = Depends(get_current_key_id_str), via_token: bool = Depends(is_token_request), db: Session = Depends(get_db)):
     enforce_daily_limit(key_id_str)
-    return _to_response(disable_alias(db, key_id, alias_id))
+    return _to_response(disable_alias(db, key_id, alias_id), masked=via_token)
 
 @router.patch("/alias/{alias_id}/enable", response_model=AliasResponse)
-def enable(alias_id: int, key_id: int = Depends(get_current_key_id), key_id_str: str = Depends(get_current_key_id_str), db: Session = Depends(get_db)):
+def enable(alias_id: int, key_id: int = Depends(get_current_key_id), key_id_str: str = Depends(get_current_key_id_str), via_token: bool = Depends(is_token_request), db: Session = Depends(get_db)):
     enforce_daily_limit(key_id_str)
     alias = enable_alias(db, key_id, alias_id)
+    if via_token:
+        return _to_response(alias, masked=True)
     confirmation_sent = _send_confirmation_if_pending(db, key_id, alias)
     return _to_response(alias, confirmation_sent)
 
-@router.post("/alias/{alias_id}/resend-confirmation")
+@router.post("/alias/{alias_id}/resend-confirmation", dependencies=[Depends(require_key_header)])
 def resend_confirmation(alias_id: int, key_id: int = Depends(get_current_key_id), key_id_str: str = Depends(get_current_key_id_str), db: Session = Depends(get_db)):
     enforce_daily_limit(key_id_str)
     alias = get_alias(db, key_id, alias_id)
@@ -92,13 +100,13 @@ def resend_confirmation(alias_id: int, key_id: int = Depends(get_current_key_id)
     return {"status": "sent"}
 
 @router.patch("/alias/{alias_id}", response_model=AliasResponse)
-def update(alias_id: int, body: UpdateAliasRequest, key_id: int = Depends(get_current_key_id), key_id_str: str = Depends(get_current_key_id_str), db: Session = Depends(get_db)):
+def update(alias_id: int, body: UpdateAliasRequest, key_id: int = Depends(get_current_key_id), key_id_str: str = Depends(get_current_key_id_str), via_token: bool = Depends(is_token_request), db: Session = Depends(get_db)):
     enforce_daily_limit(key_id_str)
     alias = get_alias(db, key_id, alias_id)
     alias.label = (body.label or "").strip() or None
     db.commit()
     db.refresh(alias)
-    return _to_response(alias)
+    return _to_response(alias, masked=via_token)
 
 @router.delete("/alias/{alias_id}")
 def remove(alias_id: int, key_id: int = Depends(get_current_key_id), key_id_str: str = Depends(get_current_key_id_str), db: Session = Depends(get_db)):
@@ -125,7 +133,7 @@ def unblock_sender(alias_id: int, block_id: int, key_id: int = Depends(get_curre
     return {"status": "deleted"}
 
 
-@router.post("/alias/{alias_id}/leak/dismiss", response_model=AliasResponse)
+@router.post("/alias/{alias_id}/leak/dismiss", response_model=AliasResponse, dependencies=[Depends(require_key_header)])
 def dismiss_leak(alias_id: int, key_id: int = Depends(get_current_key_id), key_id_str: str = Depends(get_current_key_id_str), db: Session = Depends(get_db)):
     enforce_daily_limit(key_id_str)
     return _to_response(leak_service.dismiss(db, get_alias(db, key_id, alias_id)))

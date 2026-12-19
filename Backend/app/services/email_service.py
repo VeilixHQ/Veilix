@@ -306,6 +306,19 @@ def send_launch_waitlist(to_email: str, launch_at: datetime | None, leave_url: s
     ))
 
 
+def send_launch_confirm(to_email: str, confirm_url: str) -> None:
+    _send_text(to_email, "Confirmez votre inscription à Veilix / Confirm your Veilix signup", _bilingual(
+        "Quelqu'un, sans doute vous, a demandé à être prévenu de l'ouverture de Veilix avec cette adresse.\n\n"
+        f"Pour confirmer votre inscription sur la liste d'attente :\n{confirm_url}\n\n"
+        "Si ce n'est pas vous, ignorez ce message : sans confirmation, l'adresse est effacée sous 7 jours "
+        "et vous ne recevrez rien d'autre.",
+        "Someone, probably you, asked to be notified when Veilix opens using this address.\n\n"
+        f"To confirm your place on the waitlist:\n{confirm_url}\n\n"
+        "If this was not you, ignore this message: without confirmation, the address is erased within 7 days "
+        "and you will receive nothing else.",
+    ))
+
+
 def send_launch_open(to_email: str, pricing_url: str, public_beta: bool = False) -> None:
     opening = (
         "Vous nous aviez demandé de vous prévenir : la bêta publique de Veilix est ouverte à tous.\n\n"
@@ -358,6 +371,19 @@ def send_forward_undelivered(to_email: str, alias_email: str) -> None:
     ))
 
 
+def send_pgp_paused(to_email: str, pricing_url: str) -> None:
+    _send_text(to_email, "Vos messages Veilix ne sont plus chiffrés", _bilingual(
+        "Votre offre n'inclut plus le Pack : les messages transférés par vos alias ne sont plus chiffrés avec votre clé OpenPGP "
+        "et vous parviennent désormais en clair. Votre clé reste enregistrée et le chiffrement reprendra dès que vous reviendrez au Pack.\n\n"
+        f"Revenir au Pack :\n{pricing_url}\n\n"
+        "Si vous ne voulez plus recevoir de messages en clair, désactivez vos alias depuis votre tableau de bord.",
+        "Your plan no longer includes the Pack: messages forwarded by your aliases are no longer encrypted with your OpenPGP key "
+        "and now reach you in clear text. Your key is still saved and encryption will resume as soon as you return to the Pack.\n\n"
+        f"Return to the Pack:\n{pricing_url}\n\n"
+        "If you no longer want to receive messages in clear text, turn off your aliases from your dashboard.",
+    ))
+
+
 def send_payment_required(to_email: str, pricing_url: str, free_days: int) -> None:
     _send_text(to_email, "Veilix est lancé : ajoutez votre carte pour garder votre accès", _bilingual(
         "Veilix est officiellement lancé. Comme annoncé à la fin de la bêta privée, votre Pack de lancement continue "
@@ -390,15 +416,30 @@ def _listing(filenames: list[str]) -> str:
     return "\n".join(f"- {name}" for name in filenames)
 
 
-def send_reply_attachments_removed(to_email: str, alias_email: str, correspondent: str, filenames: list[str], unverifiable: list[str] = ()) -> None:
+def send_reply_attachments_removed(to_email: str, alias_email: str, correspondent: str, filenames: list[str], unverifiable: list[str] = (), signature: bool = False) -> None:
     french, english = [], []
+    if signature:
+        french.append(
+            "Votre signature électronique (OpenPGP ou S/MIME) a été retirée : elle désigne votre clé "
+            "et permettrait de retrouver votre identité. Désactivez la signature automatique pour les réponses "
+            "envoyées depuis vos alias si vous ne souhaitez plus recevoir cet avis."
+        )
+        english.append(
+            "Your digital signature (OpenPGP or S/MIME) was removed: it points to your key "
+            "and could reveal your identity. Turn off automatic signing for replies sent from your aliases "
+            "if you no longer want to receive this notice."
+        )
     if filenames:
         french.append(
             "Ces pièces jointes ont été retirées car elles contenaient votre adresse personnelle :\n\n"
             f"{_listing(filenames)}\n\n"
             "Retirez votre adresse de ces fichiers puis renvoyez-les si nécessaire."
         )
-        english.append(f"These attachments were removed because they contained your personal address:\n\n{_listing(filenames)}")
+        english.append(
+            "These attachments were removed because they contained your personal address:\n\n"
+            f"{_listing(filenames)}\n\n"
+            "Remove your address from these files, then send them again if needed."
+        )
     if unverifiable:
         french.append(
             "Ces pièces jointes ont été retirées car Veilix ne peut pas vérifier qu'elles ne contiennent pas votre adresse personnelle "
@@ -492,4 +533,24 @@ def send_domain_unverified(to_email: str, domain: str, settings_url: str) -> Non
         "so the domain has been deactivated: its aliases no longer receive mail.\n\n"
         "Your aliases and settings, catch-all included, are kept. To reactivate the domain, restore "
         f"the DNS records shown in your settings, then click “Verify”:\n{settings_url}"
+    ))
+
+
+KEY_ROTATED_SUBJECT = "Votre clé Veilix a été renouvelée / Your Veilix key was renewed"
+
+
+def send_key_rotated(to_email: str, rotated_at: datetime) -> None:
+    _send_text(to_email, KEY_ROTATED_SUBJECT, _bilingual(
+        f"La clé d'accès de votre compte Veilix a été renouvelée le {date_fr(rotated_at)}. L'ancienne clé ne fonctionne plus.\n\n"
+        "En même temps, les passkeys, les fichiers de récupération et les clés d'API du compte ont été supprimés, "
+        "les liens des e-mails déjà transférés (désactiver un alias, bloquer un expéditeur) et les confirmations de boîte en attente ont été annulés, "
+        "et le catch-all de vos domaines personnalisés a été coupé.\n\n"
+        "Si vous êtes à l'origine de ce renouvellement, vérifiez vos boîtes de réception dans les paramètres, puis réactivez le catch-all si vous l'utilisiez.\n\n"
+        "Si ce n'est pas vous, une personne qui connaissait votre clé l'a remplacée : écrivez sans attendre à support@veilix.fr depuis cette adresse.",
+        f"The access key of your Veilix account was renewed on {date_en(rotated_at)}. The old key no longer works.\n\n"
+        "At the same time, the account's passkeys, recovery files and API keys were deleted, "
+        "the links in emails already forwarded (disable an alias, block a sender) and pending inbox confirmations were cancelled, "
+        "and the catch-all of your custom domains was turned off.\n\n"
+        "If you renewed the key yourself, check your inboxes in the settings, then turn the catch-all back on if you used it.\n\n"
+        "If this was not you, someone who knew your key has replaced it: write to support@veilix.fr from this address right away.",
     ))

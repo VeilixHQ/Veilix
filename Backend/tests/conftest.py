@@ -11,14 +11,19 @@ from sqlalchemy.engine import make_url
 
 BACKEND = Path(__file__).resolve().parent.parent
 TEST_DB_PREFIX = "veilix_test"
+LOCAL_DB_HOSTS = ("localhost", "127.0.0.1", "::1")
 
 
 def _test_database_url() -> str:
     explicit = os.environ.get("TEST_DATABASE_URL", "").strip()
     if not explicit:
         raise RuntimeError("Définir TEST_DATABASE_URL pour lancer les tests.")
-    if not (make_url(explicit).database or "").startswith(TEST_DB_PREFIX):
+    url = make_url(explicit)
+    if not (url.database or "").startswith(TEST_DB_PREFIX):
         raise RuntimeError(f"TEST_DATABASE_URL doit désigner une base dont le nom commence par « {TEST_DB_PREFIX} ».")
+    local = not url.host or url.host in LOCAL_DB_HOSTS
+    if not local and os.environ.get("TEST_DATABASE_ALLOW_REMOTE") != "1":
+        raise RuntimeError("TEST_DATABASE_URL désigne un serveur distant : définir TEST_DATABASE_ALLOW_REMOTE=1 pour l'accepter.")
     return explicit
 
 
@@ -114,6 +119,17 @@ def dns_hors_ligne(monkeypatch):
     dmarc.clear_cache()
     yield politiques
     dmarc.clear_cache()
+
+
+@pytest.fixture(autouse=True)
+def mx_hors_ligne(monkeypatch):
+    from app.services import relay_service
+
+    serveurs: dict[str, list[str]] = {}
+    monkeypatch.setattr(relay_service, "_mx", lambda domaine: serveurs.get(domaine, []))
+    relay_service.clear_mx_cache()
+    yield serveurs
+    relay_service.clear_mx_cache()
 
 
 @pytest.fixture

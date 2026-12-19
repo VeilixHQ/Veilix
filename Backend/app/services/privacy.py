@@ -1,4 +1,5 @@
 import base64
+import binascii
 import bz2
 import html as html_lib
 import io
@@ -16,7 +17,13 @@ OFFICE_EXTENSIONS = (".docx", ".docm", ".dotx", ".xlsx", ".xlsm", ".pptx", ".ppt
 OFFICE_PARTS = (".xml", ".rels", ".vml")
 HTML_AT_ENTITIES = ("&#64;", "&#x40;", "&commat;")
 MAX_FILENAME_LENGTH = 200
-MAX_INSPECTED_BYTES = 100 * 1024 * 1024
+MAX_INSPECTED_BYTES = 64 * 1024 * 1024
+MAX_MESSAGE_INSPECTED_BYTES = 128 * 1024 * 1024
+MAX_PDF_STREAMS = 20000
+MAX_DEPTH = 2
+PDF_HEADER_WINDOW = 1024
+ZIP_END_MAGIC = b"PK\x05\x06"
+ZIP_END_WINDOW = 65557
 MAX_ARCHIVE_ENTRIES = 2000
 ZIP_MAGIC = b"PK\x03\x04"
 PDF_MAGIC = b"%PDF"
@@ -25,10 +32,27 @@ COMPRESSED_FORMATS = (
     (b"BZh", bz2.BZ2Decompressor, 10),
 )
 INFLATE_WINDOW = 65536
+INFLATE_STEP = 1024 * 1024
 CONTAINER_MAGICS = (ZIP_MAGIC, PDF_MAGIC, *(magic for magic, _, _ in COMPRESSED_FORMATS))
 SHORT_DECODED_BYTES = 256
+TEXT_ENCODED_BYTES = 1024 * 1024
 REVEALS = "reveals"
 UNVERIFIABLE = "unverifiable"
+SIGNATURE = "signature"
+AT_FORMS = ("@", "%40", "=40", *HTML_AT_ENTITIES)
+SUBADDRESS_TAG = r"(?:(?:\+|%2[bB])[^\s@%=&<>\"'()\[\],;:]{0,64}+)?"
+WIDE_ENCODINGS = ("utf-16-le", "utf-16-be", "utf-32-le", "utf-32-be")
+HTML_EXTENSIONS = (".htm", ".html", ".xhtml")
+SNIFF_BYTES = 1024
+SIGNATURE_TYPES = ("application/pgp-signature", "application/pkcs7-signature", "application/x-pkcs7-signature")
+SIGNATURE_EXTENSIONS = (".p7s",)
+SIGNATURE_START = "-----BEGIN PGP SIGNATURE-----"
+SIGNATURE_END = "-----END PGP SIGNATURE-----"
+SIGNED_HEADER = "-----BEGIN PGP SIGNED MESSAGE-----"
+ARMORED_SIGNATURES = (SIGNATURE_START.encode(), SIGNED_HEADER.encode())
+LZMA_ALONE_PROPERTIES = 0x5D
+LZMA_UNKNOWN_SIZE = (1 << 64) - 1
+LZMA_MAX_DECLARED_SIZE = 1 << 40
 OPAQUE_MAGICS = (
     b"\xfd7zXZ\x00",
     b"7z\xbc\xaf\x27\x1c",
@@ -62,12 +86,19 @@ ZLIB_PROBE_OUTPUT = 1024
 TAR_MAGIC_OFFSET = 257
 TAR_MAGIC = b"ustar"
 _FOLDING = re.compile(rb"\r?\n[ \t]")
-_TAG = re.compile(r"<[^>]*>")
-_BLOCK_END = re.compile(r"(?i)<br\s*/?>|</(p|div|li|tr|h[1-6]|blockquote)>")
-_PDF_STREAM = re.compile(rb"stream\r?\n(.*?)endstream", re.S)
+_BLOCK_END = re.compile(r"(?i)<br\s*+/?>|</(p|div|li|tr|h[1-6]|blockquote)>")
+_QUOTED_VALUE = re.compile(r"[ \t\r\n\f]*+[\"']")
+_CHARREF_ZEROS = re.compile(r"&#(?:([xX])0++(?=[0-9a-fA-F])|0++(?=[0-9]))")
+_CHARREF_HUGE = re.compile(r"&#(?:[xX][0-9a-fA-F]{9,}+|[0-9]{9,}+);?")
+_INVISIBLE = dict.fromkeys(map(ord, "\u00ad\u200b\u200c\u200d\u200e\u200f\u2060\ufeff"))
+_PDF_HEX = re.compile(rb"<([0-9A-Fa-f \t\r\n]++)>")
+_PDF_ARRAY = re.compile(rb"\[([^\[\]]*+)\]")
+_PDF_LITERAL = re.compile(rb"\(((?:[^()\\]|\\.)*+)\)", re.S)
+_PDF_ESCAPE = re.compile(rb"\\([0-7]{1,3}|.)", re.S)
+_PDF_ESCAPES = {b"n": b"\n", b"r": b"\r", b"t": b"\t", b"b": b"\b", b"f": b"\f"}
 _PGP_ARMORED_MESSAGE = re.compile(rb"(?im)(?:^|\\n|<br\s*/?>|[\"'])[ \t>]*-----begin pgp message-----[ \t]*(?:\r?$|\\r|\\n|<br)")
-_ENCODED_BREAK = rb"(?:[ \t]*(?:\r\n?|\n|\\r\\n|\\n|\\r|<[bB][rR]\s*/?>)+[ \t>|]*)"
-_ENCODED_RUN = re.compile(rb"[A-Za-z0-9+/_-]{16,}=*(?:" + _ENCODED_BREAK + rb"[A-Za-z0-9+/_-]+=*)*+")
+_ENCODED_BREAK = rb"(?:[ \t]*+(?:\r\n|\r|\n|\\r\\n|\\n|\\r|<[bB][rR]\s*+/?>)++[ \t>|]*+)"
+_ENCODED_RUN = re.compile(rb"[A-Za-z0-9+/_-]{16,}+=*+(?:" + _ENCODED_BREAK + rb"[A-Za-z0-9+/_-]++=*+)*+")
 _ENCODED_SEPARATOR = re.compile(_ENCODED_BREAK)
 _ENCODED_PADDING = re.compile(rb"=+")
 _URL_SAFE_ALPHABET = bytes.maketrans(b"-_", b"+/")
@@ -179,6 +210,8 @@ def _zlib_stream(value: bytes) -> bool:
 def _opaque(value: bytes, whole: bool) -> bool:
     if value.startswith(OPAQUE_MAGICS) or (value[:1] and value[0] & 0xF0 == 0x50 and value[1:4] == ZSTD_SKIPPABLE):
         return True
+    if whole and _lzma_alone(value):
+        return True
     if _PGP_ARMORED_MESSAGE.search(value[:65536]) or _encrypted_der(value):
         return True
     return whole and (value.startswith(UNIX_COMPRESS_MAGIC) or _pgp_opaque(value) or _zlib_stream(value))
@@ -190,8 +223,111 @@ def _variants(address: str) -> list[str]:
     return list(dict.fromkeys((address, encoded, address.replace("@", "=40"), *entities)))
 
 
-def _pattern(addresses: list[str]) -> str:
-    return "|".join(re.escape(variant) for address in addresses for variant in _variants(address))
+def _subaddress(address: str) -> str | None:
+    local, at, domain = address.rpartition("@")
+    base = local.split("+", 1)[0]
+    if not at or not base or not domain:
+        return None
+    separators = "|".join(re.escape(form) for form in AT_FORMS)
+    return re.escape(base) + SUBADDRESS_TAG + f"(?:{separators})" + re.escape(domain)
+
+
+def _address_forms(address: str) -> list[str]:
+    local, at, domain = address.rpartition("@")
+    forms = [address]
+    if not at:
+        return forms
+    for converted in (_idna_ascii(domain), _idna_unicode(domain)):
+        if converted and converted != domain:
+            forms.append(f"{local}@{converted}")
+    return forms
+
+
+def _idna_ascii(domain: str) -> str | None:
+    try:
+        return domain.encode("idna").decode("ascii").lower()
+    except UnicodeError:
+        return None
+
+
+def _idna_unicode(domain: str) -> str | None:
+    if "xn--" not in domain:
+        return None
+    try:
+        return domain.encode("ascii").decode("idna").lower()
+    except UnicodeError:
+        return None
+
+
+def _container(value: bytes) -> bool:
+    if value.startswith((ZIP_MAGIC, *(magic for magic, _, _ in COMPRESSED_FORMATS))) or PDF_MAGIC in value[:PDF_HEADER_WINDOW]:
+        return True
+    if value[TAR_MAGIC_OFFSET:TAR_MAGIC_OFFSET + len(TAR_MAGIC)] == TAR_MAGIC:
+        return True
+    return _mime_head(value) or _prefixed_zip(value)
+
+
+def _mime_head(value: bytes) -> bool:
+    head = value[:65536].lower()
+    return b"\ncontent-type:" in head or head.startswith(b"content-type:")
+
+
+def _prefixed_zip(value: bytes) -> bool:
+    return value.rfind(ZIP_END_MAGIC, max(0, len(value) - ZIP_END_WINDOW)) >= 0 and ZIP_MAGIC in value
+
+
+def _lzma_alone(value: bytes) -> bool:
+    if len(value) < 13 or value[0] != LZMA_ALONE_PROPERTIES:
+        return False
+    dictionary = int.from_bytes(value[1:5], "little")
+    size = int.from_bytes(value[5:13], "little")
+    plausible = any(dictionary in (1 << bits, 3 << (bits - 1)) for bits in range(12, 31))
+    return plausible and (size == LZMA_UNKNOWN_SIZE or size < LZMA_MAX_DECLARED_SIZE)
+
+
+def is_html(filename: str, content_type: str) -> bool:
+    kind = (content_type or "").split(";")[0].strip().lower()
+    return kind in ("text/html", "application/xhtml+xml") or (filename or "").lower().endswith(HTML_EXTENSIONS)
+
+
+def is_signature(filename: str, content: bytes, content_type: str) -> bool:
+    kind = (content_type or "").split(";")[0].strip().lower()
+    if kind in SIGNATURE_TYPES or (filename or "").lower().endswith(SIGNATURE_EXTENSIONS):
+        return True
+    return content[:SNIFF_BYTES].lstrip().startswith(ARMORED_SIGNATURES)
+
+
+def without_signatures(value: str) -> tuple[str, bool]:
+    if not value or "-----BEGIN PGP SIGN" not in value:
+        return value or "", False
+    parts = []
+    position = 0
+    removed = False
+    while True:
+        start = value.find(SIGNATURE_START, position)
+        if start < 0:
+            break
+        removed = True
+        parts.append(value[position:start])
+        end = value.find(SIGNATURE_END, start)
+        position = len(value) if end < 0 else end + len(SIGNATURE_END)
+    parts.append(value[position:])
+    text = "".join(parts)
+    header = text.find(SIGNED_HEADER)
+    while header >= 0:
+        removed = True
+        line_end = text.find("\n", header)
+        cursor = len(text) if line_end < 0 else line_end + 1
+        while text.startswith("Hash:", cursor):
+            line_end = text.find("\n", cursor)
+            cursor = len(text) if line_end < 0 else line_end + 1
+        if text.startswith("\r\n", cursor):
+            cursor += 2
+        elif text.startswith("\n", cursor):
+            cursor += 1
+        text = text[:header] + text[cursor:]
+        header = text.find(SIGNED_HEADER, header)
+    return text, removed
 
 
 def is_text_like(filename: str, content_type: str) -> bool:
@@ -214,6 +350,19 @@ def safe_filename(filename: str, fallback: str) -> str:
     return name[:MAX_FILENAME_LENGTH] or fallback
 
 
+def _text_decoded(value: bytes) -> list[bytes]:
+    compact = b"".join(value.split())
+    if len(compact) < 16 or len(compact) > TEXT_ENCODED_BYTES:
+        return []
+    found = []
+    for decoder in (binascii.unhexlify, lambda data: base64.b32decode(data, casefold=True), base64.b85decode, lambda data: base64.a85decode(data, adobe=data.startswith(b"<~"))):
+        try:
+            found.append(decoder(compact))
+        except (ValueError, binascii.Error):
+            continue
+    return found
+
+
 def _decoded(chunk: bytes) -> bytes:
     usable = len(chunk) - (len(chunk) % 4 == 1)
     try:
@@ -222,68 +371,178 @@ def _decoded(chunk: bytes) -> bytes:
         return b""
 
 
+def _unescape(value: str) -> str:
+    if "&#" in value:
+        value = _CHARREF_ZEROS.sub(lambda match: "&#" + (match.group(1) or ""), value)
+        value = _CHARREF_HUGE.sub("\ufffd", value)
+    return html_lib.unescape(value)
+
+
+def _tag_end(value: str, start: int) -> int:
+    if value.startswith("<!--", start):
+        end = value.find("-->", start + 4)
+        return -1 if end < 0 else end + 3
+    index = start + 1
+    close = value.find(">", index)
+    while close >= 0:
+        equal = value.find("=", index, close)
+        if equal < 0:
+            return close + 1
+        quoted = _QUOTED_VALUE.match(value, equal + 1)
+        if quoted is None:
+            index = equal + 1
+            continue
+        end = value.find(value[quoted.end() - 1], quoted.end())
+        if end < 0:
+            return -1
+        index = end + 1
+        if index > close:
+            close = value.find(">", index)
+    return -1
+
+
+def without_tags(value: str) -> str:
+    parts = []
+    position = 0
+    while True:
+        start = value.find("<", position)
+        if start < 0:
+            break
+        end = _tag_end(value, start)
+        if end < 0:
+            break
+        parts.append(value[position:start])
+        position = end
+    parts.append(value[position:])
+    return "".join(parts)
+
+
 def html_to_text(value: str) -> str:
-    lines = html_lib.unescape(_TAG.sub("", _BLOCK_END.sub("\n", value or ""))).splitlines()
+    lines = _unescape(without_tags(_BLOCK_END.sub("\n", value or ""))).splitlines()
     return "\n".join(" ".join(line.split()) for line in lines).strip()
+
+
+def _pdf_literal(value: bytes) -> bytes:
+    def replace(match: re.Match) -> bytes:
+        escaped = match.group(1)
+        if escaped[:1].isdigit():
+            return bytes((int(escaped, 8) & 0xFF,))
+        return _PDF_ESCAPES.get(escaped, escaped)
+
+    return _PDF_ESCAPE.sub(replace, value)
+
+
+def _pdf_hex(value: bytes) -> bytes:
+    digits = b"".join(value.split())
+    try:
+        return bytes.fromhex((digits + b"0" * (len(digits) % 2)).decode("ascii"))
+    except ValueError:
+        return b""
+
+
+def _pdf_strings(value: bytes) -> bytes:
+    found = [_pdf_hex(match.group(1)) for match in _PDF_HEX.finditer(value)]
+    for array in _PDF_ARRAY.finditer(value):
+        content = array.group(1)
+        pieces = [_pdf_literal(match.group(1)) for match in _PDF_LITERAL.finditer(content)]
+        pieces += [_pdf_hex(match.group(1)) for match in _PDF_HEX.finditer(content)]
+        found.append(b"".join(pieces))
+    return b"\x01".join(item for item in found if item)
+
+
+def _pdf_filtered(raw: bytes) -> list[bytes]:
+    stripped = raw.strip()
+    decoded = []
+    if stripped.endswith(b"~>"):
+        try:
+            decoded.append(base64.a85decode(stripped, adobe=True))
+        except ValueError:
+            pass
+    if stripped.endswith(b">") and not stripped.startswith(b"<<"):
+        hexadecimal = _pdf_hex(stripped[:-1])
+        if hexadecimal:
+            decoded.append(hexadecimal)
+    return decoded
+
+
+def _inflated(raw: bytes, limit: int) -> bytes | None:
+    try:
+        return zlib.decompressobj().decompress(raw, limit)
+    except zlib.error:
+        return None
 
 
 class Scrubber:
     def __init__(self, replacements: dict[str, str], protected: tuple[str, ...] | None = None):
         self._replacements = {source.lower(): target for source, target in replacements.items() if source}
-        lookup = {}
-        for source, target in self._replacements.items():
-            for variant in _variants(source):
-                lookup[variant.lower()] = target
-        self._lookup = lookup
-        pattern = _pattern(list(self._replacements))
+        guarded = self._replacements if protected is None else [address.lower() for address in protected if address]
+        self._guarded = list(dict.fromkeys(guarded))
+        groups = {}
+        targets = {}
+        for number, (source, target) in enumerate(self._replacements.items()):
+            alternatives = [re.escape(variant) for variant in _variants(source)]
+            tagged = _subaddress(source) if source in self._guarded else None
+            if tagged:
+                alternatives.append(tagged)
+            groups[f"r{number}"] = "|".join(alternatives)
+            targets[f"r{number}"] = target
+        self._targets = targets
+        pattern = "|".join(f"(?P<{name}>{alternatives})" for name, alternatives in groups.items())
         self._text = re.compile(pattern, re.IGNORECASE) if pattern else None
         self._bytes = re.compile(pattern.encode("utf-8"), re.IGNORECASE) if pattern else None
-        guarded = self._replacements if protected is None else [address.lower() for address in protected if address]
-        self._guarded = list(guarded)
+        tagged = [found for address in self._guarded if (found := _subaddress(address))]
+        self._tagged_text = re.compile("|".join(tagged)) if tagged else None
+        self._tagged_bytes = re.compile("|".join(tagged).encode("utf-8")) if tagged else None
         self._needles = self._build_needles()
         self._shortest = min((len(needle) for needle in self._needles), default=0)
 
     def _build_needles(self) -> list[bytes]:
         needles = []
         for address in self._guarded:
-            for variant in _variants(address):
-                needles.append(variant.lower().encode("utf-8"))
-            needles.append(address.encode("utf-16-le"))
-            needles.append(address.encode("utf-16-be"))
+            for form in _address_forms(address):
+                for variant in _variants(form):
+                    needles.append(variant.lower().encode("utf-8"))
+                for encoding in WIDE_ENCODINGS:
+                    needles.append(form.encode(encoding))
         return list(dict.fromkeys(needles))
 
     def text(self, value: str) -> str:
         if not value or not self._text:
             return value or ""
-        return self._text.sub(lambda match: self._lookup[match.group(0).lower()], value)
+        return self._text.sub(lambda match: self._targets[match.lastgroup], value)
 
     def content(self, value: bytes) -> bytes:
         if not value or not self._bytes:
             return value
-        return self._bytes.sub(lambda match: self._lookup[match.group(0).decode("utf-8").lower()].encode("utf-8"), value)
+        return self._bytes.sub(lambda match: self._targets[match.lastgroup].encode("utf-8"), value)
 
     def _found_text(self, value: str) -> bool:
         lowered = (value or "").lower()
-        return any(address in lowered for address in self._guarded)
+        if any(address in lowered for address in self._guarded):
+            return True
+        return bool(self._tagged_text and self._tagged_text.search(lowered))
+
+    def _found_markup(self, value: str) -> bool:
+        unescaped = _unescape(value)
+        stripped = _unescape(without_tags(value))
+        views = (unescaped, stripped, unquote(unescaped), unescaped.translate(_INVISIBLE), stripped.translate(_INVISIBLE))
+        return any(self._found_text(view) for view in views)
 
     def html(self, value: str) -> tuple[str, str]:
         scrubbed = self.text(value)
         if not scrubbed:
             return "", ""
-        views = (
-            html_lib.unescape(scrubbed),
-            html_lib.unescape(_TAG.sub("", scrubbed)),
-            unquote(html_lib.unescape(scrubbed)),
-        )
-        if not any(self._found_text(view) for view in views):
+        if not self._found_markup(scrubbed):
             return scrubbed, ""
-        return "", self.text(html_to_text(scrubbed))
+        return "", self.text(html_to_text(scrubbed).translate(_INVISIBLE))
 
     def _found_bytes(self, value: bytes) -> bool:
         if not value:
             return False
         lowered = value.lower()
-        return any(needle in lowered for needle in self._needles)
+        if any(needle in lowered for needle in self._needles):
+            return True
+        return bool(self._tagged_bytes and self._tagged_bytes.search(lowered))
 
     def _inspect(self, value: bytes, budget: list[int], depth: int = 0, whole: bool = True) -> bool:
         budget[0] -= len(value)
@@ -293,23 +552,29 @@ class Scrubber:
             return True
         if _opaque(value, whole):
             raise _Opaque()
-        if depth <= 2:
-            if value.startswith(ZIP_MAGIC):
-                return self._inspect_zip(value, budget, depth)
-            if value[TAR_MAGIC_OFFSET:TAR_MAGIC_OFFSET + len(TAR_MAGIC)] == TAR_MAGIC:
-                found = self._inspect_tar(value, budget, depth)
-                if found is not None:
-                    return found
-            if value.startswith(PDF_MAGIC):
-                return self._inspect_pdf(value, budget, depth)
-            for magic, opener, trailer in COMPRESSED_FORMATS:
-                if value.startswith(magic) and self._inspect_compressed(value, magic, opener, trailer, budget, depth):
-                    return True
-            head = value[:65536].lower()
-            if b"\ncontent-type:" in head or head.startswith(b"content-type:"):
-                found = self._inspect_mime(value, budget, depth)
-                if found is not None:
-                    return found
+        if depth > MAX_DEPTH:
+            if _container(value):
+                raise _Opaque()
+            return self._inspect_encoded(value, budget, depth)
+        if value.startswith(ZIP_MAGIC):
+            return self._inspect_zip(value, budget, depth)
+        if value[TAR_MAGIC_OFFSET:TAR_MAGIC_OFFSET + len(TAR_MAGIC)] == TAR_MAGIC:
+            found = self._inspect_tar(value, budget, depth)
+            if found is not None:
+                return found
+        if PDF_MAGIC in value[:PDF_HEADER_WINDOW]:
+            return self._inspect_pdf(value, budget, depth)
+        for magic, opener, trailer in COMPRESSED_FORMATS:
+            if value.startswith(magic) and self._inspect_compressed(value, magic, opener, trailer, budget, depth):
+                return True
+        if _mime_head(value):
+            found = self._inspect_mime(value, budget, depth)
+            if found is not None:
+                return found
+        if _prefixed_zip(value) and self._inspect_zip(value, budget, depth):
+            return True
+        if any(self._inspect(data, budget, depth + 1, whole=False) for data in _text_decoded(value)):
+            return True
         return self._inspect_encoded(value, budget, depth)
 
     def _inspect_compressed(self, value: bytes, magic: bytes, opener, trailer: int, budget: list[int], depth: int) -> bool:
@@ -325,20 +590,31 @@ class Scrubber:
             if members > MAX_ARCHIVE_ENTRIES:
                 raise _TooLarge()
             stream = opener()
-            while not stream.eof and position < len(view):
-                end = min(position + INFLATE_WINDOW, held) if position < held else len(view)
+            pending = b""
+            full = False
+            while not stream.eof:
+                if not pending and not full:
+                    if position >= len(view):
+                        break
+                    end = min(position + INFLATE_WINDOW, held) if position < held else len(view)
+                    pending = view[position:end]
+                    position = end
                 try:
-                    data = stream.decompress(view[position:end], room + 1)
+                    data = stream.decompress(pending, min(room + 1, INFLATE_STEP))
                 except (zlib.error, OSError, EOFError, ValueError):
                     complete = False
                     break
-                position = end - len(stream.unused_data)
+                pending = getattr(stream, "unconsumed_tail", b"")
+                full = len(data) >= INFLATE_STEP or not getattr(stream, "needs_input", True)
                 room -= len(data)
                 if room < 0:
                     raise _TooLarge()
                 output.append(data)
+            position -= len(stream.unused_data) if stream.eof else 0
             complete = complete and stream.eof
-        return any(output) and self._inspect(b"".join(output), budget, depth + 1)
+        inflated = output[0] if len(output) == 1 else b"".join(output)
+        output.clear()
+        return bool(inflated) and self._inspect(inflated, budget, depth + 1)
 
     def _inspect_encoded(self, value: bytes, budget: list[int], depth: int) -> bool:
         text = value.replace(b"\x00", b"") if b"\x00" in value[:4096] else value
@@ -397,16 +673,44 @@ class Scrubber:
             return None
         return False
 
-    def _inspect_pdf(self, value: bytes, budget: list[int], depth: int) -> bool:
-        for match in _PDF_STREAM.finditer(value):
-            inflater = zlib.decompressobj()
-            try:
-                data = inflater.decompress(match.group(1), max(budget[0], 0) + 1)
-            except zlib.error:
-                continue
-            if self._inspect(data, budget, depth + 1, whole=False):
+    def _inspect_pdf_stream(self, raw: bytes, budget: list[int], depth: int) -> bool:
+        sources = [raw, *_pdf_filtered(raw)]
+        decoded = sources[1:]
+        for source in sources:
+            inflated = _inflated(source, max(budget[0], 0) + 1)
+            if inflated:
+                decoded.append(inflated)
+        for candidate in decoded:
+            if self._found_bytes(_pdf_strings(candidate)) or self._inspect(candidate, budget, depth + 1, whole=False):
                 return True
         return False
+
+    def _inspect_pdf(self, value: bytes, budget: list[int], depth: int) -> bool:
+        if self._found_bytes(_pdf_strings(value)):
+            return True
+        position = 0
+        streams = 0
+        while True:
+            start = value.find(b"stream", position)
+            if start < 0:
+                return False
+            body = start + len(b"stream")
+            if value.startswith(b"\r\n", body):
+                body += 2
+            elif value.startswith(b"\n", body):
+                body += 1
+            else:
+                position = body
+                continue
+            end = value.find(b"endstream", body)
+            if end < 0:
+                return False
+            position = end + len(b"endstream")
+            streams += 1
+            if streams > MAX_PDF_STREAMS:
+                raise _TooLarge()
+            if end > body and self._inspect_pdf_stream(value[body:end], budget, depth):
+                return True
 
     def _inspect_mime(self, value: bytes, budget: list[int], depth: int) -> bool | None:
         try:
@@ -431,13 +735,21 @@ class Scrubber:
                 return True
         return delegated
 
-    def assess(self, value: bytes) -> str | None:
+    def assess(self, value: bytes, budget: list[int] | None = None) -> str | None:
         if not self._guarded or not value:
             return None
+        allowance = MAX_INSPECTED_BYTES if budget is None else min(MAX_INSPECTED_BYTES, max(budget[0], 0))
+        local = [allowance]
         try:
-            return REVEALS if self._inspect(value, [MAX_INSPECTED_BYTES]) else None
-        except (_TooLarge, _Opaque):
+            return REVEALS if self._inspect(value, local) else None
+        except _TooLarge:
+            local[0] = 0
             return UNVERIFIABLE
+        except _Opaque:
+            return UNVERIFIABLE
+        finally:
+            if budget is not None:
+                budget[0] -= allowance - max(local[0], 0)
 
     def reveals(self, value: bytes) -> bool:
         return self.assess(value) is not None
@@ -459,9 +771,18 @@ class Scrubber:
         except (zipfile.BadZipFile, zipfile.LargeZipFile, zlib.error, RuntimeError, NotImplementedError, ValueError, OSError, EOFError):
             return None
 
-    def screen(self, item: tuple[str, bytes, str], index: int) -> tuple[tuple[str, bytes, str] | None, str | None]:
+    def _markup_reveals(self, filename: str, content: bytes, content_type: str) -> bool:
+        if not self._guarded or not (is_html(filename, content_type) or content[:SNIFF_BYTES].lstrip()[:1] == b"<"):
+            return False
+        if b"&" not in content and b"<" not in content and b"%" not in content:
+            return False
+        return self._found_markup(content.decode("utf-8", "replace"))
+
+    def screen(self, item: tuple[str, bytes, str], index: int, budget: list[int] | None = None) -> tuple[tuple[str, bytes, str] | None, str | None]:
         filename, content, content_type = item
         name = safe_filename(self.text(filename), f"piece-{index}")
+        if is_signature(filename, content, content_type):
+            return None, SIGNATURE
         if is_calendar(filename, content_type):
             content = _FOLDING.sub(b"", content)
         if is_text_like(filename, content_type):
@@ -470,13 +791,19 @@ class Scrubber:
             content = self._rewrite_office(content)
         if content is None:
             return None, UNVERIFIABLE
-        verdict = self.assess(content)
+        verdict = self.assess(content, budget)
+        if verdict is None and self._markup_reveals(filename, content, content_type):
+            verdict = REVEALS
         if verdict is not None:
             return None, verdict
         return (name, content, content_type), None
 
     def attachment(self, item: tuple[str, bytes, str], index: int) -> tuple[str, bytes, str] | None:
         return self.screen(item, index)[0]
+
+
+def message_budget() -> list[int]:
+    return [MAX_MESSAGE_INSPECTED_BYTES]
 
 
 def redirect_organizer(item: tuple[str, bytes, str], organizer: str, reply_address: str) -> tuple[str, bytes, str]:

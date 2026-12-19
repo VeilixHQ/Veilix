@@ -28,9 +28,9 @@ export function ApiTokensPanel({ lang, plan, apiUrl, onToast }: { lang: Lang; pl
     if (!name.trim()) return
     setBusy(true)
     try {
-      const token = await createApiToken(name.trim(), lifetime)
+      const { token: secret, ...token } = await createApiToken(name.trim(), lifetime)
       setTokens(prev => [token, ...(prev || [])])
-      setCreated(token.token)
+      setCreated(secret ?? null)
       setName('')
     } catch (error) {
       onToast(errorMessage(lang, error instanceof ApiError ? error.message : null, t.error), 'error')
@@ -51,7 +51,7 @@ export function ApiTokensPanel({ lang, plan, apiUrl, onToast }: { lang: Lang; pl
 
   const formatDay = (value: string) => new Date(value).toLocaleDateString(lang === 'fr' ? 'fr-FR' : 'en-GB')
 
-  const example = `curl ${apiUrl}/alias \\\n  -H "Authorization: Bearer ${created ?? 'vlx_...'}"`
+  const example = `curl ${apiUrl}/alias \\\n  -H "Authorization: Bearer vlx_..."`
 
   return (
     <div className="ui-panel">
@@ -70,8 +70,9 @@ export function ApiTokensPanel({ lang, plan, apiUrl, onToast }: { lang: Lang; pl
             {t.apiCreated}
             <div className="set-secret">
               <code>{created}</code>
-              <CopyButton value={created} lang={lang} />
+              <CopyButton value={created} lang={lang} sensitive />
             </div>
+            <Button variant="ghost" size="sm" action="confirm" onClick={() => setCreated(null)}>{t.apiHide}</Button>
           </Notice>
         </div>
       )}
@@ -87,7 +88,7 @@ export function ApiTokensPanel({ lang, plan, apiUrl, onToast }: { lang: Lang; pl
                 <div className="set-list__name">{token.name}</div>
                 <div className="set-list__meta"><span className="set-list__meta--mono">{token.prefix}…</span>, {lang === 'fr' ? 'créé le' : 'created'} {formatDay(token.created_at)}, {new Date(token.expires_at) <= new Date() ? t.apiExpired : `${t.apiExpires} ${formatDay(token.expires_at)}`}, {token.last_used_on ? `${t.apiLastUsed} ${formatDay(token.last_used_on)}` : t.apiNeverUsed}</div>
               </div>
-              <DeleteButton size="sm" label={t.apiRevoke} openWidth={150} onClick={() => revoke(token.id)} />
+              <DeleteButton size="sm" label={t.apiRevoke} openWidth={150} onClick={() => { if (window.confirm(t.apiRevokeConfirm(token.name))) revoke(token.id) }} />
             </li>
           ))}
         </ul>

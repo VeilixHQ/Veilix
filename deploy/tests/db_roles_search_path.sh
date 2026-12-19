@@ -81,10 +81,20 @@ check_runtime() {
 	done
 }
 as_api "SELECT count(*) FROM public.reste_a_veilix" > /dev/null || fail "table existante illisible par veilix_api"
+as_api "SELECT count(*) FROM public.alembic_version" > /dev/null || fail "version du schéma illisible par veilix_api"
+for dml in "INSERT INTO public.alembic_version VALUES ('intrus')" "UPDATE public.alembic_version SET version_num = 'intrus'" "DELETE FROM public.alembic_version"; do
+	if as_api "$dml" > /dev/null; then
+		fail "veilix_api peut réécrire la version du schéma : $dml"
+	fi
+done
+if as_api "CREATE TEMP TABLE intrus (id int)" > /dev/null; then
+	fail "veilix_api peut créer des objets temporaires"
+fi
+as_app "CREATE TEMP TABLE essai (id int)" || fail "veilix_app ne peut plus créer de table temporaire"
 check_runtime apres_roles "table créée par une migration"
 as_app "DROP SCHEMA public CASCADE"
 as_app "CREATE SCHEMA public"
 check_runtime apres_restauration "table recréée par une restauration"
 
 echo "OK : db-roles.sh n'exécute aucune fonction de l'application en superutilisateur"
-echo "OK : veilix_api lit et écrit les lignes sans pouvoir modifier le schéma"
+echo "OK : veilix_api lit et écrit les lignes sans pouvoir modifier le schéma, sa version ni créer d'objet temporaire"

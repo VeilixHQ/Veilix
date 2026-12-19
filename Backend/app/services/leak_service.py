@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta, timezone
 
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -69,6 +70,18 @@ def _naive(value: datetime | None) -> datetime | None:
     return value.astimezone(timezone.utc).replace(tzinfo=None) if value.tzinfo else value
 
 
+def _remember(db: Session, alias: Alias, domain_hmac: str) -> bool:
+    statement = (
+        insert(AliasSender)
+        .values(alias_id=alias.id, domain_hmac=domain_hmac)
+        .on_conflict_do_nothing(constraint="uq_alias_senders_alias_domain")
+        .returning(AliasSender.id)
+    )
+    stored = db.execute(statement).first()
+    db.commit()
+    return stored is not None
+
+
 def observe(db: Session, alias: Alias, sender: str, now: datetime | None = None) -> str | None:
     now = now or _utc_now()
     domain = registrable_domain(sender)
@@ -80,11 +93,7 @@ def observe(db: Session, alias: Alias, sender: str, now: datetime | None = None)
     if _adopt_legacy(db, alias, sender, domain_hmac):
         return None
     had_senders = db.query(AliasSender.id).filter(AliasSender.alias_id == alias.id).first() is not None
-    db.add(AliasSender(alias_id=alias.id, domain_hmac=domain_hmac, first_seen_at=now))
-    try:
-        db.commit()
-    except IntegrityError:
-        db.rollback()
+    if not _remember(db, alias, domain_hmac):
         return None
     created_at = _naive(alias.created_at)
     learning = created_at is not None and now - created_at < timedelta(days=LEARNING_DAYS)

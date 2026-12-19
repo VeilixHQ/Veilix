@@ -28,9 +28,26 @@ TRACE_HEADERS = {"received", "authentication-results", "received-spf", "return-p
 TRACE_PREFIXES = ("x-spam-", "arc-")
 ADDRESS_STATUSES = ("5.1.", "5.2.1")
 FORMAT_STATUS = "5.6."
+CONTENT_STATUSES = ("5.6.", "5.7.", "5.3.4")
+DELIVERED_ACTIONS = ("delivered", "relayed", "expanded")
+NOTIFY_OPTIONS = ("NOTIFY=SUCCESS,DELAY,FAILURE",)
+RETURN_OPTIONS = ("RET=HDRS",)
 DIRECT_SCOPE = "direct-send"
+DIRECT_ORIGIN_SCOPE = "direct-send-origin"
+DIRECT_SHARES = 5
 HOUR_SECONDS = 3600
 RETURNED_TYPES = ("text/rfc822-headers", "message/rfc822", "message/global-headers", "message/global")
+STATUS_CODE = re.compile(r"[245]\.\d{1,3}\.\d{1,3}")
+DIAGNOSTIC_LENGTH = 200
+DIAGNOSTIC_INPUT = 4 * DIAGNOSTIC_LENGTH
+DIAGNOSTIC_MASKS = (
+    (re.compile(r"(?<!\S)[^\s@]*+@\S*+"), "<adresse>"),
+    (re.compile(r"\b(?:[0-9a-fA-F]{0,4}:){2,7}[0-9a-fA-F]{0,4}\b"), "<ip>"),
+    (re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}\b"), "<ip>"),
+    (re.compile(r"\b(?:[A-Za-z0-9-]++\.)+[A-Za-z][A-Za-z0-9-]*\b"), "<hôte>"),
+    (re.compile(r"=[^\s;,()\[\]<>]++"), "=<id>"),
+    (re.compile(r"[^\w\s.,;:()\[\]<>/'\"=+-]"), ""),
+)
 RESULT_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]*$")
 
 
@@ -133,7 +150,7 @@ def bounce_sender(origin: str, recipient: str) -> str:
 
 def direct_sender(origin: str, recipient: str) -> str:
     _, domain = _bounce_parts()
-    return f"{DIRECT_LOCAL_PART}+{_tag(origin, recipient)}@{domain}"
+    return f"{DIRECT_LOCAL_PART}+{_tag(origin, recipient)}@{_envelope_domain(origin, domain)}"
 
 
 def bounce_token(recipient: str) -> str | None:
@@ -143,7 +160,7 @@ def bounce_token(recipient: str) -> str | None:
     if domain == bounce_domain:
         accepted = (bounce_local, DIRECT_LOCAL_PART)
     elif domain == config.SYSTEM_DOMAIN:
-        accepted = (bounce_local,)
+        accepted = (bounce_local, DIRECT_LOCAL_PART)
     else:
         accepted = ()
     if base not in accepted:
@@ -155,13 +172,16 @@ def direct_bounce(recipient: str) -> bool:
     return _normalize(recipient).partition("@")[0].partition("+")[0] == DIRECT_LOCAL_PART
 
 
-def _deliver(envelope_sender: str, recipient: str, raw: bytes) -> None:
+def _deliver(envelope_sender: str, recipient: str, raw: bytes, notify: bool = False) -> None:
     try:
         with smtplib.SMTP(config.STALWART_SMTP_HOST, config.STALWART_SMTP_PORT, timeout=SMTP_TIMEOUT_SECONDS, local_hostname=SMTP_LOCAL_HOSTNAME) as smtp:
             smtp.ehlo(SMTP_LOCAL_HOSTNAME)
             if config.STALWART_SMTP_USER:
                 smtp.login(config.STALWART_SMTP_USER, config.STALWART_SMTP_PASSWORD)
-            smtp.sendmail(envelope_sender, [recipient], raw)
+            if notify and smtp.has_extn("dsn"):
+                smtp.sendmail(envelope_sender, [recipient], raw, mail_options=RETURN_OPTIONS, rcpt_options=NOTIFY_OPTIONS)
+            else:
+                smtp.sendmail(envelope_sender, [recipient], raw)
     except smtplib.SMTPRecipientsRefused as exc:
         codes = [code for code, _ in exc.recipients.values()]
         if codes and all(500 <= code < 600 for code in codes):
@@ -185,14 +205,39 @@ def _service_origin(origin: str) -> bool:
     return _normalize(origin) == f"noreply@{config.SYSTEM_DOMAIN}"
 
 
+def _direct_reservations(origin: str) -> list | None:
+    limit = config.DIRECT_SEND_LIMIT_PER_HOUR
+    share = max(1, limit // DIRECT_SHARES)
+    if _service_origin(origin):
+        taken = rate_limit.reserve(DIRECT_SCOPE, "all", limit, HOUR_SECONDS)
+        return [taken] if taken is not None else None
+    own = rate_limit.reserve(DIRECT_ORIGIN_SCOPE, _normalize(origin), share, HOUR_SECONDS)
+    if own is None:
+        return None
+    taken = rate_limit.reserve(DIRECT_SCOPE, "all", limit - share if limit > share else limit, HOUR_SECONDS)
+    if taken is None:
+        rate_limit.release([own])
+        return None
+    return [own, taken]
+
+
 def _deliver_direct(origin: str, recipient: str, mime: bytes) -> None:
-    if not rate_limit.allow(DIRECT_SCOPE, "all", config.DIRECT_SEND_LIMIT_PER_HOUR, HOUR_SECONDS):
+    reservations = _direct_reservations(origin)
+    if reservations is None:
         logger.warning("Limite horaire d'envoi direct atteinte : message différé.")
         raise SendError("limite d'envoi direct atteinte")
-    _deliver(direct_sender(origin, recipient), recipient, mime)
+    try:
+        _deliver(direct_sender(origin, recipient), recipient, mime)
+    except SendError:
+        rate_limit.release(reservations)
+        raise
 
 
 def _relay_or_direct(origin: str, recipient: str, mime: bytes) -> None:
+    if relay_service.prefers_direct(recipient):
+        logger.info("Destinataire servi en direct : message confié à l'envoi direct.")
+        _deliver_direct(origin, recipient, mime)
+        return
     if _service_origin(origin):
         _deliver(bounce_sender(origin, recipient), recipient, mime)
         return
@@ -200,9 +245,9 @@ def _relay_or_direct(origin: str, recipient: str, mime: bytes) -> None:
         logger.info("Format refusé par le relais : message confié à l'envoi direct.")
         _deliver_direct(origin, recipient, mime)
         return
-    copy = relay_service.keep(mime, recipient)
+    copy = relay_service.keep(mime, recipient, _normalize(origin))
     try:
-        _deliver(bounce_sender(origin, recipient), recipient, mime)
+        _deliver(bounce_sender(origin, recipient), recipient, mime, notify=copy is not None)
     except SendError:
         relay_service.discard(copy)
         raise
@@ -432,8 +477,20 @@ def parse_delivery(envelope_sender: str, recipients: list[str], raw: bytes) -> D
     )
 
 
+def _diagnostic(block: Message) -> str:
+    return _masked_diagnostic(_raw_field(block, "Diagnostic-Code"))
+
+
 def _field(block: Message, name: str) -> str:
     return _unfold(str(block.get(name, "") or ""))
+
+
+def _raw_field(block: Message, name: str) -> str:
+    wanted = name.lower()
+    for key, value in block.raw_items():
+        if key.lower() == wanted:
+            return value if isinstance(value, str) else str(value)
+    return ""
 
 
 def _typed_value(value: str) -> str:
@@ -468,9 +525,30 @@ def _returned_headers(message: Message, raw: bytes) -> Message | None:
     return None
 
 
+def _origin_of(returned: Message) -> str:
+    values = returned.get_all("From") or []
+    if len(values) != 1:
+        return ""
+    addresses = [address.addr_spec for address in getattr(values[0], "addresses", ()) if address.domain]
+    if len(addresses) > 1:
+        return ""
+    if addresses:
+        return addresses[0].strip().lower()
+    raw = str(values[0])
+    start = raw.rfind("<")
+    end = raw.find(">", start + 1)
+    if start < 0 or end < 0:
+        return _normalize(raw)
+    return _normalize(raw[start:end + 1])
+
+
 def _returned_origin(message: Message, raw: bytes) -> str:
     returned = _returned_headers(message, raw)
-    return _normalize(str(returned.get("From", "") or "")) if returned is not None else ""
+    return _origin_of(returned) if returned is not None else ""
+
+
+def dsn_origin(message: Message, raw: bytes) -> str:
+    return _returned_origin(message, raw) if message.get_content_type() == "multipart/report" else ""
 
 
 def _status_blocks(message: Message) -> list[Message]:
@@ -479,6 +557,17 @@ def _status_blocks(message: Message) -> list[Message]:
             blocks = part.get_payload()
             return blocks if isinstance(blocks, list) else []
     return []
+
+
+def _masked_diagnostic(value: str) -> str:
+    value = value or ""
+    text = _unfold(value[:DIAGNOSTIC_INPUT])
+    if len(value) > DIAGNOSTIC_INPUT and not value[DIAGNOSTIC_INPUT].isspace():
+        text = text.rpartition(" ")[0]
+    text = "".join(char for char in text if char.isascii() and char.isprintable())
+    for pattern, replacement in DIAGNOSTIC_MASKS:
+        text = pattern.sub(replacement, text)
+    return " ".join(text.split())[:DIAGNOSTIC_LENGTH] or "sans diagnostic"
 
 
 def dsn_events(message: Message, raw: bytes, token: str, direct: bool = False) -> list[dict]:
@@ -510,11 +599,12 @@ def dsn_events(message: Message, raw: bytes, token: str, direct: bool = False) -
             logger.warning("Échec d'envoi signalé par notre serveur (%s) : vérifier le relais sortant.", status)
             continue
         if status.startswith("5."):
-            severity, reason = "permanent", "bounce" if address_status else "generic"
+            severity, reason = "permanent", "bounce" if address_status else "content" if status.startswith(CONTENT_STATUSES) else "generic"
         elif status.startswith("4."):
             severity, reason = "temporary", "generic"
         else:
             continue
+        logger.warning("Avis de non-remise reçu (%s, %s) : %s", status if STATUS_CODE.fullmatch(status) else "statut illisible", "envoi direct" if direct else "relais", _diagnostic(block))
         events.append({
             "event": "failed",
             "severity": severity,
@@ -534,7 +624,7 @@ def relay_refusals(message: Message, raw: bytes, token: str) -> list[tuple[str, 
     returned = _returned_headers(message, raw)
     if returned is None:
         return []
-    origin = _normalize(str(returned.get("From", "") or ""))
+    origin = _origin_of(returned)
     message_id = " ".join(str(returned.get("Message-ID", "") or "").split())
     if not origin:
         return []
@@ -550,3 +640,26 @@ def relay_refusals(message: Message, raw: bytes, token: str) -> list[tuple[str, 
             continue
         refusals.append((recipient, origin, message_id))
     return refusals
+
+
+def relay_deliveries(message: Message, raw: bytes, token: str) -> list[tuple[str, str]]:
+    if message.get_content_type() != "multipart/report" or not token:
+        return []
+    blocks = _status_blocks(message)
+    returned = _returned_headers(message, raw) if blocks else None
+    if returned is None:
+        return []
+    origin = _normalize(str(returned.get("From", "") or ""))
+    message_id = " ".join(str(returned.get("Message-ID", "") or "").split())
+    if not origin or not message_id:
+        return []
+    deliveries = []
+    for block in blocks[1:]:
+        recipient = _normalize(_typed_value(_field(block, "Final-Recipient")) or _typed_value(_field(block, "Original-Recipient")))
+        if _field(block, "Action").lower() not in DELIVERED_ACTIONS or not recipient:
+            continue
+        if not tag_valid(token, origin, recipient):
+            logger.warning("Avis de remise non reconnu : enveloppe de rebond invalide.")
+            continue
+        deliveries.append((recipient, message_id))
+    return deliveries

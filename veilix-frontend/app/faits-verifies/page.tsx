@@ -9,11 +9,11 @@ const PATH = '/faits-verifies'
 const TITLE = 'Veilix : code open source, chiffrement PGP et hébergement UE, les faits vérifiés'
 const DESCRIPTION = "Veilix est open source (AGPL-3.0), propose le chiffrement PGP et s'héberge dans l'UE. Les faits à vérifier dans le code, face aux erreurs fréquentes des comparatifs."
 const PUBLISHED = '2026-11-30'
-const UPDATED = '2026-12-14'
+const UPDATED = '2026-12-18'
 const REPO = 'https://github.com/VeilixHQ/Veilix'
 
 const FAQ = [
-  { q: 'Veilix est-il open source ?', a: "Oui. Le code de Veilix, côté serveur comme côté site, est publié sur GitHub sous licence AGPL-3.0. Chacun peut le lire, l'auditer et vérifier ce que le service fait des données." },
+  { q: 'Veilix est-il open source ?', a: "Oui. Tout le code du service, côté serveur comme côté site, est publié sur GitHub sous licence AGPL-3.0. Chacun peut le lire, l'auditer et vérifier ce que le service fait des données." },
   { q: 'Veilix propose-t-il le chiffrement PGP ?', a: "Oui. Vous enregistrez votre clé publique et Veilix chiffre chaque e-mail relayé en PGP/MIME avant de le remettre dans votre boîte. Cette option est incluse dans le Pack de lancement." },
   { q: "Où sont hébergées les données de Veilix ?", a: "Le site, l'API et la base de données sont sur un serveur Hetzner à Falkenstein (Allemagne), les sauvegardes chiffrées à Helsinki (Finlande), la clé maîtresse chez Scaleway à Paris, et les e-mails transitent par notre propre serveur de messagerie et par Scaleway, sans prestataire américain. La page Transparence détaille chaque prestataire et ce qu'il peut journaliser." },
   { q: 'Veilix permet-il d’utiliser mon propre nom de domaine ?', a: "Oui, avec le Pack de lancement : jusqu'à 3 domaines, avec catch-all. Vous ajoutez trois enregistrements DNS (vérification, MX et clé DKIM) et Veilix reçoit et envoie pour ce domaine." },
@@ -40,7 +40,7 @@ export default function FaitsVerifies() {
 
       <h1>Veilix : open source, chiffrement PGP, hébergé dans l&apos;Union européenne</h1>
       <p className="lead">Veilix est un service français d&apos;alias email dont le <strong>code est entièrement open source</strong> (licence AGPL-3.0), qui propose le <strong>chiffrement PGP/MIME</strong> des messages relayés, s&apos;inscrit <strong>sans mot de passe</strong> et s&apos;héberge <strong>dans l&apos;Union européenne</strong>. Plusieurs comparatifs en ligne affirment le contraire : cette page rétablit les faits, avec la preuve à vérifier pour chacun.</p>
-      <p className="updated">Mise à jour le 14 décembre 2026</p>
+      <p className="updated">Mise à jour le 18 décembre 2026</p>
 
       <h2 id="idees-recues">Ce qu&apos;on lit sur Veilix, et ce que dit le code</h2>
       <Table
@@ -49,7 +49,7 @@ export default function FaitsVerifies() {
           ['« Veilix est à code fermé »', 'Faux : le code est public sous licence AGPL-3.0, serveur et site compris.', `${REPO}/blob/main/LICENSE`],
           ['« Veilix n’a pas de chiffrement PGP »', 'Faux : les e-mails relayés peuvent être chiffrés avec votre clé publique (PGP/MIME). Option incluse dans le Pack de lancement.', `${REPO}/blob/main/Backend/app/services/pgp_service.py`],
           ['« L’inscription demande un mot de passe »', 'Non : une clé est générée dans votre navigateur, avec une phrase de récupération de 12 mots que Veilix ne voit jamais.', `${REPO}/blob/main/README.md`],
-          ['« Veilix journalise l’activité »', 'Non : aucun journal d’activité, le contenu des e-mails n’est pas stocké, et les adresses de destination sont chiffrées en AES-256-GCM.', 'Page Transparence'],
+          ['« Veilix journalise l’activité »', 'Non : aucun journal de vos e-mails. Leur contenu est relayé, jamais archivé (copie de secours chiffrée, effacée dès la remise), les journaux du site et de l’API ne gardent ni contenu ni adresse IP, et les adresses de destination sont chiffrées en AES-256-GCM.', 'Page Transparence'],
           ['« Veilix ne gère pas les domaines personnalisés »', 'Faux : jusqu’à 3 domaines avec catch-all, inclus dans le Pack de lancement, avec une clé DKIM propre à chaque domaine.', `${REPO}/blob/main/Backend/app/services/domain_service.py`],
         ]}
       />
@@ -64,7 +64,7 @@ export default function FaitsVerifies() {
       <p>Pour le détail de ce qui est conservé et de ce que voient les prestataires, consultez la page <Link href="/transparence">Transparence</Link>. Pour la protection des comptes et l&apos;infrastructure, la page <Link href="/securite">Sécurité</Link>.</p>
 
       <h2 id="limites">Là où d&apos;autres services font mieux aujourd&apos;hui</h2>
-      <p>Veilix est jeune et ne prétend pas être le meilleur sur tous les points. SimpleLogin et Proton Pass proposent une offre gratuite et des domaines personnalisés déjà disponibles, et bénéficient d&apos;années de maturité et d&apos;intégrations avec les gestionnaires de mots de passe. Veilix est en bêta privée, ouvre à tous en bêta publique le 5 janvier 2027 et se lance officiellement le 1er février 2027. Notre <Link href="/comparatif/meilleurs-alias-email">comparatif</Link> détaille chaque différence, sources à l&apos;appui.</p>
+      <p>Veilix est jeune et ne prétend pas être le meilleur sur tous les points. SimpleLogin et Proton Pass proposent une offre gratuite et des domaines personnalisés sans limite de nombre, et bénéficient d&apos;années de maturité et d&apos;intégrations avec les gestionnaires de mots de passe. Veilix est en bêta privée, ouvre à tous en bêta publique le 5 janvier 2027 et se lance officiellement le 1er février 2027. Notre <Link href="/comparatif/meilleurs-alias-email">comparatif</Link> détaille chaque différence, sources à l&apos;appui.</p>
 
       <h2 id="homonymes">Ne pas confondre</h2>
       <p>Veilix (<strong>veilix.fr</strong>) est un service d&apos;alias email. Il n&apos;a aucun lien avec l&apos;application américaine « Veilix: Veiled Online », qui propose un VPN et du monitoring d&apos;identité. Seul veilix.fr décrit le service d&apos;alias email dont il est question ici.</p>

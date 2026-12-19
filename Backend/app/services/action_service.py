@@ -11,9 +11,9 @@ from app.core import config
 from app.models.alias import Alias
 from app.services import reply_service, sender_block_service
 
-TOKEN_TTL_SECONDS = 60 * 24 * 3600
+TOKEN_TTL_SECONDS = 30 * 24 * 3600
 SIGNATURE_LENGTH = 32
-TOKEN_PATTERN = re.compile(rf"(off|block)\.([0-9]{{1,12}})\.(-|[0-9a-f]{{32}})\.([0-9]{{1,12}})\.([0-9a-f]{{{SIGNATURE_LENGTH}}})")
+TOKEN_PATTERN = re.compile(rf"(off|block)\.([0-9]{{1,12}})\.(-|[0-9a-f]{{32}})\.(?:e([0-9]{{1,9}})\.)?([0-9]{{1,12}})\.([0-9a-f]{{{SIGNATURE_LENGTH}}})")
 
 
 def _secret() -> bytes:
@@ -30,25 +30,30 @@ def _now() -> int:
     return int(datetime.now(timezone.utc).timestamp())
 
 
-def make_token(kind: str, alias_id: int, route_token: str | None = None, now: int | None = None) -> str:
+def make_token(kind: str, alias_id: int, route_token: str | None = None, now: int | None = None, epoch: int = 0) -> str:
     expires = (now if now is not None else _now()) + TOKEN_TTL_SECONDS
-    payload = f"{kind}.{alias_id}.{route_token or '-'}.{expires}"
+    payload = f"{kind}.{alias_id}.{route_token or '-'}.e{epoch}.{expires}"
     return f"{payload}.{_sign(payload)}"
 
 
-def _parse(token: str, now: int | None = None) -> tuple[str, int, str | None]:
+def _parse_with_epoch(token: str, now: int | None = None) -> tuple[str, int, str | None, int]:
     match = TOKEN_PATTERN.fullmatch((token or "").strip())
     if not match:
         raise HTTPException(status_code=400, detail="ACTION_INVALID")
-    kind, alias_id, route_token, expires, signature = match.groups()
-    payload = ".".join((kind, alias_id, route_token, expires))
+    kind, alias_id, route_token, epoch, expires, signature = match.groups()
+    parts = (kind, alias_id, route_token, expires) if epoch is None else (kind, alias_id, route_token, f"e{epoch}", expires)
+    payload = ".".join(parts)
     if not hmac.compare_digest(_sign(payload), signature):
         raise HTTPException(status_code=400, detail="ACTION_INVALID")
     if int(expires) < (now if now is not None else _now()):
         raise HTTPException(status_code=400, detail="ACTION_EXPIRED")
     if kind == "block" and route_token == "-":
         raise HTTPException(status_code=400, detail="ACTION_INVALID")
-    return kind, int(alias_id), None if route_token == "-" else route_token
+    return kind, int(alias_id), None if route_token == "-" else route_token, int(epoch or 0)
+
+
+def _parse(token: str, now: int | None = None) -> tuple[str, int, str | None]:
+    return _parse_with_epoch(token, now)[:3]
 
 
 def _url(token: str) -> str:
@@ -57,8 +62,9 @@ def _url(token: str) -> str:
 
 def add_footer(data: dict, alias: Alias, reply_address: str | None) -> None:
     route_token = reply_service.reply_token(reply_address) if reply_address else None
-    off = _url(make_token("off", alias.id))
-    block = _url(make_token("block", alias.id, route_token)) if route_token else None
+    epoch = alias.action_epoch or 0
+    off = _url(make_token("off", alias.id, epoch=epoch))
+    block = _url(make_token("block", alias.id, route_token, epoch=epoch)) if route_token else None
     lines = [f"Reçu par Veilix via {alias.alias_email}."]
     if block:
         lines.append(f"Bloquer cet expéditeur : {block}")
@@ -84,10 +90,12 @@ def strip_links(value: str | None) -> str | None:
 
 
 def _target(db: Session, token: str) -> tuple[str, Alias, str | None]:
-    kind, alias_id, route_token = _parse(token)
+    kind, alias_id, route_token, epoch = _parse_with_epoch(token)
     alias = db.get(Alias, alias_id)
     if alias is None:
         raise HTTPException(status_code=404, detail="ALIAS_GONE")
+    if epoch != (alias.action_epoch or 0):
+        raise HTTPException(status_code=400, detail="ACTION_EXPIRED")
     sender = None
     if kind == "block":
         found = reply_service.find_route(db, route_token)

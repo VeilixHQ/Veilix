@@ -264,12 +264,28 @@ def test_passkey_enregistree_des_l_inscription(client):
     assert client.post("/recovery/unlock", json=auth.assertion(challenge(client))).json()["sealed_secret"] == corps["sealed_secret"]
 
 
-def test_inscription_avec_passkey_sans_cle_publique_signalee_non_enregistree(client):
+def _compte_existe(client, cle) -> bool:
+    return client.post("/key/verify", json={"key_id": cle}).json()["exists"]
+
+
+def test_inscription_avec_passkey_sans_cle_publique_refusee_sans_creer_le_compte(client):
     corps = Authentificateur().moyen()
     del corps["public_key"], corps["public_key_alg"]
-    reponse = client.post("/key/register", json={**corps_d_inscription(nouvelle_cle(), code_d_acces()), "recovery": corps})
-    assert reponse.status_code == 200
-    assert reponse.json()["recovery_saved"] is False
+    cle, code = nouvelle_cle(), code_d_acces()
+    reponse = client.post("/key/register", json={**corps_d_inscription(cle, code), "recovery": corps})
+    assert reponse.status_code == 422
+    assert reponse.json()["detail"] == "PASSKEY_PUBLIC_KEY_REQUIRED"
+    assert not _compte_existe(client, cle)
+    assert client.post("/key/register", json=corps_d_inscription(cle, code)).status_code == 200
+
+
+def test_inscription_avec_une_cle_publique_illisible_refusee_sans_creer_le_compte(client):
+    corps = Authentificateur().moyen()
+    corps["public_key"] = b64(b"pas une cle")
+    cle = nouvelle_cle()
+    reponse = client.post("/key/register", json={**corps_d_inscription(cle, code_d_acces()), "recovery": corps})
+    assert reponse.status_code == 422
+    assert not _compte_existe(client, cle)
 
 
 def test_les_passkeys_existantes_sans_cle_publique_sont_signalees_a_renouveler(client, db):
@@ -329,11 +345,13 @@ def test_les_anciennes_passkeys_sans_cle_publique_refusees_apres_la_date_limite(
     assert "vrk1:" not in reponse.text
 
 
-def test_les_anciennes_passkeys_sans_date_limite_restent_utilisables(client, db, monkeypatch):
+def test_les_anciennes_passkeys_sans_date_limite_sont_refusees(client, db, monkeypatch):
     from app.core import config
 
     monkeypatch.setattr(config, "PASSKEY_LEGACY_ACCEPTED_UNTIL", None)
-    assert client.post("/recovery/unlock", json={"lookup_id": _ancienne_passkey(client, db)}).status_code == 200
+    reponse = client.post("/recovery/unlock", json={"lookup_id": _ancienne_passkey(client, db)})
+    assert reponse.status_code == 410
+    assert "vrk1:" not in reponse.text
 
 
 def test_la_date_limite_des_anciennes_passkeys_est_le_lancement():
@@ -355,8 +373,21 @@ def test_inscription_avec_une_passkey_et_le_fichier_deja_telecharge(client):
     assert client.post("/recovery/unlock", json=auth.assertion(challenge(client))).json()["sealed_secret"] == passkey["sealed_secret"]
 
 
-def test_inscription_signale_un_second_moyen_non_enregistre(client):
+def test_inscription_avec_deux_fois_le_meme_moyen_refusee_sans_creer_le_compte(client):
     fichier = {"kind": "file", "lookup_id": secrets.token_urlsafe(24), "sealed_secret": "vrk1:" + secrets.token_urlsafe(80)}
-    reponse = client.post("/key/register", json={**corps_d_inscription(nouvelle_cle(), code_d_acces()), "recovery": fichier, "additional_recovery": fichier})
-    assert reponse.status_code == 200
-    assert reponse.json()["recovery_saved"] is False
+    cle = nouvelle_cle()
+    reponse = client.post("/key/register", json={**corps_d_inscription(cle, code_d_acces()), "recovery": fichier, "additional_recovery": fichier})
+    assert reponse.status_code == 422
+    assert reponse.json()["detail"] == "RECOVERY_EXISTS"
+    assert not _compte_existe(client, cle)
+
+
+def test_inscription_avec_un_moyen_deja_pris_refusee_sans_creer_le_compte(client):
+    fichier = {"kind": "file", "lookup_id": secrets.token_urlsafe(24), "sealed_secret": "vrk1:" + secrets.token_urlsafe(80)}
+    premiere = client.post("/key/register", json={**corps_d_inscription(nouvelle_cle(), code_d_acces()), "recovery": fichier})
+    assert premiere.json()["recovery_saved"] is True
+    cle = nouvelle_cle()
+    reponse = client.post("/key/register", json={**corps_d_inscription(cle, code_d_acces()), "recovery": fichier})
+    assert reponse.status_code == 422
+    assert reponse.json()["detail"] == "RECOVERY_EXISTS"
+    assert not _compte_existe(client, cle)

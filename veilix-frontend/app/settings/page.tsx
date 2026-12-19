@@ -17,6 +17,7 @@ import { T } from '@/lib/translations'
 import { useLang } from '@/hooks/useLang'
 import { useInactivityTimeout } from '@/hooks/useInactivityTimeout'
 import { planLabel } from '@/lib/plans'
+import { goToPayment } from '@/lib/payment'
 import { APP } from '@/lib/translations-app'
 import { PgpPanel } from '@/components/settings/PgpPanel'
 import { ApiTokensPanel } from '@/components/settings/ApiTokensPanel'
@@ -70,7 +71,7 @@ export default function SettingsPage() {
   const [device, setDevice] = useState<DeviceMode>('personal')
   const [showKey, setShowKey] = useState(false)
   const [recoveryVersion, setRecoveryVersion] = useState(0)
-  const { showWarning, countdown, stayConnected, sessionExpired, setSessionExpired } = useInactivityTimeout({
+  const { showWarning, countdown, stayConnected, sessionExpired, endReason } = useInactivityTimeout({
     shared: device === 'shared',
     onExpire: () => {
       setShowKey(false)
@@ -123,21 +124,33 @@ export default function SettingsPage() {
     setOpeningPortal(true)
     try {
       const { url } = await billing.portal()
-      window.location.assign(url)
+      goToPayment(url)
     } catch (error) {
       showToast(error instanceof ApiError ? error.message : text.portalFailed, 'error')
       setOpeningPortal(false)
     }
   }
 
+  async function revealKey() {
+    const current = await getIdentity()
+    if (!current) {
+      setShowKey(false)
+      setKeyId(null)
+      router.push('/access?mode=restore')
+      return
+    }
+    setKeyId(current.keyId)
+    setShowKey(true)
+  }
+
   async function changeDevice(mode: DeviceMode) {
-    setDevice(mode)
     await setDeviceMode(mode)
+    setDevice(mode)
     showToast(mode === 'shared' ? text.deviceShared : text.devicePersonal, 'success')
   }
 
   if (sessionExpired) {
-    return <div className="app-shell set-loading"><SessionExpiredModal onClose={() => setSessionExpired(false)} lang={lang} /></div>
+    return <div className="app-shell set-loading"><SessionExpiredModal reason={endReason} lang={lang} /></div>
   }
 
   if (!keyId) {
@@ -213,7 +226,7 @@ export default function SettingsPage() {
               <section className="ui-panel" aria-labelledby="key-title">
                 <H2><span id="key-title">{text.keyTitle}</span></H2>
                 <P>{text.keyText}</P>
-                <Button variant="secondary" size="sm" action="reveal" onClick={() => setShowKey(true)}>{text.showKey}</Button>
+                <Button variant="secondary" size="sm" action="reveal" onClick={revealKey}>{text.showKey}</Button>
               </section>
               <KeyRotationPanel
                 lang={lang}
@@ -289,7 +302,9 @@ export default function SettingsPage() {
           description={text.keyModalText}
         >
           <div className="set-code">{keyId}</div>
-          <CopyButton value={keyId} appearance="button" size="md" label={text.copyKey} copiedLabel={text.keyCopied} onError={() => showToast(text.copyKeyFailed, 'error')} />
+          {device === 'shared'
+            ? <p className="set-desc set-desc--flush">{text.keySharedNoCopy}</p>
+            : <CopyButton value={keyId} appearance="button" size="md" sensitive label={text.copyKey} copiedLabel={text.keyCopied} onError={() => showToast(text.copyKeyFailed, 'error')} />}
         </Modal>
       )}
     </div>

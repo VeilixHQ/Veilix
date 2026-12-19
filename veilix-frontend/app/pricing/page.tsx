@@ -12,6 +12,7 @@ import { startHref } from '@/lib/launch'
 import { useSignupOpen } from '@/hooks/useSignupOpen'
 import { FAQS } from '@/lib/pricing-faq'
 import { useLang } from '@/hooks/useLang'
+import { goToPayment } from '@/lib/payment'
 
 const PACK_REFRESH_MS = 60_000
 
@@ -194,7 +195,7 @@ const WHY: Record<'fr' | 'en', { title: string; points: { title: string; text: s
     points: [
       { title: 'Ni publicité ni revente', text: 'Les abonnements sont notre seule source de revenus. Vos alias et vos adresses ne sont pas un produit.' },
       { title: 'Un code que vous pouvez vérifier', text: 'Le code de Veilix est public, sous licence AGPL-3.0 : chacun peut contrôler ce que fait le service.' },
-      { title: 'Serveurs en Europe, sans journal', text: "Aucun journal d'activité, et vos adresses de destination sont chiffrées en base avec une clé propre à votre compte." },
+      { title: 'Serveurs en Europe, sans archive', text: "Vos e-mails sont relayés, jamais archivés, et vos adresses de destination sont chiffrées en base avec une clé propre à votre compte." },
     ],
   },
   en: {
@@ -202,7 +203,7 @@ const WHY: Record<'fr' | 'en', { title: string; points: { title: string; text: s
     points: [
       { title: 'No ads, no data resale', text: 'Subscriptions are our only source of revenue. Your aliases and addresses are not the product.' },
       { title: 'Code you can verify', text: 'Veilix source code is public under the AGPL-3.0 licence: anyone can check what the service does.' },
-      { title: 'Servers in Europe, no logs', text: 'No activity logs, and your destination addresses are encrypted at rest with a key unique to your account.' },
+      { title: 'Servers in Europe, no archive', text: 'Your emails are relayed, never archived, and your destination addresses are encrypted at rest with a key unique to your account.' },
     ],
   },
 }
@@ -245,7 +246,7 @@ export default function Pricing() {
     setPayError('')
     try {
       const { url } = await billing.checkout(plan, interval)
-      window.location.assign(url)
+      goToPayment(url)
     } catch (error) {
       setPayError(error instanceof ApiError ? error.message : 'Paiement indisponible pour le moment. Réessayez plus tard.')
       setPaying(null)
@@ -259,7 +260,7 @@ export default function Pricing() {
     setPayError('')
     try {
       const { url } = await billing.portal()
-      window.location.assign(url)
+      goToPayment(url)
     } catch (error) {
       setPayError(error instanceof ApiError ? error.message : 'Espace de paiement indisponible pour le moment.')
       setPaying(null)

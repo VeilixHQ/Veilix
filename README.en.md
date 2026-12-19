@@ -6,7 +6,7 @@
 
 <p align="center">
   <strong>One email alias per site. Your personal address stays private.</strong><br>
-  No password, no activity logs, open source and hosted in Europe. During the beta, a contact address is requested at sign-up.
+  No password, no archive of your emails, open source and hosted in Europe. During the beta, a contact address is requested at sign-up.
 </p>
 
 <p align="center">
@@ -59,12 +59,13 @@ All prices include all taxes. VAT not applicable, article 293 B of the French Ge
 ## Privacy and security
 
 - **No password.** Your browser creates a key. To get it back on another device, you pick a **passkey** (WebAuthn, PRF extension), a **recovery file** or a **12-word phrase** (BIP39), and can combine them. The server only keeps an encrypted blob it cannot open. There is no email-based recovery.
-- **A contact address during the beta.** During the beta, a contact email address is requested at sign-up. It is encrypted with the account key, is never used to sign in and is deleted with the account.
-- **One encryption key per account.** Destination addresses, the contact address, blocked senders, contacts and the public PGP key are encrypted with AES-256-GCM using a key unique to each account. That key is itself encrypted by a master key that stays in **Scaleway Key Manager** (a French company, Paris): the server cannot export it.
-- **Encrypted at rest, not "zero knowledge".** To forward your emails, the server must be able to read your destination address. A stolen copy of the database or of a backup is not enough to read addresses, but a compromised running server or a full image of its disk would be.
-- **No content kept, no request logs.** Emails are forwarded, not stored: a message only stays on the server while it is being delivered. If it cannot be delivered right away, for example because the destination inbox temporarily refuses it, it waits in Stalwart's queue and may then end up in an encrypted backup. The server's technical logs contain no email address, no IP address and no content: they record errors and events such as a rejected message.
-- **European hosting.** Website, API, database and mail server run on a **Hetzner** server (a German company) in Falkenstein, Germany, with encrypted backups (age) every hour to a Hetzner Storage Box in Helsinki, Finland. They are kept 7 days by rotation, plus 7 snapshots, so 14 days at most: deleted data disappears from the database immediately, then from the backups at most 14 days later. Emails are received by **Stalwart**, open source software self-hosted on that server, and sent through **Scaleway Transactional Email** (a French company, Paris); replies from a custom domain leave the server directly. Since December 13, 2026, no email goes through a US provider any more. Payments go through Stripe, a US company.
-- **Public code.** Everything running in production is in this repository.
+- **A contact address during the beta.** During the beta, a contact email address is requested at sign-up. It is only used to write to you about your account (beta, payment, alerts about your domains, renewal of your key), is encrypted with the account key, is never used to sign in and is deleted with the account.
+- **One encryption key per account.** Destination addresses, the contact address, blocked senders, the senders you can reply to and the public PGP key are encrypted with AES-256-GCM using a key unique to each account. That key is itself encrypted by a master key that stays in **Scaleway Key Manager** (a French company, Paris): the server cannot export it.
+- **Encrypted at rest, not "zero knowledge".** To forward your emails, the server must be able to read your destination address. A stolen copy of the database or of a backup is not enough to read addresses (the server's secrets are backed up separately, for a different key), but a compromised running server or a full image of its disk would be.
+- **Relayed, never archived.** Before handing a message to Scaleway, the API keeps an encrypted copy so it can resend it: the copy is erased as soon as delivery is confirmed, after 10 minutes at most, and never goes into backups. A message that cannot be delivered right away, for example because the destination inbox temporarily refuses it, waits in Stalwart's queue, 2 days at most, and may then end up in an encrypted backup. No message history: only the encrypted address of each authenticated sender is kept, with no date, so you can reply from the alias, along with an anti-duplicate fingerprint per message, erased within 3 days.
+- **No request logs.** The technical logs of the API and the website record errors and events such as a rejected message, with no content and no IP address, and mask email addresses; Stalwart only records its errors and sends no reports to third parties; PostgreSQL logs neither queries nor their values. All these logs are erased after 7 days at most.
+- **European hosting.** Website, API, database and mail server run on a **Hetzner** server (a German company) in Falkenstein, Germany, with encrypted backups (age) every hour to a Hetzner Storage Box in Helsinki, Finland. They are kept 7 days, plus 7 daily snapshots, so 15 days at most: deleted data disappears from the database immediately, then from the backups at most 15 days later. Emails are received by **Stalwart**, open source software self-hosted on that server, and sent through **Scaleway Transactional Email** (a French company, Paris); messages to Microsoft inboxes and replies from a custom domain leave the server directly. Since December 13, 2026, Veilix no longer hands any email to a US provider. Payments go through Stripe, a US company.
+- **Public code.** All the code of the service is in this repository: API, website, configuration of the server, the mail server and the backups. What stays outside the repository is the settings made in providers' consoles (Hetzner firewall, DNS, Scaleway) and our internal tools, which are outside the service.
 
 ### Report a vulnerability
 
@@ -76,7 +77,7 @@ Write to **security@veilix.fr** describing the issue and how to reproduce it, wi
 
 <img src=".github/architecture/email-flow.png" alt="Email flow: the sender writes to the alias, Stalwart receives it on the Hetzner server, checks SPF, DKIM and DMARC, then hands it to the Veilix API over an internal network. The API forwards it through Stalwart and Scaleway Transactional Email to your inbox. Scaleway Key Manager decrypts the account key on demand." width="100%">
 
-1. An email reaches `…@alias.veilix.fr` or your custom domain. Stalwart (`mx.veilix.fr`, port 25) rejects an unknown address as soon as the recipient is announced, checks SPF, DKIM and DMARC, filters spam, then hands the message to the API over SMTP on an internal Docker network, without keeping a copy once it is delivered. A message that cannot be delivered right away waits in Stalwart's queue until it is, 2 days at most.
+1. An email reaches `…@alias.veilix.fr` or your custom domain. Stalwart (`mx.veilix.fr`, port 25) rejects an unknown address as soon as the recipient is announced, checks SPF, DKIM and DMARC, filters spam, then hands the message to the API over SMTP on an internal Docker network, and clears it from its queue once it is delivered. A message that cannot be delivered right away waits in Stalwart's queue until it is, 2 days at most.
 2. The API finds the alias, or creates it if the domain's catch-all is on, applies blocks and quotas, encrypts with PGP if asked, then sends the email through Stalwart, which DKIM-signs it and delivers it to your inbox through Scaleway Transactional Email.
 3. When you reply, your message reaches a signed reply address (`reply+…`), then leaves under the alias's name: your contact only sees the alias. From a custom domain, the reply leaves the server directly, DKIM-signed with your domain's key.
 4. Bounce notices come back through port 25 and only count if their signed token matches the failed recipient.
@@ -85,7 +86,7 @@ Write to **security@veilix.fr** describing the issue and how to reproduce it, wi
 
 <img src=".github/architecture/infrastructure-en.png" alt="Your browser talks HTTPS to the Hetzner server in Falkenstein. Caddy serves veilix.fr (Next.js site) and api.veilix.fr (FastAPI API), with PostgreSQL; Stalwart receives emails on port 25. The master key is at Scaleway, encrypted backups on a Hetzner Storage Box, outgoing emails go through Scaleway Transactional Email." width="100%">
 
-The website only displays the interface: your browser talks directly to the API, with the key it created. A single server runs two Docker stacks (production and staging) behind Caddy, plus one Stalwart instance shared by both, with a firewall that only accepts incoming web traffic (ports 80 and 443), incoming email (port 25) and ping, with SSH listening internally only, automatic weekly updates and an encrypted backup every hour, kept 14 days at most. Everything is described in [`deploy/`](deploy/README.md).
+The website only displays the interface: your browser talks directly to the API, with the key it created. A single server runs two Docker stacks (production and staging) behind Caddy, plus one Stalwart instance shared by both, with a firewall that only accepts incoming web traffic (ports 80 and 443), incoming email (port 25) and ping, with SSH listening internally only, automatic weekly updates and an encrypted backup every hour, kept 15 days at most. Everything is described in [`deploy/`](deploy/README.md).
 
 ## Tech stack
 
@@ -190,6 +191,9 @@ Every API variable is listed in [`Backend/.env.example`](Backend/.env.example), 
 | `EMAIL_PROVIDER` | `stalwart` by default; the former Mailgun mode is only used if `EMAIL_PROVIDER=mailgun` is set explicitly |
 | `STALWART_SMTP_HOST`, `STALWART_SMTP_PORT`, `STALWART_SMTP_USER`, `STALWART_SMTP_PASSWORD` | Sending through Stalwart (port 587 on its internal network) |
 | `STALWART_INBOUND_SECRET`, `STALWART_INBOUND_PORT`, `STALWART_AUTHSERV_ID` | Internal reception: secret shared with Stalwart, port (2525) and the identifier whose SPF, DKIM and DMARC results the API trusts (`mx.veilix.fr`) |
+| `SYSTEM_DOMAIN` | Domain of the service emails (`noreply@`, `bounces+` envelope), separate from the alias domain; empty: `DOMAIN` |
+| `DIRECT_SEND_LIMIT_PER_HOUR` | Hourly cap on direct sending from the server, without the relay (300 by default); beyond it, the message is deferred |
+| `DIRECT_RECIPIENT_DOMAINS`, `DIRECT_RECIPIENT_MX_SUFFIXES` | Recipients served directly rather than through the relay: domains (by default those of Outlook.com, Hotmail, Live and MSN) and MX suffixes (by default `olc.protection.outlook.com`), comma-separated |
 | `MAILGUN_API_KEY`, `MAILGUN_DOMAIN`, `MAILGUN_SIGNING_KEY`, `MAILGUN_API_URL` | Former Mailgun mode, no longer used in production |
 | `ENCRYPTION_KEY` | Required in staging and production, whatever `KEK_PROVIDER` is. Master key when `KEK_PROVIDER=local`; otherwise, it is still used to open account keys wrapped locally (`local1:`) and to decrypt old v1 and v2 values when they are converted to per-account encryption |
 | `KEK_PROVIDER` | Where the master key lives: `local`, `transit` (OpenBao or Vault) or `scaleway` (Scaleway Key Manager) |

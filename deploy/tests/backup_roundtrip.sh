@@ -56,6 +56,8 @@ SQL
 
 age-keygen -o "$tmp/key.txt" 2>/dev/null
 recipient="$(age-keygen -y "$tmp/key.txt")"
+age-keygen -o "$tmp/secrets.key" 2>/dev/null
+secrets_recipient="$(age-keygen -y "$tmp/secrets.key")"
 python3 -I -c '
 import sys
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -83,6 +85,7 @@ printf 'INBOUND_SECRET_PROD=%s-mail\n' "$secret_canary" > "$tmp/conf/mail/mail.e
 chmod 600 "$tmp/conf/app/prod.env" "$tmp/conf/mail/mail.env"
 
 AGE_RECIPIENT="$recipient" \
+	AGE_RECIPIENT_SECRETS="$secrets_recipient" \
 	STORAGEBOX_TARGET="$tmp/remote" \
 	BACKUP_SOURCES="veilix-bt:db:veilix:veilix" \
 	BACKUP_SECRETS="$tmp/conf/app/prod.env $tmp/conf/mail/mail.env" \
@@ -93,9 +96,9 @@ AGE_RECIPIENT="$recipient" \
 
 file="$(find "$tmp/remote" -name 'veilix-bt-db-*.age' | head -n 1)"
 [ -s "$file" ] || fail "sauvegarde absente"
-[[ "$(basename "$file")" =~ ^veilix-bt-db-[1-7]-([01][0-9]|2[0-3])\.age$ ]] || fail "nom de sauvegarde sans le jour et l'heure : $(basename "$file")"
+[[ "$(basename "$file")" =~ ^veilix-bt-db-[0-9]{8}-([01][0-9]|2[0-3])\.age$ ]] || fail "nom de sauvegarde sans la date et l'heure : $(basename "$file")"
 for archive in "$tmp"/remote/*.age; do
-	[[ "$(basename "$archive")" =~ -[1-7]-([01][0-9]|2[0-3])\.age$ ]] || fail "archive écrasée par la suivante du même jour : $(basename "$archive")"
+	[[ "$(basename "$archive")" =~ -[0-9]{8}-([01][0-9]|2[0-3])\.age$ ]] || fail "archive écrasée par la suivante du même jour : $(basename "$archive")"
 done
 grep -qx 'OnCalendar=\*-\*-\* \*:17:00' "$here/host/veilix-backup.timer" || fail "sauvegarde moins fréquente qu'une fois par heure"
 head -c 21 "$file" | grep -q "age-encryption.org/v1" || fail "fichier non chiffré par age"
@@ -107,7 +110,8 @@ secrets_file="$(find "$tmp/remote" -name 'secrets-*.age' | head -n 1)"
 head -c 21 "$secrets_file" | grep -q "age-encryption.org/v1" || fail "secrets de reprise non chiffrés par age"
 if grep -aq "$secret_canary" "$secrets_file"; then fail "secret lisible en clair dans la sauvegarde"; fi
 mkdir -m 700 "$tmp/reprise"
-age -d -i "$tmp/key.txt" "$secrets_file" | tar -xf - -C "$tmp/reprise" || fail "secrets de reprise illisibles avec la clé privée"
+age -d -i "$tmp/secrets.key" "$secrets_file" | tar -xf - -C "$tmp/reprise" || fail "secrets de reprise illisibles avec leur clé privée"
+if age -d -i "$tmp/key.txt" "$secrets_file" > /dev/null 2>&1; then fail "secrets de reprise lisibles avec la clé de la base"; fi
 cmp -s "$tmp/conf/app/prod.env" "$tmp/reprise/${tmp#/}/conf/app/prod.env" || fail "prod.env restauré différent de l'original"
 cmp -s "$tmp/conf/mail/mail.env" "$tmp/reprise/${tmp#/}/conf/mail/mail.env" || fail "mail.env restauré différent de l'original"
 [ "$(stat -c %a "$tmp/reprise/${tmp#/}/conf/app/prod.env")" = "600" ] || fail "droits de prod.env non conservés"
@@ -117,6 +121,12 @@ if "$here/backup/restore.sh" "$file" "$tmp/key.txt" "$dst" 2>/dev/null; then
 fi
 printf '%s\n' "$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')" "$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')" | "$here/app/db-roles.sh" "$dst" >/dev/null
 "$here/backup/restore.sh" "$file" "$tmp/key.txt" "$dst" || fail "restauration en échec"
+docker exec "$dst" psql -q -U veilix_app -d veilix -c "INSERT INTO secrets VALUES ('apres')"
+if printf 'pas une sauvegarde' | "$here/backup/restore.sh" - "$dst" 2>/dev/null; then
+	fail "restauration acceptée depuis une entrée illisible"
+fi
+[ "$(docker exec "$dst" psql -tA -U veilix -d veilix -c "SELECT count(*) FROM secrets")" = "4" ] || fail "base modifiée par une restauration refusée"
+age -d -i "$tmp/key.txt" "$file" | "$here/backup/restore.sh" - "$dst" || fail "restauration depuis l'entrée standard en échec"
 count="$(docker exec "$dst" psql -tA -U veilix -d veilix -c "SELECT count(*) FROM secrets")"
 [ "$count" = "3" ] || fail "restauration incomplète : $count ligne(s)"
 [ "$(docker exec "$dst" psql -tA -U veilix -d veilix -c "SELECT count(*) FROM pg_roles WHERE rolname = 'porte_derobee'")" = "0" ] || fail "code de la sauvegarde exécuté en superutilisateur pendant la restauration"
@@ -164,4 +174,5 @@ if AGE_RECIPIENT="$recipient" STORAGEBOX_TARGET="$tmp/remote3" BACKUP_SOURCES="v
 fi
 [ -z "$(find "$tmp/remote3" -name 'secrets-*.age' 2>/dev/null)" ] || fail "archive de secrets incomplète envoyée"
 
+echo "OK : restauration depuis une sauvegarde déchiffrée ailleurs (entrée standard), entrée illisible refusée sans toucher à la base, secrets chiffrés pour une clé distincte"
 echo "OK : sauvegarde chiffrée, envoyée, restaurée (3 lignes) sous veilix_app sans exécuter le code de la sauvegarde en superutilisateur, secrets de reprise chiffrés et relus avec la clé privée, échecs détectés et signalés au battement de cœur (obligatoire), dossier modifié pendant la copie envoyé, conteneur figé pendant la copie, fichier de travail sur disque"

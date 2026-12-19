@@ -12,7 +12,7 @@ from app.core.envelope import ALIAS_DESTINATION, seal
 from app.plans import alias_quota, get_effective_plan, check_alias_allowance, destination_limit, limit_detail
 from app.services.key_service import get_key_by_id
 from app.services.destination_service import is_verified
-from app.services import domain_service
+from app.services import domain_service, trace_service
 
 ALIAS_LOCAL_PART_BYTES = 6
 ALIAS_GENERATION_ATTEMPTS = 5
@@ -151,6 +151,7 @@ def enable_alias(db: Session, key_arg, alias_id: int):
     if alias.status == "disabled":
         key_obj = _lock_key(db, key_obj)
         _check_reactivation(db, key_obj)
+        alias.action_epoch = (alias.action_epoch or 0) + 1
     alias.status = "active" if is_verified(db, key_obj.id, alias.email_hmac) else "pending"
     db.commit()
     return alias
@@ -166,6 +167,7 @@ def delete_alias(db: Session, key_arg, alias_id: int):
             .values(domain_id=alias.domain_id, address_hmac=hash_email(alias.alias_email))
             .on_conflict_do_nothing(constraint="uq_deleted_aliases_domain_address")
         )
+    trace_service.forget_alias(db, alias)
     db.delete(alias)
     db.commit()
     return {"ok": True}
@@ -183,6 +185,10 @@ def create_catch_all_alias(db: Session, domain, recipient: str, sender_origin: s
     if not is_verified(db, key_obj.id, domain.catch_all_destination_hmac):
         return None
     key_obj = _lock_key(db, key_obj)
+    existing = db.query(Alias).filter(Alias.alias_email == recipient).first()
+    if existing is not None:
+        db.commit()
+        return existing
     catch_all_count = db.query(Alias.id).filter(Alias.key_id == key_obj.id, Alias.label == CATCH_ALL_LABEL).count()
     if catch_all_count >= config.CATCH_ALL_MAX_ALIASES_PER_KEY:
         db.rollback()

@@ -10,6 +10,7 @@ Disallow: /
 		respond @stalwart 404
 		import body_limit
 		reverse_proxy 127.0.0.1:8001 {
+			request_buffers 2MiB
 			header_up X-Real-IP {remote_host}
 		}
 	}
