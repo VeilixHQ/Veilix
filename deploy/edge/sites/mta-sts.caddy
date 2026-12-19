@@ -1,0 +1,20 @@
+mta-sts.veilix.fr {
+	header -Server
+	header >Strict-Transport-Security "max-age=31536000; includeSubDomains"
+	header >X-Content-Type-Options "nosniff"
+	handle /.well-known/mta-sts.txt {
+		header Content-Type "text/plain; charset=utf-8"
+		respond <<POLICE
+			version: STSv1
+			mode: testing
+			mx: mx1.mail.ovh.net
+			mx: mx2.mail.ovh.net
+			mx: mx3.mail.ovh.net
+			max_age: 604800
+
+			POLICE 200
+	}
+	handle {
+		respond 404
+	}
+}
