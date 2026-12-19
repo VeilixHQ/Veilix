@@ -496,8 +496,8 @@ function AccessContent() {
                 </div>
                 <p className="vx-pay__note">
                   {lang === 'fr'
-                    ? "Étapes : votre clé est créée dans votre navigateur, vous choisissez comment la retrouver, puis Stripe vous demande un e-mail et une carte. Veilix ne reçoit ni l'un ni l'autre. Aucun prélèvement pendant 14 jours."
-                    : 'Steps: your key is created in your browser, you choose how to get it back, then Stripe asks for an email and a card. Veilix receives neither. Nothing is charged for 14 days.'}
+                    ? "Étapes : votre clé est créée dans votre navigateur, vous choisissez comment la retrouver, puis Stripe vous demande un e-mail et une carte. Veilix ne conserve ni l'un ni l'autre. Aucun débit pendant 14 jours."
+                    : 'Steps: your key is created in your browser, you choose how to get it back, then Stripe asks for an email and a card. Veilix keeps neither. Nothing is charged for 14 days.'}
                 </p>
                 <DeviceChoice lang={lang} shared={sharedDevice} onChange={setSharedDevice} />
                 <Checkbox id="accept-cgu" checked={cguAccepted} onChange={e => setCguAccepted(e.target.checked)}>

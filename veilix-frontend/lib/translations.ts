@@ -136,7 +136,7 @@ export const T = {
     gmailMsgAfter: 'Message important reçu',
     gmailRowsBefore: ['Amazon Prime', 'Newsletter Nike', 'Promotion Zalando', 'Offre SFR'],
     gmailRowsAfter: ['Facture Free Mobile', 'Code 2FA GitHub', 'RDV Médecin demain', 'Réponse Projet X'],
-    trialNote: '14 jours offerts. Carte requise, aucun prélèvement avant la fin de l’essai, résiliable en ligne.',
+    trialNote: '14 jours offerts. Carte requise, aucun débit avant la fin de l’essai, résiliable en ligne.',
     pricingKicker: 'Tarifs',
     storyLine: 'Veilix est un projet indépendant, développé en France et publié en open source.',
     storyLink: 'Lire notre histoire',
