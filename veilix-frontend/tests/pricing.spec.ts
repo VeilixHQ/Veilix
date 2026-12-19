@@ -10,21 +10,44 @@ async function mockPacks(page: Page, taken: number) {
   }))
 }
 
-test('le plan annuel montre l’ancre mensuelle et annonce le prélèvement sans date', async ({ page, api, pageErrors }) => {
+async function mockSignup(page: Page, open: boolean) {
+  await page.route('http://127.0.0.1:8000/beta/status', route => route.fulfill({
+    status: 200,
+    headers: { 'access-control-allow-origin': '*' },
+    contentType: 'application/json',
+    body: JSON.stringify({ signup_open: open, phase: open ? 'public' : 'closed', spots_left: null }),
+  }))
+}
+
+test('le prix annuel annonce l’économie sans prix barré et dit ce qui sera débité', async ({ page, api, pageErrors }) => {
   void api
   await mockPacks(page, 2)
   await page.goto('/pricing')
   await settle(page)
   const pro = page.locator('.plan').first()
-  await expect(pro.getByLabel('au lieu de 54 € en formule mensuelle')).toBeVisible()
-  await expect(pro.getByText('centimes par jour')).toHaveCount(0)
+  await expect(pro.locator('s')).toHaveCount(0)
+  await expect(pro.getByText('soit 3 € / mois, 18 € de moins qu’en mensuel')).toBeVisible()
   await expect(pro.locator('.plan__reassure strong')).toHaveText('14\u00a0jours d’essai gratuit')
-  await expect(pro.locator('.plan__reassure')).toHaveText('14\u00a0jours d’essai gratuit, prélèvement automatique à la fin de la période d’essai')
+  await expect(pro.locator('.plan__reassure')).toHaveText('14\u00a0jours d’essai gratuit, puis 36 € par an')
   await expect(pro.getByRole('link', { name: 'Essayer Pro' })).toBeVisible()
   await pro.getByRole('button', { name: 'Mensuel' }).click()
-  await expect(pro.locator('.plan__was')).toHaveCount(0)
-  await expect(pro.locator('.plan__reassure')).toHaveText('14\u00a0jours d’essai gratuit, prélèvement automatique à la fin de la période d’essai')
+  await expect(pro.locator('.plan__reassure')).toHaveText('14\u00a0jours d’essai gratuit, puis 4,50 € par mois')
   await expect(pro.getByText('18 € économisés')).toBeVisible()
+  await expect(page.locator('.plan[data-highlight] .plan__reassure')).toHaveText('14\u00a0jours d’essai gratuit, puis 49 € par an')
+  await expect(page.getByText(/prélèvement/)).toHaveCount(0)
+  expect(pageErrors).toEqual([])
+})
+
+test('tant que l’inscription est fermée, aucun débit n’est annoncé sous les boutons', async ({ page, api, pageErrors }) => {
+  void api
+  await mockPacks(page, 2)
+  await mockSignup(page, false)
+  await page.goto('/pricing')
+  await settle(page)
+  const pro = page.locator('.plan').first()
+  await expect(pro.getByRole('link', { name: /Être prévenu de l.ouverture/ })).toBeVisible()
+  await expect(page.locator('.plan__reassure').first()).toHaveText('Ouverture le 5\u00a0janvier 2027, avec 14\u00a0jours d’essai gratuit')
+  await expect(page.locator('.plan__reassure', { hasText: 'puis' })).toHaveCount(0)
   expect(pageErrors).toEqual([])
 })
 
@@ -75,20 +98,23 @@ test('un pack complet n’annonce plus de prélèvement', async ({ page, api, pa
   expect(pageErrors).toEqual([])
 })
 
-test('les garanties et la comparaison de valeur sont présentes et lisibles', async ({ page, api, pageErrors }) => {
+test('la page tarifs reste courte : offres, garanties, prix TTC et cinq questions', async ({ page, api, pageErrors }) => {
   void api
   await page.goto('/pricing')
   await settle(page)
-  await expect(page.getByRole('region', { name: 'Vos garanties' }).getByText('Remboursé sans justification')).toBeVisible()
-  const table = page.getByRole('table', { name: /Comparaison entre une adresse personnelle/ })
-  await expect(table.getByRole('rowheader')).toHaveCount(4)
-  await expect(table.getByRole('columnheader')).toHaveText(['Ce qui arrive', 'Votre adresse personnelle', 'Un alias Veilix par site'])
-  await expect(table.getByRole('row', { name: /se fait voler ses données/ })).toContainText('Vous désactivez l’alias de ce site')
-  await expect(table.getByRole('row', { name: /Du spam arrive/ })).toContainText('quel site l’a laissé partir')
-  await expect(table.getByRole('row', { name: /après la désinscription/ })).toContainText('bloque cet expéditeur')
-  await expect(table.getByRole('row', { name: /régies publicitaires/ })).toContainText('rien ne relie vos comptes')
-  await expect(table).not.toContainText('vos alias restent')
-  await expect(table.locator('svg')).toHaveCount(0)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Protégez votre adresse dès 3 € par mois')
+  const safety = page.getByRole('region', { name: 'Vos garanties' })
+  await expect(safety.getByText('Remboursé sans justification')).toBeVisible()
+  await expect(safety.getByText('Veilix ne conserve ni votre carte ni votre e-mail de facturation.')).toBeVisible()
+  await expect(safety.getByText('Prix TTC. TVA non applicable, article 293\u00a0B du CGI.')).toBeVisible()
+  await expect(page.getByRole('table')).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Pourquoi Veilix est payant' })).toHaveCount(0)
+  await expect(page.locator('main h2')).toHaveText(['Pro', 'Pack de lancement', 'Questions sur les tarifs'])
+  const faq = page.locator('.pricing-faq')
+  await expect(faq.getByRole('button')).toHaveCount(5)
+  await faq.getByRole('button', { name: 'Pourquoi Veilix est-il payant ?' }).click()
+  await expect(faq.getByText(/ni publicité, ni revente de données/)).toBeVisible()
+  await expect(faq.getByRole('link', { name: 'support@veilix.fr' })).toHaveAttribute('href', 'mailto:support@veilix.fr')
   expect(pageErrors).toEqual([])
 })
 
@@ -98,10 +124,10 @@ test('la page tarifs s’affiche en anglais', async ({ page, api, pageErrors }) 
   await page.evaluate(() => window.localStorage.setItem('veilix_lang', 'en'))
   await page.reload()
   await settle(page)
-  await expect(page.getByRole('heading', { name: 'What an address given everywhere really costs' })).toBeVisible()
-  const table = page.getByRole('table', { name: /Comparison between a personal address/ })
-  await expect(table.getByRole('rowheader')).toHaveCount(4)
-  await expect(table.getByRole('row', { name: /Ad networks track your address/ })).toContainText('nothing links your accounts')
-  await expect(page.locator('.plan').first().getByLabel('instead of €54 on monthly billing')).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Protect your address from €3 a month')
+  await expect(page.locator('.plan').first().getByText('that is €3 / month, €18 less than monthly')).toBeVisible()
+  await expect(page.locator('.plan__reassure').first()).toHaveText('14-day free trial, then €36 per year')
+  await expect(page.getByText('All prices include taxes. VAT not applicable, article 293 B of the French Tax Code.')).toBeVisible()
+  await expect(page.locator('.pricing-faq').getByRole('button')).toHaveCount(5)
   expect(pageErrors).toEqual([])
 })

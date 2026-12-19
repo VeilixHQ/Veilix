@@ -55,6 +55,19 @@ export const HOME = {
       next: 'Étape suivante',
       cta: { create: 'Créer mon premier alias', tryDemo: 'Essayer le tableau de bord' },
     },
+    compare: {
+      title: 'Ce que coûte une adresse donnée partout.',
+      sub: 'Une adresse gratuite ne coûte rien le jour où vous la donnez. Le prix arrive plus tard, et une adresse divulguée ne se reprend pas. Un alias, si.',
+      caption: 'Comparaison entre une adresse personnelle donnée partout et un alias Veilix par site',
+      cols: ['Ce qui arrive', 'Votre adresse personnelle', 'Un alias Veilix par site'],
+      short: ['Sans alias', 'Avec Veilix'],
+      rows: [
+        ['Un site où vous avez un compte se fait voler ses données', 'Votre adresse fait partie du fichier volé, et elle y reste.', 'Vous désactivez l’alias de ce site. La fuite ne mène plus jusqu’à vous.'],
+        ['Du spam arrive sans que vous sachiez d’où', 'Impossible de savoir qui a donné votre adresse.', 'L’alias qui le reçoit vous montre quel site l’a laissé partir.'],
+        ['Une marque écrit encore après la désinscription', 'Filtres et réclamations, un expéditeur après l’autre.', 'Un clic dans l’e-mail bloque cet expéditeur.'],
+        ['Les régies publicitaires suivent votre adresse', 'La même adresse relie tous vos comptes à un seul profil.', 'Chaque site voit une adresse différente\u00a0: rien ne relie vos comptes.'],
+      ],
+    },
     features: {
       title: 'Les fonctionnalités de Veilix.',
       sub: 'Chaque fonctionnalité a un rôle précis : protéger votre adresse, maîtriser vos échanges et garder le contrôle de vos données.',
@@ -200,6 +213,19 @@ export const HOME = {
       back: 'Back',
       next: 'Next step',
       cta: { create: 'Create my first alias', tryDemo: 'Try the dashboard' },
+    },
+    compare: {
+      title: 'What an address given everywhere really costs.',
+      sub: 'A free address costs nothing the day you give it out. The bill comes later, and a leaked address cannot be taken back. An alias can.',
+      caption: 'Comparison between a personal address given everywhere and one Veilix alias per site',
+      cols: ['What happens', 'Your personal address', 'One Veilix alias per site'],
+      short: ['Without an alias', 'With Veilix'],
+      rows: [
+        ['A site where you have an account gets breached', 'Your address is in the stolen file, and it stays there.', 'You switch off that site’s alias. The leak no longer leads to you.'],
+        ['Spam arrives out of nowhere', 'No way to know who gave your address away.', 'The alias receiving it shows which site let it go.'],
+        ['A brand keeps writing after you unsubscribe', 'Filters and complaints, one sender after another.', 'One click in the email blocks that sender.'],
+        ['Ad networks track your address', 'One address ties all your accounts to a single profile.', 'Each site sees a different address: nothing links your accounts.'],
+      ],
     },
     features: {
       title: 'Veilix features.',
