@@ -113,7 +113,7 @@ export default function BetaPage() {
               <p className="wait-offers__title">Après la bêta : 3 mois offerts</p>
               <p className="wait-card__text">
                 {status?.launch_at ? `Au lancement officiel de Veilix, le ${formatDate(status.launch_at)}, ` : 'Au lancement officiel de Veilix, '}
-                vous gardez le Pack de lancement avec 3 mois offerts. Une carte bancaire vous sera demandée à ce moment-là, sans aucun prélèvement pendant ces 3 mois, et vous pouvez résilier avant la fin de l&apos;offre.
+                vous gardez le Pack de lancement avec 3 mois offerts. Une carte bancaire vous sera demandée à ce moment-là, sans aucun débit pendant ces 3 mois, et vous pouvez résilier avant la fin de l&apos;offre.
               </p>
             </div>
           )}
