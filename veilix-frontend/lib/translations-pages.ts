@@ -3,8 +3,8 @@ export const PT = {
     back: '← Retour',
     pricing: {
       kicker: 'Tarifs',
-      title: 'Tarifs simples et transparents',
-      subtitle: '14 jours offerts, carte requise, aucun prélèvement avant la fin de l’essai.\nRésiliable en ligne à tout moment.',
+      title: 'Protégez votre adresse dès 3 € par mois',
+      subtitle: '14 jours offerts. Carte requise, aucun débit avant la fin de l’essai.',
       faqTitle: 'Questions sur les tarifs',
     },
     securite: {
@@ -219,8 +219,8 @@ export const PT = {
     back: '← Back',
     pricing: {
       kicker: 'Pricing',
-      title: 'Simple, transparent pricing',
-      subtitle: '14 days free, card required, nothing charged before the trial ends.\nCancel online at any time.',
+      title: 'Protect your address from €3 a month',
+      subtitle: '14 days free. Card required, nothing charged before the trial ends.',
       faqTitle: 'Pricing questions',
     },
     securite: {

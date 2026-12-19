@@ -11,6 +11,7 @@ import { SiteNav } from '@/components/landing/SiteNav'
 import { SiteFooter } from '@/components/landing/SiteFooter'
 import { Hero } from '@/components/home/Hero'
 import { HowItWorks } from '@/components/home/HowItWorks'
+import { Compare } from '@/components/home/Compare'
 import { FinalCta } from '@/components/home/Sections'
 import { Journey } from '@/components/home/Journey'
 import { Proofs } from '@/components/home/Proofs'
@@ -39,6 +40,7 @@ export default function Home() {
       <main id="contenu">
         <Hero text={h.hero} veil={h.veil} startHref={href} startLabel={startLabel} />
         <HowItWorks text={h.how} signupOpen={signupOpen} startHref={href} />
+        <Compare text={h.compare} />
         <Timeline text={h.features} />
         <Showcase lang={lang} startHref={href} startLabel={startLabel} />
         <Journey text={h.journey} />

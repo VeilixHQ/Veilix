@@ -234,6 +234,7 @@ const PUBLIC_SOURCES = [
   'veilix-frontend/app/a-propos/page.tsx',
   'veilix-frontend/app/access/page.tsx',
   'veilix-frontend/app/pricing/page.tsx',
+  'veilix-frontend/lib/pricing-faq.ts',
   'veilix-frontend/app/kit-media/page.tsx',
   'veilix-frontend/app/comparatif/meilleurs-alias-email/page.tsx',
   'veilix-frontend/app/conditions-utilisation/page.tsx',

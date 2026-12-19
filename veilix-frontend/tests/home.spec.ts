@@ -37,10 +37,31 @@ test('l’accueil suit l’ordre prévu avec un seul libellé principal', async 
   await page.goto('/')
   await settle(page)
   const order = await page.locator('main > section').evaluateAll(sections => sections.map(section => section.className.split(' ').find((name: string) => name !== 'home-section') ?? ''))
-  expect(order).toEqual(['home-hero', 'demo-section', 'tl', 'showcase', 'journey', 'proofs', 'final'])
+  expect(order).toEqual(['home-hero', 'demo-section', 'compare-section', 'tl', 'showcase', 'journey', 'proofs', 'final'])
   const primaries = page.locator('main a.ui-btn--primary')
   await expect(primaries).toHaveCount(3)
   expect(new Set(await primaries.allInnerTexts()).size).toBe(1)
+})
+
+test('l’accueil montre ce que coûte une adresse donnée partout, en quatre situations distinctes', async ({ page, api, pageErrors }) => {
+  void api
+  await page.goto('/')
+  await settle(page)
+  const section = page.locator('section.compare-section')
+  await expect(section.getByRole('heading', { level: 2 })).toHaveText('Ce que coûte une adresse donnée partout.')
+  const table = section.getByRole('table', { name: /Comparaison entre une adresse personnelle/ })
+  await expect(table.getByRole('rowheader')).toHaveCount(4)
+  await expect(table.getByRole('columnheader')).toHaveText(['Ce qui arrive', 'Votre adresse personnelle', 'Un alias Veilix par site'])
+  await expect(table.getByRole('row', { name: /se fait voler ses données/ })).toContainText('Vous désactivez l’alias de ce site')
+  await expect(table.getByRole('row', { name: /Du spam arrive/ })).toContainText('quel site l’a laissé partir')
+  await expect(table.getByRole('row', { name: /après la désinscription/ })).toContainText('bloque cet expéditeur')
+  await expect(table.getByRole('row', { name: /régies publicitaires/ })).toContainText('rien ne relie vos comptes')
+  await expect(table).not.toContainText('vos alias restent')
+  await page.evaluate(() => window.localStorage.setItem('veilix_lang', 'en'))
+  await page.reload()
+  await settle(page)
+  await expect(page.locator('section.compare-section').getByRole('row', { name: /Ad networks track your address/ })).toContainText('nothing links your accounts')
+  expect(pageErrors).toEqual([])
 })
 
 test('la frise présente six fonctionnalités et mène aux offres', async ({ page, api }) => {

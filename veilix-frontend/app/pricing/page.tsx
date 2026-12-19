@@ -16,7 +16,7 @@ import { goToPayment } from '@/lib/payment'
 
 const PACK_REFRESH_MS = 60_000
 
-type Price = { price: string; period: string; sub: string; was?: string; wasLabel?: string }
+type Price = { price: string; period: string; sub: string; then: string }
 
 type PlanData = {
   name: string
@@ -39,8 +39,8 @@ const PLANS: Record<'fr' | 'en', PlanData[]> = {
       name: 'Pro',
       desc: 'L’essentiel pour protéger votre boîte mail.',
       lead: 'Inclus :',
-      monthly: { price: '4,50 €', period: '/ mois', sub: 'Passez à l’annuel : 36 € / an, 18 € économisés' },
-      yearly: { price: '36 €', period: '/ an', sub: 'soit 3 € / mois', was: '54 €', wasLabel: 'au lieu de 54 € en formule mensuelle' },
+      monthly: { price: '4,50 €', period: '/ mois', sub: 'Passez à l’annuel\u00a0: 36 € / an, 18 € économisés', then: 'puis 4,50 € par mois' },
+      yearly: { price: '36 €', period: '/ an', sub: 'soit 3 € / mois, 18 € de moins qu’en mensuel', then: 'puis 36 € par an' },
       features: [
         '100 alias actifs (les alias désactivés ne comptent pas)',
         '3 boîtes de réception',
@@ -55,7 +55,7 @@ const PLANS: Record<'fr' | 'en', PlanData[]> = {
       badge: 'Offre de lancement',
       desc: 'Offre limitée à 100 exemplaires.',
       lead: 'Tout le plan Pro, plus :',
-      yearly: { price: '49 €', period: '/ an', sub: 'soit 4,08 € / mois' },
+      yearly: { price: '49 €', period: '/ an', sub: 'soit 4,08 € / mois', then: 'puis 49 € par an' },
       features: [
         'Alias illimités',
         '10 boîtes de réception',
@@ -76,8 +76,8 @@ const PLANS: Record<'fr' | 'en', PlanData[]> = {
       name: 'Pro',
       desc: 'Essential privacy for your daily emails.',
       lead: 'Included:',
-      monthly: { price: '€4.50', period: '/ month', sub: 'Switch to yearly: €36 / year, save €18' },
-      yearly: { price: '€36', period: '/ year', sub: 'that is €3 / month', was: '€54', wasLabel: 'instead of €54 on monthly billing' },
+      monthly: { price: '€4.50', period: '/ month', sub: 'Switch to yearly: €36 / year, save €18', then: 'then €4.50 per month' },
+      yearly: { price: '€36', period: '/ year', sub: 'that is €3 / month, €18 less than monthly', then: 'then €36 per year' },
       features: [
         '100 active aliases (disabled aliases do not count)',
         '3 inboxes',
@@ -92,7 +92,7 @@ const PLANS: Record<'fr' | 'en', PlanData[]> = {
       badge: 'Launch offer',
       desc: 'Limited to 100 copies.',
       lead: 'Everything in Pro, plus:',
-      yearly: { price: '€49', period: '/ year', sub: 'that is €4.08 / month' },
+      yearly: { price: '€49', period: '/ year', sub: 'that is €4.08 / month', then: 'then €49 per year' },
       features: [
         'Unlimited aliases',
         '10 inboxes',
@@ -119,7 +119,9 @@ const TEXT = {
     yearlyLabel: 'Annuel',
     saving: '−33 %',
     today: '14\u00a0jours d’essai gratuit',
-    trial: 'prélèvement automatique à la fin de la période d’essai',
+    opening: 'Ouverture le 5\u00a0janvier 2027, avec 14\u00a0jours d’essai gratuit',
+    tax: 'Prix TTC. TVA non applicable, article 293\u00a0B du CGI.',
+    more: 'Une autre question\u00a0? Écrivez-nous à',
     redirect: 'Redirection sécurisée vers Stripe…',
     subscribed: 'Vous avez déjà un abonnement. Changement d’offre, factures et résiliation se font depuis votre espace Stripe.',
     manage: 'Gérer mon abonnement',
@@ -132,7 +134,9 @@ const TEXT = {
     yearlyLabel: 'Yearly',
     saving: '−33%',
     today: '14-day free trial',
-    trial: 'charged automatically when the trial ends',
+    opening: 'Opens January 5, 2027, with a 14-day free trial',
+    tax: 'All prices include taxes. VAT not applicable, article 293 B of the French Tax Code.',
+    more: 'Another question? Write to us at',
     redirect: 'Secure redirect to Stripe…',
     subscribed: 'You already have a subscription. Plan changes, invoices and cancellation are handled in your Stripe space.',
     manage: 'Manage my subscription',
@@ -143,10 +147,10 @@ const SAFETY: Record<'fr' | 'en', { label: string; items: { icon: typeof Calenda
   fr: {
     label: 'Vos garanties',
     items: [
-      { icon: CalendarCheck, title: '0 € pendant 14 jours', text: 'Aucun prélèvement avant la fin de l’essai.' },
+      { icon: CalendarCheck, title: '0 € pendant 14 jours', text: 'Aucun débit avant la fin de l’essai.' },
       { icon: RotateCcw, title: 'Remboursé sans justification', text: 'Jusqu’à 14 jours après le premier paiement, sur simple e-mail.' },
       { icon: CircleX, title: 'Résiliable en ligne', text: 'En quelques clics depuis vos paramètres, sans appel ni formulaire.' },
-      { icon: Lock, title: 'Paiement par Stripe', text: 'Veilix ne voit jamais votre carte ni votre e-mail de facturation.' },
+      { icon: Lock, title: 'Paiement par Stripe', text: 'Veilix ne conserve ni votre carte ni votre e-mail de facturation.' },
     ],
   },
   en: {
@@ -155,55 +159,7 @@ const SAFETY: Record<'fr' | 'en', { label: string; items: { icon: typeof Calenda
       { icon: CalendarCheck, title: '€0 for 14 days', text: 'Nothing is charged before the trial ends.' },
       { icon: RotateCcw, title: 'Refunded, no questions asked', text: 'Up to 14 days after the first payment, by simple email.' },
       { icon: CircleX, title: 'Cancel online', text: 'A few clicks from your settings, no call, no form.' },
-      { icon: Lock, title: 'Payment by Stripe', text: 'Veilix never sees your card or your billing email.' },
-    ],
-  },
-}
-
-const COMPARE: Record<'fr' | 'en', { title: string; lead: string; caption: string; cols: [string, string, string]; short: [string, string]; rows: [string, string, string][] }> = {
-  fr: {
-    title: 'Ce que coûte une adresse donnée partout',
-    lead: 'Une adresse gratuite ne coûte rien le jour où vous la donnez. Le prix arrive plus tard, et une adresse divulguée ne se reprend pas. Un alias, si.',
-    caption: 'Comparaison entre une adresse personnelle donnée partout et un alias Veilix par site',
-    cols: ['Ce qui arrive', 'Votre adresse personnelle', 'Un alias Veilix par site'],
-    short: ['Sans alias', 'Avec Veilix'],
-    rows: [
-      ['Un site où vous avez un compte se fait voler ses données', 'Votre adresse fait partie du fichier volé, et elle y reste.', 'Vous désactivez l’alias de ce site. La fuite ne mène plus jusqu’à vous.'],
-      ['Du spam arrive sans que vous sachiez d’où', 'Impossible de savoir qui a donné votre adresse.', 'L’alias qui le reçoit vous montre quel site l’a laissé partir.'],
-      ['Une marque écrit encore après la désinscription', 'Filtres et réclamations, un expéditeur après l’autre.', 'Un clic dans l’e-mail bloque cet expéditeur.'],
-      ['Les régies publicitaires suivent votre adresse', 'La même adresse relie tous vos comptes à un seul profil.', 'Chaque site voit une adresse différente\u00a0: rien ne relie vos comptes.'],
-    ],
-  },
-  en: {
-    title: 'What an address given everywhere really costs',
-    lead: 'A free address costs nothing the day you give it out. The bill comes later, and a leaked address cannot be taken back. An alias can.',
-    caption: 'Comparison between a personal address given everywhere and one Veilix alias per site',
-    cols: ['What happens', 'Your personal address', 'One Veilix alias per site'],
-    short: ['Without an alias', 'With Veilix'],
-    rows: [
-      ['A site where you have an account gets breached', 'Your address is in the stolen file, and it stays there.', 'You switch off that site’s alias. The leak no longer leads to you.'],
-      ['Spam arrives out of nowhere', 'No way to know who gave your address away.', 'The alias receiving it shows which site let it go.'],
-      ['A brand keeps writing after you unsubscribe', 'Filters and complaints, one sender after another.', 'One click in the email blocks that sender.'],
-      ['Ad networks track your address', 'One address ties all your accounts to a single profile.', 'Each site sees a different address: nothing links your accounts.'],
-    ],
-  },
-}
-
-const WHY: Record<'fr' | 'en', { title: string; points: { title: string; text: string }[] }> = {
-  fr: {
-    title: 'Pourquoi Veilix est payant',
-    points: [
-      { title: 'Ni publicité ni revente', text: 'Les abonnements sont notre seule source de revenus. Vos alias et vos adresses ne sont pas un produit.' },
-      { title: 'Un code que vous pouvez vérifier', text: 'Le code de Veilix est public, sous licence AGPL-3.0 : chacun peut contrôler ce que fait le service.' },
-      { title: 'Serveurs en Europe, sans archive', text: "Vos e-mails sont relayés, jamais archivés, et vos adresses de destination sont chiffrées en base avec une clé propre à votre compte." },
-    ],
-  },
-  en: {
-    title: 'Why Veilix is paid',
-    points: [
-      { title: 'No ads, no data resale', text: 'Subscriptions are our only source of revenue. Your aliases and addresses are not the product.' },
-      { title: 'Code you can verify', text: 'Veilix source code is public under the AGPL-3.0 licence: anyone can check what the service does.' },
-      { title: 'Servers in Europe, no archive', text: 'Your emails are relayed, never archived, and your destination addresses are encrypted at rest with a key unique to your account.' },
+      { icon: Lock, title: 'Payment by Stripe', text: 'Veilix keeps neither your card nor your billing email.' },
     ],
   },
 }
@@ -217,9 +173,7 @@ export default function Pricing() {
   const plans = (PLANS as Record<string, PlanData[]>)[lang] ?? PLANS.fr
   const tx = (TEXT as Record<string, typeof TEXT.fr>)[lang] ?? TEXT.fr
   const faqs = (FAQS as Record<string, { q: string; a: string }[]>)[lang] ?? FAQS.fr
-  const why = (WHY as Record<string, typeof WHY.fr>)[lang] ?? WHY.fr
   const safety = (SAFETY as Record<string, typeof SAFETY.fr>)[lang] ?? SAFETY.fr
-  const compare = (COMPARE as Record<string, typeof COMPARE.fr>)[lang] ?? COMPARE.fr
   const [pack, setPack] = useState<PackAvailability | null>(null)
   const [canPay, setCanPay] = useState(false)
   const [paymentRequired, setPaymentRequired] = useState(false)
@@ -349,7 +303,6 @@ export default function Pricing() {
                     </div>
                     <div className="plan__pricing">
                       <div className="plan__price">
-                        {cur.was && <s className="plan__was" aria-label={cur.wasLabel}>{cur.was}</s>}
                         <span className="plan__amount">{cur.price}</span>
                         <span className="ui-muted">{cur.period}</span>
                       </div>
@@ -377,7 +330,9 @@ export default function Pricing() {
                             {signupOpen ? plan.cta : t.waitlist.cta}
                           </ButtonLink>
                         )}
-                        {!(isPack && soldOut) && <p className="plan__reassure"><strong>{tx.today}</strong>, {tx.trial}</p>}
+                        {!(isPack && soldOut) && (signupOpen || canPay
+                          ? <p className="plan__reassure"><strong>{tx.today}</strong>, {cur.then}</p>
+                          : <p className="plan__reassure">{tx.opening}</p>)}
                       </>)}
                     </div>
                     <div className="plan__features">
@@ -409,53 +364,17 @@ export default function Pricing() {
                 </li>
               ))}
             </ul>
-          </Container>
-        </section>
-
-        <section id="valeur" className="pricing-section">
-          <Container>
-            <div className="compare-head">
-              <h2 className="ui-h2">{compare.title}</h2>
-              <p className="ui-lead">{compare.lead}</p>
-            </div>
-            <table className="compare">
-              <caption className="sr-only">{compare.caption}</caption>
-              <thead>
-                <tr>
-                  {compare.cols.map(col => <th key={col} scope="col">{col}</th>)}
-                </tr>
-              </thead>
-              <tbody>
-                {compare.rows.map(([situation, without, withAlias]) => (
-                  <tr key={situation}>
-                    <th scope="row">{situation}</th>
-                    <td data-label={compare.short[0]}>{without}</td>
-                    <td data-label={compare.short[1]} className="compare__good">{withAlias}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </Container>
-        </section>
-
-        <section id="pourquoi-payant" className="pricing-section">
-          <Container>
-            <h2 className="ui-h2 pricing-why__title">{why.title}</h2>
-            <div className="why">
-              {why.points.map(point => (
-                <div key={point.title}>
-                  <h3 className="ui-h3">{point.title}</h3>
-                  <p className="ui-muted">{point.text}</p>
-                </div>
-              ))}
-            </div>
+            <p className="pricing-tax">{tx.tax}</p>
           </Container>
         </section>
 
         <section className="pricing-section pricing-section--last">
           <Container>
             <div className="pricing-faq">
-              <h2 className="ui-h2">{pt.faqTitle}</h2>
+              <div>
+                <h2 className="ui-h2">{pt.faqTitle}</h2>
+                <p className="pricing-faq__more">{tx.more} <a href="mailto:support@veilix.fr">support@veilix.fr</a></p>
+              </div>
               <Accordion items={faqs} />
             </div>
           </Container>
