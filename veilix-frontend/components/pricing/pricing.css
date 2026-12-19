@@ -6,14 +6,16 @@
 .plan[data-highlight] { background: linear-gradient(180deg, var(--veil-3) 0%, var(--veil-2) 22%, var(--veil-1) 55%, var(--surface) 100%); border-color: var(--veil-4); }
 .plan__head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--s-4); }
 .plan__head p { margin-top: 6px; font-size: var(--t-sm); }
+.plan[data-highlight] .plan__head .ui-tag { height: 28px; padding: 0 12px; background: var(--surface); border-color: var(--veil-4); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(15, 26, 51, 0.06); }
 .plan__price { display: flex; align-items: baseline; gap: 6px; }
 .plan__amount { font-size: clamp(40px, 5vw, 52px); font-weight: 600; letter-spacing: -0.035em; line-height: 1; }
-.plan__sub { font-size: var(--t-sm); margin-top: -12px; min-height: 22px; }
-.plan__stock { display: flex; flex-direction: column; gap: 8px; font-size: var(--t-sm); color: var(--ink-2); }
+.plan__sub { font-size: var(--t-sm); margin-top: 10px; min-height: 22px; }
+.plan__billing { display: flex; align-items: center; min-height: 44px; }
+.plan__stock { display: flex; flex-direction: column; gap: 8px; width: 100%; font-size: var(--t-sm); color: var(--ink-2); }
+.plan__stock .ui-meter { height: 8px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--veil-4); }
 .plan__cta { display: flex; flex-direction: column; gap: 10px; }
 .plan__reassure { font-size: var(--t-xs); color: var(--ink-2); text-align: center; line-height: 1.6; }
 .plan__features { border-top: 1px solid var(--line); padding-top: var(--s-5); }
-.plan > .ui-segmented { align-self: flex-start; }
 .plan__lead { font-size: var(--t-sm); font-weight: 600; margin-bottom: 12px; }
 .plan__features ul { list-style: none; display: flex; flex-direction: column; gap: 10px; }
 .plan__features li { display: flex; gap: 10px; align-items: flex-start; font-size: var(--t-sm); color: var(--ink-2); line-height: 1.5; }
@@ -28,9 +30,47 @@
 .why > div { border-top: 1.5px solid var(--ink); padding-top: var(--s-4); }
 .why p { margin-top: 8px; font-size: var(--t-sm); line-height: 1.7; }
 .pricing-faq { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: var(--s-10); align-items: start; }
+@media (min-width: 861px) {
+  .plan { display: grid; grid-row: span 5; grid-template-rows: subgrid; row-gap: var(--s-5); }
+}
 @media (max-width: 860px) {
   .plans, .why, .pricing-faq, .credits { grid-template-columns: minmax(0, 1fr); }
 }
 .pricing-hero__notes { display: flex; flex-direction: column; gap: 10px; margin-top: 24px; max-width: 640px; }
 .pricing-hero__notes:empty { display: none; }
 .plan__planned { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--line-strong); font-size: var(--t-xs); color: var(--ink-2); line-height: 1.6; }
+.plan__was { font-size: var(--t-xl); color: var(--ink-3); text-decoration-thickness: 1.5px; margin-right: 4px; }
+.plan__saving { margin-left: 6px; font-size: var(--t-xs); font-weight: 600; color: var(--ok); }
+.plan__reassure strong { color: var(--ink); font-weight: 600; }
+.pricing-safety { padding-top: var(--s-8); }
+.safety { list-style: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s-6); padding: var(--s-6) 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.safety li { display: flex; gap: 12px; align-items: flex-start; }
+.safety svg { width: 20px; height: 20px; flex: none; margin-top: 1px; color: var(--link); }
+.safety strong { display: block; font-size: var(--t-sm); font-weight: 600; color: var(--ink); }
+.safety span { display: block; margin-top: 4px; font-size: var(--t-xs); color: var(--ink-2); line-height: 1.6; }
+.compare-head { max-width: 62ch; }
+.compare-head .ui-lead { margin-top: var(--s-4); }
+.compare { width: 100%; margin-top: var(--s-8); border-collapse: collapse; font-size: var(--t-sm); }
+.compare th, .compare td { padding: var(--s-4); text-align: left; vertical-align: top; line-height: 1.6; border-bottom: 1px solid var(--line); }
+.compare thead th { font-size: var(--t-xs); font-weight: 600; color: var(--ink-2); border-bottom-color: var(--line-strong); }
+.compare tbody th { width: 28%; font-weight: 600; color: var(--ink); }
+.compare td { color: var(--ink-2); }
+.compare__good { color: var(--ink); background: var(--veil-1); }
+.compare__cell { display: flex; gap: 8px; align-items: flex-start; }
+.compare__good svg { width: 16px; height: 16px; flex: none; margin-top: 4px; color: var(--ok); }
+.compare thead th:last-child { background: var(--veil-1); color: var(--ink); border-radius: var(--r-sm) var(--r-sm) 0 0; }
+@media (max-width: 1024px) {
+  .safety { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 860px) {
+  .compare thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .compare, .compare tbody, .compare tr, .compare th, .compare td { display: block; width: auto; }
+  .compare tr { padding: var(--s-4) 0; border-bottom: 1px solid var(--line); }
+  .compare th, .compare td { border-bottom: 0; padding: 6px 0; }
+  .compare tbody th { width: auto; font-size: var(--t-md); }
+  .compare td::before { content: attr(data-label); display: block; font-size: var(--t-xs); font-weight: 600; color: var(--ink-2); }
+  .compare__good { padding: 10px 12px; border-radius: var(--r-sm); margin-top: 6px; }
+}
+@media (max-width: 560px) {
+  .safety { grid-template-columns: minmax(0, 1fr); }
+}
