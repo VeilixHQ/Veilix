@@ -185,7 +185,7 @@ def source_recue(destinataire: str, expediteur: str, sujet: str, texte: str, htm
         message[nom] = valeur
     remplacements = {}
     if expediteur:
-        nom, _, adresse = expediteur.rpartition("<") if ("\r" in expediteur or "\n" in expediteur) else ("", "", "")
+        nom, _, adresse = expediteur.rpartition("<") if ("\r" in expediteur or "\n" in expediteur or not expediteur.isascii()) else ("", "", "")
         nom, adresse = nom.strip(), adresse.rstrip(">").strip()
         if adresse and nom:
             remplacements[b"x-nom-encode@exemple.invalid"] = f"{_mot_encode(nom)} <{adresse}>".encode()
