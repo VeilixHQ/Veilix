@@ -31,7 +31,7 @@ const mono = localFont({
 })
 
 const SITE_URL = 'https://veilix.fr'
-const DESCRIPTION = "Un alias email par site, votre adresse reste privée. Sans mot de passe ni archive de vos e-mails, open source, hébergé en Europe. Adresse de contact demandée en bêta."
+const DESCRIPTION = "Un alias email par site, votre adresse reste privée. Sans mot de passe ni archive de vos e-mails, Open Source, hébergé en Europe. Adresse de contact demandée en bêta."
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -72,7 +72,7 @@ const STRUCTURED_COPY: Record<Lang, {
 }> = {
   fr: {
     inLanguage: 'fr-FR',
-    organization: "Service d’alias email anonymes et sécurisés, open source et hébergé en Europe.",
+    organization: "Service d’alias email anonymes et sécurisés, Open Source et hébergé en Europe.",
     disambiguating: "Veilix (veilix.fr) est un service d’alias email\u00a0: il génère une adresse e-mail différente pour chaque site et relaie les messages vers l’adresse personnelle de l’utilisateur, qui reste privée.",
     slogan: 'Des alias email anonymes et sécurisés.',
     knowsAbout: ['Alias email', 'Protection de la vie privée', 'Lutte contre le spam', 'Chiffrement PGP'],
@@ -92,7 +92,7 @@ const STRUCTURED_COPY: Record<Lang, {
   },
   en: {
     inLanguage: 'en',
-    organization: 'Anonymous and secure email alias service, open source and hosted in Europe.',
+    organization: 'Anonymous and secure email alias service, Open Source and hosted in Europe.',
     disambiguating: 'Veilix (veilix.fr) is an email alias service: it creates a different email address for each website and forwards messages to the user’s personal address, which stays private.',
     slogan: 'Anonymous and secure email aliases.',
     knowsAbout: ['Email aliases', 'Privacy protection', 'Spam prevention', 'PGP encryption'],

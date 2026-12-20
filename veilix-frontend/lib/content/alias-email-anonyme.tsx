@@ -9,7 +9,7 @@ const fr: GuideContent = {
   path: '/alias-email-anonyme',
   metaTitle: 'Alias email\u00a0: créer un alias mail par site | Veilix',
   title: 'Alias email\u00a0: protégez votre adresse avec un alias mail par site',
-  description: 'Un alias email relaie vos messages sans révéler votre adresse. Créez un alias mail par site avec Veilix\u00a0: sans mot de passe, open source, hébergé en Europe.',
+  description: 'Un alias email relaie vos messages sans révéler votre adresse. Créez un alias mail par site avec Veilix\u00a0: sans mot de passe, Open Source, hébergé en Europe.',
   published: '2026-11-24',
   updated: '2026-11-28',
   breadcrumb: 'Alias email',
@@ -18,7 +18,7 @@ const fr: GuideContent = {
   intro: (
     <>
       <p className="lead">Un alias email est une adresse intermédiaire, comme <code>x7k2m9pl4q@alias.veilix.fr</code>, que vous donnez à un site à la place de votre adresse e-mail personnelle. Les messages reçus sur l’alias vous sont relayés, et le site ne connaît jamais votre adresse personnelle.</p>
-      <p>Veilix vous donne un alias différent pour chaque site, sans mot de passe pour vous inscrire. Le service est open source et hébergé en Europe.</p>
+      <p>Veilix vous donne un alias différent pour chaque site, sans mot de passe pour vous inscrire. Le service est Open Source et hébergé en Europe.</p>
     </>
   ),
   updatedLabel: 'Mis à jour le 28 novembre 2026',
@@ -162,7 +162,7 @@ const english: GuideContent = {
   path: '/en/anonymous-email-alias',
   metaTitle: 'Anonymous email alias: create one alias per site | Veilix',
   title: 'Anonymous email alias: protect your address with one alias per site',
-  description: 'An email alias forwards your messages without revealing your address. Create one alias per site with Veilix: no password, open source, hosted in Europe.',
+  description: 'An email alias forwards your messages without revealing your address. Create one alias per site with Veilix: no password, Open Source, hosted in Europe.',
   published: '2026-11-24',
   updated: '2026-11-28',
   breadcrumb: 'Anonymous email alias',
@@ -171,7 +171,7 @@ const english: GuideContent = {
   intro: (
     <>
       <p className="lead">An email alias is an intermediate address, such as <code>x7k2m9pl4q@alias.veilix.fr</code>, that you give to a site instead of your personal email address. Messages received on the alias are forwarded to you, and the site never knows your personal address.</p>
-      <p>Veilix gives you a different alias for each site, with no password to sign up. The service is open source and hosted in Europe.</p>
+      <p>Veilix gives you a different alias for each site, with no password to sign up. The service is Open Source and hosted in Europe.</p>
     </>
   ),
   updatedLabel: 'Updated 28 November 2026',

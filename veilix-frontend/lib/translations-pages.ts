@@ -180,7 +180,7 @@ export const PT = {
             { q: "Qu’est-ce que Veilix\u00a0?", a: "Veilix est un service d’alias e-mail. Il vous permet de créer un alias différent pour chaque site\u00a0: les messages reçus sont relayés vers votre boîte e-mail personnelle, dont l’adresse n’est jamais communiquée aux sites." },
             { q: 'Veilix est-il gratuit\u00a0?', a: "Non. Veilix est financé uniquement par ses abonnés, sans publicité ni revente de données. Vous pouvez l’essayer gratuitement pendant 14 jours (moyen de paiement requis). Ensuite, le plan Pro (100 alias) coûte 4,50 €/mois ou 36 €/an, et le Pack de lancement (alias illimités, offre limitée à 100 exemplaires) 49 €/an." },
             { q: "Comment fonctionne l’essai de 14 jours\u00a0?", a: "Vous enregistrez un moyen de paiement, rien n’est débité pendant 14 jours. À la fin de l’essai, l’abonnement démarre automatiquement, sauf si vous l’avez annulé avant." },
-            { q: 'Veilix est-il open source\u00a0?', a: 'Oui, entièrement\u00a0: le site et le backend sont open source sous licence AGPL-3.0 et publiquement auditables sur github.com/VeilixHQ/Veilix.' },
+            { q: 'Veilix est-il Open Source\u00a0?', a: 'Oui, entièrement\u00a0: le site et le backend sont open source sous licence AGPL-3.0 et publiquement auditables sur github.com/VeilixHQ/Veilix.' },
           ],
         },
         {
@@ -484,7 +484,7 @@ export const PT = {
             { q: 'What is Veilix?', a: 'Veilix is an email alias service. It lets you create a different alias for each website: incoming messages are forwarded to your personal inbox, whose address is never shared with websites.' },
             { q: 'Is Veilix free?', a: 'No. Veilix is funded only by its subscribers, with no advertising and no resale of data. You can try it free for 14 days (payment method required). After that, the Pro plan (100 aliases) costs €4.50/month or €36/year, and the Launch pack (unlimited aliases, limited to 100 copies) €49/year.' },
             { q: 'How does the 14-day trial work?', a: 'You add a payment method, nothing is charged for 14 days. When the trial ends, your subscription starts automatically unless you cancelled before.' },
-            { q: 'Is Veilix open source?', a: 'Yes, entirely: the website and the backend are open source under the AGPL-3.0 licence and publicly auditable at github.com/VeilixHQ/Veilix.' },
+            { q: 'Is Veilix Open Source?', a: 'Yes, entirely: the website and the backend are open source under the AGPL-3.0 licence and publicly auditable at github.com/VeilixHQ/Veilix.' },
           ],
         },
         {

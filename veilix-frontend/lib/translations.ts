@@ -100,7 +100,7 @@ export const T = {
     sub2: 'Votre adresse e-mail personnelle reste privée pour toujours.',
     cta1: 'Essayer gratuitement 14 jours',
     cta2: 'Découvrir le fonctionnement',
-    proofLine: 'Open source, hébergé en Europe, sans e-mail de connexion ni mot de passe',
+    proofLine: 'Open Source, hébergé en Europe, sans e-mail de connexion ni mot de passe',
     demoLabel: 'Alias actifs',
     demoUrl: 'veilix.fr\u00a0: Mes alias',
     active: 'ACTIF',
@@ -325,7 +325,7 @@ export const T = {
     sub2: 'Your personal email address stays private for good.',
     cta1: 'Start 14-day free trial',
     cta2: 'How it works',
-    proofLine: 'Open source, hosted in Europe, no login email, no password',
+    proofLine: 'Open Source, hosted in Europe, no login email, no password',
     demoLabel: 'Active aliases',
     demoUrl: 'veilix.fr: My aliases',
     active: 'ACTIVE',
@@ -443,7 +443,7 @@ export const T = {
 
 export const PAGE_TITLES: ReadonlyArray<{ fr: string; en: string }> = [
   { fr: 'Veilix\u00a0: alias email anonymes et sécurisés', en: 'Veilix: anonymous and secure email aliases' },
-  { fr: 'Tarifs\u00a0: alias email dès 4,50 € par mois, essai 14 jours | Veilix', en: 'Pricing: email aliases from €4.50 per month, 14-day trial | Veilix' },
+  { fr: 'Tarifs\u00a0: alias email dès 3 € par mois, essai 14 jours | Veilix', en: 'Pricing: email aliases from €3 per month, 14-day trial | Veilix' },
   { fr: 'Sécurité | Veilix', en: 'Security | Veilix' },
   { fr: 'Questions fréquentes sur les alias email | Veilix', en: 'Frequently asked questions about email aliases | Veilix' },
   { fr: 'À propos | Veilix', en: 'About | Veilix' },

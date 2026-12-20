@@ -13,7 +13,7 @@ const FRENCH = /[àâçéèêëîïôûùüÿœ]|\b(le|la|les|des|une|est|pour|v
 
 const TITLES = [
   { path: '/', fr: 'Veilix\u00a0: alias email anonymes et sécurisés', en: 'Veilix: anonymous and secure email aliases' },
-  { path: '/pricing', fr: 'Tarifs\u00a0: alias email dès 4,50 € par mois, essai 14 jours | Veilix', en: 'Pricing: email aliases from €4.50 per month, 14-day trial | Veilix' },
+  { path: '/pricing', fr: 'Tarifs\u00a0: alias email dès 3 € par mois, essai 14 jours | Veilix', en: 'Pricing: email aliases from €3 per month, 14-day trial | Veilix' },
   { path: '/securite', fr: 'Sécurité | Veilix', en: 'Security | Veilix' },
   { path: '/faq', fr: 'Questions fréquentes sur les alias email | Veilix', en: 'Frequently asked questions about email aliases | Veilix' },
   { path: '/a-propos', fr: 'À propos | Veilix', en: 'About | Veilix' },
@@ -106,7 +106,7 @@ test('sur une page bilingue, le sélecteur change la langue sans changer d’adr
   await chooseLang(page, 'English')
   await expect(page).toHaveURL('/pricing')
   await expect(page.locator('html')).toHaveAttribute('lang', 'en')
-  await expect(page).toHaveTitle('Pricing: email aliases from €4.50 per month, 14-day trial | Veilix')
+  await expect(page).toHaveTitle('Pricing: email aliases from €3 per month, 14-day trial | Veilix')
   const footer = page.locator('.site-footer')
   await expect(footer.getByRole('link', { name: 'Transparency' })).toHaveAttribute('href', '/en/transparency')
   await expect(footer.getByRole('link', { name: 'Disposable email or alias' })).toHaveAttribute('href', '/en/disposable-email')
@@ -119,7 +119,7 @@ test('sur une page bilingue, le sélecteur change la langue sans changer d’adr
   await page.locator('.site-footer').getByRole('link', { name: 'Tarifs' }).click()
   await expect(page).toHaveURL('/pricing')
   await expect(page.locator('html')).toHaveAttribute('lang', 'fr')
-  await expect(page).toHaveTitle('Tarifs\u00a0: alias email dès 4,50 € par mois, essai 14 jours | Veilix')
+  await expect(page).toHaveTitle('Tarifs\u00a0: alias email dès 3 € par mois, essai 14 jours | Veilix')
   expect(pageErrors).toEqual([])
 })
 
@@ -195,13 +195,13 @@ test('les données structurées du site suivent la langue de la route', async ({
   const fr = await graph('/email-jetable')
   expect(fr.WebApplication.inLanguage).toBe('fr-FR')
   expect(fr.WebSite.inLanguage).toBe('fr-FR')
-  expect(fr.Organization.description).toBe('Service d’alias email anonymes et sécurisés, open source et hébergé en Europe.')
+  expect(fr.Organization.description).toBe('Service d’alias email anonymes et sécurisés, Open Source et hébergé en Europe.')
   expect((fr.WebApplication.offers as { name: string }[]).map(offer => offer.name)).toEqual(['Pro (mensuel)', 'Pro (annuel)', 'Pack de lancement (annuel)'])
   for (const path of GUIDES.map(guide => guide.en).concat('/en/transparency', '/en/blog')) {
     const en = await graph(path)
     expect(en.WebApplication.inLanguage, path).toBe('en')
     expect(en.WebSite.inLanguage, path).toBe('en')
-    expect(en.Organization.description, path).toBe('Anonymous and secure email alias service, open source and hosted in Europe.')
+    expect(en.Organization.description, path).toBe('Anonymous and secure email alias service, Open Source and hosted in Europe.')
     expect((en.WebApplication.offers as { name: string }[]).map(offer => offer.name), path).toEqual(['Pro (monthly)', 'Pro (annual)', 'Launch pack (annual)'])
     const text = JSON.stringify([en.Organization, en.WebApplication, en.WebSite])
     expect(text, path).not.toMatch(FRENCH)

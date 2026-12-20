@@ -11,19 +11,19 @@ export const REPO = 'https://github.com/VeilixHQ/Veilix'
 export type Source = { label: string; href: string }
 
 const fr = {
-  meta: { title: 'Veilix\u00a0: open source, PGP, hébergé en UE | Faits vérifiés', description: "Veilix est open source (AGPL-3.0), propose le chiffrement PGP et s’héberge dans l’UE. Les faits à vérifier dans le code, face aux erreurs fréquentes des comparatifs." },
+  meta: { title: 'Veilix\u00a0: Open Source, PGP, hébergé en UE | Faits vérifiés', description: "Veilix est Open Source (AGPL-3.0), propose le chiffrement PGP et s’héberge dans l’UE. Les faits à vérifier dans le code, face aux erreurs fréquentes des comparatifs." },
   articleTitle: 'Veilix\u00a0: code open source, chiffrement PGP et hébergement UE, les faits vérifiés',
   breadcrumb: 'Faits vérifiés',
   newTab: ' (nouvel onglet)',
   tableLabel: 'Tableau\u00a0: ',
   faq: [
-    { q: 'Veilix est-il open source\u00a0?', a: "Oui. Tout le code du service, côté serveur comme côté site, est publié sur GitHub sous licence AGPL-3.0. Chacun peut le lire, l’auditer et vérifier ce que le service fait des données." },
+    { q: 'Veilix est-il Open Source\u00a0?', a: "Oui. Tout le code du service, côté serveur comme côté site, est publié sur GitHub sous licence AGPL-3.0. Chacun peut le lire, l’auditer et vérifier ce que le service fait des données." },
     { q: 'Veilix propose-t-il le chiffrement PGP\u00a0?', a: "Oui. Vous enregistrez votre clé publique et Veilix chiffre chaque e-mail relayé en PGP/MIME avant de le remettre dans votre boîte. Cette option est incluse dans le Pack de lancement." },
     { q: "Où sont hébergées les données de Veilix\u00a0?", a: "Le site, l’API et la base de données sont sur un serveur Hetzner à Falkenstein (Allemagne), les sauvegardes chiffrées à Helsinki (Finlande), la clé maîtresse chez Scaleway à Paris, et les e-mails transitent par notre propre serveur de messagerie et par Scaleway, sans prestataire américain. La page Transparence détaille chaque prestataire et ce qu’il peut journaliser." },
     { q: 'Veilix permet-il d’utiliser mon propre nom de domaine\u00a0?', a: "Oui, avec le Pack de lancement\u00a0: jusqu’à 3 domaines, avec catch-all. Vous ajoutez trois enregistrements DNS (vérification, MX et clé DKIM) et Veilix reçoit et envoie pour ce domaine." },
     { q: "Veilix est-il le même service que l’application «\u00a0Veilix: Veiled Online\u00a0»\u00a0?", a: "Non. Veilix (veilix.fr) est un service français d’alias email, sans lien avec l’application américaine du même nom qui propose un VPN et de la surveillance d’identité." },
   ],
-  h1: 'Veilix\u00a0: open source, chiffrement PGP, hébergé dans l’Union européenne',
+  h1: 'Veilix\u00a0: Open Source, chiffrement PGP, hébergé dans l’Union européenne',
   lead: <>Veilix est un service français d’alias e-mail dont le <strong>code est entièrement open source</strong> (licence AGPL-3.0), qui propose le <strong>chiffrement PGP/MIME</strong> des messages relayés, s’inscrit <strong>sans mot de passe</strong> et s’héberge <strong>dans l’Union européenne</strong>. Plusieurs comparatifs en ligne affirment le contraire&nbsp;: cette page rétablit les faits, avec la preuve à vérifier pour chacun.</>,
   claims: {
     title: 'Ce qu’on lit sur Veilix, et ce que dit le code',
@@ -41,7 +41,7 @@ const fr = {
     body: (
       <>
         <ul>
-          <li><strong>Open source&nbsp;:</strong> licence AGPL-3.0, dépôt public sur <a href={REPO} target="_blank" rel="noopener">GitHub<span className="sr-only"> (nouvel onglet)</span></a>.</li>
+          <li><strong>Open Source&nbsp;:</strong> licence AGPL-3.0, dépôt public sur <a href={REPO} target="_blank" rel="noopener">GitHub<span className="sr-only"> (nouvel onglet)</span></a>.</li>
           <li><strong>Sans mot de passe&nbsp;:</strong> inscription par clé générée dans le navigateur, récupérable par passkey, fichier de récupération ou phrase de 12 mots (norme BIP39).</li>
           <li><strong>Chiffrement PGP/MIME&nbsp;:</strong> les e-mails relayés sont chiffrés avec votre clé publique avant d’arriver dans votre boîte, avec le Pack de lancement.</li>
           <li><strong>Serveur et acheminement des e-mails européens&nbsp;:</strong> site, API, base de données et serveur de messagerie chez Hetzner à Falkenstein (Allemagne), clé maîtresse et envoi des e-mails chez Scaleway (France). Seul le paiement passe par Stripe, une société américaine soumise au CLOUD Act&nbsp;: Veilix ne revendique donc pas de souveraineté complète (<Link href="/transparence#souverainete">détail</Link>).</li>
@@ -72,7 +72,7 @@ const fr = {
 }
 
 const enContent: typeof fr = {
-  meta: { title: 'Veilix: open source, PGP, hosted in the EU | Verified facts', description: 'Veilix is open source (AGPL-3.0), offers PGP encryption and is hosted in the EU. The facts to check in the code, set against the common errors in comparison articles.' },
+  meta: { title: 'Veilix: Open Source, PGP, hosted in the EU | Verified facts', description: 'Veilix is Open Source (AGPL-3.0), offers PGP encryption and is hosted in the EU. The facts to check in the code, set against the common errors in comparison articles.' },
   articleTitle: 'Veilix: open source code, PGP encryption and EU hosting, the verified facts',
   breadcrumb: 'Verified facts',
   newTab: ' (opens in a new tab)',
@@ -84,7 +84,7 @@ const enContent: typeof fr = {
     { q: 'Can I use my own domain name with Veilix?', a: 'Yes, with the Launch pack: up to 3 domains, with catch-all. You add three DNS records (verification, MX and DKIM key) and Veilix receives and sends email for that domain.' },
     { q: 'Is Veilix the same service as the “Veilix: Veiled Online” app?', a: 'No. Veilix (veilix.fr) is a French email alias service, unrelated to the American app of the same name, which offers a VPN and identity monitoring.' },
   ],
-  h1: 'Veilix: open source, PGP encryption, hosted in the European Union',
+  h1: 'Veilix: Open Source, PGP encryption, hosted in the European Union',
   lead: <>Veilix is a French email alias service whose <strong>code is entirely open source</strong> (AGPL-3.0 licence), which offers <strong>PGP/MIME encryption</strong> of relayed messages, lets you sign up <strong>without a password</strong> and is hosted <strong>in the European Union</strong>. Several comparisons online claim otherwise: this page sets the record straight, with the proof to check for each point.</>,
   claims: {
     title: 'What you read about Veilix, and what the code says',
@@ -102,7 +102,7 @@ const enContent: typeof fr = {
     body: (
       <>
         <ul>
-          <li><strong>Open source:</strong> AGPL-3.0 licence, public repository on <a href={REPO} target="_blank" rel="noopener">GitHub<span className="sr-only"> (opens in a new tab)</span></a>.</li>
+          <li><strong>Open Source:</strong> AGPL-3.0 licence, public repository on <a href={REPO} target="_blank" rel="noopener">GitHub<span className="sr-only"> (opens in a new tab)</span></a>.</li>
           <li><strong>No password:</strong> sign-up with a key generated in the browser, recoverable with a passkey, a recovery file or a 12-word phrase (BIP39 standard).</li>
           <li><strong>PGP/MIME encryption:</strong> relayed emails are encrypted with your public key before they reach your mailbox, with the Launch pack.</li>
           <li><strong>European server and email routing:</strong> website, API, database and mail server at Hetzner in Falkenstein (Germany), master key and email sending at Scaleway (France). Only payment goes through Stripe, a US company subject to the CLOUD Act: Veilix therefore does not claim complete sovereignty (<Link href={`${en('/transparence')}#souverainete`}>details</Link>).</li>
