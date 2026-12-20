@@ -36,7 +36,7 @@ Pour toute fonctionnalité ajoutée, écrire un test qui exerce le vrai parcours
 ## 3. Régression visuelle
 
 - `tests/visual.spec.ts` compare 21 captures (accueil, tarifs, sécurité, accès, article, 404, tableau de bord en français et en anglais, fenêtre de suppression, palette de commandes, paramètres ; bureau et mobile) aux références de `tests/__screenshots__/<projet>/`.
-- Les captures ne sont comparées que dans l'image officielle `mcr.microsoft.com/playwright:v1.65.2-noble`, sur un build de production : polices, moteur de rendu et version de Chromium y sont figés, donc le rendu est identique au pixel près d'une exécution à l'autre. Hors de cette image (variable `CI` absente), le fichier est ignoré.
+- Les captures ne sont comparées que dans l'image officielle `mcr.microsoft.com/playwright:v1.66.0-noble`, sur un build de production : polices, moteur de rendu et version de Chromium y sont figés, donc le rendu est identique au pixel près d'une exécution à l'autre. Hors de cette image (variable `CI` absente), le fichier est ignoré.
 - Tolérance : 100 pixels par capture, avec la tolérance de couleur par défaut de Playwright. Un pourcentage serait trop permissif sur les pages longues (1 % de l'accueil = 120 000 pixels, soit plusieurs boutons).
 - Vérifier en local (Docker requis, dépendances installées dans un volume séparé, le `node_modules` de la machine n'est pas touché) :
   ```bash
