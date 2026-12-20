@@ -14,6 +14,14 @@ from app.services import reply_service, sender_block_service
 TOKEN_TTL_SECONDS = 30 * 24 * 3600
 SIGNATURE_LENGTH = 32
 TOKEN_PATTERN = re.compile(rf"(off|block)\.([0-9]{{1,12}})\.(-|[0-9a-f]{{32}})\.(?:e([0-9]{{1,9}})\.)?([0-9]{{1,12}})\.([0-9a-f]{{{SIGNATURE_LENGTH}}})")
+_SPACE = r"(?:[ \t\r\n]|&nbsp;|&#160;)"
+_E = r"(?:é|&eacute;|&#233;|&#xe9;)"
+_LABEL = rf"(?:Bloquer{_SPACE}{{1,8}}cet{_SPACE}{{1,8}}exp{_E}diteur|D{_E}sactiver{_SPACE}{{1,8}}cet{_SPACE}{{1,8}}alias)"
+ACTION_ANCHOR = re.compile(rf"<a\b[^<>]{{0,4000}}>{_SPACE}{{0,8}}{_LABEL}{_SPACE}{{0,8}}</a>", re.I)
+ACTION_TEXT = re.compile(r"(?:Bloquer[ \t]{1,8}cet[ \t]{1,8}expéditeur|Désactiver[ \t]{1,8}cet[ \t]{1,8}alias)[ \t]{0,8}:?[ \t]{0,8}(?:\r?\n[ \t>]{0,20})?<?https?://[^\s<>]{1,4000}>?", re.I)
+ACTION_DOTS = ("·", "&middot;", "&#183;", "&#xb7;")
+ACTION_HTML_FILLERS = (" ", "\t", "\r", "\n", "&nbsp;", "&#160;", *ACTION_DOTS)
+ACTION_TEXT_FILLERS = (" ", "\t", "\r", "\n", ">", "·")
 
 
 def _secret() -> bytes:
@@ -82,11 +90,31 @@ def add_footer(data: dict, alias: Alias, reply_address: str | None) -> None:
         )
 
 
+def _without_actions(value: str) -> str:
+    kept, last = [], 0
+    for match in sorted((*ACTION_ANCHOR.finditer(value), *ACTION_TEXT.finditer(value)), key=lambda found: found.start()):
+        if match.start() < last:
+            continue
+        start, dot, newline = match.start(), False, False
+        fillers = ACTION_HTML_FILLERS if match.re is ACTION_ANCHOR else ACTION_TEXT_FILLERS
+        while start > last:
+            token = next((item for item in fillers if value.endswith(item, last, start)), None)
+            if token is None or (token in ACTION_DOTS and dot) or (token == "\n" and newline):
+                break
+            dot = dot or token in ACTION_DOTS
+            newline = newline or token == "\n"
+            start -= len(token)
+        kept.append(value[last:start])
+        last = match.end()
+    kept.append(value[last:])
+    return "".join(kept)
+
+
 def strip_links(value: str | None) -> str | None:
     if not value:
         return value
     pattern = re.escape(config.FRONTEND_URL) + r"/action#t=[A-Za-z0-9._-]+"
-    return TOKEN_PATTERN.sub("", re.sub(pattern, config.FRONTEND_URL, value))
+    return TOKEN_PATTERN.sub("", re.sub(pattern, config.FRONTEND_URL, _without_actions(value)))
 
 
 def _target(db: Session, token: str) -> tuple[str, Alias, str | None]:
