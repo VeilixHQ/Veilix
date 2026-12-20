@@ -4,28 +4,124 @@ import Link from 'next/link'
 import { Button } from '@/components/Button'
 import { adminBeta } from '@/lib/api'
 import { formatDate, isPast } from '@/lib/beta'
+import '@/components/app/admin.css'
+import { LangSwitcher } from '@/components/landing/SiteNav'
+import { useLang } from '@/hooks/useLang'
+import { localizedHref } from '@/lib/i18n-routes'
+import { APP } from '@/lib/translations-app'
+import type { Lang } from '@/lib/translations'
 
 type Phase = { open: boolean; capacity: number | null; seats_taken: number; waiting: number; invited: number; registered: number; ends_at: string | null; opens_at: string | null; invite_url: string | null }
 type Launch = { at: string | null; opens_at: string | null; stage: 'closed' | 'public_beta' | 'launched'; waitlist: number; notify_enabled: boolean; billing_ready: boolean; signup_open: boolean }
 type PublicBeta = { at: string | null; ends_at: string | null; open: boolean; signups: number; awaiting_card: number; trialing: number; paying: number; ended: number; with_alias: number; aliases: number }
 type Tester = { code_id: number; phase: string; code_status: string; created_at: string; expires_at: string; used_at: string | null; contact: string | null; key_id: number | null; key_status: string | null; suspension_reason: string | null; feedback_due_at: string | null; reminded_at: string | null; feedback_count: number; aliases: number }
-type Overview = { phases: { private: Phase }; public_beta: PublicBeta; launch: Launch; metrics: Record<string, number>; testers: Tester[] }
 type Feedback = { id: number; key_id: number; submitted_at: string; is_final: boolean; answers: Record<string, unknown> }
+type Overview = { privateBeta: Phase | null; publicBeta: PublicBeta | null; launch: Launch | null; metrics: [string, number][]; testers: Tester[] }
 
-const CARD: React.CSSProperties = { background: 'var(--surface)', border: '1px solid rgba(var(--ink-rgb),0.06)', borderRadius: 12, padding: '16px 18px', minWidth: 0 }
-const CELL: React.CSSProperties = { padding: '9px 10px', borderBottom: '1px solid rgba(var(--ink-rgb),0.05)', textAlign: 'left', whiteSpace: 'nowrap', fontSize: 12.5 }
-const METRIC_LABELS: Record<string, string> = { testers: 'Testeurs inscrits', with_alias: 'Ont créé un alias', aliases: 'Alias créés', feedback: 'Retours reçus', suspended: 'Suspendus' }
+type AdminText = (typeof APP)['fr']['admin']
 
-function stateOf(t: Tester) {
-  if (t.key_status === 'suspended') return t.suspension_reason === 'fraud' ? 'Révoqué' : 'Suspendu (retour)'
-  if (t.key_status === 'pending_payment') return 'Attente paiement'
-  if (t.key_status === 'active') return t.reminded_at ? 'Rappel envoyé' : 'Actif'
-  if (t.code_status === 'unused') return 'Invité'
-  if (t.code_status === 'released') return 'Libéré'
-  return t.code_status
+type Raw = Record<string, unknown>
+
+function record(value: unknown): Raw | null {
+  return value && typeof value === 'object' && !Array.isArray(value) ? value as Raw : null
+}
+
+function count(value: unknown) {
+  return typeof value === 'number' && Number.isFinite(value) ? value : 0
+}
+
+function text(value: unknown) {
+  return typeof value === 'string' && value ? value : null
+}
+
+function toPhase(value: unknown): Phase | null {
+  const raw = record(value)
+  if (!raw) return null
+  return {
+    open: raw.open === true,
+    capacity: typeof raw.capacity === 'number' ? raw.capacity : null,
+    seats_taken: count(raw.seats_taken),
+    waiting: count(raw.waiting),
+    invited: count(raw.invited),
+    registered: count(raw.registered),
+    ends_at: text(raw.ends_at),
+    opens_at: text(raw.opens_at),
+    invite_url: text(raw.invite_url),
+  }
+}
+
+function toPublicBeta(value: unknown): PublicBeta | null {
+  const raw = record(value)
+  if (!raw) return null
+  return {
+    at: text(raw.at),
+    ends_at: text(raw.ends_at),
+    open: raw.open === true,
+    signups: count(raw.signups),
+    awaiting_card: count(raw.awaiting_card),
+    trialing: count(raw.trialing),
+    paying: count(raw.paying),
+    ended: count(raw.ended),
+    with_alias: count(raw.with_alias),
+    aliases: count(raw.aliases),
+  }
+}
+
+function toLaunch(value: unknown): Launch | null {
+  const raw = record(value)
+  if (!raw) return null
+  const stage = raw.stage === 'public_beta' || raw.stage === 'launched' ? raw.stage : 'closed'
+  return {
+    at: text(raw.at),
+    opens_at: text(raw.opens_at),
+    stage,
+    waitlist: count(raw.waitlist),
+    notify_enabled: raw.notify_enabled === true,
+    billing_ready: raw.billing_ready === true,
+    signup_open: raw.signup_open === true,
+  }
+}
+
+function toOverview(value: unknown): Overview {
+  const raw = record(value) ?? {}
+  const metrics = record(raw.metrics) ?? {}
+  return {
+    privateBeta: toPhase(record(raw.phases)?.private),
+    publicBeta: toPublicBeta(raw.public_beta),
+    launch: toLaunch(raw.launch),
+    metrics: Object.entries(metrics).filter((entry): entry is [string, number] => typeof entry[1] === 'number'),
+    testers: Array.isArray(raw.testers) ? raw.testers.filter((item): item is Tester => record(item) !== null && typeof (item as Raw).code_id === 'number') : [],
+  }
+}
+
+function toFeedback(value: unknown): Feedback[] {
+  if (!Array.isArray(value)) return []
+  return value.filter((item): item is Feedback => record(item) !== null && typeof (item as Raw).id === 'number').map(item => ({ ...item, answers: record(item.answers) ?? {} }))
+}
+
+function stateOf(t: Tester, text: AdminText['states']) {
+  if (t.key_status === 'suspended') return t.suspension_reason === 'fraud' ? text.revoked : text.suspended
+  if (t.key_status === 'pending_payment') return text.pendingPayment
+  if (t.key_status === 'active') return t.reminded_at ? text.reminded : text.active
+  if (t.code_status === 'unused') return text.invited
+  if (t.code_status === 'released') return text.released
+  return t.code_status || '-'
+}
+
+function formatters(lang: Lang) {
+  const numbers = new Intl.NumberFormat(lang === 'fr' ? 'fr-FR' : 'en-GB')
+  const percent = new Intl.NumberFormat(lang === 'fr' ? 'fr-FR' : 'en-GB', { style: 'percent', maximumFractionDigits: 0 })
+  return {
+    n: (value: number) => numbers.format(value),
+    pct: (value: number) => percent.format(value),
+    d: (value: string | null | undefined) => value ? formatDate(value, lang) : '-',
+  }
 }
 
 export default function AdminPage() {
+  const [lang, setLang] = useLang()
+  const t = APP[lang].admin
+  const { n, pct, d } = formatters(lang)
   const [data, setData] = useState<Overview | null>(null)
   const [feedback, setFeedback] = useState<Feedback[]>([])
   const [denied, setDenied] = useState(false)
@@ -39,15 +135,15 @@ export default function AdminPage() {
       setCopied(true)
       setTimeout(() => setCopied(false), 2000)
     } catch {
-      setNotice('Copie impossible, sélectionnez le lien à la main')
+      setNotice(t.copyFailed)
     }
   }
 
   const load = useCallback(() => {
     return Promise.all([adminBeta.overview(), adminBeta.feedback()])
       .then(([overview, list]) => {
-        setData(overview)
-        setFeedback(list)
+        setData(toOverview(overview))
+        setFeedback(toFeedback(list))
       })
       .catch(() => setDenied(true))
   }, [])
@@ -57,8 +153,8 @@ export default function AdminPage() {
     Promise.all([adminBeta.overview(), adminBeta.feedback()])
       .then(([overview, list]) => {
         if (!alive) return
-        setData(overview)
-        setFeedback(list)
+        setData(toOverview(overview))
+        setFeedback(toFeedback(list))
       })
       .catch(() => { if (alive) setDenied(true) })
     return () => { alive = false }
@@ -71,176 +167,193 @@ export default function AdminPage() {
       setNotice(done)
       await load()
     } catch (err) {
-      setNotice(err instanceof Error ? err.message : 'Action refusée')
+      setNotice(err instanceof Error ? err.message : t.refused)
     } finally {
       setBusy(false)
     }
   }
 
-  const privateBeta = data?.phases.private
-  const launched = data?.launch.stage === 'launched'
-  const publicBeta = data?.public_beta
-  const conversion = publicBeta && publicBeta.signups > 0 ? Math.round((publicBeta.paying / publicBeta.signups) * 100) : null
-
   if (denied) {
     return (
-      <main style={{ minHeight: '100vh', background: 'var(--surface)', color: 'var(--ink)', fontFamily: 'inherit', display: 'grid', placeItems: 'center', padding: 24 }}>
-        <div style={{ textAlign: 'center' }}>
-          <p style={{ fontSize: 15, fontWeight: 700, marginBottom: 8 }}>Page introuvable</p>
-          <Link href="/" style={{ color: 'var(--link)', fontSize: 13 }}>Retour à l’accueil</Link>
+      <main id="contenu" className="admin admin--center">
+        <div className="admin__denied">
+          <p className="admin__denied-title">{t.notFound}</p>
+          <Link href={localizedHref('/', lang)} className="ui-link">{t.home}</Link>
         </div>
       </main>
     )
   }
 
+  const privateBeta = data?.privateBeta ?? null
+  const publicBeta = data?.publicBeta ?? null
+  const launch = data?.launch ?? null
+  const launched = launch?.stage === 'launched'
+  const conversion = publicBeta && publicBeta.signups > 0 ? publicBeta.paying / publicBeta.signups : null
+
   return (
-    <main style={{ minHeight: '100vh', background: 'var(--surface)', color: 'var(--ink)', fontFamily: 'inherit', padding: '40px max(16px, 3vw) 64px' }}>
-      <div style={{ maxWidth: 1100, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 28 }}>
-        <header style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
+    <main id="contenu" className="admin">
+      <div className="admin__inner">
+        <header className="admin__head">
           <div>
-            <h1 style={{ fontSize: 24, fontWeight: 800, letterSpacing: '-0.6px' }}>Suivi des bêtas et du lancement</h1>
-            <p style={{ fontSize: 13, color: 'var(--ink-2)' }}>Les invitations, rappels et suspensions partent automatiquement toutes les 10 minutes.</p>
+            <h1 className="admin__title">{t.title}</h1>
+            <p className="admin__lead">{t.lead}</p>
           </div>
-          <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-            {notice && <span role="status" style={{ fontSize: 12.5, color: 'var(--link)' }}>{notice}</span>}
-            <Button variant="secondary" size="sm" action="refresh" loading={busy} onClick={() => act(adminBeta.tick, 'Tâches exécutées')}>Lancer les tâches maintenant</Button>
+          <div className="admin__head-actions">
+            {notice && <span role="status" className="admin__notice">{notice}</span>}
+            <Button variant="secondary" size="sm" action="refresh" loading={busy} onClick={() => act(adminBeta.tick, t.tasksDone)}>{t.runTasks}</Button>
+            <LangSwitcher lang={lang} setLang={setLang} label={t.language} />
           </div>
         </header>
 
-        {!data || !privateBeta ? (
-          <p style={{ color: 'var(--ink-2)', fontSize: 13 }}>Chargement...</p>
+        {!data ? (
+          <p role="status" className="admin__muted">{t.loading}</p>
         ) : (
           <>
-            <section style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 12 }}>
-              <div style={CARD}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10 }}>
-                  <strong style={{ fontSize: 14 }}>Bêta privée</strong>
-                  <span style={{ fontSize: 11.5, fontWeight: 600, color: privateBeta.open ? 'var(--ok)' : 'var(--ink-2)' }}>{privateBeta.open ? 'Ouverte' : 'Fermée'}</span>
+            <section className="admin__cards" aria-label={t.overview}>
+              {privateBeta ? (
+                <div className="admin-card">
+                  <div className="admin-card__head">
+                    <h2 className="admin-card__title">{t.privateTitle}</h2>
+                    <span className="admin-card__state" data-tone={privateBeta.open ? 'ok' : undefined}>{privateBeta.open ? t.open : t.closed}</span>
+                  </div>
+                  <p className="admin-card__figure">
+                    {n(privateBeta.seats_taken)}<span className="admin-card__unit">{t.seats(privateBeta.capacity === null ? '-' : n(privateBeta.capacity))}</span>
+                  </p>
+                  <p className="admin-card__text">
+                    {t.privateCounts(n(privateBeta.waiting), n(privateBeta.invited), n(privateBeta.registered))}
+                    {privateBeta.ends_at && <><br />{t.closes(d(privateBeta.ends_at))}</>}
+                  </p>
+                  <div className="admin-card__invite">
+                    <p className="admin-card__label">{t.inviteLabel}</p>
+                    {privateBeta.invite_url ? (
+                      <div className="admin-card__copy">
+                        <code className="admin-card__code">{privateBeta.invite_url}</code>
+                        <Button variant="secondary" size="sm" action={copied ? 'confirm' : 'copy'} onClick={() => copyInvite(privateBeta.invite_url as string)}>{copied ? t.copied : t.copy}</Button>
+                      </div>
+                    ) : (
+                      <p className="admin-card__text" data-tone="err">{t.noInvite}</p>
+                    )}
+                  </div>
                 </div>
-                <div style={{ fontSize: 26, fontWeight: 800, fontVariantNumeric: 'tabular-nums' }}>
-                  {privateBeta.seats_taken}<span style={{ fontSize: 14, color: 'var(--ink-3)' }}> / {privateBeta.capacity ?? '-'} places</span>
+              ) : (
+                <div className="admin-card">
+                  <h2 className="admin-card__title">{t.privateTitle}</h2>
+                  <p className="admin-card__text">{t.unavailable}</p>
                 </div>
-                <p style={{ fontSize: 12, color: 'var(--ink-2)', marginTop: 6, lineHeight: 1.6 }}>
-                  {privateBeta.waiting} en attente · {privateBeta.invited} invités · {privateBeta.registered} inscrits
-                  {privateBeta.ends_at && <><br />Clôture le {formatDate(privateBeta.ends_at)}</>}
-                </p>
-                <div style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid rgba(var(--ink-rgb),0.06)' }}>
-                  <p style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--ink-2)', marginBottom: 6 }}>Lien d’invitation à envoyer aux testeurs</p>
-                  {privateBeta.invite_url ? (
-                    <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                      <code style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 11.5, padding: '6px 8px', borderRadius: 6, background: 'rgba(var(--ink-rgb),0.04)', color: 'var(--ink-2)', userSelect: 'all' }}>{privateBeta.invite_url}</code>
-                      <Button variant="secondary" size="sm" action={copied ? 'confirm' : 'copy'} onClick={() => copyInvite(privateBeta.invite_url as string)}>{copied ? 'Copié' : 'Copier'}</Button>
-                    </div>
-                  ) : (
-                    <p style={{ fontSize: 11.5, color: 'var(--err)', lineHeight: 1.5 }}>BETA_PRIVATE_INVITE_TOKEN n’est pas défini côté serveur&nbsp;: aucune inscription privée possible.</p>
-                  )}
-                </div>
-              </div>
+              )}
               {publicBeta && (
-                <div style={CARD}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10 }}>
-                    <strong style={{ fontSize: 14 }}>Bêta publique</strong>
-                    <span style={{ fontSize: 11.5, fontWeight: 600, color: publicBeta.open ? 'var(--ok)' : launched ? 'var(--ink-2)' : 'var(--link)' }}>
-                      {publicBeta.open ? 'Ouverte' : launched ? 'Terminée' : isPast(publicBeta.at) ? 'En attente du paiement' : 'À venir'}
+                <div className="admin-card">
+                  <div className="admin-card__head">
+                    <h2 className="admin-card__title">{t.publicTitle}</h2>
+                    <span className="admin-card__state" data-tone={publicBeta.open ? 'ok' : launched ? undefined : 'info'}>
+                      {publicBeta.open ? t.open : launched ? t.ended : isPast(publicBeta.at) ? t.awaitingBilling : t.upcoming}
                     </span>
                   </div>
-                  <div style={{ fontSize: 26, fontWeight: 800, fontVariantNumeric: 'tabular-nums' }}>
-                    {publicBeta.signups}<span style={{ fontSize: 14, color: 'var(--ink-3)' }}> inscription{publicBeta.signups > 1 ? 's' : ''}</span>
-                  </div>
-                  <p style={{ fontSize: 12, color: 'var(--ink-2)', marginTop: 6, lineHeight: 1.6 }}>
-                    {publicBeta.awaiting_card} sans carte · {publicBeta.trialing} en essai · {publicBeta.paying} payant{publicBeta.paying > 1 ? 's' : ''} · {publicBeta.ended} parti{publicBeta.ended > 1 ? 's' : ''}
-                    <br />
-                    {publicBeta.with_alias} ont créé un alias ({publicBeta.aliases} au total)
-                    {conversion !== null && <><br />Conversion en payant : {conversion} %</>}
+                  <p className="admin-card__figure">
+                    {n(publicBeta.signups)}<span className="admin-card__unit">{t.signups(publicBeta.signups)}</span>
                   </p>
-                  <p style={{ fontSize: 12, color: 'var(--ink-2)', marginTop: 8, lineHeight: 1.6 }}>
-                    {publicBeta.at ? `Ouverture le ${formatDate(publicBeta.at)}` : 'Date non définie (PUBLIC_BETA_AT)'}
-                    {publicBeta.ends_at && ` · fin le ${formatDate(publicBeta.ends_at)}`}
+                  <p className="admin-card__text">
+                    {t.publicCounts(n(publicBeta.awaiting_card), n(publicBeta.trialing), n(publicBeta.paying), n(publicBeta.ended))}
                     <br />
-                    Inscription sans code, essai gratuit de 14 jours puis abonnement.
+                    {t.withAlias(n(publicBeta.with_alias), n(publicBeta.aliases))}
+                    {conversion !== null && <><br />{t.conversion(pct(conversion))}</>}
+                  </p>
+                  <p className="admin-card__text">
+                    {publicBeta.at ? t.opensOn(d(publicBeta.at)) : t.noPublicDate}
+                    {publicBeta.ends_at && t.endsOn(d(publicBeta.ends_at))}
+                    <br />
+                    {t.publicRule}
                   </p>
                 </div>
               )}
-              <div style={CARD}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10 }}>
-                  <strong style={{ fontSize: 14 }}>Lancement officiel</strong>
-                  <span style={{ fontSize: 11.5, fontWeight: 600, color: launched ? 'var(--ok)' : 'var(--link)' }}>{launched ? 'Lancé' : data.launch.stage === 'public_beta' ? 'Bêta publique en cours' : isPast(data.launch.at) ? 'En attente du paiement' : 'À venir'}</span>
-                </div>
-                <div style={{ fontSize: 22, fontWeight: 800 }}>{data.launch.at ? formatDate(data.launch.at) : 'Date non définie'}</div>
-                <p style={{ fontSize: 12, color: 'var(--ink-2)', marginTop: 6, lineHeight: 1.6 }}>
-                  {`${data.launch.waitlist} inscrit${data.launch.waitlist > 1 ? 's' : ''} sur la liste d’attente`}
-                  <br />
-                  {data.launch.notify_enabled
-                    ? `Prévenus automatiquement à l’ouverture${data.launch.opens_at ? `, le ${formatDate(data.launch.opens_at)}` : ''}`
-                    : 'Envoi automatique désactivé (LAUNCH_NOTIFY_ENABLED)'}
-                </p>
-                <p style={{ fontSize: 12, marginTop: 8, lineHeight: 1.6, color: data.launch.billing_ready ? 'var(--ok)' : 'var(--err)' }}>
-                  {data.launch.billing_ready
-                    ? 'Paiement Stripe prêt\u00a0: ouverture automatique à la date prévue'
-                    : "Paiement Stripe non configuré\u00a0: l’inscription ne s’ouvrira pas tant que les variables STRIPE_* manquent"}
-                </p>
-              </div>
-              <div style={CARD}>
-                <strong style={{ fontSize: 14 }}>Indicateurs</strong>
-                <dl style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '6px 12px', marginTop: 10, fontSize: 12.5 }}>
-                  {Object.entries(data.metrics).map(([k, v]) => (
-                    <div key={k} style={{ display: 'contents' }}>
-                      <dt style={{ color: 'var(--ink-2)' }}>{METRIC_LABELS[k] || k}</dt>
-                      <dd style={{ margin: 0, fontWeight: 700, fontVariantNumeric: 'tabular-nums', textAlign: 'right' }}>{v}</dd>
-                    </div>
-                  ))}
-                </dl>
-              </div>
-            </section>
-
-            <section style={{ ...CARD, padding: 0 }}>
-              <h2 style={{ fontSize: 15, fontWeight: 700, padding: '14px 18px' }}>Testeurs et codes</h2>
-              <div style={{ overflowX: 'auto' }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                  <thead>
-                    <tr style={{ color: 'var(--ink-2)' }}>
-                      {['Code', 'Contact', 'État', 'Invité le', 'Activé le', 'Prochain retour', 'Retours', 'Alias', ''].map(h => <th key={h} style={{ ...CELL, fontWeight: 600, fontSize: 11.5 }}>{h}</th>)}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.testers.map(t => (
-                      <tr key={t.code_id}>
-                        <td style={CELL}>#{t.code_id}</td>
-                        <td style={CELL}>{t.contact || '-'}</td>
-                        <td style={CELL}>{stateOf(t)}</td>
-                        <td style={CELL}>{formatDate(t.created_at)}</td>
-                        <td style={CELL}>{t.used_at ? formatDate(t.used_at) : '-'}</td>
-                        <td style={CELL}>{t.feedback_due_at ? formatDate(t.feedback_due_at) : '-'}</td>
-                        <td style={{ ...CELL, fontVariantNumeric: 'tabular-nums' }}>{t.feedback_count}</td>
-                        <td style={{ ...CELL, fontVariantNumeric: 'tabular-nums' }}>{t.aliases}</td>
-                        <td style={{ ...CELL, display: 'flex', gap: 6 }}>
-                          {t.code_status !== 'revoked' && t.code_status !== 'released' && (
-                            <Button variant="danger" size="sm" action="block" disabled={busy} onClick={() => act(() => adminBeta.revoke(t.code_id), `Code #${t.code_id} révoqué`)}>Révoquer</Button>
-                          )}
-                          {t.key_id && t.key_status === 'suspended' && (
-                            <Button variant="secondary" size="sm" action="unblock" disabled={busy} onClick={() => act(() => adminBeta.reactivate(t.key_id as number), 'Accès réactivé')}>Réactiver</Button>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </section>
-
-            <section style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <h2 style={{ fontSize: 15, fontWeight: 700 }}>Retours reçus</h2>
-              {feedback.length === 0 && <p style={{ fontSize: 13, color: 'var(--ink-2)' }}>Aucun retour pour l’instant.</p>}
-              {feedback.map(f => (
-                <article key={f.id} style={CARD}>
-                  <div style={{ fontSize: 12, color: 'var(--ink-2)', marginBottom: 8 }}>
-                    Clé #{f.key_id} · {formatDate(f.submitted_at)}{f.is_final ? ' · retour final' : ''}
+              {launch && (
+                <div className="admin-card">
+                  <div className="admin-card__head">
+                    <h2 className="admin-card__title">{t.launchTitle}</h2>
+                    <span className="admin-card__state" data-tone={launched ? 'ok' : 'info'}>{launched ? t.launchedState : launch.stage === 'public_beta' ? t.publicRunning : isPast(launch.at) ? t.awaitingBilling : t.upcoming}</span>
                   </div>
-                  <dl style={{ display: 'grid', gridTemplateColumns: 'minmax(140px, auto) 1fr', gap: '4px 14px', fontSize: 12.5 }}>
+                  <p className="admin-card__figure admin-card__figure--date">{launch.at ? d(launch.at) : t.noDate}</p>
+                  <p className="admin-card__text">
+                    {t.waitlist(n(launch.waitlist))}
+                    <br />
+                    {launch.notify_enabled ? t.notified(launch.opens_at ? d(launch.opens_at) : null) : t.notifyOff}
+                  </p>
+                  <p className="admin-card__text" data-tone={launch.billing_ready ? 'ok' : 'err'}>
+                    {launch.billing_ready ? t.billingReady : t.billingMissing}
+                  </p>
+                </div>
+              )}
+              <div className="admin-card">
+                <h2 className="admin-card__title">{t.metricsTitle}</h2>
+                {data.metrics.length === 0 ? (
+                  <p className="admin-card__text">{t.noMetrics}</p>
+                ) : (
+                  <dl className="admin-metrics">
+                    {data.metrics.map(([k, v]) => (
+                      <div key={k} className="admin-metrics__row">
+                        <dt>{t.metrics[k] || k}</dt>
+                        <dd>{n(v)}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                )}
+              </div>
+            </section>
+
+            <section className="admin-card admin-card--flush" aria-labelledby="admin-testers">
+              <h2 id="admin-testers" className="admin-section__title admin-section__title--inset">{t.testersTitle}</h2>
+              {data.testers.length === 0 ? (
+                <p className="admin-card__text admin-card__text--inset">{t.noTesters}</p>
+              ) : (
+                <div className="admin-table__scroll" tabIndex={0} role="region" aria-label={t.testersTable}>
+                  <table className="admin-table">
+                    <thead>
+                      <tr>
+                        {t.columns.map(h => <th key={h} scope="col">{h}</th>)}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {data.testers.map(tester => (
+                        <tr key={tester.code_id}>
+                          <td>#{tester.code_id}</td>
+                          <td>{tester.contact || '-'}</td>
+                          <td>{stateOf(tester, t.states)}</td>
+                          <td>{d(tester.created_at)}</td>
+                          <td>{d(tester.used_at)}</td>
+                          <td>{d(tester.feedback_due_at)}</td>
+                          <td className="admin-table__num">{n(count(tester.feedback_count))}</td>
+                          <td className="admin-table__num">{n(count(tester.aliases))}</td>
+                          <td>
+                            <div className="admin-table__actions">
+                              {tester.code_status !== 'revoked' && tester.code_status !== 'released' && (
+                                <Button variant="danger" size="sm" action="block" disabled={busy} onClick={() => act(() => adminBeta.revoke(tester.code_id), t.revoked(tester.code_id))}>{t.revoke}</Button>
+                              )}
+                              {tester.key_id && tester.key_status === 'suspended' && (
+                                <Button variant="secondary" size="sm" action="unblock" disabled={busy} onClick={() => act(() => adminBeta.reactivate(tester.key_id as number), t.reactivated)}>{t.reactivate}</Button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+
+            <section className="admin-section" aria-labelledby="admin-feedback">
+              <h2 id="admin-feedback" className="admin-section__title">{t.feedbackTitle}</h2>
+              {feedback.length === 0 && <p className="admin__muted">{t.noFeedback}</p>}
+              {feedback.map(f => (
+                <article key={f.id} className="admin-card">
+                  <p className="admin-card__meta">
+                    {t.feedbackMeta(f.key_id, d(f.submitted_at), f.is_final)}
+                  </p>
+                  <dl className="admin-answers">
                     {Object.entries(f.answers).map(([k, v]) => (
-                      <div key={k} style={{ display: 'contents' }}>
-                        <dt style={{ color: 'var(--ink-2)' }}>{k}</dt>
-                        <dd style={{ margin: 0, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{Array.isArray(v) ? v.join(', ') : String(v || '-')}</dd>
+                      <div key={k} className="admin-answers__row">
+                        <dt>{k}</dt>
+                        <dd>{Array.isArray(v) ? v.join(', ') : String(v || '-')}</dd>
                       </div>
                     ))}
                   </dl>

@@ -27,21 +27,21 @@ export function GithubStarButton({ label, countLabel, newTab, locale }: { label:
   }, [])
 
   const formatted = stars === null ? null : new Intl.NumberFormat(locale, { notation: stars >= 10000 ? 'compact' : 'standard' }).format(stars)
-  const accessible = formatted === null ? `${label} (${newTab})` : `${label}, ${formatted} ${countLabel} (${newTab})`
 
   return (
-    <a className="vx-star" href={REPO_URL} target="_blank" rel="noopener noreferrer" aria-label={accessible}>
+    <a className="vx-star" href={REPO_URL} target="_blank" rel="noopener noreferrer">
       <span className="vx-star__main">
         <svg className="vx-star__gh" viewBox="0 0 438.549 438.549" aria-hidden>
           <path d={GITHUB} fill="currentColor" />
         </svg>
-        <span className="vx-star__label">{label}</span>
+        <span className="vx-star__label">{label}{formatted !== null && <span className="sr-only">,</span>}</span>
       </span>
       <span className="vx-star__count" data-ready={formatted !== null || undefined}>
         <svg className="vx-star__icon" aria-hidden fill="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
           <path clipRule="evenodd" d={STAR} fillRule="evenodd" />
         </svg>
         {formatted !== null && <span className="vx-star__num">{formatted}</span>}
+        <span className="sr-only">{formatted !== null && ` ${countLabel}`} ({newTab})</span>
       </span>
     </a>
   )

@@ -7,12 +7,14 @@ import { usePasskeyAvailable } from '@/hooks/usePasskeyAvailable'
 import type { Lang } from '@/lib/translations'
 import { Button, DeleteButton } from '@/components/ui'
 import { formatDate } from '@/lib/beta'
+import { useConfirm } from '@/components/app/Confirm'
+import { APP } from '@/lib/translations-app'
 
 const TEXT = {
   fr: {
     title: 'Récupération du compte',
     desc: "Les moyens qui permettent de retrouver votre accès sur un nouvel appareil, sans mot de passe. Le serveur ne garde qu’un bloc chiffré par moyen\u00a0: il ne peut pas l’ouvrir sans votre passkey ou votre fichier.",
-    seed: "Votre phrase de 12 mots, si vous en avez une, n’apparaît pas ici\u00a0: Veilix ne la connaît pas. Elle reste valable.",
+    seed: "Votre phrase de récupération de 12 mots, si vous en avez une, n’apparaît pas ici\u00a0: Veilix ne la connaît pas. Elle reste valable.",
     empty: 'Aucune passkey ni fichier de récupération. Ajoutez-en au moins un si vous n’avez pas noté de phrase de 12 mots.',
     addPasskey: 'Ajouter une passkey',
     addFile: 'Nouveau fichier de récupération',
@@ -21,9 +23,6 @@ const TEXT = {
     created: 'Ajouté le',
     used: 'utilisé le',
     revoke: 'Révoquer',
-    confirmRevoke: 'Révoquer ce moyen de récupération\u00a0? Il ne pourra plus ouvrir votre compte. Si quelqu’un a pu l’utiliser, révoquer ne suffit pas\u00a0: renouvelez aussi votre clé, plus bas dans cette page.',
-    sharedFile: 'Cet appareil est déclaré partagé\u00a0: le fichier sera enregistré dans ses téléchargements. Déplacez-le sur une clé USB ou dans votre gestionnaire de mots de passe, puis supprimez-le de cet ordinateur. Continuer\u00a0?',
-    revoked: 'Moyen de récupération révoqué',
     passkeyAdded: 'Passkey ajoutée',
     fileAdded: 'Fichier téléchargé\u00a0: rangez-le en lieu sûr',
     noPasskey: 'Passkeys indisponibles dans ce navigateur.',
@@ -36,7 +35,7 @@ const TEXT = {
   en: {
     title: 'Account recovery',
     desc: 'The methods that let you get back in on a new device, without a password. The server only keeps one encrypted blob per method: it cannot open it without your passkey or your file.',
-    seed: 'Your 12-word phrase, if you have one, is not listed here: Veilix does not know it. It remains valid.',
+    seed: 'Your 12-word recovery phrase, if you have one, is not listed here: Veilix does not know it. It remains valid.',
     empty: 'No passkey or recovery file yet. Add at least one if you did not write down a 12-word phrase.',
     addPasskey: 'Add a passkey',
     addFile: 'New recovery file',
@@ -45,9 +44,6 @@ const TEXT = {
     created: 'Added on',
     used: 'used on',
     revoke: 'Revoke',
-    confirmRevoke: 'Revoke this recovery method? It will no longer open your account. If someone may have used it, revoking is not enough: also renew your key, further down this page.',
-    sharedFile: 'This device is marked as shared: the file will be saved to its downloads. Move it to a USB drive or your password manager, then delete it from this computer. Continue?',
-    revoked: 'Recovery method revoked',
     passkeyAdded: 'Passkey added',
     fileAdded: 'File downloaded: keep it somewhere safe',
     noPasskey: 'Passkeys are not available in this browser.',
@@ -65,6 +61,8 @@ export function RecoveryPanel({ lang, onToast }: { lang: Lang; onToast: (message
   const [methods, setMethods] = useState<RecoveryMethod[] | null>(null)
   const [busy, setBusy] = useState(false)
   const canPasskey = usePasskeyAvailable()
+  const [confirm, confirmation] = useConfirm(lang)
+  const ask = APP[lang].confirm
 
   useEffect(() => {
     let alive = true
@@ -101,7 +99,7 @@ export function RecoveryPanel({ lang, onToast }: { lang: Lang; onToast: (message
   }
 
   async function addFile() {
-    if (getDeviceMode() === 'shared' && !window.confirm(t.sharedFile)) return
+    if (getDeviceMode() === 'shared' && !(await confirm({ title: ask.sharedFile.title, description: ask.sharedFile.text, confirmLabel: ask.sharedFile.action, action: 'download' }))) return
     setBusy(true)
     try {
       const { payload, file, filename } = await createRecoveryFile(await keyId(), label())
@@ -116,12 +114,13 @@ export function RecoveryPanel({ lang, onToast }: { lang: Lang; onToast: (message
     }
   }
 
-  async function revoke(id: number) {
-    if (!window.confirm(t.confirmRevoke)) return
+  async function revoke(method: RecoveryMethod) {
+    const passkey = method.kind === 'passkey'
+    if (!(await confirm({ title: ask.recoveryRevoke.title(passkey), description: ask.recoveryRevoke.text, confirmLabel: ask.recoveryRevoke.action(passkey), tone: 'danger' }))) return
     try {
-      await deleteRecoveryMethod(id)
-      setMethods(prev => (prev || []).filter(method => method.id !== id))
-      onToast(t.revoked, 'info')
+      await deleteRecoveryMethod(method.id)
+      setMethods(prev => (prev || []).filter(item => item.id !== method.id))
+      onToast(ask.recoveryRevoke.done(passkey), 'info')
     } catch {
       onToast(t.error, 'error')
     }
@@ -151,12 +150,13 @@ export function RecoveryPanel({ lang, onToast }: { lang: Lang; onToast: (message
                 </div>
                 {method.needs_renewal && <div className="set-list__meta" data-tone="warn">{method.renewal_deadline ? t.renewBefore(formatDate(method.renewal_deadline, lang)) : t.renew}</div>}
               </div>
-              <DeleteButton size="sm" label={t.revoke} openWidth={150} onClick={() => revoke(method.id)} />
+              <DeleteButton size="sm" label={t.revoke} openWidth={150} onClick={() => revoke(method)} />
             </li>
           ))}
         </ul>
       )}
       <p className="set-muted">{t.seed}</p>
+      {confirmation}
     </div>
   )
 }

@@ -1,8 +1,7 @@
 'use client'
 import { useState, useSyncExternalStore } from 'react'
-import { SiteNav } from '@/components/landing/SiteNav'
-import { SiteFooter } from '@/components/landing/SiteFooter'
-import { T, Lang } from '@/lib/translations'
+import { ContentShell } from '@/components/content/ContentShell'
+import type { Lang } from '@/lib/translations'
 import { useLang } from '@/hooks/useLang'
 import { Notice, Tabs } from '@/components/ui'
 
@@ -22,8 +21,8 @@ const CONTENT: Record<Lang, {
 }> = {
   fr: {
     kicker: 'Légal',
-    title: "Conditions d'utilisation",
-    updated: 'Dernière mise à jour\u00a0: 18 décembre 2026',
+    title: "Conditions d’utilisation",
+    updated: 'Mis à jour le 18 décembre 2026',
     tabs: { cgu: 'CGU', cgv: 'CGV', beta: 'Bêta', abus: 'Signaler un abus' },
     titles: {
       cgu: "Conditions générales d’utilisation",
@@ -79,14 +78,14 @@ const CONTENT: Record<Lang, {
   },
   en: {
     kicker: 'Legal',
-    title: 'Terms of Use',
-    updated: 'Last updated: December 18, 2026',
-    tabs: { cgu: 'Terms of Service', cgv: 'Sales Terms', beta: 'Beta', abus: 'Report Abuse' },
+    title: 'Terms of use',
+    updated: 'Updated 18 December 2026',
+    tabs: { cgu: 'Terms of service', cgv: 'Terms of sale', beta: 'Beta', abus: 'Report abuse' },
     titles: {
-      cgu: 'Terms of Service',
-      cgv: 'Terms of Sale',
+      cgu: 'Terms of service',
+      cgv: 'Terms of sale',
       beta: 'Beta participation terms',
-      abus: 'Report Abuse',
+      abus: 'Report abuse',
     },
     intro: {
       abus: 'If you notice abusive use of Veilix (spam, phishing, illegal content, harassment through a Veilix alias), you can report it.',
@@ -96,18 +95,18 @@ const CONTENT: Record<Lang, {
         { title: '1. Purpose', content: 'These terms govern the use of Veilix, an email alias service published by the person identified in the legal notice. Using Veilix means you accept these terms.' },
         { title: '2. The service', content: 'Veilix lets you create substitute email addresses (aliases) that forward incoming messages to a destination address you have confirmed, and reply from these aliases without revealing your personal email address. The service works without an account: access relies on a key generated in your browser.' },
         { title: '3. Your key', content: 'You recover your key with the recovery methods you chose: passkey, recovery file or 12-word phrase. Veilix cannot replace them or recover your key for you: if you lose all of them, access to your aliases is lost for good. Keep them safe, never share them, and revoke a lost passkey or file right away.' },
-        { title: '4. Acceptable use', content: 'You may not use Veilix to send spam, phishing or malware, to harass, impersonate, evade a ban or spread illegal content. You may not try to disrupt the service, bypass its limits or access other people\'s data.' },
+        { title: '4. Acceptable use', content: 'You may not use Veilix to send spam, phishing or malware, to harass, impersonate, evade a ban or spread illegal content. You may not try to disrupt the service, bypass its limits or access other people’s data.' },
         { title: '5. Limits and suspension', content: 'Sending and alias creation limits protect the service and its reputation with email providers. If these terms are breached, or after repeated bounces or complaints, Veilix may disable an alias or suspend a key, with prior warning where possible.' },
         { title: '6. Availability', content: 'Veilix aims to keep the service available at all times, without guaranteeing it will never be interrupted, especially during maintenance and the beta. Do not rely on Veilix as your only way to receive essential messages.' },
         { title: '7. Liability', content: 'Veilix is not responsible for the content of forwarded messages or for indirect losses. Its liability, if any, is limited to the amounts you paid in the last 12 months, except in case of gross negligence or where the law provides otherwise.' },
         { title: '8. Ending the service', content: 'You can delete your key, aliases and data at any time from the dashboard. As soon as you delete them, messages sent to your former aliases are no longer forwarded. Your data disappears from the database immediately, then from the encrypted backups at most 15 days later.' },
         { title: '9. Personal data', content: 'How your data is processed is described in the privacy policy.' },
-        { title: '10. Intellectual property', content: 'All of the Veilix code, website and backend, is open source under the AGPL-3.0 license and publicly available at github.com/VeilixHQ/Veilix. The Veilix brand and logo remain the property of the publisher.' },
+        { title: '10. Intellectual property', content: 'All of the Veilix code, website and backend, is open source under the AGPL-3.0 licence and publicly available at github.com/VeilixHQ/Veilix. The Veilix brand and logo remain the property of the publisher.' },
         { title: '11. Changes', content: 'Any significant change to these terms is announced on the site at least 30 days before it takes effect.' },
         { title: '12. Governing law', content: 'These terms are governed by French law. Any dispute will first be settled amicably where possible; otherwise French courts have jurisdiction, subject to consumer protection rules.' },
       ],
       cgv: [
-        { title: '1. Purpose', content: 'These terms govern the sale of Veilix subscriptions. Online payment opens on January 5, 2027, with the public beta.' },
+        { title: '1. Purpose', content: 'These terms govern the sale of Veilix subscriptions. Online payment opens on 5 January 2027, with the public beta.' },
         { title: '2. Offers and prices', content: 'Pro: €4.50 per month or €36 per year, 100 active aliases included, disabled aliases not counted. Launch pack: €49 per year, unlimited aliases, 100 numbered copies, including those given to private beta testers. There is no free plan. Prices are final. VAT not applicable, article 293 B of the French General Tax Code.' },
         { title: '3. Credits', content: 'One credit creates one alias. It is used when the alias is created and is not refunded if the alias is deleted. Credits remain usable beyond the quota of a Pro subscription.' },
         { title: '4. Trial', content: 'Subscriptions start with a 14-day trial. A payment method is required at signup, with no charge during the trial. Unless cancelled before the trial ends, the subscription starts automatically.' },
@@ -115,11 +114,11 @@ const CONTENT: Record<Lang, {
         { title: '6. Locked Launch pack price', content: 'The price of a paid Launch pack stays the same as long as the subscription remains active. It is lost if you cancel or if a payment remains unsettled.' },
         { title: '7. Withdrawal and refunds', content: 'You have 14 days after your first payment to request a full refund, without giving a reason, by writing to support@veilix.fr. Credits already used are not refunded.' },
         { title: '8. Cancellation', content: 'Subscriptions have no commitment. You can cancel at any time from settings; cancellation takes effect at the end of the period already paid.' },
-        { title: '9. Price changes', content: 'Prices may change with 30 days\' notice by email or on the site, with no effect on a paid and still active Launch pack.' },
+        { title: '9. Price changes', content: 'Prices may change with 30 days’ notice by email or on the site, with no effect on a paid and still active Launch pack.' },
         { title: '10. Invoices', content: 'Invoices are available in your Stripe payment portal.' },
       ],
       beta: [
-        { title: '1. Schedule', content: 'Private beta from December 1, 2026 to January 15, 2027, by invitation, signups until December 31, 2026. Public beta from January 5, 2027: signup open to everyone, without a code, with the 14-day free trial and then the chosen plan. Official launch on February 1, 2027. These dates may change; any change is announced by email.' },
+        { title: '1. Schedule', content: 'Private beta from 1 December 2026 to 15 January 2027, by invitation, signups until 31 December 2026. Public beta from 5 January 2027: signup open to everyone, without a code, with the 14-day free trial and then the chosen plan. Official launch on 1 February 2027. These dates may change; any change is announced by email.' },
         { title: '2. Access code', content: 'Your code is personal and tied to the address you signed up with. It is valid for 7 days: after that, the seat goes to the next person on the waiting list. Sharing, selling or publishing a code gets it revoked.' },
         { title: '3. Private beta', content: 'It is free and gives you the Launch pack during the beta and until launch. At launch, you keep the Launch pack with 3 months free: a card is requested, with no charge during those 3 months, then the subscription continues at the Launch pack price unless you cancel. Without a saved card, access is cut. You receive the Pioneer badge.' },
         { title: '4. Your feedback', content: 'Taking part in the beta means sending feedback through the dashboard form: a first one 7 days after your key is created, then one every week, and a final one at least 48 hours before the end. You always get at least 3 days of use before feedback is due.' },
@@ -130,7 +129,7 @@ const CONTENT: Record<Lang, {
       abus: [
         { title: 'How to report', content: 'Write to legal@veilix.fr with the alias involved if you know it, a description of the problem and, if possible, an example of the message received.' },
         { title: 'Our process', content: 'Every report is reviewed. If abuse is confirmed, the alias is disabled and the key may be suspended. Veilix does not know who its users are and therefore cannot reveal their identity, except under a court order covering the data it holds.' },
-        { title: 'Legal reporting', content: 'For a criminal offense, you can also contact the relevant authorities.' },
+        { title: 'Legal reporting', content: 'For a criminal offence, you can also contact the relevant authorities.' },
       ],
     },
   },
@@ -151,7 +150,6 @@ function noHashOnServer() {
 
 export default function ConditionsUtilisation() {
   const [lang, setLang] = useLang()
-  const t = T[lang]
   const c = CONTENT[lang]
   const hash = useSyncExternalStore(subscribeToHash, readHash, noHashOnServer)
   const [chosen, setChosen] = useState<Tab | null>(null)
@@ -163,12 +161,8 @@ export default function ConditionsUtilisation() {
   }
 
   return (
-    <div className="content-shell">
-      <SiteNav t={t} lang={lang} setLang={setLang} mode="public" hideNavLinks />
-
-      <main id="contenu" className="page-wrap doc">
+    <ContentShell breadcrumb={c.title} lang={lang} setLang={setLang} article={false}>
         <div className="doc-head doc-head--tight">
-          <div className="doc-eyebrow">{c.kicker}</div>
           <h1 className="ui-h1">{c.title}</h1>
           <p className="doc-meta">{c.updated}</p>
         </div>
@@ -196,9 +190,6 @@ export default function ConditionsUtilisation() {
             ))}
           </div>
         </div>
-      </main>
-
-      <SiteFooter t={t} />
-    </div>
+      </ContentShell>
   )
 }

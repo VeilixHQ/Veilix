@@ -58,6 +58,7 @@ type Common = {
   variant?: ButtonVariant
   size?: ButtonSize
   block?: boolean
+  field?: boolean
   iconOnly?: boolean
   expand?: boolean
   icon?: ReactNode
@@ -67,12 +68,13 @@ type Common = {
   progress?: boolean
 }
 
-export function buttonClass({ variant = 'primary', size = 'md', block, iconOnly, expand }: Common, extra?: string) {
+export function buttonClass({ variant = 'primary', size = 'md', block, field, iconOnly, expand }: Common, extra?: string) {
   return [
     'ui-btn',
     `ui-btn--${variant}`,
     size !== 'md' && `ui-btn--${size}`,
     block && 'ui-btn--block',
+    field && 'ui-btn--field',
     iconOnly && 'ui-btn--icon',
     expand && 'ui-btn--expand',
     extra,
@@ -98,7 +100,7 @@ export interface ButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement
 }
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
-  { variant, size, block, iconOnly, expand, icon, iconEnd, action: actionProp, motion = 'none', progress, state, loading, pendingLabel, successLabel, errorLabel, children, className, disabled, type = 'button', ...rest },
+  { variant, size, block, field, iconOnly, expand, icon, iconEnd, action: actionProp, motion = 'none', progress, state, loading, pendingLabel, successLabel, errorLabel, children, className, disabled, type = 'button', ...rest },
   ref,
 ) {
   const action = actionProp ?? MOTION_TO_ACTION[motion]
@@ -129,7 +131,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
     <button
       ref={ref}
       type={type}
-      className={buttonClass({ variant, size, block, iconOnly, expand }, className)}
+      className={buttonClass({ variant, size, block, field, iconOnly, expand }, className)}
       data-state={current}
       data-action={action}
       aria-busy={pending || undefined}
@@ -150,11 +152,11 @@ export interface ButtonLinkProps extends AnchorHTMLAttributes<HTMLAnchorElement>
   external?: boolean
 }
 
-export function ButtonLink({ variant, size, block, iconOnly, expand, icon, iconEnd, action: actionProp, motion = 'forward', progress, href, external, children, className, ...rest }: ButtonLinkProps) {
+export function ButtonLink({ variant, size, block, field, iconOnly, expand, icon, iconEnd, action: actionProp, motion = 'forward', progress, href, external, children, className, ...rest }: ButtonLinkProps) {
   const isExternal = external || href.startsWith('http') || href.startsWith('mailto:')
   const action = actionProp ?? (isExternal && motion === 'forward' && !iconEnd ? undefined : MOTION_TO_ACTION[motion])
   const icons = resolveIcons(action, icon, iconEnd)
-  const cls = buttonClass({ variant, size, block, iconOnly, expand }, className)
+  const cls = buttonClass({ variant, size, block, field, iconOnly, expand }, className)
   const content = (
     <>
       {icons.lead && <span className="ui-btn__icon" aria-hidden>{icons.lead}</span>}

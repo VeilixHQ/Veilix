@@ -1,0 +1,71 @@
+{
+  "slug": "stop-spam-emails",
+  "translation_of": "arreter-le-spam",
+  "title": "Spam: how to block spam emails and stop getting them in your inbox",
+  "description": "Report, unsubscribe, filter and use one alias per site: the complete method to block spam emails and stop them reaching your inbox.",
+  "published": "2026-11-28",
+  "updated": "2026-11-28",
+  "category": "guide",
+  "summary": "Blocking spam takes four steps: never reply or click, and report it to Signal Spam; unsubscribe from legitimate mailings; filter in your email service; then cut the problem off at the source by giving each site a different alias.",
+  "sections": [
+    {
+      "heading": "What does spam mean?",
+      "body": "**Spam**, or junk mail, is advertising email you did not ask for. The CNIL, the French data protection authority, distinguishes it from fraud attempts: **scams**, which promise a prize or an inheritance in exchange for an upfront fee, and **phishing**, where the fraudster poses as your bank, the tax office or a well-known organisation to obtain your data.\n\nThe first is a nuisance; the other two are dangerous. The method below deals with all three."
+    },
+    {
+      "heading": "Why you get so much spam",
+      "body": "Your address travels further than you think:\n\n- you have given it to many sites, newsletters and prize draws;\n- some of them have shared it with partners;\n- it may appear in a published data breach;\n- it is publicly visible on a website, a forum or an online CV.\n\nOnce your address is on these lists, removing it is almost impossible. That is why it pays to protect it upfront."
+    },
+    {
+      "heading": "Step 1: don’t reply, don’t click, report it",
+      "body": "When you receive spam or a suspicious message, the CNIL recommends that you **do not reply** and **do not open attachments, images or links**.\n\nThen report the message to [Signal Spam](https://www.signal-spam.fr/), the French reporting platform. It offers add-ons for Thunderbird, Outlook, Mail on Mac and web browsers that let you report in one click. Reports help identify spammers.\n\nFor a scam, the CNIL also points to the PHAROS platform, available at internet-signalement.gouv.fr."
+    },
+    {
+      "heading": "Step 2: unsubscribe from legitimate mailings",
+      "body": "A company may not send you advertising by email without your **prior consent**, given through a deliberate action such as ticking a box that was not pre-ticked. There is an exception if you are already a customer and the advertising concerns similar products. In every case, each message must let you **object simply and free of charge** to further mailings.\n\nSo use the unsubscribe link, but **only for senders you know**: a brand you have ordered from, a newsletter you signed up to. On spam from an unknown source, clicking can confirm that your address is active."
+    },
+    {
+      "heading": "Step 3: block and filter in your email service",
+      "body": "Your email service learns from what you do:\n\n- mark unwanted messages as **spam** rather than deleting them, to train the filter;\n- **block the sender** when they come back from the same address;\n- create **filters** to sort the newsletters you want to keep automatically.\n\nThese settings cut the noise, but spammers often change their sending address."
+    },
+    {
+      "heading": "Step 4: cut spam off at the source with one alias per site",
+      "body": "The lasting solution is to stop giving out your personal address. With an [email alias](/en/anonymous-email-alias), each site gets a different address that forwards messages to your inbox.\n\n- An alias is getting spam? **Disable it**: no more messages reach you, and your personal address stays untouched.\n- Only one sender is causing trouble? **Block it**, by address or by entire domain, without disabling the alias.\n- You can see **which site** leaked or sold your address, since each alias belongs to that site alone.\n\nFor one-off use, a disposable address may be enough: the [disposable email or alias](/en/disposable-email) page compares the two approaches."
+    },
+    {
+      "heading": "What about unwanted text messages?",
+      "body": "For an unsolicited text message, the CNIL advises forwarding it to **33700**, the French mobile operators’ alert service, then sending the sender’s number when asked. It is free with Bouygues Telecom, Orange and SFR, and charged at the price of a standard text with other operators."
+    }
+  ],
+  "checklist": [
+    "Never reply to spam, and never open its links or attachments.",
+    "Report spam and phishing to Signal Spam.",
+    "Only unsubscribe from senders you know.",
+    "Mark messages as spam to train your filter.",
+    "Give each site a different alias so you can disable it."
+  ],
+  "faq": [
+    {
+      "q": "How do I stop getting spam in my inbox?",
+      "a": "Report spam, unsubscribe from legitimate senders and filter the rest. To stop it happening again, give each site a different alias: you can disable it as soon as it receives spam."
+    },
+    {
+      "q": "Should I click “unsubscribe”?",
+      "a": "Yes for a brand or a newsletter you know: the law requires them to respect your request. No for spam from an unknown source, because clicking can confirm that your address is active."
+    },
+    {
+      "q": "Where can I report spam?",
+      "a": "To Signal Spam, the French reporting platform, either directly or through its add-on for your email service. A scam can also be reported on the PHAROS platform."
+    },
+    {
+      "q": "Is changing my email address enough?",
+      "a": "Only for a while. If you give the new address to the same sites, the spam comes back. With one alias per site, you protect your personal address once and for all."
+    }
+  ],
+  "sources": [
+    { "title": "Spam, phishing and scams: report them to take action", "url": "https://www.cnil.fr/fr/spam-phishing-arnaques-signaler-pour-agir", "publisher": "CNIL, in French" },
+    { "title": "Commercial prospecting by email", "url": "https://www.cnil.fr/fr/la-prospection-commerciale-par-courrier-electronique", "publisher": "CNIL, in French" },
+    { "title": "Signal Spam, reporting platform", "url": "https://www.signal-spam.fr/", "publisher": "Signal Spam, in French" }
+  ],
+  "tags": ["spam", "block spam emails", "email alias"]
+}

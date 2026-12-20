@@ -1,0 +1,63 @@
+{
+  "slug": "send-anonymous-email",
+  "translation_of": "envoyer-un-mail-anonyme",
+  "title": "Sending an anonymous email: methods, limits and good practice",
+  "description": "How to write or reply to an email without revealing your address: aliases, a dedicated address, what can still identify you and the uses that are not allowed.",
+  "published": "2026-11-28",
+  "updated": "2026-11-28",
+  "category": "guide",
+  "summary": "Hiding your address is simple: you reply from an alias or use a dedicated address. Full anonymity is harder, because the sending time, the content or attachments can still identify you. And anonymity towards a site never means impunity: harassment and fraud remain illegal and are prosecuted.",
+  "sections": [
+    {
+      "heading": "What “anonymous” means for an email",
+      "body": "An email carries more than its text. Its headers, defined by the RFC 5322 standard, show the **sender’s address** (From field), the **sending date with its time zone** (Date field) and the list of **servers it passed through** (Received fields).\n\nSending an anonymous email means making sure the recipient cannot trace it back to you from this information. There are two levels:\n\n- **hiding your address**: the recipient does not see your personal address, which is easy;\n- **leaving no trace that identifies you**: much harder, because the content, the time or an attachment can give you away."
+    },
+    {
+      "heading": "Method 1: reply from an alias",
+      "body": "An [email alias](/en/anonymous-email-alias) is an intermediate address that forwards messages to your inbox. When you reply to a message received on the alias, the reply goes out **from the alias**: your personal address is removed before sending.\n\nIt is the most practical way to correspond with a seller, a site or a stranger without giving them your address.\n\nAn honest caveat: with Veilix, you can **reply** to messages received on an alias, but you cannot yet **write first** to a new contact from an alias. Some alias services allow this, for example SimpleLogin on its paid plan."
+    },
+    {
+      "heading": "Method 2: use a dedicated address",
+      "body": "To write first, the simplest solution is a **separate mailbox**, created under a pseudonym and kept for this purpose.\n\n- Choose an address name that contains neither your name nor your date of birth.\n- Do not link it to your personal address or phone number if you want it to stay separate: some email providers let you skip this step, so check their terms.\n- Bear in mind that without a recovery address or number, a lost mailbox often cannot be recovered."
+    },
+    {
+      "heading": "What can still identify you",
+      "body": "Even with a hidden address, several things can reveal who you are:\n\n- **the content**: an automatic signature, a first name, a familiar turn of phrase, a detail only you know;\n- **the time and time zone** recorded in the Date field;\n- **attachment metadata**: an office document or a PDF often contains its author’s name in its properties;\n- **technical headers**: depending on the provider, they may contain information about the original device or connection;\n- **tracking images** in the messages you receive: displaying them can tell the sender that you have opened the message.\n\nBefore sending, reread the message as if you were the recipient, remove the signature and clear the attachments’ properties."
+    },
+    {
+      "heading": "Legitimate and prohibited uses",
+      "body": "Protecting your address is legitimate: contacting a seller, replying to a listing, making enquiries without being chased afterwards, or simply keeping your private life private.\n\nAnonymity towards a site is not impunity. Harassment, threats, identity theft, spam and phishing are prohibited by law and by Veilix’s [anti-abuse policy](/en/anti-abuse-policy). An alias service knows the link between an alias and the address it forwards to: at Veilix, this link is encrypted and can only be disclosed under a court order, as the [Transparency](/en/transparency) page explains."
+    }
+  ],
+  "checklist": [
+    "Reply from an alias rather than from your personal address.",
+    "To write first, use a dedicated address with a pseudonym.",
+    "Remove your automatic signature before sending.",
+    "Clear the properties of your attachments (author, organisation).",
+    "Never use anonymity to harass, threaten or deceive."
+  ],
+  "faq": [
+    {
+      "q": "Can I send an anonymous email for free?",
+      "a": "Yes, by creating a separate mailbox under a pseudonym with a free email provider. To reply without revealing your personal address, an alias is more practical; at Veilix it is a paid service, from €4.50 per month or €36 per year."
+    },
+    {
+      "q": "How do I send an anonymous email with Gmail?",
+      "a": "Gmail does not hide your address: even with the + sign, your real address remains readable. You need either a second Gmail address created under a pseudonym, or to reply from an alias that forwards to your Gmail."
+    },
+    {
+      "q": "Can an anonymous email be traced?",
+      "a": "The recipient does not see your address, but the content, the sending time and attachments can identify you. The service you use also knows the link to your account and can disclose it under a court order."
+    },
+    {
+      "q": "Is it legal to send an anonymous email?",
+      "a": "Yes, protecting your identity is legal. What is prohibited is the content: harassment, threats, defamation, fraud or identity theft are still prosecuted, whether the sender is anonymous or not."
+    }
+  ],
+  "sources": [
+    { "title": "RFC 5322: Internet Message Format (From, Date and Received fields)", "url": "https://www.rfc-editor.org/rfc/rfc5322", "publisher": "IETF" },
+    { "title": "Transparency: what Veilix keeps, and what it does not", "url": "https://veilix.fr/en/transparency", "publisher": "Veilix" },
+    { "title": "Anti-abuse policy", "url": "https://veilix.fr/en/anti-abuse-policy", "publisher": "Veilix" }
+  ],
+  "tags": ["anonymous email", "email alias", "privacy"]
+}

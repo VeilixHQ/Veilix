@@ -5,6 +5,8 @@ import { FT, errorMessage } from '@/lib/translations-features'
 import type { Lang } from '@/lib/translations'
 import { CopyButton, PackUpsell, isPack } from './shared'
 import { Button, DeleteButton, Notice } from '@/components/ui'
+import { useConfirm } from '@/components/app/Confirm'
+import { APP } from '@/lib/translations-app'
 
 export function ApiTokensPanel({ lang, plan, apiUrl, onToast }: { lang: Lang; plan: string; apiUrl: string; onToast: (message: string, type: 'success' | 'error' | 'info') => void }) {
   const t = FT[lang].settings
@@ -13,6 +15,8 @@ export function ApiTokensPanel({ lang, plan, apiUrl, onToast }: { lang: Lang; pl
   const [lifetime, setLifetime] = useState<ApiTokenLifetime>(90)
   const [created, setCreated] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [confirm, confirmation] = useConfirm(lang)
+  const ask = APP[lang].confirm.apiRevoke
 
   useEffect(() => {
     if (!isPack(plan)) return
@@ -39,7 +43,9 @@ export function ApiTokensPanel({ lang, plan, apiUrl, onToast }: { lang: Lang; pl
     }
   }
 
-  async function revoke(id: number) {
+  async function revoke(token: ApiToken) {
+    const id = token.id
+    if (!(await confirm({ title: ask.title(token.name), description: ask.text, confirmLabel: ask.action, tone: 'danger' }))) return
     try {
       await revokeApiToken(id)
       setTokens(prev => (prev || []).filter(token => token.id !== id))
@@ -88,13 +94,14 @@ export function ApiTokensPanel({ lang, plan, apiUrl, onToast }: { lang: Lang; pl
                 <div className="set-list__name">{token.name}</div>
                 <div className="set-list__meta"><span className="set-list__meta--mono">{token.prefix}…</span>, {lang === 'fr' ? 'créé le' : 'created'} {formatDay(token.created_at)}, {new Date(token.expires_at) <= new Date() ? t.apiExpired : `${t.apiExpires} ${formatDay(token.expires_at)}`}, {token.last_used_on ? `${t.apiLastUsed} ${formatDay(token.last_used_on)}` : t.apiNeverUsed}</div>
               </div>
-              <DeleteButton size="sm" label={t.apiRevoke} openWidth={150} onClick={() => { if (window.confirm(t.apiRevokeConfirm(token.name))) revoke(token.id) }} />
+              <DeleteButton size="sm" label={t.apiRevoke} openWidth={150} onClick={() => revoke(token)} />
             </li>
           ))}
         </ul>
       )}
       <div className="set-label">{t.apiExample}</div>
       <pre className="set-pre">{example}</pre>
+      {confirmation}
     </div>
   )
 }

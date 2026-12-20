@@ -10,11 +10,17 @@ export function UpgradeModal({ reason, onClose, lang = 'fr' }: { reason: Upgrade
   const text = APP[lang]
   const content = text.upgrade[reason]
   return (
-    <Modal title={content.title} description={content.text} onClose={onClose} closeLabel={text.common.close}>
-      <div className="modal-actions">
-        <ButtonLink href="/pricing" size="md" block>{content.link}</ButtonLink>
-        <Button variant="ghost" size="md" onClick={onClose} block>{text.common.close}</Button>
-      </div>
-    </Modal>
+    <Modal
+      title={content.title}
+      description={content.text}
+      onClose={onClose}
+      closeLabel={text.common.close}
+      footer={(
+        <>
+          <Button variant="secondary" onClick={onClose}>{text.common.close}</Button>
+          <ButtonLink href="/pricing">{content.link}</ButtonLink>
+        </>
+      )}
+    />
   )
 }

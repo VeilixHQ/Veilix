@@ -3,10 +3,17 @@ import { useEffect, useRef, useSyncExternalStore } from 'react'
 
 export type Hotkey = 'mod+k' | '/' | 'n' | '?'
 
+const NON_TEXT_INPUTS = new Set(['checkbox', 'radio', 'button', 'submit', 'reset', 'range', 'color', 'file', 'image'])
+
 function isEditable(target: EventTarget | null) {
   if (!(target instanceof HTMLElement)) return false
   if (target.isContentEditable) return true
-  return ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)
+  if (target instanceof HTMLInputElement) return !NON_TEXT_INPUTS.has(target.type)
+  return target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement
+}
+
+function modalOpen() {
+  return Array.from(document.querySelectorAll('dialog[open]')).some(dialog => dialog.matches(':modal'))
 }
 
 export function useHotkeys(handlers: Partial<Record<Hotkey, () => void>>, enabled = true) {
@@ -24,7 +31,7 @@ export function useHotkeys(handlers: Partial<Record<Hotkey, () => void>>, enable
         return
       }
       if (event.metaKey || event.ctrlKey || event.altKey) return
-      if (isEditable(event.target) || document.querySelector('dialog[open]')) return
+      if (isEditable(event.target) || modalOpen()) return
       const combo: Hotkey | null = event.key === '?' ? '?' : event.key === '/' ? '/' : key === 'n' && !event.shiftKey ? 'n' : null
       const run = combo ? ref.current[combo] : undefined
       if (run) { event.preventDefault(); run() }

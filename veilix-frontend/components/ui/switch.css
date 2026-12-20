@@ -52,12 +52,26 @@
   transition: transform var(--dur-2) var(--ease), width var(--dur-2) var(--ease), height var(--dur-2) var(--ease), background var(--dur-1) var(--ease);
 }
 
-.ui-switch:hover .ui-switch__track {
+@media (any-hover: hover) {
+  .ui-switch:hover .ui-switch__track {
+    background: var(--veil-1);
+  }
+
+  .ui-switch:hover .ui-switch__thumb {
+    background: var(--ink-2);
+  }
+
+  .ui-switch:hover .ui-switch__cb:checked + .ui-switch__track {
+    background: var(--ink-hover);
+  }
+}
+
+.ui-switch:active .ui-switch__track {
   background: var(--veil-1);
 }
 
-.ui-switch:hover .ui-switch__thumb {
-  background: var(--ink-2);
+.ui-switch:active .ui-switch__cb:checked + .ui-switch__track {
+  background: var(--ink-hover);
 }
 
 .ui-switch__cb:checked + .ui-switch__track {
@@ -74,10 +88,6 @@
 
 .ui-switch--sm .ui-switch__cb:checked + .ui-switch__track .ui-switch__thumb {
   --k: calc(var(--h) - 6px);
-}
-
-.ui-switch:hover .ui-switch__cb:checked + .ui-switch__track {
-  background: var(--ink-hover);
 }
 
 .ui-switch:active .ui-switch__thumb {

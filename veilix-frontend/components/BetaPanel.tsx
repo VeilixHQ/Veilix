@@ -68,8 +68,14 @@ function FeedbackForm({ status, onClose, onSent, lang }: { status: BetaKeyStatus
       closeLabel={common.close}
       title={status.final_window ? text.finalTitle : text.title}
       description={text.description}
+      footer={(
+        <>
+          <Button variant="secondary" onClick={onClose}>{common.cancel}</Button>
+          <Button type="submit" form="beta-feedback-form" action="send" loading={sending} pendingLabel={common.sending}>{text.send}</Button>
+        </>
+      )}
     >
-      <form onSubmit={submit} className="form-stack">
+      <form id="beta-feedback-form" onSubmit={submit} className="form-stack">
         <fieldset className="choice">
           <legend className="ui-label">{text.tried}</legend>
           <div className="choice__options">
@@ -91,10 +97,6 @@ function FeedbackForm({ status, onClose, onSent, lang }: { status: BetaKeyStatus
           <Textarea aria-label={text.why} placeholder={text.why} maxLength={1000} value={form.recommend_why} onChange={e => setForm(f => ({ ...f, recommend_why: e.target.value }))} className="feedback-why" />
         </div>
         {error && <Notice tone="err" role="alert">{error}</Notice>}
-        <div className="feedback-actions">
-          <Button variant="ghost" onClick={onClose}>{common.cancel}</Button>
-          <Button type="submit" action="send" loading={sending} pendingLabel={common.sending}>{text.send}</Button>
-        </div>
       </form>
     </Dialog>
   )

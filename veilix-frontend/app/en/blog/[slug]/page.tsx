@@ -33,5 +33,6 @@ export default async function EnglishBlogPostPage({ params }: { params: Promise<
     if (node['@type'] === 'BreadcrumbList') return { ...node, itemListElement: [{ '@type': 'ListItem', position: 1, name: 'Home', item: 'https://veilix.fr' }, { '@type': 'ListItem', position: 2, name: 'Blog', item: `https://veilix.fr/en/blog/${post.slug}` }] }
     return node
   })
-  return <BlogArticle post={post} lang="en" related={related} alternateSlug={getFrenchOriginal(post)?.slug} jsonLd={{ ...jsonLd, '@graph': graph }} />
+  const original = getFrenchOriginal(post)
+  return <BlogArticle post={post} lang="en" related={related} alternateHref={original ? `/blog/${original.slug}` : undefined} jsonLd={{ ...jsonLd, '@graph': graph }} />
 }

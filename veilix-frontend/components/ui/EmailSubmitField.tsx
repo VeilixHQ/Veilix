@@ -27,28 +27,27 @@ type EmailSubmitFieldProps = {
 export function EmailSubmitField({ id, value, onChange, onBlur, label, submitLabel, pendingLabel, placeholder = 'vous@exemple.fr', sending, canSubmit = true, invalid, describedBy }: EmailSubmitFieldProps) {
   return (
     <div className="vx-subscribe" data-invalid={invalid || undefined} data-pending={sending || undefined}>
-      <svg className="vx-subscribe__icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden>
-        <g>
-          <rect width="24" height="24" transform="rotate(180 12 12)" opacity="0" />
+      <div className="vx-subscribe__field">
+        <svg className="vx-subscribe__icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden>
           <path d={INBOX} />
-        </g>
-      </svg>
-      <label htmlFor={id} className="sr-only">{label}</label>
-      <input
-        id={id}
-        type="email"
-        name="email"
-        className="vx-subscribe__input"
-        placeholder={placeholder}
-        autoComplete="email"
-        inputMode="email"
-        required
-        value={value}
-        onChange={e => onChange(e.target.value)}
-        onBlur={onBlur}
-        aria-invalid={invalid || undefined}
-        aria-describedby={describedBy}
-      />
+        </svg>
+        <label htmlFor={id} className="sr-only">{label}</label>
+        <input
+          id={id}
+          type="email"
+          name="email"
+          className="vx-subscribe__input"
+          placeholder={placeholder}
+          autoComplete="email"
+          inputMode="email"
+          required
+          value={value}
+          onChange={e => onChange(e.target.value)}
+          onBlur={onBlur}
+          aria-invalid={invalid || undefined}
+          aria-describedby={describedBy}
+        />
+      </div>
       <button type="submit" className="vx-subscribe__btn" disabled={sending || !canSubmit} aria-busy={sending || undefined}>
         <svg className="vx-subscribe__arrow" xmlns="http://www.w3.org/2000/svg" width="30" height="10" viewBox="0 0 38 15" aria-hidden>
           <path d={ARROW} />

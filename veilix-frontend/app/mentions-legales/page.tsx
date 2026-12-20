@@ -1,13 +1,11 @@
 'use client'
-import { SiteNav } from '@/components/landing/SiteNav'
-import { SiteFooter } from '@/components/landing/SiteFooter'
-import { T } from '@/lib/translations'
+import { ContentShell } from '@/components/content/ContentShell'
 import { useLang } from '@/hooks/useLang'
 
 const EDITOR_INFO = {
   fr: {
     name: "[Prénom NOM de l’éditeur]",
-    status: '[Statut : entrepreneur individuel (micro-entreprise)]',
+    status: '[Statut\u00a0: entrepreneur individuel (micro-entreprise)]',
     address: '[Adresse de domiciliation]',
     email: 'contact@veilix.fr',
     siret: '[Numéro SIRET]',
@@ -23,7 +21,6 @@ const EDITOR_INFO = {
 
 export default function MentionsLegales() {
   const [lang, setLang] = useLang()
-  const t = T[lang]
   const editor = EDITOR_INFO[lang]
   const isFr = lang === 'fr'
   const pending = isFr
@@ -31,19 +28,13 @@ export default function MentionsLegales() {
     : 'Information about the publisher will be published at the official launch of Veilix.'
 
   return (
-    <div className="content-shell">
-      <SiteNav t={t} lang={lang} setLang={setLang} mode="public" hideNavLinks />
-
-      <main id="contenu" className="page-wrap doc">
+    <ContentShell breadcrumb={isFr ? 'Mentions légales' : 'Legal notice'} lang={lang} setLang={setLang} article={false}>
         <div className="doc-head">
-          <div className="doc-eyebrow">
-            {isFr ? 'Légal' : 'Legal'}
-          </div>
           <h1 className="ui-h1">
-            {isFr ? 'Mentions légales' : 'Legal Notice'}
+            {isFr ? 'Mentions légales' : 'Legal notice'}
           </h1>
           <p className="doc-meta">
-            {isFr ? 'Dernière mise à jour\u00a0: 16 novembre 2026' : 'Last updated: November 16, 2026'}
+            {isFr ? 'Mis à jour le 16 novembre 2026' : 'Updated 16 November 2026'}
           </p>
         </div>
 
@@ -51,17 +42,17 @@ export default function MentionsLegales() {
 
           <div>
             <h2 className="doc-h2">
-              {isFr ? '1. Éditeur du site' : '1. Site Publisher'}
+              {isFr ? '1. Éditeur du site' : '1. Site publisher'}
             </h2>
             <div className="doc-body">
               <p>{pending}</p>
-              <p><strong>Email :</strong> {editor.email}</p>
+              <p><strong>{isFr ? <>E-mail&nbsp;:</> : 'Email:'}</strong> {editor.email}</p>
             </div>
           </div>
 
           <div>
             <h2 className="doc-h2">
-              {isFr ? '2. Directeur de la publication' : '2. Publication Director'}
+              {isFr ? '2. Directeur de la publication' : '2. Publication director'}
             </h2>
             <p className="doc-body">
               {pending}
@@ -74,18 +65,18 @@ export default function MentionsLegales() {
             </h2>
             <div className="doc-body">
               <p>
-                <strong>{isFr ? 'Hébergement du site, de l’API et des données' : 'Website, API and data hosting'} :</strong><br />
+                <strong>{isFr ? 'Hébergement du site, de l’API et des données\u00a0:' : 'Website, API and data hosting:'}</strong><br />
                 Hetzner Online GmbH, Industriestr. 25, 91710 Gunzenhausen, {isFr ? 'Allemagne' : 'Germany'}<br />
                 {isFr ? 'Serveur situé à Falkenstein, Allemagne (Union européenne)' : 'Server located in Falkenstein, Germany (European Union)'}<br />
                 <a href="https://www.hetzner.com" target="_blank" rel="noopener noreferrer" className="ui-link">hetzner.com</a>
               </p>
               <p>
-                <strong>{isFr ? 'Gestion de la clé maîtresse de chiffrement' : 'Master encryption key management'} :</strong><br />
+                <strong>{isFr ? 'Gestion de la clé maîtresse de chiffrement\u00a0:' : 'Master encryption key management:'}</strong><br />
                 Scaleway SAS, {isFr ? 'région de Paris, France' : 'Paris region, France'}<br />
                 <a href="https://www.scaleway.com" target="_blank" rel="noopener noreferrer" className="ui-link">scaleway.com</a>
               </p>
               <p>
-                <strong>{isFr ? 'Acheminement des e-mails' : 'Email routing'} :</strong><br />
+                <strong>{isFr ? 'Acheminement des e-mails\u00a0:' : 'Email routing:'}</strong><br />
                 {isFr ? 'Serveur de messagerie Veilix (Stalwart), hébergé chez Hetzner à Falkenstein, Allemagne' : 'Veilix mail server (Stalwart), hosted by Hetzner in Falkenstein, Germany'}<br />
                 {isFr ? 'Remise des e-mails\u00a0: Scaleway SAS (Transactional Email), région de Paris, France' : 'Email delivery: Scaleway SAS (Transactional Email), Paris region, France'}<br />
                 <a href="https://www.scaleway.com" target="_blank" rel="noopener noreferrer" className="ui-link">scaleway.com</a>
@@ -95,12 +86,12 @@ export default function MentionsLegales() {
 
           <div>
             <h2 className="doc-h2">
-              {isFr ? '4. Propriété intellectuelle' : '4. Intellectual Property'}
+              {isFr ? '4. Propriété intellectuelle' : '4. Intellectual property'}
             </h2>
             <p className="doc-body">
               {isFr
-                ? "L’intégralité du code de Veilix, site et backend, est open source sous licence AGPL-3.0 et publiquement consultable sur github.com/VeilixHQ/Veilix. La marque \"Veilix\" et son logo restent la propriété de l’éditeur."
-                : 'All of the Veilix code, website and backend, is open source under the AGPL-3.0 license and publicly available at github.com/VeilixHQ/Veilix. The "Veilix" brand and logo remain the property of the publisher.'}
+                ? "L’intégralité du code de Veilix, site et backend, est open source sous licence AGPL-3.0 et publiquement consultable sur github.com/VeilixHQ/Veilix. La marque «\u00a0Veilix\u00a0» et son logo restent la propriété de l’éditeur."
+                : 'All of the Veilix code, website and backend, is open source under the AGPL-3.0 licence and publicly available at github.com/VeilixHQ/Veilix. The “Veilix” brand and logo remain the property of the publisher.'}
             </p>
           </div>
 
@@ -115,9 +106,6 @@ export default function MentionsLegales() {
             </p>
           </div>
         </div>
-      </main>
-
-      <SiteFooter t={t} />
-    </div>
+      </ContentShell>
   )
 }

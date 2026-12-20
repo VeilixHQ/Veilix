@@ -5,6 +5,8 @@ import { FT, errorMessage } from '@/lib/translations-features'
 import type { Lang } from '@/lib/translations'
 import { CopyButton, PackUpsell, isPack } from './shared'
 import { Button, DeleteButton, Notice, Status } from '@/components/ui'
+import { useConfirm } from '@/components/app/Confirm'
+import { APP } from '@/lib/translations-app'
 
 type Notify = (message: string, type: 'success' | 'error' | 'info') => void
 
@@ -16,6 +18,8 @@ export function DomainsPanel({ lang, plan, onToast }: { lang: Lang; plan: string
   const [busy, setBusy] = useState<string | null>(null)
   const [choice, setChoice] = useState<Record<number, string>>({})
   const [available, setAvailable] = useState<boolean | null>(null)
+  const [confirm, confirmation] = useConfirm(lang)
+  const ask = APP[lang].confirm.domainDelete
 
   const fail = useCallback((error: unknown) => {
     onToast(errorMessage(lang, error instanceof ApiError ? error.message : null, t.error), 'error')
@@ -102,10 +106,11 @@ export function DomainsPanel({ lang, plan, onToast }: { lang: Lang; plan: string
   }
 
   async function remove(domain: CustomDomain) {
-    if (!confirm(`${t.deleteDomain} : ${domain.domain} ?`)) return
+    if (!(await confirm({ title: ask.title(domain.domain), description: ask.text, confirmLabel: ask.action, tone: 'danger' }))) return
     try {
       await deleteDomain(domain.id)
       setDomains(prev => (prev || []).filter(d => d.id !== domain.id))
+      onToast(ask.done, 'success')
     } catch (error) {
       fail(error)
     }
@@ -190,6 +195,7 @@ export function DomainsPanel({ lang, plan, onToast }: { lang: Lang; plan: string
           )}
         </div>
       ))}
+      {confirmation}
     </div>
   )
 }

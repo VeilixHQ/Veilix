@@ -617,27 +617,38 @@ export default function Dashboard() {
           tone="danger"
           onClose={() => setDeleting(null)}
           closeLabel={common.close}
-          maxWidth={560}
+          wide
+          footer={(
+            <>
+              <Button variant="secondary" onClick={() => setDeleting(null)}>{common.cancel}</Button>
+              {deleting.status === 'active' && <Button variant="secondary" action="confirm" onClick={() => confirmDelete(deleting, 'disable')}>{text.disableInstead}</Button>}
+              <DeleteButton label={text.deleteForever} openWidth={220} open onClick={() => confirmDelete(deleting, 'delete')} />
+            </>
+          )}
           description={
             <>
               <span className="mono dash-delete__addr">{deleting.alias_email}</span>{text.deleteText}
               {deleting.status === 'active' && <><br /><br />{text.deleteHint}</>}
             </>
           }
-        >
-          <div className="dash-delete__actions">
-            <DeleteButton label={text.deleteForever} openWidth={220} open onClick={() => confirmDelete(deleting, 'delete')} />
-            <div className="dash-delete__end">
-              <Button variant="ghost" onClick={() => setDeleting(null)}>{common.cancel}</Button>
-              {deleting.status === 'active' && <Button action="confirm" onClick={() => confirmDelete(deleting, 'disable')}>{text.disableInstead}</Button>}
-            </div>
-          </div>
-        </Modal>
+        />
       )}
 
       {optionsOpen && (
-        <Modal title={text.optionsTitle} description={text.optionsText} onClose={() => setOptionsOpen(false)} maxWidth={460} closeLabel={common.close}>
+        <Modal
+          title={text.optionsTitle}
+          description={text.optionsText}
+          onClose={() => setOptionsOpen(false)}
+          closeLabel={common.close}
+          footer={(
+            <>
+              <Button variant="secondary" onClick={() => setOptionsOpen(false)}>{common.cancel}</Button>
+              <Button type="submit" form="dash-options-form" action="generate" loading={creating} pendingLabel={common.generating} disabled={verifiedMailboxes.length === 0 && (mailboxes || []).length === 0}>{text.createAlias}</Button>
+            </>
+          )}
+        >
           <form
+            id="dash-options-form"
             onSubmit={e => {
               e.preventDefault()
               create({ destination_id: optionMailbox || null, label: optionNote.trim(), domain_id: optionDomain, local_part: optionLocalPart.trim() })
@@ -662,10 +673,6 @@ export default function Dashboard() {
                 {optionDomain && <Input label={ft.dashboard.localPart} hint={ft.dashboard.localPartHint} value={optionLocalPart} onChange={e => setOptionLocalPart(e.target.value.slice(0, 64))} placeholder={text.localPlaceholder} mono />}
               </div>
             )}
-            <div className="dash-options__actions">
-              <Button variant="ghost" onClick={() => setOptionsOpen(false)}>{common.cancel}</Button>
-              <Button type="submit" action="generate" loading={creating} pendingLabel={common.generating} disabled={verifiedMailboxes.length === 0 && (mailboxes || []).length === 0}>{text.createAlias}</Button>
-            </div>
           </form>
         </Modal>
       )}

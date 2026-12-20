@@ -1,0 +1,145 @@
+import Link from 'next/link'
+import { localizedHref } from '@/lib/i18n-routes'
+
+const en = (href: string) => localizedHref(href, 'en')
+
+export const ABUSE_PATH = '/politique-anti-abus'
+export const ABUSE_UPDATED = '2026-11-25'
+
+const fr = {
+  meta: { title: 'Politique anti-abus | Veilix', description: "Usages interdits, limites d’envoi, contrôles automatiques et signalement\u00a0: comment Veilix empêche que ses alias email servent au spam, à l’hameçonnage ou au harcèlement." },
+  articleTitle: 'Politique anti-abus de Veilix',
+  breadcrumb: 'Politique anti-abus',
+  faq: [
+    { q: 'Comment signaler un abus venant d’un alias Veilix\u00a0?', a: "Écrivez à legal@veilix.fr en indiquant l’alias concerné, une description du problème et, si possible, le message reçu avec ses en-têtes complets." },
+    { q: 'Veilix peut-il révéler qui se cache derrière un alias\u00a0?', a: "Non. Veilix ne connaît pas l’identité de ses utilisateurs. Il ne peut transmettre que les données dont il dispose, et uniquement sur réquisition judiciaire." },
+    { q: 'Que se passe-t-il en cas d’abus confirmé\u00a0?', a: "L’alias concerné est désactivé et la clé du compte peut être suspendue, si possible après avertissement." },
+  ],
+  h1: 'Politique anti-abus',
+  lead: 'Un alias protège votre vie privée. Il ne doit jamais servir à nuire à quelqu’un d’autre. Cette page explique ce qui est interdit sur Veilix, comment le service limite les abus et comment nous signaler un problème.',
+  prohibited: {
+    title: 'Usages interdits',
+    body: (
+      <>
+        <p>Il est interdit d’utiliser Veilix pour&nbsp;:</p>
+        <ul>
+          <li>envoyer du <strong>spam</strong>, de l’<strong>hameçonnage</strong> ou des <strong>logiciels malveillants</strong>&nbsp;;</li>
+          <li><strong>harceler</strong> une personne ou <strong>usurper une identité</strong>&nbsp;;</li>
+          <li><strong>contourner une interdiction</strong> prononcée par un site ou un service&nbsp;;</li>
+          <li>diffuser un <strong>contenu illégal</strong>&nbsp;;</li>
+          <li>perturber le service, contourner ses limites ou tenter d’accéder aux données d’autrui.</li>
+        </ul>
+        <p>Ces règles font partie des <Link href="/conditions-utilisation">conditions d’utilisation</Link> que chaque utilisateur accepte à l’inscription.</p>
+      </>
+    ),
+  },
+  prevention: {
+    title: 'Ce que Veilix fait pour les prévenir',
+    limitsTitle: 'Des limites d’envoi',
+    limits: 'Le nombre de messages relayés est limité par alias et par compte, de même que le nombre de réponses envoyées depuis un alias. La création d’alias est elle aussi limitée. Ces seuils protègent le service et sa réputation auprès des fournisseurs de messagerie, sans gêner un usage normal.',
+    checksTitle: 'Des contrôles sur chaque message reçu',
+    checks: 'Avant d’être relayé, chaque message passe par les contrôles anti-usurpation (SPF, DKIM, DMARC) et anti-spam. Les doublons sont écartés.',
+    bouncesTitle: 'Une surveillance des rebonds et des plaintes',
+    bounces: 'Les rebonds et les plaintes pour spam sont suivis. Lorsqu’ils se répètent sur une adresse de destination, les envois vers celle-ci sont suspendus.',
+  },
+  report: {
+    title: 'Signaler un abus',
+    body: (
+      <>
+        <p>Si vous recevez du spam, une tentative d’hameçonnage ou des messages de harcèlement venant d’une adresse en <code>@alias.veilix.fr</code>, écrivez à <a href="mailto:legal@veilix.fr">legal@veilix.fr</a> en précisant&nbsp;:</p>
+        <ul>
+          <li>l’<strong>alias</strong> concerné&nbsp;;</li>
+          <li>une <strong>description</strong> du problème&nbsp;;</li>
+          <li>si possible, le <strong>message reçu</strong> avec ses en-têtes complets.</li>
+        </ul>
+        <p>Pour une faille de sécurité dans Veilix lui-même, écrivez plutôt à <a href="mailto:security@veilix.fr">security@veilix.fr</a> (voir la page <Link href="/securite">Sécurité</Link>).</p>
+      </>
+    ),
+  },
+  handling: {
+    title: 'Notre traitement',
+    body: (
+      <>
+        <p>Chaque signalement est examiné. En cas d’abus confirmé, l’alias concerné est <strong>désactivé</strong> et la clé du compte peut être <strong>suspendue</strong>, si possible après avertissement. Un alias désactivé ne relaie plus aucun message.</p>
+        <div className="note">
+          <p>Veilix ne connaît pas l’identité de ses utilisateurs et ne peut donc pas la révéler. Seules les données décrites sur la page <Link href="/transparence">Transparence</Link> peuvent être transmises, et uniquement sur réquisition judiciaire.</p>
+        </div>
+      </>
+    ),
+  },
+  authorities: {
+    title: 'Signalement aux autorités',
+    body: <p>Pour une infraction pénale, vous pouvez aussi contacter la police, la gendarmerie ou la plateforme <a href="https://www.internet-signalement.gouv.fr">PHAROS</a>.</p>,
+  },
+  faqSection: { title: 'Questions fréquentes' },
+}
+
+const enContent: typeof fr = {
+  meta: { title: 'Anti-abuse policy | Veilix', description: 'Prohibited uses, sending limits, automatic checks and reporting: how Veilix prevents its email aliases from being used for spam, phishing or harassment.' },
+  articleTitle: 'Veilix anti-abuse policy',
+  breadcrumb: 'Anti-abuse policy',
+  faq: [
+    { q: 'How do I report abuse coming from a Veilix alias?', a: 'Write to legal@veilix.fr stating the alias concerned, a description of the problem and, if possible, the message received with its full headers.' },
+    { q: 'Can Veilix reveal who is behind an alias?', a: 'No. Veilix does not know the identity of its users. It can only pass on the data it holds, and only in response to a request from the judicial authorities.' },
+    { q: 'What happens when abuse is confirmed?', a: 'The alias concerned is deactivated and the account’s key may be suspended, after a warning where possible.' },
+  ],
+  h1: 'Anti-abuse policy',
+  lead: 'An alias protects your privacy. It must never be used to harm anyone else. This page explains what is prohibited on Veilix, how the service limits abuse and how to report a problem to us.',
+  prohibited: {
+    title: 'Prohibited uses',
+    body: (
+      <>
+        <p>You may not use Veilix to:</p>
+        <ul>
+          <li>send <strong>spam</strong>, <strong>phishing</strong> or <strong>malware</strong>;</li>
+          <li><strong>harass</strong> a person or <strong>impersonate someone</strong>;</li>
+          <li><strong>get around a ban</strong> imposed by a website or a service;</li>
+          <li>distribute <strong>illegal content</strong>;</li>
+          <li>disrupt the service, get around its limits or attempt to access other people’s data.</li>
+        </ul>
+        <p>These rules are part of the <Link href={en('/conditions-utilisation')}>terms of use</Link> that every user accepts when signing up.</p>
+      </>
+    ),
+  },
+  prevention: {
+    title: 'What Veilix does to prevent them',
+    limitsTitle: 'Sending limits',
+    limits: 'The number of messages relayed is limited per alias and per account, as is the number of replies sent from an alias. Alias creation is limited too. These thresholds protect the service and its reputation with email providers, without getting in the way of normal use.',
+    checksTitle: 'Checks on every message received',
+    checks: 'Before it is relayed, each message goes through anti-spoofing (SPF, DKIM, DMARC) and anti-spam checks. Duplicates are discarded.',
+    bouncesTitle: 'Monitoring of bounces and complaints',
+    bounces: 'Bounces and spam complaints are tracked. When they recur for a destination address, sending to that address is suspended.',
+  },
+  report: {
+    title: 'Report abuse',
+    body: (
+      <>
+        <p>If you receive spam, a phishing attempt or harassing messages from an <code>@alias.veilix.fr</code> address, write to <a href="mailto:legal@veilix.fr">legal@veilix.fr</a> and include:</p>
+        <ul>
+          <li>the <strong>alias</strong> concerned;</li>
+          <li>a <strong>description</strong> of the problem;</li>
+          <li>if possible, the <strong>message received</strong> with its full headers.</li>
+        </ul>
+        <p>For a security flaw in Veilix itself, write to <a href="mailto:security@veilix.fr">security@veilix.fr</a> instead (see the <Link href={en('/securite')}>Security</Link> page).</p>
+      </>
+    ),
+  },
+  handling: {
+    title: 'How we handle reports',
+    body: (
+      <>
+        <p>Every report is reviewed. If abuse is confirmed, the alias concerned is <strong>deactivated</strong> and the account’s key may be <strong>suspended</strong>, after a warning where possible. A deactivated alias no longer relays any messages.</p>
+        <div className="note">
+          <p>Veilix does not know the identity of its users and therefore cannot reveal it. Only the data described on the <Link href={en('/transparence')}>Transparency</Link> page can be passed on, and only in response to a request from the judicial authorities.</p>
+        </div>
+      </>
+    ),
+  },
+  authorities: {
+    title: 'Reporting to the authorities',
+    body: <p>For a criminal offence, you can also contact the police, the gendarmerie or the French <a href="https://www.internet-signalement.gouv.fr" hrefLang="fr">PHAROS</a> platform (in French).</p>,
+  },
+  faqSection: { title: 'Frequently asked questions' },
+}
+
+export const ANTI_ABUSE = { fr, en: enContent }

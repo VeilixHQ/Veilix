@@ -9,7 +9,7 @@ export const HOME = {
       facts: [
         { k: 'No Logs', v: 'Aucun historique de vos e‑mails\u00a0: contenu et objet effacés dès la remise.' },
         { k: 'No Account', v: 'Ni e‑mail de connexion ni mot de passe\u00a0: une clé créée sur votre appareil vous identifie.' },
-        { k: 'Open Source', v: 'Le code du site et du serveur est public, sous licence AGPL‑3.0. Chacun peut le vérifier.' },
+        { k: 'Open Source', v: 'Le code du site et du serveur est public, sous licence AGPL‑3.0.' },
       ],
     },
     veil: {
@@ -27,8 +27,8 @@ export const HOME = {
     how: {
       title: 'Trois gestes, et votre adresse ne circule plus.',
       progress: 'Progression de la démonstration',
-      stepLabel: 'Étape',
-      steps: ['Générer un alias', 'S’inscrire avec', 'Recevoir ses e-mails'],
+      stepLabel: (n: number) => `Étape ${n}\u00a0: `,
+      steps: ['Générer un alias', 'S’inscrire avec l’alias', 'Recevoir ses e-mails'],
       generateTitle: 'Votre prochain alias',
       generateEmpty: 'Aucun alias pour l’instant',
       generate: 'Générer un alias',
@@ -53,7 +53,7 @@ export const HOME = {
       restart: 'Recommencer',
       back: 'Retour',
       next: 'Étape suivante',
-      cta: { create: 'Créer mon premier alias', tryDemo: 'Essayer le tableau de bord' },
+      cta: { create: 'Essayer gratuitement 14 jours', tryDemo: 'Essayer le tableau de bord' },
     },
     compare: {
       title: 'Ce que coûte une adresse donnée partout.',
@@ -80,6 +80,7 @@ export const HOME = {
         { title: 'Garder le contrôle', text: 'Bloquez un expéditeur, un domaine ou ses sous-domaines. Désactivez un alias immédiatement et réactivez-le quand vous le souhaitez.', art: 'control' },
         { title: 'Alertes de fuite', text: 'Soyez averti lorsqu’un alias semble avoir été exposé.', art: 'alert', pack: true },
         { title: 'Chiffrement PGP', text: 'Les e-mails relayés peuvent être chiffrés avec votre clé publique.', art: 'pgp', pack: true },
+        { title: 'Domaines personnalisés', text: 'Créez vos alias sur votre propre domaine, jusqu’à 3. Avec le catch-all, toute adresse inventée sur ce domaine devient un alias vers la boîte de votre choix.', art: 'domain', pack: true },
       ],
       art: {
         aliasLabel: 'boutique',
@@ -96,20 +97,22 @@ export const HOME = {
         alertTitle: 'Expéditeur inhabituel',
         alertText: 'Un nouveau domaine écrit à cet alias.',
         encrypted: 'Chiffré avec votre clé',
+        catchAll: 'Catch-all activé',
+        newAlias: 'Nouvel alias créé',
       },
     },
     journey: {
-      title: 'Le trajet d’un e-mail, sans zone d’ombre.',
+      title: 'Le trajet d’un e-mail avec Veilix',
       sub: 'Ce qui se passe vraiment quand un site écrit à votre alias, et ce que chacun voit au passage.',
       label: 'Les cinq étapes du trajet',
       pause: 'Mettre en pause l’animation',
       play: 'Lancer l’animation',
       steps: [
-        { who: 'Expéditeur', where: 'boutique.example', fact: 'Ne connaît que votre alias.' },
-        { who: 'Stalwart reçoit', where: 'Messagerie Veilix, Falkenstein', fact: 'Vérifie l’expéditeur, passe le message au relais, puis l’efface de sa file.' },
-        { who: 'Relais Veilix', where: 'Hetzner, Falkenstein', fact: 'Déchiffre votre adresse le temps de la remise, n’archive pas le contenu.' },
-        { who: 'Scaleway remet', where: 'Paris', fact: 'Remet la plupart des messages et garde un journal d’envoi\u00a0: expéditeur, destinataire, statut.' },
-        { who: 'Votre boîte', where: 'camille@exemple.fr', fact: 'Votre vraie adresse n’a jamais été donnée au site.' },
+        { who: 'Expéditeur', where: 'boutique.example', fact: 'Ne connaît que votre alias.', detail: '', checks: [] },
+        { who: 'Réception', where: 'Stalwart, Falkenstein', fact: 'Vérifie l’expéditeur, passe le message au relais, puis l’efface de sa file.', detail: 'Notre propre serveur de messagerie, hébergé chez Hetzner, sans prestataire extérieur. Il refuse les adresses qui n’existent pas et contrôle l’expéditeur (SPF, DKIM, DMARC) et le risque de spam.', checks: [] },
+        { who: 'Relais Veilix', where: 'Hetzner, Falkenstein', fact: 'Déchiffre votre adresse le temps de la remise, n’archive pas le contenu.', detail: '', checks: ['Retrouve l’alias et applique vos blocages', 'Applique les contrôles SPF, DKIM, DMARC et anti-spam', 'Chiffre le message en PGP si vous l’avez activé'] },
+        { who: 'Remise', where: 'Scaleway, Paris', fact: 'Remet la plupart des messages et garde un journal d’envoi\u00a0: expéditeur, destinataire, statut.', detail: 'Notre serveur remet lui-même les messages destinés à Outlook.com, Hotmail et Live, et ceux des alias de vos domaines personnalisés.', checks: [] },
+        { who: 'Votre boîte', where: 'camille@exemple.fr', fact: 'Votre vraie adresse n’a jamais été donnée au site.', detail: 'Gmail, Outlook, Proton… Le message s’affiche au nom de l’expéditeur, suivi de «\u00a0via Veilix\u00a0».', checks: [] },
       ],
       dropTitle: 'Jamais conservé',
       drop: [
@@ -128,7 +131,7 @@ export const HOME = {
         { k: 'Votre adresse de contact, pendant la bêta', v: 'Chiffrée, pour vous écrire sur votre compte, jamais pour vous connecter.' },
         { k: 'Votre abonnement', v: 'Géré par Stripe\u00a0: Veilix ne voit jamais votre carte.' },
       ],
-      note: 'Pour relayer vos e-mails quand vous n’êtes pas connecté, le serveur doit pouvoir déchiffrer votre adresse de réception\u00a0: nous parlons donc de chiffrement au repos, pas de «\u00a0\u00a0zéro connaissance\u00a0\u00a0». Sans PGP, l’e-mail n’est pas chiffré de bout en bout, et nos prestataires tiennent leurs propres journaux techniques.',
+      note: 'Pour relayer vos e-mails quand vous n’êtes pas connecté, le serveur doit pouvoir déchiffrer votre adresse de réception\u00a0: nous parlons donc de chiffrement au repos, pas de «\u00a0zéro connaissance\u00a0». Sans PGP, l’e-mail n’est pas chiffré de bout en bout, et nos prestataires tiennent leurs propres journaux techniques.',
       cta: { label: 'Lire la page Transparence', href: '/transparence' },
     },
     proofs: {
@@ -153,7 +156,6 @@ export const HOME = {
         open: 'Ouvrir la page d’état',
         fallback: 'Consulter la page d’état',
       },
-      cta: 'Voir le code sur GitHub',
     },
     final: {
       title: 'Donnez un alias. Gardez votre adresse.',
@@ -168,7 +170,7 @@ export const HOME = {
       facts: [
         { k: 'No Logs', v: 'No history of your emails: content and subject erased once delivered.' },
         { k: 'No Account', v: 'No login email, no password: a key created on your device identifies you.' },
-        { k: 'Open Source', v: 'The code of the website and the server is public, under the AGPL‑3.0 licence. Anyone can check it.' },
+        { k: 'Open Source', v: 'The code of the website and the server is public, under the AGPL‑3.0 licence.' },
       ],
     },
     veil: {
@@ -186,8 +188,8 @@ export const HOME = {
     how: {
       title: 'Three steps, and your address stops travelling.',
       progress: 'Demo progress',
-      stepLabel: 'Step',
-      steps: ['Generate an alias', 'Sign up with it', 'Receive your emails'],
+      stepLabel: (n: number) => `Step ${n}: `,
+      steps: ['Generate an alias', 'Sign up with the alias', 'Receive your emails'],
       generateTitle: 'Your next alias',
       generateEmpty: 'No alias yet',
       generate: 'Generate an alias',
@@ -212,7 +214,7 @@ export const HOME = {
       restart: 'Start again',
       back: 'Back',
       next: 'Next step',
-      cta: { create: 'Create my first alias', tryDemo: 'Try the dashboard' },
+      cta: { create: 'Start 14-day free trial', tryDemo: 'Try the dashboard' },
     },
     compare: {
       title: 'What an address given everywhere really costs.',
@@ -230,7 +232,7 @@ export const HOME = {
     features: {
       title: 'Veilix features.',
       sub: 'Each feature has a precise role: protect your address, stay in charge of your conversations and keep control of your data.',
-      pack: 'Launch Pack',
+      pack: 'Launch pack',
       cta: { label: 'Compare plans', href: '/pricing' },
       items: [
         { title: 'One alias per site', text: 'Generate a random address for every site, with a label to find it again easily.', art: 'generate' },
@@ -239,6 +241,7 @@ export const HOME = {
         { title: 'Stay in control', text: 'Block a sender, a domain or its subdomains. Disable an alias instantly and re-enable it whenever you want.', art: 'control' },
         { title: 'Leak alerts', text: 'Be warned when an alias seems to have been exposed.', art: 'alert', pack: true },
         { title: 'PGP encryption', text: 'Forwarded emails can be encrypted with your public key.', art: 'pgp', pack: true },
+        { title: 'Custom domains', text: 'Create your aliases on your own domain, up to 3. With catch-all, any address made up on that domain becomes an alias to the inbox of your choice.', art: 'domain', pack: true },
       ],
       art: {
         aliasLabel: 'shop',
@@ -255,20 +258,22 @@ export const HOME = {
         alertTitle: 'Unusual sender',
         alertText: 'A new domain is writing to this alias.',
         encrypted: 'Encrypted with your key',
+        catchAll: 'Catch-all on',
+        newAlias: 'New alias created',
       },
     },
     journey: {
-      title: 'The journey of an email, nothing hidden.',
+      title: 'How an email travels with Veilix',
       sub: 'What really happens when a site writes to your alias, and what each party sees along the way.',
       label: 'The five steps of the journey',
       pause: 'Pause the animation',
       play: 'Play the animation',
       steps: [
-        { who: 'Sender', where: 'shop.example', fact: 'Only knows your alias.' },
-        { who: 'Stalwart receives', where: 'Veilix mail server, Falkenstein', fact: 'Checks the sender, hands the message to the relay, then clears it from its queue.' },
-        { who: 'Veilix relay', where: 'Hetzner, Falkenstein', fact: 'Decrypts your address for delivery only, does not archive the content.' },
-        { who: 'Scaleway delivers', where: 'Paris', fact: 'Delivers most messages and keeps a sending log: sender, recipient, status.' },
-        { who: 'Your inbox', where: 'camille@example.com', fact: 'Your real address was never given to the site.' },
+        { who: 'Sender', where: 'shop.example', fact: 'Only knows your alias.', detail: '', checks: [] },
+        { who: 'Reception', where: 'Stalwart, Falkenstein', fact: 'Checks the sender, hands the message to the relay, then clears it from its queue.', detail: 'Our own mail server, hosted by Hetzner, with no outside provider. It refuses addresses that do not exist and checks the sender (SPF, DKIM, DMARC) and the spam risk.', checks: [] },
+        { who: 'Veilix relay', where: 'Hetzner, Falkenstein', fact: 'Decrypts your address for delivery only, does not archive the content.', detail: '', checks: ['Finds the alias and applies your blocks', 'Applies the SPF, DKIM, DMARC and spam checks', 'Encrypts the message with PGP if enabled'] },
+        { who: 'Delivery', where: 'Scaleway, Paris', fact: 'Delivers most messages and keeps a sending log: sender, recipient, status.', detail: 'Our server delivers messages for Outlook.com, Hotmail and Live itself, as well as those of aliases on your custom domains.', checks: [] },
+        { who: 'Your inbox', where: 'camille@example.com', fact: 'Your real address was never given to the site.', detail: 'Gmail, Outlook, Proton… The message shows the sender’s name, followed by “via Veilix”.', checks: [] },
       ],
       dropTitle: 'Never kept',
       drop: [
@@ -288,7 +293,7 @@ export const HOME = {
         { k: 'Your subscription', v: 'Handled by Stripe: Veilix never sees your card.' },
       ],
       note: 'To forward your emails while you are signed out, the server must be able to decrypt your inbox address: that is why we speak of encryption at rest, not “zero knowledge”. Without PGP, email is not end-to-end encrypted, and our providers keep their own technical logs.',
-      cta: { label: 'Read the Transparency page', href: '/transparence' },
+      cta: { label: 'Read the Transparency page', href: '/en/transparency' },
     },
     proofs: {
       title: 'Nothing to take on trust.',
@@ -312,7 +317,6 @@ export const HOME = {
         open: 'Open the status page',
         fallback: 'Check the status page',
       },
-      cta: 'See the code on GitHub',
     },
     final: {
       title: 'Give an alias. Keep your address.',

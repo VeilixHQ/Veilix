@@ -8,9 +8,10 @@ import { SiteNav } from '@/components/landing/SiteNav'
 import { SiteFooter } from '@/components/landing/SiteFooter'
 import { Button } from '@/components/Button'
 import { BackButton, Checkbox, Notice, Switch } from '@/components/ui'
-import { ClipboardPaste, Eye } from 'lucide-react'
+import { ClipboardPaste } from 'lucide-react'
 import '@/components/app/payment.css'
 import '@/components/app/access.css'
+import { RecoveryPhrase } from '@/components/app/RecoveryPhrase'
 import { Input } from '@/components/Input'
 import {
   generateIdentity,
@@ -23,10 +24,9 @@ import { ApiError, BetaPhase, BillingInterval, BillingPlan, RecoveryPayload, bil
 import { createPasskey, createRecoveryFile, recoveryErrorMessage, saveFile, unlockWithFile, unlockWithPasskey } from '@/lib/recovery'
 import { usePasskeyAvailable } from '@/hooks/usePasskeyAvailable'
 import { goToPayment } from '@/lib/payment'
-import { copySecret } from '@/lib/clipboard'
 import { useSignupOpen } from '@/hooks/useSignupOpen'
 import { T } from '@/lib/translations'
-import { BETA_RIGHTS, BETA_TERMS, EMAIL_PATTERN, betaRhythm } from '@/lib/beta'
+import { EMAIL_PATTERN, betaRhythm, betaRights, betaTerms } from '@/lib/beta'
 import { useLang } from '@/hooks/useLang'
 
 type Step = 'choice' | 'open' | 'code' | 'generating' | 'method' | 'passkey' | 'file' | 'reveal' | 'confirm' | 'contact' | 'restore'
@@ -86,7 +86,6 @@ function AccessContent() {
   const [step, setStep] = useState<Step>(mode === 'restore' ? 'restore' : mode === 'code' ? 'code' : mode === 'new' ? 'open' : 'choice')
   const [identity, setIdentity] = useState<VeilixIdentity | null>(null)
   const [revealed, setRevealed] = useState(false)
-  const [copiedSeed, setCopiedSeed] = useState(false)
   const [confirmWords, setConfirmWords] = useState<Record<number, string>>({})
   const [checkIndices, setCheckIndices] = useState<number[]>([])
   const [contactEmail, setContactEmail] = useState('')
@@ -349,7 +348,7 @@ function AccessContent() {
     try {
       const restored = await restoreIdentityFromSeed(phrase)
       if (!restored) {
-        showToast(lang === 'fr' ? 'Phrase de récupération invalide' : 'Invalid seed phrase', 'error')
+        showToast(lang === 'fr' ? 'Phrase de récupération invalide' : 'Invalid recovery phrase', 'error')
         setLoading(false)
         return
       }
@@ -507,7 +506,7 @@ function AccessContent() {
                 </Checkbox>
                 <div className="access-actions">
                   <BackButton label={t.access.back} onClick={() => setStep('choice')} />
-                  <Button variant="primary" size="lg" action="forward" className="vx-pay__submit" onClick={handleOpenStart} disabled={!cguAccepted}>
+                  <Button variant="primary" size="md" action="forward" onClick={handleOpenStart} disabled={!cguAccepted}>
                     {lang === 'fr' ? 'Créer ma clé' : 'Create my key'}
                   </Button>
                 </div>
@@ -545,9 +544,9 @@ function AccessContent() {
                     {lang === 'fr' ? 'Conditions de participation à la bêta' : 'Beta participation terms'}
                   </p>
                   <div className="access-terms" tabIndex={0} role="region" aria-labelledby="beta-terms-title">
-                    <p>{BETA_TERMS}</p>
-                    <p>{betaRhythm(termsPhase)}</p>
-                    <p>{BETA_RIGHTS}</p>
+                    <p>{betaTerms(lang)}</p>
+                    <p>{betaRhythm(termsPhase, lang)}</p>
+                    <p>{betaRights(lang)}</p>
                   </div>
                 </div>
 
@@ -566,7 +565,7 @@ function AccessContent() {
 
                 <div className="access-actions">
                   <BackButton label={t.access.back} onClick={() => setStep('choice')} />
-                  <Button variant="primary" size="lg" action="forward" loading={checkingCode} onClick={handleCheckCode} disabled={!accessCode.trim() || !termsAccepted}>
+                  <Button variant="primary" size="md" action="forward" loading={checkingCode} onClick={handleCheckCode} disabled={!accessCode.trim() || !termsAccepted}>
                     {lang === 'fr' ? 'Continuer' : 'Continue'}
                   </Button>
                 </div>
@@ -619,8 +618,9 @@ function AccessContent() {
                     title: lang === 'fr' ? 'Phrase de 12 mots' : '12-word phrase',
                     badge: lang === 'fr' ? 'Avancé' : 'Advanced',
                     text: lang === 'fr'
-                      ? 'La norme BIP39 des portefeuilles crypto. Rien ne quitte votre navigateur, mais tout repose sur votre sauvegarde papier.'
-                      : 'The BIP39 standard used by crypto wallets. Nothing leaves your browser, but everything rests on your paper backup.',
+                      ? 'Une phrase de récupération de 12 mots, à noter sur papier. Rien ne quitte votre navigateur, mais tout repose sur votre sauvegarde.'
+                      : 'A 12-word recovery phrase to write down on paper. Nothing leaves your browser, but everything rests on your backup.',
+                    detail: lang === 'fr' ? 'Norme BIP39, compatible avec les portefeuilles crypto.' : 'BIP39 standard, compatible with crypto wallets.',
                     disabled: false,
                   },
                 ].filter(option => showAllMethods || !canPasskey || option.id === 'passkey').map(option => (
@@ -639,6 +639,7 @@ function AccessContent() {
                     <span className="access-option__text">
                       {option.disabled ? (lang === 'fr' ? 'Indisponible dans ce navigateur.' : 'Not available in this browser.') : option.text}
                     </span>
+                    {!option.disabled && option.detail && <span className="access-option__detail">{option.detail}</span>}
                   </button>
                 ))}
                 {canPasskey && !showAllMethods && (
@@ -680,7 +681,7 @@ function AccessContent() {
                 </p>
                 <div className="access-actions">
                   <BackButton label={t.access.back} onClick={() => setStep('method')} />
-                  <Button variant="primary" size="lg" action="key" loading={loading} onClick={handlePasskeySetup}>
+                  <Button variant="primary" size="md" action="key" loading={loading} onClick={handlePasskeySetup}>
                     {lang === 'fr' ? 'Créer la passkey' : 'Create passkey'}
                   </Button>
                 </div>
@@ -739,60 +740,24 @@ function AccessContent() {
                 </p>
               </div>
 
-              <div className="seed">
-                <ol className="seed__grid" data-hidden={!revealed || undefined} aria-hidden={!revealed || undefined}>
-                  {(revealed ? identity.seedPhrase.split(' ') : Array<string>(12).fill('••••••')).map((word, i) => (
-                    <li key={i} className="seed__word">
-                      <span className="seed__index">{i + 1}</span>
-                      <span className="seed__text">{word}</span>
-                    </li>
-                  ))}
-                </ol>
-                {!revealed && (
-                  <button type="button" className="seed__reveal" onClick={() => setRevealed(true)}>
-                    <span className="seed__reveal-icon" aria-hidden><Eye /></span>
-                    <span>{t.access.clickToReveal}</span>
-                  </button>
-                )}
+              <div className="seed-block--spaced">
+                <RecoveryPhrase
+                  phrase={identity.seedPhrase}
+                  lang={lang}
+                  shared={sharedDevice}
+                  concealed={!revealed}
+                  onReveal={() => setRevealed(true)}
+                  onCopied={message => showToast(message, 'success')}
+                  onCopyFailed={message => showToast(message, 'error')}
+                  autoFocusCopy
+                />
               </div>
-
-              {revealed && !sharedDevice && (
-                <Button
-                  variant="secondary"
-                  action="copy"
-                  block
-                  className="seed__copy"
-                  autoFocus
-                  state={copiedSeed ? 'success' : 'idle'}
-                  successLabel={t.access.copied}
-                  onClick={() => {
-                    copySecret(identity.seedPhrase).then(() => {
-                      setCopiedSeed(true)
-                      showToast(lang === 'fr' ? 'Phrase copiée, elle quittera le presse-papiers dans une minute' : 'Phrase copied, it will leave the clipboard in one minute', 'success')
-                      setTimeout(() => setCopiedSeed(false), 2000)
-                    }).catch(() => {
-                      showToast(lang === 'fr' ? 'Copie impossible\u00a0: recopiez les mots à la main.' : 'Could not copy: write the words down by hand.', 'error')
-                    })
-                  }}
-                >
-                  {t.access.copyWords}
-                </Button>
-              )}
-              {revealed && sharedDevice && (
-                <p className="access-note">
-                  {lang === 'fr'
-                    ? 'Sur un appareil partagé, la copie est désactivée\u00a0: notez les mots sur papier.'
-                    : 'On a shared device, copying is turned off: write the words down on paper.'}
-                </p>
-              )}
 
               {registered && (
-                <Notice tone="warn" role="alert">{t.access.recoveryNotSaved}</Notice>
+                <div className="seed-block--spaced">
+                  <Notice tone="warn" role="alert">{t.access.recoveryNotSaved}</Notice>
+                </div>
               )}
-
-              <div className="seed__warning">
-                <Notice tone="err"><span className="pre-line">{t.access.warningText}</span></Notice>
-              </div>
 
               <Button variant="primary" size="lg" action="confirm" block onClick={() => setStep('confirm')} disabled={!revealed}>
                 {t.access.notedBtn}
@@ -825,7 +790,7 @@ function AccessContent() {
 
                 <div className="access-actions">
                   <BackButton label={t.access.back} onClick={() => setStep('reveal')} />
-                  <Button variant="primary" size="lg" action="confirm" loading={loading} onClick={handleConfirmSubmit}>{t.access.confirmBtn}</Button>
+                  <Button variant="primary" size="md" action="confirm" loading={loading} onClick={handleConfirmSubmit}>{t.access.confirmBtn}</Button>
                 </div>
               </div>
             </div>
@@ -851,7 +816,7 @@ function AccessContent() {
                   label={lang === 'fr' ? 'E-mail de contact' : 'Contact email'}
                   value={contactEmail}
                   onChange={e => setContactEmail(e.target.value)}
-                  placeholder="vous@exemple.fr"
+                  placeholder={lang === 'fr' ? 'vous@exemple.fr' : 'you@example.com'}
                   autoComplete="email"
                 />
 
@@ -946,7 +911,7 @@ function AccessContent() {
 
                 <div className="access-actions">
                   <BackButton label={t.access.back} onClick={() => setStep('choice')} />
-                  <Button variant="primary" size="lg" action="login" loading={loading} onClick={handleRestore}>{t.access.restoreAction}</Button>
+                  <Button variant="primary" size="md" action="login" loading={loading} onClick={handleRestore}>{t.access.restoreAction}</Button>
                 </div>
               </div>
             </div>

@@ -1,17 +1,11 @@
 'use client'
 import { useState, useSyncExternalStore } from 'react'
-import { Button, ButtonLink } from '@/components/Button'
-import { Checkbox, DeleteButton, EmailSubmitField } from '@/components/ui'
+import { Button, ButtonLink, Checkbox, DeleteButton, EmailSubmitField } from '@/components/ui'
 import { confirmLaunchList, leaveLaunchList } from '@/lib/api'
-import { OPEN_DAY } from '@/lib/launch'
+import { StatusBlock } from '@/components/content/StatusShell'
 import { useLaunchSignup } from '@/components/useLaunchSignup'
 import { T, type Lang } from '@/lib/translations'
-
-const OFFERS = [
-  'Essai gratuit de 14 jours, moyen de paiement requis',
-  'Pro : 100 alias, 4,50 € par mois ou 36 € par an',
-  'Pack de lancement\u00a0: alias illimités, 49 € par an, limité à 100 exemplaires',
-]
+import { PT } from '@/lib/translations-pages'
 
 function subscribeToUrl() {
   return () => {}
@@ -29,7 +23,8 @@ function noTokenOnServer() {
   return null
 }
 
-function LeaveCard({ token }: { token: string }) {
+function LeaveCard({ token, lang }: { token: string; lang: Lang }) {
+  const w = T[lang].waitlist
   const [state, setState] = useState<'idle' | 'sending' | 'done' | 'error'>('idle')
 
   async function leave() {
@@ -45,18 +40,18 @@ function LeaveCard({ token }: { token: string }) {
   if (state === 'done') {
     return (
       <div className="wait-card wait-card--center" role="status">
-        <p className="wait-card__title">Vous avez quitté la liste d’attente</p>
-        <p className="wait-card__text">Votre adresse a été effacée. Vous ne recevrez aucun message de notre part.</p>
+        <p className="wait-card__title">{w.leaveDoneTitle}</p>
+        <p className="wait-card__text">{w.leaveDoneText}</p>
       </div>
     )
   }
 
   return (
     <div className="wait-card wait-card--center">
-      <p className="wait-card__title">Quitter la liste d’attente</p>
-      <p className="wait-card__text wait-card__text--spaced">Votre adresse sera effacée immédiatement et vous ne serez pas prévenu du lancement.</p>
-      {state === 'error' && <p role="alert" className="wait-error wait-error--spaced">Ce lien est invalide ou a déjà été utilisé.</p>}
-      <DeleteButton label="Effacer mon adresse" openWidth={200} loading={state === 'sending'} onClick={leave} />
+      <p className="wait-card__title">{w.leaveTitle}</p>
+      <p className="wait-card__text wait-card__text--spaced">{w.leaveText}</p>
+      {state === 'error' && <p role="alert" className="wait-error wait-error--spaced">{w.leaveError}</p>}
+      <DeleteButton label={w.leaveBtn} openWidth={200} loading={state === 'sending'} onClick={leave} />
     </div>
   )
 }
@@ -100,20 +95,16 @@ export function LaunchWaitlist({ lang = 'fr' }: { lang?: Lang }) {
   const w = T[lang].waitlist
   const leaveToken = useSyncExternalStore(subscribeToUrl, readLeaveToken, noTokenOnServer)
   const confirmToken = useSyncExternalStore(subscribeToUrl, readConfirmToken, noTokenOnServer)
-  const { email, setEmail, website, setWebsite, accepted, setAccepted, sending, sent, error, canSubmit, emailInvalid, touchEmail, submit: handleSubmit } = useLaunchSignup()
+  const { email, setEmail, website, setWebsite, accepted, setAccepted, sending, sent, error, canSubmit, emailInvalid, touchEmail, submit: handleSubmit } = useLaunchSignup(w)
 
   return (
     <>
-      <div className="wait-head">
-        <span className="ui-tag">Bêta publique le {OPEN_DAY.fr}</span>
-        <h1 className="ui-h1">Être prévenu de l’ouverture de Veilix</h1>
-        <p>
-          Veilix ouvre à tous le {OPEN_DAY.fr} en bêta publique, avec un essai gratuit de 14 jours. Laissez votre adresse&nbsp;: nous vous écrirons ce jour-là, une seule fois, puis elle sera effacée.
-        </p>
-      </div>
+      <StatusBlock title={w.title}>
+        <p>{w.intro}</p>
+      </StatusBlock>
 
       {leaveToken ? (
-        <LeaveCard token={leaveToken} />
+        <LeaveCard token={leaveToken} lang={lang} />
       ) : confirmToken ? (
         <ConfirmCard token={confirmToken} lang={lang} />
       ) : sent ? (
@@ -124,43 +115,44 @@ export function LaunchWaitlist({ lang = 'fr' }: { lang?: Lang }) {
       ) : (
         <>
           <div className="wait-offers">
-            <p className="wait-offers__title">Ce qui vous attend à l’ouverture</p>
+            <p className="wait-offers__title">{w.offersTitle}</p>
             <ul>
-              {OFFERS.map(offer => <li key={offer}>{offer}</li>)}
+              {w.offers.map(offer => <li key={offer}>{offer}</li>)}
             </ul>
           </div>
 
           <form onSubmit={handleSubmit} className="wait-card wait-form">
             <div className="launch-email">
-              <label htmlFor="launch-email" className="launch-email__label">Votre adresse e-mail</label>
+              <label htmlFor="launch-email" className="launch-email__label">{w.emailLabel}</label>
               <EmailSubmitField
                 id="launch-email"
-                label="Votre adresse e-mail"
+                label={w.emailLabel}
+                placeholder={PT[lang].beta.emailPlaceholder}
                 value={email}
                 onChange={setEmail}
                 onBlur={touchEmail}
-                submitLabel="Être prévenu"
-                pendingLabel="Envoi…"
+                submitLabel={w.submit}
+                pendingLabel={w.pending}
                 sending={sending}
                 canSubmit={canSubmit}
                 invalid={emailInvalid || !!error}
                 describedBy={error ? 'launch-error' : emailInvalid ? 'launch-hint' : 'launch-consent-note'}
               />
-              {emailInvalid && !error && <p id="launch-hint" className="launch-email__hint">Vérifiez l’adresse&nbsp;: elle doit ressembler à nom@exemple.fr.</p>}
+              {emailInvalid && !error && <p id="launch-hint" className="launch-email__hint">{w.hint}</p>}
             </div>
 
             <div aria-hidden="true" className="wait-trap">
-              <label htmlFor="launch-website">Site web</label>
+              <label htmlFor="launch-website">{w.website}</label>
               <input id="launch-website" type="text" tabIndex={-1} autoComplete="off" value={website} onChange={e => setWebsite(e.target.value)} />
             </div>
 
             <Checkbox id="launch-accept" checked={accepted} onChange={e => setAccepted(e.target.checked)}>
-              J’accepte de recevoir un e-mail le jour de l’ouverture de Veilix. Mon adresse est chiffrée et effacée après cet envoi (<a href="/confidentialite" target="_blank" rel="noopener" className="ui-link">confidentialité</a>).
+              {w.consentBefore}<a href="/confidentialite" target="_blank" rel="noopener" className="ui-link">{w.consentLink}<span className="sr-only"> ({T[lang].footerNewTab})</span></a>{w.consentAfter}
             </Checkbox>
 
             {error && <p id="launch-error" role="alert" className="wait-error">{error}</p>}
 
-            {!canSubmit && !sending && <p id="launch-consent-note" className="launch-email__note">{accepted ? 'Saisissez une adresse e-mail valide pour continuer.' : 'Cochez la case ci-dessus pour activer le bouton «\u00a0Être prévenu\u00a0».'}</p>}
+            {!canSubmit && !sending && <p id="launch-consent-note" className="launch-email__note">{accepted ? w.noteEmail : w.noteConsent}</p>}
           </form>
 
         </>
@@ -168,14 +160,11 @@ export function LaunchWaitlist({ lang = 'fr' }: { lang?: Lang }) {
 
       {!leaveToken && !confirmToken && (
         <div id="beta-privee" className="wait-card wait-private">
-          <span className="ui-tag ui-tag--outline">Bêta privée, sur invitation</span>
-          <p className="wait-card__title">Vous êtes testeur de la bêta privée&nbsp;?</p>
+          <p className="wait-card__title">{w.privateTitle}</p>
           <ol className="wait-steps">
-            <li>Ouvrez le lien reçu avec votre invitation et laissez votre adresse.</li>
-            <li>Votre code personnel arrive par e-mail (VEILIX-PRIV-…).</li>
-            <li>Saisissez-le ici pour créer votre clé.</li>
+            {w.privateSteps.map(step => <li key={step}>{step}</li>)}
           </ol>
-          <ButtonLink href="/access?mode=code" variant="secondary" size="md" action="key" block>J’ai mon code d’accès</ButtonLink>
+          <ButtonLink href="/access?mode=code" variant="secondary" size="md" action="key" block>{w.privateCta}</ButtonLink>
         </div>
       )}
     </>

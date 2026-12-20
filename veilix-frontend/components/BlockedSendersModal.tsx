@@ -56,7 +56,7 @@ export function BlockedSendersModal({ lang, aliasId, aliasEmail, onClose, onToas
   }
 
   return (
-    <Dialog open onClose={onClose} title={t.title} description={t.sub(aliasEmail)} closeLabel={t.close} wide>
+    <Dialog open onClose={onClose} title={t.title} description={<>{t.subBefore}<span className="mono">{aliasEmail}</span>{t.subAfter}</>} closeLabel={t.close} wide>
       <form onSubmit={add} className="blocked-form">
         <Input value={value} onChange={e => setValue(e.target.value)} placeholder={t.placeholder} aria-label={t.placeholder} autoComplete="off" spellCheck={false} mono />
         <Button type="submit" variant="danger" action="block" loading={busy} disabled={!value.trim()}>{t.add}</Button>

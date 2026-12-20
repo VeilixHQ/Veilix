@@ -3,96 +3,123 @@
  * MIT License, Copyright (c) vinodjangid07 (Vinod Jangid)
  */
 .vx-subscribe {
-  --sub-bg: #0b1630;
   width: 100%;
   max-width: 460px;
-  height: 45px;
-  border-radius: 20px;
-  padding: 5px;
-  box-sizing: content-box;
   display: flex;
   align-items: center;
-  background-color: var(--sub-bg);
-  box-shadow: 0 10px 28px rgba(11, 22, 48, 0.18);
-  transition: box-shadow var(--dur-3) var(--ease);
+  gap: var(--s-2);
 }
 
-.vx-subscribe:focus-within {
-  box-shadow: 0 0 0 4px var(--veil-6), 0 10px 28px rgba(11, 22, 48, 0.18);
-}
-
-.vx-subscribe[data-invalid] {
-  box-shadow: 0 0 0 3px #f0a3a7, 0 10px 28px rgba(11, 22, 48, 0.18);
+.vx-subscribe__field {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .vx-subscribe__icon {
-  width: 30px;
-  flex: none;
-  fill: rgb(255, 255, 255);
-  margin-left: 8px;
-  transition: all var(--dur-3) var(--ease);
+  position: absolute;
+  left: 13px;
+  top: 50%;
+  width: 18px;
+  height: 18px;
+  fill: var(--ink-3);
+  pointer-events: none;
+  transform: translateY(-50%);
+  transition: transform var(--dur-3) var(--ease), fill var(--dur-1) var(--ease);
 }
 
 .vx-subscribe__input {
-  flex: 1 1 auto;
+  width: 100%;
   min-width: 0;
-  height: 100%;
-  border: none;
+  height: var(--control-h);
+  padding: 0 14px 0 40px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--line-input);
   outline: none;
-  padding-left: 15px;
-  padding-right: 10px;
-  background-color: var(--sub-bg);
-  color: white;
-  font-size: 1em;
+  background-color: var(--surface);
+  color: var(--ink);
+  font-size: var(--t-md);
   font-family: inherit;
+  line-height: 1.4;
+  transition: border-color var(--dur-1) var(--ease), box-shadow var(--dur-1) var(--ease);
 }
 
 .vx-subscribe__input::placeholder {
-  color: rgba(255, 255, 255, 0.55);
+  color: var(--ink-3);
+  opacity: 1;
+}
+
+@media (any-hover: hover) {
+  .vx-subscribe__input:hover {
+    border-color: var(--ink-2);
+  }
+}
+
+.vx-subscribe__input:focus {
+  border-color: var(--ink);
+  box-shadow: var(--field-ring);
+}
+
+.vx-subscribe__field:focus-within .vx-subscribe__icon {
+  fill: var(--ink);
 }
 
 .vx-subscribe__input:-webkit-autofill {
-  -webkit-box-shadow: 0 0 0px 1000px var(--sub-bg) inset;
-  -webkit-text-fill-color: #ffffff;
+  -webkit-box-shadow: 0 0 0 1000px var(--surface) inset;
+  -webkit-text-fill-color: var(--ink);
+}
+
+.vx-subscribe[data-invalid] .vx-subscribe__input {
+  border-color: var(--err);
+}
+
+.vx-subscribe[data-invalid] .vx-subscribe__input:focus {
+  box-shadow: var(--field-ring-err);
 }
 
 .vx-subscribe__btn {
-  height: 100%;
+  height: var(--control-h);
   min-width: 95px;
   padding: 0 18px;
   flex: none;
-  border: none;
-  border-radius: 15px;
-  color: var(--ink);
+  border: 1px solid var(--ink);
+  border-radius: var(--r-pill);
+  color: var(--ink-inverse);
   cursor: pointer;
-  background-color: #ffffff;
+  background-color: var(--ink);
+  box-shadow: var(--shadow-1);
   font-weight: 500;
   font-family: inherit;
-  font-size: 15px;
+  font-size: var(--t-sm);
+  line-height: 1;
+  white-space: nowrap;
   overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
   position: relative;
-  transition: all var(--dur-3) var(--ease);
+  transition: color var(--dur-3) var(--ease), background-color var(--dur-2) var(--ease), border-color var(--dur-2) var(--ease), transform var(--dur-1) var(--ease);
   -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
 }
 
 .vx-subscribe__arrow {
   position: absolute;
   margin-right: 150px;
-  fill: var(--ink);
-  transition: all var(--dur-3) var(--ease);
+  fill: var(--ink-inverse);
+  transition: margin var(--dur-3) var(--ease);
 }
 
-.vx-subscribe:active .vx-subscribe__icon {
-  transform: scale(1.3);
+.vx-subscribe__field:active .vx-subscribe__icon {
+  transform: translateY(-50%) scale(1.3);
 }
 
-@media (hover: hover) {
+@media (any-hover: hover) {
   .vx-subscribe__btn:hover:not(:disabled) {
-    color: white;
+    color: transparent;
+    background-color: var(--ink-hover);
+    border-color: var(--ink-hover);
   }
 
   .vx-subscribe__btn:hover:not(:disabled) .vx-subscribe__arrow {
@@ -103,9 +130,11 @@
 }
 
 .vx-subscribe__btn:focus-visible {
-  outline: 2px solid var(--veil-6);
+  outline: var(--focus-outline);
   outline-offset: 2px;
-  color: white;
+  box-shadow: var(--shadow-1), var(--focus-ring);
+  border-radius: var(--r-pill);
+  color: transparent;
 }
 
 .vx-subscribe__btn:focus-visible .vx-subscribe__arrow {
@@ -139,19 +168,29 @@
 }
 
 .vx-subscribe__btn:active:not(:disabled) {
-  transform: scale(0.9);
+  background-color: var(--ink-hover);
+  border-color: var(--ink-hover);
+  transform: scale(0.96);
+  transition-duration: var(--dur-0);
 }
 
 .vx-subscribe__btn:disabled {
   cursor: not-allowed;
-  background-color: rgba(255, 255, 255, 0.72);
-  color: rgba(11, 22, 48, 0.6);
+  background-color: var(--disabled-fill);
+  border-color: var(--disabled-fill);
+  color: var(--disabled-ink);
+  box-shadow: none;
+}
+
+.vx-subscribe__btn:disabled .vx-subscribe__arrow {
+  fill: var(--disabled-ink);
 }
 
 .vx-subscribe[data-pending] .vx-subscribe__btn {
   cursor: progress;
-  background-color: #ffffff;
-  color: var(--ink);
+  background-color: var(--ink);
+  border-color: var(--ink);
+  color: var(--ink-inverse);
 }
 
 .vx-subscribe[data-pending] .vx-subscribe__arrow {
@@ -162,8 +201,8 @@
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  border: 2px solid rgba(11, 22, 48, 0.2);
-  border-top-color: var(--ink);
+  border: 2px solid currentColor;
+  border-right-color: transparent;
   animation: vx-subscribe-spin var(--dur-loop) linear infinite;
 }
 
@@ -174,16 +213,8 @@
 }
 
 @media (max-width: 420px) {
-  .vx-subscribe__icon {
-    width: 24px;
-    margin-left: 6px;
-  }
-
-  .vx-subscribe__input {
-    padding-left: 10px;
-  }
-
   .vx-subscribe__btn {
-    padding: 0 14px;
+    min-width: 0;
+    padding: 0 16px;
   }
 }

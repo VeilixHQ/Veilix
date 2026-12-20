@@ -1,26 +1,69 @@
 'use client'
 import { useEffect, useId, useRef, useState } from 'react'
 import Link from 'next/link'
-import Image from 'next/image'
-import { usePathname } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
 import { ArrowRight, Check, ChevronDown } from 'lucide-react'
 import { Lang, Translations } from '@/lib/translations'
 import { startHref } from '@/lib/launch'
+import { localizedHref, switchTarget } from '@/lib/i18n-routes'
 import { useSignupOpen } from '@/hooks/useSignupOpen'
+import { useDocumentTitle } from '@/hooks/useLang'
 import { BackButton, ButtonLink, Logo, Popover } from '@/components/ui'
 
-const FLAGS: Record<Lang, string> = { fr: '/flag-fr.svg', en: '/flag-en.svg' }
+function Flag({ lang }: { lang: Lang }) {
+  const id = useId()
+  if (lang === 'fr') {
+    return (
+      <svg className="lang-flag" viewBox="0 0 3 2" preserveAspectRatio="none" aria-hidden>
+        <rect width="1" height="2" fill="#002654" />
+        <rect x="1" width="1" height="2" fill="#ffffff" />
+        <rect x="2" width="1" height="2" fill="#ce1126" />
+      </svg>
+    )
+  }
+  return (
+    <svg className="lang-flag" viewBox="0 0 60 30" preserveAspectRatio="xMidYMid slice" aria-hidden>
+      <clipPath id={`${id}-t`}><path d="M30,15 h30 v15 z v15 h-30 z h-30 v-15 z v-15 h30 z" /></clipPath>
+      <rect width="60" height="30" fill="#012169" />
+      <path d="M0,0 L60,30 M60,0 L0,30" stroke="#ffffff" strokeWidth="6" />
+      <path d="M0,0 L60,30 M60,0 L0,30" clipPath={`url(#${id}-t)`} stroke="#c8102e" strokeWidth="4" />
+      <path d="M30,0 v30 M0,15 h60" stroke="#ffffff" strokeWidth="10" />
+      <path d="M30,0 v30 M0,15 h60" stroke="#c8102e" strokeWidth="6" />
+    </svg>
+  )
+}
+
 const LANG_NAMES: Record<Lang, string> = { fr: 'Français', en: 'English' }
 const CURRENT_LANG: Record<Lang, (label: string) => string> = { fr: label => `, ${label}\u00a0: français`, en: label => `, ${label}: English` }
 
-export function LangSwitcher({ lang, setLang, label = 'Langue' }: { lang: Lang; setLang: (l: Lang) => void; label?: string }) {
+function declaredAlternate(target: Lang): string | null {
+  const link = document.querySelector<HTMLLinkElement>(target === 'en' ? 'link[rel="alternate"][hreflang="en"]' : 'link[rel="alternate"][hreflang^="fr"]')
+  if (!link) return null
+  try {
+    return new URL(link.href).pathname
+  } catch {
+    return null
+  }
+}
+
+export function LangSwitcher({ lang, setLang, label = 'Langue', alternateHref, onOpen }: { lang: Lang; setLang: (l: Lang) => void; label?: string; alternateHref?: string; onOpen?: () => void }) {
+  const pathname = usePathname() ?? '/'
+  const router = useRouter()
+  useDocumentTitle(lang)
+
+  const choose = (next: Lang) => {
+    setLang(next)
+    const target = switchTarget(pathname, next, alternateHref ?? declaredAlternate(next))
+    if (target) router.push(`${target}${window.location.hash}`)
+  }
+
   return (
     <Popover
       label={label}
       width={168}
       trigger={props => (
-        <button type="button" className="site-nav__lang" {...props}>
-          <Image src={FLAGS[lang]} alt="" width={16} height={12} className="lang-flag" />
+        <button type="button" className="site-nav__lang" {...props} onClick={() => { onOpen?.(); props.onClick() }}>
+          <Flag lang={lang} />
           <span>{lang.toUpperCase()}</span>
           <span className="sr-only">{CURRENT_LANG[lang](label.toLowerCase())}</span>
           <ChevronDown aria-hidden size={14} />
@@ -30,8 +73,8 @@ export function LangSwitcher({ lang, setLang, label = 'Langue' }: { lang: Lang; 
       {close => (
         <>
           {(['fr', 'en'] as Lang[]).map(l => (
-            <button key={l} type="button" role="menuitem" className="ui-menu-item" lang={l} onClick={() => { setLang(l); close() }}>
-              <Image src={FLAGS[l]} alt="" width={16} height={12} className="lang-flag" />
+            <button key={l} type="button" role="menuitem" className="ui-menu-item" lang={l} onClick={() => { close(); choose(l) }}>
+              <Flag lang={l} />
               <span className="lang-name">{LANG_NAMES[l]}</span>
               {l === lang && <Check aria-hidden />}
             </button>
@@ -47,12 +90,12 @@ interface SiteNavProps {
   lang: Lang
   setLang: (l: Lang) => void
   mode?: 'public' | 'auth' | 'app'
-  hideNavLinks?: boolean
   showLang?: boolean
   rightSlot?: React.ReactNode
+  alternateHref?: string
 }
 
-export function SiteNav({ t, lang, setLang, mode = 'public', hideNavLinks = false, showLang = true, rightSlot }: SiteNavProps) {
+export function SiteNav({ t, lang, setLang, mode = 'public', showLang = true, rightSlot, alternateHref }: SiteNavProps) {
   const signupOpen = useSignupOpen()
   const pathname = usePathname()
   const headerRef = useRef<HTMLElement>(null)
@@ -101,12 +144,12 @@ export function SiteNav({ t, lang, setLang, mode = 'public', hideNavLinks = fals
     { href: '/securite', label: t.nav.security },
     { href: '/pricing', label: t.nav.pricing },
     { href: '/faq', label: t.nav.faq },
-  ]
+  ].map(l => ({ ...l, href: localizedHref(l.href, lang) }))
   const appLinks = [
     { href: '/dashboard', label: t.nav.aliases },
     { href: '/settings', label: t.nav.settings },
   ]
-  const links = mode === 'public' && !hideNavLinks ? publicLinks : mode === 'app' ? appLinks : []
+  const links = mode === 'public' ? publicLinks : mode === 'app' ? appLinks : []
   const startLabel = signupOpen ? t.nav.start : t.waitlist.nav
   const isCurrent = (href: string) => !href.includes('#') && pathname === href
   const hasSheet = links.length > 0 || mode === 'public'
@@ -115,7 +158,7 @@ export function SiteNav({ t, lang, setLang, mode = 'public', hideNavLinks = fals
     <header ref={headerRef} className="site-nav" data-mode={mode} data-menu={menuOpen || undefined}>
       <nav className="site-nav__bar" aria-label={t.nav.main}>
         <div className="site-nav__start">
-          <Logo href={mode === 'app' ? '/dashboard' : '/'} lang={lang} />
+          <Logo href={mode === 'app' ? '/dashboard' : localizedHref('/', lang)} lang={lang} />
           {links.length > 0 && (
             <ul className="site-nav__links">
               {links.map(l => (
@@ -127,14 +170,14 @@ export function SiteNav({ t, lang, setLang, mode = 'public', hideNavLinks = fals
           )}
         </div>
         <div className="site-nav__right">
-          {showLang && mode !== 'app' && <LangSwitcher lang={lang} setLang={setLang} label={t.nav.language} />}
+          {showLang && <LangSwitcher lang={lang} setLang={setLang} label={t.nav.language} alternateHref={alternateHref} onOpen={() => setMenuOpen(false)} />}
           {mode === 'public' && (
             <>
               <ButtonLink href="/access?mode=restore" variant="nav" size="sm" action="login" className="site-nav__login">{t.nav.login}</ButtonLink>
               <ButtonLink href={startHref(signupOpen)} size="sm" className="site-nav__cta">{startLabel}</ButtonLink>
             </>
           )}
-          {mode === 'auth' && <BackButton href="/" size="sm" label={t.nav.back} />}
+          {mode === 'auth' && <BackButton href={localizedHref('/', lang)} size="sm" label={t.nav.back} />}
           {mode === 'app' && rightSlot}
           {hasSheet && (
             <button

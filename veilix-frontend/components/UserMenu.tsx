@@ -75,12 +75,13 @@ export function UserMenu({ plan, lang = 'fr' }: Props) {
           onClose={() => setWarnRecovery(false)}
           closeLabel={APP[lang].common.close}
           description={text.warnText}
-        >
-          <div className="modal-actions">
-            <ButtonLink href="/settings?onglet=securite" action="add" block>{text.addRecovery}</ButtonLink>
-            <Button variant="danger" action="logout" block onClick={logout}>{text.logoutAnyway}</Button>
-          </div>
-        </Modal>
+          footer={(
+            <>
+              <Button variant="danger" action="logout" onClick={logout}>{text.logoutAnyway}</Button>
+              <ButtonLink href="/settings?onglet=securite" action="add">{text.addRecovery}</ButtonLink>
+            </>
+          )}
+        />
       )}
     </>
   )

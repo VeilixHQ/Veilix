@@ -1,7 +1,8 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { ContentShell } from '@/components/content/ContentShell'
-import { CATEGORY_LABELS_EN, formatDate, getAllPosts } from '@/lib/blog'
+import { CATEGORY_LABELS_EN, formatDate, getAllPosts, getEnglishVersion } from '@/lib/blog'
+import { localizedHref } from '@/lib/i18n-routes'
 import { SITE_URL, pageMetadata } from '@/lib/seo'
 import { JsonLd } from '@/components/JsonLd'
 
@@ -18,6 +19,7 @@ export const metadata: Metadata = {
 
 export default function EnglishBlogIndex() {
   const posts = getAllPosts('en')
+  const anonymous = getEnglishVersion('envoyer-un-mail-anonyme')
   const jsonLd = {
     '@context': 'https://schema.org',
     '@type': 'Blog',
@@ -36,9 +38,10 @@ export default function EnglishBlogIndex() {
       <h1>Data breaches, hacks and email protection</h1>
       <p className="lead">Each article breaks down a real breach or attack from its official sources, explains what was exposed and gives concrete steps to protect your personal email address.</p>
       <p>We only publish when real news calls for it, never filler. Prefer French? Read the <Link href="/blog" hrefLang="fr">French edition</Link>.</p>
+      <p>Our practical guides: <Link href={localizedHref('/adresse-mail-piratee', 'en')}>find out if your email address has been hacked</Link>, <Link href={localizedHref('/mot-de-passe-compromis', 'en')}>check whether a password is compromised</Link> and <Link href={localizedHref('/email-jetable', 'en')}>choose between a disposable email and an alias</Link>.{anonymous && <> To write without revealing your address, read our guide to <Link href={`/en/blog/${anonymous.slug}`}>sending an anonymous email</Link>.</>} To check our commitments, see the <Link href={localizedHref('/faits-verifies', 'en')}>verified facts</Link> page.</p>
 
       {posts.length === 0 ? (
-        <p>The first English articles are on their way. In the meantime, learn <Link href="/alias-email-anonyme">how an anonymous email alias works</Link>.</p>
+        <p>The first English articles are on their way. In the meantime, learn <Link href={localizedHref('/alias-email-anonyme', 'en')}>how an anonymous email alias works</Link>.</p>
       ) : (
         <div className="blog-list">
           {posts.map(post => (

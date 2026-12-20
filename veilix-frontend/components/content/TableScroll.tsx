@@ -8,7 +8,7 @@ export function TableScroll({ label, children }: { label: string; children: Reac
   useEffect(() => {
     const element = ref.current
     if (!element) return
-    const observer = new ResizeObserver(() => setScrollable(element.scrollWidth > element.clientWidth + 1))
+    const observer = new ResizeObserver(() => setScrollable(element.scrollWidth > element.clientWidth + 1 || element.scrollHeight > element.clientHeight + 1))
     observer.observe(element)
     return () => observer.disconnect()
   }, [])

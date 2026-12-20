@@ -1,12 +1,12 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import { Activity, ArrowRight, CodeXml, GitBranch, Star } from 'lucide-react'
+import { ArrowRight, GitBranch, Star } from 'lucide-react'
 import type { HomeText } from '@/lib/translations-home'
 import { T } from '@/lib/translations'
 import { STATUS_PAGE_URL, STATUS_TEXT } from '@/lib/status'
 import { useServiceStatus } from '@/hooks/useServiceStatus'
-import { ButtonLink, Container } from '@/components/ui'
+import { Container } from '@/components/ui'
 
 const REPO_URL = 'https://github.com/VeilixHQ/Veilix'
 
@@ -55,7 +55,7 @@ export function Proofs({ text, lang }: { text: HomeText['proofs']; lang: 'fr' | 
             <li key={item.l}>
               <span className="figures__n">{item.n}</span>
               <span className="figures__l">{item.l}</span>
-              <Link href={item.href} className="figures__src" aria-label={`${text.verify} : ${item.n} ${item.l}`}>
+              <Link href={item.href} className="figures__src" aria-label={`${text.verify}${lang === 'fr' ? '\u00a0:' : ':'} ${item.n} ${item.l}`}>
                 {text.verify}
                 <ArrowRight aria-hidden />
               </Link>
@@ -64,7 +64,6 @@ export function Proofs({ text, lang }: { text: HomeText['proofs']; lang: 'fr' | 
         </ul>
         <div className="proofs__cards">
           <article className="proofs__card">
-            <span className="proofs__icon" aria-hidden><CodeXml /></span>
             <h3>{text.code.title}</h3>
             <p>{text.code.text}</p>
             <div className="proofs__foot">
@@ -79,7 +78,6 @@ export function Proofs({ text, lang }: { text: HomeText['proofs']; lang: 'fr' | 
             </div>
           </article>
           <article className="proofs__card">
-            <span className="proofs__icon" aria-hidden><Activity /></span>
             <h3>{text.live.title}</h3>
             <p>{text.live.text}</p>
             <div className="proofs__foot">
@@ -95,12 +93,6 @@ export function Proofs({ text, lang }: { text: HomeText['proofs']; lang: 'fr' | 
               </a>
             </div>
           </article>
-        </div>
-        <div className="home-cta">
-          <ButtonLink href={REPO_URL} variant="secondary" action="external">
-            {text.cta}
-            <span className="sr-only"> ({newTab})</span>
-          </ButtonLink>
         </div>
       </Container>
     </section>

@@ -5,19 +5,22 @@ import { FT, errorMessage } from '@/lib/translations-features'
 import type { Lang } from '@/lib/translations'
 import { PackUpsell, isPack } from './shared'
 import { Button, DeleteButton, Switch } from '@/components/ui'
+import { useConfirm } from '@/components/app/Confirm'
+import { APP } from '@/lib/translations-app'
 
 export function PgpPanel({ lang, plan, onToast }: { lang: Lang; plan: string; onToast: (message: string, type: 'success' | 'error' | 'info') => void }) {
   const t = FT[lang].settings
   const [status, setStatus] = useState<PgpStatus | null>(null)
   const [armored, setArmored] = useState('')
   const [busy, setBusy] = useState(false)
+  const [confirm, confirmation] = useConfirm(lang)
+  const ask = APP[lang].confirm.pgpRemove
 
   useEffect(() => {
     let alive = true
     getPgp().then(value => { if (alive) setStatus(value) }).catch(() => { if (alive) setStatus({ configured: false, enabled: false, protect_headers: true, fingerprint: null, user_ids: [], expires_at: null }) })
     return () => { alive = false }
   }, [])
-
 
   async function run(action: () => Promise<PgpStatus>, success?: string) {
     setBusy(true)
@@ -31,6 +34,10 @@ export function PgpPanel({ lang, plan, onToast }: { lang: Lang; plan: string; on
     }
   }
 
+  async function remove() {
+    if (await confirm({ title: ask.title, description: ask.text, confirmLabel: ask.action, tone: 'danger' })) await run(deletePgp, ask.done)
+  }
+
   const fingerprint = status?.fingerprint?.toUpperCase().match(/.{1,4}/g)?.join(' ')
 
   if (!isPack(plan)) {
@@ -40,9 +47,10 @@ export function PgpPanel({ lang, plan, onToast }: { lang: Lang; plan: string; on
         {status?.configured && (
           <div className="ui-panel set-split">
             <span className="set-muted">{t.pgpKept}</span>
-            <DeleteButton size="sm" label={t.pgpRemove} openWidth={150} disabled={busy} onClick={() => { if (window.confirm(t.pgpRemoveConfirm)) run(deletePgp) }} />
+            <DeleteButton size="sm" label={t.pgpRemove} openWidth={150} disabled={busy} onClick={remove} />
           </div>
         )}
+        {confirmation}
       </div>
     )
   }
@@ -91,7 +99,7 @@ export function PgpPanel({ lang, plan, onToast }: { lang: Lang; plan: string; on
           <p id="pgp-protect-headers-desc" className="set-note">{status.protect_headers ? t.pgpProtectHeadersOn : t.pgpProtectHeadersOff}</p>
           <div className="set-actions">
             <Button variant="secondary" size="sm" type="button" disabled={busy} onClick={() => run(() => togglePgp(!status.enabled))}>{status.enabled ? t.pgpPause : t.pgpResume}</Button>
-            <DeleteButton size="sm" label={t.pgpRemove} openWidth={150} disabled={busy} onClick={() => { if (window.confirm(t.pgpRemoveConfirm)) run(deletePgp) }} />
+            <DeleteButton size="sm" label={t.pgpRemove} openWidth={150} disabled={busy} onClick={remove} />
           </div>
         </div>
       ) : (
@@ -108,6 +116,7 @@ export function PgpPanel({ lang, plan, onToast }: { lang: Lang; plan: string; on
           <Button variant="primary" size="sm" action="save" type="submit" disabled={busy || !armored.trim()}>{t.pgpSave}</Button>
         </form>
       )}
+      {confirmation}
     </div>
   )
 }

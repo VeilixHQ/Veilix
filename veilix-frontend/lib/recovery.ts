@@ -204,7 +204,7 @@ export async function createRecoveryFile(keyId: string, label: string): Promise<
     created,
     id: lookupId,
     secret: toBase64Url(secret),
-    help: 'Fichier de récupération Veilix. Importez-le sur https://veilix.fr/access?mode=restore. Gardez-le en lieu sûr\u00a0: il donne accès à votre compte. Inutilisable si vous le révoquez dans Paramètres, Récupération.',
+    help: 'Fichier de récupération Veilix. Importez-le sur https://veilix.fr/access?mode=restore. Gardez-le en lieu sûr\u00a0: il donne accès à votre compte. Inutilisable si vous le révoquez dans Paramètres, Sécurité et accès.',
   }
   const file = new Blob([JSON.stringify(content, null, 2)], { type: 'application/json' })
   return { payload, file, filename: `veilix-recuperation-${created.slice(0, 10)}.json` }

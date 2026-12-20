@@ -32,6 +32,7 @@ const ROW_TEXT = {
     to: (email: string) => `vers ${email}`,
     resend: 'Renvoyer le lien',
     toggle: (active: boolean, alias: string) => `${active ? 'Désactiver' : 'Activer'} ${alias}`,
+    colon: '\u00a0: ',
   },
   en: {
     noteError: 'Note not saved. Check your connection and try again.',
@@ -51,6 +52,7 @@ const ROW_TEXT = {
     to: (email: string) => `to ${email}`,
     resend: 'Resend link',
     toggle: (active: boolean, alias: string) => `${active ? 'Disable' : 'Enable'} ${alias}`,
+    colon: ': ',
   },
 } as const
 
@@ -167,15 +169,17 @@ export function AliasRow({ alias, copied, highlighted, leaving, busy, showDestin
   }, [highlighted])
 
   return (
-    <li ref={rowRef} className="alias-row alias-row--compact" data-status={alias.status} data-new={highlighted || undefined} data-leaving={leaving || undefined}>
+    <li ref={rowRef} className="alias-row" data-status={alias.status} data-new={highlighted || undefined} data-leaving={leaving || undefined}>
       <div className="alias-row__main">
         <div className="alias-row__top">
-          <span className="alias-row__addr">{alias.alias_email}</span>
-          <button type="button" className="ui-copy" data-copied={copied} onClick={onCopy} aria-label={text.copy(alias.alias_email)}>
-            <span className="ui-swap" aria-hidden><Copy /><Check /></span>
-            <span>{copied ? text.copied : text.copyText}</span>
-          </button>
-          {alias.status === 'pending' && <Status tone="warn">{text.pending}</Status>}
+          <span className="alias-row__addr" title={alias.alias_email}>{alias.alias_email}</span>
+          <span className="alias-row__tags">
+            <button type="button" className="ui-copy" data-copied={copied} onClick={onCopy} aria-label={text.copy(alias.alias_email)}>
+              <span className="ui-swap" aria-hidden><Copy /><Check /></span>
+              <span>{copied ? text.copied : text.copyText}</span>
+            </button>
+            {alias.status === 'pending' && <Status tone="warn">{text.pending}</Status>}
+          </span>
         </div>
         <NoteField alias={alias} onToast={onToast} onSaved={onNoteSaved} lang={lang} saveNote={saveNote} />
         <div className="alias-row__meta">
@@ -186,19 +190,24 @@ export function AliasRow({ alias, copied, highlighted, leaving, busy, showDestin
         {alias.leak_detected_at && (
           <div className="alias-row__leak alias-row__leak--warn">
             <ShieldAlert aria-hidden />
-            <span><strong>{ft.dashboard.leak}</strong> : {ft.dashboard.leakTitle}</span>
+            <span><strong>{ft.dashboard.leak}</strong>{text.colon}{ft.dashboard.leakTitle}</span>
             <button type="button" onClick={onDismissLeak}>{ft.dashboard.dismiss}</button>
           </div>
         )}
       </div>
-      <div className="alias-row__actions">
-        {alias.status === 'pending' ? (
+      {alias.status === 'pending' && (
+        <div className="alias-row__resend">
           <Button variant="secondary" size="sm" action="send" onClick={onResend}>{text.resend}</Button>
-        ) : (
-          <Switch id={`alias-toggle-${alias.id}`} size="sm" checked={isActive} busy={busy} onChange={onToggle} label={text.toggle(isActive, alias.alias_email)} />
-        )}
-        {showMenu && <RowMenu alias={alias} onSenders={onSenders} onDelete={onDelete} lang={lang} />}
-      </div>
+        </div>
+      )}
+      {(alias.status !== 'pending' || showMenu) && (
+        <div className="alias-row__actions">
+          {alias.status !== 'pending' && (
+            <Switch id={`alias-toggle-${alias.id}`} size="sm" checked={isActive} busy={busy} onChange={onToggle} label={text.toggle(isActive, alias.alias_email)} />
+          )}
+          {showMenu && <RowMenu alias={alias} onSenders={onSenders} onDelete={onDelete} lang={lang} />}
+        </div>
+      )}
     </li>
   )
 }

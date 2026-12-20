@@ -23,11 +23,9 @@ export function SessionExpiredModal({ reason = 'idle', lang = 'fr' }: Props) {
     <Modal
       title={title}
       onClose={handleClose}
-      maxWidth={380}
       closeLabel={text.common.close}
       description={description}
-    >
-      <Button variant="primary" size="lg" action="login" onClick={handleClose} block>{text.session.signIn}</Button>
-    </Modal>
+      footer={<Button variant="primary" action="login" onClick={handleClose}>{text.session.signIn}</Button>}
+    />
   )
 }

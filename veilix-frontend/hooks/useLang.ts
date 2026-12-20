@@ -1,6 +1,8 @@
 'use client'
 import { useCallback, useEffect, useSyncExternalStore } from 'react'
-import type { Lang } from '@/lib/translations'
+import { usePathname } from 'next/navigation'
+import { PAGE_TITLES, type Lang } from '@/lib/translations'
+import { routeLang } from '@/lib/i18n-routes'
 
 const STORAGE_KEY = 'veilix_lang'
 const listeners = new Set<() => void>()
@@ -11,6 +13,14 @@ function read(): Lang {
   } catch {
     return 'fr'
   }
+}
+
+function write(next: Lang) {
+  try {
+    window.localStorage.setItem(STORAGE_KEY, next)
+  } catch {
+  }
+  listeners.forEach(notify => notify())
 }
 
 function subscribe(listener: () => void) {
@@ -24,16 +34,41 @@ function subscribe(listener: () => void) {
 }
 
 export function useLang(): [Lang, (lang: Lang) => void] {
-  const lang = useSyncExternalStore(subscribe, read, () => 'fr' as Lang)
-  const setLang = useCallback((next: Lang) => {
-    try {
-      window.localStorage.setItem(STORAGE_KEY, next)
-    } catch {
-    }
-    listeners.forEach(notify => notify())
-  }, [])
+  const pathname = usePathname()
+  const forced = routeLang(pathname ?? '/')
+  const stored = useSyncExternalStore(subscribe, read, () => 'fr' as Lang)
+  const lang = forced ?? stored
+  const setLang = useCallback((next: Lang) => write(next), [])
+  useEffect(() => {
+    if (forced && read() !== forced) write(forced)
+  }, [forced])
   useEffect(() => {
     document.documentElement.lang = lang
   }, [lang])
   return [lang, setLang]
+}
+
+const squash = (text: string) => text.replace(/\s+/g, ' ').trim()
+
+function translatedTitle(current: string, lang: Lang): string | null {
+  const key = squash(current)
+  const entry = PAGE_TITLES.find(t => squash(t.fr) === key || squash(t.en) === key)
+  if (!entry) return null
+  return squash(entry[lang]) === key ? null : entry[lang]
+}
+
+export function useDocumentTitle(lang: Lang) {
+  const pathname = usePathname() ?? '/'
+  const routed = routeLang(pathname) !== null
+  useEffect(() => {
+    if (routed) return
+    const apply = () => {
+      const next = translatedTitle(document.title, lang)
+      if (next) document.title = next
+    }
+    apply()
+    const observer = new MutationObserver(apply)
+    observer.observe(document.head, { childList: true, subtree: true, characterData: true })
+    return () => observer.disconnect()
+  }, [lang, routed, pathname])
 }

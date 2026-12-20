@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { ApiError, joinLaunchList } from '@/lib/api'
 import { EMAIL_PATTERN } from '@/lib/beta'
 
-export function useLaunchSignup() {
+export function useLaunchSignup(messages: { tooMany: string; invalidEmail: string; unreachable: string }) {
   const [email, setEmail] = useState('')
   const [website, setWebsite] = useState('')
   const [accepted, setAccepted] = useState(false)
@@ -26,11 +26,11 @@ export function useLaunchSignup() {
       setSent(true)
     } catch (err) {
       if (err instanceof ApiError && err.status === 429) {
-        setError('Trop de tentatives depuis votre connexion. Réessayez dans une heure.')
+        setError(messages.tooMany)
       } else if (err instanceof ApiError && (err.status === 400 || err.status === 409 || err.status === 422)) {
-        setError(err.status === 422 ? 'Adresse e-mail invalide.' : err.message)
+        setError(err.status === 422 ? messages.invalidEmail : err.message)
       } else {
-        setError('Serveur inaccessible. Réessayez plus tard.')
+        setError(messages.unreachable)
       }
     } finally {
       setSending(false)

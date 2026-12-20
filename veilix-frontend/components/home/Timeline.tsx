@@ -1,6 +1,6 @@
 'use client'
 import { useEffect, useRef } from 'react'
-import { ArrowDown, ArrowRight, Ban, FileKey, Globe, Inbox, Paperclip, Reply, ShieldAlert, Sparkles } from 'lucide-react'
+import { ArrowDown, ArrowRight, AtSign, Ban, Check, FileKey, Globe, Inbox, Paperclip, Reply, Sparkles } from 'lucide-react'
 import type { HomeText } from '@/lib/translations-home'
 import { ButtonLink, Container, LogoMark } from '@/components/ui'
 
@@ -52,8 +52,16 @@ function Illustration({ kind, art }: { kind: string; art: Art }) {
     case 'alert':
       return (
         <div className="tl-art">
-          <div className="tl-art__toast"><ShieldAlert aria-hidden /><div><strong>{art.alertTitle}</strong><span>{art.alertText}</span></div></div>
-          <div className="tl-art__toast tl-art__toast--ghost" aria-hidden><ShieldAlert /><div><strong>{art.alertTitle}</strong><span>{art.alertText}</span></div></div>
+          <div className="tl-art__toast"><div><strong>{art.alertTitle}</strong><span>{art.alertText}</span></div></div>
+          <div className="tl-art__toast tl-art__toast--ghost" aria-hidden><div><strong>{art.alertTitle}</strong><span>{art.alertText}</span></div></div>
+        </div>
+      )
+    case 'domain':
+      return (
+        <div className="tl-art">
+          <div className="tl-art__row"><span className="tl-art__small"><AtSign aria-hidden /><span className="mono">camille.example</span></span><span className="tl-art__badge tl-art__badge--ok">{art.catchAll}</span></div>
+          <div className="tl-art__alias mono">boutique<wbr />@camille.example</div>
+          <div className="tl-art__file"><Check aria-hidden />{art.newAlias}</div>
         </div>
       )
     default:

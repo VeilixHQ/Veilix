@@ -1,0 +1,355 @@
+import Link from 'next/link'
+import { localizedHref } from '@/lib/i18n-routes'
+
+const en = (href: string) => localizedHref(href, 'en')
+
+export const TRANSPARENCE_PATH = '/transparence'
+export const TRANSPARENCE_UPDATED = '2026-12-18'
+
+const fr = {
+  meta: { title: 'Transparence\u00a0: données conservées et No Logs | Veilix', description: "No Logs, sans mot de passe, anonymat\u00a0: ce que Veilix stocke, chiffre et efface, d’après son code open source. Données, chiffrement, prestataires, CLOUD Act et limites." },
+  articleTitle: 'Transparence\u00a0: ce que Veilix conserve et ne conserve pas',
+  breadcrumb: 'Transparence',
+  tableLabel: 'Tableau : ',
+  faq: [
+    { q: 'Veilix lit-il ou stocke-t-il mes e-mails\u00a0?', a: "Non. Veilix relaie vos messages, il ne les archive pas. Pour pouvoir renvoyer lui-même un message que Scaleway refuserait, il garde une copie chiffrée de chaque message confié à Scaleway le temps du transit\u00a0: elle est effacée dès que la remise est confirmée, au plus tard après 10 minutes, et n’entre jamais dans les sauvegardes. Un message qui ne peut pas être remis tout de suite attend dans la file d’attente de notre serveur de messagerie, 2 jours au plus, et peut alors figurer dans une sauvegarde chiffrée. Ni le contenu, ni l’objet, ni l’historique de vos messages ne sont conservés." },
+    { q: "Que signifie «\u00a0No Logs\u00a0» chez Veilix\u00a0?", a: "Veilix ne tient aucun journal de vos e-mails\u00a0: pas d’historique des messages, pas de contenu archivé, pas d’adresse IP de visiteur en clair. Comme tout serveur, il tient des journaux techniques, effacés après 7 jours au plus\u00a0: ceux de l’API et du site notent des erreurs et des types d’événements, sans contenu ni adresse IP, et masquent les adresses e-mail\u00a0; ceux du serveur de messagerie se limitent à ses erreurs. Sont conservés\u00a0: trois compteurs par alias (messages transférés, bloqués et non remis), des empreintes techniques à durée limitée et, pour les réponses et le signalement des expéditeurs inhabituels, l’adresse chiffrée de chaque expéditeur authentifié de l’alias et l’empreinte de son domaine, sans aucune date, effacées avec l’alias." },
+    { q: 'Veilix connaît-il mon adresse e-mail personnelle\u00a0?', a: "Oui, il en a besoin pour vous relayer les messages, y compris quand vous n’êtes pas connecté. Elle est chiffrée en AES-256-GCM dans la base de données avec une clé propre à votre compte, et n’est déchiffrée qu’au moment du relais, le temps de la remise. C’est un chiffrement au repos, pas un chiffrement «\u00a0zéro connaissance\u00a0»\u00a0: le serveur en fonctionnement peut la lire, et une image complète de son disque contient les accès nécessaires pour la déchiffrer." },
+    { q: 'Veilix est-il soumis au CLOUD Act\u00a0?', a: "Pas pour vos e-mails. Le serveur et la messagerie (Hetzner, société allemande), l’envoi des e-mails et la clé maîtresse (Scaleway, société française) ne relèvent pas du droit américain. Depuis le 13 décembre 2026, Veilix ne confie plus aucun e-mail à un prestataire américain\u00a0; votre propre messagerie peut l’être, si vous utilisez Gmail ou Outlook. Seul Stripe, qui traitera les paiements, est une société américaine, que la loi américaine peut contraindre à livrer des données qu’elle traite, même en Europe\u00a0: Veilix ne revendique donc pas de souveraineté complète." },
+    { q: 'Comment supprimer toutes mes données\u00a0?', a: "Depuis Paramètres, Données et compte, la suppression du compte efface votre clé, vos alias, vos adresses de destination et les données associées. Elles disparaissent immédiatement de la base de données, puis des sauvegardes chiffrées au plus tard 15 jours après." },
+  ],
+  h1: 'Transparence\u00a0: ce que Veilix conserve, et ce qu’il ne conserve pas',
+  lead: 'Veilix relaie vos e-mails sans les lire ni les archiver, et ne tient aucun journal de vos messages. Pour faire fonctionner vos alias, il garde le strict nécessaire, chiffré ou réduit à une empreinte dès que c’est possible.',
+  intro: 'Cette page détaille chacune de ces données d’après le code source de Veilix, publié sous licence AGPL-3.0. Elle précise aussi ce que voient nos prestataires et les limites propres au protocole e-mail.',
+  factsPointer: <>Les faits les plus souvent mal rapportés sur Veilix (code ouvert, chiffrement PGP, hébergement) sont réunis sur la page <Link href="/faits-verifies">Faits vérifiés</Link>.</>,
+  commitments: { title: 'Ce que veulent dire nos engagements' },
+  noLogs: {
+    title: <>No Logs&nbsp;: aucun journal de vos e-mails</>,
+    body: (
+      <>
+        <p>Veilix n’enregistre pas l’historique de vos messages et n’archive pas leur contenu&nbsp;: ni objet, ni liste des e-mails reçus. Chaque message confié à Scaleway a une copie de secours, chiffrée le temps du transit, effacée dès que la remise est confirmée et au plus tard après 10 minutes&nbsp;; elle n’entre jamais dans les sauvegardes. Le journal d’accès du serveur est désactivé. Les journaux techniques de l’API et du site notent des erreurs et des types d’événements, par exemple «&nbsp;message refusé&nbsp;», sans contenu ni adresse IP, et masquent les adresses e-mail. Ceux du serveur de messagerie se limitent à ses erreurs, et il n’envoie aucun rapport à des tiers. Tous les journaux du serveur sont effacés après 7 jours au plus.</p>
+        <p>Ce qui est conservé&nbsp;: trois <strong>compteurs</strong> par alias (messages transférés, bloqués et non remis), la date d’une fuite détectée, et des <strong>empreintes techniques</strong> effacées automatiquement, comme l’empreinte anti-doublon de chaque message reçu, à l’heure près, gardée 3 jours. Pour que vous puissiez répondre depuis un alias, Veilix garde l’<strong>adresse chiffrée de chaque expéditeur authentifié</strong> qui lui écrit&nbsp;; pour signaler un expéditeur inhabituel, l’<strong>empreinte du domaine de chaque expéditeur</strong>. Ni l’une ni l’autre ne porte de date&nbsp;: seul leur ordre d’enregistrement reste déductible. Ces données sont effacées avec l’alias (détail ci-dessous).</p>
+      </>
+    ),
+  },
+  noAccount: {
+    title: <>No Account&nbsp;: ni identifiant ni mot de passe</>,
+    body: (
+      <>
+        <p>Votre accès repose sur une clé cryptographique générée dans votre navigateur, avec une phrase de récupération de 12 mots (norme BIP39). Cette phrase n’est jamais envoyée à Veilix. Le serveur ne conserve qu’une <strong>empreinte SHA-256</strong> de l’identifiant de votre clé.</p>
+        <p>Pendant la bêta, une <strong>adresse e-mail de contact</strong> est demandée à l’inscription. Elle sert <strong>uniquement à vous écrire au sujet de votre compte</strong>&nbsp;: la bêta (code d’accès, informations sur le test), le paiement, les alertes sur vos domaines personnalisés et l’avis de renouvellement de votre clé. Pendant la bêta, elle apparaît aussi dans la liste des testeurs consultée par l’équipe Veilix. Elle est chiffrée et ne sert jamais d’identifiant de connexion.</p>
+        <p>Pour retrouver votre accès sur un nouvel appareil, vous choisissez un ou plusieurs moyens, tous sans mot de passe&nbsp;:</p>
+        <ul>
+          <li>une <strong>passkey</strong> (Face ID, empreinte, Windows Hello, clé de sécurité). Votre appareil en tire un secret (extension WebAuthn PRF) qui chiffre votre clé Veilix avant tout envoi&nbsp;;</li>
+          <li>un <strong>fichier de récupération</strong>, qui contient le secret de déchiffrement&nbsp;;</li>
+          <li>la <strong>phrase de 12 mots</strong> (norme BIP39), qui ne quitte jamais votre navigateur.</li>
+        </ul>
+        <p>Pour la passkey et le fichier, le serveur ne garde qu’un <strong>bloc chiffré</strong> qu’il ne peut pas ouvrir, retrouvé par une empreinte SHA-256. Vous pouvez révoquer chaque moyen depuis Paramètres, Sécurité et accès. Il n’existe <strong>pas de récupération par e-mail</strong>&nbsp;: si vous perdez tous vos moyens, Veilix ne peut pas restaurer votre accès.</p>
+      </>
+    ),
+  },
+  encryption: {
+    title: <>Chiffré au repos, pas «&nbsp;zéro connaissance&nbsp;»</>,
+    body: (
+      <>
+        <p>Veilix doit relayer vos e-mails même quand vous n’êtes pas connecté. Le serveur doit donc pouvoir lire votre adresse de destination à tout moment&nbsp;: un chiffrement que seul votre navigateur saurait ouvrir rendrait le relais impossible. Nous parlons donc de <strong>données chiffrées au repos</strong>, et non de chiffrement de bout en bout ou «&nbsp;zéro connaissance&nbsp;».</p>
+        <p>Concrètement, chaque compte possède <strong>sa propre clé de chiffrement</strong> (AES-256-GCM), qui protège ses adresses de destination, son adresse de contact, ses expéditeurs bloqués, ses correspondants et sa clé PGP publique. Cette clé de compte est elle-même chiffrée par une clé maîtresse, gardée hors de la base de données. Une copie volée de la base ne suffit donc pas à lire les adresses, et le chiffré d’un compte ne s’ouvre pas avec la clé d’un autre.</p>
+        <p>La limite, en toute honnêteté&nbsp;: un attaquant qui prendrait le contrôle du serveur <em>en fonctionnement</em> pourrait demander le déchiffrement des adresses, comme le fait le relais. La clé maîtresse n’est pas sur le serveur&nbsp;: elle reste dans Scaleway Key Manager, un service de gestion de clés d’une société française, à Paris. Le serveur lui demande de déchiffrer la clé d’un compte quand il en a besoin, et ne peut pas l’exporter. Une copie de la base de données ou d’une sauvegarde ne suffit donc pas à lire les adresses&nbsp;: les secrets du serveur sont sauvegardés à part, chiffrés pour une autre clé. En revanche, le serveur garde sur son disque les clés et les accès dont le service a besoin pour fonctionner&nbsp;: quelqu’un qui contrôle le serveur en fonctionnement, ou qui obtient une image complète de son disque, en dispose aussi.</p>
+      </>
+    ),
+  },
+  anonymity: {
+    title: <>Anonymat&nbsp;: ce que voient les sites</>,
+    body: <p>Un site ne voit que votre alias, par exemple <code>x7k2m9pl4q@alias.veilix.fr</code>. Lorsque vous répondez depuis un alias, votre adresse e-mail personnelle est retirée du message avant son envoi, comme les pièces jointes qui la contiennent et votre signature OpenPGP ou S/MIME&nbsp;; vous êtes alors prévenu. La réponse n’est possible qu’aux expéditeurs authentifiés (SPF, DKIM ou DMARC), et votre réponse n’est relayée que si elle est elle-même authentifiée. Les limites de cet anonymat sont décrites plus bas.</p>,
+  },
+  data: {
+    title: 'Les données conservées, une par une',
+    head: ['Donnée', 'Pourquoi', 'Protection', 'Durée'],
+    rows: [
+      ['Empreinte de votre clé', 'Reconnaître votre compte', 'Empreinte SHA-256, la clé reste dans votre navigateur', "Jusqu’à la suppression du compte"],
+      ['Adresse de contact (bêta)', 'Vous écrire au sujet de votre compte, uniquement\u00a0: bêta, paiement, alertes sur vos domaines, renouvellement de votre clé', 'Chiffrée (AES-256-GCM) avec la clé de votre compte', "Jusqu’à la suppression du compte"],
+      ['Clé de chiffrement de votre compte', 'Chiffrer vos adresses', 'Elle-même chiffrée par la clé maîtresse, gardée hors de la base', "Jusqu’à la suppression du compte"],
+      ['Moyens de récupération (passkey, fichier)', 'Retrouver votre accès sur un nouvel appareil', "Bloc chiffré sur votre appareil, que le serveur ne peut pas ouvrir, et empreinte SHA-256 de l’identifiant", "Jusqu’à leur révocation ou la suppression du compte"],
+      ['Libellés des moyens de récupération', 'Les distinguer dans Paramètres, Sécurité et accès', 'En clair, 64 caractères au plus (le site y inscrit «\u00a0Veilix\u00a0» et la date d’ajout), avec les dates de création et de dernière utilisation', "Jusqu’à leur révocation, au renouvellement de votre clé ou à la suppression du compte"],
+      ['Alias', 'Recevoir les messages', 'En clair, nécessaire au routage', "Jusqu’à la suppression de l’alias ou du compte"],
+      ['Domaines personnalisés', 'Recevoir vos messages sur votre propre domaine et signer vos réponses (DKIM)', 'Nom du domaine en clair, nécessaire au routage. Clé DKIM privée chiffrée avec une clé de service, elle-même protégée par la clé maîtresse. Adresse de destination du catch-all chiffrée (AES-256-GCM) avec la clé de votre compte', "Jusqu’à la suppression du domaine ou du compte"],
+      ["Libellé de l’alias", "Vous aider à l’organiser", 'En clair', "Jusqu’à la suppression de l’alias"],
+      ['Adresses de destination', 'Relayer les messages', 'Chiffrées (AES-256-GCM) avec la clé de votre compte, retrouvées par une empreinte HMAC', "Jusqu’à la suppression de l’alias ou du compte"],
+      ['Compteurs par alias', 'Statistiques\u00a0: messages transférés, bloqués et non remis', "Trois nombres, et la date d’une fuite détectée", "Jusqu’à la suppression de l’alias"],
+      ['Domaines expéditeurs déjà vus', 'Alertes de fuite', "Empreinte HMAC du domaine, jamais l’adresse, sans date", "Jusqu’à la suppression de l’alias"],
+      ['Expéditeurs bloqués', 'Bloquer une adresse ou un domaine', 'Chiffrés, avec empreinte HMAC', "Jusqu’au déblocage ou à la suppression"],
+      ['Expéditeurs à qui vous pouvez répondre', 'Acheminer vos réponses depuis l’alias', 'Adresse chiffrée de chaque expéditeur authentifié, sans date', "Jusqu’à la suppression de l’alias"],
+      ['Clé PGP publique et son empreinte', 'Chiffrer les messages relayés', 'Chiffrées (AES-256-GCM) avec la clé de votre compte', "Jusqu’à son retrait ou la suppression du compte"],
+      ['Clés API', 'Accès programmatique', "Empreinte SHA-256, plus les 12 premiers caractères («\u00a0vlx_\u00a0» et 8 caractères) pour les reconnaître dans la liste, le nom que vous leur donnez, en clair, leur date d’expiration et le jour de leur dernier usage, sans l’heure", "Jusqu’à leur expiration (30, 90 ou 365 jours, au choix), leur révocation, au renouvellement de votre clé ou à la suppression du compte"],
+      ['État de délivrabilité de vos destinations', 'Suspendre les envois vers une adresse qui rejette les messages ou les signale comme indésirables', "Empreinte HMAC de l’adresse, jamais l’adresse", "Jusqu’à la suppression du compte"],
+      ['Domaines qui signalent vos réponses', 'Suspendre un compte dont les réponses sont signalées comme indésirables par plusieurs domaines différents, chaque domaine ne comptant qu’une fois', "Empreinte HMAC du domaine du correspondant, jamais son adresse", "Jusqu’à la suppression du compte"],
+      ['Destinations d’un compte suspendu pour plaintes', 'Empêcher qu’une suppression de compte lève un blocage pour plaintes\u00a0: les réponses envoyées depuis ces adresses restent refusées', "Empreinte HMAC de chaque adresse de destination, jamais l’adresse en clair", 'Sans limite, effaçable sur demande à legal@veilix.fr'],
+      ['Alias supprimés d’un domaine personnalisé', 'Empêcher le catch-all de recréer un alias que vous avez supprimé', "Empreinte HMAC de l’adresse de l’alias", "Jusqu’à la suppression du domaine ou du compte"],
+      ['Dates (création, acceptation des conditions)', 'Fonctionnement et bêta', '-', "Jusqu’à la suppression du compte"],
+      ['Plan, crédits et préférences', 'Fournir le service', '-', "Jusqu’à la suppression du compte"],
+      ['Inscription à la bêta privée', 'Vous inviter', 'Adresse chiffrée', 'Effacée à la fin de la phase de bêta'],
+      ['Inscription à la liste d’attente du lancement', 'Vous prévenir de l’ouverture', 'Adresse chiffrée', 'Effacée dès l’envoi de l’e-mail d’ouverture, ou à tout moment par le lien de désinscription'],
+      ['Compteurs anti-abus', 'Limiter les requêtes abusives', 'Identifiants, dont l’adresse IP, réduits à une empreinte HMAC', '2 jours au maximum'],
+      ['Empreintes des messages reçus', 'Éviter les doublons', 'Empreintes uniquement, à l’heure près, sans objet ni expéditeur', '3 jours au maximum'],
+      ['Copie de secours des messages confiés à Scaleway', 'Renvoyer un message que Scaleway refuserait', 'Chiffrée avec une clé de service, jamais sauvegardée', 'Effacée dès la remise confirmée, au plus tard après 10 minutes'],
+      ['Sauvegardes chiffrées', 'Restaurer le service après une panne', 'Copie de la base de données, sans les copies de secours des messages, et de la file d’attente de la messagerie, chiffrée (age) avec une clé gardée hors du serveur\u00a0; secrets du serveur à part, pour une autre clé', 'Une sauvegarde toutes les heures, conservée 7 jours, plus 7 instantanés quotidiens\u00a0: 15 jours au plus, y compris pour les données supprimées'],
+    ],
+  },
+  never: {
+    title: 'Ce que Veilix ne conserve jamais',
+    body: (
+      <ul>
+        <li>Le <strong>contenu</strong> de vos e-mails et leurs pièces jointes, au-delà du temps de leur remise.</li>
+        <li>L’<strong>historique</strong> des messages&nbsp;: ni leur objet, ni la liste des e-mails reçus. Seule trace, une empreinte anti-doublon par message, à l’heure près, effacée sous 3 jours.</li>
+        <li>Les <strong>adresses IP</strong> des visiteurs en clair.</li>
+        <li>Votre <strong>phrase de récupération</strong>, votre clé en clair, ni le secret de vos passkeys et fichiers de récupération.</li>
+        <li>Un <strong>mot de passe</strong>&nbsp;: il n’y en a pas.</li>
+        <li>Des <strong>cookies de suivi</strong> ou des traceurs publicitaires.</li>
+      </ul>
+    ),
+  },
+  journey: {
+    title: 'Le parcours d’un e-mail',
+    body: (
+      <ol>
+        <li>Un expéditeur écrit à votre alias. Stalwart, notre propre serveur de messagerie à Falkenstein (Allemagne), reçoit le message, refuse les adresses inconnues et vérifie l’expéditeur (SPF, DKIM, DMARC).</li>
+        <li>Stalwart le transmet à l’API de Veilix, sur le même serveur, par un réseau interne, et l’efface de sa file une fois remis. Si le message ne peut pas être remis tout de suite, par exemple parce que l’API est momentanément indisponible ou que la boîte de destination le refuse temporairement, il attend dans la file d’attente de Stalwart, sur le serveur, le temps de sa remise, 2 jours au plus&nbsp;: il peut alors figurer dans une sauvegarde chiffrée. Comme dans toute base de données, les octets d’un message effacé peuvent subsister dans les fichiers de Stalwart jusqu’à leur prochaine réécriture, et donc dans une sauvegarde chiffrée.</li>
+        <li>Veilix retrouve l’alias, applique vos blocages, les contrôles anti-usurpation (SPF, DKIM, DMARC) et anti-spam, puis déchiffre votre adresse de destination, le temps de la remise.</li>
+        <li>Si vous avez ajouté une clé PGP, le message est chiffré (PGP/MIME) avant d’être relayé.</li>
+        <li>Scaleway Transactional Email (Paris) remet la plupart des messages à votre boîte. Notre serveur les remet lui-même, sans Scaleway, quand votre boîte est chez Microsoft (Outlook.com, Hotmail, Live), quand le message contient un format que Scaleway n’accepte pas, et pour les réponses envoyées depuis un domaine personnalisé.</li>
+        <li>Si Scaleway refuse un message à cause de son format, notre serveur le renvoie automatiquement, sans action de votre part. C’est pourquoi Veilix garde une copie chiffrée de chaque message confié à Scaleway, effacée dès que la remise est confirmée, au plus tard après 10 minutes, et jamais sauvegardée. Veilix ne garde ensuite que les compteurs et une empreinte anti-doublon de 3 jours.</li>
+      </ol>
+    ),
+  },
+  providers: {
+    title: 'Nos prestataires et leurs propres journaux',
+    intro: <p>Comme tout service en ligne, Veilix s’appuie sur des prestataires qui tiennent leurs propres journaux techniques. Ils échappent au contrôle direct de Veilix, qui les limite par sa configuration&nbsp;: par exemple, aucun suivi des ouvertures ni des clics n’est ajouté aux messages remis par Scaleway.</p>,
+    head: ['Prestataire', 'Rôle', 'Serveurs', 'Société', 'Ce qu’il peut journaliser'],
+    rows: [
+      ['Hetzner', 'Serveur\u00a0: site, API, base de données, serveur de messagerie (Stalwart) et sauvegardes chiffrées', 'Union européenne (serveur à Falkenstein, Allemagne\u00a0; sauvegardes à Helsinki, Finlande)', 'Allemande', 'Aucun journal des requêtes. Journaux techniques sans contenu ni adresse IP de visiteur, effacés après 7 jours au plus. Sauvegardes chiffrées toutes les heures, conservées 15 jours au plus\u00a0: un message encore en file d’attente au moment d’une sauvegarde y figure, chiffré\u00a0; les copies de secours n’y entrent jamais'],
+      ['Scaleway', 'Clé maîtresse (Key Manager) et remise de la plupart des e-mails relayés (Transactional Email)', 'Union européenne (Paris)', 'Française', 'Demandes de déchiffrement des clés de compte, sans les adresses. Messages le temps de leur remise, et journal d’envoi (expéditeur, destinataire, statut) pour une durée fixée par son offre'],
+      ['Stripe', 'Paiements', 'Selon Stripe', 'Américaine', 'Données de paiement, que Veilix ne voit pas'],
+      ['OVH', 'Nom de domaine et DNS', 'Union européenne', 'Française', 'Résolution DNS'],
+    ],
+  },
+  sovereignty: {
+    title: 'Hébergé en Europe ne veut pas dire souverain',
+    body: (
+      <>
+        <p>Le serveur de Veilix, sa messagerie, l’envoi des e-mails et la clé maîtresse sont chez des sociétés européennes. Stripe, qui traitera les paiements, reste une <strong>société américaine</strong>. Le <strong>CLOUD Act</strong> permet aux autorités américaines d’exiger d’une société américaine les données qu’elle contrôle, où que se trouvent ses serveurs. La localisation des serveurs ne protège donc pas, à elle seule, de cette législation.</p>
+        <p>Ce que cela signifie pour vous, concrètement&nbsp;:</p>
+        <ul>
+          <li><strong>Base de données (Hetzner)</strong>&nbsp;: vos adresses y sont chiffrées avec la clé de votre compte, elle-même protégée par la clé maîtresse conservée chez Scaleway. Ni l’un ni l’autre n’est soumis au CLOUD Act.</li>
+          <li><strong>Acheminement (Stalwart et Scaleway)</strong>&nbsp;: notre serveur de messagerie et Scaleway (ou notre serveur seul, en envoi direct) voient le contenu des e-mails et votre adresse de destination le temps du relais, comme tout service de relais. Aucun des deux n’est soumis au CLOUD Act. Le chiffrement PGP protège le contenu, pas les adresses.</li>
+          <li><strong>Paiements (Stripe)</strong>&nbsp;: Stripe traite vos données de paiement, que Veilix ne voit pas. Il ne voit ni vos alias, ni vos adresses de destination, ni vos e-mails.</li>
+        </ul>
+        <p>Jusqu’au 13 décembre 2026, les e-mails passaient par Mailgun, une société américaine. Ils passent désormais par notre propre serveur de messagerie et par Scaleway, comme prévu à la <Link href="/feuille-de-route">feuille de route</Link>. Le code étant open source, vous pouvez aussi <a href="https://github.com/VeilixHQ/Veilix">héberger Veilix vous-même</a> chez le prestataire de votre choix.</p>
+      </>
+    ),
+  },
+  limits: {
+    title: 'Les limites, en toute honnêteté',
+    body: (
+      <ul>
+        <li><strong>L’e-mail n’est pas chiffré de bout en bout par défaut.</strong> Pendant le relais, notre serveur, Scaleway et votre fournisseur de messagerie traitent le contenu. Le chiffrement PGP, disponible avec le Pack de lancement, chiffre le message avant sa remise dans votre boîte.</li>
+        <li><strong>Veilix connaît le lien entre un alias et votre adresse</strong>, chiffré au repos, pour pouvoir relayer. Ce n’est pas du «&nbsp;zéro connaissance&nbsp;»&nbsp;: le serveur en fonctionnement peut lire votre adresse.</li>
+        <li><strong>Le prestataire de paiement est américain</strong> (Stripe) et soumis au CLOUD Act, même avec des serveurs en Europe.</li>
+        <li><strong>Le contenu peut vous identifier</strong>&nbsp;: une signature ou un nom dans le texte d’une réponse reste visible par votre correspondant.</li>
+        <li><strong>Votre fournisseur de messagerie voit les messages relayés</strong>, comme tous ceux que vous recevez.</li>
+        <li><strong>Les pièces jointes de vos réponses sont vérifiées sur leur texte lisible</strong>&nbsp;: texte, HTML, PDF, documents Office et archives. Veilix ne lit pas le texte d’une image ou d’un document scanné, ni certains encodages rares de PDF&nbsp;: une telle pièce part telle quelle. Les fichiers chiffrés, protégés par mot de passe ou trop imbriqués sont retirés, faute de pouvoir les vérifier.</li>
+        <li><strong>Sans aucun de vos moyens de récupération, aucune récupération n’est possible</strong>&nbsp;: Veilix ne peut pas les remplacer.</li>
+      </ul>
+    ),
+  },
+  control: {
+    title: 'Vos données, sous votre contrôle',
+    body: (
+      <ul>
+        <li>Supprimer un alias efface ses données associées&nbsp;: libellé, compteurs, expéditeurs bloqués, correspondants. Pour un alias de domaine personnalisé, seule une empreinte de son adresse est gardée, pour que le catch-all ne le recrée jamais&nbsp;: elle est effacée avec le domaine ou le compte.</li>
+        <li>Exporter vos données depuis <strong>Paramètres, Données et compte</strong>.</li>
+        <li>Supprimer votre compte depuis <strong>Paramètres, Données et compte</strong>&nbsp;: clé, alias, adresses de destination et données associées sont effacés immédiatement de la base de données, puis des sauvegardes chiffrées au plus tard 15 jours après. Restent seulement des totaux anonymes, les compteurs anti-abus par adresse IP, effacés sous 2 jours, et deux exceptions&nbsp;: pour un compte suspendu pour plaintes, l’empreinte de ses adresses de destination (voir le tableau)&nbsp;; pour un compte banni pour fraude, son code d’accès révoqué et l’empreinte de son adresse de contact.</li>
+        <li>Pour toute question&nbsp;: <a href="mailto:legal@veilix.fr">legal@veilix.fr</a>.</li>
+      </ul>
+    ),
+  },
+  verify: {
+    title: 'Vérifier par vous-même',
+    body: <p>Tout ce qui est décrit ici se vérifie dans le <a href="https://github.com/VeilixHQ/Veilix">code source de Veilix</a>&nbsp;: les tables de la base de données dans <code>Backend/app/models</code>, le chiffrement par compte dans <code>Backend/app/core/envelope.py</code> et <code>Backend/app/core/kek.py</code>, la récupération par passkey ou fichier dans <code>veilix-frontend/lib/recovery.ts</code> et le relais dans <code>Backend/app/services/inbound_service.py</code>. Voir aussi la page <Link href="/securite">Sécurité</Link>, la <Link href="/confidentialite">politique de confidentialité</Link> et la <Link href="/feuille-de-route">feuille de route</Link> des prochaines fonctionnalités.</p>,
+  },
+  faqSection: { title: 'Questions fréquentes' },
+}
+
+const enContent: typeof fr = {
+  meta: { title: 'Transparency: data we keep and No Logs | Veilix', description: 'No Logs, no password, anonymity: what Veilix stores, encrypts and erases, based on its open source code. Data, encryption, providers, CLOUD Act and limits.' },
+  articleTitle: 'Transparency: what Veilix keeps and does not keep',
+  breadcrumb: 'Transparency',
+  tableLabel: 'Table: ',
+  faq: [
+    { q: 'Does Veilix read or store my emails?', a: 'No. Veilix relays your messages, it does not archive them. So that it can resend a message itself if Scaleway refuses it, it keeps an encrypted copy of each message handed to Scaleway while it is in transit: this copy is erased as soon as delivery is confirmed, after 10 minutes at most, and never goes into backups. A message that cannot be delivered right away waits in our mail server’s queue, for 2 days at most, and may then appear in an encrypted backup. Neither the content, nor the subject, nor the history of your messages is kept.' },
+    { q: 'What does “No Logs” mean at Veilix?', a: 'Veilix keeps no log of your emails: no message history, no archived content, no visitor IP address in plain text. Like any server, it keeps technical logs, erased after 7 days at most: those of the API and the website record errors and event types, with no content and no IP address, and mask email addresses; those of the mail server are limited to its errors. What is kept: three counters per alias (messages forwarded, blocked and undelivered), time-limited technical fingerprints and, for replies and for flagging unusual senders, the encrypted address of each authenticated sender of the alias and the fingerprint of its domain, with no date at all, erased with the alias.' },
+    { q: 'Does Veilix know my personal email address?', a: 'Yes, it needs it to relay messages to you, including when you are not signed in. It is encrypted with AES-256-GCM in the database using a key specific to your account, and is only decrypted at the moment of relaying, for the time it takes to deliver. This is encryption at rest, not “zero-knowledge” encryption: the running server can read it, and a full image of its disk contains the credentials needed to decrypt it.' },
+    { q: 'Is Veilix subject to the CLOUD Act?', a: 'Not for your emails. The server and the mail system (Hetzner, a German company), email sending and the master key (Scaleway, a French company) do not fall under US law. Since 13 December 2026, Veilix no longer hands any email to a US provider; your own email provider may be one, if you use Gmail or Outlook. Only Stripe, which will process payments, is a US company, which US law can compel to hand over data it processes, even in Europe: Veilix therefore does not claim complete sovereignty.' },
+    { q: 'How do I delete all my data?', a: 'From Settings, Data and account, deleting the account erases your key, your aliases, your destination addresses and the associated data. They disappear immediately from the database, then from the encrypted backups at most 15 days later.' },
+  ],
+  h1: 'Transparency: what Veilix keeps, and what it does not',
+  lead: 'Veilix relays your emails without reading or archiving them, and keeps no log of your messages. To make your aliases work, it keeps only what is strictly necessary, encrypted or reduced to a fingerprint wherever possible.',
+  intro: 'This page details each of these data points based on the source code of Veilix, published under the AGPL-3.0 licence. It also sets out what our providers see and the limits inherent in the email protocol.',
+  factsPointer: <>The facts most often misreported about Veilix (open source code, PGP encryption, hosting) are gathered on the <Link href={en('/faits-verifies')}>Verified facts</Link> page.</>,
+  commitments: { title: 'What our commitments mean' },
+  noLogs: {
+    title: <>No Logs: no log of your emails</>,
+    body: (
+      <>
+        <p>Veilix does not record the history of your messages and does not archive their content: no subject, no list of the emails received. Each message handed to Scaleway has a backup copy, encrypted while in transit, erased as soon as delivery is confirmed and after 10 minutes at most; it never goes into backups. The server’s access log is disabled. The technical logs of the API and the website record errors and event types, for example “message rejected”, with no content and no IP address, and mask email addresses. Those of the mail server are limited to its errors, and it sends no reports to third parties. All server logs are erased after 7 days at most.</p>
+        <p>What is kept: three <strong>counters</strong> per alias (messages forwarded, blocked and undelivered), the date of a detected leak, and <strong>technical fingerprints</strong> erased automatically, such as the anti-duplicate fingerprint of each message received, to the nearest hour, kept for 3 days. So that you can reply from an alias, Veilix keeps the <strong>encrypted address of each authenticated sender</strong> who writes to it; to flag an unusual sender, the <strong>fingerprint of each sender’s domain</strong>. Neither carries a date: only the order in which they were recorded can be inferred. This data is erased with the alias (details below).</p>
+      </>
+    ),
+  },
+  noAccount: {
+    title: <>No Account: no username, no password</>,
+    body: (
+      <>
+        <p>Your access relies on a cryptographic key generated in your browser, with a 12-word recovery phrase (BIP39 standard). This phrase is never sent to Veilix. The server only keeps a <strong>SHA-256 fingerprint</strong> of your key’s identifier.</p>
+        <p>During the beta, a <strong>contact email address</strong> is requested at signup. It is used <strong>only to write to you about your account</strong>: the beta (access code, information about the test), payment, alerts about your custom domains and the renewal notice for your key. During the beta, it also appears in the list of testers viewed by the Veilix team. It is encrypted and is never used as a login identifier.</p>
+        <p>To regain access on a new device, you choose one or more methods, none of which uses a password:</p>
+        <ul>
+          <li>a <strong>passkey</strong> (Face ID, fingerprint, Windows Hello, security key). Your device derives a secret from it (WebAuthn PRF extension) that encrypts your Veilix key before anything is sent;</li>
+          <li>a <strong>recovery file</strong>, which contains the decryption secret;</li>
+          <li>the <strong>12-word phrase</strong> (BIP39 standard), which never leaves your browser.</li>
+        </ul>
+        <p>For the passkey and the file, the server only keeps an <strong>encrypted blob</strong> that it cannot open, looked up by a SHA-256 fingerprint. You can revoke each method from Settings, Security and access. There is <strong>no email recovery</strong>: if you lose all your methods, Veilix cannot restore your access.</p>
+      </>
+    ),
+  },
+  encryption: {
+    title: <>Encrypted at rest, not “zero-knowledge”</>,
+    body: (
+      <>
+        <p>Veilix has to relay your emails even when you are not signed in. The server must therefore be able to read your destination address at any time: encryption that only your browser could open would make relaying impossible. So we speak of <strong>data encrypted at rest</strong>, not of end-to-end or “zero-knowledge” encryption.</p>
+        <p>In practice, each account has <strong>its own encryption key</strong> (AES-256-GCM), which protects its destination addresses, its contact address, its blocked senders, its correspondents and its public PGP key. This account key is itself encrypted by a master key, kept outside the database. A stolen copy of the database is therefore not enough to read the addresses, and one account’s ciphertext cannot be opened with another account’s key.</p>
+        <p>The limit, in all honesty: an attacker who took control of the server <em>while it is running</em> could request the decryption of the addresses, as the relay does. The master key is not on the server: it stays in Scaleway Key Manager, a key management service run by a French company, in Paris. The server asks it to decrypt an account’s key when it needs to, and cannot export it. A copy of the database or of a backup is therefore not enough to read the addresses: the server’s secrets are backed up separately, encrypted for another key. On the other hand, the server keeps on its disk the keys and credentials the service needs to run: someone who controls the running server, or who obtains a full image of its disk, has them too.</p>
+      </>
+    ),
+  },
+  anonymity: {
+    title: <>Anonymity: what websites see</>,
+    body: <p>A website only sees your alias, for example <code>x7k2m9pl4q@alias.veilix.fr</code>. When you reply from an alias, your personal email address is removed from the message before it is sent, as are the attachments that contain it and your OpenPGP or S/MIME signature; you are then notified. Replying is only possible to authenticated senders (SPF, DKIM or DMARC), and your reply is only relayed if it is itself authenticated. The limits of this anonymity are described below.</p>,
+  },
+  data: {
+    title: 'The data we keep, one by one',
+    head: ['Data', 'Why', 'Protection', 'Retention'],
+    rows: [
+      ['Fingerprint of your key', 'Recognise your account', 'SHA-256 fingerprint, the key stays in your browser', 'Until the account is deleted'],
+      ['Contact address (beta)', 'Write to you about your account, only: beta, payment, alerts about your domains, renewal of your key', 'Encrypted (AES-256-GCM) with your account’s key', 'Until the account is deleted'],
+      ['Your account’s encryption key', 'Encrypt your addresses', 'Itself encrypted by the master key, kept outside the database', 'Until the account is deleted'],
+      ['Recovery methods (passkey, file)', 'Regain access on a new device', 'Blob encrypted on your device, which the server cannot open, and SHA-256 fingerprint of the identifier', 'Until they are revoked or the account is deleted'],
+      ['Labels of recovery methods', 'Tell them apart in Settings, Security and access', 'In plain text, 64 characters at most (the website enters “Veilix” and the date added), with the dates of creation and last use', 'Until they are revoked, your key is renewed or the account is deleted'],
+      ['Aliases', 'Receive messages', 'In plain text, needed for routing', 'Until the alias or the account is deleted'],
+      ['Custom domains', 'Receive your messages on your own domain and sign your replies (DKIM)', 'Domain name in plain text, needed for routing. Private DKIM key encrypted with a service key, itself protected by the master key. Catch-all destination address encrypted (AES-256-GCM) with your account’s key', 'Until the domain or the account is deleted'],
+      ['Alias label', 'Help you organise it', 'In plain text', 'Until the alias is deleted'],
+      ['Destination addresses', 'Relay messages', 'Encrypted (AES-256-GCM) with your account’s key, looked up by an HMAC fingerprint', 'Until the alias or the account is deleted'],
+      ['Counters per alias', 'Statistics: messages forwarded, blocked and undelivered', 'Three numbers, and the date of a detected leak', 'Until the alias is deleted'],
+      ['Sender domains already seen', 'Leak alerts', 'HMAC fingerprint of the domain, never the address, with no date', 'Until the alias is deleted'],
+      ['Blocked senders', 'Block an address or a domain', 'Encrypted, with an HMAC fingerprint', 'Until unblocked or deleted'],
+      ['Senders you can reply to', 'Route your replies from the alias', 'Encrypted address of each authenticated sender, with no date', 'Until the alias is deleted'],
+      ['Public PGP key and its fingerprint', 'Encrypt relayed messages', 'Encrypted (AES-256-GCM) with your account’s key', 'Until it is removed or the account is deleted'],
+      ['API keys', 'Programmatic access', 'SHA-256 fingerprint, plus the first 12 characters (“vlx_” and 8 characters) to recognise them in the list, the name you give them, in plain text, their expiry date and the day they were last used, without the time', 'Until they expire (30, 90 or 365 days, your choice), are revoked, your key is renewed or the account is deleted'],
+      ['Deliverability state of your destinations', 'Suspend sending to an address that rejects messages or reports them as spam', 'HMAC fingerprint of the address, never the address', 'Until the account is deleted'],
+      ['Domains that report your replies', 'Suspend an account whose replies are reported as spam by several different domains, each domain counting only once', 'HMAC fingerprint of the correspondent’s domain, never their address', 'Until the account is deleted'],
+      ['Destinations of an account suspended for complaints', 'Prevent an account deletion from lifting a block for complaints: replies sent from these addresses are still refused', 'HMAC fingerprint of each destination address, never the address in plain text', 'No limit, can be erased on request at legal@veilix.fr'],
+      ['Deleted aliases of a custom domain', 'Prevent the catch-all from recreating an alias you have deleted', 'HMAC fingerprint of the alias address', 'Until the domain or the account is deleted'],
+      ['Dates (creation, acceptance of the terms)', 'Operation and beta', '-', 'Until the account is deleted'],
+      ['Plan, credits and preferences', 'Provide the service', '-', 'Until the account is deleted'],
+      ['Private beta signup', 'Invite you', 'Encrypted address', 'Erased at the end of the beta phase'],
+      ['Launch waiting list signup', 'Let you know when it opens', 'Encrypted address', 'Erased as soon as the opening email is sent, or at any time via the unsubscribe link'],
+      ['Anti-abuse counters', 'Limit abusive requests', 'Identifiers, including the IP address, reduced to an HMAC fingerprint', '2 days at most'],
+      ['Fingerprints of received messages', 'Avoid duplicates', 'Fingerprints only, to the nearest hour, with no subject or sender', '3 days at most'],
+      ['Backup copy of messages handed to Scaleway', 'Resend a message that Scaleway refuses', 'Encrypted with a service key, never backed up', 'Erased as soon as delivery is confirmed, after 10 minutes at most'],
+      ['Encrypted backups', 'Restore the service after an outage', 'Copy of the database, without the backup copies of messages, and of the mail queue, encrypted (age) with a key kept outside the server; server secrets separately, for another key', 'One backup every hour, kept for 7 days, plus 7 daily snapshots: 15 days at most, including for deleted data'],
+    ],
+  },
+  never: {
+    title: 'What Veilix never keeps',
+    body: (
+      <ul>
+        <li>The <strong>content</strong> of your emails and their attachments, beyond the time it takes to deliver them.</li>
+        <li>The <strong>history</strong> of messages: neither their subject nor the list of emails received. The only trace is one anti-duplicate fingerprint per message, to the nearest hour, erased within 3 days.</li>
+        <li>Visitors’ <strong>IP addresses</strong> in plain text.</li>
+        <li>Your <strong>recovery phrase</strong>, your key in plain text, or the secret of your passkeys and recovery files.</li>
+        <li>A <strong>password</strong>: there isn’t one.</li>
+        <li><strong>Tracking cookies</strong> or advertising trackers.</li>
+      </ul>
+    ),
+  },
+  journey: {
+    title: 'The journey of an email',
+    body: (
+      <ol>
+        <li>A sender writes to your alias. Stalwart, our own mail server in Falkenstein (Germany), receives the message, rejects unknown addresses and checks the sender (SPF, DKIM, DMARC).</li>
+        <li>Stalwart passes it to the Veilix API, on the same server, over an internal network, and deletes it from its queue once delivered. If the message cannot be delivered right away, for example because the API is briefly unavailable or the destination mailbox temporarily refuses it, it waits in Stalwart’s queue, on the server, until it is delivered, for 2 days at most: it may then appear in an encrypted backup. As in any database, the bytes of a deleted message may remain in Stalwart’s files until they are next rewritten, and therefore in an encrypted backup.</li>
+        <li>Veilix finds the alias, applies your blocks and the anti-spoofing (SPF, DKIM, DMARC) and anti-spam checks, then decrypts your destination address, for the time it takes to deliver.</li>
+        <li>If you have added a PGP key, the message is encrypted (PGP/MIME) before it is relayed.</li>
+        <li>Scaleway Transactional Email (Paris) delivers most messages to your mailbox. Our server delivers them itself, without Scaleway, when your mailbox is with Microsoft (Outlook.com, Hotmail, Live), when the message contains a format that Scaleway does not accept, and for replies sent from a custom domain.</li>
+        <li>If Scaleway refuses a message because of its format, our server resends it automatically, with no action on your part. That is why Veilix keeps an encrypted copy of each message handed to Scaleway, erased as soon as delivery is confirmed, after 10 minutes at most, and never backed up. Veilix then keeps only the counters and an anti-duplicate fingerprint for 3 days.</li>
+      </ol>
+    ),
+  },
+  providers: {
+    title: 'Our providers and their own logs',
+    intro: <p>Like any online service, Veilix relies on providers that keep their own technical logs. They are outside the direct control of Veilix, which limits them through its configuration: for example, no open or click tracking is added to the messages delivered by Scaleway.</p>,
+    head: ['Provider', 'Role', 'Servers', 'Company', 'What it may log'],
+    rows: [
+      ['Hetzner', 'Server: website, API, database, mail server (Stalwart) and encrypted backups', 'European Union (server in Falkenstein, Germany; backups in Helsinki, Finland)', 'German', 'No request log. Technical logs with no content and no visitor IP address, erased after 7 days at most. Encrypted backups every hour, kept for 15 days at most: a message still in the queue when a backup is made is included, encrypted; backup copies of messages never go into them'],
+      ['Scaleway', 'Master key (Key Manager) and delivery of most relayed emails (Transactional Email)', 'European Union (Paris)', 'French', 'Requests to decrypt account keys, without the addresses. Messages for the time it takes to deliver them, and a sending log (sender, recipient, status) for a period set by its plan'],
+      ['Stripe', 'Payments', 'As set by Stripe', 'American', 'Payment data, which Veilix does not see'],
+      ['OVH', 'Domain name and DNS', 'European Union', 'French', 'DNS resolution'],
+    ],
+  },
+  sovereignty: {
+    title: 'Hosted in Europe does not mean sovereign',
+    body: (
+      <>
+        <p>The Veilix server, its mail system, email sending and the master key are with European companies. Stripe, which will process payments, remains a <strong>US company</strong>. The <strong>CLOUD Act</strong> allows US authorities to require a US company to hand over the data it controls, wherever its servers are located. The location of the servers therefore does not, on its own, protect against this legislation.</p>
+        <p>What this means for you, in practice:</p>
+        <ul>
+          <li><strong>Database (Hetzner)</strong>: your addresses are encrypted there with your account’s key, itself protected by the master key held at Scaleway. Neither is subject to the CLOUD Act.</li>
+          <li><strong>Routing (Stalwart and Scaleway)</strong>: our mail server and Scaleway (or our server alone, for direct delivery) see the content of emails and your destination address while they are relayed, like any relay service. Neither is subject to the CLOUD Act. PGP encryption protects the content, not the addresses.</li>
+          <li><strong>Payments (Stripe)</strong>: Stripe processes your payment data, which Veilix does not see. It sees neither your aliases, nor your destination addresses, nor your emails.</li>
+        </ul>
+        <p>Until 13 December 2026, emails went through Mailgun, a US company. They now go through our own mail server and Scaleway, as planned in the <Link href={en('/feuille-de-route')}>roadmap</Link>. Since the code is open source, you can also <a href="https://github.com/VeilixHQ/Veilix">host Veilix yourself</a> with the provider of your choice.</p>
+      </>
+    ),
+  },
+  limits: {
+    title: 'The limits, in all honesty',
+    body: (
+      <ul>
+        <li><strong>Email is not end-to-end encrypted by default.</strong> During relaying, our server, Scaleway and your email provider process the content. PGP encryption, available with the Launch pack, encrypts the message before it is delivered to your mailbox.</li>
+        <li><strong>Veilix knows the link between an alias and your address</strong>, encrypted at rest, so that it can relay. This is not “zero-knowledge”: the running server can read your address.</li>
+        <li><strong>The payment provider is American</strong> (Stripe) and subject to the CLOUD Act, even with servers in Europe.</li>
+        <li><strong>The content can identify you</strong>: a signature or a name in the text of a reply remains visible to your correspondent.</li>
+        <li><strong>Your email provider sees relayed messages</strong>, like all the ones you receive.</li>
+        <li><strong>Attachments in your replies are checked on their readable text</strong>: text, HTML, PDF, Office documents and archives. Veilix does not read the text in an image or a scanned document, nor certain rare PDF encodings: such an attachment goes out as it is. Encrypted files, password-protected files and files nested too deeply are removed, as they cannot be checked.</li>
+        <li><strong>Without any of your recovery methods, no recovery is possible</strong>: Veilix cannot replace them.</li>
+      </ul>
+    ),
+  },
+  control: {
+    title: 'Your data, under your control',
+    body: (
+      <ul>
+        <li>Deleting an alias erases its associated data: label, counters, blocked senders, correspondents. For a custom domain alias, only a fingerprint of its address is kept, so that the catch-all never recreates it: it is erased with the domain or the account.</li>
+        <li>Export your data from <strong>Settings, Data and account</strong>.</li>
+        <li>Delete your account from <strong>Settings, Data and account</strong>: key, aliases, destination addresses and associated data are erased immediately from the database, then from the encrypted backups at most 15 days later. All that remains are anonymous totals, the anti-abuse counters per IP address, erased within 2 days, and two exceptions: for an account suspended for complaints, the fingerprint of its destination addresses (see the table); for an account banned for fraud, its revoked access code and the fingerprint of its contact address.</li>
+        <li>For any question: <a href="mailto:legal@veilix.fr">legal@veilix.fr</a>.</li>
+      </ul>
+    ),
+  },
+  verify: {
+    title: 'Check for yourself',
+    body: <p>Everything described here can be checked in the <a href="https://github.com/VeilixHQ/Veilix">Veilix source code</a>: the database tables in <code>Backend/app/models</code>, per-account encryption in <code>Backend/app/core/envelope.py</code> and <code>Backend/app/core/kek.py</code>, recovery by passkey or file in <code>veilix-frontend/lib/recovery.ts</code> and the relay in <code>Backend/app/services/inbound_service.py</code>. See also the <Link href={en('/securite')}>Security</Link> page, the <Link href={en('/confidentialite')}>privacy policy</Link> and the <Link href={en('/feuille-de-route')}>roadmap</Link> of upcoming features.</p>,
+  },
+  faqSection: { title: 'Frequently asked questions' },
+}
+
+export const TRANSPARENCE = { fr, en: enContent }

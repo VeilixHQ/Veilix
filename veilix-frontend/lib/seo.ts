@@ -1,8 +1,22 @@
+import type { Lang } from '@/lib/translations'
+import { counterpartRoute } from '@/lib/i18n-routes'
+
 export const SITE_URL = 'https://veilix.fr'
 
 type Faq = { q: string; a: string }
 
-export function articleJsonLd({ path, title, description, published, modified, breadcrumb, faq }: { path: string; title: string; description: string; published: string; modified: string; breadcrumb: string; faq?: Faq[] }) {
+const IN_LANGUAGE: Record<Lang, string> = { fr: 'fr-FR', en: 'en' }
+const OG_LOCALE: Record<Lang, string> = { fr: 'fr_FR', en: 'en_GB' }
+const HOME: Record<Lang, string> = { fr: 'Accueil', en: 'Home' }
+
+export function languageAlternates(path: string, alternate?: string | null): Record<string, string> | undefined {
+  const fr = alternate ? (path.startsWith('/en/') ? alternate : path) : counterpartRoute(path, 'fr')
+  const en = alternate ? (path.startsWith('/en/') ? path : alternate) : counterpartRoute(path, 'en')
+  if (!fr || !en) return undefined
+  return { 'fr-FR': fr, en, 'x-default': fr }
+}
+
+export function articleJsonLd({ path, title, description, published, modified, breadcrumb, faq, lang = 'fr' }: { path: string; title: string; description: string; published: string; modified: string; breadcrumb: string; faq?: Faq[]; lang?: Lang }) {
   const url = `${SITE_URL}${path}`
   const graph: Record<string, unknown>[] = [
     {
@@ -10,7 +24,7 @@ export function articleJsonLd({ path, title, description, published, modified, b
       '@id': `${url}#article`,
       headline: title,
       description,
-      inLanguage: 'fr-FR',
+      inLanguage: IN_LANGUAGE[lang],
       datePublished: published,
       dateModified: modified,
       mainEntityOfPage: url,
@@ -21,7 +35,7 @@ export function articleJsonLd({ path, title, description, published, modified, b
     {
       '@type': 'BreadcrumbList',
       itemListElement: [
-        { '@type': 'ListItem', position: 1, name: 'Accueil', item: SITE_URL },
+        { '@type': 'ListItem', position: 1, name: HOME[lang], item: lang === 'en' ? `${SITE_URL}/en` : SITE_URL },
         { '@type': 'ListItem', position: 2, name: breadcrumb, item: url },
       ],
     },
@@ -35,12 +49,13 @@ export function articleJsonLd({ path, title, description, published, modified, b
   return { '@context': 'https://schema.org', '@graph': graph }
 }
 
-export function pageMetadata({ path, title, description }: { path: string; title: string; description: string }) {
+export function pageMetadata({ path, title, description, lang = 'fr', alternate }: { path: string; title: string; description: string; lang?: Lang; alternate?: string | null }) {
+  const languages = languageAlternates(path, alternate)
   return {
     title: { absolute: title },
     description,
-    alternates: { canonical: path },
-    openGraph: { title, description, url: path, siteName: 'Veilix', type: 'article' as const, locale: 'fr_FR', images: [{ url: '/opengraph-image.png', width: 1200, height: 630 }] },
+    alternates: languages ? { canonical: path, languages } : { canonical: path },
+    openGraph: { title, description, url: path, siteName: 'Veilix', type: 'article' as const, locale: OG_LOCALE[lang], images: [{ url: '/opengraph-image.png', width: 1200, height: 630 }] },
     twitter: { card: 'summary_large_image' as const, title, description },
   }
 }

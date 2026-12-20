@@ -1,7 +1,7 @@
 export const FAQS: Record<'fr' | 'en', { q: string; a: string }[]> = {
   fr: [
     {
-      q: "Comment fonctionne l'essai de 14 jours ?",
+      q: 'Comment fonctionne l’essai de 14 jours\u00a0?',
       a: "Vous choisissez une offre et vous enregistrez un moyen de paiement chez Stripe\u00a0: rien n’est débité pendant 14 jours.\nÀ la fin de l’essai, l’abonnement démarre automatiquement, sauf si vous l’avez résilié avant, en ligne et en quelques clics.",
     },
     {

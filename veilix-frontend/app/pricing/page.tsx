@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { ArrowRight, CalendarCheck, Check, CircleX, Lock, RotateCcw } from 'lucide-react'
 import { SiteNav } from '@/components/landing/SiteNav'
 import { SiteFooter } from '@/components/landing/SiteFooter'
-import { Accordion, Button, ButtonLink, Container, Meter, Notice, Segmented, Tag } from '@/components/ui'
+import { Accordion, Button, ButtonLink, Container, Meter, Notice, Segmented } from '@/components/ui'
 import '@/components/pricing/pricing.css'
 import { T } from '@/lib/translations'
 import { PT } from '@/lib/translations-pages'
@@ -20,7 +20,6 @@ type Price = { price: string; period: string; sub: string; then: string }
 
 type PlanData = {
   name: string
-  badge?: string
   desc?: string
   lead?: string
   monthly?: Price
@@ -38,7 +37,7 @@ const PLANS: Record<'fr' | 'en', PlanData[]> = {
     {
       name: 'Pro',
       desc: 'L’essentiel pour protéger votre boîte mail.',
-      lead: 'Inclus :',
+      lead: 'Inclus\u00a0:',
       monthly: { price: '4,50 €', period: '/ mois', sub: 'Passez à l’annuel\u00a0: 36 € / an, 18 € économisés', then: 'puis 4,50 € par mois' },
       yearly: { price: '36 €', period: '/ an', sub: 'soit 3 € / mois, 18 € de moins qu’en mensuel', then: 'puis 36 € par an' },
       features: [
@@ -52,7 +51,6 @@ const PLANS: Record<'fr' | 'en', PlanData[]> = {
     },
     {
       name: 'Pack de lancement',
-      badge: 'Offre de lancement',
       desc: 'Offre limitée à 100 exemplaires.',
       lead: 'Tout le plan Pro, plus\u00a0:',
       yearly: { price: '49 €', period: '/ an', sub: 'soit 4,08 € / mois', then: 'puis 49 € par an' },
@@ -89,7 +87,6 @@ const PLANS: Record<'fr' | 'en', PlanData[]> = {
     },
     {
       name: 'Launch pack',
-      badge: 'Launch offer',
       desc: 'Limited to 100 copies.',
       lead: 'Everything in Pro, plus:',
       yearly: { price: '€49', period: '/ year', sub: 'that is €4.08 / month', then: 'then €49 per year' },
@@ -284,9 +281,8 @@ export default function Pricing() {
                         <h2 className="ui-h2">{plan.name}</h2>
                         <p className="ui-muted">{plan.desc}</p>
                       </div>
-                      {plan.badge && <Tag>{plan.badge}</Tag>}
                     </div>
-                    <div className="plan__billing">
+                    <div className="plan__billing" data-empty={!hasToggle && !(isPack && pack) || undefined}>
                       {hasToggle ? (
                         <Segmented
                           label={lang === 'fr' ? 'Facturation' : 'Billing'}
@@ -373,7 +369,7 @@ export default function Pricing() {
             <div className="pricing-faq">
               <div>
                 <h2 className="ui-h2">{pt.faqTitle}</h2>
-                <p className="pricing-faq__more">{tx.more} <a href="mailto:support@veilix.fr">support@veilix.fr</a></p>
+                <p className="pricing-faq__more">{tx.more} <a href="mailto:support@veilix.fr" className="ui-link">support@veilix.fr</a></p>
               </div>
               <Accordion items={faqs} />
             </div>

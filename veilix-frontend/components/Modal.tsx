@@ -1,19 +1,21 @@
 'use client'
+import type { ReactNode } from 'react'
 import { Dialog } from '@/components/ui'
 
 interface ModalProps {
   title: string
-  description?: React.ReactNode
+  description?: ReactNode
   onClose: () => void
-  children: React.ReactNode
-  maxWidth?: number
+  children?: ReactNode
+  footer?: ReactNode
+  wide?: boolean
   tone?: 'default' | 'danger'
   closeLabel?: string
 }
 
-export function Modal({ title, description, onClose, children, maxWidth = 440, tone = 'default', closeLabel }: ModalProps) {
+export function Modal({ title, description, onClose, children, footer, wide, tone = 'default', closeLabel }: ModalProps) {
   return (
-    <Dialog open onClose={onClose} title={title} description={description} wide={maxWidth > 480} tone={tone} closeLabel={closeLabel}>
+    <Dialog open onClose={onClose} title={title} description={description} footer={footer} wide={wide} tone={tone} closeLabel={closeLabel}>
       {children}
     </Dialog>
   )

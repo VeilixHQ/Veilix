@@ -1,17 +1,10 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
-import { Check, Globe, Inbox, Info, Mail, Pause, Play, Send, Server, X } from 'lucide-react'
+import { Check, Info, Pause, Play, X } from 'lucide-react'
 import type { HomeText } from '@/lib/translations-home'
-import { Button, ButtonLink, Container, LogoMark } from '@/components/ui'
+import { Button, ButtonLink, Container, Unbroken } from '@/components/ui'
+import { EmailFlow } from '@/components/security/EmailFlow'
 import { useReducedMotion } from '@/hooks/useReducedMotion'
-
-const ICONS = [
-  <Globe key="sender" aria-hidden />,
-  <Server key="receive" aria-hidden />,
-  <LogoMark key="relay" size={22} />,
-  <Send key="deliver" aria-hidden />,
-  <Inbox key="inbox" aria-hidden />,
-]
 
 function token(name: string, fallback: number) {
   const raw = getComputedStyle(document.documentElement).getPropertyValue(name).trim()
@@ -81,26 +74,10 @@ export function Journey({ text }: { text: HomeText['journey'] }) {
     <section id="trajet" className="home-section journey" aria-labelledby="home-journey" data-running={running ? 'true' : 'false'}>
       <Container>
         <div className="home-head">
-          <h2 id="home-journey" className="ui-h1">{text.title}</h2>
+          <h2 id="home-journey" className="ui-h1"><Unbroken>{text.title}</Unbroken></h2>
           <p>{text.sub}</p>
         </div>
-        <ol ref={trackRef} className="journey__track" aria-label={text.label}>
-          {text.steps.map((step, i) => (
-            <li key={step.who} className="journey__step" data-lit={i <= reached ? 'true' : 'false'} data-relay={i === 2 ? 'true' : undefined}>
-              <span className="journey__node" aria-hidden>{ICONS[i]}</span>
-              {i < last && (
-                <span className="journey__link" aria-hidden data-filled={reached > i ? 'true' : 'false'} data-moving={moving === i ? 'true' : 'false'}>
-                  <span className="journey__env"><Mail /></span>
-                </span>
-              )}
-              <div className="journey__text">
-                <strong className="journey__who">{step.who}</strong>
-                <span className="journey__where">{step.where}</span>
-                <p className="journey__fact">{step.fact}</p>
-              </div>
-            </li>
-          ))}
-        </ol>
+        <EmailFlow steps={text.steps} label={text.label} reached={reached} moving={moving} animated trackRef={trackRef} />
         <div className="journey__controls">
           <Button variant="ghost" size="sm" icon={wants ? <Pause /> : <Play />} onClick={() => setChoice(wants ? 'pause' : 'play')}>
             {wants ? text.pause : text.play}

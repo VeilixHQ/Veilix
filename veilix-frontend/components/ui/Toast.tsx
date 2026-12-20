@@ -1,5 +1,6 @@
 'use client'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { createPortal } from 'react-dom'
 import { Notification } from './Notification'
 import type { NotificationType } from './Notification'
 
@@ -28,9 +29,25 @@ export function announce(message: string) {
 
 export type ToastAction = { label: string; onClick: () => void }
 
+function topLayer(): HTMLElement {
+  const open = Array.from(document.querySelectorAll<HTMLDialogElement>('dialog[open]')).filter(dialog => dialog.matches(':modal'))
+  return open[open.length - 1] ?? document.body
+}
+
+function watchLayers(onChange: () => void) {
+  const observer = new MutationObserver(onChange)
+  observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['open'] })
+  return () => observer.disconnect()
+}
+
+function noLayer(): HTMLElement | null {
+  return null
+}
+
 export function Toast({ message, type, onClose, duration, title, lang = 'fr', action }: { message: string; type: ToastType; onClose: () => void; duration?: number; title?: string; lang?: 'fr' | 'en'; action?: ToastAction }) {
   const [paused, setPaused] = useState(false)
   const remaining = useRef(duration ?? (action ? 8000 : type === 'error' || type === 'warning' ? 6000 : 3600))
+  const layer = useSyncExternalStore(watchLayers, topLayer, noLayer)
 
   useEffect(() => {
     if (paused) return
@@ -42,7 +59,9 @@ export function Toast({ message, type, onClose, duration, title, lang = 'fr', ac
     }
   }, [onClose, paused])
 
-  return (
+  if (!layer) return null
+
+  return createPortal(
     <div
       className="ui-toast-region"
       onMouseEnter={() => setPaused(true)}
@@ -59,7 +78,8 @@ export function Toast({ message, type, onClose, duration, title, lang = 'fr', ac
         closeLabel={lang === 'fr' ? 'Fermer la notification' : 'Close notification'}
         action={action ? { label: action.label, onClick: () => { action.onClick(); onClose() } } : undefined}
       />
-    </div>
+    </div>,
+    layer,
   )
 }
 

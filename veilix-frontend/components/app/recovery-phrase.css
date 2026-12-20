@@ -1,0 +1,18 @@
+.seed-block { display: flex; flex-direction: column; gap: var(--s-4); }
+.seed { position: relative; }
+.seed__grid { list-style: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-2); padding: var(--s-5); border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); }
+.seed__grid[data-hidden] { user-select: none; }
+.seed__grid[data-hidden] .seed__text { color: var(--ink-3); letter-spacing: 0.1em; }
+.seed__word { display: flex; align-items: center; gap: var(--s-2); min-width: 0; padding: var(--s-2) var(--s-3); border: 1px solid var(--line-soft); border-radius: var(--r-xs); background: var(--surface-sunken); }
+.seed__index { min-width: var(--s-4); flex: none; font-size: var(--t-xs); font-weight: 500; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.seed__text { min-width: 0; font-family: var(--font-mono); font-size: var(--t-sm); font-weight: 500; color: var(--ink); overflow-wrap: anywhere; }
+.seed__reveal { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s-3); border: 0; border-radius: var(--r-lg); background: rgba(var(--bg-rgb), 0.72); color: var(--link); font: inherit; font-size: var(--t-sm); font-weight: 600; cursor: pointer; }
+.seed__reveal-icon { display: grid; place-content: center; width: var(--s-10); height: var(--s-10); border: 1px solid var(--veil-5); border-radius: var(--r-sm); background: var(--veil-2); transition: background var(--dur-1) var(--ease); }
+.seed__reveal-icon svg { width: 18px; height: 18px; }
+.seed__reveal:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+@media (any-hover: hover) { .seed__reveal:hover .seed__reveal-icon { background: var(--veil-3); } }
+.seed__reveal:active .seed__reveal-icon { background: var(--veil-4); }
+.seed__note { font-size: var(--t-xs); line-height: 1.65; color: var(--ink-2); }
+@media (max-width: 420px) {
+  .seed__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: var(--s-3); }
+}

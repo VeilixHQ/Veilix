@@ -16,14 +16,13 @@ export function InactivityWarning({ countdown, onStay, lang = 'fr' }: Props) {
     <Modal
       title={text.session.idleTitle}
       onClose={onStay}
-      maxWidth={380}
       closeLabel={text.common.close}
       description={text.session.idleText}
+      footer={<Button variant="primary" action="refresh" onClick={onStay}>{text.session.stay}</Button>}
     >
       <p aria-live="polite" className="modal-text">
         {text.session.countdown}<strong className="countdown" data-urgent={countdown <= 5 ? '' : undefined}>{countdown} s</strong>
       </p>
-      <Button variant="primary" size="lg" action="refresh" onClick={onStay} block>{text.session.stay}</Button>
     </Modal>
   )
 }

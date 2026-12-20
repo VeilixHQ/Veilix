@@ -7,6 +7,8 @@ import { usePasskeyAvailable } from '@/hooks/usePasskeyAvailable'
 import { APP } from '@/lib/translations-app'
 import type { Lang } from '@/lib/translations'
 import { Button, Checkbox, Dialog, Notice } from '@/components/ui'
+import { useConfirm } from '@/components/app/Confirm'
+import { RecoveryPhrase } from '@/components/app/RecoveryPhrase'
 
 type Step = 'idle' | 'confirm' | 'checking' | 'recovery' | 'phrase'
 type Outcome = 'accepted' | 'rejected' | 'unknown'
@@ -55,6 +57,7 @@ export function KeyRotationPanel({ lang, onToast, onRotated, onRecoveryCreated }
   const [checking, setChecking] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const pending = useRef<{ next: VeilixIdentity; previous: string | null } | null>(null)
+  const [confirm, confirmation] = useConfirm(lang)
   const unfinished = busy || step === 'checking' || step === 'recovery' || step === 'phrase'
 
   useEffect(() => {
@@ -176,7 +179,10 @@ export function KeyRotationPanel({ lang, onToast, onRotated, onRecoveryCreated }
 
   async function addFile() {
     if (!identity) return
-    if (getDeviceMode() === 'shared' && !window.confirm(t.newRecoverySharedFile)) return
+    if (getDeviceMode() === 'shared') {
+      const ask = APP[lang].confirm.sharedFile
+      if (!(await confirm({ title: ask.title, description: ask.text, confirmLabel: ask.action, action: 'download' }))) return
+    }
     setBusy(true)
     try {
       const { payload, file, filename } = await createRecoveryFile(identity.keyId, label())
@@ -228,9 +234,15 @@ export function KeyRotationPanel({ lang, onToast, onRotated, onRecoveryCreated }
           <Button variant="primary" size="md" action="refresh" loading={checking} pendingLabel={t.rotateCheckPending} onClick={() => { void recheck() }}>{t.rotateCheckNow}</Button>
         )}
       >
-        <ol className="set-phrase">
-          {identity?.seedPhrase.split(' ').map((word, index) => <li key={index}>{word}</li>)}
-        </ol>
+        {identity && (
+          <RecoveryPhrase
+            phrase={identity.seedPhrase}
+            lang={lang}
+            shared={getDeviceMode() === 'shared'}
+            onCopied={message => onToast(message, 'success')}
+            onCopyFailed={message => onToast(message, 'error')}
+          />
+        )}
         {attempt > 0 && <p className="set-desc set-desc--flush" role="status">{t.rotateCheckRetry}</p>}
       </Dialog>
 
@@ -246,13 +258,19 @@ export function KeyRotationPanel({ lang, onToast, onRotated, onRecoveryCreated }
         ) : undefined}
       >
         {step === 'phrase' ? (
-          <>
+          <div className="set-phrase-step">
             {saveFailed && <Notice tone="err" role="alert">{t.rotateSaveFailed}</Notice>}
-            <ol className="set-phrase">
-              {identity?.seedPhrase.split(' ').map((word, index) => <li key={index}>{word}</li>)}
-            </ol>
+            {identity && (
+              <RecoveryPhrase
+                phrase={identity.seedPhrase}
+                lang={lang}
+                shared={getDeviceMode() === 'shared'}
+                onCopied={message => onToast(message, 'success')}
+                onCopyFailed={message => onToast(message, 'error')}
+              />
+            )}
             <Checkbox checked={noted} onChange={e => setNoted(e.target.checked)}>{t.newPhraseNoted}</Checkbox>
-          </>
+          </div>
         ) : (
           <div className="set-actions set-actions--column">
             <Button variant="primary" size="md" action="key" block onClick={addPasskey} loading={busy} disabled={!canPasskey} title={canPasskey ? undefined : t.newRecoveryNoPasskey}>{t.newRecoveryPasskey}</Button>
@@ -261,6 +279,7 @@ export function KeyRotationPanel({ lang, onToast, onRotated, onRecoveryCreated }
           </div>
         )}
       </Dialog>
+      {confirmation}
     </section>
   )
 }

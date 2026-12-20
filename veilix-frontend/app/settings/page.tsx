@@ -19,6 +19,7 @@ import { useInactivityTimeout } from '@/hooks/useInactivityTimeout'
 import { planLabel } from '@/lib/plans'
 import { goToPayment } from '@/lib/payment'
 import { APP } from '@/lib/translations-app'
+import { localizedHref } from '@/lib/i18n-routes'
 import { PgpPanel } from '@/components/settings/PgpPanel'
 import { ApiTokensPanel } from '@/components/settings/ApiTokensPanel'
 import { NotificationsPanel } from '@/components/settings/NotificationsPanel'
@@ -283,7 +284,7 @@ export default function SettingsPage() {
               </section>
               <DeleteAccount lang={lang} />
               <p className="set-desc set-desc--flush">
-                {text.transparencyBefore}<Link href="/transparence" className="ui-link">{text.transparencyLink}</Link>.
+                {text.transparencyBefore}<Link href={localizedHref('/transparence', lang)} className="ui-link">{text.transparencyLink}</Link>.
               </p>
             </>
           )}

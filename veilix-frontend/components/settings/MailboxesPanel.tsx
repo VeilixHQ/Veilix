@@ -6,6 +6,7 @@ import { Button } from '@/components/Button'
 import { DeleteButton } from '@/components/ui'
 import { Input } from '@/components/Input'
 import { APP } from '@/lib/translations-app'
+import { useConfirm } from '@/components/app/Confirm'
 import type { Lang } from '@/lib/translations'
 
 type Toast = (message: string, type: 'success' | 'error' | 'info') => void
@@ -15,6 +16,8 @@ export function MailboxesPanel({ limit, onToast, lang = 'fr' }: { limit: number 
   const [items, setItems] = useState<Mailbox[] | null>(null)
   const [email, setEmail] = useState('')
   const [busy, setBusy] = useState<string | null>(null)
+  const [confirm, confirmation] = useConfirm(lang)
+  const ask = APP[lang].confirm.mailboxRemove
 
   useEffect(() => {
     let alive = true
@@ -40,6 +43,10 @@ export function MailboxesPanel({ limit, onToast, lang = 'fr' }: { limit: number 
     const value = email.trim()
     await run('add', () => addMailbox(value), text.linkSent(value))
     setEmail('')
+  }
+
+  async function remove(item: Mailbox) {
+    if (await confirm({ title: ask.title, description: ask.text(item.email), confirmLabel: ask.action, tone: 'danger' })) await run(item.id, () => removeMailbox(item.id), text.removed)
   }
 
   const full = limit !== null && limit !== undefined && items !== null && items.length >= limit
@@ -71,7 +78,7 @@ export function MailboxesPanel({ limit, onToast, lang = 'fr' }: { limit: number 
               <div className="set-actions">
                 {!item.verified && <Button variant="secondary" size="sm" action="send" disabled={busy !== null} onClick={() => run(item.id, () => resendMailbox(item.id), text.linkResent(item.email))}>{text.resend}</Button>}
                 {!item.is_default && <Button variant="secondary" size="sm" disabled={busy !== null} onClick={() => run(item.id, () => setDefaultMailbox(item.id), text.defaultChanged)}>{text.setDefault}</Button>}
-                {item.aliases === 0 && <DeleteButton size="sm" label={text.remove} disabled={busy !== null} onClick={() => { if (window.confirm(text.removeConfirm(item.email))) run(item.id, () => removeMailbox(item.id), text.removed) }} />}
+                {item.aliases === 0 && <DeleteButton size="sm" label={text.remove} disabled={busy !== null} onClick={() => remove(item)} />}
               </div>
             </li>
           ))}
@@ -86,6 +93,7 @@ export function MailboxesPanel({ limit, onToast, lang = 'fr' }: { limit: number 
           <Button type="submit" variant="primary" size="md" action="add" loading={busy === 'add'} disabled={!email.trim() || busy !== null}>{text.add}</Button>
         </form>
       )}
+      {confirmation}
     </section>
   )
 }

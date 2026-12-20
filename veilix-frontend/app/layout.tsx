@@ -8,6 +8,7 @@ import { ChannelCapture } from '@/components/ChannelCapture'
 import { SharedDeviceGuard } from '@/components/SharedDeviceGuard'
 import { SkipLink } from '@/components/SkipLink'
 import { JsonLd } from '@/components/JsonLd'
+import type { Lang } from '@/lib/translations'
 
 const sans = localFont({
   src: '../node_modules/@fontsource-variable/instrument-sans/files/instrument-sans-latin-wght-normal.woff2',
@@ -58,84 +59,131 @@ export const metadata: Metadata = {
   robots: { index: true, follow: true, googleBot: { index: true, follow: true, 'max-image-preview': 'large', 'max-snippet': -1 } },
 }
 
-const STRUCTURED_DATA = {
-  '@context': 'https://schema.org',
-  '@graph': [
-    {
-      '@type': 'Organization',
-      '@id': `${SITE_URL}/#organization`,
-      name: 'Veilix',
-      alternateName: ['Veilix.fr', 'VeilixHQ'],
-      url: SITE_URL,
-      logo: `${SITE_URL}/logo.png`,
-      email: 'contact@veilix.fr',
-      foundingDate: '2026',
-      description: "Service d’alias email anonymes et sécurisés, open source et hébergé en Europe.",
-      disambiguatingDescription: "Veilix (veilix.fr) est un service d’alias email\u00a0: il génère une adresse e-mail différente pour chaque site et relaie les messages vers l’adresse personnelle de l’utilisateur, qui reste privée.",
-      slogan: 'Des alias email anonymes et sécurisés.',
-      areaServed: { '@type': 'Place', name: 'Europe' },
-      knowsAbout: ['Alias email', 'Protection de la vie privée', 'Lutte contre le spam', 'Chiffrement PGP'],
-      sameAs: ['https://github.com/VeilixHQ/Veilix', 'https://x.com/VeilixHQ'],
-    },
-    {
-      '@type': 'WebApplication',
-      '@id': `${SITE_URL}/#application`,
-      name: 'Veilix',
-      url: SITE_URL,
-      description: "Créez un alias email différent pour chaque site\u00a0: les messages sont relayés vers votre adresse e-mail personnelle, qui reste privée. Sans mot de passe, et sans e-mail pour se connecter (pendant la bêta, une adresse de contact chiffrée est demandée à l’inscription), adresses chiffrées, code open source sous licence AGPL-3.0, hébergé en Europe.",
-      applicationCategory: 'SecurityApplication',
-      operatingSystem: 'Web',
-      inLanguage: 'fr-FR',
-      isAccessibleForFree: false,
-      license: 'https://www.gnu.org/licenses/agpl-3.0.html',
-      featureList: [
-        'Alias email aléatoires, un par site',
-        "Réponse depuis l’alias sans révéler votre adresse",
-        "Blocage d’expéditeurs par adresse ou par domaine",
-        'Alertes de fuite',
-        'Chiffrement PGP des e-mails relayés',
-        'Clés API',
-        "Connexion sans e-mail ni mot de passe",
-        'Hébergement dans l’Union européenne',
-      ],
-      offers: [
-        { '@type': 'Offer', name: 'Pro (mensuel)', price: '4.50', priceCurrency: 'EUR', url: `${SITE_URL}/pricing` },
-        { '@type': 'Offer', name: 'Pro (annuel)', price: '36.00', priceCurrency: 'EUR', url: `${SITE_URL}/pricing` },
-        { '@type': 'Offer', name: 'Pack de lancement (annuel)', price: '49.00', priceCurrency: 'EUR', url: `${SITE_URL}/pricing` },
-      ],
-      publisher: { '@id': `${SITE_URL}/#organization` },
-    },
-    {
-      '@type': 'SoftwareSourceCode',
-      '@id': `${SITE_URL}/#source`,
-      name: 'Veilix',
-      codeRepository: 'https://github.com/VeilixHQ/Veilix',
-      license: 'https://www.gnu.org/licenses/agpl-3.0.html',
-      programmingLanguage: ['Python', 'TypeScript'],
-      runtimePlatform: 'Web',
-      about: { '@id': `${SITE_URL}/#application` },
-      author: { '@id': `${SITE_URL}/#organization` },
-    },
-    {
-      '@type': 'WebSite',
-      '@id': `${SITE_URL}/#website`,
-      name: 'Veilix',
-      alternateName: ['Veilix.fr', 'Veilix alias email'],
-      url: SITE_URL,
-      inLanguage: 'fr-FR',
-      publisher: { '@id': `${SITE_URL}/#organization` },
-    },
-  ],
+const STRUCTURED_COPY: Record<Lang, {
+  inLanguage: string
+  organization: string
+  disambiguating: string
+  slogan: string
+  knowsAbout: string[]
+  application: string
+  features: string[]
+  offers: [string, string, string]
+  websiteName: string
+}> = {
+  fr: {
+    inLanguage: 'fr-FR',
+    organization: "Service d’alias email anonymes et sécurisés, open source et hébergé en Europe.",
+    disambiguating: "Veilix (veilix.fr) est un service d’alias email\u00a0: il génère une adresse e-mail différente pour chaque site et relaie les messages vers l’adresse personnelle de l’utilisateur, qui reste privée.",
+    slogan: 'Des alias email anonymes et sécurisés.',
+    knowsAbout: ['Alias email', 'Protection de la vie privée', 'Lutte contre le spam', 'Chiffrement PGP'],
+    application: "Créez un alias email différent pour chaque site\u00a0: les messages sont relayés vers votre adresse e-mail personnelle, qui reste privée. Sans mot de passe, et sans e-mail pour se connecter (pendant la bêta, une adresse de contact chiffrée est demandée à l’inscription), adresses chiffrées, code open source sous licence AGPL-3.0, hébergé en Europe.",
+    features: [
+      'Alias email aléatoires, un par site',
+      "Réponse depuis l’alias sans révéler votre adresse",
+      "Blocage d’expéditeurs par adresse ou par domaine",
+      'Alertes de fuite',
+      'Chiffrement PGP des e-mails relayés',
+      'Clés API',
+      "Connexion sans e-mail ni mot de passe",
+      'Hébergement dans l’Union européenne',
+    ],
+    offers: ['Pro (mensuel)', 'Pro (annuel)', 'Pack de lancement (annuel)'],
+    websiteName: 'Veilix alias email',
+  },
+  en: {
+    inLanguage: 'en',
+    organization: 'Anonymous and secure email alias service, open source and hosted in Europe.',
+    disambiguating: 'Veilix (veilix.fr) is an email alias service: it creates a different email address for each website and forwards messages to the user’s personal address, which stays private.',
+    slogan: 'Anonymous and secure email aliases.',
+    knowsAbout: ['Email aliases', 'Privacy protection', 'Spam prevention', 'PGP encryption'],
+    application: 'Create a different email alias for each website: messages are forwarded to your personal email address, which stays private. No password and no login email (during the beta, an encrypted contact address is requested at sign-up), encrypted addresses, open source code under the AGPL-3.0 licence, hosted in Europe.',
+    features: [
+      'Random email aliases, one per website',
+      'Reply from the alias without revealing your address',
+      'Block senders by address or by domain',
+      'Leak alerts',
+      'PGP encryption of forwarded emails',
+      'API keys',
+      'Sign in with no email and no password',
+      'Hosted in the European Union',
+    ],
+    offers: ['Pro (monthly)', 'Pro (annual)', 'Launch pack (annual)'],
+    websiteName: 'Veilix email alias',
+  },
+}
+
+function structuredData(lang: Lang) {
+  const copy = STRUCTURED_COPY[lang]
+  return {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'Organization',
+        '@id': `${SITE_URL}/#organization`,
+        name: 'Veilix',
+        alternateName: ['Veilix.fr', 'VeilixHQ'],
+        url: SITE_URL,
+        logo: `${SITE_URL}/logo.png`,
+        email: 'contact@veilix.fr',
+        foundingDate: '2026',
+        description: copy.organization,
+        disambiguatingDescription: copy.disambiguating,
+        slogan: copy.slogan,
+        areaServed: { '@type': 'Place', name: 'Europe' },
+        knowsAbout: copy.knowsAbout,
+        sameAs: ['https://github.com/VeilixHQ/Veilix', 'https://x.com/VeilixHQ'],
+      },
+      {
+        '@type': 'WebApplication',
+        '@id': `${SITE_URL}/#application`,
+        name: 'Veilix',
+        url: SITE_URL,
+        description: copy.application,
+        applicationCategory: 'SecurityApplication',
+        operatingSystem: 'Web',
+        inLanguage: copy.inLanguage,
+        isAccessibleForFree: false,
+        license: 'https://www.gnu.org/licenses/agpl-3.0.html',
+        featureList: copy.features,
+        offers: [
+          { '@type': 'Offer', name: copy.offers[0], price: '4.50', priceCurrency: 'EUR', url: `${SITE_URL}/pricing` },
+          { '@type': 'Offer', name: copy.offers[1], price: '36.00', priceCurrency: 'EUR', url: `${SITE_URL}/pricing` },
+          { '@type': 'Offer', name: copy.offers[2], price: '49.00', priceCurrency: 'EUR', url: `${SITE_URL}/pricing` },
+        ],
+        publisher: { '@id': `${SITE_URL}/#organization` },
+      },
+      {
+        '@type': 'SoftwareSourceCode',
+        '@id': `${SITE_URL}/#source`,
+        name: 'Veilix',
+        codeRepository: 'https://github.com/VeilixHQ/Veilix',
+        license: 'https://www.gnu.org/licenses/agpl-3.0.html',
+        programmingLanguage: ['Python', 'TypeScript'],
+        runtimePlatform: 'Web',
+        about: { '@id': `${SITE_URL}/#application` },
+        author: { '@id': `${SITE_URL}/#organization` },
+      },
+      {
+        '@type': 'WebSite',
+        '@id': `${SITE_URL}/#website`,
+        name: 'Veilix',
+        alternateName: ['Veilix.fr', copy.websiteName],
+        url: SITE_URL,
+        inLanguage: copy.inLanguage,
+        publisher: { '@id': `${SITE_URL}/#organization` },
+      },
+    ],
+  }
 }
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   await connection()
-  const lang = (await headers()).get('x-veilix-lang') === 'en' ? 'en' : 'fr'
+  const lang: Lang = (await headers()).get('x-veilix-lang') === 'en' ? 'en' : 'fr'
   return (
     <html lang={lang} data-scroll-behavior="smooth" className={`${sans.variable} ${mono.variable}`}>
       <body>
         <SkipLink lang={lang} />
-        <JsonLd data={STRUCTURED_DATA} />
+        <JsonLd data={structuredData(lang)} />
         <ChannelCapture />
         <SharedDeviceGuard />
         {children}

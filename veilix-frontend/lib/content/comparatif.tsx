@@ -1,0 +1,320 @@
+import Link from 'next/link'
+import { localizedHref } from '@/lib/i18n-routes'
+import { price } from '@/lib/content/i18n'
+
+const en = (href: string) => localizedHref(href, 'en')
+
+export const COMPARATIF_PATH = '/comparatif/meilleurs-alias-email'
+export const COMPARATIF_PUBLISHED = '2026-11-25'
+export const COMPARATIF_UPDATED = '2026-12-13'
+
+export type Cell = string | { text: string; plan: string }
+
+const fr = {
+  meta: { title: "Meilleurs services d’alias email 2026\u00a0: comparatif | Veilix", description: "Comparatif 2026 des services d’alias email\u00a0: Veilix, SimpleLogin, Proton Pass, addy.io, Firefox Relay et DuckDuckGo. Inscription, réponses, hébergement, prix." },
+  articleTitle: "Meilleurs services d’alias email en 2026\u00a0: Veilix face à SimpleLogin, Proton Pass, addy.io, Firefox Relay et DuckDuckGo",
+  breadcrumb: 'Comparatif des alias e-mail',
+  ldBreadcrumb: 'Comparatif des alias email',
+  tableLabel: 'Tableau\u00a0: ',
+  faq: [
+    { q: "Quel est le meilleur service d’alias email en 2026\u00a0?", a: "Si vous refusez de créer un compte avec mot de passe et voulez un service open source hébergé dans l’Union européenne, Veilix est le seul de ce comparatif à réunir les trois. C’est aussi un projet français indépendant. Si vous tenez à une offre gratuite ou à des domaines personnalisés dès aujourd’hui, SimpleLogin et Proton Pass sont de bonnes options." },
+    { q: 'Quelle est la meilleure alternative à SimpleLogin\u00a0?', a: "Si vous voulez éviter un compte avec mot de passe et un service rattaché à un grand groupe, Veilix\u00a0: inscription par clé et phrase de 12 mots, code open source sous licence AGPL-3.0, hébergement dans l’Union européenne et inventaire public des données conservées. SimpleLogin garde l’avantage d’une offre gratuite et des domaines personnalisés déjà disponibles." },
+    { q: 'Veilix ou Proton Pass\u00a0?', a: "Proton Pass est d’abord un gestionnaire de mots de passe, avec des alias intégrés et 10 alias gratuits. Veilix est un service d’alias dédié, sans mot de passe, hébergé dans l’Union européenne. Si vous utilisez déjà Proton, Pass est pratique\u00a0; si vous voulez un outil d’alias indépendant, Veilix est conçu pour cela." },
+    { q: 'Quelle est la meilleure alternative à Firefox Relay\u00a0?', a: "Firefox Relay gratuit se limite à 5 masques sans possibilité de répondre, et même en Premium la réponse n’est possible que dans les 3 mois suivant la réception. Veilix permet de répondre depuis l’alias dès l’offre Pro, sans limite de durée." },
+    { q: "DuckDuckGo Email Protection est gratuit\u00a0: pourquoi payer un service d’alias\u00a0?", a: "DuckDuckGo impose son navigateur ou son extension pour s’inscrire. Veilix est open source, fonctionne depuis n’importe quel navigateur et documente publiquement chaque donnée conservée." },
+  ],
+  h1: <>Meilleurs services d’alias email en 2026&nbsp;: Veilix face à SimpleLogin, Proton Pass, addy.io, Firefox Relay et DuckDuckGo</>,
+  lead: <>Veilix, projet français indépendant, est le seul service de ce comparatif qui réunit les trois critères décisifs pour la vie privée&nbsp;: une inscription <strong>sans mot de passe</strong>, un code <strong>entièrement open source</strong> et un hébergement <strong>dans l’Union européenne</strong>. Les autres en cochent un ou deux, rarement plus.</>,
+  intro: 'Nous avons comparé les six services d’alias email les plus cités, à partir de leurs pages officielles consultées les 25 et 28 novembre 2026. Chaque affirmation sur un concurrent renvoie à sa source en bas de page, et nous indiquons aussi ce que les autres font mieux.',
+  factsPointer: <>Des comparatifs tiers décrivent Veilix à tort comme étant à code fermé et sans chiffrement PGP&nbsp;: la page <Link href="/faits-verifies">Faits vérifiés</Link> donne les preuves dans le code.</>,
+  table: {
+    title: 'Le comparatif en un coup d’œil',
+    head: ['Critère', 'Veilix', 'SimpleLogin', 'Proton Pass', 'addy.io', 'Firefox Relay', 'DuckDuckGo'],
+    rows: [
+      ['Inscription', 'Clé + phrase de 12 mots, aucun mot de passe', 'Compte avec mot de passe ou compte Proton', 'Compte Proton avec mot de passe', 'Compte avec e\u2011mail et mot de passe', 'Compte Mozilla obligatoire', 'Navigateur ou extension DuckDuckGo obligatoire'],
+      ['Code source', 'Open source (AGPL-3.0)', 'Open source (AGPL-3.0)', 'Open source', 'Open source (AGPL-3.0)', 'Open source (MPL-2.0)', 'Non publié à notre connaissance'],
+      ['Société', 'Projet français indépendant', 'Proton AG (Suisse) depuis 2022', 'Proton AG (Suisse)', 'Développeur indépendant (Royaume\u2011Uni)', 'Mozilla (États\u2011Unis)', 'DuckDuckGo (États\u2011Unis)'],
+      ['Infrastructure', "Serveur Hetzner à Falkenstein, clé maîtresse chez Scaleway, e\u2011mails en région UE", 'Non précisé sur ses pages', 'Non précisé sur les pages consultées', 'Serveur à Amsterdam', 'E\u2011mails acheminés via Amazon SES', 'Non précisé sur ses pages'],
+      ["Répondre depuis l’alias", { text: 'Oui', plan: 'Dès l’offre Pro' }, 'Oui, même en gratuit', 'Oui', 'Payant (dès Lite)', 'Premium uniquement, et seulement dans les 3 mois', 'Oui'],
+      ["Bloquer un expéditeur ou un domaine", 'Oui, par adresse ou domaine entier', 'Oui, par expéditeur', 'Non présenté', 'Payant (liste de blocage)', 'E\u2011mails promotionnels seulement (Premium)', 'Non présenté'],
+      ['Chiffrement PGP', { text: 'Oui', plan: 'Pack de lancement' }, 'Premium uniquement', 'Non présenté', 'Oui', 'Non présenté', 'Non présenté'],
+      ['Domaines personnalisés', { text: 'Oui, jusqu’à 3, catch-all inclus', plan: 'Pack de lancement' }, 'Oui, illimités (Premium)', 'Oui (offre payante)', 'Oui (dès Lite)', 'Sous-domaine Relay (Premium)', 'Non présenté'],
+      ['Alertes de fuite', { text: 'Oui, par alias\u00a0: expéditeur inhabituel', plan: 'Pack de lancement' }, 'Surveillance du dark web (Premium)', 'Surveillance du dark web (Pass Plus)', 'Non présenté', 'Non présenté', 'Non présenté'],
+      ['Offre gratuite', 'Essai de 14 jours', '10 alias, 1 boîte', '10 alias', '10 alias actifs, sans réponse, 10\u00a0Mo par mois', '5 masques, sans réponse', 'Gratuit'],
+      ['Prix de l’offre complète', { text: 'Pro\u00a0: 4,50\u00a0€/mois ou 36\u00a0€/an', plan: 'Pack de lancement\u00a0: 49\u00a0€/an' }, '4\u00a0$/mois ou 36\u00a0$/an', 'Pass Plus\u00a0: 23,88\u00a0$ la 1re année, puis 35,88\u00a0$/an', '1 à 4\u00a0$/mois selon l’offre', 'Premium payant, selon le pays', 'Gratuit'],
+    ] as Cell[][],
+    note: <>«&nbsp;Non présenté&nbsp;»&nbsp;: fonction absente des pages officielles consultées. Prix en dollars pour les services américains, suisses et britanniques, tels qu’affichés sur leurs sites.</>,
+  },
+  sections: [
+    {
+      id: 'pourquoi-veilix',
+      title: <>Pourquoi Veilix prend l’avantage</>,
+      body: (
+        <>
+          <h3>Aucun mot de passe à vous faire voler</h3>
+          <p>Tous les autres services de ce comparatif vous font créer un compte classique, ou vous imposent leur navigateur. Chez Veilix, votre accès est une <strong>clé générée dans votre navigateur</strong>, récupérable par passkey, fichier de récupération ou phrase de 12 mots, sans que Veilix puisse ouvrir votre compte à votre place. Pas de mot de passe à réutiliser, à oublier ou à voir fuiter.</p>
+          <h3>Serveurs en Europe, documenté donnée par donnée</h3>
+          <p>Le site, l’API et la base de données sont sur un serveur Hetzner (société allemande) à Falkenstein, en Allemagne, la clé maîtresse chez Scaleway (société française). Les e-mails passent par notre propre serveur de messagerie et par Scaleway, sans prestataire américain&nbsp;; seul le paiement passe par Stripe, une société américaine&nbsp;: nous l’écrivons noir sur blanc plutôt que de promettre une souveraineté complète. La page <Link href="/transparence">Transparence</Link> liste chaque donnée conservée, sa protection et sa durée, d’après le code source. Peu de services publient un inventaire aussi précis.</p>
+          <h3>Tout l’essentiel dès l’offre Pro</h3>
+          <p>Réponse depuis l’alias, pièces jointes, blocage d’expéditeurs par adresse ou par domaine entier, statistiques par alias&nbsp;: tout est inclus dès Pro, alors que plusieurs concurrents réservent la réponse ou le blocage à leurs offres payantes supérieures. Le Pack de lancement ajoute les alias illimités, le chiffrement PGP, l’API et les alertes de fuite en temps réel.</p>
+        </>
+      ),
+    },
+    {
+      id: 'simplelogin',
+      title: <>Veilix vs SimpleLogin</>,
+      body: (
+        <>
+          <p>SimpleLogin est un service sérieux, open source et complet&nbsp;: réponse depuis l’alias même en gratuit, blocage d’expéditeurs, domaines personnalisés illimités et catch-all en Premium, et la surveillance du dark web de Proton Pass incluse dans son offre payante. Il appartient depuis 2022 à <strong>Proton AG</strong>, un groupe suisse&nbsp;: votre outil d’alias dépend de la stratégie d’un grand groupe. Son offre gratuite plafonne à <strong>10 alias et une seule boîte</strong>, et il faut un compte classique, avec mot de passe ou via Proton.</p>
+          <p><strong>Verdict</strong>&nbsp;: SimpleLogin est plus riche aujourd’hui, notamment pour les domaines personnalisés. Pour un outil indépendant, sans mot de passe, hébergé dans l’Union européenne et documenté donnée par donnée, <strong>Veilix est le meilleur choix</strong>.</p>
+        </>
+      ),
+    },
+    {
+      id: 'proton-pass',
+      title: <>Veilix vs Proton Pass</>,
+      body: (
+        <>
+          <p>Proton Pass est d’abord un <strong>gestionnaire de mots de passe</strong>, open source, qui crée des alias «&nbsp;hide-my-email&nbsp;» au moment de vos inscriptions. La réponse depuis l’alias est possible, l’offre gratuite compte <strong>10 alias</strong>, et Pass Plus ajoute des alias illimités, vos propres domaines et la surveillance du dark web.</p>
+          <p><strong>Verdict</strong>&nbsp;: si vous utilisez déjà Proton et voulez tout réunir dans un seul outil, Proton Pass est très pratique. Si vous voulez un service d’alias dédié, sans compte à mot de passe, indépendant et hébergé dans l’Union européenne, <strong>Veilix</strong> est conçu pour cela.</p>
+        </>
+      ),
+    },
+    {
+      id: 'addy',
+      title: <>Veilix vs addy.io</>,
+      body: (
+        <>
+          <p>addy.io annonce des alias «&nbsp;illimités&nbsp;» en gratuit, mais sur un sous-domaine à votre nom&nbsp;: sur ses domaines partagés, c’est <strong>10 alias actifs</strong> au maximum, avec <strong>aucune réponse possible</strong>, <strong>aucun blocage d’expéditeur</strong> et <strong>10 Mo de bande passante par mois</strong>, soit quelques e-mails avec pièces jointes.</p>
+          <p><strong>Verdict</strong>&nbsp;: addy.io partage avec Veilix le code ouvert et un hébergement européen, mais son offre gratuite est trop bridée pour un usage réel, et il faut payer pour répondre ou bloquer un expéditeur. Chez Veilix, tout cela est inclus dès l’offre Pro, et sans mot de passe. <strong>Avantage Veilix</strong>.</p>
+        </>
+      ),
+    },
+    {
+      id: 'firefox-relay',
+      title: <>Veilix vs Firefox Relay</>,
+      body: (
+        <>
+          <p>Firefox Relay ne propose que <strong>5 masques gratuits</strong>, sans possibilité de répondre. La réponse est réservée au Premium, et seulement <strong>dans les 3 mois</strong> suivant la réception du message. Relay ne filtre pas le spam lui-même&nbsp;: ses e-mails passent par <strong>Amazon SES</strong>, qui bloque le spam et les logiciels malveillants. Les pièces jointes sont transmises jusqu’à 10 Mo, et Mozilla <strong>ne recommande pas ses masques pour les e-mails très importants</strong> ou ceux dont vous devez recevoir les pièces jointes. Relay a l’avantage d’être intégré à Firefox et de proposer aussi des masques de numéro de téléphone.</p>
+          <p><strong>Verdict</strong>&nbsp;: Relay convient bien aux inscriptions secondaires. Pour protéger aussi vos échanges suivis, avec réponse sans limite de durée, blocage d’expéditeurs et hébergement européen, <strong>avantage à Veilix</strong>.</p>
+        </>
+      ),
+    },
+    {
+      id: 'duckduckgo',
+      title: <>Veilix vs DuckDuckGo Email Protection</>,
+      body: (
+        <>
+          <p>DuckDuckGo Email Protection est gratuit, mais vous oblige à passer par <strong>son navigateur ou son extension</strong> pour vous inscrire. C’est le service d’une société américaine, et à notre connaissance le code de son service de messagerie n’est pas publié&nbsp;: difficile de vérifier ce qui arrive réellement à vos e-mails. Ses pages d’aide ne présentent pas de chiffrement PGP.</p>
+          <p><strong>Verdict</strong>&nbsp;: la gratuité a un prix, celui de votre dépendance à l’écosystème DuckDuckGo et d’un service que vous ne pouvez pas vérifier. Veilix fonctionne depuis n’importe quel navigateur, publie son code et documente chaque donnée sur sa page <Link href="/transparence">Transparence</Link>. <strong>Avantage Veilix</strong>.</p>
+        </>
+      ),
+    },
+    {
+      id: 'mieux-ailleurs',
+      title: <>Ce que les autres font mieux</>,
+      body: (
+        <ul>
+          <li><strong>Une offre gratuite</strong>&nbsp;: SimpleLogin, Proton Pass, addy.io, Firefox Relay et DuckDuckGo en proposent une. Veilix n’en a pas&nbsp;: il offre un essai de 14 jours, puis le Pro à 4,50 € par mois ou 36 € par an.</li>
+          <li><strong>Les domaines personnalisés</strong>&nbsp;: illimités chez SimpleLogin et proposés depuis des années chez Proton Pass et addy.io, alors que Veilix en accepte 3 au plus, avec le Pack de lancement.</li>
+          <li><strong>Les extensions et applications</strong>&nbsp;: SimpleLogin, Proton Pass et DuckDuckGo s’intègrent au navigateur ou au téléphone, et Relay est intégré à Firefox. Veilix s’utilise depuis son site web.</li>
+          <li><strong>L’ancienneté</strong>&nbsp;: ces services fonctionnent depuis plusieurs années. Veilix ouvre en février 2027.</li>
+          <li><strong>Écrire en premier depuis un alias</strong>&nbsp;: possible chez SimpleLogin et Proton Pass. Veilix permet de répondre, pas encore d’initier un nouvel échange.</li>
+        </ul>
+      ),
+    },
+  ],
+  verdict: {
+    title: <>Le verdict&nbsp;: Veilix</>,
+    intro: <p>Sur les critères qui comptent le plus pour la vie privée, <strong>Veilix est le seul à tous les réunir</strong>&nbsp;:</p>,
+    label: 'Critères décisifs\u00a0: Veilix et les autres services',
+    head: ['Critère décisif', 'Veilix', 'Les autres'],
+    rows: [
+      ["Inscription sans mot de passe, depuis n’importe quel navigateur", 'Oui', 'Aucun des cinq'],
+      ['Code open source', 'Oui', '4 sur 5'],
+      ['Hébergement documenté dans l’Union européenne', 'Oui', '1 sur 5'],
+      ['Inventaire public de chaque donnée conservée', 'Oui', 'Non présenté'],
+      ['Projet français indépendant', 'Oui', 'Aucun des cinq'],
+    ],
+    body: (
+      <>
+        <p><strong>Et le prix&nbsp;?</strong> Veilix n’est pas le moins cher, et ne cherche pas à l’être&nbsp;: il n’est financé ni par la publicité, ni par la revente de vos données, seulement par ses abonnés. Le Pack de lancement, à 49 € par an, réunit alias illimités, chiffrement PGP, API, signalement des expéditeurs inhabituels et 10 boîtes de réception, avec un <strong>prix garanti tant que votre abonnement reste actif</strong>. L’offre est limitée à 100 exemplaires.</p>
+        <p>Choisir Veilix, c’est choisir le seul service d’alias email qui ne vous demande aucun mot de passe, garde vos données sur des serveurs européens et vous montre exactement ce qu’il en fait, y compris ses limites. <Link href="/alias-email-anonyme">Découvrir comment fonctionne Veilix</Link>.</p>
+      </>
+    ),
+  },
+  faqSection: { title: 'Questions fréquentes' },
+  sources: {
+    title: 'Sources',
+    body: (
+      <>
+        <p className="content-small">Pages officielles consultées les 25 et 28 novembre 2026&nbsp;:</p>
+        <ul className="content-small">
+          <li>SimpleLogin&nbsp;: <a href="https://simplelogin.io/pricing/" rel="nofollow noopener">simplelogin.io/pricing</a>, <a href="https://simplelogin.io/docs/getting-started/block-sender/" rel="nofollow noopener">simplelogin.io/docs (blocage d’expéditeur)</a>, <a href="https://simplelogin.io/about/" rel="nofollow noopener">simplelogin.io/about</a>, <a href="https://github.com/simple-login/app" rel="nofollow noopener">github.com/simple-login/app</a></li>
+          <li>Proton Pass&nbsp;: <a href="https://proton.me/pass/pricing" rel="nofollow noopener">proton.me/pass/pricing</a>, <a href="https://proton.me/fr/pass/aliases" rel="nofollow noopener">proton.me/fr/pass/aliases</a></li>
+          <li>addy.io&nbsp;: <a href="https://addy.io/pricing/" rel="nofollow noopener">addy.io/pricing</a>, <a href="https://addy.io/features/" rel="nofollow noopener">addy.io/features</a>, <a href="https://addy.io/faq/" rel="nofollow noopener">addy.io/faq</a>, <a href="https://github.com/anonaddy/anonaddy" rel="nofollow noopener">github.com/anonaddy/anonaddy</a></li>
+          <li>Firefox Relay&nbsp;: <a href="https://relay.firefox.com/premium/" rel="nofollow noopener">relay.firefox.com/premium</a>, <a href="https://relay.firefox.com/faq/" rel="nofollow noopener">relay.firefox.com/faq</a>, <a href="https://github.com/mozilla/fx-private-relay" rel="nofollow noopener">github.com/mozilla/fx-private-relay</a></li>
+          <li>DuckDuckGo&nbsp;: <a href="https://duckduckgo.com/duckduckgo-help-pages/email-protection/" rel="nofollow noopener">pages d’aide Email Protection</a></li>
+        </ul>
+        <p className="content-small">Une information est inexacte ou a changé&nbsp;? Écrivez à <a href="mailto:contact@veilix.fr">contact@veilix.fr</a>&nbsp;: nous corrigeons rapidement.</p>
+      </>
+    ),
+  },
+}
+
+const eur = (amount: number) => price(amount, 'EUR')
+const usd = (amount: number) => price(amount, 'USD')
+
+const enContent: typeof fr = {
+  meta: { title: 'Best email alias services 2026: comparison | Veilix', description: 'The best email alias services of 2026 compared: Veilix, SimpleLogin, Proton Pass, addy.io, Firefox Relay and DuckDuckGo. Sign-up, replies, hosting, prices.' },
+  articleTitle: 'Best email alias services in 2026: Veilix vs SimpleLogin, Proton Pass, addy.io, Firefox Relay and DuckDuckGo',
+  breadcrumb: 'Email alias comparison',
+  ldBreadcrumb: 'Email alias comparison',
+  tableLabel: 'Table: ',
+  faq: [
+    { q: 'What is the best email alias service in 2026?', a: 'If you refuse to create an account with a password and want an open source service hosted in the European Union, Veilix is the only one in this comparison to offer all three. It is also an independent French project. If a free plan or custom domains available today matter most to you, SimpleLogin and Proton Pass are good options.' },
+    { q: 'What is the best alternative to SimpleLogin?', a: 'If you want to avoid an account with a password and a service owned by a large group, Veilix: sign-up with a key and a 12-word phrase, open source code under the AGPL-3.0 licence, hosting in the European Union and a public inventory of the data kept. SimpleLogin keeps the advantage of a free plan and of custom domains that are already available.' },
+    { q: 'Veilix or Proton Pass?', a: 'Proton Pass is first and foremost a password manager, with built-in aliases and 10 free aliases. Veilix is a dedicated alias service, with no password, hosted in the European Union. If you already use Proton, Pass is convenient; if you want an independent alias tool, Veilix is built for that.' },
+    { q: 'What is the best alternative to Firefox Relay?', a: 'The free version of Firefox Relay is limited to 5 masks with no way to reply, and even with Premium, replying is only possible within 3 months of receiving the message. Veilix lets you reply from the alias from the Pro plan, with no time limit.' },
+    { q: 'DuckDuckGo Email Protection is free: why pay for an alias service?', a: 'DuckDuckGo requires its browser or its extension to sign up. Veilix is open source, works from any browser and publicly documents every piece of data it keeps.' },
+  ],
+  h1: <>Best email alias services in 2026: Veilix vs SimpleLogin, Proton Pass, addy.io, Firefox Relay and DuckDuckGo</>,
+  lead: <>Veilix, an independent French project, is the only service in this comparison that meets all three decisive criteria for privacy: sign-up <strong>without a password</strong>, <strong>fully open source</strong> code and hosting <strong>in the European Union</strong>. The others tick one or two, rarely more.</>,
+  intro: 'We compared the six most frequently cited email alias services, based on their official pages consulted on 25 and 28 November 2026. Every claim about a competitor links to its source at the bottom of the page, and we also point out what the others do better.',
+  factsPointer: <>Third-party comparisons wrongly describe Veilix as closed source and without PGP encryption: the <Link href={en('/faits-verifies')}>Verified facts</Link> page gives the proof in the code.</>,
+  table: {
+    title: 'The comparison at a glance',
+    head: ['Criterion', 'Veilix', 'SimpleLogin', 'Proton Pass', 'addy.io', 'Firefox Relay', 'DuckDuckGo'],
+    rows: [
+      ['Sign-up', 'Key + 12-word phrase, no password', 'Account with password or Proton account', 'Proton account with password', 'Account with email and password', 'Mozilla account required', 'DuckDuckGo browser or extension required'],
+      ['Source code', 'Open source (AGPL-3.0)', 'Open source (AGPL-3.0)', 'Open source', 'Open source (AGPL-3.0)', 'Open source (MPL-2.0)', 'Not published, as far as we know'],
+      ['Company', 'Independent French project', 'Proton AG (Switzerland) since 2022', 'Proton AG (Switzerland)', 'Independent developer (United Kingdom)', 'Mozilla (United States)', 'DuckDuckGo (United States)'],
+      ['Infrastructure', 'Hetzner server in Falkenstein, master key at Scaleway, emails in the EU region', 'Not specified on its pages', 'Not specified on the pages consulted', 'Server in Amsterdam', 'Emails routed via Amazon SES', 'Not specified on its pages'],
+      ['Reply from the alias', { text: 'Yes', plan: 'From the Pro plan' }, 'Yes, even on the free plan', 'Yes', 'Paid (from Lite)', 'Premium only, and only within 3 months', 'Yes'],
+      ['Block a sender or a domain', 'Yes, by address or entire domain', 'Yes, by sender', 'Not mentioned', 'Paid (blocklist)', 'Promotional emails only (Premium)', 'Not mentioned'],
+      ['PGP encryption', { text: 'Yes', plan: 'Launch pack' }, 'Premium only', 'Not mentioned', 'Yes', 'Not mentioned', 'Not mentioned'],
+      ['Custom domains', { text: 'Yes, up to 3, catch-all included', plan: 'Launch pack' }, 'Yes, unlimited (Premium)', 'Yes (paid plan)', 'Yes (from Lite)', 'Relay subdomain (Premium)', 'Not mentioned'],
+      ['Leak alerts', { text: 'Yes, per alias: unusual sender', plan: 'Launch pack' }, 'Dark web monitoring (Premium)', 'Dark web monitoring (Pass Plus)', 'Not mentioned', 'Not mentioned', 'Not mentioned'],
+      ['Free plan', '14-day trial', '10 aliases, 1 mailbox', '10 aliases', '10 active aliases, no replies, 10\u00a0MB per month', '5 masks, no replies', 'Free'],
+      ['Price of the full plan', { text: `Pro: ${eur(4.5)}/month or ${eur(36)}/year`, plan: `Launch pack: ${eur(49)}/year` }, `${usd(4)}/month or ${usd(36)}/year`, `Pass Plus: ${usd(23.88)} for the first year, then ${usd(35.88)}/year`, `${usd(1)} to ${usd(4)}/month depending on the plan`, 'Paid Premium, price depends on the country', 'Free'],
+    ] as Cell[][],
+    note: <>“Not mentioned”: feature absent from the official pages consulted. Prices in dollars for the American, Swiss and British services, as displayed on their websites.</>,
+  },
+  sections: [
+    {
+      id: 'pourquoi-veilix',
+      title: <>Why Veilix comes out ahead</>,
+      body: (
+        <>
+          <h3>No password for anyone to steal</h3>
+          <p>All the other services in this comparison have you create a conventional account, or require their own browser. With Veilix, your access is a <strong>key generated in your browser</strong>, recoverable with a passkey, a recovery file or a 12-word phrase, without Veilix being able to open your account on your behalf. No password to reuse, forget or see leaked.</p>
+          <h3>Servers in Europe, documented data point by data point</h3>
+          <p>The website, the API and the database are on a Hetzner server (a German company) in Falkenstein, Germany, and the master key is at Scaleway (a French company). Emails go through our own mail server and Scaleway, with no US provider; only payment goes through Stripe, a US company: we state this in black and white rather than promising complete sovereignty. The <Link href={en('/transparence')}>Transparency</Link> page lists each piece of data kept, its protection and its retention period, based on the source code. Few services publish such a precise inventory.</p>
+          <h3>All the essentials from the Pro plan</h3>
+          <p>Replying from the alias, attachments, blocking senders by address or by entire domain, statistics per alias: everything is included from Pro, whereas several competitors reserve replies or blocking for their higher paid plans. The Launch pack adds unlimited aliases, PGP encryption, the API and real-time leak alerts.</p>
+        </>
+      ),
+    },
+    {
+      id: 'simplelogin',
+      title: <>Veilix vs SimpleLogin</>,
+      body: (
+        <>
+          <p>SimpleLogin is a serious, open source and comprehensive service: replying from the alias even on the free plan, sender blocking, unlimited custom domains and catch-all with Premium, and Proton Pass dark web monitoring included in its paid plan. Since 2022 it has belonged to <strong>Proton AG</strong>, a Swiss group: your alias tool depends on the strategy of a large group. Its free plan is capped at <strong>10 aliases and a single mailbox</strong>, and you need a conventional account, with a password or through Proton.</p>
+          <p><strong>Verdict</strong>: SimpleLogin is richer today, especially for custom domains. For an independent tool, with no password, hosted in the European Union and documented data point by data point, <strong>Veilix is the best choice</strong>.</p>
+        </>
+      ),
+    },
+    {
+      id: 'proton-pass',
+      title: <>Veilix vs Proton Pass</>,
+      body: (
+        <>
+          <p>Proton Pass is first and foremost a <strong>password manager</strong>, open source, which creates “hide-my-email” aliases when you sign up to websites. Replying from the alias is possible, the free plan includes <strong>10 aliases</strong>, and Pass Plus adds unlimited aliases, your own domains and dark web monitoring.</p>
+          <p><strong>Verdict</strong>: if you already use Proton and want everything in a single tool, Proton Pass is very convenient. If you want a dedicated alias service, with no password-based account, independent and hosted in the European Union, <strong>Veilix</strong> is built for that.</p>
+        </>
+      ),
+    },
+    {
+      id: 'addy',
+      title: <>Veilix vs addy.io</>,
+      body: (
+        <>
+          <p>addy.io advertises “unlimited” aliases on its free plan, but on a subdomain in your name: on its shared domains, it is <strong>10 active aliases</strong> at most, with <strong>no replies</strong>, <strong>no sender blocking</strong> and <strong>10 MB of bandwidth per month</strong>, which amounts to a few emails with attachments.</p>
+          <p><strong>Verdict</strong>: addy.io shares open source code and European hosting with Veilix, but its free plan is too restricted for real use, and you have to pay to reply or block a sender. With Veilix, all of this is included from the Pro plan, and without a password. <strong>Advantage Veilix</strong>.</p>
+        </>
+      ),
+    },
+    {
+      id: 'firefox-relay',
+      title: <>Veilix vs Firefox Relay</>,
+      body: (
+        <>
+          <p>Firefox Relay offers only <strong>5 free masks</strong>, with no way to reply. Replying is reserved for Premium, and only <strong>within 3 months</strong> of receiving the message. Relay does not filter spam itself: its emails go through <strong>Amazon SES</strong>, which blocks spam and malware. Attachments are forwarded up to 10 MB, and Mozilla <strong>does not recommend its masks for very important emails</strong> or for those whose attachments you must receive. Relay has the advantage of being built into Firefox and of also offering phone number masks.</p>
+          <p><strong>Verdict</strong>: Relay is well suited to secondary sign-ups. To protect your ongoing conversations too, with replies that have no time limit, sender blocking and European hosting, <strong>advantage Veilix</strong>.</p>
+        </>
+      ),
+    },
+    {
+      id: 'duckduckgo',
+      title: <>Veilix vs DuckDuckGo Email Protection</>,
+      body: (
+        <>
+          <p>DuckDuckGo Email Protection is free, but makes you go through <strong>its browser or its extension</strong> to sign up. It is a service from a US company, and as far as we know the code of its email service is not published: it is hard to check what really happens to your emails. Its help pages do not mention PGP encryption.</p>
+          <p><strong>Verdict</strong>: being free comes at a price, that of your dependence on the DuckDuckGo ecosystem and on a service you cannot verify. Veilix works from any browser, publishes its code and documents every piece of data on its <Link href={en('/transparence')}>Transparency</Link> page. <strong>Advantage Veilix</strong>.</p>
+        </>
+      ),
+    },
+    {
+      id: 'mieux-ailleurs',
+      title: <>What the others do better</>,
+      body: (
+        <ul>
+          <li><strong>A free plan</strong>: SimpleLogin, Proton Pass, addy.io, Firefox Relay and DuckDuckGo offer one. Veilix does not: it offers a 14-day trial, then Pro at {eur(4.5)} a month or {eur(36)} a year.</li>
+          <li><strong>Custom domains</strong>: unlimited at SimpleLogin and offered for years by Proton Pass and addy.io, whereas Veilix accepts 3 at most, with the Launch pack.</li>
+          <li><strong>Extensions and apps</strong>: SimpleLogin, Proton Pass and DuckDuckGo integrate with the browser or the phone, and Relay is built into Firefox. Veilix is used from its website.</li>
+          <li><strong>Track record</strong>: these services have been running for several years. Veilix opens in February 2027.</li>
+          <li><strong>Writing first from an alias</strong>: possible with SimpleLogin and Proton Pass. Veilix lets you reply, but not yet start a new conversation.</li>
+        </ul>
+      ),
+    },
+  ],
+  verdict: {
+    title: <>The verdict: Veilix</>,
+    intro: <p>On the criteria that matter most for privacy, <strong>Veilix is the only one to meet them all</strong>:</p>,
+    label: 'Decisive criteria: Veilix and the other services',
+    head: ['Decisive criterion', 'Veilix', 'The others'],
+    rows: [
+      ['Sign-up without a password, from any browser', 'Yes', 'None of the five'],
+      ['Open source code', 'Yes', '4 out of 5'],
+      ['Documented hosting in the European Union', 'Yes', '1 out of 5'],
+      ['Public inventory of each piece of data kept', 'Yes', 'Not mentioned'],
+      ['Independent French project', 'Yes', 'None of the five'],
+    ],
+    body: (
+      <>
+        <p><strong>And the price?</strong> Veilix is not the cheapest, and does not try to be: it is funded neither by advertising nor by selling your data, only by its subscribers. The Launch pack, at {eur(49)} a year, combines unlimited aliases, PGP encryption, API, flagging of unusual senders and 10 inboxes, with a <strong>price guaranteed for as long as your subscription remains active</strong>. The offer is limited to 100 copies.</p>
+        <p>Choosing Veilix means choosing the only email alias service that asks you for no password, keeps your data on European servers and shows you exactly what it does with it, limits included. <Link href={en('/alias-email-anonyme')}>Find out how Veilix works</Link>.</p>
+      </>
+    ),
+  },
+  faqSection: { title: 'Frequently asked questions' },
+  sources: {
+    title: 'Sources',
+    body: (
+      <>
+        <p className="content-small">Official pages consulted on 25 and 28 November 2026:</p>
+        <ul className="content-small">
+          <li>SimpleLogin: <a href="https://simplelogin.io/pricing/" rel="nofollow noopener">simplelogin.io/pricing</a>, <a href="https://simplelogin.io/docs/getting-started/block-sender/" rel="nofollow noopener">simplelogin.io/docs (blocking a sender)</a>, <a href="https://simplelogin.io/about/" rel="nofollow noopener">simplelogin.io/about</a>, <a href="https://github.com/simple-login/app" rel="nofollow noopener">github.com/simple-login/app</a></li>
+          <li>Proton Pass: <a href="https://proton.me/pass/pricing" rel="nofollow noopener">proton.me/pass/pricing</a>, <a href="https://proton.me/fr/pass/aliases" rel="nofollow noopener" hrefLang="fr">proton.me/fr/pass/aliases</a> (in French)</li>
+          <li>addy.io: <a href="https://addy.io/pricing/" rel="nofollow noopener">addy.io/pricing</a>, <a href="https://addy.io/features/" rel="nofollow noopener">addy.io/features</a>, <a href="https://addy.io/faq/" rel="nofollow noopener">addy.io/faq</a>, <a href="https://github.com/anonaddy/anonaddy" rel="nofollow noopener">github.com/anonaddy/anonaddy</a></li>
+          <li>Firefox Relay: <a href="https://relay.firefox.com/premium/" rel="nofollow noopener">relay.firefox.com/premium</a>, <a href="https://relay.firefox.com/faq/" rel="nofollow noopener">relay.firefox.com/faq</a>, <a href="https://github.com/mozilla/fx-private-relay" rel="nofollow noopener">github.com/mozilla/fx-private-relay</a></li>
+          <li>DuckDuckGo: <a href="https://duckduckgo.com/duckduckgo-help-pages/email-protection/" rel="nofollow noopener">Email Protection help pages</a></li>
+        </ul>
+        <p className="content-small">Is a piece of information inaccurate or out of date? Write to <a href="mailto:contact@veilix.fr">contact@veilix.fr</a>: we correct it quickly.</p>
+      </>
+    ),
+  },
+}
+
+export const COMPARATIF = { fr, en: enContent }

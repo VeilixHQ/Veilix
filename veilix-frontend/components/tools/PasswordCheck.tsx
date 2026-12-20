@@ -2,6 +2,8 @@
 import { Button, Input } from '@/components/ui'
 import { useId, useState } from 'react'
 import { ApiError, pwnedPasswordRange } from '@/lib/api'
+import { PASSWORD_CHECK } from '@/lib/content/password-check'
+import type { Lang } from '@/lib/translations'
 
 type Result = { kind: 'found'; count: number } | { kind: 'clean' } | { kind: 'error'; message: string }
 
@@ -18,7 +20,8 @@ function occurrences(body: string, suffix: string) {
   return 0
 }
 
-export function PasswordCheck() {
+export function PasswordCheck({ lang = 'fr' }: { lang?: Lang }) {
+  const text = PASSWORD_CHECK[lang]
   const id = useId()
   const [password, setPassword] = useState('')
   const [checking, setChecking] = useState(false)
@@ -35,7 +38,7 @@ export function PasswordCheck() {
       setResult(count > 0 ? { kind: 'found', count } : { kind: 'clean' })
     } catch (err) {
       const limited = err instanceof ApiError && err.status === 429
-      setResult({ kind: 'error', message: limited ? 'Trop de vérifications depuis votre connexion. Réessayez dans une heure.' : 'Vérification impossible pour le moment. Réessayez plus tard.' })
+      setResult({ kind: 'error', message: limited ? text.limited : text.failed })
     } finally {
       setChecking(false)
     }
@@ -43,10 +46,10 @@ export function PasswordCheck() {
 
   return (
     <form className="tool-card" onSubmit={check}>
-      <p className="tool-card__intro"><strong>Vérifier un mot de passe</strong> : il ne quitte jamais votre navigateur.</p>
+      <p className="tool-card__intro"><strong>{text.introTitle}</strong>{text.introText}</p>
       <Input
         id={`${id}-password`}
-        label="Mot de passe à vérifier"
+        label={text.label}
         type="password"
         autoComplete="off"
         spellCheck={false}
@@ -54,16 +57,16 @@ export function PasswordCheck() {
         onChange={e => { setPassword(e.target.value); setResult(null) }}
       />
       <div className="tool-card__actions">
-        <Button type="submit" action="search" loading={checking} pendingLabel="Vérification…" disabled={!password} className="tool-submit">Vérifier</Button>
+        <Button type="submit" action="search" loading={checking} pendingLabel={text.pending} disabled={!password} className="tool-submit">{text.submit}</Button>
       </div>
       {result?.kind === 'found' && (
         <p role="status" className="tool-result tool-result--err">
-          {`Ce mot de passe apparaît ${result.count.toLocaleString('fr-FR')} fois dans des fuites connues. Ne l’utilisez plus, et changez-le partout où vous l’utilisez.`}
+          {text.found(result.count.toLocaleString(text.locale), result.count)}
         </p>
       )}
       {result?.kind === 'clean' && (
         <p role="status" className="tool-result tool-result--ok">
-          Ce mot de passe n’apparaît dans aucune fuite connue de la base Pwned Passwords. Cela ne garantit pas qu’il est solide&nbsp;: il doit aussi être long et unique.
+          {text.clean}
         </p>
       )}
       {result?.kind === 'error' && <p role="alert" className="tool-result tool-result--err">{result.message}</p>}
