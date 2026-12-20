@@ -111,6 +111,8 @@
 
   --container: 1200px;
   --container-text: 720px;
+  --measure: 68ch;
+  --control-h: 44px;
   --gutter: max(20px, 5vw);
   --nav-h: 76px;
 
