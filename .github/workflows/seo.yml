@@ -2,7 +2,6 @@ name: SEO
 
 on:
   push:
-    branches: [main]
     paths:
       - 'veilix-frontend/**'
       - '.github/scripts/sitemap_dates.py'
@@ -13,53 +12,34 @@ permissions:
   contents: read
 
 concurrency:
-  group: seo
+  group: seo-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   sitemap:
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      pull-requests: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: main
           persist-credentials: false
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
           python-version: '3.12'
 
-      - name: Mise à jour des dates du sitemap
-        run: python .github/scripts/sitemap_dates.py
-
-      - name: Proposition des dates en pull request
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BRANCH: seo/dates-sitemap
+      - name: Vérification des dates du sitemap
         run: |
           set -euo pipefail
-          if git diff --quiet; then
-            echo "Aucun changement"
-            exit 0
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add veilix-frontend/app/sitemap.ts .github/sitemap-hashes.json
-          git -c core.hooksPath=/dev/null commit -m "Mise à jour des dates du sitemap"
-          AUTH=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
-          git -c core.hooksPath=/dev/null -c http.https://github.com/.extraheader="AUTHORIZATION: basic $AUTH" push --force "https://github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/$BRANCH"
-          OPEN=$(gh api "repos/${GITHUB_REPOSITORY}/pulls?state=open&head=${GITHUB_REPOSITORY_OWNER}:$BRANCH" --jq length)
-          if [ "$OPEN" = "0" ]; then
-            gh api "repos/${GITHUB_REPOSITORY}/pulls" -f title="Mise à jour des dates du sitemap" -f head="$BRANCH" -f base=main \
-              -f body="Dates de modification du sitemap recalculées après un changement du site. Updated sitemap modification dates after a site change." --jq .html_url \
-              || echo "Pull request non créée : ouvrez https://github.com/${GITHUB_REPOSITORY}/compare/main...$BRANCH"
+          python .github/scripts/sitemap_dates.py
+          if ! git diff --quiet; then
+            git diff --stat
+            echo "::error::Dates du sitemap à mettre à jour : lancez python3 .github/scripts/sitemap_dates.py puis ajoutez veilix-frontend/app/sitemap.ts et .github/sitemap-hashes.json au commit."
+            exit 1
           fi
 
   indexnow:
     needs: sitemap
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - name: Attente du déploiement

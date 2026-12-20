@@ -106,6 +106,8 @@ Une action = une interaction : un clic déclenche une seule chose, clairement no
 - Ne jamais mentionner Claude nulle part : auteur, co-auteur, message, branche, PR, commentaire. Pas de ligne `Co-Authored-By`.
 - Signature : `git -c user.name="VeilixHQ" -c user.email="unknown.13kr@gmail.com" commit -m "…"`.
 - Avant le premier commit d'une session, lancer `./deploy/signature/activer.sh` : les commits sont alors signés par la clé du serveur et apparaissent « Verified » sur GitHub (détails dans `deploy/README.md`).
+- Avant un commit qui touche `veilix-frontend`, lancer `python3 .github/scripts/sitemap_dates.py` et ajouter `veilix-frontend/app/sitemap.ts` et `.github/sitemap-hashes.json` au même commit : le workflow SEO échoue si les dates du sitemap ne sont pas à jour.
+- Branches : toujours `veilix/<nom simple>` qui décrit le travail, en français et en minuscules avec des tirets (`veilix/dates-sitemap`, `veilix/alias-courts`), jamais de nom généré (`veilix/ecstatic-wozniak-iyyyjq`). Si la session impose une branche au nom généré, créer la branche au nom simple à partir de celle-ci et y travailler.
 - Titres courts, en français, ton naturel (« Correction du menu mobile », « Ajout de la page statut »).
 - Pas de pull request sans demande explicite.
 
