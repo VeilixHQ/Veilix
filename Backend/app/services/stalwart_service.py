@@ -13,6 +13,8 @@ from email import message_from_bytes, policy
 from email.message import Message
 from email.utils import parseaddr
 
+import idna
+
 from app.core import config, delivery_timing, rate_limit
 from app.services import dkim_service, mime_service, relay_service, sender_auth
 
@@ -87,7 +89,14 @@ def _now() -> float:
 
 
 def _normalize(address: str) -> str:
-    return parseaddr(address or "")[1].strip().lower()
+    value = parseaddr(address or "")[1].strip().lower()
+    local, at, domain = value.rpartition("@")
+    if not at or domain.isascii():
+        return value
+    try:
+        return f"{local}@{idna.encode(domain.rstrip('.'), uts46=True).decode('ascii')}"
+    except (idna.IDNAError, UnicodeError, ValueError):
+        return value
 
 
 def _bounce_parts() -> tuple[str, str]:
@@ -184,10 +193,13 @@ def _transmit(envelope_sender: str, recipient: str, raw: bytes, notify: bool) ->
             smtp.ehlo(SMTP_LOCAL_HOSTNAME)
             if config.STALWART_SMTP_USER:
                 smtp.login(config.STALWART_SMTP_USER, config.STALWART_SMTP_PASSWORD)
-            if notify and smtp.has_extn("dsn"):
-                smtp.sendmail(envelope_sender, [recipient], raw, mail_options=RETURN_OPTIONS, rcpt_options=NOTIFY_OPTIONS)
-            else:
-                smtp.sendmail(envelope_sender, [recipient], raw)
+            mail_options = list(RETURN_OPTIONS) if notify and smtp.has_extn("dsn") else []
+            rcpt_options = list(NOTIFY_OPTIONS) if mail_options else []
+            if not (envelope_sender + recipient).isascii():
+                if not smtp.has_extn("smtputf8"):
+                    raise SendRejected("adresse non ASCII sans SMTPUTF8")
+                mail_options.append("SMTPUTF8")
+            smtp.sendmail(envelope_sender, [recipient], raw, mail_options=mail_options, rcpt_options=rcpt_options)
     except smtplib.SMTPRecipientsRefused as exc:
         codes = [code for code, _ in exc.recipients.values()]
         if codes and all(500 <= code < 600 for code in codes):
@@ -203,6 +215,8 @@ def _transmit(envelope_sender: str, recipient: str, raw: bytes, notify: bool) ->
     except smtplib.SMTPAuthenticationError:
         logger.error("Authentification refusée par Stalwart : vérifier STALWART_SMTP_USER et STALWART_SMTP_PASSWORD.")
         raise SendError("authentification refusée") from None
+    except UnicodeError:
+        raise SendRejected("adresse illisible") from None
     except (smtplib.SMTPException, OSError) as exc:
         raise SendError(type(exc).__name__) from None
 
@@ -268,11 +282,11 @@ def _submit(origin: str, recipient: str, mime: bytes, signer: dkim_service.Signe
     _deliver(direct_sender(origin, recipient), recipient, dkim_service.sign(mime, signer))
 
 
-def resend_direct(recipient: str, mime: bytes) -> None:
+def resend_direct(recipient: str, mime: bytes, account: str = "") -> None:
     origins = message_from_bytes(mime, policy=policy.default).get_all("From") or []
     if len(origins) != 1:
         raise SendRejected("en-tête From absent ou multiple")
-    _deliver_direct(str(origins[0]), _normalize(recipient), mime)
+    _deliver_direct(str(origins[0]), _normalize(recipient), mime, account)
 
 
 def send_message(data: dict, files: list | None = None, signer: dkim_service.Signer | None = None) -> None:

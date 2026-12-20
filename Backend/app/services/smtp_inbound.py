@@ -128,8 +128,9 @@ def _recover(db: Session, recipient: str, origin: str, message_id: str) -> None:
     found = relay_service.find(db, message_id, recipient)
     if found is not None:
         lookup, mime = found
+        alias = delivery_service.origin_alias(db, inbound_service.normalize_address(origin))
         try:
-            stalwart_service.resend_direct(recipient, mime)
+            stalwart_service.resend_direct(recipient, mime, alias.alias_email if alias else "")
         except stalwart_service.SendRejected:
             relay_service.forget(db, lookup)
         except stalwart_service.SendError:

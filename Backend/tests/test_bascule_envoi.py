@@ -188,6 +188,22 @@ def test_refus_de_format_renvoye_par_l_envoi_direct(client_stalwart, stalwart, a
     assert len(stalwart.remises) == 1
 
 
+def test_renvoi_direct_d_un_transfert_compte_sur_son_alias(client_stalwart, stalwart, alias, smtp, db, monkeypatch):
+    from app.services import stalwart_service
+
+    _transferer(smtp, alias, pieces=[PDF])
+    [remise] = stalwart.remises
+    assert remise.message["From"].addresses[0].addr_spec.startswith("reply+")
+    stalwart.vider()
+    comptes = []
+    reserver = stalwart_service._direct_reservations
+    monkeypatch.setattr(stalwart_service, "_direct_reservations", lambda origine: comptes.append(origine) or reserver(origine))
+    assert livrer(smtp, _refus_du_relais(remise)).code == ACCEPTE
+    [renvoi] = stalwart.remises
+    assert renvoi.expediteur.startswith("direct+")
+    assert comptes == [alias["alias_email"]]
+
+
 def test_renvoi_direct_differe_si_la_limite_est_atteinte(client_stalwart, stalwart, alias, smtp, db, monkeypatch):
     from app.core import config
 
@@ -539,7 +555,7 @@ def test_adresse_de_reponse_rattachee_a_son_alias(client_stalwart, stalwart, ali
     _transferer(smtp, alias)
     [remise] = stalwart.remises
     reponse = remise.message["Reply-To"]
-    assert delivery_service._origin_alias(db, reponse).alias_email == alias["alias_email"]
-    assert delivery_service._origin_alias(db, f"reply+{'0' * 32}@{reply_service.REPLY_DOMAIN}") is None
-    assert delivery_service._origin_alias(db, f"reply+{'0' * 32}@ailleurs.example") is None
-    assert delivery_service._origin_alias(db, "") is None
+    assert delivery_service.origin_alias(db, reponse).alias_email == alias["alias_email"]
+    assert delivery_service.origin_alias(db, f"reply+{'0' * 32}@{reply_service.REPLY_DOMAIN}") is None
+    assert delivery_service.origin_alias(db, f"reply+{'0' * 32}@ailleurs.example") is None
+    assert delivery_service.origin_alias(db, "") is None
