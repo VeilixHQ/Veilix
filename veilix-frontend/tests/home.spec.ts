@@ -64,14 +64,14 @@ test('l’accueil montre ce que coûte une adresse donnée partout, en quatre si
   expect(pageErrors).toEqual([])
 })
 
-test('la frise présente six fonctionnalités et mène aux offres', async ({ page, api }) => {
+test('la frise présente sept fonctionnalités et mène aux offres', async ({ page, api }) => {
   void api
   await page.goto('/')
   await settle(page)
   const titles = page.locator('.tl-item h3')
-  await expect(titles).toHaveCount(6)
+  await expect(titles).toHaveCount(7)
   const names = await titles.evaluateAll(nodes => nodes.map(node => node.firstChild?.textContent?.trim()))
-  expect(names).toEqual(['Un alias par site', 'Relais vers votre boîte', 'Répondre depuis l’alias', 'Garder le contrôle', 'Alertes de fuite', 'Chiffrement PGP'])
+  expect(names).toEqual(['Un alias par site', 'Relais vers votre boîte', 'Répondre depuis l’alias', 'Garder le contrôle', 'Alertes de fuite', 'Chiffrement PGP', 'Domaines personnalisés'])
   await expect(page.locator('.tl').getByRole('link', { name: 'Comparer les offres' })).toHaveAttribute('href', '/pricing')
 })
 
@@ -79,7 +79,7 @@ test('la démo propose de créer un alias quand l’inscription est ouverte', as
   void api
   await page.goto('/')
   await settle(page)
-  await expect(page.locator('.demo-section').getByRole('link', { name: 'Créer mon premier alias' })).toHaveAttribute('href', '/access?mode=new')
+  await expect(page.locator('.demo-section').getByRole('link', { name: 'Essayer gratuitement 14 jours' })).toHaveAttribute('href', '/access?mode=new')
 })
 
 test('la démo renvoie vers la vitrine quand l’inscription est fermée', async ({ page, api }) => {
@@ -99,7 +99,7 @@ test('le trajet montre les cinq étapes réelles et ce qui est conservé', async
   const journey = page.locator('#trajet')
   const steps = journey.locator('.journey__step')
   await expect(steps).toHaveCount(5)
-  expect(await journey.locator('.journey__who').allInnerTexts()).toEqual(['Expéditeur', 'Stalwart reçoit', 'Relais Veilix', 'Scaleway remet', 'Votre boîte'])
+  expect(await journey.locator('.journey__who').allInnerTexts()).toEqual(['Expéditeur', 'Réception', 'Relais Veilix', 'Remise', 'Votre boîte'])
   await expect(journey.getByText('Ne connaît que votre alias.')).toBeVisible()
   await expect(journey.getByText('Hetzner, Falkenstein')).toBeVisible()
   await expect(journey.getByRole('heading', { name: 'Jamais conservé' })).toBeVisible()
@@ -172,7 +172,7 @@ test('les preuves affichent les étoiles et l’état réels', async ({ page, ap
   await expect(proofs.getByText('4 étoiles sur GitHub')).toBeVisible()
   await expect(proofs.getByText('Tous les services fonctionnent')).toBeVisible()
   await expect(proofs.getByRole('link', { name: 'Vérifier', exact: false })).toHaveCount(4)
-  const github = proofs.getByRole('link', { name: /Voir le code sur GitHub/ })
+  const github = proofs.getByRole('link', { name: /VeilixHQ\/Veilix/ })
   await expect(github).toHaveAttribute('href', 'https://github.com/VeilixHQ/Veilix')
   await expect(github).toHaveAttribute('target', '_blank')
 })

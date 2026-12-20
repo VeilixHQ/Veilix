@@ -18,13 +18,20 @@ function deletes(page: Page, pathname: string) {
   return seen
 }
 
-async function clickAndAnswer(page: Page, button: ReturnType<Page['getByRole']>, accept: boolean) {
-  const answered = new Promise<string>(resolve => page.once('dialog', dialog => {
-    resolve(dialog.message())
-    void (accept ? dialog.accept() : dialog.dismiss())
-  }))
-  await button.dispatchEvent('click')
-  return answered
+async function cancelThenConfirm(page: Page, trigger: ReturnType<Page['getByRole']>, title: RegExp, text: RegExp, confirmLabel: string, seen: string[]) {
+  await trigger.click()
+  const dialog = page.getByRole('alertdialog', { name: title })
+  await expect(dialog).toBeVisible()
+  await expect(dialog).toContainText(text)
+  await dialog.getByRole('button', { name: 'Annuler' }).click()
+  await expect(dialog).toHaveCount(0)
+  await page.waitForTimeout(300)
+  expect(seen).toEqual([])
+  await trigger.click()
+  await expect(dialog).toBeVisible()
+  await dialog.getByRole('button', { name: confirmLabel }).click()
+  await expect.poll(() => seen.length).toBe(1)
+  await expect(dialog).toHaveCount(0)
 }
 
 test('retirer la clé PGP demande une confirmation', async ({ page, api }) => {
@@ -34,12 +41,8 @@ test('retirer la clé PGP demande une confirmation', async ({ page, api }) => {
   await signIn(page)
   await page.goto('/settings')
   await page.waitForLoadState('networkidle')
-  const remove = page.getByRole('button', { name: 'Retirer la clé' })
-  expect(await clickAndAnswer(page, remove, false)).toContain('en clair')
-  await page.waitForTimeout(300)
-  expect(seen).toEqual([])
-  await clickAndAnswer(page, remove, true)
-  await expect.poll(() => seen.length).toBe(1)
+  await cancelThenConfirm(page, page.getByRole('button', { name: 'Retirer la clé' }), /^Retirer la clé PGP/, /en clair/, 'Retirer la clé', seen)
+  await expect(page.getByText('Clé PGP retirée')).toBeVisible()
 })
 
 test('révoquer une clé d’API demande une confirmation', async ({ page, api }) => {
@@ -51,11 +54,7 @@ test('révoquer une clé d’API demande une confirmation', async ({ page, api }
   await page.goto('/settings?onglet=securite')
   await page.waitForLoadState('networkidle')
   const revoke = page.locator('.set-list li', { hasText: 'Script' }).getByRole('button', { name: 'Révoquer' })
-  expect(await clickAndAnswer(page, revoke, false)).toContain('Script')
-  await page.waitForTimeout(300)
-  expect(seen).toEqual([])
-  await clickAndAnswer(page, revoke, true)
-  await expect.poll(() => seen.length).toBe(1)
+  await cancelThenConfirm(page, revoke, /Script/, /cesseront aussitôt/, 'Révoquer la clé', seen)
 })
 
 test('retirer une boîte de réception demande une confirmation', async ({ page, api }) => {
@@ -70,9 +69,42 @@ test('retirer une boîte de réception demande une confirmation', async ({ page,
   await page.goto('/settings')
   await page.waitForLoadState('networkidle')
   const remove = page.locator('.set-list li', { hasText: 'ancienne@exemple.fr' }).getByRole('button', { name: 'Retirer' })
-  expect(await clickAndAnswer(page, remove, false)).toContain('ancienne@exemple.fr')
-  await page.waitForTimeout(300)
-  expect(seen).toEqual([])
-  await clickAndAnswer(page, remove, true)
-  await expect.poll(() => seen.length).toBe(1)
+  await cancelThenConfirm(page, remove, /^Retirer cette boîte de réception/, /ancienne@exemple\.fr/, 'Retirer la boîte', seen)
+})
+
+test('la confirmation s’affiche en anglais sans aucun mot français', async ({ page, api }) => {
+  void api
+  await serve(page, '/destinations', [
+    { id: 'd1', email: 'camille@exemple.fr', verified: true, is_default: true, aliases: 3, created_at: null },
+    { id: 'd2', email: 'ancienne@exemple.fr', verified: true, is_default: false, aliases: 0, created_at: null },
+  ])
+  await signIn(page)
+  await page.evaluate(() => localStorage.setItem('veilix_lang', 'en'))
+  await page.goto('/settings')
+  await page.waitForLoadState('networkidle')
+  await page.locator('.set-list li', { hasText: 'ancienne@exemple.fr' }).getByRole('button', { name: 'Remove' }).click()
+  const dialog = page.getByRole('alertdialog', { name: 'Remove this inbox?' })
+  await expect(dialog).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeVisible()
+  const words = (await dialog.innerText()).replace(/ancienne@exemple\.fr/g, '')
+  expect(words).not.toMatch(/\b(vous|votre|vos|Annuler|Retirer|boîte|Fermer)\b/)
+})
+
+test('une notification s’affiche au-dessus d’une fenêtre ouverte et reste cliquable', async ({ page, api }) => {
+  await serve(page, '/alias/1/blocked-senders', [])
+  await signIn(page)
+  await page.goto('/dashboard')
+  await page.getByRole('button', { name: 'Plus d’actions pour x7k2m9pl4q@alias.veilix.fr' }).click()
+  await page.getByRole('menuitem', { name: 'Expéditeurs bloqués' }).click()
+  const dialog = page.getByRole('dialog', { name: /Expéditeurs bloqués/ })
+  await expect(dialog).toBeVisible()
+  await dialog.getByRole('textbox').fill('pub@exemple.fr')
+  await dialog.getByRole('button', { name: /Bloquer/ }).click()
+  const toast = dialog.locator('.ui-toast').first()
+  await expect(toast).toBeVisible()
+  const box = await toast.boundingBox()
+  expect(box).not.toBeNull()
+  const onTop = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('.ui-toast') !== null, { x: box!.x + box!.width / 2, y: box!.y + box!.height / 2 })
+  expect(onTop).toBe(true)
+  void api
 })

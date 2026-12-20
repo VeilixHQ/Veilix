@@ -188,9 +188,11 @@ test('sur un appareil partagé, l’inactivité ne fait pas perdre la nouvelle c
   await expect(recovery).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Session expirée' })).toHaveCount(0)
   expect((await storedKeyIds(page)).tab).toBe(newKeyId)
-  page.once('dialog', dialog => dialog.accept())
-  const download = page.waitForEvent('download')
   await recovery.getByRole('button', { name: 'Télécharger un fichier de récupération' }).click()
+  const shared = page.getByRole('dialog', { name: /appareil partagé/ })
+  await expect(shared).toBeVisible()
+  const download = page.waitForEvent('download')
+  await shared.getByRole('button', { name: 'Télécharger le fichier' }).click()
   await download
   await expect(recovery).toBeHidden()
   expect((await storedKeyIds(page)).tab).toBe(newKeyId)

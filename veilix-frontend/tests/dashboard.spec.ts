@@ -126,6 +126,55 @@ test.describe('clavier', () => {
     await page.keyboard.press('Shift+?')
     await expect(page.getByRole('dialog', { name: 'Raccourcis clavier' })).toBeVisible()
   })
+
+  const LAYOUTS = [
+    { name: 'QWERTY', code: 'Slash' },
+    { name: 'AZERTY Windows', code: 'KeyM' },
+    { name: 'AZERTY Mac', code: 'Comma' },
+  ]
+
+  for (const layout of LAYOUTS) {
+    test(`? ouvre l’aide des raccourcis dès l’arrivée et après un clic dans la liste (${layout.name})`, async ({ page }) => {
+      const shortcuts = page.getByRole('dialog', { name: 'Raccourcis clavier' })
+      async function pressQuestionMark() {
+        await page.keyboard.down('Shift')
+        await page.evaluate(code => {
+          const target = document.activeElement ?? document.body
+          target.dispatchEvent(new KeyboardEvent('keydown', { key: '?', code, shiftKey: true, bubbles: true, cancelable: true }))
+        }, layout.code)
+        await page.keyboard.up('Shift')
+      }
+      await page.goto('/dashboard')
+      await expect(page.locator('.alias-row')).toHaveCount(SAMPLE_ALIASES.length)
+      await pressQuestionMark()
+      await expect(shortcuts).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(shortcuts).toHaveCount(0)
+      await page.locator('.alias-row', { hasText: 'x7k2m9pl4q' }).locator('.ui-switch').click()
+      await expect(page.getByRole('switch', { name: /x7k2m9pl4q/ })).toBeFocused()
+      await pressQuestionMark()
+      await expect(shortcuts).toBeVisible()
+      await page.keyboard.press('Escape')
+      await page.locator('.alias-row', { hasText: 'b3n8w5tr2f' }).click({ position: { x: 4, y: 4 } })
+      await page.keyboard.press('?')
+      await expect(shortcuts).toBeVisible()
+    })
+  }
+
+  test('les raccourcis restent actifs après avoir basculé un alias, sauf dans un champ de saisie', async ({ page }) => {
+    await page.goto('/dashboard')
+    await expect(page.locator('.alias-row')).toHaveCount(SAMPLE_ALIASES.length)
+    await page.locator('.alias-row', { hasText: 'x7k2m9pl4q' }).locator('.ui-switch').click()
+    await page.keyboard.press('/')
+    await expect(page.getByRole('searchbox', { name: /Filtrer/ })).toBeFocused()
+    await page.keyboard.type('?')
+    await expect(page.getByRole('searchbox', { name: /Filtrer/ })).toHaveValue('?')
+    await expect(page.getByRole('dialog', { name: 'Raccourcis clavier' })).toHaveCount(0)
+    await page.getByRole('searchbox', { name: /Filtrer/ }).fill('')
+    await page.locator('h1').click()
+    await page.keyboard.press('Control+k')
+    await expect(page.getByRole('combobox', { name: 'Rechercher un alias ou une action' })).toBeFocused()
+  })
 })
 
 test('la prise en main guide un nouveau compte jusqu’au premier e-mail reçu', async ({ page, api }) => {

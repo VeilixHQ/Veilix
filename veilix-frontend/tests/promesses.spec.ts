@@ -31,7 +31,7 @@ test('aucun texte n’annonce une mesure d’audience que le site ne fait pas', 
 })
 
 test('les journaux techniques sont décrits exactement', () => {
-  const texts = [JSON.stringify(PT), read('README.md'), read('README.en.md'), read('veilix-frontend/app/transparence/page.tsx')].join('\n')
+  const texts = [JSON.stringify(PT), read('README.md'), read('README.en.md'), read('veilix-frontend/lib/content/transparence.tsx')].join('\n')
   expect(texts).not.toMatch(/seules les erreurs techniques sont enregistrées/)
   expect(texts).not.toMatch(/n'enregistre que les erreurs techniques/)
   expect(texts).not.toMatch(/only (records )?technical errors( are recorded)?/)
@@ -111,7 +111,7 @@ test('la page Transparence liste les plaintes sur les réponses et les alias sup
   await expect(complaints).toContainText('Empreinte HMAC du domaine du correspondant')
   await expect(complaints).toContainText('suppression du compte')
   const deleted = page.locator('#donnees ~ * tr', { hasText: 'Alias supprimés d’un domaine personnalisé' })
-  await expect(deleted).toContainText("Empreinte HMAC de l'adresse de l'alias")
+  await expect(deleted).toContainText('Empreinte HMAC de l’adresse de l’alias')
   await expect(deleted).toContainText('suppression du domaine ou du compte')
   await expect(page.locator('#controle ~ ul').first()).toContainText('effacée avec le domaine ou le compte')
   const privacy = (lang: 'fr' | 'en', prefix: string) => PT[lang].confidentialite.sections.find(section => section.title.startsWith(prefix))?.content ?? ''
@@ -126,10 +126,10 @@ test('les sauvegardes sont décrites telles qu’elles sont faites : toutes les 
   const sources = [
     'README.md',
     'README.en.md',
-    'veilix-frontend/app/transparence/page.tsx',
-    'veilix-frontend/app/feuille-de-route/page.tsx',
+    'veilix-frontend/lib/content/transparence.tsx',
+    'veilix-frontend/lib/content/feuille-de-route.tsx',
     'veilix-frontend/app/conditions-utilisation/page.tsx',
-    'veilix-frontend/app/faits-verifies/page.tsx',
+    'veilix-frontend/lib/content/faits-verifies.tsx',
     'veilix-frontend/lib/translations-pages.ts',
     'veilix-frontend/public/llms.txt',
   ].map(read).join('\n')
@@ -227,16 +227,17 @@ const PUBLIC_SOURCES = [
   'veilix-frontend/lib/translations-features.ts',
   'veilix-frontend/components/security/EmailFlow.tsx',
   'veilix-frontend/app/layout.tsx',
-  'veilix-frontend/app/transparence/page.tsx',
-  'veilix-frontend/app/faits-verifies/page.tsx',
-  'veilix-frontend/app/feuille-de-route/page.tsx',
+  'veilix-frontend/lib/content/transparence.tsx',
+  'veilix-frontend/lib/content/faits-verifies.tsx',
+  'veilix-frontend/lib/content/feuille-de-route.tsx',
   'veilix-frontend/app/alias-email-anonyme/page.tsx',
   'veilix-frontend/app/a-propos/page.tsx',
   'veilix-frontend/app/access/page.tsx',
   'veilix-frontend/app/pricing/page.tsx',
   'veilix-frontend/lib/pricing-faq.ts',
-  'veilix-frontend/app/kit-media/page.tsx',
-  'veilix-frontend/app/comparatif/meilleurs-alias-email/page.tsx',
+  'veilix-frontend/lib/content/kit-media.tsx',
+  'veilix-frontend/lib/content/comparatif.tsx',
+  'veilix-frontend/lib/content/politique-anti-abus.tsx',
   'veilix-frontend/app/conditions-utilisation/page.tsx',
   'veilix-frontend/public/llms.txt',
 ]
@@ -263,7 +264,7 @@ test('la copie de secours des messages est décrite d’après le code du relais
   expect(read('deploy/backup/backup.sh')).toContain('--exclude-table-data=public.relay_copies')
   expect(read('deploy/host/update-images.sh')).toContain('--exclude-table-data=public.relay_copies')
 
-  const flow = read('veilix-frontend/components/security/EmailFlow.tsx')
+  const flow = read('veilix-frontend/lib/translations-pages.ts')
   expect(flow).toContain(`relayés, jamais archivés\u00a0: leur copie de secours, chiffrée le temps du transit, est effacée dès la remise, au plus tard après ${minutes} minutes`)
   expect(flow).toContain(`relayed, never archived: their backup copy, encrypted while in transit, is erased once delivered, after ${minutes} minutes at most`)
   expect(read('README.md')).toContain(`effacée dès que la remise est confirmée, au plus tard après ${minutes} minutes, et n'entre jamais dans les sauvegardes`)
@@ -283,9 +284,11 @@ test('les expéditeurs gardés pour la réponse n’ont aucune date, comme dans 
   }
   expect(read('README.md')).toContain("seule l'adresse chiffrée de chaque expéditeur authentifié est gardée, sans date")
   expect(read('README.en.md')).toContain('only the encrypted address of each authenticated sender is kept, with no date')
-  const transparence = read('veilix-frontend/app/transparence/page.tsx')
+  const transparence = read('veilix-frontend/lib/content/transparence.tsx')
   expect(transparence).toContain('Adresse chiffrée de chaque expéditeur authentifié, sans date')
   expect(transparence).toContain('Empreinte HMAC du domaine, jamais l’adresse, sans date')
+  expect(transparence).toContain('Encrypted address of each authenticated sender, with no date')
+  expect(transparence).toContain('HMAC fingerprint of the domain, never the address, with no date')
 })
 
 test('les durées annoncées pour les empreintes et les compteurs suivent le code', () => {
