@@ -164,6 +164,8 @@
       "veilix-frontend/lib/blog",
       "veilix-frontend/lib/plans",
       "veilix-frontend/lib/pricing-faq",
+      "veilix-frontend/lib/content/",
+      "veilix-frontend/lib/i18n-routes",
       "veilix-frontend/public/"
     ],
     "chemins_interdits": [

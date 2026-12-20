@@ -11,6 +11,7 @@ import { ApiError, BetaPublicStatus, getBetaStatus, joinBeta } from '@/lib/api'
 import { BETA_RIGHTS, BETA_RIGHTS_EN, BETA_TERMS, BETA_TERMS_EN, EMAIL_PATTERN, betaRhythm, betaView, formatDate, formatLastDay, isPast } from '@/lib/beta'
 import { T } from '@/lib/translations'
 import { PT } from '@/lib/translations-pages'
+import { PAGE_FORMATS } from '@/lib/formats-pages'
 import { useLang } from '@/hooks/useLang'
 
 function subscribeToUrl() {
@@ -33,6 +34,7 @@ export default function BetaPage() {
   const [lang, setLang] = useLang()
   const t = T[lang]
   const b = PT[lang].beta
+  const bf = PAGE_FORMATS[lang].beta
 
   const [status, setStatus] = useState<BetaPublicStatus | null>(null)
   const [failed, setFailed] = useState(false)
@@ -52,9 +54,9 @@ export default function BetaPage() {
   const shown = isPrivate ? 'private' : view === 'form' || view === 'closed' ? 'public' : null
   const phase = shown && status ? status[shown] : null
   const launchLine = status?.public_beta_at && !isPast(status.public_beta_at)
-    ? b.launchPublic(formatDate(status.public_beta_at, lang))
+    ? bf.launchPublic(formatDate(status.public_beta_at, lang))
     : status?.launch_at && !isPast(status.launch_at)
-    ? b.launchOfficial(formatDate(status.launch_at, lang))
+    ? bf.launchOfficial(formatDate(status.launch_at, lang))
     : b.launchThanks
   const canSubmit = view === 'form' && accepted && EMAIL_PATTERN.test(email.trim())
   const codeAside = (
@@ -96,8 +98,8 @@ export default function BetaPage() {
     if (view === 'unavailable') return <StatusBlock role="alert" title={b.unavailableTitle}><p>{b.unavailableText}</p></StatusBlock>
     if (view === 'invitation') return <StatusBlock title={b.invitationTitle}><p>{b.invitationText}</p>{codeAside}</StatusBlock>
     if (view === 'paused') return <StatusBlock title={b.pausedTitle}><p>{launchLine}</p></StatusBlock>
-    if (view === 'upcoming') return <StatusBlock title={b.upcomingTitle(shown ?? 'private', formatDate(phase?.opens_at ?? null, lang))}><p>{b.upcomingText}</p>{offers}</StatusBlock>
-    if (view === 'closed') return <StatusBlock title={b.closedTitle(shown ?? 'private')}><p>{launchLine}</p></StatusBlock>
+    if (view === 'upcoming') return <StatusBlock title={bf.upcomingTitle(shown ?? 'private', formatDate(phase?.opens_at ?? null, lang))}><p>{b.upcomingText}</p>{offers}</StatusBlock>
+    if (view === 'closed') return <StatusBlock title={bf.closedTitle(shown ?? 'private')}><p>{launchLine}</p></StatusBlock>
     return (
       <>
         <StatusBlock title={b.title}>
@@ -149,9 +151,9 @@ export default function BetaPage() {
 
   const dates = phase?.opens_at && phase.ends_at ? (
     <p className="wait-dates">
-      {b.dates(formatDate(phase.opens_at, lang), formatLastDay(phase.ends_at, lang))}
+      {bf.dates(formatDate(phase.opens_at, lang), formatLastDay(phase.ends_at, lang))}
       {isPrivate && phase.signups_close_at && phase.signups_close_at !== phase.ends_at && (
-        <span>{b.signupsUntil(formatLastDay(phase.signups_close_at, lang))}</span>
+        <span>{bf.signupsUntil(formatLastDay(phase.signups_close_at, lang))}</span>
       )}
     </p>
   ) : null
@@ -159,7 +161,7 @@ export default function BetaPage() {
   const offers = shown === 'private' && (view === 'form' || view === 'upcoming') ? (
     <div className="wait-offers">
       <p className="wait-offers__title">{b.offersTitle}</p>
-      <p className="wait-card__text">{b.offersText(status?.launch_at ? formatDate(status.launch_at, lang) : '')}</p>
+      <p className="wait-card__text">{bf.offersText(status?.launch_at ? formatDate(status.launch_at, lang) : '')}</p>
     </div>
   ) : null
 

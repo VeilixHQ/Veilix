@@ -3,6 +3,7 @@ import { ArrowUpRight } from 'lucide-react'
 import { STATUS_PAGE_URL, STATUS_TEXT, type Service } from '@/lib/status'
 import { useServiceStatus } from '@/hooks/useServiceStatus'
 import type { PT } from '@/lib/translations-pages'
+import { PAGE_FORMATS } from '@/lib/formats-pages'
 
 type Text = (typeof PT)['fr' | 'en']['securite']['status']
 
@@ -18,10 +19,11 @@ function shift(day: string, days: number) {
 
 function ServiceRow({ service, text, lang }: { service: Service; text: Text; lang: 'fr' | 'en' }) {
   const labels = STATUS_TEXT[lang].service
+  const format = PAGE_FORMATS[lang].status
   const pct = new Intl.NumberFormat(text.locale, { style: 'percent', maximumFractionDigits: service.availability === 1 ? 0 : 2 }).format(service.availability)
   const first = service.days[0]
   const latest = service.days[service.days.length - 1]
-  const name = text.name(service.name)
+  const name = format.name(service.name)
   const slots = service.days.length <= 30 ? 30 : 90
   const empty = Math.max(0, slots - service.days.length)
   const start = first ? shift(first.day, -empty) : null
@@ -33,7 +35,7 @@ function ServiceRow({ service, text, lang }: { service: Service; text: Text; lan
       </div>
       {first && latest && start && (
         <>
-          <div className="sec-status__bars" role="img" aria-label={text.bars(name, service.days.length)} style={{ '--slots': slots } as React.CSSProperties}>
+          <div className="sec-status__bars" role="img" aria-label={format.bars(name, service.days.length)} style={{ '--slots': slots } as React.CSSProperties}>
             {Array.from({ length: empty }, (_, i) => <span key={`none-${i}`} data-state="none" title={`${dayLabel(shift(start, i), text.locale)}, ${text.none}`} />)}
             {service.days.map(d => <span key={d.day} data-state={d.state} title={`${dayLabel(d.day, text.locale)}, ${labels[d.state]}`} />)}
           </div>
@@ -41,7 +43,7 @@ function ServiceRow({ service, text, lang }: { service: Service; text: Text; lan
             <span>{dayLabel(start, text.locale)}</span>
             <span>{dayLabel(latest.day, text.locale)}</span>
           </div>
-          <p className="sec-status__meta">{text.since(pct, dayLabel(first.day, text.locale), service.days.length)}</p>
+          <p className="sec-status__meta">{format.since(pct, dayLabel(first.day, text.locale), service.days.length)}</p>
         </>
       )}
     </li>
@@ -51,6 +53,7 @@ function ServiceRow({ service, text, lang }: { service: Service; text: Text; lan
 export function StatusPanel({ text, newTab, lang }: { text: Text; newTab: string; lang: 'fr' | 'en' }) {
   const { status, settled } = useServiceStatus()
   const x = text
+  const format = PAGE_FORMATS[lang].status
   const state = status?.state ?? (settled ? 'unknown' : 'loading')
   const title = !settled ? x.loading : status ? STATUS_TEXT[lang][status.state] : x.unavailable
   const time = status ? new Intl.DateTimeFormat(x.locale, { hour: '2-digit', minute: '2-digit' }).format(new Date(status.checkedAt)) : null
@@ -80,7 +83,7 @@ export function StatusPanel({ text, newTab, lang }: { text: Text; newTab: string
       )}
       {settled && !status && <p className="sec-status__meta">{x.unavailableHint}</p>}
       <div className="sec-status__foot">
-        <p className="sec-status__meta">{x.source}{time ? ` ${x.checked(time)}` : ''}</p>
+        <p className="sec-status__meta">{x.source}{time ? ` ${format.checked(time)}` : ''}</p>
         <a href={STATUS_PAGE_URL} target="_blank" rel="noopener noreferrer" className="ui-link sec-link">
           {x.open}<ArrowUpRight aria-hidden />
           <span className="sr-only"> ({newTab})</span>
