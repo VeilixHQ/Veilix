@@ -154,13 +154,29 @@ def test_crochet_refuse_les_domaines_clients_si_desactives(client_stalwart, doma
     assert demander(client_stalwart, "contact@boutique.fr").json()["response"]["enhanced_status"] == "5.7.1"
 
 
-def test_transfert_depuis_un_domaine_client_signe_et_envoye_en_direct(client_stalwart, domaines, dns, smtp, db):
+def test_transfert_depuis_un_domaine_client_avec_adresse_de_reponse_dans_l_expediteur(client_stalwart, domaines, dns, smtp, db):
     cle = inscrire(client_stalwart, plan="pack")
     alias = creer_alias(client_stalwart, domaines, cle=cle)
     domaine = domaine_verifie(client_stalwart, cle, dns)
     client_stalwart.post("/alias", headers=entetes(cle), json={"destination_email": alias["destination_email"], "domain_id": domaine["id"], "local_part": "contact"})
     domaines.vider()
     reponse = livrer(smtp, livraison("contact@boutique.fr", message_brut("contact@boutique.fr"), resultats=RESULTATS_OK))
+    assert reponse.code == 250
+    remise = domaines.envoyes_a(alias["destination_email"])[-1]
+    [adresse] = remise.message["From"].addresses
+    assert adresse.addr_spec.startswith("reply+") and adresse.addr_spec.endswith(f"@{reply_service.REPLY_DOMAIN}")
+    assert adresse.addr_spec == remise.message["Reply-To"]
+    assert remise.expediteur.startswith("bounces+")
+    assert "contact@boutique.fr" in remise.texte()
+
+
+def test_transfert_depuis_un_domaine_client_signe_et_envoye_en_direct(client_stalwart, domaines, dns, smtp, db):
+    cle = inscrire(client_stalwart, plan="pack")
+    alias = creer_alias(client_stalwart, domaines, cle=cle)
+    domaine = domaine_verifie(client_stalwart, cle, dns)
+    client_stalwart.post("/alias", headers=entetes(cle), json={"destination_email": alias["destination_email"], "domain_id": domaine["id"], "local_part": "contact"})
+    domaines.vider()
+    reponse = livrer(smtp, livraison("contact@boutique.fr", message_brut("contact@boutique.fr"), resultats=RESULTATS_NEUTRES))
     assert reponse.code == 250
     remise = domaines.envoyes_a(alias["destination_email"])[-1]
     assert remise.expediteur.startswith("direct+") and remise.expediteur.endswith(f"@{DOMAINE_ALIAS}")
@@ -176,7 +192,7 @@ def test_refus_d_un_envoi_direct_signale_par_notre_serveur_pris_en_compte(client
     domaine = domaine_verifie(client_stalwart, cle, dns)
     client_stalwart.post("/alias", headers=entetes(cle), json={"destination_email": alias["destination_email"], "domain_id": domaine["id"], "local_part": "contact"})
     domaines.vider()
-    livrer(smtp, livraison("contact@boutique.fr", message_brut("contact@boutique.fr"), resultats=RESULTATS_OK))
+    livrer(smtp, livraison("contact@boutique.fr", message_brut("contact@boutique.fr"), resultats=RESULTATS_NEUTRES))
     remise = domaines.envoyes_a(alias["destination_email"])[-1]
     assert stalwart_service.direct_bounce(remise.expediteur)
     dsn = avis_de_non_remise(remise.expediteur, alias["destination_email"], remise.message["From"], statut="5.7.1", mta_rapporteur=AUTHSERV_ID)
@@ -220,3 +236,14 @@ def test_zone_de_test_autorisee_hors_production(monkeypatch):
     assert domain_service.is_internal_domain("essai.staging.veilix.fr") is False
     assert domain_service.is_internal_domain("alias.staging.veilix.fr") is True
     assert domain_service.is_internal_domain("contact.veilix.fr") is True
+
+
+def test_quota_d_envoi_direct_compte_par_alias(monkeypatch):
+    comptes = []
+    monkeypatch.setattr(stalwart_service, "_direct_reservations", lambda origine: comptes.append(origine) or [])
+    monkeypatch.setattr(stalwart_service, "_deliver", lambda *args, **kwargs: None)
+    monkeypatch.setattr(stalwart_service.relay_service, "prefers_direct", lambda destinataire: True)
+    reponse = f"reply+{'a' * 32}@{reply_service.REPLY_DOMAIN}"
+    stalwart_service._submit(reponse, "dest@example.com", f"From: {reponse}\r\n\r\nx\r\n".encode(), None, f"contact@{DOMAINE_ALIAS}")
+    stalwart_service._submit(reponse, "dest@example.com", f"From: {reponse}\r\n\r\nx\r\n".encode(), None)
+    assert comptes == [f"contact@{DOMAINE_ALIAS}", reponse]

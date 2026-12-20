@@ -45,7 +45,7 @@ def test_adresse_reelle_de_l_expediteur_toujours_visible(client_reel, envois, al
     assert affiches[2] == "x at evil.example via Veilix"
     assert affiches[3] == "x at evil.example via Veilix"
     assert all("@" not in nom for nom in affiches)
-    assert all(parseaddr(envoi.data["from"])[1] == alias["alias_email"] for envoi in envois.messages)
+    assert all(parseaddr(envoi.data["from"])[1] == envoi.data.get("h:Reply-To", alias["alias_email"]) for envoi in envois.messages)
 
 
 def test_expediteur_non_authentifie_toujours_etiquete(client_reel, envois, alias, caplog):
@@ -177,3 +177,12 @@ def test_detection_de_l_adresse_reelle_dans_les_contenus_binaires():
     assert not nettoyeur.reveals(document_pdf("Rien de personnel"))
     assert nettoyeur.attachment(("photo.png", b"\x89PNG rien", "image/png"), 1) == ("photo.png", b"\x89PNG rien", "image/png")
     assert nettoyeur.attachment(("abime.docx", b"PK\x03\x04 abime", "application/octet-stream"), 2) is None
+
+
+def test_adresse_de_reponse_dans_l_expediteur_seulement_si_verifie(client_reel, envois, alias):
+    recevoir(client_reel, alias["alias_email"], expediteur="contact@mairie.example", sender="rebond@ailleurs.example", en_tetes=NON_VERIFIE)
+    recevoir(client_reel, alias["alias_email"])
+    non_verifie, verifie = envois.messages
+    assert parseaddr(non_verifie.data["from"])[1] == alias["alias_email"] and "h:Reply-To" not in non_verifie.data
+    assert verifie.data["h:Reply-To"].startswith("reply+")
+    assert parseaddr(verifie.data["from"])[1] == verifie.data["h:Reply-To"]

@@ -221,8 +221,8 @@ def _direct_reservations(origin: str) -> list | None:
     return [own, taken]
 
 
-def _deliver_direct(origin: str, recipient: str, mime: bytes) -> None:
-    reservations = _direct_reservations(origin)
+def _deliver_direct(origin: str, recipient: str, mime: bytes, account: str = "") -> None:
+    reservations = _direct_reservations(account or origin)
     if reservations is None:
         logger.warning("Limite horaire d'envoi direct atteinte : message différé.")
         raise SendError("limite d'envoi direct atteinte")
@@ -233,19 +233,19 @@ def _deliver_direct(origin: str, recipient: str, mime: bytes) -> None:
         raise
 
 
-def _relay_or_direct(origin: str, recipient: str, mime: bytes) -> None:
+def _relay_or_direct(origin: str, recipient: str, mime: bytes, account: str = "") -> None:
     if relay_service.prefers_direct(recipient):
         logger.info("Destinataire servi en direct : message confié à l'envoi direct.")
-        _deliver_direct(origin, recipient, mime)
+        _deliver_direct(origin, recipient, mime, account)
         return
     if _service_origin(origin):
         _deliver(bounce_sender(origin, recipient), recipient, mime)
         return
     if not relay_service.relay_accepts(mime):
         logger.info("Format refusé par le relais : message confié à l'envoi direct.")
-        _deliver_direct(origin, recipient, mime)
+        _deliver_direct(origin, recipient, mime, account)
         return
-    copy = relay_service.keep(mime, recipient, _normalize(origin))
+    copy = relay_service.keep(mime, recipient, _normalize(account or origin))
     try:
         _deliver(bounce_sender(origin, recipient), recipient, mime, notify=copy is not None)
     except SendError:
@@ -253,9 +253,9 @@ def _relay_or_direct(origin: str, recipient: str, mime: bytes) -> None:
         raise
 
 
-def _submit(origin: str, recipient: str, mime: bytes, signer: dkim_service.Signer | None) -> None:
+def _submit(origin: str, recipient: str, mime: bytes, signer: dkim_service.Signer | None, account: str = "") -> None:
     if signer is None:
-        _relay_or_direct(origin, recipient, mime)
+        _relay_or_direct(origin, recipient, mime, account)
         return
     if _normalize(origin).rpartition("@")[2] != signer.domain:
         raise SendRejected("domaine d'expéditeur différent du domaine signé")
@@ -277,15 +277,15 @@ def send_message(data: dict, files: list | None = None, signer: dkim_service.Sig
         mime = mime_service.build_mime(data, files)
     except (ValueError, TypeError) as exc:
         raise SendRejected(type(exc).__name__) from None
-    _submit(data.get("from", ""), recipient, mime, signer)
+    _submit(data.get("from", ""), recipient, mime, signer, data.get("origin") or "")
 
 
-def send_mime(to: str, mime: bytes, signer: dkim_service.Signer | None = None) -> None:
+def send_mime(to: str, mime: bytes, signer: dkim_service.Signer | None = None, account: str = "") -> None:
     recipient = _normalize(to)
     origins = message_from_bytes(mime, policy=policy.default).get_all("From") or []
     if len(origins) != 1:
         raise SendRejected("en-tête From absent ou multiple")
-    _submit(str(origins[0]), recipient, mime, signer)
+    _submit(str(origins[0]), recipient, mime, signer, account)
 
 
 def _unfold(value: str) -> str:

@@ -146,9 +146,15 @@ def _forward_undelivered(db: Session, alias: Alias, recipient: str) -> str:
     return "owner_notified"
 
 
+def _origin_alias(db: Session, origin: str) -> Alias | None:
+    if not origin:
+        return None
+    return db.query(Alias).filter(Alias.alias_email == origin).first() or reply_service.route_alias(db, origin)
+
+
 def content_refused(db: Session, origin: str, recipient: str) -> dict:
     recipient = normalize_address(recipient)
-    alias = db.query(Alias).filter(Alias.alias_email == normalize_address(origin)).first() if origin else None
+    alias = _origin_alias(db, normalize_address(origin))
     if alias is None or not recipient:
         return {"status": "ignored"}
     if hash_email(recipient) == alias.email_hmac:
@@ -229,7 +235,7 @@ def handle_event(db: Session, event: dict) -> dict:
     if not recipient or not name:
         return {"status": "ignored"}
 
-    alias = db.query(Alias).filter(Alias.alias_email == origin).first() if origin else None
+    alias = _origin_alias(db, origin)
     to_owner = alias is None or hash_email(recipient) == alias.email_hmac
     if to_owner:
         outcome = _destination_event(db, name, severity, reason, recipient, alias)

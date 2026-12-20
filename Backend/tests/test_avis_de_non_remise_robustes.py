@@ -129,7 +129,8 @@ def test_refus_du_relais_reconnu_meme_avec_un_nom_accentue_a_virgule(client_stal
     brut = message_brut(alias["alias_email"], expediteur=expediteur, pieces=[PDF], message_id="<virgule@exemple.org>")
     assert livrer(smtp, livraison(alias["alias_email"], brut)).code == ACCEPTE
     [remise] = stalwart.remises
-    assert [adresse.addr_spec for adresse in remise.message["From"].addresses] == [alias["alias_email"]]
+    [adresse] = remise.message["From"].addresses
+    assert adresse.addr_spec.startswith("reply+") and adresse.addr_spec == remise.message["Reply-To"]
     stalwart.vider()
     entete_from = next(ligne for ligne in remise.brut.split(b"\r\n\r\n")[0].replace(b"\r\n ", b" ").split(b"\r\n") if ligne.lower().startswith(b"from:"))
     origine = entete_from.split(b":", 1)[1].strip().decode()
@@ -173,7 +174,7 @@ def test_rebond_definitif_reconnu_avec_un_en_tete_renvoye_decode(client_stalwart
     assert livrer(smtp, livraison(alias["alias_email"], brut)).code == ACCEPTE
     [remise] = stalwart.remises
     stalwart.vider()
-    origine = "Dupont, Hélène (jean.dupont at exemple.org) via Veilix <" + alias["alias_email"] + ">"
+    origine = "Dupont, Hélène (jean.dupont at exemple.org) via Veilix <" + remise.message["Reply-To"] + ">"
     avis = avis_de_non_remise(remise.expediteur, remise.destinataires[0], origine, statut="5.1.1", message_id=remise.message["Message-ID"])
     with caplog.at_level("WARNING", logger="veilix.stalwart"):
         assert livrer(smtp, livraison(remise.expediteur, avis, enveloppe="", resultats=RESULTATS_NEUTRES)).code == ACCEPTE

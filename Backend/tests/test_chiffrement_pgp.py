@@ -27,7 +27,7 @@ def paire():
 @pytest.fixture
 def envois_mime(monkeypatch):
     envoyes = []
-    monkeypatch.setattr(email_service.stalwart_service, "send_mime", lambda to, mime, signer=None: envoyes.append((to, mime, signer)))
+    monkeypatch.setattr(email_service.stalwart_service, "send_mime", lambda to, mime, signer=None, account="": envoyes.append((to, mime, signer)))
     return envoyes
 
 
@@ -241,8 +241,8 @@ def test_enveloppe_exterieure_ne_revele_ni_sujet_ni_expediteur(client, emails, e
     assert b"jean.dupont" not in mime and b"Jean Dupont" not in mime
     exterieur, _ = dechiffrer(paire[0], mime)
     assert exterieur["Subject"] == "[...]"
-    assert exterieur["From"] == alias["alias_email"]
     assert exterieur["Reply-To"].startswith("reply+")
+    assert exterieur["From"] == exterieur["Reply-To"]
 
 
 def test_entetes_proteges_dans_la_partie_chiffree(client, emails, envois_mime, paire):
@@ -252,7 +252,7 @@ def test_entetes_proteges_dans_la_partie_chiffree(client, emails, envois_mime, p
     exterieur, interieur = dechiffrer(paire[0], envois_mime[0][1])
     assert interieur.get_param("protected-headers") == "v1"
     assert interieur["Subject"] == "Facture de novembre"
-    assert "jean.dupont at exemple.org" in interieur["From"] and alias["alias_email"] in interieur["From"]
+    assert "jean.dupont at exemple.org" in interieur["From"] and exterieur["Reply-To"] in interieur["From"]
     assert interieur["To"] == "alice@example.com"
     assert interieur["Reply-To"] == exterieur["Reply-To"]
 
@@ -274,7 +274,7 @@ def test_entetes_proteges_au_format_rfc_9788(client, emails, envois_mime, paire)
     assert interieur.get_param("hp") == "cipher"
     exterieurs = interieur.get_all("HP-Outer")
     assert "Subject: [...]" in exterieurs
-    assert f"From: {alias['alias_email']}" in exterieurs
+    assert f"From: {exterieur['Reply-To']}" in exterieurs
     assert f"Date: {exterieur['Date']}" in exterieurs
 
 

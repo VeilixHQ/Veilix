@@ -92,10 +92,10 @@ def test_cycle_complet_creation_reception_reponse_sans_fuite(client_reel, envois
     transfere = envois.messages[0]
     recu = transfere.message
 
-    assert recu["From"] == f"\"Jean Dupont (jean.dupont at exemple.org) via Veilix\" <{alias['alias_email']}>"
+    retour = parseaddr(recu["Reply-To"])[1]
+    assert recu["From"] == f"\"Jean Dupont (jean.dupont at exemple.org) via Veilix\" <{retour}>"
     assert recu["To"] == ADRESSE_REELLE
     assert recu["Subject"] == "Facture de novembre"
-    retour = parseaddr(recu["Reply-To"])[1]
     assert retour.startswith("reply+") and retour.endswith("@alias.veilix-tests.fr")
     assert recu["X-Veilix-Hops"] == "1"
     assert recu["Message-Id"].endswith("@alias.veilix-tests.fr>")

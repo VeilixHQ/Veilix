@@ -531,3 +531,15 @@ def test_rebond_d_un_courriel_du_service_envoye_en_direct_traite(client_stalwart
     db.expire_all()
     [sante] = db.query(DestinationHealth).all()
     assert sante.state == "suspended" and sante.reason == "hard_bounce"
+
+
+def test_adresse_de_reponse_rattachee_a_son_alias(client_stalwart, stalwart, alias, smtp, db):
+    from app.services import delivery_service, reply_service
+
+    _transferer(smtp, alias)
+    [remise] = stalwart.remises
+    reponse = remise.message["Reply-To"]
+    assert delivery_service._origin_alias(db, reponse).alias_email == alias["alias_email"]
+    assert delivery_service._origin_alias(db, f"reply+{'0' * 32}@{reply_service.REPLY_DOMAIN}") is None
+    assert delivery_service._origin_alias(db, f"reply+{'0' * 32}@ailleurs.example") is None
+    assert delivery_service._origin_alias(db, "") is None

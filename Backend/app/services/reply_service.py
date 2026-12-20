@@ -63,6 +63,14 @@ def reply_token(recipient: str) -> str | None:
     return local[len(REPLY_PREFIX):]
 
 
+def route_alias(db: Session, address: str) -> Alias | None:
+    token = reply_token(address)
+    if token is None or len(token) != TOKEN_LENGTH or not set(token) <= _HEX:
+        return None
+    route = db.query(ReplyRoute.alias_id).filter(ReplyRoute.token_hash == _token_hash(token)).first()
+    return db.get(Alias, route[0]) if route else None
+
+
 def find_route(db: Session, token: str) -> tuple[Alias, str] | None:
     if len(token) != TOKEN_LENGTH or not set(token) <= _HEX:
         return None

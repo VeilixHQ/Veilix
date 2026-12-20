@@ -17,8 +17,8 @@ def send_message(data: dict, files: list | None = None, signer: dkim_service.Sig
     stalwart_service.send_message(data, files, signer)
 
 
-def send_mime(to: str, mime: bytes, signer: dkim_service.Signer | None = None) -> None:
-    stalwart_service.send_mime(to, mime, signer)
+def send_mime(to: str, mime: bytes, signer: dkim_service.Signer | None = None, account: str = "") -> None:
+    stalwart_service.send_mime(to, mime, signer, account=account)
 
 
 def send_destination_confirmation(to_email: str, confirm_url: str):

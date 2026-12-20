@@ -340,7 +340,7 @@ def test_relais_alias_actif(client_stalwart, stalwart, alias, smtp):
     local, _, domaine = remise.expediteur.partition("@")
     assert domaine == DOMAINE_ALIAS and local.startswith("bounces+")
     message = remise.message
-    assert parseaddr(message["From"]) == ("Jean Dupont (jean.dupont at exemple.org) via Veilix", alias["alias_email"])
+    assert parseaddr(message["From"]) == ("Jean Dupont (jean.dupont at exemple.org) via Veilix", message["Reply-To"])
     assert message["To"] == ADRESSE_REELLE
     assert message["Subject"] == "Facture de novembre"
     assert message["Reply-To"].startswith("reply+")
@@ -851,11 +851,12 @@ def test_enveloppe_de_rebond_propre_a_chaque_envoi(client_stalwart, stalwart, al
 
     transferer(smtp, alias)
     premiere = stalwart.remises[-1].expediteur
+    origine = stalwart.remises[-1].message["Reply-To"]
     second = creer_alias(client_stalwart, stalwart, destination="bob@example.com", cle=alias["cle"])
     transferer(smtp, second)
     assert stalwart.remises[-1].expediteur != premiere
     assert len(premiere.partition("@")[0]) <= 64
-    assert stalwart_service.bounce_sender(alias["alias_email"], ADRESSE_REELLE) == premiere
+    assert stalwart_service.bounce_sender(origine, ADRESSE_REELLE) == premiere
 
 
 def test_courriels_du_service_envoyes_par_stalwart(client_stalwart, stalwart):

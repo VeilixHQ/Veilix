@@ -168,7 +168,7 @@ def test_catch_all_cree_l_alias_et_transfere(client, emails, dns, domaines_actif
     reponse = recevoir(client, "nimporte.quoi@exemple.fr")
     assert reponse.json() == {"status": "forwarded"}
     assert emails[0]["to"] == "alice@example.com"
-    assert emails[0]["_signer"].domain == "exemple.fr"
+    assert emails[0]["_signer"] is None and emails[0]["from"].endswith(f"<{emails[0]['h:Reply-To']}>")
     cree = db.query(Alias).filter(Alias.alias_email == "nimporte.quoi@exemple.fr").one()
     assert cree.label == "catch-all" and cree.status == "active"
 

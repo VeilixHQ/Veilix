@@ -434,8 +434,9 @@ def _relay(db: Session, alias: Alias, destination: str, sender: str, message: In
         subject = SPAM_TAG + subject
     elif not authenticated:
         subject = SUSPECT_TAG + subject
+    shown = f"{display_name(message.from_header, sender)} via Veilix"
     data = {
-        "from": formataddr((f"{display_name(message.from_header, sender)} via Veilix", alias.alias_email)),
+        "from": formataddr((shown, alias.alias_email)),
         "to": destination,
         "subject": subject,
         "h:X-Veilix-Hops": str(hops + 1),
@@ -449,6 +450,8 @@ def _relay(db: Session, alias: Alias, destination: str, sender: str, message: In
     reply_address = None
     if reply_allowed:
         reply_address = reply_service.reply_address(db, alias, sender)
+        data["from"] = formataddr((shown, reply_address))
+        data["origin"] = alias.alias_email
         data["h:Reply-To"] = reply_address
         attachments = [privacy.redirect_organizer(item, sender, reply_address) for item in attachments]
     outbound_id = _outbound_id(message.dedupe_key, "forward")
@@ -460,11 +463,11 @@ def _relay(db: Session, alias: Alias, destination: str, sender: str, message: In
     if not reply_allowed:
         _with_notice(data, NO_REPLY_NOTICE)
     action_service.add_footer(data, alias, reply_address)
-    signer = domain_service.signer_for(db, alias)
+    signer = None if reply_address else domain_service.signer_for(db, alias)
     cert = pgp_service.active_cert(owner_key)
     if cert is not None:
         try:
-            email_service.send_mime(destination, pgp_service.encrypted_mime(data, files, cert, owner_key.pgp_protect_headers), signer)
+            email_service.send_mime(destination, pgp_service.encrypted_mime(data, files, cert, owner_key.pgp_protect_headers), signer, data.get("origin") or "")
         except email_service.SendRejected:
             raise Rejected()
         return len(files)
