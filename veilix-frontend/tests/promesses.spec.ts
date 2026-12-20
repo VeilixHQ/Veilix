@@ -211,11 +211,11 @@ test('la file d’attente et les empreintes gardées après une suppression pour
   expect(retention('en')).toContain('HMAC fingerprint of its destination addresses')
 })
 
-test('le README donne Stalwart comme fournisseur d’e-mail par défaut', () => {
-  expect(read('README.md')).not.toContain('reste la valeur par défaut')
-  expect(read('README.en.md')).not.toContain('stays the default')
-  expect(read('README.md')).toContain('`stalwart` par défaut')
-  expect(read('README.en.md')).toContain('`stalwart` by default')
+test('le README donne Stalwart comme seul serveur d’e-mail', () => {
+  expect(read('README.md')).not.toMatch(/mailgun/i)
+  expect(read('README.en.md')).not.toMatch(/mailgun/i)
+  expect(read('README.md')).toContain('Les e-mails sont reçus par **Stalwart**')
+  expect(read('README.en.md')).toContain('Emails are received by **Stalwart**')
 })
 
 const PUBLIC_SOURCES = [
@@ -289,7 +289,7 @@ test('les expéditeurs gardés pour la réponse n’ont aucune date, comme dans 
 })
 
 test('les durées annoncées pour les empreintes et les compteurs suivent le code', () => {
-  expect(read('Backend/app/core/mailgun.py')).toMatch(/^MESSAGE_RETENTION_SECONDS = 3 \* 24 \* 3600$/m)
+  expect(read('Backend/app/core/dedupe.py')).toMatch(/^MESSAGE_RETENTION_SECONDS = 3 \* 24 \* 3600$/m)
   expect(read('Backend/app/core/rate_limit.py')).toMatch(/^PURGE_AFTER_SECONDS = 2 \* 24 \* 3600$/m)
   expect(read('README.md')).toContain('une empreinte anti-doublon par message, effacée sous 3 jours')
   expect(read('README.en.md')).toContain('an anti-duplicate fingerprint per message, erased within 3 days')
