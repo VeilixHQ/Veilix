@@ -105,6 +105,7 @@ Une action = une interaction : un clic déclenche une seule chose, clairement no
 
 - Ne jamais mentionner Claude nulle part : auteur, co-auteur, message, branche, PR, commentaire. Pas de ligne `Co-Authored-By`.
 - Signature : `git -c user.name="VeilixHQ" -c user.email="unknown.13kr@gmail.com" commit -m "…"`.
+- Avant le premier commit d'une session, lancer `./deploy/signature/activer.sh` : les commits sont alors signés par la clé du serveur et apparaissent « Verified » sur GitHub (détails dans `deploy/README.md`).
 - Titres courts, en français, ton naturel (« Correction du menu mobile », « Ajout de la page statut »).
 - Pas de pull request sans demande explicite.
 
