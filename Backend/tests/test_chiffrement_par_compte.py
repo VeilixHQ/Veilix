@@ -1,5 +1,6 @@
 import base64
 import secrets
+from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -152,7 +153,7 @@ def test_fournisseur_transit_et_reenveloppement(client, db, monkeypatch):
             return httpx.Response(200, json={"data": {"plaintext": clair}})
         return httpx.Response(404)
 
-    monkeypatch.setattr(kek.httpx, "post", faux_post)
+    monkeypatch.setattr(kek, "_http", lambda: SimpleNamespace(post=faux_post))
     monkeypatch.setattr(config, "KEK_TRANSIT_ADDR", "https://coffre.invalid")
     monkeypatch.setattr(config, "KEK_TRANSIT_TOKEN", "jeton")
     cle = cle_en_base(db, inscrire(client))
@@ -198,7 +199,7 @@ class FauxScaleway:
 @pytest.fixture
 def scaleway(monkeypatch):
     faux = FauxScaleway()
-    monkeypatch.setattr(kek.httpx, "post", faux.post)
+    monkeypatch.setattr(kek, "_http", lambda: SimpleNamespace(post=faux.post))
     monkeypatch.setattr(config, "KEK_SCALEWAY_API", "https://api.scaleway.invalid")
     monkeypatch.setattr(config, "KEK_SCALEWAY_REGION", "fr-par")
     monkeypatch.setattr(config, "KEK_SCALEWAY_KEY_ID", "cle-1")

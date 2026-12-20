@@ -66,6 +66,40 @@ def test_le_filtre_anti_spam_ne_garde_rien_et_n_interroge_pas_le_contenu():
     assert conservation["holdTracesFor"] <= 86400000
 
 
+def _reprises(nom):
+    planning = next(operation for operation in _operations_du_plan() if operation["object"] == "MtaDeliverySchedule")
+    valeur = next(valeur for valeur in planning["value"].values() if valeur["name"] == nom)
+    assert valeur["retry"]["@type"] == "Custom"
+    intervalles = valeur["retry"]["intervals"]
+    assert list(intervalles) == [str(rang) for rang in range(len(intervalles))]
+    return [intervalle["duration"] for intervalle in intervalles.values()]
+
+
+def test_la_remise_vers_l_api_est_reprise_en_quelques_secondes():
+    reprises = _reprises("local")
+    assert reprises[0] <= 5000 and sum(reprises[:3]) <= 60000
+    assert reprises == sorted(reprises)
+    assert 24 * 3600 * 1000 <= sum(reprises) <= 30 * 3600 * 1000
+
+
+def test_l_envoi_vers_tem_est_repris_vite_sans_le_marteler():
+    reprises = _reprises("remote")
+    assert 30000 <= reprises[0] <= 60000
+    assert reprises == sorted(reprises)
+    assert 24 * 3600 * 1000 <= sum(reprises) <= 30 * 3600 * 1000
+
+
+def test_tout_message_recu_de_l_exterieur_passe_par_la_file_rapide():
+    files = _reglage("MtaOutboundStrategy")["schedule"]
+    premiere = files["match"]["0"]
+    assert premiere["then"] == "'local'"
+    for condition in ("is_local_domain(rcpt_domain)", "source == 'unauthenticated'", "source == 'dmarc_pass'"):
+        assert condition in premiere["if"]
+    assert "authenticated'" not in premiere["if"].replace("unauthenticated'", "")
+    assert [files["match"][rang]["then"] for rang in ("1", "2")] == ["'dsn'", "'report'"]
+    assert files["else"] == "'remote'"
+
+
 def test_le_planning_des_files_reste_la_derniere_ligne_du_plan():
     assert _operations_du_plan()[-1]["object"] == "MtaDeliverySchedule"
 

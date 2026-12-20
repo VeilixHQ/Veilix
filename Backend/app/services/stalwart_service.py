@@ -13,7 +13,7 @@ from email import message_from_bytes, policy
 from email.message import Message
 from email.utils import parseaddr
 
-from app.core import config, rate_limit
+from app.core import config, delivery_timing, rate_limit
 from app.services import dkim_service, mime_service, relay_service, sender_auth
 
 logger = logging.getLogger("veilix.stalwart")
@@ -173,6 +173,12 @@ def direct_bounce(recipient: str) -> bool:
 
 
 def _deliver(envelope_sender: str, recipient: str, raw: bytes, notify: bool = False) -> None:
+    started = time.perf_counter()
+    _transmit(envelope_sender, recipient, raw, notify)
+    delivery_timing.record(delivery_timing.SUBMISSION, (time.perf_counter() - started) * 1000)
+
+
+def _transmit(envelope_sender: str, recipient: str, raw: bytes, notify: bool) -> None:
     try:
         with smtplib.SMTP(config.STALWART_SMTP_HOST, config.STALWART_SMTP_PORT, timeout=SMTP_TIMEOUT_SECONDS, local_hostname=SMTP_LOCAL_HOSTNAME) as smtp:
             smtp.ehlo(SMTP_LOCAL_HOSTNAME)

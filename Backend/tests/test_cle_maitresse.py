@@ -1,6 +1,7 @@
 import base64
 import os
 import secrets
+from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -37,7 +38,7 @@ class FauxScaleway:
 @pytest.fixture
 def scaleway(monkeypatch):
     faux = FauxScaleway()
-    monkeypatch.setattr(kek.httpx, "post", faux.post)
+    monkeypatch.setattr(kek, "_http", lambda: SimpleNamespace(post=faux.post))
     monkeypatch.setattr(config, "KEK_SCALEWAY_API", "https://api.scaleway.invalid")
     monkeypatch.setattr(config, "KEK_SCALEWAY_KEY_ID", "cle-1")
     monkeypatch.setattr(config, "KEK_SCALEWAY_SECRET_KEY", "jeton-scw")
@@ -148,3 +149,36 @@ def test_message_differe_quand_le_gestionnaire_repond_mal(client_stalwart, stalw
     scaleway_actif.reponse = httpx.Response(200, text="<html>maintenance</html>")
     assert transferer(smtp, alias).code == DIFFERE
     assert stalwart.remises == []
+
+
+class ConnexionPerimee:
+    def __init__(self, panne):
+        self.panne = panne
+        self.appels = 0
+
+    def post(self, url, headers=None, json=None, timeout=None):
+        self.appels += 1
+        if self.appels == 1:
+            raise self.panne
+        return httpx.Response(200, json={"plaintext": base64.b64encode(b"k" * 32).decode()})
+
+
+def test_le_client_du_gestionnaire_de_cles_est_partage_et_garde_la_connexion():
+    premier = kek._http()
+    assert kek._http() is premier
+    assert premier._transport._pool._keepalive_expiry == kek.KEEPALIVE_SECONDS
+
+
+def test_connexion_fermee_par_le_gestionnaire_retentee_une_fois(monkeypatch, scaleway):
+    perimee = ConnexionPerimee(httpx.RemoteProtocolError("Server disconnected without sending a response."))
+    monkeypatch.setattr(kek, "_http", lambda: perimee)
+    assert kek.unwrap("scw:AAAA") == b"k" * 32
+    assert perimee.appels == 2
+
+
+def test_delai_depasse_chez_le_gestionnaire_non_retente(monkeypatch, scaleway):
+    lent = ConnexionPerimee(httpx.ReadTimeout("délai dépassé"))
+    monkeypatch.setattr(kek, "_http", lambda: lent)
+    with pytest.raises(kek.KekError):
+        kek.unwrap("scw:AAAA")
+    assert lent.appels == 1

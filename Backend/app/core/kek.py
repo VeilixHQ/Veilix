@@ -1,6 +1,7 @@
 import base64
 import binascii
 import os
+import threading
 from functools import lru_cache
 
 import httpx
@@ -20,6 +21,8 @@ SCALEWAY_BOUND_PREFIX = "scw2:"
 LOCAL_INFO = b"veilix-kek-v1"
 NONCE_BYTES = 12
 TIMEOUT_SECONDS = 5.0
+KEEPALIVE_SECONDS = 30.0
+MAX_KEEPALIVE_CONNECTIONS = 4
 
 
 class KekError(RuntimeError):
@@ -65,9 +68,33 @@ def _local_unwrap(body: str, context: str | None) -> bytes:
         raise KekError("Clé de chiffrement locale incorrecte.") from error
 
 
+_client: httpx.Client | None = None
+_client_lock = threading.Lock()
+
+
+def _http() -> httpx.Client:
+    global _client
+    with _client_lock:
+        if _client is None:
+            _client = httpx.Client(
+                timeout=TIMEOUT_SECONDS,
+                limits=httpx.Limits(max_keepalive_connections=MAX_KEEPALIVE_CONNECTIONS, keepalive_expiry=KEEPALIVE_SECONDS),
+            )
+        return _client
+
+
+def _send(url: str, headers: dict, body: dict) -> httpx.Response:
+    try:
+        return _http().post(url, headers=headers, json=body, timeout=TIMEOUT_SECONDS)
+    except httpx.TimeoutException:
+        raise
+    except httpx.TransportError:
+        return _http().post(url, headers=headers, json=body, timeout=TIMEOUT_SECONDS)
+
+
 def _post(url: str, headers: dict, body: dict) -> dict:
     try:
-        response = httpx.post(url, headers=headers, json=body, timeout=TIMEOUT_SECONDS)
+        response = _send(url, headers, body)
     except httpx.HTTPError as error:
         raise KekError("Service de gestion des clés injoignable.") from error
     if response.status_code != 200:

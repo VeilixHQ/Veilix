@@ -239,6 +239,84 @@ PY
 docker cp "$tmp/alias.py" "$prefix-api:/tmp/alias.py"
 alias_email="$(docker exec -w /app -e PYTHONPATH=/app "$prefix-api" python -W ignore /tmp/alias.py alice@example.com)" || fail "création de l'alias impossible"
 
+cat > "$tmp/reprise.py" <<'PY'
+import json
+import os
+import smtplib
+import sys
+import time
+import urllib.request
+from email.message import EmailMessage
+
+etape, alias, sujet = sys.argv[1:4]
+if etape == "envoi":
+    m = EmailMessage()
+    m["From"] = "Jean Dupont <jean.dupont@example.org>"
+    m["To"] = alias
+    m["Subject"] = sujet
+    m["Message-ID"] = f"<{sujet}@example.org>"
+    m.set_content("Bonjour pendant la maintenance.")
+    with smtplib.SMTP("stalwart", 25, local_hostname="mta.example.org", timeout=120) as smtp:
+        smtp.ehlo("mta.example.org")
+        if smtp.mail(f"{sujet}@example.org")[0] != 250 or smtp.rcpt(alias)[0] != 250:
+            sys.exit(1)
+        open("/partage/destinataire-accepte", "w").close()
+        for _ in range(60):
+            if os.path.exists("/partage/api-arretee"):
+                break
+            time.sleep(0.2)
+        else:
+            sys.exit(1)
+        code, _ = smtp.data(m.as_bytes())
+    sys.exit(0 if code == 250 else 1)
+for _ in range(int(sys.argv[4])):
+    messages = json.load(urllib.request.urlopen("http://relay:8025/api/v1/messages?limit=200"))["messages"]
+    if any(sujet in m["Subject"] for m in messages):
+        sys.exit(0)
+    time.sleep(1)
+sys.exit(1)
+PY
+reprise() {
+	local adresse="$1" partage="$tmp/partage-$2" sujet envoi debut duree
+	mkdir -p "$partage"
+	chmod 777 "$partage"
+	sujet="reprise-$2-$(head -c 6 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+	docker run --rm --network "$mail_net" -v "$tmp/reprise.py:/reprise.py:ro" -v "$partage:/partage" "$python_image" python -I /reprise.py envoi "$adresse" "$sujet" &
+	envoi=$!
+	for _ in $(seq 1 60); do
+		[ -e "$partage/destinataire-accepte" ] && break
+		sleep 0.5
+	done
+	[ -e "$partage/destinataire-accepte" ] || fail "destinataire du message de reprise refusé par Stalwart ($2)"
+	docker stop "$prefix-api" >/dev/null
+	touch "$partage/api-arretee"
+	debut="$(date +%s)"
+	wait "$envoi" || fail "message de reprise refusé par Stalwart ($2)"
+	if [ "$3" = file ]; then
+		"${cli[@]}" query QueuedMessage --json 2>/dev/null | grep -qF "\"returnPath\":\"$sujet@example.org\"" || fail "message de reprise absent de la file de Stalwart ($2)"
+	fi
+	sleep 3
+	docker start "$prefix-api" >/dev/null
+	if [ "$3" = file ]; then
+		for _ in $(seq 1 90); do
+			"${cli[@]}" query QueuedMessage --json 2>/dev/null | grep -qF "\"returnPath\":\"$sujet@example.org\"" || break
+			sleep 1
+		done
+		! "${cli[@]}" query QueuedMessage --json 2>/dev/null | grep -qF "\"returnPath\":\"$sujet@example.org\"" || fail "message encore en attente de l'API après son retour ($2)"
+	else
+		docker run --rm --network "$mail_net" -v "$tmp/reprise.py:/reprise.py:ro" "$python_image" python -I /reprise.py attente "$adresse" "$sujet" 120 || fail "message non relayé après le retour de l'API ($2)"
+	fi
+	duree=$(( $(date +%s) - debut ))
+	[ "$duree" -le 60 ] || fail "message relayé $duree s après une indisponibilité de 3 s de l'API, reprise trop lente ($2)"
+	for _ in $(seq 1 60); do
+		docker exec "$prefix-api" python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/')" >/dev/null 2>&1 && return
+		sleep 1
+	done
+	fail "API indisponible après la reprise ($2)"
+}
+reprise "$alias_email" alias relais
+reprise contact@client.test domaine file
+
 cat > "$tmp/scenarios.py" <<'PY'
 import email
 import json
@@ -503,10 +581,10 @@ if docker logs "$prefix-api" 2>&1 | grep -q "trop complexe"; then fail "message 
 direct=""
 for _ in $(seq 1 60); do
 	direct="$(docker compose --project-directory "$here/mail" -f "$here/mail/compose.yml" --env-file "$tmp/mail.env" --profile outils run --rm -T cli --no-color query QueuedMessage --json 2>/dev/null | grep -c '"returnPath":"direct+' || true)"
-	[ "$direct" -ge 3 ] && break
+	[ "$direct" -ge 4 ] && break
 	sleep 1
 done
-[ "$direct" -eq 3 ] || fail "remises directes attendues : domaine client, format refusé par le relais, renvoi après refus (obtenu : $direct)"
+[ "$direct" -eq 4 ] || fail "remises directes attendues : domaine client, reprise du domaine client, format refusé par le relais, renvoi après refus (obtenu : $direct)"
 refus="$(docker logs "$prefix-tem" 2>&1 | grep '^refus ' || true)"
 [ "$(grep -c . <<<"$refus")" = 1 ] && grep -q "Refus du relais" <<<"$refus" || fail "refus du faux relais inattendus : $refus"
 docker exec "$prefix-api" python -c "from app.db.session import SessionLocal; from app.models.relay_copy import RelayCopy; from app.models.alias import Alias; s = SessionLocal(); assert sum(a.undelivered_count for a in s.query(Alias).all()) == 0" || fail "message renvoyé compté comme non remis"
@@ -649,4 +727,4 @@ for fragment in example.org attaquant.example banque.example "$alias_email" 172.
 	if grep -qF "$fragment" <<<"$api_logs"; then fail "le journal de l'API contient « $fragment »"; fi
 done
 
-echo "OK : files de remise limitées à 2 jours, relais vers un alias actif, format refusé par le relais envoyé directement, refus 5.6.0 du relais renvoyé par l'envoi direct sans avis au titulaire, message 8 bits iso-8859-1 intact, From illisible non vérifié, alias inconnu ignoré, relais ouvert, domaine inconnu, usurpation, enveloppe à guillemets, message de plus de 40 Mio refusé, message à lignes très courtes refusé par Stalwart dès DATA sans avis de non-remise, lignes courtes dans le budget admises, sans dépasser 768 Mo, faux Authentication-Results ignoré (port 25 et autre pile), réception interne authentifiée et fermée hors du réseau de messagerie, administration de Stalwart fermée aux API et au port publié (défi ACME seul), avis de non-remise traité, DSN annoncé sur le port 587 et pas sur le port 25, avis de remise réussie revenu à l'API et copie chiffrée effacée en ${delai_remise} s, DKIM d=$domain, courriels du service signés d=$system_domain avec un Message-ID du même domaine, journaux sans adresse ni IP"
+echo "OK : files de remise limitées à 2 jours, relais vers un alias actif, format refusé par le relais envoyé directement, refus 5.6.0 du relais renvoyé par l'envoi direct sans avis au titulaire, message 8 bits iso-8859-1 intact, From illisible non vérifié, alias inconnu ignoré, relais ouvert, domaine inconnu, usurpation, enveloppe à guillemets, message de plus de 40 Mio refusé, message à lignes très courtes refusé par Stalwart dès DATA sans avis de non-remise, lignes courtes dans le budget admises, sans dépasser 768 Mo, faux Authentication-Results ignoré (port 25 et autre pile), réception interne authentifiée et fermée hors du réseau de messagerie, administration de Stalwart fermée aux API et au port publié (défi ACME seul), avis de non-remise traité, DSN annoncé sur le port 587 et pas sur le port 25, avis de remise réussie revenu à l'API et copie chiffrée effacée en ${delai_remise} s, reprise en quelques secondes après une indisponibilité de l'API (alias et domaine client), DKIM d=$domain, courriels du service signés d=$system_domain avec un Message-ID du même domaine, journaux sans adresse ni IP"

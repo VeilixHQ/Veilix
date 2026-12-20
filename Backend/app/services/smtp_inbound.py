@@ -2,13 +2,14 @@ import asyncio
 import hashlib
 import hmac
 import logging
+import time
 import warnings
 
 from aiosmtpd.smtp import SMTP, AuthResult, LoginPassword, syntax
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
-from app.core import config, dedupe
+from app.core import config, dedupe, delivery_timing
 from app.db.session import SessionLocal
 from app.services import delivery_service, inbound_service, mime_service, relay_service, sender_auth, stalwart_service
 from app.services.inbound_service import InboundMessage
@@ -185,6 +186,7 @@ def _process_recipient(db: Session, delivery: stalwart_service.Delivery, recipie
 
 
 def deliver(envelope_sender: str, recipients: list[str], raw: bytes) -> bool:
+    started = time.perf_counter()
     try:
         delivery = stalwart_service.parse_delivery(envelope_sender, recipients, raw)
     except RecursionError:
@@ -193,6 +195,9 @@ def deliver(envelope_sender: str, recipients: list[str], raw: bytes) -> bool:
     except mime_service.Unparseable as exc:
         logger.warning("Message abandonné : %s.", exc)
         return False
+    waited = delivery_timing.upstream_seconds(delivery.headers)
+    if waited is not None:
+        delivery_timing.record(delivery_timing.UPSTREAM, waited)
     deferred = False
     with SessionLocal() as db:
         for recipient in dict.fromkeys(delivery.recipients):
@@ -209,6 +214,8 @@ def deliver(envelope_sender: str, recipients: list[str], raw: bytes) -> bool:
                 deferred = True
                 db.rollback()
                 logger.error("Echec du traitement du message : %s", type(exc).__name__)
+    if not deferred:
+        delivery_timing.record(delivery_timing.PROCESSING, (time.perf_counter() - started) * 1000)
     return deferred
 
 
