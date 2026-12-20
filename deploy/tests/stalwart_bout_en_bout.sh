@@ -512,6 +512,71 @@ refus="$(docker logs "$prefix-tem" 2>&1 | grep '^refus ' || true)"
 docker exec "$prefix-api" python -c "from app.db.session import SessionLocal; from app.models.relay_copy import RelayCopy; from app.models.alias import Alias; s = SessionLocal(); assert sum(a.undelivered_count for a in s.query(Alias).all()) == 0" || fail "message renvoyé compté comme non remis"
 avis="$(docker compose --project-directory "$here/mail" -f "$here/mail/compose.yml" --env-file "$tmp/mail.env" --profile outils run --rm -T cli --no-color query QueuedMessage --json 2>/dev/null | grep -c '"returnPath":"<>"' || true)"
 [ "$avis" -eq 0 ] || fail "avis de non-remise mis en file par Stalwart ($avis)"
+
+cat > "$tmp/remise.py" <<'PY'
+import json
+import smtplib
+import sys
+import time
+import urllib.request
+from email.message import EmailMessage
+
+from app.db.session import SessionLocal
+from app.models.relay_copy import RelayCopy
+from app.services import relay_service, stalwart_service
+
+alias, destination = sys.argv[1:3]
+sujet = "Avis de remise"
+copies = []
+options = []
+garder = relay_service.keep
+envoyer = smtplib.SMTP.sendmail
+
+
+def keep(*args, **kwargs):
+    lookup = garder(*args, **kwargs)
+    copies.append(lookup)
+    return lookup
+
+
+def sendmail(self, *args, **kwargs):
+    options.append(tuple(kwargs.get("rcpt_options", ())))
+    return envoyer(self, *args, **kwargs)
+
+
+relay_service.keep = keep
+smtplib.SMTP.sendmail = sendmail
+message = EmailMessage()
+message["From"] = f"Jean via Veilix <{alias}>"
+message["To"] = destination
+message["Subject"] = sujet
+message["Message-ID"] = "<avis-de-remise@veilix.test>"
+message.set_content("Copie effacée dès la remise.")
+debut = time.monotonic()
+stalwart_service.send_mime(destination, message.as_bytes())
+if len(copies) != 1 or not copies[0]:
+    sys.exit("ÉCHEC : aucune copie chiffrée gardée pour le message relayé")
+if not any("NOTIFY=SUCCESS" in option for envoi in options for option in envoi):
+    sys.exit(f"ÉCHEC : message soumis sans NOTIFY=SUCCESS sur le port 587 (options : {options})")
+efface = False
+for _ in range(90):
+    with SessionLocal() as db:
+        if db.get(RelayCopy, copies[0]) is None:
+            efface = True
+            break
+    time.sleep(1)
+if not efface:
+    sys.exit("ÉCHEC : copie chiffrée encore présente 90 s après la remise : l'avis de remise n'est pas revenu à l'API")
+trouves = json.load(urllib.request.urlopen(f"http://relay:8025/api/v1/search?query=subject:%22{sujet.replace(' ', '%20')}%22"))["messages"]
+if len(trouves) != 1:
+    sys.exit(f"ÉCHEC : message « {sujet} » remis {len(trouves)} fois au lieu d'une")
+print(f"{time.monotonic() - debut:.1f}")
+PY
+docker cp "$tmp/remise.py" "$prefix-api:/tmp/remise.py"
+delai_remise="$(docker exec -w /app -e PYTHONPATH=/app "$prefix-api" python -W ignore /tmp/remise.py "$alias_email" alice@example.com)" || fail "avis de remise réussie non traité par l'API"
+avis="$(docker compose --project-directory "$here/mail" -f "$here/mail/compose.yml" --env-file "$tmp/mail.env" --profile outils run --rm -T cli --no-color query QueuedMessage --json 2>/dev/null | grep -c '"returnPath":"<>"' || true)"
+[ "$avis" -eq 0 ] || fail "avis de remise resté en file dans Stalwart ($avis)"
+if docker logs "$prefix-api" 2>&1 | grep -q "Avis de remise non reconnu"; then fail "avis de remise refusé par l'API : jeton d'enveloppe invalide"; fi
 [ "$(docker inspect -f '{{.State.OOMKilled}} {{.State.Running}}' "$prefix-api")" = "false true" ] || fail "API arrêtée par manque de mémoire"
 
 cat > "$tmp/admin.py" <<'PY'
@@ -584,4 +649,4 @@ for fragment in example.org attaquant.example banque.example "$alias_email" 172.
 	if grep -qF "$fragment" <<<"$api_logs"; then fail "le journal de l'API contient « $fragment »"; fi
 done
 
-echo "OK : files de remise limitées à 2 jours, relais vers un alias actif, format refusé par le relais envoyé directement, refus 5.6.0 du relais renvoyé par l'envoi direct sans avis au titulaire, message 8 bits iso-8859-1 intact, From illisible non vérifié, alias inconnu ignoré, relais ouvert, domaine inconnu, usurpation, enveloppe à guillemets, message de plus de 40 Mio refusé, message à lignes très courtes refusé par Stalwart dès DATA sans avis de non-remise, lignes courtes dans le budget admises, sans dépasser 768 Mo, faux Authentication-Results ignoré (port 25 et autre pile), réception interne authentifiée et fermée hors du réseau de messagerie, administration de Stalwart fermée aux API et au port publié (défi ACME seul), avis de non-remise traité, DKIM d=$domain, courriels du service signés d=$system_domain avec un Message-ID du même domaine, journaux sans adresse ni IP"
+echo "OK : files de remise limitées à 2 jours, relais vers un alias actif, format refusé par le relais envoyé directement, refus 5.6.0 du relais renvoyé par l'envoi direct sans avis au titulaire, message 8 bits iso-8859-1 intact, From illisible non vérifié, alias inconnu ignoré, relais ouvert, domaine inconnu, usurpation, enveloppe à guillemets, message de plus de 40 Mio refusé, message à lignes très courtes refusé par Stalwart dès DATA sans avis de non-remise, lignes courtes dans le budget admises, sans dépasser 768 Mo, faux Authentication-Results ignoré (port 25 et autre pile), réception interne authentifiée et fermée hors du réseau de messagerie, administration de Stalwart fermée aux API et au port publié (défi ACME seul), avis de non-remise traité, DSN annoncé sur le port 587 et pas sur le port 25, avis de remise réussie revenu à l'API et copie chiffrée effacée en ${delai_remise} s, DKIM d=$domain, courriels du service signés d=$system_domain avec un Message-ID du même domaine, journaux sans adresse ni IP"
