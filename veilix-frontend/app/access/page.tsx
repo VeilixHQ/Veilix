@@ -857,6 +857,10 @@ function AccessContent() {
                   </Button>
                   <input ref={restoreFileRef} type="file" accept=".json,application/json" className="sr-only" tabIndex={-1} aria-hidden onChange={e => handleFileRestore(e.target.files?.[0])} />
                 </div>
+                <Notice title={t.access.restoreWhyTitle}>
+                  {t.access.restoreWhy}
+                  {canPasskey && <><br /><br />{t.access.restorePhoneHint}</>}
+                </Notice>
               </div>
 
               <p className="access-divider"><span>{lang === 'fr' ? 'ou avec vos 12 mots' : 'or with your 12 words'}</span></p>

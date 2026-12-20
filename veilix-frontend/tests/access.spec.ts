@@ -142,3 +142,15 @@ test('une inscription refusée faute de place pour l’heure s’explique en ang
   await inscriptionAvecFichier(page, { status: 429, body: { detail: "Trop d'inscriptions en ce moment. Réessayez dans une heure." } }, 'en')
   await expect(page.getByText('Too many signups right now. Try again in an hour.')).toBeVisible()
 })
+
+test('la reconnexion explique l’absence d’e-mail et l’usage d’une passkey sur téléphone', async ({ page, api, pageErrors }) => {
+  void api
+  await page.goto('/access?mode=restore')
+  const notice = page.locator('.access-stack').getByText('Pourquoi pas d’e\u2011mail\u00a0?')
+  await expect(notice).toBeVisible()
+  await expect(page.getByText('Votre compte n’est lié à aucune adresse e\u2011mail')).toBeVisible()
+  await expect(page.getByText('scannez le QR code avec votre téléphone')).toBeVisible()
+  await settle(page)
+  expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0)
+  expect(pageErrors).toEqual([])
+})
