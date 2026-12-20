@@ -3,7 +3,9 @@ import zipfile
 import zlib
 from datetime import timedelta
 from email.header import decode_header, make_header
+from email import message_from_bytes
 from email.message import EmailMessage
+from email.policy import compat32
 from email.utils import parseaddr
 
 import pytest
@@ -35,7 +37,9 @@ def test_adresse_reelle_de_l_expediteur_toujours_visible(client_reel, envois, al
     recevoir(client_reel, alias["alias_email"], expediteur=f'"{"Service client officiel " * 5}" <x@evil.example>')
     recevoir(client_reel, alias["alias_email"], expediteur="x@evil.example")
     recevoir(client_reel, alias["alias_email"], expediteur='"x@evil.example" <x@evil.example>')
-    affiches = [str(make_header(decode_header(parseaddr(envoi.data["from"])[0]))) for envoi in envois.messages]
+    bruts = [message_from_bytes(envoi.brut, policy=compat32)["From"] for envoi in envois.messages]
+    deplies = [" ".join(brut.split()) for brut in bruts]
+    affiches = [str(make_header(decode_header(entete))).rsplit("<", 1)[0].strip().strip('"') for entete in deplies]
     assert affiches[0] == "service at paypal.com (x at evil.example) via Veilix"
     assert affiches[1].endswith("… (x at evil.example) via Veilix") and len(affiches[1]) < 80
     assert affiches[2] == "x at evil.example via Veilix"
