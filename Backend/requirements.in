@@ -1,4 +1,4 @@
-fastapi==0.167.0
+fastapi==0.168.0
 uvicorn==0.56.0
 starlette==1.10.0
 SQLAlchemy==2.1.10
@@ -10,7 +10,7 @@ cryptography==51.0.1
 email-validator==2.4.0
 dnspython==2.9.2
 python-multipart==0.0.34
-pysequoia==0.1.36
+pysequoia==0.1.37
 pydantic==2.14.4
-publicsuffixlist==1.1.2.20261208
+publicsuffixlist==1.1.2.20261212
 aiosmtpd==1.4.6
