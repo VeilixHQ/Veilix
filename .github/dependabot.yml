@@ -84,6 +84,10 @@ updates:
       default-days: 7
       semver-major-days: 14
     open-pull-requests-limit: 3
+    ignore:
+      - dependency-name: typescript
+        versions:
+          - '>= 6.1'
     groups:
       mineures:
         update-types:
