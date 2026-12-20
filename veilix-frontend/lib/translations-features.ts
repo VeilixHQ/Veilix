@@ -47,6 +47,8 @@ const fr = {
     defaultDomain: 'Adresse aléatoire Veilix',
     localPart: "Nom de l’adresse (optionnel)",
     localPartHint: 'Laissez vide pour une adresse aléatoire.',
+    shortLabel: 'Adresse courte',
+    shortHint: '8\u00a0caractères au lieu de 12, pour les sites qui refusent les adresses trop longues.',
   },
   blocked: {
     title: 'Expéditeurs bloqués',
@@ -198,6 +200,8 @@ const en: Dict = {
     defaultDomain: 'Random Veilix address',
     localPart: 'Address name (optional)',
     localPartHint: 'Leave empty for a random address.',
+    shortLabel: 'Short address',
+    shortHint: '8 characters instead of 12, for sites that reject long addresses.',
   },
   blocked: {
     title: 'Blocked senders',

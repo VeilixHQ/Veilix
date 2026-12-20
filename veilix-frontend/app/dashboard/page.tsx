@@ -22,7 +22,7 @@ import { CommandPalette } from '@/components/dashboard/CommandPalette'
 import { ShortcutsDialog } from '@/components/dashboard/ShortcutsDialog'
 import { aliasMatches, sortAliases, SORT_ORDERS, STATUS_FILTERS, type Alias, type SortOrder, type StatusFilter } from '@/components/dashboard/types'
 import { Command, Inbox, Search } from 'lucide-react'
-import { Button, ButtonLink, Container, DeleteButton, EmptyState, Input, Kbd, Meter, Notice, Segmented, Select, Spinner, Toast, useToast } from '@/components/ui'
+import { Button, ButtonLink, Container, DeleteButton, EmptyState, Input, Kbd, Meter, Notice, Segmented, Select, Spinner, Switch, Toast, useToast } from '@/components/ui'
 import '@/components/app/app.css'
 import '@/components/dashboard/dashboard.css'
 import { T } from '@/lib/translations'
@@ -171,6 +171,7 @@ export default function Dashboard() {
   const [optionNote, setOptionNote] = useState('')
   const [optionDomain, setOptionDomain] = useState<number | null>(null)
   const [optionLocalPart, setOptionLocalPart] = useState('')
+  const [optionShort, setOptionShort] = useState(false)
   const [upgradeReason, setUpgradeReason] = useState<UpgradeReason | null>(null)
   const [sendersFor, setSendersFor] = useState<Alias | null>(null)
   const [deleting, setDeleting] = useState<Alias | null>(null)
@@ -289,7 +290,7 @@ export default function Dashboard() {
     }
   }, [])
 
-  const create = useCallback(async (options: { destination_id?: string | null; label?: string; domain_id?: number | null; local_part?: string } = {}) => {
+  const create = useCallback(async (options: { destination_id?: string | null; label?: string; domain_id?: number | null; local_part?: string; short?: boolean } = {}) => {
     setCreating(true)
     try {
       const result = await createAlias(options.label || '', options)
@@ -308,6 +309,7 @@ export default function Dashboard() {
       setOptionsOpen(false)
       setOptionNote('')
       setOptionLocalPart('')
+      setOptionShort(false)
       setSearch('')
       setStatusFilter('all')
       setAliases(list => [result as Alias, ...list.filter(a => a.id !== result.id)])
@@ -651,7 +653,7 @@ export default function Dashboard() {
             id="dash-options-form"
             onSubmit={e => {
               e.preventDefault()
-              create({ destination_id: optionMailbox || null, label: optionNote.trim(), domain_id: optionDomain, local_part: optionLocalPart.trim() })
+              create({ destination_id: optionMailbox || null, label: optionNote.trim(), domain_id: optionDomain, local_part: optionLocalPart.trim(), short: optionShort })
             }}
             className="form-stack"
           >
@@ -671,6 +673,15 @@ export default function Dashboard() {
                   {domains.filter(d => d.verified).map(d => <option key={d.id} value={d.id}>@{d.domain}</option>)}
                 </Select>
                 {optionDomain && <Input label={ft.dashboard.localPart} hint={ft.dashboard.localPartHint} value={optionLocalPart} onChange={e => setOptionLocalPart(e.target.value.slice(0, 64))} placeholder={text.localPlaceholder} mono />}
+              </div>
+            )}
+            {!(optionDomain && optionLocalPart.trim()) && (
+              <div className="device-choice">
+                <label htmlFor="alias-short" className="device-choice__text">
+                  {ft.dashboard.shortLabel}
+                  <span id="alias-short-help">{ft.dashboard.shortHint}</span>
+                </label>
+                <Switch id="alias-short" checked={optionShort} onChange={setOptionShort} label={ft.dashboard.shortLabel} describedBy="alias-short-help" />
               </div>
             )}
           </form>

@@ -125,11 +125,12 @@ export async function getAliases() {
   return res.json()
 }
 
-export async function createAlias(label: string, options: { destination_id?: string | null; domain_id?: number | null; local_part?: string } = {}) {
+export async function createAlias(label: string, options: { destination_id?: string | null; domain_id?: number | null; local_part?: string; short?: boolean } = {}) {
   const body: Record<string, unknown> = { label: label || null }
   if (options.destination_id) body.destination_id = options.destination_id
   if (options.domain_id) body.domain_id = options.domain_id
   if (options.domain_id && options.local_part) body.local_part = options.local_part
+  else if (options.short) body.short = true
   const res = await fetchWithAuth('/alias', {
     method: 'POST',
     body: JSON.stringify(body),

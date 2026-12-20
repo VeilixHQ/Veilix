@@ -38,6 +38,39 @@ def test_alias_aleatoire_sur_le_domaine(client):
     assert "alice" not in premier
 
 
+def test_alias_aleatoire_garde_douze_caracteres_par_defaut(client):
+    cle = inscrire(client)
+    local = creer_alias(client, cle)["alias_email"].split("@")[0]
+    assert len(local) == 12
+    assert set(local) <= set("0123456789abcdef")
+
+
+def test_alias_court_sur_demande(client, db):
+    cle = inscrire(client)
+    reponse = client.post("/alias", headers=entetes(cle), json={"destination_email": "alice@example.com", "short": True})
+    assert reponse.status_code == 200, reponse.text
+    adresse = reponse.json()["alias_email"]
+    local, _, domaine = adresse.partition("@")
+    assert len(local) == 8
+    assert set(local) <= set("0123456789abcdef")
+    assert domaine == "alias.veilix-tests.fr"
+    assert db.query(Alias).filter(Alias.alias_email == adresse).count() == 1
+
+
+def test_alias_court_recoit_et_se_retrouve_comme_un_alias_normal(client):
+    cle = inscrire(client)
+    court = client.post("/alias", headers=entetes(cle), json={"destination_email": "alice@example.com", "short": True}).json()
+    normal = creer_alias(client, cle)
+    adresses = {a["alias_email"] for a in client.get("/alias", headers=entetes(cle)).json()}
+    assert {court["alias_email"], normal["alias_email"]} <= adresses
+
+
+def test_option_courte_refusee_si_elle_n_est_pas_booleenne(client):
+    cle = inscrire(client)
+    reponse = client.post("/alias", headers=entetes(cle), json={"destination_email": "alice@example.com", "short": "oui"})
+    assert reponse.status_code == 422
+
+
 def test_nouvelle_destination_en_attente_jusqu_a_confirmation(client, emails):
     cle = inscrire(client)
     alias = creer_alias(client, cle)

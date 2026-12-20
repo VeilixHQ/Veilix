@@ -205,3 +205,28 @@ test('l’espace connecté s’affiche entièrement en anglais quand la langue e
   expect(visible).not.toMatch(/\b(vos|votre|Paramètres|Mes alias|Télécharger)\b/)
   expect(pageErrors).toEqual([])
 })
+
+test('une adresse courte peut être demandée depuis les options de création', async ({ page, api, pageErrors }) => {
+  await page.goto('/dashboard')
+  await expect(page.locator('.alias-row')).toHaveCount(SAMPLE_ALIASES.length)
+  await page.getByRole('button', { name: 'Créer avec options' }).first().click()
+  const dialog = page.getByRole('dialog', { name: 'Nouvel alias' })
+  const short = dialog.getByRole('switch', { name: 'Adresse courte' })
+  await expect(short).not.toBeChecked()
+  await expect(dialog.getByText('8\u00a0caractères au lieu de 12')).toBeVisible()
+  await dialog.locator('label:has(#alias-short)').click()
+  await expect(short).toBeChecked()
+  await dialog.getByRole('button', { name: 'Créer l’alias' }).click()
+  await expect.poll(() => api.calls.find(call => call.method === 'POST' && call.path === '/alias')?.body).toMatchObject({ short: true })
+  expect(pageErrors).toEqual([])
+})
+
+test('sans l’option, aucune demande d’adresse courte n’est envoyée', async ({ page, api }) => {
+  await page.goto('/dashboard')
+  await expect(page.locator('.alias-row')).toHaveCount(SAMPLE_ALIASES.length)
+  await page.getByRole('button', { name: 'Créer avec options' }).first().click()
+  await page.getByRole('dialog', { name: 'Nouvel alias' }).getByRole('button', { name: 'Créer l’alias' }).click()
+  await expect.poll(() => api.calls.some(call => call.method === 'POST' && call.path === '/alias')).toBe(true)
+  const body = api.calls.find(call => call.method === 'POST' && call.path === '/alias')?.body as Record<string, unknown>
+  expect(body).not.toHaveProperty('short')
+})

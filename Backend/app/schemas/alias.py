@@ -1,4 +1,4 @@
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, StrictBool
 from typing import Optional
 from datetime import datetime
 
@@ -8,6 +8,7 @@ class CreateAliasRequest(BaseModel):
     label: Optional[str] = Field(default=None, max_length=64)
     domain_id: Optional[int] = None
     local_part: Optional[str] = Field(default=None, max_length=64)
+    short: StrictBool = False
 
 class AliasResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)

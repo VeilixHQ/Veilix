@@ -64,7 +64,7 @@ def create(body: CreateAliasRequest, key_id: int = Depends(get_current_key_id), 
         destination = default_destination(db, key_id)
         if not destination:
             raise HTTPException(status_code=400, detail="NO_DESTINATION")
-    alias = create_alias(db, key_id, destination, body.label, body.domain_id, body.local_part)
+    alias = create_alias(db, key_id, destination, body.label, body.domain_id, body.local_part, body.short)
     if via_token:
         return _to_response(alias, masked=True)
     confirmation_sent = _send_confirmation_if_pending(db, key_id, alias)
