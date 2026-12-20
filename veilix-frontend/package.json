@@ -8,20 +8,20 @@
     "start": "next start",
     "lint": "eslint",
     "test": "playwright test --trace off",
-    "test:visual": "docker run --rm --ipc=host -e CI=1 -v \"$PWD\":/work -v veilix-frontend-modules:/work/node_modules -v veilix-frontend-next:/work/.next -w /work mcr.microsoft.com/playwright:v1.65.2-noble sh -c 'npm ci --no-audit --no-fund && npx playwright test tests/visual.spec.ts --trace off'",
-    "test:visual:update": "docker run --rm --ipc=host -e CI=1 -v \"$PWD\":/work -v veilix-frontend-modules:/work/node_modules -v veilix-frontend-next:/work/.next -w /work mcr.microsoft.com/playwright:v1.65.2-noble sh -c 'npm ci --no-audit --no-fund && npx playwright test tests/visual.spec.ts --trace off --update-snapshots=all'"
+    "test:visual": "docker run --rm --ipc=host -e CI=1 -v \"$PWD\":/work -v veilix-frontend-modules:/work/node_modules -v veilix-frontend-next:/work/.next -w /work mcr.microsoft.com/playwright:v1.66.0-noble sh -c 'npm ci --no-audit --no-fund && npx playwright test tests/visual.spec.ts --trace off'",
+    "test:visual:update": "docker run --rm --ipc=host -e CI=1 -v \"$PWD\":/work -v veilix-frontend-modules:/work/node_modules -v veilix-frontend-next:/work/.next -w /work mcr.microsoft.com/playwright:v1.66.0-noble sh -c 'npm ci --no-audit --no-fund && npx playwright test tests/visual.spec.ts --trace off --update-snapshots=all'"
   },
   "dependencies": {
     "@fontsource-variable/instrument-sans": "5.3.1",
     "@fontsource/ibm-plex-mono": "5.3.2",
     "bip39": "^3.1.2",
-    "lucide-react": "^1.88.0",
+    "lucide-react": "^1.90.0",
     "next": "16.5.1",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
   "devDependencies": {
-    "@playwright/test": "1.65.2",
+    "@playwright/test": "1.66.0",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/react": "^19",
