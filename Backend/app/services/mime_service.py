@@ -3,11 +3,13 @@ import binascii
 import quopri
 import re
 from dataclasses import dataclass, field
-from email import message_from_bytes, policy
+from email import errors, message_from_bytes, policy
 from email.header import decode_header, make_header
 from email.headerregistry import Address
 from email.message import EmailMessage, Message
 from email.utils import formatdate, make_msgid, parseaddr
+
+import idna
 
 from app.core import config
 
@@ -63,10 +65,21 @@ def _sender(value: str) -> str | Address:
         return value
 
 
+def _ascii_domain(value: str) -> str | Address:
+    name, address = parseaddr(value or "")
+    local, at, domain = address.rpartition("@")
+    if not at or domain.isascii():
+        return value
+    try:
+        return Address(display_name=name, addr_spec=f"{local}@{idna.encode(domain.rstrip('.'), uts46=True).decode('ascii')}")
+    except (idna.IDNAError, UnicodeError, ValueError, IndexError, TypeError):
+        return value
+
+
 def build_mime(data: dict, files: list | None = None) -> bytes:
     message = EmailMessage(policy=policy.SMTP)
     message["From"] = _sender(data["from"])
-    message["To"] = data["to"]
+    message["To"] = _ascii_domain(data["to"])
     message["Subject"] = data.get("subject") or ""
     message["Date"] = formatdate()
     message["Message-ID"] = data.get("h:Message-Id") or make_msgid(domain=message_id_domain(data["from"]))
@@ -80,7 +93,10 @@ def build_mime(data: dict, files: list | None = None) -> bytes:
     for _, (name, content, content_type) in files or []:
         maintype, subtype = _content_type(content_type)
         message.add_attachment(content, maintype=maintype, subtype=subtype, filename=name)
-    return message.as_bytes()
+    try:
+        return message.as_bytes()
+    except errors.HeaderWriteError:
+        return message.as_bytes(policy=policy.SMTPUTF8)
 
 
 def _text_of(part: Message | None) -> str:

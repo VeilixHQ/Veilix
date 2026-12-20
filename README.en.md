@@ -93,7 +93,7 @@ The website only displays the interface: your browser talks directly to the API,
 | Part | Technologies |
 |---|---|
 | Website | Next.js 16, React 19, TypeScript, Tailwind CSS 4 |
-| API | Python 3.12, FastAPI, SQLAlchemy 2, Alembic |
+| API | Python 3.15, FastAPI, SQLAlchemy 2, Alembic |
 | Database | PostgreSQL 18 |
 | Encryption | `cryptography` (AES-256-GCM), Sequoia PGP (`pysequoia`), Scaleway Key Manager |
 | Email | Stalwart (self-hosted), Scaleway Transactional Email |
