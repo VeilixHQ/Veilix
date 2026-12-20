@@ -1,11 +1,11 @@
-export const BETA_TERMS = "En rejoignant la bêta de Veilix, vous acceptez de participer activement aux tests et de transmettre les retours demandés dans les délais indiqués. Votre code d'accès est strictement personnel : tout partage, vente, publication ou contournement des règles entraînera sa révocation immédiate et la suspension de votre accès sans préavis. En cas de retour manquant, un rappel vous sera envoyé. Sans réponse dans les 48 heures suivant ce rappel, votre accès à la bêta sera automatiquement suspendu. Votre accès pourra être réactivé après réception du retour si la phase de test est toujours en cours."
+export const BETA_TERMS = "En rejoignant la bêta de Veilix, vous acceptez de participer activement aux tests et de transmettre les retours demandés dans les délais indiqués. Votre code d’accès est strictement personnel\u00a0: tout partage, vente, publication ou contournement des règles entraînera sa révocation immédiate et la suspension de votre accès sans préavis. En cas de retour manquant, un rappel vous sera envoyé. Sans réponse dans les 48 heures suivant ce rappel, votre accès à la bêta sera automatiquement suspendu. Votre accès pourra être réactivé après réception du retour si la phase de test est toujours en cours."
 
 export function betaRhythm(phase: 'private' | 'public') {
   const frequency = phase === 'private' ? 'chaque semaine' : 'toutes les 2 semaines'
-  return `Premier retour sous 7 jours après l'activation, puis un retour ${frequency}. Retour final au plus tard 48 heures avant la clôture.`
+  return `Premier retour sous 7 jours après l’activation, puis un retour ${frequency}. Retour final au plus tard 48 heures avant la clôture.`
 }
 
-export const BETA_RIGHTS = "Vous pouvez quitter la bêta à tout moment et supprimer vos données depuis votre tableau de bord. N'utilisez pas Veilix pour des messages indispensables pendant la bêta."
+export const BETA_RIGHTS = "Vous pouvez quitter la bêta à tout moment et supprimer vos données depuis votre tableau de bord. N’utilisez pas Veilix pour des messages indispensables pendant la bêta."
 
 export const TRUSTPILOT_REVIEW_URL = 'https://fr.trustpilot.com/evaluate/veilix.fr'
 

@@ -38,8 +38,8 @@ export default function APropos() {
             <ul className="about-pillars">
               {[
                 { label: lang === 'fr' ? 'Sans compte : ni e-mail de connexion ni mot de passe' : 'No account: no login email, no password', tone: 'blue' },
-                { label: lang === 'fr' ? 'Sans archive : vos e-mails sont relayés, puis effacés' : 'No archive: your emails are relayed, then erased', tone: 'white' },
-                { label: lang === 'fr' ? 'Open source : tout le code du service est public' : 'Open source: all the code of the service is public', tone: 'red' },
+                { label: lang === 'fr' ? 'Sans archive\u00a0: vos e-mails sont relayés, puis effacés' : 'No archive: your emails are relayed, then erased', tone: 'white' },
+                { label: lang === 'fr' ? 'Open source\u00a0: tout le code du service est public' : 'Open source: all the code of the service is public', tone: 'red' },
               ].map(item => (
                 <li key={item.tone} data-tone={item.tone}>{item.label}</li>
               ))}
@@ -53,7 +53,7 @@ export default function APropos() {
           </section>
 
           <p className="doc-body about-center">
-            {lang === 'fr' ? 'Ce que nous construisons ensuite : la ' : 'What we are building next: the '}
+            {lang === 'fr' ? 'Ce que nous construisons ensuite\u00a0: la ' : 'What we are building next: the '}
             <Link href="/feuille-de-route" className="doc-strong-link">{lang === 'fr' ? 'feuille de route' : 'roadmap'}</Link>
             {lang === 'fr' ? '. Ce que nous stockons, et ce que nous ne stockons pas : la page ' : '. What we store, and what we do not: the '}
             <Link href="/transparence" className="doc-strong-link">{lang === 'fr' ? 'Transparence' : 'Transparency page'}</Link>

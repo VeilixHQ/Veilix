@@ -204,7 +204,7 @@ export async function createRecoveryFile(keyId: string, label: string): Promise<
     created,
     id: lookupId,
     secret: toBase64Url(secret),
-    help: 'Fichier de récupération Veilix. Importez-le sur https://veilix.fr/access?mode=restore. Gardez-le en lieu sûr : il donne accès à votre compte. Inutilisable si vous le révoquez dans Paramètres, Récupération.',
+    help: 'Fichier de récupération Veilix. Importez-le sur https://veilix.fr/access?mode=restore. Gardez-le en lieu sûr\u00a0: il donne accès à votre compte. Inutilisable si vous le révoquez dans Paramètres, Récupération.',
   }
   const file = new Blob([JSON.stringify(content, null, 2)], { type: 'application/json' })
   return { payload, file, filename: `veilix-recuperation-${created.slice(0, 10)}.json` }
@@ -242,11 +242,11 @@ export function recoveryErrorMessage(error: unknown, lang: 'fr' | 'en'): string 
     'prf-unsupported': "Cette passkey ne permet pas le chiffrement nécessaire (extension PRF). Essayez un autre gestionnaire (iCloud, Google, Windows Hello récent, 1Password) ou le fichier de récupération.",
     'cancelled': 'Opération annulée.',
     'not-found': 'Aucun compte Veilix associé à ce moyen de récupération, ou il a été révoqué.',
-    'invalid-file': "Ce fichier n'est pas un fichier de récupération Veilix valide.",
-    'corrupted': 'Impossible de déchiffrer : le moyen de récupération ne correspond pas.',
+    'invalid-file': "Ce fichier n’est pas un fichier de récupération Veilix valide.",
+    'corrupted': 'Impossible de déchiffrer\u00a0: le moyen de récupération ne correspond pas.',
     'key-unsupported': "Ce gestionnaire de passkeys ne fournit pas la clé publique dont Veilix a besoin. Essayez un autre gestionnaire ou le fichier de récupération.",
     'verification': 'Veilix n’a pas pu vérifier cette passkey. Réessayez, ou utilisez votre fichier de récupération ou votre phrase de 12 mots.',
-    'expired': 'Cette passkey a expiré : elle date d’avant la vérification par le serveur et n’ouvre plus votre compte. Utilisez votre fichier de récupération ou votre phrase de 12 mots, puis ajoutez une nouvelle passkey.',
+    'expired': 'Cette passkey a expiré\u00a0: elle date d’avant la vérification par le serveur et n’ouvre plus votre compte. Utilisez votre fichier de récupération ou votre phrase de 12 mots, puis ajoutez une nouvelle passkey.',
   }
   const en: Record<RecoveryErrorCode, string> = {
     'unsupported': 'This browser does not support passkeys. Use the recovery file instead.',

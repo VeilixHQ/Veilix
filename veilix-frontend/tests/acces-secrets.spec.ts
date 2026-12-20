@@ -58,5 +58,5 @@ test('sur un appareil partagé, l’étape du fichier prévient qu’il reste su
   void api
   await startSignup(page, true)
   await page.getByRole('button', { name: /Fichier de récupération/ }).click()
-  await expect(page.getByText(/Cet appareil est déclaré partagé : le fichier sera enregistré dans ses téléchargements/)).toBeVisible()
+  await expect(page.getByText(/Cet appareil est déclaré partagé\u00a0: le fichier sera enregistré dans ses téléchargements/)).toBeVisible()
 })

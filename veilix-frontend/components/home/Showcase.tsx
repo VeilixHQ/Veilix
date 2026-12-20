@@ -10,7 +10,7 @@ type Lang = 'fr' | 'en'
 const TEXT = {
   fr: {
     title: 'Votre espace, tel que vous l’utiliserez.',
-    sub: 'Ce sont les vrais composants du tableau de bord. Essayez-les : tout se passe dans votre navigateur.',
+    sub: 'Ce sont les vrais composants du tableau de bord. Essayez-les\u00a0: tout se passe dans votre navigateur.',
     points: [
       'Retrouvez un alias par sa note, son adresse ou sa boîte de destination.',
       'Coupez un alias d’un geste, sans le supprimer, et rallumez-le quand vous voulez.',

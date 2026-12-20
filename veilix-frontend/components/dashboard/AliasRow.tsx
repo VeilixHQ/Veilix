@@ -18,7 +18,7 @@ const ROW_TEXT = {
     noteError: 'Note non enregistrée. Vérifiez votre connexion et réessayez.',
     noteLabel: (alias: string) => `Note de l’alias ${alias}`,
     notePlaceholder: 'ex. amazon.fr',
-    editNote: (note: string) => `Modifier la note : ${note}`,
+    editNote: (note: string) => `Modifier la note\u00a0: ${note}`,
     addNote: (alias: string) => `Ajouter une note à ${alias}`,
     addNoteText: '+ Ajouter une note (ex. le site)',
     actions: (alias: string) => `Actions pour ${alias}`,

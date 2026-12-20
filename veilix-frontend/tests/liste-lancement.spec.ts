@@ -11,7 +11,7 @@ test('l’inscription à la liste d’attente demande de confirmer depuis la bo�
   await page.goto('/beta')
   await settle(page)
   await page.getByRole('textbox', { name: 'Votre adresse e-mail' }).fill('lea@exemple.fr')
-  await page.getByRole('checkbox', { name: /J'accepte de recevoir un e-mail/ }).check()
+  await page.getByRole('checkbox', { name: /J’accepte de recevoir un e-mail/ }).check()
   await page.getByRole('button', { name: 'Être prévenu' }).click()
   await expect(page.getByText('Vérifiez votre boîte de réception')).toBeVisible()
   await expect(page.getByText('Votre inscription ne compte qu’après un clic sur ce lien', { exact: false })).toBeVisible()

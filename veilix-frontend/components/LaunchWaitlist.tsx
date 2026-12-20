@@ -10,7 +10,7 @@ import { T, type Lang } from '@/lib/translations'
 const OFFERS = [
   'Essai gratuit de 14 jours, moyen de paiement requis',
   'Pro : 100 alias, 4,50 € par mois ou 36 € par an',
-  'Pack de lancement : alias illimités, 49 € par an, limité à 100 exemplaires',
+  'Pack de lancement\u00a0: alias illimités, 49 € par an, limité à 100 exemplaires',
 ]
 
 function subscribeToUrl() {
@@ -45,7 +45,7 @@ function LeaveCard({ token }: { token: string }) {
   if (state === 'done') {
     return (
       <div className="wait-card wait-card--center" role="status">
-        <p className="wait-card__title">Vous avez quitté la liste d&apos;attente</p>
+        <p className="wait-card__title">Vous avez quitté la liste d’attente</p>
         <p className="wait-card__text">Votre adresse a été effacée. Vous ne recevrez aucun message de notre part.</p>
       </div>
     )
@@ -53,7 +53,7 @@ function LeaveCard({ token }: { token: string }) {
 
   return (
     <div className="wait-card wait-card--center">
-      <p className="wait-card__title">Quitter la liste d&apos;attente</p>
+      <p className="wait-card__title">Quitter la liste d’attente</p>
       <p className="wait-card__text wait-card__text--spaced">Votre adresse sera effacée immédiatement et vous ne serez pas prévenu du lancement.</p>
       {state === 'error' && <p role="alert" className="wait-error wait-error--spaced">Ce lien est invalide ou a déjà été utilisé.</p>}
       <DeleteButton label="Effacer mon adresse" openWidth={200} loading={state === 'sending'} onClick={leave} />
@@ -106,9 +106,9 @@ export function LaunchWaitlist({ lang = 'fr' }: { lang?: Lang }) {
     <>
       <div className="wait-head">
         <span className="ui-tag">Bêta publique le {OPEN_DAY.fr}</span>
-        <h1 className="ui-h1">Être prévenu de l&apos;ouverture de Veilix</h1>
+        <h1 className="ui-h1">Être prévenu de l’ouverture de Veilix</h1>
         <p>
-          Veilix ouvre à tous le {OPEN_DAY.fr} en bêta publique, avec un essai gratuit de 14 jours. Laissez votre adresse : nous vous écrirons ce jour-là, une seule fois, puis elle sera effacée.
+          Veilix ouvre à tous le {OPEN_DAY.fr} en bêta publique, avec un essai gratuit de 14 jours. Laissez votre adresse&nbsp;: nous vous écrirons ce jour-là, une seule fois, puis elle sera effacée.
         </p>
       </div>
 
@@ -124,7 +124,7 @@ export function LaunchWaitlist({ lang = 'fr' }: { lang?: Lang }) {
       ) : (
         <>
           <div className="wait-offers">
-            <p className="wait-offers__title">Ce qui vous attend à l&apos;ouverture</p>
+            <p className="wait-offers__title">Ce qui vous attend à l’ouverture</p>
             <ul>
               {OFFERS.map(offer => <li key={offer}>{offer}</li>)}
             </ul>
@@ -146,7 +146,7 @@ export function LaunchWaitlist({ lang = 'fr' }: { lang?: Lang }) {
                 invalid={emailInvalid || !!error}
                 describedBy={error ? 'launch-error' : emailInvalid ? 'launch-hint' : 'launch-consent-note'}
               />
-              {emailInvalid && !error && <p id="launch-hint" className="launch-email__hint">Vérifiez l&apos;adresse : elle doit ressembler à nom@exemple.fr.</p>}
+              {emailInvalid && !error && <p id="launch-hint" className="launch-email__hint">Vérifiez l’adresse&nbsp;: elle doit ressembler à nom@exemple.fr.</p>}
             </div>
 
             <div aria-hidden="true" className="wait-trap">
@@ -155,12 +155,12 @@ export function LaunchWaitlist({ lang = 'fr' }: { lang?: Lang }) {
             </div>
 
             <Checkbox id="launch-accept" checked={accepted} onChange={e => setAccepted(e.target.checked)}>
-              J&apos;accepte de recevoir un e-mail le jour de l&apos;ouverture de Veilix. Mon adresse est chiffrée et effacée après cet envoi (<a href="/confidentialite" target="_blank" rel="noopener" className="ui-link">confidentialité</a>).
+              J’accepte de recevoir un e-mail le jour de l’ouverture de Veilix. Mon adresse est chiffrée et effacée après cet envoi (<a href="/confidentialite" target="_blank" rel="noopener" className="ui-link">confidentialité</a>).
             </Checkbox>
 
             {error && <p id="launch-error" role="alert" className="wait-error">{error}</p>}
 
-            {!canSubmit && !sending && <p id="launch-consent-note" className="launch-email__note">{accepted ? 'Saisissez une adresse e-mail valide pour continuer.' : 'Cochez la case ci-dessus pour activer le bouton « Être prévenu ».'}</p>}
+            {!canSubmit && !sending && <p id="launch-consent-note" className="launch-email__note">{accepted ? 'Saisissez une adresse e-mail valide pour continuer.' : 'Cochez la case ci-dessus pour activer le bouton «\u00a0Être prévenu\u00a0».'}</p>}
           </form>
 
         </>
@@ -169,13 +169,13 @@ export function LaunchWaitlist({ lang = 'fr' }: { lang?: Lang }) {
       {!leaveToken && !confirmToken && (
         <div id="beta-privee" className="wait-card wait-private">
           <span className="ui-tag ui-tag--outline">Bêta privée, sur invitation</span>
-          <p className="wait-card__title">Vous êtes testeur de la bêta privée ?</p>
+          <p className="wait-card__title">Vous êtes testeur de la bêta privée&nbsp;?</p>
           <ol className="wait-steps">
             <li>Ouvrez le lien reçu avec votre invitation et laissez votre adresse.</li>
             <li>Votre code personnel arrive par e-mail (VEILIX-PRIV-…).</li>
             <li>Saisissez-le ici pour créer votre clé.</li>
           </ol>
-          <ButtonLink href="/access?mode=code" variant="secondary" size="md" action="key" block>J&apos;ai mon code d&apos;accès</ButtonLink>
+          <ButtonLink href="/access?mode=code" variant="secondary" size="md" action="key" block>J’ai mon code d’accès</ButtonLink>
         </div>
       )}
     </>

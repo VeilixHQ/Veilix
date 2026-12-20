@@ -6,7 +6,7 @@ import { useLang } from '@/hooks/useLang'
 
 const EDITOR_INFO = {
   fr: {
-    name: "[Prénom NOM de l'éditeur]",
+    name: "[Prénom NOM de l’éditeur]",
     status: '[Statut : entrepreneur individuel (micro-entreprise)]',
     address: '[Adresse de domiciliation]',
     email: 'contact@veilix.fr',
@@ -27,7 +27,7 @@ export default function MentionsLegales() {
   const editor = EDITOR_INFO[lang]
   const isFr = lang === 'fr'
   const pending = isFr
-    ? "Les informations relatives à l'éditeur seront publiées lors du lancement officiel de Veilix."
+    ? "Les informations relatives à l’éditeur seront publiées lors du lancement officiel de Veilix."
     : 'Information about the publisher will be published at the official launch of Veilix.'
 
   return (
@@ -43,7 +43,7 @@ export default function MentionsLegales() {
             {isFr ? 'Mentions légales' : 'Legal Notice'}
           </h1>
           <p className="doc-meta">
-            {isFr ? 'Dernière mise à jour : 16 novembre 2026' : 'Last updated: November 16, 2026'}
+            {isFr ? 'Dernière mise à jour\u00a0: 16 novembre 2026' : 'Last updated: November 16, 2026'}
           </p>
         </div>
 
@@ -87,7 +87,7 @@ export default function MentionsLegales() {
               <p>
                 <strong>{isFr ? 'Acheminement des e-mails' : 'Email routing'} :</strong><br />
                 {isFr ? 'Serveur de messagerie Veilix (Stalwart), hébergé chez Hetzner à Falkenstein, Allemagne' : 'Veilix mail server (Stalwart), hosted by Hetzner in Falkenstein, Germany'}<br />
-                {isFr ? 'Remise des e-mails : Scaleway SAS (Transactional Email), région de Paris, France' : 'Email delivery: Scaleway SAS (Transactional Email), Paris region, France'}<br />
+                {isFr ? 'Remise des e-mails\u00a0: Scaleway SAS (Transactional Email), région de Paris, France' : 'Email delivery: Scaleway SAS (Transactional Email), Paris region, France'}<br />
                 <a href="https://www.scaleway.com" target="_blank" rel="noopener noreferrer" className="ui-link">scaleway.com</a>
               </p>
             </div>
@@ -99,7 +99,7 @@ export default function MentionsLegales() {
             </h2>
             <p className="doc-body">
               {isFr
-                ? "L'intégralité du code de Veilix, site et backend, est open source sous licence AGPL-3.0 et publiquement consultable sur github.com/VeilixHQ/Veilix. La marque \"Veilix\" et son logo restent la propriété de l'éditeur."
+                ? "L’intégralité du code de Veilix, site et backend, est open source sous licence AGPL-3.0 et publiquement consultable sur github.com/VeilixHQ/Veilix. La marque \"Veilix\" et son logo restent la propriété de l’éditeur."
                 : 'All of the Veilix code, website and backend, is open source under the AGPL-3.0 license and publicly available at github.com/VeilixHQ/Veilix. The "Veilix" brand and logo remain the property of the publisher.'}
             </p>
           </div>
@@ -110,7 +110,7 @@ export default function MentionsLegales() {
             </h2>
             <p className="doc-body">
               {isFr
-                ? 'Pour toute question juridique ou relative à ces mentions légales : legal@veilix.fr.'
+                ? 'Pour toute question juridique ou relative à ces mentions légales\u00a0: legal@veilix.fr.'
                 : 'For any legal question or question regarding this legal notice: legal@veilix.fr.'}
             </p>
           </div>

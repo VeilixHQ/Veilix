@@ -11,12 +11,12 @@ const COPY = {
     link: 'chiffre',
     sideTitle: 'Ce que le serveur ne peut pas ouvrir',
     side: [
-      'Votre clé d’accès : il n’en garde qu’une empreinte SHA-256.',
-      'Votre passkey ou votre fichier : un bloc chiffré sur votre appareil.',
-      'Votre phrase de 12 mots : elle ne lui est jamais transmise.',
+      'Votre clé d’accès\u00a0: il n’en garde qu’une empreinte SHA-256.',
+      'Votre passkey ou votre fichier\u00a0: un bloc chiffré sur votre appareil.',
+      'Votre phrase de 12 mots\u00a0: elle ne lui est jamais transmise.',
     ],
     stolen: 'Une copie volée de la base ne suffit pas à lire vos adresses, et les données d’un compte ne s’ouvrent pas avec la clé d’un autre.',
-    limit: 'Limite assumée : pour relayer vos e-mails, le serveur en fonctionnement doit pouvoir déchiffrer votre adresse. C’est un chiffrement au repos, pas un service « zéro connaissance ».',
+    limit: 'Limite assumée\u00a0: pour relayer vos e-mails, le serveur en fonctionnement doit pouvoir déchiffrer votre adresse. C’est un chiffrement au repos, pas un service «\u00a0zéro connaissance\u00a0».',
   },
   en: {
     caption: 'How your data is encrypted at rest',

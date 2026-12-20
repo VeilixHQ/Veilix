@@ -6,9 +6,9 @@ import { JsonLd } from '@/components/JsonLd'
 
 const TEXT = {
   fr: {
-    blog: 'Blog', blogHref: '/blog', published: 'Publié le', updated: 'mis à jour le', by: "par l'équipe Veilix", essential: "L'essentiel",
-    todo: 'Que faire maintenant ?', aliasTitle: "Limiter l'impact de la prochaine fuite",
-    alias: "Une adresse e-mail utilisée partout est exposée à chaque fuite d'un site où elle a servi. Avec un alias différent pour chaque site, une fuite n'expose que l'alias concerné : vous le désactivez, et votre adresse personnelle reste privée. C'est exactement ce que fait",
+    blog: 'Blog', blogHref: '/blog', published: 'Publié le', updated: 'mis à jour le', by: "par l’équipe Veilix", essential: "L'essentiel",
+    todo: 'Que faire maintenant\u00a0?', aliasTitle: "Limiter l’impact de la prochaine fuite",
+    alias: "Une adresse e-mail utilisée partout est exposée à chaque fuite d’un site où elle a servi. Avec un alias différent pour chaque site, une fuite n’expose que l’alias concerné\u00a0: vous le désactivez, et votre adresse personnelle reste privée. C’est exactement ce que fait",
     cta: 'Protéger mon adresse avec Veilix', faq: 'Questions fréquentes', sources: 'Sources', related: 'À lire aussi', other: 'Read in English', otherPrefix: '/en/blog',
   },
   en: {
@@ -58,7 +58,7 @@ export function BlogArticle({ post, lang, related, alternateSlug, jsonLd }: { po
       <h2 id="alias">{t.aliasTitle}</h2>
       <p>{t.alias} <Link href="/alias-email-anonyme">Veilix</Link>.</p>
       {lang === 'fr' && (
-        <p>Pour savoir si vous êtes concerné : notre guide <Link href="/adresse-mail-piratee">adresse mail piratée</Link> liste les vérifications à faire, et le <Link href="/mot-de-passe-compromis">vérificateur de mot de passe compromis</Link> teste un mot de passe sans jamais l&apos;envoyer.</p>
+        <p>Pour savoir si vous êtes concerné&nbsp;: notre guide <Link href="/adresse-mail-piratee">adresse mail piratée</Link> liste les vérifications à faire, et le <Link href="/mot-de-passe-compromis">vérificateur de mot de passe compromis</Link> teste un mot de passe sans jamais l’envoyer.</p>
       )}
       <Link href="/beta" className="cta">{t.cta}</Link>
 

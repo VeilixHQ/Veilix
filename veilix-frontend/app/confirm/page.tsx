@@ -15,14 +15,14 @@ const TEXTS = {
   fr: {
     kicker: 'Adresse de destination',
     readyTitle: 'Confirmer cette adresse',
-    readyText: "Une demande a été faite pour transférer les e-mails d'un alias Veilix vers votre adresse. Confirmez uniquement si vous êtes à l'origine de cette demande.",
+    readyText: "Une demande a été faite pour transférer les e-mails d’un alias Veilix vers votre adresse. Confirmez uniquement si vous êtes à l’origine de cette demande.",
     confirm: "Confirmer l'adresse",
     doneTitle: 'Adresse confirmée',
     doneText: 'Les e-mails reçus par vos alias seront désormais transférés vers cette adresse.',
     errorTitle: 'Lien non valide',
     errorText: 'Ce lien est invalide, expiré ou déjà utilisé. Demandez un nouvel e-mail de confirmation depuis votre tableau de bord.',
     missingText: "Ce lien est incomplet. Ouvrez le lien reçu par e-mail dans son intégralité.",
-    home: "Retour à l'accueil",
+    home: "Retour à l’accueil",
     dashboard: 'Revenir à mes alias',
   },
   en: {

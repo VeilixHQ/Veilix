@@ -63,7 +63,7 @@ export function PasswordCheck() {
       )}
       {result?.kind === 'clean' && (
         <p role="status" className="tool-result tool-result--ok">
-          Ce mot de passe n&apos;apparaît dans aucune fuite connue de la base Pwned Passwords. Cela ne garantit pas qu&apos;il est solide : il doit aussi être long et unique.
+          Ce mot de passe n’apparaît dans aucune fuite connue de la base Pwned Passwords. Cela ne garantit pas qu’il est solide&nbsp;: il doit aussi être long et unique.
         </p>
       )}
       {result?.kind === 'error' && <p role="alert" className="tool-result tool-result--err">{result.message}</p>}

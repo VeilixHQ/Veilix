@@ -2,23 +2,23 @@ export const FAQS: Record<'fr' | 'en', { q: string; a: string }[]> = {
   fr: [
     {
       q: "Comment fonctionne l'essai de 14 jours ?",
-      a: "Vous choisissez une offre et vous enregistrez un moyen de paiement chez Stripe : rien n'est débité pendant 14 jours.\nÀ la fin de l'essai, l'abonnement démarre automatiquement, sauf si vous l'avez résilié avant, en ligne et en quelques clics.",
+      a: "Vous choisissez une offre et vous enregistrez un moyen de paiement chez Stripe\u00a0: rien n’est débité pendant 14 jours.\nÀ la fin de l’essai, l’abonnement démarre automatiquement, sauf si vous l’avez résilié avant, en ligne et en quelques clics.",
     },
     {
-      q: "Pourquoi un moyen de paiement est-il requis pour l'essai ?",
-      a: "Cela limite les comptes créés en masse pour envoyer du spam, ce qui protège la réputation des alias de tous les utilisateurs. Votre carte et votre e-mail de facturation restent chez Stripe : Veilix n'en conserve aucun, seulement un identifiant client qui relie l'abonnement à votre clé.",
+      q: "Pourquoi un moyen de paiement est-il requis pour l’essai\u00a0?",
+      a: "Cela limite les comptes créés en masse pour envoyer du spam, ce qui protège la réputation des alias de tous les utilisateurs. Votre carte et votre e-mail de facturation restent chez Stripe\u00a0: Veilix n’en conserve aucun, seulement un identifiant client qui relie l’abonnement à votre clé.",
     },
     {
-      q: 'Quelle différence entre le plan Pro et le Pack de lancement ?',
-      a: "Le Pro couvre l'usage courant : 100 alias actifs, les alias désactivés ne comptent pas, et 3 boîtes de réception. Le Pack ajoute les alias illimités, 10 boîtes de réception, le chiffrement PGP, l'API, le signalement des expéditeurs inhabituels, les domaines personnalisés (jusqu'à 3) et le catch-all.\nLe Pack coûte 49 € par an, et ce prix ne change pas tant que votre abonnement reste actif. Il est limité à 100 exemplaires, ceux offerts aux testeurs de la bêta privée compris : ensuite, seul le Pro reste proposé.",
+      q: 'Quelle différence entre le plan Pro et le Pack de lancement\u00a0?',
+      a: "Le Pro couvre l’usage courant\u00a0: 100 alias actifs, les alias désactivés ne comptent pas, et 3 boîtes de réception. Le Pack ajoute les alias illimités, 10 boîtes de réception, le chiffrement PGP, l’API, le signalement des expéditeurs inhabituels, les domaines personnalisés (jusqu’à 3) et le catch-all.\nLe Pack coûte 49 € par an, et ce prix ne change pas tant que votre abonnement reste actif. Il est limité à 100 exemplaires, ceux offerts aux testeurs de la bêta privée compris\u00a0: ensuite, seul le Pro reste proposé.",
     },
     {
-      q: 'Pourquoi Veilix est-il payant ?',
-      a: "Les abonnements sont notre seule source de revenus : ni publicité, ni revente de données, vos alias ne sont pas un produit.\nLe code de Veilix est public, sous licence AGPL-3.0, pour que chacun puisse vérifier ce que fait le service. Vos e-mails sont relayés depuis des serveurs en Europe, jamais archivés.",
+      q: 'Pourquoi Veilix est-il payant\u00a0?',
+      a: "Les abonnements sont notre seule source de revenus\u00a0: ni publicité, ni revente de données, vos alias ne sont pas un produit.\nLe code de Veilix est public, sous licence AGPL-3.0, pour que chacun puisse vérifier ce que fait le service. Vos e-mails sont relayés depuis des serveurs en Europe, jamais archivés.",
     },
     {
-      q: 'Puis-je résilier ou être remboursé ?',
-      a: "Oui. Vous résiliez à tout moment depuis Paramètres, Abonnement, puis « Gérer mon abonnement ». Pendant l'essai, rien n'est débité.\nAprès le premier paiement, vous avez 14 jours pour demander un remboursement intégral, sans justification, en écrivant à support@veilix.fr.",
+      q: 'Puis-je résilier ou être remboursé\u00a0?',
+      a: "Oui. Vous résiliez à tout moment depuis Paramètres, Abonnement, puis «\u00a0Gérer mon abonnement\u00a0». Pendant l’essai, rien n’est débité.\nAprès le premier paiement, vous avez 14 jours pour demander un remboursement intégral, sans justification, en écrivant à support@veilix.fr.",
     },
   ],
   en: [

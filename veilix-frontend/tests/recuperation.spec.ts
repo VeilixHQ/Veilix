@@ -432,7 +432,7 @@ test('une ancienne passkey sans clé publique est signalée à renouveler', asyn
     })
     : route.fallback())
   await page.goto('/settings?onglet=securite')
-  await expect(page.getByText(/^À renouveler avant le 1er février 2027 : passkey ajoutée avant la vérification par le serveur/)).toBeVisible()
+  await expect(page.getByText(/^À renouveler avant le 1er février 2027\u00a0: passkey ajoutée avant la vérification par le serveur/)).toBeVisible()
   expect(pageErrors).toEqual([])
 })
 

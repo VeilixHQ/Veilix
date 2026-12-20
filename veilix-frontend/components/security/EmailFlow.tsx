@@ -9,8 +9,8 @@ const COPY = {
       { icon: ShieldCheck, title: 'Relais Veilix', where: 'Hetzner, Falkenstein', checks: ['Retrouve l’alias et applique vos blocages', 'Contrôle SPF, DKIM, DMARC et anti-spam', 'Déchiffre votre adresse, le temps de la remise', 'Chiffre le message en PGP si vous l’avez activé'] },
       { icon: Inbox, title: 'Votre boîte', where: 'Gmail, Outlook, Proton…', text: 'Scaleway (Paris) remet le message, ou notre serveur directement pour Outlook.com, Hotmail et Live. Votre vraie adresse n’a jamais été révélée.' },
     ],
-    stored: 'Vos e-mails sont relayés, jamais archivés : leur copie de secours, chiffrée le temps du transit, est effacée dès la remise, au plus tard après 10 minutes.',
-    limit: 'Limite à connaître : sans PGP, l’e-mail n’est pas chiffré de bout en bout, comme tout e-mail classique.',
+    stored: 'Vos e-mails sont relayés, jamais archivés\u00a0: leur copie de secours, chiffrée le temps du transit, est effacée dès la remise, au plus tard après 10 minutes.',
+    limit: 'Limite à connaître\u00a0: sans PGP, l’e-mail n’est pas chiffré de bout en bout, comme tout e-mail classique.',
   },
   en: {
     caption: 'The journey of an email sent to your alias',

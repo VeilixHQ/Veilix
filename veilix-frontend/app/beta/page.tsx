@@ -52,7 +52,7 @@ export default function BetaPage() {
   const phase = shown && status ? status[shown] : null
   const phaseName = shown === 'private' ? 'privée' : 'publique'
   const launchLine = status?.public_beta_at && !isPast(status.public_beta_at)
-    ? `Bêta publique ouverte à tous le ${formatDate(status.public_beta_at)}, avec 14 jours d'essai gratuit.`
+    ? `Bêta publique ouverte à tous le ${formatDate(status.public_beta_at)}, avec 14 jours d’essai gratuit.`
     : status?.launch_at && !isPast(status.launch_at)
     ? `Lancement officiel de Veilix le ${formatDate(status.launch_at)}.`
     : 'Merci de votre intérêt pour Veilix.'
@@ -94,15 +94,15 @@ export default function BetaPage() {
             {view === 'form' && !sent && (
               <p>
                 {isPrivate
-                  ? "Entrez votre adresse : votre code personnel arrive par e-mail dans la minute. Pendant la bêta privée, le Pack de lancement vous est offert, sans carte bancaire."
-                  : "Entrez votre adresse : votre code personnel arrive par e-mail dans la minute. Après la création de votre clé, vous choisissez votre offre, Pro ou Pack de lancement."}
+                  ? "Entrez votre adresse\u00a0: votre code personnel arrive par e-mail dans la minute. Pendant la bêta privée, le Pack de lancement vous est offert, sans carte bancaire."
+                  : "Entrez votre adresse\u00a0: votre code personnel arrive par e-mail dans la minute. Après la création de votre clé, vous choisissez votre offre, Pro ou Pack de lancement."}
               </p>
             )}
             {phase?.opens_at && phase.ends_at && (
               <p className="wait-dates">
                 Du {formatDate(phase.opens_at)} au {formatLastDay(phase.ends_at)}
                 {isPrivate && phase.signups_close_at && phase.signups_close_at !== phase.ends_at && (
-                  <span>Inscriptions jusqu&apos;au {formatLastDay(phase.signups_close_at)}</span>
+                  <span>Inscriptions jusqu’au {formatLastDay(phase.signups_close_at)}</span>
                 )}
               </p>
             )}
@@ -110,19 +110,19 @@ export default function BetaPage() {
 
           {shown === 'private' && (view === 'form' || view === 'upcoming') && (
             <div className="wait-offers">
-              <p className="wait-offers__title">Après la bêta : 3 mois offerts</p>
+              <p className="wait-offers__title">Après la bêta&nbsp;: 3 mois offerts</p>
               <p className="wait-card__text">
                 {status?.launch_at ? `Au lancement officiel de Veilix, le ${formatDate(status.launch_at)}, ` : 'Au lancement officiel de Veilix, '}
-                vous gardez le Pack de lancement avec 3 mois offerts. Une carte bancaire vous sera demandée à ce moment-là, sans aucun débit pendant ces 3 mois, et vous pouvez résilier avant la fin de l&apos;offre.
+                vous gardez le Pack de lancement avec 3 mois offerts. Une carte bancaire vous sera demandée à ce moment-là, sans aucun débit pendant ces 3 mois, et vous pouvez résilier avant la fin de l’offre.
               </p>
             </div>
           )}
 
           {sent ? (
             <div className="wait-card wait-card--center" role="status">
-              <p className="wait-card__title">C&apos;est noté.</p>
+              <p className="wait-card__title">C’est noté.</p>
               <p className="wait-card__text wait-card__text--spaced">
-                Vérifiez votre boîte mail : vous y trouverez votre code, ou votre place dans la liste d&apos;attente. Dès qu&apos;une place se libère, le code vous est envoyé automatiquement.
+                Vérifiez votre boîte mail&nbsp;: vous y trouverez votre code, ou votre place dans la liste d’attente. Dès qu’une place se libère, le code vous est envoyé automatiquement.
               </p>
               <ButtonLink href="/access?mode=code" size="md" action="key" block>J&apos;ai mon code</ButtonLink>
             </div>
@@ -139,21 +139,21 @@ export default function BetaPage() {
             <div className="wait-card wait-card--center">
               <p className="wait-card__title">La bêta est sur invitation</p>
               <p className="wait-card__text wait-card__text--spaced">
-                Les inscriptions sont réservées aux personnes invitées. Si vous avez reçu une invitation, ouvrez le lien qu&apos;elle contient pour vous inscrire.
+                Les inscriptions sont réservées aux personnes invitées. Si vous avez reçu une invitation, ouvrez le lien qu’elle contient pour vous inscrire.
               </p>
               <p className="wait-aside">
-                Vous avez déjà votre code ? <Link href="/access?mode=code" className="doc-strong-link">Créer ma clé</Link>
+                Vous avez déjà votre code&nbsp;? <Link href="/access?mode=code" className="doc-strong-link">Créer ma clé</Link>
               </p>
             </div>
           ) : view === 'paused' ? (
             <div className="wait-card wait-card--center">
-              <p className="wait-card__title">Aucune inscription n&apos;est ouverte pour le moment</p>
+              <p className="wait-card__title">Aucune inscription n’est ouverte pour le moment</p>
               <p className="wait-card__text">{launchLine}</p>
             </div>
           ) : view === 'upcoming' ? (
             <div className="wait-card wait-card--center">
               <p className="wait-card__title">La bêta {phaseName} ouvre le {formatDate(phase?.opens_at ?? null)}</p>
-              <p className="wait-card__text">Revenez à cette date avec ce même lien : votre code vous sera envoyé dès votre inscription.</p>
+              <p className="wait-card__text">Revenez à cette date avec ce même lien&nbsp;: votre code vous sera envoyé dès votre inscription.</p>
             </div>
           ) : view === 'closed' ? (
             <div className="wait-card wait-card--center">
@@ -185,13 +185,13 @@ export default function BetaPage() {
                   <p>{betaRhythm(isPrivate ? 'private' : 'public')}</p>
                   <p>{BETA_RIGHTS}</p>
                   <p>
-                    Votre adresse sert uniquement à vous envoyer votre code et à vous écrire pendant la bêta. Elle est chiffrée en AES-256-GCM avant d&apos;être enregistrée, avec une clé conservée à part de la base de données.
+                    Votre adresse sert uniquement à vous envoyer votre code et à vous écrire pendant la bêta. Elle est chiffrée en AES-256-GCM avant d’être enregistrée, avec une clé conservée à part de la base de données.
                   </p>
                 </div>
               </div>
 
               <Checkbox id="beta-accept" checked={accepted} onChange={e => setAccepted(e.target.checked)}>
-                J&apos;accepte les <a href="/conditions-utilisation#beta" target="_blank" rel="noopener" className="ui-link">conditions de participation à la bêta</a>.
+                J’accepte les <a href="/conditions-utilisation#beta" target="_blank" rel="noopener" className="ui-link">conditions de participation à la bêta</a>.
               </Checkbox>
 
               {error && <p role="alert" className="wait-error">{error}</p>}
@@ -200,14 +200,14 @@ export default function BetaPage() {
                 Recevoir mon code
               </Button>
               <p className="wait-aside">
-                Vous avez déjà votre code ? <Link href="/access?mode=code" className="doc-strong-link">Créer ma clé</Link>
+                Vous avez déjà votre code&nbsp;? <Link href="/access?mode=code" className="doc-strong-link">Créer ma clé</Link>
               </p>
             </form>
           )}
           </>) : signupOpen ? (
             <div className="wait-card wait-card--center" role="status">
               <h1 className="ui-h2 wait-open__title">Veilix est ouvert à tous</h1>
-              <p className="wait-card__text wait-card__text--spaced">Plus besoin d&apos;invitation : créez votre clé et profitez de 14 jours d&apos;essai.</p>
+              <p className="wait-card__text wait-card__text--spaced">Plus besoin d’invitation&nbsp;: créez votre clé et profitez de 14 jours d’essai.</p>
               <ButtonLink href="/access?mode=new" size="lg">Essayer 14 jours</ButtonLink>
             </div>
           ) : <LaunchWaitlist lang={lang} />}

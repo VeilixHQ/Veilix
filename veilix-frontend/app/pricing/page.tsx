@@ -44,8 +44,8 @@ const PLANS: Record<'fr' | 'en', PlanData[]> = {
       features: [
         '100 alias actifs (les alias désactivés ne comptent pas)',
         '3 boîtes de réception',
-        "Réponse depuis l'alias, pièces jointes incluses",
-        "Blocage et désactivation en un clic depuis l'e-mail",
+        "Réponse depuis l’alias, pièces jointes incluses",
+        "Blocage et désactivation en un clic depuis l’e-mail",
       ],
       cta: 'Essayer Pro',
       href: '/access?mode=new&plan=pro',
@@ -54,17 +54,17 @@ const PLANS: Record<'fr' | 'en', PlanData[]> = {
       name: 'Pack de lancement',
       badge: 'Offre de lancement',
       desc: 'Offre limitée à 100 exemplaires.',
-      lead: 'Tout le plan Pro, plus :',
+      lead: 'Tout le plan Pro, plus\u00a0:',
       yearly: { price: '49 €', period: '/ an', sub: 'soit 4,08 € / mois', then: 'puis 49 € par an' },
       features: [
         'Alias illimités',
         '10 boîtes de réception',
         'Chiffrement PGP des e-mails transférés',
-        "API et clés d'accès",
+        "API et clés d’accès",
         'Signalement des expéditeurs inhabituels',
         'Réponse prioritaire au support',
-        "Domaines personnalisés (jusqu'à 3) et catch-all",
-        "Prix garanti tant que l'abonnement est actif",
+        "Domaines personnalisés (jusqu’à 3) et catch-all",
+        "Prix garanti tant que l’abonnement est actif",
       ],
       cta: 'Réserver mon pack',
       href: '/access?mode=new&plan=pack',
@@ -251,7 +251,7 @@ export default function Pricing() {
               {paymentRequired && canPay && (
                 <Notice role="status">
                   {lang === 'fr'
-                    ? "Votre clé est prête. Choisissez une offre et enregistrez votre moyen de paiement pour activer votre compte : rien n'est prélevé avant la fin de la période gratuite."
+                    ? "Votre clé est prête. Choisissez une offre et enregistrez votre moyen de paiement pour activer votre compte\u00a0: rien n’est prélevé avant la fin de la période gratuite."
                     : 'Your key is ready. Pick a plan and add your payment method to activate your account: nothing is charged before the free period ends.'}
                 </Notice>
               )}

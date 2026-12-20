@@ -11,7 +11,7 @@ import { BackButton, ButtonLink, Logo, Popover } from '@/components/ui'
 
 const FLAGS: Record<Lang, string> = { fr: '/flag-fr.svg', en: '/flag-en.svg' }
 const LANG_NAMES: Record<Lang, string> = { fr: 'Français', en: 'English' }
-const CURRENT_LANG: Record<Lang, (label: string) => string> = { fr: label => `, ${label} : français`, en: label => `, ${label}: English` }
+const CURRENT_LANG: Record<Lang, (label: string) => string> = { fr: label => `, ${label}\u00a0: français`, en: label => `, ${label}: English` }
 
 export function LangSwitcher({ lang, setLang, label = 'Langue' }: { lang: Lang; setLang: (l: Lang) => void; label?: string }) {
   return (

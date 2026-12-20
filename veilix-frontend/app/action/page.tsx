@@ -77,10 +77,10 @@ export default function EmailActionPage() {
   } else if (preview && done) {
     title = block ? 'Expéditeur bloqué' : 'Alias désactivé'
     body = block
-      ? <>Les e-mails de <span className="action-addr">{preview.sender}</span> envoyés à <span className="action-addr">{preview.alias_email}</span> ne vous parviendront plus. Les autres expéditeurs continuent d&apos;arriver.</>
+      ? <>Les e-mails de <span className="action-addr">{preview.sender}</span> envoyés à <span className="action-addr">{preview.alias_email}</span> ne vous parviendront plus. Les autres expéditeurs continuent d’arriver.</>
       : <><span className="action-addr">{preview.alias_email}</span> ne transfère plus aucun e-mail. Vous pouvez le réactiver à tout moment depuis votre tableau de bord.</>
   } else if (preview) {
-    title = block ? 'Bloquer cet expéditeur ?' : 'Désactiver cet alias ?'
+    title = block ? 'Bloquer cet expéditeur\u00a0?' : 'Désactiver cet alias\u00a0?'
     body = block
       ? <>Les e-mails de <span className="action-addr">{preview.sender}</span> envoyés à <span className="action-addr">{preview.alias_email}</span> seront bloqués. Vous pourrez le débloquer depuis votre tableau de bord.</>
       : <><span className="action-addr">{preview.alias_email}</span> ne transférera plus aucun e-mail. Vous pourrez le réactiver depuis votre tableau de bord.</>
@@ -95,7 +95,7 @@ export default function EmailActionPage() {
           {body && <p className="action-card__body">{body}</p>}
           {!loading && !error && !missing && !done && (
             <Button variant={block ? 'danger-solid' : 'primary'} size="lg" action={block ? 'block' : 'confirm'} block loading={applying} onClick={apply}>
-              {block ? 'Bloquer cet expéditeur' : "Désactiver l'alias"}
+              {block ? 'Bloquer cet expéditeur' : "Désactiver l’alias"}
             </Button>
           )}
           {(done || error || missing) && (

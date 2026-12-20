@@ -4,7 +4,7 @@ import { test, expect } from './fixtures'
 import { PT } from '../lib/translations-pages'
 
 const ROOT = join(__dirname, '..', '..')
-const read = (path: string) => readFileSync(join(ROOT, path), 'utf8')
+const read = (path: string) => readFileSync(join(ROOT, path), 'utf8').replace(/\\u00a0|&nbsp;/g, '\u00a0')
 
 async function mainText(page: import('@playwright/test').Page, path: string) {
   await page.goto(path)
@@ -60,7 +60,7 @@ test('la page Transparence décrit exactement ce que permet une copie du disque'
   void api
   const text = await mainText(page, '/transparence')
   expect(text).not.toContain('Un vol du disque')
-  expect(text).toContain("Une copie de la base de données ou d'une sauvegarde ne suffit donc pas à lire les adresses")
+  expect(text).toContain('Une copie de la base de données ou d’une sauvegarde ne suffit donc pas à lire les adresses')
   expect(text).toContain('image complète de son disque')
   expect(text).toContain('contrôle le serveur en fonctionnement')
 })
@@ -264,7 +264,7 @@ test('la copie de secours des messages est décrite d’après le code du relais
   expect(read('deploy/host/update-images.sh')).toContain('--exclude-table-data=public.relay_copies')
 
   const flow = read('veilix-frontend/components/security/EmailFlow.tsx')
-  expect(flow).toContain(`relayés, jamais archivés : leur copie de secours, chiffrée le temps du transit, est effacée dès la remise, au plus tard après ${minutes} minutes`)
+  expect(flow).toContain(`relayés, jamais archivés\u00a0: leur copie de secours, chiffrée le temps du transit, est effacée dès la remise, au plus tard après ${minutes} minutes`)
   expect(flow).toContain(`relayed, never archived: their backup copy, encrypted while in transit, is erased once delivered, after ${minutes} minutes at most`)
   expect(read('README.md')).toContain(`effacée dès que la remise est confirmée, au plus tard après ${minutes} minutes, et n'entre jamais dans les sauvegardes`)
   expect(read('README.en.md')).toContain(`erased as soon as delivery is confirmed, after ${minutes} minutes at most, and never goes into backups`)
@@ -285,7 +285,7 @@ test('les expéditeurs gardés pour la réponse n’ont aucune date, comme dans 
   expect(read('README.en.md')).toContain('only the encrypted address of each authenticated sender is kept, with no date')
   const transparence = read('veilix-frontend/app/transparence/page.tsx')
   expect(transparence).toContain('Adresse chiffrée de chaque expéditeur authentifié, sans date')
-  expect(transparence).toContain("Empreinte HMAC du domaine, jamais l'adresse, sans date")
+  expect(transparence).toContain('Empreinte HMAC du domaine, jamais l’adresse, sans date')
 })
 
 test('les durées annoncées pour les empreintes et les compteurs suivent le code', () => {
@@ -320,7 +320,7 @@ test('les usages de l’adresse de contact sont ceux du code', () => {
     .sort()
   expect(users).toEqual(['routes/admin.py', 'routes/export.py', 'services/beta_service.py', 'services/billing_service.py', 'services/domain_service.py', 'services/key_service.py'])
   const access = read('veilix-frontend/app/access/page.tsx')
-  expect(access).toContain("pour l'export de vos données et, pendant la bêta, pour la liste des testeurs consultée par l'équipe Veilix")
+  expect(access).toContain('pour l’export de vos données et, pendant la bêta, pour la liste des testeurs consultée par l’équipe Veilix')
   expect(access).toContain('for the export of your data and, during the beta, for the list of testers viewed by the Veilix team')
   expect(read('README.md')).toContain('(bêta, paiement, alertes sur vos domaines, renouvellement de votre clé)')
   expect(read('README.en.md')).toContain('(beta, payment, alerts about your domains, renewal of your key)')

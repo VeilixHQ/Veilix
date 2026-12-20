@@ -66,7 +66,7 @@ export default function Securite() {
           <h1 className="ui-h1">{s.title}</h1>
           <p className="sec-lead">{s.sub}</p>
           <p className="sec-text">
-            {lang === 'fr' ? 'Le détail, donnée par donnée, avec les prestataires et les limites : ' : 'Every piece of data in detail, with providers and limits: '}
+            {lang === 'fr' ? 'Le détail, donnée par donnée, avec les prestataires et les limites\u00a0: ' : 'Every piece of data in detail, with providers and limits: '}
             <Link href="/transparence" className="doc-strong-link">{lang === 'fr' ? 'page Transparence' : 'Transparency page (FR)'}</Link>.
           </p>
           <p className="doc-meta">{x.updated}</p>

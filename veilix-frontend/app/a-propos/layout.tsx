@@ -3,9 +3,9 @@ import { JsonLd } from '@/components/JsonLd'
 
 export const metadata: Metadata = {
   title: "À propos",
-  description: "Pourquoi Veilix existe : rendre la protection de votre adresse email simple, transparente et accessible à tous.",
+  description: "Pourquoi Veilix existe\u00a0: rendre la protection de votre adresse email simple, transparente et accessible à tous.",
   alternates: { canonical: '/a-propos' },
-  openGraph: { title: "À propos | Veilix", description: "Pourquoi Veilix existe : rendre la protection de votre adresse email simple, transparente et accessible à tous.", siteName: 'Veilix', type: 'website', locale: 'fr_FR', images: [{ url: '/opengraph-image.png', width: 1200, height: 630 }], url: '/a-propos' },
+  openGraph: { title: "À propos | Veilix", description: "Pourquoi Veilix existe\u00a0: rendre la protection de votre adresse email simple, transparente et accessible à tous.", siteName: 'Veilix', type: 'website', locale: 'fr_FR', images: [{ url: '/opengraph-image.png', width: 1200, height: 630 }], url: '/a-propos' },
 }
 
 const ABOUT_JSON_LD = {

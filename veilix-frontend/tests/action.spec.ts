@@ -20,7 +20,7 @@ test('le jeton du lien est retiré de l’adresse dès l’ouverture, avant tout
   await page.goto('/action#t=jeton-de-test')
   await expect(page.getByRole('heading', { name: 'Désactiver cet alias ?' })).toBeVisible()
   expect(await page.evaluate(() => window.location.hash)).toBe('')
-  await page.getByRole('button', { name: "Désactiver l'alias" }).click()
+  await page.getByRole('button', { name: 'Désactiver l’alias' }).click()
   await expect(page.getByRole('heading', { name: 'Alias désactivé' })).toBeVisible()
   expect(tokens).toEqual(['jeton-de-test', 'jeton-de-test'])
 })

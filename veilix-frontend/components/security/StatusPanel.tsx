@@ -13,7 +13,7 @@ const COPY = {
     source: 'Sondes externes Better Stack, indépendantes de nos serveurs.',
     checked: (time: string) => `Relevé à ${time}.`,
     since: (pct: string, date: string, days: number) => `${pct} de disponibilité depuis le début de la surveillance, le ${date} (${days} jour${days > 1 ? 's' : ''}).`,
-    bars: (name: string, days: number) => `${name} : historique des ${days} derniers jours surveillés`,
+    bars: (name: string, days: number) => `${name}\u00a0: historique des ${days} derniers jours surveillés`,
     locale: 'fr-FR',
   },
   en: {

@@ -44,7 +44,7 @@ function DeviceChoice({ lang, shared, onChange }: { lang: 'fr' | 'en'; shared: b
         {title}
         <span id="shared-device-help">
           {lang === 'fr'
-            ? "Déconnexion à la fermeture de l'onglet et après 15 minutes d'inactivité. Sur votre appareil personnel, laissez désactivé : vous restez connecté."
+            ? "Déconnexion à la fermeture de l’onglet et après 15 minutes d’inactivité. Sur votre appareil personnel, laissez désactivé\u00a0: vous restez connecté."
             : 'Signed out when the tab closes and after 15 minutes of inactivity. On your own device, leave it off: you stay signed in.'}
         </span>
       </label>
@@ -470,7 +470,7 @@ function AccessContent() {
                 </h1>
                 <p className="access-sub pre-line">
                   {lang === 'fr'
-                    ? "14 jours offerts, puis l'offre choisie. Vous pourrez en changer ou résilier à tout moment, en ligne."
+                    ? "14 jours offerts, puis l’offre choisie. Vous pourrez en changer ou résilier à tout moment, en ligne."
                     : '14 days free, then the plan you choose. You can change or cancel at any time, online.'}
                 </p>
               </div>
@@ -496,7 +496,7 @@ function AccessContent() {
                 </div>
                 <p className="vx-pay__note">
                   {lang === 'fr'
-                    ? "Étapes : votre clé est créée dans votre navigateur, vous choisissez comment la retrouver, puis Stripe vous demande un e-mail et une carte. Veilix ne conserve ni l'un ni l'autre. Aucun débit pendant 14 jours."
+                    ? "Étapes\u00a0: votre clé est créée dans votre navigateur, vous choisissez comment la retrouver, puis Stripe vous demande un e-mail et une carte. Veilix ne conserve ni l’un ni l’autre. Aucun débit pendant 14 jours."
                     : 'Steps: your key is created in your browser, you choose how to get it back, then Stripe asks for an email and a card. Veilix keeps neither. Nothing is charged for 14 days.'}
                 </p>
                 <DeviceChoice lang={lang} shared={sharedDevice} onChange={setSharedDevice} />
@@ -519,7 +519,7 @@ function AccessContent() {
             <div className="step-enter">
               <div className="access-head">
                 <h1 className="ui-h2">
-                  {lang === 'fr' ? "Code d'accès bêta" : 'Beta access code'}
+                  {lang === 'fr' ? "Code d’accès bêta" : 'Beta access code'}
                 </h1>
                 <p className="access-sub pre-line">
                   {lang === 'fr'
@@ -558,7 +558,7 @@ function AccessContent() {
                 </Checkbox>
 
                 <p className="access-note access-note--center">
-                  {lang === 'fr' ? 'Pas encore de code ? ' : 'No code yet? '}
+                  {lang === 'fr' ? 'Pas encore de code\u00a0? ' : 'No code yet? '}
                   <a href="/beta" className="access-strong-link">
                     {publicBetaOpen ? (lang === 'fr' ? 'Rejoindre la bêta' : 'Join the beta') : (lang === 'fr' ? 'Être prévenu du lancement' : 'Get notified at launch')}
                   </a>
@@ -585,11 +585,11 @@ function AccessContent() {
             <div className="step-enter">
               <div className="access-head">
                 <h1 className="ui-h2">
-                  {lang === 'fr' ? 'Comment retrouver votre accès ?' : 'How will you get back in?'}
+                  {lang === 'fr' ? 'Comment retrouver votre accès\u00a0?' : 'How will you get back in?'}
                 </h1>
                 <p className="access-sub pre-line">
                   {lang === 'fr'
-                    ? "Toujours sans mot de passe. Choisissez comment vous reconnecter sur un nouvel appareil : vous pourrez en ajouter d'autres plus tard dans les paramètres."
+                    ? "Toujours sans mot de passe. Choisissez comment vous reconnecter sur un nouvel appareil\u00a0: vous pourrez en ajouter d’autres plus tard dans les paramètres."
                     : 'Still passwordless. Choose how you will sign in on a new device: you can add more later in settings.'}
                 </p>
               </div>
@@ -643,14 +643,14 @@ function AccessContent() {
                 ))}
                 {canPasskey && !showAllMethods && (
                   <button type="button" className="access-text-btn" onClick={() => setShowAllMethods(true)} aria-expanded={false}>
-                    {lang === 'fr' ? 'Autres options : fichier de récupération ou phrase de 12 mots' : 'Other options: recovery file or 12-word phrase'}
+                    {lang === 'fr' ? 'Autres options\u00a0: fichier de récupération ou phrase de 12 mots' : 'Other options: recovery file or 12-word phrase'}
                   </button>
                 )}
               </div>
 
               <p className="access-note access-note--center access-note--spaced">
                 {lang === 'fr'
-                  ? 'Dans les trois cas, Veilix ne peut pas ouvrir votre compte à votre place : le serveur ne garde qu’un bloc chiffré.'
+                  ? 'Dans les trois cas, Veilix ne peut pas ouvrir votre compte à votre place\u00a0: le serveur ne garde qu’un bloc chiffré.'
                   : 'In all three cases, Veilix cannot open your account for you: the server only keeps an encrypted blob.'}
               </p>
             </div>
@@ -664,7 +664,7 @@ function AccessContent() {
                 </h1>
                 <p className="access-sub pre-line">
                   {lang === 'fr'
-                    ? 'Votre appareil va vous demander Face ID, votre empreinte ou votre code. La passkey chiffre votre clé Veilix sur votre appareil : le serveur ne reçoit qu’un bloc chiffré.'
+                    ? 'Votre appareil va vous demander Face ID, votre empreinte ou votre code. La passkey chiffre votre clé Veilix sur votre appareil\u00a0: le serveur ne reçoit qu’un bloc chiffré.'
                     : 'Your device will ask for Face ID, your fingerprint or your PIN. The passkey encrypts your Veilix key on your device: the server only receives an encrypted blob.'}
                 </p>
               </div>
@@ -672,10 +672,10 @@ function AccessContent() {
                 <p className="access-note">
                   {pendingRecovery?.kind === 'file'
                     ? (lang === 'fr'
-                      ? 'Le fichier de récupération déjà téléchargé reste valable : il sera enregistré avec la passkey.'
+                      ? 'Le fichier de récupération déjà téléchargé reste valable\u00a0: il sera enregistré avec la passkey.'
                       : 'The recovery file you already downloaded stays valid: it will be saved along with the passkey.')
                     : (lang === 'fr'
-                      ? 'Conseil : ajoutez ensuite un fichier de récupération dans les paramètres, au cas où vous perdriez l’accès à votre gestionnaire de passkeys.'
+                      ? 'Conseil\u00a0: ajoutez ensuite un fichier de récupération dans les paramètres, au cas où vous perdriez l’accès à votre gestionnaire de passkeys.'
                       : 'Tip: then add a recovery file in settings, in case you lose access to your passkey manager.')}
                 </p>
                 <div className="access-actions">
@@ -696,7 +696,7 @@ function AccessContent() {
                 </h1>
                 <p className="access-sub pre-line">
                   {lang === 'fr'
-                    ? 'Ce fichier suffit à ouvrir votre compte : gardez-le comme un mot de passe. Vous pouvez le révoquer à tout moment.'
+                    ? 'Ce fichier suffit à ouvrir votre compte\u00a0: gardez-le comme un mot de passe. Vous pouvez le révoquer à tout moment.'
                     : 'This file is enough to open your account: keep it like a password. You can revoke it at any time.'}
                 </p>
               </div>
@@ -704,7 +704,7 @@ function AccessContent() {
                 {sharedDevice && (
                   <Notice tone="warn">
                     {lang === 'fr'
-                      ? 'Cet appareil est déclaré partagé : le fichier sera enregistré dans ses téléchargements. Déplacez-le sur une clé USB ou dans votre gestionnaire de mots de passe, puis supprimez-le de cet ordinateur.'
+                      ? 'Cet appareil est déclaré partagé\u00a0: le fichier sera enregistré dans ses téléchargements. Déplacez-le sur une clé USB ou dans votre gestionnaire de mots de passe, puis supprimez-le de cet ordinateur.'
                       : 'This device is marked as shared: the file will be saved to its downloads. Move it to a USB drive or your password manager, then delete it from this computer.'}
                   </Notice>
                 )}
@@ -771,7 +771,7 @@ function AccessContent() {
                       showToast(lang === 'fr' ? 'Phrase copiée, elle quittera le presse-papiers dans une minute' : 'Phrase copied, it will leave the clipboard in one minute', 'success')
                       setTimeout(() => setCopiedSeed(false), 2000)
                     }).catch(() => {
-                      showToast(lang === 'fr' ? 'Copie impossible : recopiez les mots à la main.' : 'Could not copy: write the words down by hand.', 'error')
+                      showToast(lang === 'fr' ? 'Copie impossible\u00a0: recopiez les mots à la main.' : 'Could not copy: write the words down by hand.', 'error')
                     })
                   }}
                 >
@@ -781,7 +781,7 @@ function AccessContent() {
               {revealed && sharedDevice && (
                 <p className="access-note">
                   {lang === 'fr'
-                    ? 'Sur un appareil partagé, la copie est désactivée : notez les mots sur papier.'
+                    ? 'Sur un appareil partagé, la copie est désactivée\u00a0: notez les mots sur papier.'
                     : 'On a shared device, copying is turned off: write the words down on paper.'}
                 </p>
               )}
@@ -839,7 +839,7 @@ function AccessContent() {
                 </h1>
                 <p className="access-sub pre-line">
                   {lang === 'fr'
-                    ? 'Obligatoire pendant la bêta. Elle sert uniquement à vous écrire au sujet de votre compte : bêta, paiement, alertes sur vos domaines, renouvellement de votre clé.'
+                    ? 'Obligatoire pendant la bêta. Elle sert uniquement à vous écrire au sujet de votre compte\u00a0: bêta, paiement, alertes sur vos domaines, renouvellement de votre clé.'
                     : 'Required during the beta. It is only used to write to you about your account: beta, payment, alerts about your domains, renewal of your key.'}
                 </p>
               </div>
@@ -857,7 +857,7 @@ function AccessContent() {
 
                 <Notice title={lang === 'fr' ? 'Comment elle est protégée' : 'How it is protected'}>
                   {lang === 'fr'
-                    ? "Elle est chiffrée en AES-256-GCM avant d'être enregistrée, avec une clé propre à votre compte, elle-même chiffrée par une clé conservée à part de la base de données. Le serveur ne la déchiffre que pour vous écrire, pour l'export de vos données et, pendant la bêta, pour la liste des testeurs consultée par l'équipe Veilix. Elle n'est jamais gardée dans votre navigateur."
+                    ? "Elle est chiffrée en AES-256-GCM avant d’être enregistrée, avec une clé propre à votre compte, elle-même chiffrée par une clé conservée à part de la base de données. Le serveur ne la déchiffre que pour vous écrire, pour l’export de vos données et, pendant la bêta, pour la liste des testeurs consultée par l’équipe Veilix. Elle n’est jamais gardée dans votre navigateur."
                     : 'It is encrypted with AES-256-GCM before being stored, with a key unique to your account, itself encrypted by a key kept apart from the database. The server only decrypts it to write to you, for the export of your data and, during the beta, for the list of testers viewed by the Veilix team. It is never kept in your browser.'}
                 </Notice>
 
@@ -913,7 +913,7 @@ function AccessContent() {
                         })
                         showToast(lang === 'fr' ? 'Phrase collée' : 'Phrase pasted', 'success')
                       } catch {
-                        showToast(lang === 'fr' ? 'Collage indisponible : utilisez Ctrl+V dans le champ.' : 'Paste unavailable: use Ctrl+V in the field.', 'error')
+                        showToast(lang === 'fr' ? 'Collage indisponible\u00a0: utilisez Ctrl+V dans le champ.' : 'Paste unavailable: use Ctrl+V in the field.', 'error')
                       }
                     }}
                   >

@@ -87,7 +87,7 @@ export default function AdminPage() {
       <main style={{ minHeight: '100vh', background: 'var(--surface)', color: 'var(--ink)', fontFamily: 'inherit', display: 'grid', placeItems: 'center', padding: 24 }}>
         <div style={{ textAlign: 'center' }}>
           <p style={{ fontSize: 15, fontWeight: 700, marginBottom: 8 }}>Page introuvable</p>
-          <Link href="/" style={{ color: 'var(--link)', fontSize: 13 }}>Retour à l&apos;accueil</Link>
+          <Link href="/" style={{ color: 'var(--link)', fontSize: 13 }}>Retour à l’accueil</Link>
         </div>
       </main>
     )
@@ -125,14 +125,14 @@ export default function AdminPage() {
                   {privateBeta.ends_at && <><br />Clôture le {formatDate(privateBeta.ends_at)}</>}
                 </p>
                 <div style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid rgba(var(--ink-rgb),0.06)' }}>
-                  <p style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--ink-2)', marginBottom: 6 }}>Lien d&apos;invitation à envoyer aux testeurs</p>
+                  <p style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--ink-2)', marginBottom: 6 }}>Lien d’invitation à envoyer aux testeurs</p>
                   {privateBeta.invite_url ? (
                     <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                       <code style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 11.5, padding: '6px 8px', borderRadius: 6, background: 'rgba(var(--ink-rgb),0.04)', color: 'var(--ink-2)', userSelect: 'all' }}>{privateBeta.invite_url}</code>
                       <Button variant="secondary" size="sm" action={copied ? 'confirm' : 'copy'} onClick={() => copyInvite(privateBeta.invite_url as string)}>{copied ? 'Copié' : 'Copier'}</Button>
                     </div>
                   ) : (
-                    <p style={{ fontSize: 11.5, color: 'var(--err)', lineHeight: 1.5 }}>BETA_PRIVATE_INVITE_TOKEN n&apos;est pas défini côté serveur : aucune inscription privée possible.</p>
+                    <p style={{ fontSize: 11.5, color: 'var(--err)', lineHeight: 1.5 }}>BETA_PRIVATE_INVITE_TOKEN n’est pas défini côté serveur&nbsp;: aucune inscription privée possible.</p>
                   )}
                 </div>
               </div>
@@ -168,16 +168,16 @@ export default function AdminPage() {
                 </div>
                 <div style={{ fontSize: 22, fontWeight: 800 }}>{data.launch.at ? formatDate(data.launch.at) : 'Date non définie'}</div>
                 <p style={{ fontSize: 12, color: 'var(--ink-2)', marginTop: 6, lineHeight: 1.6 }}>
-                  {`${data.launch.waitlist} inscrit${data.launch.waitlist > 1 ? 's' : ''} sur la liste d'attente`}
+                  {`${data.launch.waitlist} inscrit${data.launch.waitlist > 1 ? 's' : ''} sur la liste d’attente`}
                   <br />
                   {data.launch.notify_enabled
-                    ? `Prévenus automatiquement à l'ouverture${data.launch.opens_at ? `, le ${formatDate(data.launch.opens_at)}` : ''}`
+                    ? `Prévenus automatiquement à l’ouverture${data.launch.opens_at ? `, le ${formatDate(data.launch.opens_at)}` : ''}`
                     : 'Envoi automatique désactivé (LAUNCH_NOTIFY_ENABLED)'}
                 </p>
                 <p style={{ fontSize: 12, marginTop: 8, lineHeight: 1.6, color: data.launch.billing_ready ? 'var(--ok)' : 'var(--err)' }}>
                   {data.launch.billing_ready
-                    ? 'Paiement Stripe prêt : ouverture automatique à la date prévue'
-                    : "Paiement Stripe non configuré : l'inscription ne s'ouvrira pas tant que les variables STRIPE_* manquent"}
+                    ? 'Paiement Stripe prêt\u00a0: ouverture automatique à la date prévue'
+                    : "Paiement Stripe non configuré\u00a0: l’inscription ne s’ouvrira pas tant que les variables STRIPE_* manquent"}
                 </p>
               </div>
               <div style={CARD}>
@@ -230,7 +230,7 @@ export default function AdminPage() {
 
             <section style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <h2 style={{ fontSize: 15, fontWeight: 700 }}>Retours reçus</h2>
-              {feedback.length === 0 && <p style={{ fontSize: 13, color: 'var(--ink-2)' }}>Aucun retour pour l&apos;instant.</p>}
+              {feedback.length === 0 && <p style={{ fontSize: 13, color: 'var(--ink-2)' }}>Aucun retour pour l’instant.</p>}
               {feedback.map(f => (
                 <article key={f.id} style={CARD}>
                   <div style={{ fontSize: 12, color: 'var(--ink-2)', marginBottom: 8 }}>
