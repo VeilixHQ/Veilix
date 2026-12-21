@@ -13,6 +13,7 @@ import { useSignupOpen } from '@/hooks/useSignupOpen'
 import { FAQS } from '@/lib/pricing-faq'
 import { useLang } from '@/hooks/useLang'
 import { goToPayment } from '@/lib/payment'
+import { usePageRestored } from '@/hooks/usePageRestored'
 
 const PACK_REFRESH_MS = 60_000
 
@@ -176,6 +177,7 @@ export default function Pricing() {
   const [paymentRequired, setPaymentRequired] = useState(false)
   const [subscribed, setSubscribed] = useState(false)
   const [paying, setPaying] = useState<string | null>(null)
+  usePageRestored(() => setPaying(null))
   const [payError, setPayError] = useState('')
 
   useEffect(() => {

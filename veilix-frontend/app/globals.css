@@ -396,3 +396,9 @@ samp,
 .icon-btn[aria-expanded="true"] { background: var(--veil-2); color: var(--ink); }
 .footer-link { font-size: var(--t-sm); color: var(--ink-2); text-decoration: none; }
 .footer-link:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+
+@supports (-webkit-touch-callout: none) {
+  input:not([type='checkbox'], [type='radio'], [type='range'], [type='file']), textarea, select {
+    font-size: max(16px, 1em) !important;
+  }
+}

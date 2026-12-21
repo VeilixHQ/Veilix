@@ -275,5 +275,7 @@ export function recoveryErrorMessage(error: unknown, lang: 'fr' | 'en'): string 
     'expired': 'This passkey has expired: it predates server-side verification and no longer opens your account. Use your recovery file or your 12-word phrase, then add a new passkey.',
   }
   if (code) return (lang === 'fr' ? fr : en)[code]
+  if (error instanceof ApiError && error.status === 429) return lang === 'fr' ? 'Trop de tentatives depuis ce réseau. Patientez une minute puis réessayez.' : 'Too many attempts from this network. Wait a minute, then try again.'
+  if (error instanceof DOMException && (error.name === 'TimeoutError' || error.name === 'AbortError')) return lang === 'fr' ? 'Le serveur met trop de temps à répondre. Vérifiez votre connexion puis réessayez.' : 'The server is taking too long to respond. Check your connection, then try again.'
   return lang === 'fr' ? 'Serveur inaccessible. Réessayez plus tard.' : 'Server unreachable. Try again later.'
 }

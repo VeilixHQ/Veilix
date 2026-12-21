@@ -283,10 +283,31 @@ async function storeIdentity(identity: StoredIdentity, mode: DeviceMode): Promis
 }
 
 
+export const REVOKED_KEY = 'veilix_key_revoked'
+
+function clearRevokedMark() {
+  try {
+    sessionStorage.removeItem(REVOKED_KEY)
+  } catch {
+  }
+}
+
+export async function requestPersistentStorage(): Promise<boolean> {
+  try {
+    if (typeof navigator === 'undefined' || !navigator.storage?.persist) return false
+    if (await navigator.storage.persisted?.()) return true
+    return await navigator.storage.persist()
+  } catch {
+    return false
+  }
+}
+
 export async function saveIdentity(identity: StoredIdentity, mode?: DeviceMode): Promise<void> {
   const resolved = mode ?? getDeviceMode()
   writeDeviceMode(resolved)
   await storeIdentity(identity, resolved)
+  clearRevokedMark()
+  if (resolved === 'personal') void requestPersistentStorage()
 }
 
 

@@ -54,13 +54,19 @@ SIGNATURE = "\n\nL'équipe Veilix"
 SEPARATOR = "\n\n--\n\n"
 
 
+SUPPORT_ADDRESS = "Veilix <support@veilix.fr>"
+
+
 def _send_text(to_email: str, subject: str, text: str) -> None:
     send_message({
-        "from":       _noreply(),
-        "to":         to_email,
-        "subject":    subject,
-        "text":       text + SIGNATURE,
-        "o:tracking": "no",
+        "from":                       _noreply(),
+        "to":                         to_email,
+        "subject":                    subject,
+        "text":                       text + SIGNATURE,
+        "o:tracking":                 "no",
+        "h:Reply-To":                 SUPPORT_ADDRESS,
+        "h:Auto-Submitted":           "auto-generated",
+        "h:X-Auto-Response-Suppress": "All",
     })
 
 

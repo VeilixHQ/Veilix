@@ -1,7 +1,7 @@
 'use client'
 import { useState, useEffect, useRef, useSyncExternalStore, Suspense } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { useAuth } from '@/hooks/useAuth'
+import { sessionRevoked, useAuth } from '@/hooks/useAuth'
 import '@/components/app/app.css'
 import { Toast, useToast } from '@/components/Toast'
 import { SiteNav } from '@/components/landing/SiteNav'
@@ -24,6 +24,7 @@ import { ApiError, BetaPhase, BillingInterval, BillingPlan, RecoveryPayload, bil
 import { createPasskey, createRecoveryFile, recoveryErrorMessage, saveFile, unlockWithFile, unlockWithPasskey } from '@/lib/recovery'
 import { usePasskeyAvailable } from '@/hooks/usePasskeyAvailable'
 import { goToPayment } from '@/lib/payment'
+import { usePageRestored } from '@/hooks/usePageRestored'
 import { useSignupOpen } from '@/hooks/useSignupOpen'
 import { T } from '@/lib/translations'
 import { EMAIL_PATTERN, betaRhythm, betaRights, betaTerms } from '@/lib/beta'
@@ -80,8 +81,14 @@ function AccessContent() {
   }, [authLoading, user, router])
 
   const { toast, showToast, hideToast } = useToast()
+  usePageRestored(() => setLoading(false))
   const [lang, setLang] = useLang()
   const t = T[lang]
+
+  useEffect(() => {
+    if (mode !== 'restore' || !sessionRevoked()) return
+    showToast(lang === 'fr' ? 'La clé de ce navigateur n’ouvre plus votre compte (renouvelée ou supprimée sur un autre appareil). Restaurez votre accès avec votre moyen de récupération.' : 'The key in this browser no longer opens your account (renewed or deleted on another device). Restore your access with your recovery method.', 'warning')
+  }, [mode, lang, showToast])
 
   const [step, setStep] = useState<Step>(mode === 'restore' ? 'restore' : mode === 'code' ? 'code' : mode === 'new' ? 'open' : 'choice')
   const [identity, setIdentity] = useState<VeilixIdentity | null>(null)
@@ -362,19 +369,23 @@ function AccessContent() {
       setRestoreWords(Array(12).fill(''))
       showToast(lang === 'fr' ? 'Clé restaurée avec succès' : 'Key restored successfully', 'success')
       router.push('/dashboard')
-    } catch {
-      showToast(lang === 'fr' ? 'Erreur lors de la restauration' : 'Error during restoration', 'error')
+    } catch (error) {
+      showToast(recoveryErrorMessage(error, lang), 'error')
     } finally {
       setLoading(false)
     }
   }
 
   function handleWordChange(index: number, value: string) {
-    if (value.includes(' ')) {
-      const clean = value.replace(/\s+/g, ' ').trim()
+    if (/\s/.test(value)) {
+      const words = value.trim().split(/\s+/).filter(Boolean)
+      if (words.length > 1) {
+        fillWords(index, words)
+        return
+      }
       setRestoreWords(prev => {
         const next = [...prev]
-        next[index] = clean.split(' ')[0] || ''
+        next[index] = words[0] || ''
         return next
       })
       restoreInputRefs.current[index + 1]?.focus()
@@ -387,19 +398,27 @@ function AccessContent() {
     })
   }
 
+  function fillWords(index: number, words: string[]) {
+    setRestoreWords(prev => {
+      const next = [...prev]
+      words.slice(0, 12).forEach((w, i) => { if (index + i < 12) next[index + i] = w.toLowerCase() })
+      return next
+    })
+    const lastFilled = Math.min(index + words.length - 1, 11)
+    setTimeout(() => restoreInputRefs.current[lastFilled]?.focus(), 0)
+  }
+
   function handleWordPaste(index: number, e: React.ClipboardEvent<HTMLInputElement>) {
-    const text = e.clipboardData.getData('text').trim()
-    const words = text.split(/\s+/)
+    const words = e.clipboardData.getData('text').trim().split(/\s+/).filter(Boolean)
     if (words.length > 1) {
       e.preventDefault()
-      setRestoreWords(prev => {
-        const next = [...prev]
-        words.slice(0, 12).forEach((w, i) => { if (index + i < 12) next[index + i] = w.toLowerCase() })
-        return next
-      })
-      const lastFilled = Math.min(index + words.length - 1, 11)
-      setTimeout(() => restoreInputRefs.current[lastFilled]?.focus(), 0)
+      fillWords(index, words)
     }
+  }
+
+  function handlePasteFieldChange(value: string) {
+    const words = value.trim().split(/\s+/).filter(Boolean)
+    if (words.length > 1) fillWords(0, words)
   }
 
   function handleWordKeyDown(index: number, e: React.KeyboardEvent<HTMLInputElement>) {
@@ -867,7 +886,7 @@ function AccessContent() {
 
               <div className="access-card">
                 <div className="seed-paste">
-                  <input type="text" className="seed-paste__input" aria-label={t.access.pastePlaceholder} placeholder={t.access.pastePlaceholder} onPaste={e => handleWordPaste(0, e)} onChange={() => {}} value="" />
+                  <input type="text" className="seed-paste__input" aria-label={t.access.pastePlaceholder} placeholder={t.access.pastePlaceholder} onPaste={e => handleWordPaste(0, e)} onChange={e => handlePasteFieldChange(e.target.value)} value="" autoCapitalize="none" autoCorrect="off" spellCheck={false} />
                   <Button
                     variant="secondary"
                     icon={<ClipboardPaste />}
@@ -882,7 +901,7 @@ function AccessContent() {
                         })
                         showToast(lang === 'fr' ? 'Phrase collée' : 'Phrase pasted', 'success')
                       } catch {
-                        showToast(lang === 'fr' ? 'Collage indisponible\u00a0: utilisez Ctrl+V dans le champ.' : 'Paste unavailable: use Ctrl+V in the field.', 'error')
+                        showToast(lang === 'fr' ? 'Collage indisponible\u00a0: collez dans le champ (Ctrl+V, ou appui long puis Coller sur téléphone).' : 'Paste unavailable: paste into the field (Ctrl+V, or long-press then Paste on a phone).', 'error')
                       }
                     }}
                   >
@@ -906,7 +925,9 @@ function AccessContent() {
                         onKeyDown={e => handleWordKeyDown(i, e)}
                         aria-label={lang === 'fr' ? `Mot ${i + 1}` : `Word ${i + 1}`}
                         autoComplete="off"
-                        autoCapitalize="off"
+                        autoCapitalize="none"
+                        autoCorrect="off"
+                        enterKeyHint={i < 11 ? 'next' : 'go'}
                         spellCheck={false}
                       />
                     </li>

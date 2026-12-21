@@ -354,7 +354,7 @@ button.ui-tag:focus-visible { border-radius: var(--r-pill); }
 .site-nav__burger span:last-child { top: 25px; }
 .site-nav[data-menu] .site-nav__burger span:first-child { top: 21px; transform: rotate(45deg); }
 .site-nav[data-menu] .site-nav__burger span:last-child { top: 21px; transform: rotate(-45deg); }
-.site-nav__sheet { pointer-events: auto; max-width: calc(var(--container) + var(--s-10)); margin: var(--s-2) auto 0; padding: var(--s-2); border-radius: var(--r-xl); background: rgba(255, 255, 255, 0.7); border: 1px solid rgba(255, 255, 255, 0.8); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 24px 60px rgba(31, 56, 100, 0.16); animation: nav-sheet-in var(--dur-3) var(--ease); transform-origin: top center; }
+.site-nav__sheet { pointer-events: auto; max-width: calc(var(--container) + var(--s-10)); margin: var(--s-2) auto 0; padding: var(--s-2); border-radius: var(--r-xl); background: rgba(255, 255, 255, 0.7); border: 1px solid rgba(255, 255, 255, 0.8); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 24px 60px rgba(31, 56, 100, 0.16); animation: nav-sheet-in var(--dur-3) var(--ease); transform-origin: top center; max-height: calc(100dvh - var(--nav-h) - var(--s-6)); overflow-y: auto; overscroll-behavior: contain; }
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .site-nav__sheet { -webkit-backdrop-filter: blur(24px) saturate(180%); backdrop-filter: blur(24px) saturate(180%); }
 }
@@ -591,7 +591,7 @@ button.ui-tag:focus-visible { border-radius: var(--r-pill); }
 .compare-table .compare-table__ours { background: var(--veil-1); color: var(--ink); font-weight: 500; }
 .compare-table td.compare-table__yes { color: var(--ok); font-weight: 600; }
 .content-small { font-size: var(--t-xs); }
-.action-addr { font-family: var(--font-mono); font-size: var(--t-sm); font-weight: 500; color: var(--ink); white-space: nowrap; }
+.action-addr { font-family: var(--font-mono); font-size: var(--t-sm); font-weight: 500; color: var(--ink); overflow-wrap: anywhere; }
 .site-footer__meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 20px; }
 .site-footer__lang { gap: var(--s-2); padding: 0; border: 0; background: none; font: inherit; font-size: var(--t-sm); cursor: pointer; }
 .status-link { --tone: var(--ink-3); display: inline-flex; align-items: center; gap: 8px; color: var(--ink-2); text-decoration: none; }

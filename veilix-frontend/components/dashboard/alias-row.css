@@ -30,7 +30,7 @@
 @media (max-width: 640px) {
   .alias-row { align-items: start; column-gap: var(--s-2); padding: var(--s-3); }
   .alias-row[data-status='pending'] { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'main actions' 'resend resend'; }
-  .alias-row__addr { flex-basis: 100%; line-height: 36px; }
+  .alias-row__addr { flex-basis: 100%; white-space: normal; overflow-wrap: anywhere; text-overflow: clip; line-height: 1.45; padding-block: calc((36px - 1.45em) / 2); }
   .alias-row__tags { margin-left: calc(var(--s-2) * -1); }
   .alias-row__resend { padding-top: var(--s-2); border-top: 1px solid var(--line-soft); }
 }

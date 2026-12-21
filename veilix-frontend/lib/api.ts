@@ -17,6 +17,15 @@ async function authHeaders(): Promise<Record<string, string>> {
   return { 'X-Veilix-Key-Id': identity.keyId }
 }
 
+const REQUEST_TIMEOUT_MS = 20_000
+
+export function requestSignal(signal?: AbortSignal | null): AbortSignal | undefined {
+  if (typeof AbortSignal === 'undefined' || typeof AbortSignal.timeout !== 'function') return signal ?? undefined
+  const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+  if (!signal) return timeout
+  return typeof AbortSignal.any === 'function' ? AbortSignal.any([signal, timeout]) : signal
+}
+
 async function fetchWithAuth(url: string, options: RequestInit = {}) {
   const headers = await authHeaders()
   if (!headers['X-Veilix-Key-Id']) {
@@ -24,6 +33,7 @@ async function fetchWithAuth(url: string, options: RequestInit = {}) {
   }
   const res = await fetch(`${API_URL}${url}`, {
     ...options,
+    signal: requestSignal(options.signal),
     redirect: 'error',
     headers: {
       'Content-Type': 'application/json',
@@ -79,6 +89,7 @@ export async function registerKey(keyId: string, accessCode: string | null, cont
   const res = await fetch(`${API_URL}/key/register`, {
     method: 'POST',
     redirect: 'error',
+    signal: requestSignal(),
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ key_id: keyId, access_code: accessCode || null, contact_email: contactEmail || null, accept_terms: true, channel: getChannel(), recovery: recovery || null, additional_recovery: additionalRecovery || null }),
   })
@@ -93,9 +104,11 @@ export async function verifyKey(keyId: string) {
   const res = await fetch(`${API_URL}/key/verify`, {
     method: 'POST',
     redirect: 'error',
+    signal: requestSignal(),
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ key_id: keyId }),
   })
+  if (!res.ok) throw new ApiError(res.status, await errorDetail(res, `HTTP ${res.status}`))
   return res.json()
 }
 

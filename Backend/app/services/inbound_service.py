@@ -2,6 +2,7 @@ import hashlib
 import hmac
 import html as html_lib
 import logging
+import re
 from dataclasses import dataclass, field
 from email.utils import formataddr, parseaddr
 
@@ -18,6 +19,8 @@ from app.services.destination_service import is_verified
 logger = logging.getLogger("veilix.inbound")
 
 MAX_ATTACHMENTS = 20
+UNSUBSCRIBE_URI = re.compile(r"<(https://[!#-;=?-~]{1,1000})>")
+UNSUBSCRIBE_MAX = 2000
 MAX_ATTACHMENTS_BYTES = 15 * 1024 * 1024
 MAX_RECEIVED_HEADERS = 30
 HOUR_SECONDS = 3600
@@ -422,6 +425,25 @@ def _forward(db: Session, recipient: str, sender: str, message: InboundMessage) 
     return {"status": "forwarded"}
 
 
+def _header_values(headers: list[tuple[str, str]], name: str) -> list[str]:
+    return [value for key, value in headers if key.strip().lower() == name]
+
+
+def list_unsubscribe(headers: list[tuple[str, str]]) -> tuple[str | None, bool]:
+    values = _header_values(headers, "list-unsubscribe")
+    if len(values) != 1:
+        return None, False
+    uris = UNSUBSCRIBE_URI.findall(" ".join(values[0].split()))
+    if not uris:
+        return None, False
+    value = ", ".join(f"<{uri}>" for uri in dict.fromkeys(uris))
+    if len(value) > UNSUBSCRIBE_MAX:
+        return None, False
+    posts = _header_values(headers, "list-unsubscribe-post")
+    one_click = len(posts) == 1 and " ".join(posts[0].split()).lower() == "list-unsubscribe=one-click"
+    return value, one_click
+
+
 def _relay(db: Session, alias: Alias, destination: str, sender: str, message: InboundMessage, hops: int, flagged: bool, authenticated: bool) -> int:
     leaked_from = leak_service.observe(db, alias, sender) if authenticated else None
     owner_key = db.get(Key, alias.key_id)
@@ -442,6 +464,12 @@ def _relay(db: Session, alias: Alias, destination: str, sender: str, message: In
         "h:X-Veilix-Hops": str(hops + 1),
         "h:X-Auto-Response-Suppress": "OOF, AutoReply",
     }
+    if authenticated and not flagged:
+        unsubscribe, one_click = list_unsubscribe(message.headers)
+        if unsubscribe:
+            data["h:List-Unsubscribe"] = unsubscribe
+            if one_click:
+                data["h:List-Unsubscribe-Post"] = "List-Unsubscribe=One-Click"
     attachments = [
         (privacy.safe_filename(name, f"piece-{index}"), content, content_type)
         for index, (name, content, content_type) in enumerate(message.attachments[:MAX_ATTACHMENTS], start=1)

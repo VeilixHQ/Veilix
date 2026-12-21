@@ -3,6 +3,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { getAliases, getAccount, createAlias, disableAlias, enableAlias, deleteAlias, resendConfirmation, dismissLeak, getDomains, getMailboxes, addMailbox, resendMailbox, Account, ApiError, CustomDomain, Mailbox } from '@/lib/api'
+import { reserveCopy } from '@/lib/clipboard'
 import { BlockedSendersModal } from '@/components/BlockedSendersModal'
 import { FT, errorMessage } from '@/lib/translations-features'
 import { useAuth } from '@/hooks/useAuth'
@@ -292,10 +293,12 @@ export default function Dashboard() {
 
   const create = useCallback(async (options: { destination_id?: string | null; label?: string; domain_id?: number | null; local_part?: string; short?: boolean } = {}) => {
     setCreating(true)
+    const reserved = reserveCopy()
     try {
       const result = await createAlias(options.label || '', options)
       const detail = detailOf(result)
       if (detail) {
+        void reserved?.fill(null)
         const reason = UPGRADE_REASONS[detail]
         if (reason) {
           setOptionsOpen(false)
@@ -313,7 +316,7 @@ export default function Dashboard() {
       setSearch('')
       setStatusFilter('all')
       setAliases(list => [result as Alias, ...list.filter(a => a.id !== result.id)])
-      const copiedOk = await copy(result.alias_email)
+      const copiedOk = reserved ? await reserved.fill(result.alias_email) : await copy(result.alias_email)
       setHighlight(result.id)
       if (copiedOk) setCopied(result.id)
       showToast(
@@ -325,6 +328,7 @@ export default function Dashboard() {
       window.setTimeout(() => setCopied(null), 2500)
       refresh()
     } catch {
+      void reserved?.fill(null)
       showToast(text.createNetwork, 'error')
     } finally {
       setCreating(false)

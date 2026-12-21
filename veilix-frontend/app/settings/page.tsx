@@ -30,6 +30,7 @@ import { MailboxesPanel } from '@/components/settings/MailboxesPanel'
 import { Container, CopyButton, Spinner } from '@/components/ui'
 import '@/components/app/app.css'
 import { DeleteAccount } from '@/components/BetaPanel'
+import { usePageRestored } from '@/hooks/usePageRestored'
 
 type TabType = 'boites' | 'securite' | 'abonnement' | 'donnees'
 
@@ -68,6 +69,7 @@ export default function SettingsPage() {
   const [account, setAccount] = useState<Account | null>(null)
   const [billingStatus, setBillingStatus] = useState<BillingStatus | null>(null)
   const [openingPortal, setOpeningPortal] = useState(false)
+  usePageRestored(() => setOpeningPortal(false))
   const [exporting, setExporting] = useState(false)
   const [device, setDevice] = useState<DeviceMode>('personal')
   const [showKey, setShowKey] = useState(false)
