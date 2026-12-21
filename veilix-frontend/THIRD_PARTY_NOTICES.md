@@ -42,8 +42,8 @@ Certains éléments de l’interface s’inspirent de composants publiés sur Ui
 - Source : https://uiverse.io/zanina-yassine/angry-shrimp-34
 - Auteur : zanina-yassine (Yassine Zanina)
 - Licence : MIT, Copyright (c) zanina-yassine (Yassine Zanina)
-- Fichiers : `components/app/payment.css`, étape « Choisissez votre offre » de `app/access/page.tsx`
-- Adaptation : aucun champ de carte bancaire ; le paiement reste entièrement sur Stripe Checkout.
+- Fichiers : `components/app/payment.css`, étape « Votre offre » de `app/access/page.tsx`
+- Adaptation : séparateur « Paiement sécurisé par Stripe » et note des étapes ; aucun champ de carte bancaire, la carte est saisie dans le formulaire de Stripe de la page `/paiement`.
 
 ## Licence MIT
 

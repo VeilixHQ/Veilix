@@ -54,7 +54,7 @@ def test_parcours_complet_apres_le_lancement(client, db, lance, stripe):
     assert client.get("/billing/status", headers=entetes(cle)).json() == {"open": True, "subscription_status": None, "period_end": None, "can_manage": False}
 
     session = client.post("/billing/checkout", headers=entetes(cle), json={"plan": "pro", "interval": "monthly"})
-    assert session.json() == {"url": "https://checkout.stripe.test/c/cs_1"}
+    assert session.json() == {"client_secret": "cs_1_secret_test", "publishable_key": "pk_test_veilix"}
     envoye = stripe.derniere_session()
     cle_db = cle_en_base(db, cle)
     assert envoye["line_items[0][price]"] == PRIX["pro_mensuel"]
@@ -385,3 +385,22 @@ def test_compte_non_paye_conserve_si_la_resiliation_echoue(client, db, stripe, m
     monkeypatch.setattr(billing_service.httpx, "request", stripe.request)
     assert beta_service.release_unpaid(db, plus_tard) == 1
     assert ("DELETE", "subscriptions/sub_impaye", {}) in stripe.appels
+
+
+def test_caisse_integree_parametres(client, db, lance, stripe):
+    cle, _ = inscrire_sans_code(client)
+    assert client.post("/billing/checkout", headers=entetes(cle), json={"plan": "pack"}).status_code == 200
+    envoye = stripe.derniere_session()
+    assert envoye["ui_mode"] == "elements"
+    assert envoye["return_url"] == f"{config.FRONTEND_URL}/paiement/retour?session_id={{CHECKOUT_SESSION_ID}}"
+    assert "success_url" not in envoye and "cancel_url" not in envoye
+    assert not any(nom.startswith("payment_method_types") for nom in envoye)
+
+
+def test_paiement_ferme_sans_cle_publiable(client, lance, stripe):
+    lance.setattr(config, "STRIPE_PUBLISHABLE_KEY", "")
+    assert billing_service.configured() is False
+    cle = nouvelle_cle()
+    assert client.post("/key/register", json=corps_d_inscription(cle, code_d_acces())).status_code == 200
+    assert client.get("/billing/status", headers=entetes(cle)).json()["open"] is False
+    assert client.post("/billing/checkout", headers=entetes(cle), json={"plan": "pro"}).status_code == 503

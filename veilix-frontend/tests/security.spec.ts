@@ -216,6 +216,22 @@ test.describe('politique de sécurité du contenu', () => {
     })
   }
 
+  test('seules les pages de paiement autorisent l’API de paiement pour Stripe et ses fenêtres', async ({ request }) => {
+    for (const path of ['/paiement', '/paiement?offre=pack', '/paiement/retour?session_id=cs_test_x']) {
+      const headers = (await request.get(path, { maxRedirects: 0 })).headers()
+      const permissions = (headers['permissions-policy'] ?? '').split(',').map(part => part.trim())
+      expect(permissions, path).toContain('payment=(self "https://js.stripe.com")')
+      for (const feature of BLOCKED_FEATURES.filter(feature => feature !== 'payment')) expect(permissions, `${path} ${feature}`).toContain(`${feature}=()`)
+      expect(headers['cross-origin-opener-policy'], path).toBe('same-origin-allow-popups')
+      expect(headers['x-frame-options'], path).toBe('DENY')
+    }
+    for (const path of ['/', '/pricing', '/paiements', '/dashboard']) {
+      const headers = (await request.get(path, { maxRedirects: 0 })).headers()
+      expect((headers['permissions-policy'] ?? '').split(',').map(part => part.trim()), path).toContain('payment=()')
+      expect(headers['cross-origin-opener-policy'], path).toBe('same-origin')
+    }
+  })
+
   test('les styles en ligne ne sont autorisés qu’en attribut', () => {
     const environment = process.env as Record<string, string | undefined>
     const previous = environment.NODE_ENV
@@ -280,6 +296,33 @@ test.describe('politique de sécurité du contenu', () => {
       }
     }
   })
+})
+
+test('la page de paiement seule ouvre Stripe', () => {
+  const environment = process.env as Record<string, string | undefined>
+  const previous = { NODE_ENV: environment.NODE_ENV, NEXT_PUBLIC_API_URL: environment.NEXT_PUBLIC_API_URL }
+  try {
+    environment.NODE_ENV = 'production'
+    environment.NEXT_PUBLIC_API_URL = 'https://api.veilix.fr'
+    const politique = (chemin: string) => proxy(new NextRequest(`https://veilix.fr${chemin}`)).headers.get('content-security-policy') ?? ''
+    for (const chemin of ['/paiement', '/en/paiement']) {
+      const policy = politique(chemin)
+      expect(directive(policy, 'frame-src')).toEqual(['https://js.stripe.com', 'https://*.js.stripe.com', 'https://hooks.stripe.com'])
+      expect(directive(policy, 'connect-src')).toEqual(["'self'", 'https://api.veilix.fr', 'https://api.stripe.com'])
+      expect(directive(policy, 'img-src')).toContain('https://*.stripe.com')
+      expect(directive(policy, 'script-src')).toEqual([expect.stringMatching(/^'nonce-/), "'strict-dynamic'"])
+    }
+    for (const chemin of ['/', '/pricing', '/access', '/paiements', '/dashboard']) {
+      const policy = politique(chemin)
+      expect(directive(policy, 'frame-src')).toEqual(["'none'"])
+      expect(policy).not.toContain('stripe')
+    }
+  } finally {
+    for (const [name, value] of Object.entries(previous)) {
+      if (value === undefined) delete environment[name]
+      else environment[name] = value
+    }
+  }
 })
 
 test.describe('aucune violation de la politique à l’affichage', () => {

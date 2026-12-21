@@ -62,6 +62,7 @@ os.environ.update({
     "STRIPE_PRICE_PRO_MONTHLY": "",
     "STRIPE_PRICE_PRO_YEARLY": "",
     "STRIPE_PRICE_PACK_YEARLY": "",
+    "STRIPE_PUBLISHABLE_KEY": "",
     "CLIENT_IP_HEADER": "",
     "ADMIN_ALLOWED_IPS": "",
     "STATS_API_TOKEN": "",
@@ -265,8 +266,10 @@ def stripe(monkeypatch):
         "STRIPE_PRICE_PRO_MONTHLY": PRIX["pro_mensuel"],
         "STRIPE_PRICE_PRO_YEARLY": PRIX["pro_annuel"],
         "STRIPE_PRICE_PACK_YEARLY": PRIX["pack"],
+        "STRIPE_PUBLISHABLE_KEY": "pk_test_veilix",
     }
     for nom, valeur in reglages.items():
         monkeypatch.setattr(config, nom, valeur)
     monkeypatch.setattr(billing_service.httpx, "request", faux.request)
+    monkeypatch.setattr(billing_service, "_PRICE_CACHE", {})
     return faux

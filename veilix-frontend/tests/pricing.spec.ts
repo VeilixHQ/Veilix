@@ -1,4 +1,4 @@
-import { test, expect, settle } from './fixtures'
+import { test, expect, settle, signIn } from './fixtures'
 import type { Page } from '@playwright/test'
 
 async function mockPacks(page: Page, taken: number) {
@@ -129,5 +129,29 @@ test('la page tarifs s’affiche en anglais', async ({ page, api, pageErrors }) 
   await expect(page.locator('.plan__reassure').first()).toHaveText('14-day free trial, then €36 per year')
   await expect(page.getByText('All prices include taxes. VAT not applicable, article 293 B of the French Tax Code.')).toBeVisible()
   await expect(page.locator('.pricing-faq').getByRole('button')).toHaveCount(5)
+  expect(pageErrors).toEqual([])
+})
+
+test('connecté, les boutons des cartes mènent à la page de paiement de l’offre', async ({ page, api, pageErrors }) => {
+  await mockPacks(page, 12)
+  await signIn(page)
+  await page.goto('/pricing')
+  await settle(page)
+  const pack = page.locator('.plan[data-highlight]')
+  await pack.getByRole('link', { name: 'Réserver mon pack' }).click()
+  await expect(page).toHaveURL(/\/paiement\?offre=pack$/)
+  expect(await page.evaluate(() => performance.getEntriesByType('navigation')[0].name)).toMatch(/\/paiement\?offre=pack$/)
+  await page.goto('/pricing')
+  await settle(page)
+  const pro = page.locator('.plan:not([data-highlight])')
+  await pro.getByRole('button', { name: /^Annuel/ }).click()
+  await pro.getByRole('link', { name: 'Essayer Pro' }).click()
+  await expect(page).toHaveURL(/\/paiement\?offre=pro-annuel$/)
+  await page.goto('/pricing')
+  await settle(page)
+  await page.locator('.plan:not([data-highlight])').getByRole('button', { name: 'Mensuel' }).click()
+  await page.locator('.plan:not([data-highlight])').getByRole('link', { name: 'Essayer Pro' }).click()
+  await expect(page).toHaveURL(/\/paiement\?offre=pro-mensuel$/)
+  void api
   expect(pageErrors).toEqual([])
 })

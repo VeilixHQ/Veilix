@@ -20,17 +20,16 @@ import {
   saveIdentity,
   type VeilixIdentity,
 } from '@/lib/crypto'
-import { ApiError, BetaPhase, BillingInterval, BillingPlan, RecoveryPayload, billing, checkAccessCode, getBetaStatus, getPackAvailability, registerKey, verifyKey } from '@/lib/api'
+import { ApiError, BetaPhase, RecoveryPayload, checkAccessCode, getBetaStatus, getPackAvailability, registerKey, verifyKey } from '@/lib/api'
 import { createPasskey, createRecoveryFile, recoveryErrorMessage, saveFile, unlockWithFile, unlockWithPasskey } from '@/lib/recovery'
 import { usePasskeyAvailable } from '@/hooks/usePasskeyAvailable'
-import { goToPayment } from '@/lib/payment'
+import { detailsOffre, lienPaiement, offreDepuisInscription, type OffreId } from '@/lib/offres'
 import { useSignupOpen } from '@/hooks/useSignupOpen'
 import { T } from '@/lib/translations'
 import { EMAIL_PATTERN, betaRhythm, betaRights, betaTerms } from '@/lib/beta'
 import { useLang } from '@/hooks/useLang'
 
 type Step = 'choice' | 'open' | 'code' | 'generating' | 'method' | 'passkey' | 'file' | 'reveal' | 'confirm' | 'contact' | 'restore'
-type PlanChoice = 'pro-yearly' | 'pro-monthly' | 'pack'
 
 const subscribeDeviceMode = () => () => {}
 const readSharedDevice = () => getDeviceMode() === 'shared'
@@ -59,8 +58,7 @@ function AccessContent() {
   const searchParams = useSearchParams()
   const mode = searchParams.get('mode')
   const requestedPlan = searchParams.get('plan')
-  const initialPlan: PlanChoice = requestedPlan === 'pack' ? 'pack' : searchParams.get('billing') === 'monthly' ? 'pro-monthly' : 'pro-yearly'
-  const [selectedPlan, setSelectedPlan] = useState<PlanChoice>(initialPlan)
+  const requestedOffre = offreDepuisInscription(requestedPlan, searchParams.get('billing'))
   const deviceAlreadyShared = useSyncExternalStore(subscribeDeviceMode, readSharedDevice, serverSharedDevice)
   const [sharedChoice, setSharedDevice] = useState<boolean | null>(null)
   const sharedDevice = sharedChoice ?? deviceAlreadyShared
@@ -118,12 +116,9 @@ function AccessContent() {
     }).catch(() => {})
   }, [])
 
-  const planOptions = [
-    { id: 'pro-yearly' as const, name: lang === 'fr' ? 'Pro, annuel' : 'Pro, yearly', detail: lang === 'fr' ? '100 alias actifs, 3 boîtes, 4 mois offerts' : '100 active aliases, 3 inboxes, 4 months free', price: lang === 'fr' ? '36 € / an' : '€36 / year' },
-    { id: 'pro-monthly' as const, name: lang === 'fr' ? 'Pro, mensuel' : 'Pro, monthly', detail: lang === 'fr' ? '100 alias actifs, 3 boîtes' : '100 active aliases, 3 inboxes', price: lang === 'fr' ? '4,50 € / mois' : '€4.50 / month' },
-    ...(packLeft !== false ? [{ id: 'pack' as const, name: lang === 'fr' ? 'Pack de lancement' : 'Launch pack', detail: lang === 'fr' ? 'Alias illimités, PGP, API, 10 boîtes, prix garanti' : 'Unlimited aliases, PGP, API, 10 inboxes, price locked', price: lang === 'fr' ? '49 € / an' : '€49 / year' }] : []),
-  ]
-  const effectivePlan: PlanChoice = planOptions.some(option => option.id === selectedPlan) ? selectedPlan : 'pro-yearly'
+  const packSoldOut = requestedOffre === 'pack' && packLeft === false
+  const offre: OffreId = packSoldOut ? 'pro-annuel' : requestedOffre
+  const offreDetails = detailsOffre(offre, lang)
 
   const [seenMode, setSeenMode] = useState(mode)
   if (mode !== seenMode) {
@@ -195,18 +190,6 @@ function AccessContent() {
     await handleGenerate()
   }
 
-  async function goToCheckout() {
-    try {
-      const plan: BillingPlan = effectivePlan === 'pack' ? 'pack' : 'pro'
-      const interval: BillingInterval = effectivePlan === 'pro-monthly' ? 'monthly' : 'yearly'
-      const { url } = await billing.checkout(plan, interval)
-      goToPayment(url)
-    } catch (error) {
-      showToast(error instanceof ApiError ? error.message : (lang === 'fr' ? 'Paiement indisponible, réessayez depuis la page Tarifs.' : 'Payment unavailable, try again from the Pricing page.'), 'error')
-      router.push('/pricing?paiement=requis')
-    }
-  }
-
   function recoveryLabel() {
     return `Veilix · ${new Date().toLocaleDateString(lang === 'fr' ? 'fr-FR' : 'en-GB')}`
   }
@@ -268,7 +251,7 @@ function AccessContent() {
       setConfirmWords({})
       recoveryFileRef.current = null
       if (openSignup) {
-        await goToCheckout()
+        window.location.assign(lienPaiement(offre))
         return
       }
       router.push(codePhase === 'public' ? '/pricing?paiement=requis' : '/dashboard')
@@ -465,7 +448,7 @@ function AccessContent() {
             <div className="step-enter">
               <div className="access-head">
                 <h1 className="ui-h2">
-                  {lang === 'fr' ? 'Choisissez votre offre' : 'Choose your plan'}
+                  {lang === 'fr' ? 'Votre offre' : 'Your plan'}
                 </h1>
                 <p className="access-sub pre-line">
                   {lang === 'fr'
@@ -474,20 +457,26 @@ function AccessContent() {
                 </p>
               </div>
               <div className="access-card vx-pay">
-                <fieldset className="vx-pay__options">
-                  <legend className="vx-pay__label">{lang === 'fr' ? 'Offre' : 'Plan'}</legend>
-                  {planOptions.map(option => (
-                    <label key={option.id} htmlFor={`plan-${option.id}`} className="vx-pay__option" data-selected={selectedPlan === option.id || undefined}>
-                      <input id={`plan-${option.id}`} type="radio" name="plan" value={option.id} checked={selectedPlan === option.id} onChange={() => setSelectedPlan(option.id)} />
-                      <span className="vx-pay__option-text">
-                        <span className="vx-pay__option-name">{option.name}</span>
-                        <span className="vx-pay__option-detail">{option.detail}</span>
-                      </span>
-                      <span className="vx-pay__option-price">{option.price}</span>
-                    </label>
-                  ))}
-                  <a href="/pricing" className="vx-pay__compare">{lang === 'fr' ? 'Comparer les offres en détail' : 'Compare plans in detail'}</a>
-                </fieldset>
+                <section className="access-offre" aria-labelledby="access-offre-nom">
+                  <div className="access-offre__head">
+                    <h2 id="access-offre-nom" className="access-offre__name">{offreDetails.plan.name}</h2>
+                    <a href="/pricing" className="access-offre__change">{lang === 'fr' ? 'Changer d’offre' : 'Change plan'}</a>
+                  </div>
+                  <p className="access-offre__price">
+                    <span className="access-offre__amount">{offreDetails.prix.price}</span>
+                    <span className="access-offre__period">{offreDetails.prix.period}</span>
+                  </p>
+                  {packSoldOut && (
+                    <p className="access-offre__notice" role="status">
+                      {lang === 'fr' ? 'Le Pack de lancement est épuisé. Vous pouvez commencer avec Pro.' : 'The Launch pack is sold out. You can start with Pro.'}
+                    </p>
+                  )}
+                  <ul className="access-offre__features">
+                    {offreDetails.plan.features.slice(0, 3).map(feature => (
+                      <li key={feature}>{feature}</li>
+                    ))}
+                  </ul>
+                </section>
                 <div className="vx-pay__separator" aria-hidden>
                   <hr className="vx-pay__line" />
                   <p>{lang === 'fr' ? 'Paiement sécurisé par Stripe' : 'Secure payment by Stripe'}</p>
@@ -495,8 +484,8 @@ function AccessContent() {
                 </div>
                 <p className="vx-pay__note">
                   {lang === 'fr'
-                    ? "Étapes\u00a0: votre clé est créée dans votre navigateur, vous choisissez comment la retrouver, puis Stripe vous demande un e-mail et une carte. Veilix ne conserve ni l’un ni l’autre. Aucun débit pendant 14 jours."
-                    : 'Steps: your key is created in your browser, you choose how to get it back, then Stripe asks for an email and a card. Veilix keeps neither. Nothing is charged for 14 days.'}
+                    ? "Étapes\u00a0: votre clé est créée dans votre navigateur, vous choisissez comment la retrouver, puis vous indiquez un e-mail et une carte sur la page de paiement. Ils sont transmis à Stripe et Veilix ne conserve ni l’un ni l’autre. Aucun débit pendant 14 jours."
+                    : 'Steps: your key is created in your browser, you choose how to get it back, then you enter an email and a card on the payment page. They go to Stripe and Veilix keeps neither. Nothing is charged for 14 days.'}
                 </p>
                 <DeviceChoice lang={lang} shared={sharedDevice} onChange={setSharedDevice} />
                 <Checkbox id="accept-cgu" checked={cguAccepted} onChange={e => setCguAccepted(e.target.checked)}>

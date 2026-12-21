@@ -2,6 +2,7 @@ import hashlib
 import hmac
 import json
 import logging
+import re
 import time
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlencode
@@ -28,6 +29,12 @@ TESTER_CODES = ("used", "revoked")
 PLANS = ("pro", "pack")
 SUBSCRIPTION_EVENTS = ("customer.subscription.created", "customer.subscription.updated", "customer.subscription.deleted")
 INVOICE_EVENTS = ("invoice.paid",)
+OFFERS = (("pro-mensuel", "pro", "monthly"), ("pro-annuel", "pro", "yearly"), ("pack", "pack", "yearly"))
+STRIPE_INTERVALS = {"monthly": "month", "yearly": "year"}
+PRICE_CACHE_SECONDS = 600
+SESSION_ID = re.compile(r"^cs_[A-Za-z0-9_]{1,250}$")
+SESSION_STATUSES = ("open", "complete", "expired")
+LOCALES = ("fr", "en")
 CLOSED = "Le paiement en ligne n'est pas encore ouvert."
 UNAVAILABLE = "Paiement indisponible pour le moment. Réessayez plus tard."
 
@@ -43,6 +50,7 @@ def configured() -> bool:
         config.STRIPE_PRICE_PRO_MONTHLY,
         config.STRIPE_PRICE_PRO_YEARLY,
         config.STRIPE_PRICE_PACK_YEARLY,
+        config.STRIPE_PUBLISHABLE_KEY,
     ))
 
 
@@ -52,6 +60,42 @@ def _prices() -> dict[tuple[str, str], str]:
         ("pro", "yearly"): config.STRIPE_PRICE_PRO_YEARLY,
         ("pack", "yearly"): config.STRIPE_PRICE_PACK_YEARLY,
     }
+
+
+_PRICE_CACHE: dict[str, tuple[float, list[dict]]] = {}
+
+
+def _price_details(price_id: str, interval: str) -> dict | None:
+    price = _request("GET", f"prices/{price_id}", missing_ok=True)
+    if not isinstance(price, dict) or price.get("active") is False:
+        return None
+    recurring = price.get("recurring") or {}
+    amount = price.get("unit_amount")
+    currency = str(price.get("currency") or "").lower()
+    if recurring.get("interval") != STRIPE_INTERVALS[interval] or int(recurring.get("interval_count") or 1) != 1:
+        return None
+    if not isinstance(amount, int) or amount <= 0 or not currency:
+        return None
+    return {"amount": amount, "currency": currency}
+
+
+def offers() -> list[dict]:
+    if not configured():
+        return []
+    moment = time.monotonic()
+    cached = _PRICE_CACHE.get("offers")
+    if cached and moment - cached[0] < PRICE_CACHE_SECONDS:
+        return cached[1]
+    found = []
+    try:
+        for identifier, plan, interval in OFFERS:
+            details = _price_details(_prices()[(plan, interval)], interval)
+            if details:
+                found.append({"id": identifier, "plan": plan, "interval": interval, **details})
+    except HTTPException:
+        return cached[1] if cached else []
+    _PRICE_CACHE["offers"] = (moment, found)
+    return found
 
 
 def plan_of_price(price_id: str | None) -> str | None:
@@ -151,7 +195,7 @@ def _trial(db: Session, key: Key, now: datetime) -> dict:
     return {}
 
 
-def checkout_url(db: Session, key: Key, plan: str, interval: str, now: datetime | None = None) -> str:
+def checkout_session(db: Session, key: Key, plan: str, interval: str, now: datetime | None = None, lang: str = "fr") -> dict[str, str]:
     now = now or _now()
     if not configured():
         raise HTTPException(status_code=503, detail=CLOSED)
@@ -175,12 +219,25 @@ def checkout_url(db: Session, key: Key, plan: str, interval: str, now: datetime 
         "line_items[0][quantity]": "1",
         "payment_method_collection": "always",
         "subscription_data[metadata][veilix_key]": str(key.id),
-        "locale": "fr",
-        "success_url": f"{config.FRONTEND_URL}/dashboard?paiement=ok",
-        "cancel_url": f"{config.FRONTEND_URL}/pricing?paiement=requis",
+        "locale": lang if lang in LOCALES else "fr",
+        "ui_mode": "elements",
+        "return_url": f"{config.FRONTEND_URL}/paiement/retour?session_id={{CHECKOUT_SESSION_ID}}",
         **_trial(db, key, now),
     }
-    return _request("POST", "checkout/sessions", data)["url"]
+    session = _request("POST", "checkout/sessions", data)
+    return {"client_secret": session["client_secret"], "publishable_key": config.STRIPE_PUBLISHABLE_KEY}
+
+
+def session_state(key: Key, session_id: str) -> dict:
+    if not configured():
+        raise HTTPException(status_code=503, detail=CLOSED)
+    if not SESSION_ID.match(session_id) or not key.stripe_customer_id:
+        raise HTTPException(status_code=404, detail="Session de paiement introuvable.")
+    session = _request("GET", f"checkout/sessions/{session_id}", missing_ok=True)
+    if not isinstance(session, dict) or session.get("customer") != key.stripe_customer_id:
+        raise HTTPException(status_code=404, detail="Session de paiement introuvable.")
+    status = session.get("status") if session.get("status") in SESSION_STATUSES else "open"
+    return {"status": status, "access": has_access(key), "subscription_status": key.subscription_status}
 
 
 def portal_url(key: Key) -> str:
@@ -427,6 +484,10 @@ def handle_event(db: Session, event: dict) -> str:
             return "canceled"
         if key is None or not payload.get("subscription"):
             return "ignored"
+        if key.stripe_subscription_id and key.stripe_subscription_id != payload["subscription"] and has_access(key):
+            logger.error("Second abonnement pour le même compte : résilié et remboursé.")
+            cancel_and_refund(payload["subscription"])
+            return "canceled"
         _refresh_subscription(db, key, payload["subscription"])
         return "updated"
     if kind in SUBSCRIPTION_EVENTS:

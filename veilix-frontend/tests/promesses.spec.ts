@@ -328,3 +328,13 @@ test('les usages de l’adresse de contact sont ceux du code', () => {
   expect(read('README.md')).toContain('(bêta, paiement, alertes sur vos domaines, renouvellement de votre clé)')
   expect(read('README.en.md')).toContain('(beta, payment, alerts about your domains, renewal of your key)')
 })
+
+test('la politique cite les cookies du formulaire Stripe, limités à la page de paiement', () => {
+  const fr = PT.fr.confidentialite.sections.find(section => section.title.startsWith('9.'))?.content ?? ''
+  const en = PT.en.confidentialite.sections.find(section => section.title.startsWith('9.'))?.content ?? ''
+  expect(fr).toContain('Sur la page de paiement uniquement, le formulaire de Stripe dépose des cookies nécessaires à la lutte contre la fraude\u00a0; Veilix n’y a pas accès.')
+  expect(fr).not.toMatch(/Veilix n’utilise aucun cookie,/)
+  expect(fr).toContain('ni publicitaire ni de mesure d’audience')
+  expect(en).toContain('On the payment page only, the Stripe form sets cookies needed to prevent fraud; Veilix cannot read them.')
+  expect(en).not.toMatch(/Veilix uses no cookies,/)
+})

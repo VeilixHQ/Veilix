@@ -19,6 +19,11 @@ class FauxStripe:
     factures: dict[str, dict] = field(default_factory=dict)
     remboursements: list[dict] = field(default_factory=list)
     clients: int = 0
+    prix: dict[str, dict] = field(default_factory=lambda: {
+        PRIX["pro_mensuel"]: {"id": PRIX["pro_mensuel"], "unit_amount": 450, "currency": "eur", "recurring": {"interval": "month", "interval_count": 1}, "active": True},
+        PRIX["pro_annuel"]: {"id": PRIX["pro_annuel"], "unit_amount": 3600, "currency": "eur", "recurring": {"interval": "year", "interval_count": 1}, "active": True},
+        PRIX["pack"]: {"id": PRIX["pack"], "unit_amount": 4900, "currency": "eur", "recurring": {"interval": "year", "interval_count": 1}, "active": True},
+    })
 
     def request(self, method, url, auth=None, data=None, headers=None, timeout=None):
         chemin = url.split("/v1/", 1)[1]
@@ -30,11 +35,21 @@ class FauxStripe:
             return httpx.Response(200, json={"id": f"cus_{self.clients}"})
         if chemin == "checkout/sessions" and method == "POST":
             identifiant = f"cs_{len(self.sessions) + 1}"
-            self.sessions[identifiant] = {"id": identifiant, "customer": (data or {}).get("customer"), "status": "open", "url": f"https://checkout.stripe.test/c/{identifiant}"}
+            self.sessions[identifiant] = {"id": identifiant, "customer": (data or {}).get("customer"), "status": "open", "client_secret": f"{identifiant}_secret_test"}
             return httpx.Response(200, json=self.sessions[identifiant])
         if chemin == "checkout/sessions":
             trouvees = [s for s in self.sessions.values() if s["customer"] == filtres.get("customer") and filtres.get("status") in (None, s["status"])]
             return httpx.Response(200, json={"object": "list", "data": trouvees, "has_more": False})
+        if chemin.startswith("prices/") and method == "GET":
+            prix = self.prix.get(chemin.split("/", 1)[1])
+            if prix is None:
+                return httpx.Response(404, json={"error": {"code": "resource_missing"}})
+            return httpx.Response(200, json=prix)
+        if chemin.startswith("checkout/sessions/") and method == "GET":
+            session = self.sessions.get(chemin.split("/")[2])
+            if session is None:
+                return httpx.Response(404, json={"error": {"code": "resource_missing"}})
+            return httpx.Response(200, json=session)
         if chemin.startswith("checkout/sessions/") and chemin.endswith("/expire"):
             session = self.sessions.get(chemin.split("/")[2])
             if session is None:

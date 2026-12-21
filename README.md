@@ -202,7 +202,7 @@ Toutes les variables de l'API sont listées dans [`Backend/.env.example`](Backen
 | `CLIENT_IP_HEADER` | En-tête portant l'IP réelle derrière le proxy (`X-Real-IP` avec Caddy) |
 | `CUSTOM_DOMAINS_ENABLED` | Active les domaines personnalisés (désactivé par défaut, activé en production) |
 | `CUSTOM_DOMAINS_MX_HOST` | Serveur MX que les domaines personnalisés doivent publier (par défaut `STALWART_AUTHSERV_ID`) |
-| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_*` | Paiement par Stripe |
+| `STRIPE_SECRET_KEY`, `STRIPE_PUBLISHABLE_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_*` | Paiement par Stripe |
 
 > Conservez la clé maîtresse en lieu sûr : sans elle, les adresses enregistrées deviennent illisibles.
 

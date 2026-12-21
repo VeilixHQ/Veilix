@@ -8,8 +8,13 @@ function apiOrigin(): string {
   }
 }
 
-function buildContentSecurityPolicy(nonce: string, isDev: boolean): string {
+const PAIEMENT = /^\/(en\/)?paiement(\/|$)/
+
+function buildContentSecurityPolicy(nonce: string, isDev: boolean, paiement: boolean): string {
   const connectSources = ["'self'", apiOrigin()]
+  if (paiement) {
+    connectSources.push('https://api.stripe.com')
+  }
   if (isDev) {
     connectSources.push('ws://localhost:*', 'ws://127.0.0.1:*')
   }
@@ -20,10 +25,10 @@ function buildContentSecurityPolicy(nonce: string, isDev: boolean): string {
     `style-src 'self'${isDev ? " 'unsafe-inline'" : ''}`,
     "style-src-attr 'unsafe-inline'",
     "font-src 'self'",
-    "img-src 'self' blob: data:",
+    `img-src 'self' blob: data:${paiement ? ' https://*.stripe.com' : ''}`,
     `connect-src ${connectSources.join(' ')}`,
     "manifest-src 'self'",
-    "frame-src 'none'",
+    paiement ? 'frame-src https://js.stripe.com https://*.js.stripe.com https://hooks.stripe.com' : "frame-src 'none'",
     "worker-src 'none'",
     "media-src 'none'",
     "object-src 'none'",
@@ -39,7 +44,7 @@ function buildContentSecurityPolicy(nonce: string, isDev: boolean): string {
 
 export function proxy(request: NextRequest) {
   const nonce = Buffer.from(crypto.randomUUID()).toString('base64')
-  const contentSecurityPolicy = buildContentSecurityPolicy(nonce, process.env.NODE_ENV === 'development')
+  const contentSecurityPolicy = buildContentSecurityPolicy(nonce, process.env.NODE_ENV === 'development', PAIEMENT.test(request.nextUrl.pathname))
 
   const requestHeaders = new Headers(request.headers)
   requestHeaders.set('x-nonce', nonce)

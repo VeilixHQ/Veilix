@@ -1,6 +1,6 @@
 import { leaveForPayment } from '@/lib/crypto'
 
-const PAYMENT_HOSTS = ['checkout.stripe.com', 'billing.stripe.com']
+const PAYMENT_HOSTS = ['billing.stripe.com']
 
 export class PaymentRedirectError extends Error {}
 

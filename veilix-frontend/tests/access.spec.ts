@@ -16,10 +16,42 @@ test('l’offre ne peut être validée qu’après acceptation des conditions', 
   await settle(page)
   const submit = page.getByRole('button', { name: 'Créer ma clé' })
   await expect(submit).toBeDisabled()
-  await page.getByRole('radio').last().check()
-  await expect(page.locator('.vx-pay__option[data-selected]')).toHaveCount(1)
   await page.getByRole('checkbox', { name: /J’accepte les conditions d’utilisation/ }).check()
   await expect(submit).toBeEnabled()
+})
+
+test('le pack cliqué est la seule offre proposée', async ({ page, api, pageErrors }) => {
+  void api
+  await page.goto('/access?mode=new&plan=pack')
+  await settle(page)
+  const offre = page.locator('.access-offre')
+  await expect(offre.getByRole('heading', { name: 'Pack de lancement' })).toBeVisible()
+  await expect(offre).toContainText('49 €')
+  await expect(page.getByRole('radio')).toHaveCount(0)
+  await expect(page.getByText('Pro, annuel')).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Changer d’offre' })).toHaveAttribute('href', '/pricing')
+  expect(pageErrors).toEqual([])
+})
+
+test('le Pro mensuel cliqué reste le Pro mensuel', async ({ page, api }) => {
+  void api
+  await page.goto('/access?mode=new&plan=pro&billing=monthly')
+  await settle(page)
+  const offre = page.locator('.access-offre')
+  await expect(offre.getByRole('heading', { name: 'Pro' })).toBeVisible()
+  await expect(offre).toContainText('4,50 €')
+  await expect(offre).toContainText('/ mois')
+})
+
+test('un pack épuisé se replie sur le Pro annuel en le disant', async ({ page, api }) => {
+  void api
+  await page.route('http://127.0.0.1:8000/pack/availability', route => route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: JSON.stringify({ total: 100, taken: 100, remaining: 0 }) }))
+  await page.goto('/access?mode=new&plan=pack')
+  await settle(page)
+  const offre = page.locator('.access-offre')
+  await expect(offre.getByRole('heading', { name: 'Pro' })).toBeVisible()
+  await expect(offre).toContainText('36 €')
+  await expect(page.getByText('Le Pack de lancement est épuisé.')).toBeVisible()
 })
 
 test('la création de clé mène au choix du moyen de récupération puis aux 12 mots', async ({ page, api }) => {

@@ -77,6 +77,12 @@ function respond(state: ApiState, method: string, path: string, body: unknown): 
   if (path.startsWith('/destinations')) return [{ id: 'd1', email: 'camille@exemple.fr', verified: true, is_default: true, aliases: 3, created_at: null }, { id: 'd2', email: 'travail@exemple.fr', verified: true, is_default: false, aliases: 1, created_at: null }]
   if (path.startsWith('/preferences')) return method === 'GET' ? { leak_alerts: true, weekly_digest: false, receive_suspected_spam: false, digest_sent_at: null } : body
   if (path.startsWith('/billing/status')) return { open: true, subscription_status: null, period_end: null, can_manage: false }
+  if (path === '/billing/offres') return { open: true, custom_domains: false, pack: { total: 100, taken: 37, remaining: 63 }, offers: [{ id: 'pro-mensuel', plan: 'pro', interval: 'monthly', amount: 450, currency: 'eur' }, { id: 'pro-annuel', plan: 'pro', interval: 'yearly', amount: 3600, currency: 'eur' }, { id: 'pack', plan: 'pack', interval: 'yearly', amount: 4900, currency: 'eur' }] }
+  if (path.startsWith('/billing/session/')) return { status: 'complete', access: true, subscription_status: 'trialing' }
+  if (path === '/billing/checkout') {
+    const demande = (body ?? {}) as { plan?: string; interval?: string }
+    return { client_secret: `cs_test_${state.calls.filter(c => c.path === '/billing/checkout').length}_${demande.plan ?? 'pro'}_${demande.interval ?? 'yearly'}_secret_veilix`, publishable_key: 'pk_test_veilix' }
+  }
   if (path.startsWith('/domains')) return []
   if (path.startsWith('/pgp')) return { configured: false, enabled: false, fingerprint: null, user_ids: [], expires_at: null }
   if (path.startsWith('/recovery')) return []

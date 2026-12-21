@@ -323,9 +323,20 @@ async function billingRequest<T>(path: string, method: 'GET' | 'POST', body?: un
   return res.json()
 }
 
+export type OffreStripe = { id: 'pro-mensuel' | 'pro-annuel' | 'pack'; plan: BillingPlan; interval: BillingInterval; amount: number; currency: string }
+export type OffresStripe = { open: boolean; custom_domains: boolean; pack: PackAvailability; offers: OffreStripe[] }
+export type EtatSession = { status: 'open' | 'complete' | 'expired'; access: boolean; subscription_status: string | null }
+
+export async function getOffres(): Promise<OffresStripe> {
+  const res = await fetch(`${API_URL}/billing/offres`, { cache: 'no-store' })
+  if (!res.ok) throw new ApiError(res.status, 'Offres indisponibles')
+  return res.json()
+}
+
 export const billing = {
   status: () => billingRequest<BillingStatus>('/status', 'GET'),
-  checkout: (plan: BillingPlan, interval: BillingInterval) => billingRequest<{ url: string }>('/checkout', 'POST', { plan, interval }),
+  checkout: (plan: BillingPlan, interval: BillingInterval, lang: 'fr' | 'en' = 'fr') => billingRequest<{ client_secret: string; publishable_key: string }>('/checkout', 'POST', { plan, interval, lang }),
+  session: (id: string) => billingRequest<EtatSession>(`/session/${encodeURIComponent(id)}`, 'GET'),
   portal: () => billingRequest<{ url: string }>('/portal', 'POST'),
 }
 

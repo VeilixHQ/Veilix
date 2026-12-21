@@ -7,105 +7,15 @@ import { Accordion, Button, ButtonLink, Container, Meter, Notice, Segmented } fr
 import '@/components/pricing/pricing.css'
 import { T } from '@/lib/translations'
 import { PT } from '@/lib/translations-pages'
-import { ApiError, BillingInterval, BillingPlan, PackAvailability, billing, checkAuth, getPackAvailability } from '@/lib/api'
+import { ApiError, PackAvailability, billing, checkAuth, getPackAvailability } from '@/lib/api'
 import { startHref } from '@/lib/launch'
 import { useSignupOpen } from '@/hooks/useSignupOpen'
 import { FAQS } from '@/lib/pricing-faq'
 import { useLang } from '@/hooks/useLang'
 import { goToPayment } from '@/lib/payment'
+import { PLANS, PlanData, lienPaiement, offreDe } from '@/lib/offres'
 
 const PACK_REFRESH_MS = 60_000
-
-type Price = { price: string; period: string; sub: string; then: string }
-
-type PlanData = {
-  name: string
-  desc?: string
-  lead?: string
-  monthly?: Price
-  yearly: Price
-  features: string[]
-  cta: string
-  href: string
-  highlight?: boolean
-  planned?: string
-}
-
-
-const PLANS: Record<'fr' | 'en', PlanData[]> = {
-  fr: [
-    {
-      name: 'Pro',
-      desc: 'L’essentiel pour protéger votre boîte mail.',
-      lead: 'Inclus\u00a0:',
-      monthly: { price: '4,50 €', period: '/ mois', sub: 'Passez à l’annuel\u00a0: 36 € / an, 18 € économisés', then: 'puis 4,50 € par mois' },
-      yearly: { price: '36 €', period: '/ an', sub: 'soit 3 € / mois, 18 € de moins qu’en mensuel', then: 'puis 36 € par an' },
-      features: [
-        '100 alias actifs (les alias désactivés ne comptent pas)',
-        '3 boîtes de réception',
-        "Réponse depuis l’alias, pièces jointes incluses",
-        "Blocage et désactivation en un clic depuis l’e-mail",
-      ],
-      cta: 'Essayer Pro',
-      href: '/access?mode=new&plan=pro',
-    },
-    {
-      name: 'Pack de lancement',
-      desc: 'Offre limitée à 100 exemplaires.',
-      lead: 'Tout le plan Pro, plus\u00a0:',
-      yearly: { price: '49 €', period: '/ an', sub: 'soit 4,08 € / mois', then: 'puis 49 € par an' },
-      features: [
-        'Alias illimités',
-        '10 boîtes de réception',
-        'Chiffrement PGP des e-mails transférés',
-        "API et clés d’accès",
-        'Signalement des expéditeurs inhabituels',
-        'Réponse prioritaire au support',
-        "Domaines personnalisés (jusqu’à 3) et catch-all",
-        "Prix garanti tant que l’abonnement est actif",
-      ],
-      cta: 'Réserver mon pack',
-      href: '/access?mode=new&plan=pack',
-      highlight: true,
-    },
-  ],
-  en: [
-    {
-      name: 'Pro',
-      desc: 'Essential privacy for your daily emails.',
-      lead: 'Included:',
-      monthly: { price: '€4.50', period: '/ month', sub: 'Switch to yearly: €36 / year, save €18', then: 'then €4.50 per month' },
-      yearly: { price: '€36', period: '/ year', sub: 'that is €3 / month, €18 less than monthly', then: 'then €36 per year' },
-      features: [
-        '100 active aliases (disabled aliases do not count)',
-        '3 inboxes',
-        'Reply from the alias, attachments included',
-        'One-click blocking and switch-off from the email',
-      ],
-      cta: 'Try Pro',
-      href: '/access?mode=new&plan=pro',
-    },
-    {
-      name: 'Launch pack',
-      desc: 'Limited to 100 copies.',
-      lead: 'Everything in Pro, plus:',
-      yearly: { price: '€49', period: '/ year', sub: 'that is €4.08 / month', then: 'then €49 per year' },
-      features: [
-        'Unlimited aliases',
-        '10 inboxes',
-        'PGP encryption of forwarded emails',
-        'API and access keys',
-        'Unusual sender flags',
-        'Priority support replies',
-        'Custom domains (up to 3) and catch-all',
-        'Price locked while subscribed',
-      ],
-      cta: 'Reserve my pack',
-      href: '/access?mode=new&plan=pack',
-      highlight: true,
-    },
-  ],
-}
 
 const TEXT = {
   fr: {
@@ -175,7 +85,7 @@ export default function Pricing() {
   const [canPay, setCanPay] = useState(false)
   const [paymentRequired, setPaymentRequired] = useState(false)
   const [subscribed, setSubscribed] = useState(false)
-  const [paying, setPaying] = useState<string | null>(null)
+  const [openingPortal, setOpeningPortal] = useState(false)
   const [payError, setPayError] = useState('')
 
   useEffect(() => {
@@ -192,29 +102,18 @@ export default function Pricing() {
     return () => { active = false }
   }, [])
 
-  async function startCheckout(plan: BillingPlan, interval: BillingInterval) {
-    setPaying(`${plan}-${interval}`)
-    setPayError('')
-    try {
-      const { url } = await billing.checkout(plan, interval)
-      goToPayment(url)
-    } catch (error) {
-      setPayError(error instanceof ApiError ? error.message : 'Paiement indisponible pour le moment. Réessayez plus tard.')
-      setPaying(null)
-    }
-  }
   const soldOut = pack !== null && pack.remaining <= 0
 
 
   async function openPortal() {
-    setPaying('portal')
+    setOpeningPortal(true)
     setPayError('')
     try {
       const { url } = await billing.portal()
       goToPayment(url)
     } catch (error) {
       setPayError(error instanceof ApiError ? error.message : 'Espace de paiement indisponible pour le moment.')
-      setPaying(null)
+      setOpeningPortal(false)
     }
   }
 
@@ -253,7 +152,7 @@ export default function Pricing() {
                 </Notice>
               )}
               {subscribed && (
-                <Notice role="status" actions={<Button size="sm" action="external" loading={paying === 'portal'} pendingLabel={tx.redirect} onClick={openPortal}>{tx.manage}</Button>}>
+                <Notice role="status" actions={<Button size="sm" action="external" loading={openingPortal} pendingLabel={tx.redirect} onClick={openPortal}>{tx.manage}</Button>}>
                   {tx.subscribed}
                 </Notice>
               )}
@@ -273,7 +172,6 @@ export default function Pricing() {
                 const cur = hasToggle && !proYearly ? plan.monthly! : plan.yearly
                 const href = !signupOpen ? startHref(signupOpen) : hasToggle ? `${plan.href}&billing=${proYearly ? 'yearly' : 'monthly'}` : plan.href
                 const interval = planId !== 'pro' || proYearly ? 'yearly' : 'monthly'
-                const payingThis = paying === `${planId}-${interval}`
                 return (
                   <article key={plan.name} className="plan" data-highlight={highlight || undefined}>
                     <div className="plan__head">
@@ -309,18 +207,9 @@ export default function Pricing() {
                         {isPack && soldOut ? (
                           <Button variant="secondary" size="lg" block disabled>{tx.full}</Button>
                         ) : canPay ? (
-                          <Button
-                            variant={highlight ? 'primary' : 'secondary'}
-                            size="lg"
-                            block
-                            action="pay"
-                            loading={payingThis}
-                            pendingLabel={tx.redirect}
-                            disabled={paying !== null && !payingThis}
-                            onClick={() => startCheckout(planId, interval)}
-                          >
+                          <ButtonLink href={lienPaiement(offreDe(planId, interval))} external variant={highlight ? 'primary' : 'secondary'} size="lg" block action="pay">
                             {plan.cta}
-                          </Button>
+                          </ButtonLink>
                         ) : (
                           <ButtonLink href={href} variant={highlight ? 'primary' : 'secondary'} size="lg" block iconEnd={<ArrowRight />}>
                             {signupOpen ? plan.cta : t.waitlist.cta}

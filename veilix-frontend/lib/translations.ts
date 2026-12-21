@@ -459,6 +459,7 @@ export const PAGE_TITLES: ReadonlyArray<{ fr: string; en: string }> = [
   { fr: 'Politique de confidentialité | Veilix', en: 'Privacy policy | Veilix' },
   { fr: 'Liste d’attente\u00a0: bêta publique le 5 janvier 2027 | Veilix', en: 'Waitlist: public beta on 5 January 2027 | Veilix' },
   { fr: 'Page introuvable | Veilix', en: 'Page not found | Veilix' },
+  { fr: 'Paiement | Veilix', en: 'Payment | Veilix' },
 ]
 
 type Widen<V> =

@@ -6,11 +6,12 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
+from app.core import config
 from app.core.rate_limit import ip_limit
 from app.db.session import get_db
 from app.models.key import Key
 from app.routes.beta import get_existing_key
-from app.services import billing_service
+from app.services import billing_service, pack_service
 
 logger = logging.getLogger("veilix.billing")
 
@@ -22,6 +23,34 @@ MAX_WEBHOOK_BYTES = 1024 * 1024
 class CheckoutRequest(BaseModel):
     plan: Literal["pro", "pack"] = "pro"
     interval: Literal["monthly", "yearly"] = "yearly"
+    lang: Literal["fr", "en"] = "fr"
+
+
+class Offer(BaseModel):
+    id: Literal["pro-mensuel", "pro-annuel", "pack"]
+    plan: Literal["pro", "pack"]
+    interval: Literal["monthly", "yearly"]
+    amount: int
+    currency: str
+
+
+class PackSeats(BaseModel):
+    total: int
+    taken: int
+    remaining: int
+
+
+class Offers(BaseModel):
+    open: bool
+    custom_domains: bool
+    pack: PackSeats
+    offers: list[Offer]
+
+
+class SessionState(BaseModel):
+    status: Literal["open", "complete", "expired"]
+    access: bool
+    subscription_status: str | None = None
 
 
 class BillingStatus(BaseModel):
@@ -41,9 +70,24 @@ def status(key: Key = Depends(get_existing_key)):
     )
 
 
+@router.get("/offres", response_model=Offers, dependencies=[Depends(ip_limit("billing-offers", 120, 60))])
+def offres(db: Session = Depends(get_db)):
+    return Offers(
+        open=billing_service.configured(),
+        custom_domains=config.CUSTOM_DOMAINS_ENABLED,
+        pack=PackSeats(**pack_service.availability(db)),
+        offers=[Offer(**offre) for offre in billing_service.offers()],
+    )
+
+
 @router.post("/checkout", dependencies=[Depends(ip_limit("billing-checkout", 20, 3600))])
 def checkout(body: CheckoutRequest, key: Key = Depends(get_existing_key), db: Session = Depends(get_db)):
-    return {"url": billing_service.checkout_url(db, key, body.plan, body.interval)}
+    return billing_service.checkout_session(db, key, body.plan, body.interval, lang=body.lang)
+
+
+@router.get("/session/{session_id}", response_model=SessionState, dependencies=[Depends(ip_limit("billing-session", 60, 60))])
+def session_state(session_id: str, key: Key = Depends(get_existing_key)):
+    return billing_service.session_state(key, session_id)
 
 
 @router.post("/portal", dependencies=[Depends(ip_limit("billing-portal", 20, 3600))])
