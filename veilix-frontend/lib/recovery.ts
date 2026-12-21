@@ -10,7 +10,7 @@ const KEY_ID_PATTERN = /^[0-9a-f]{64}$/
 const CONFIGURED_RP_ID = process.env.NEXT_PUBLIC_WEBAUTHN_RP_ID?.trim().toLowerCase() || ''
 const PUBLIC_KEY_ALGORITHMS = [-7, -8, -257]
 
-export type RecoveryErrorCode = 'unsupported' | 'prf-unsupported' | 'key-unsupported' | 'cancelled' | 'not-found' | 'invalid-file' | 'corrupted' | 'verification' | 'expired'
+export type RecoveryErrorCode = 'unsupported' | 'prf-unsupported' | 'prf-restore' | 'key-unsupported' | 'authenticator' | 'origin' | 'cancelled' | 'not-found' | 'invalid-file' | 'corrupted' | 'verification' | 'expired'
 
 export class RecoveryError extends Error {
   code: RecoveryErrorCode
@@ -18,6 +18,15 @@ export class RecoveryError extends Error {
   constructor(code: RecoveryErrorCode) {
     super(code)
     this.code = code
+  }
+}
+
+export class PasskeyFinishRequired extends Error {
+  finish: () => Promise<RecoveryPayload>
+
+  constructor(finish: () => Promise<RecoveryPayload>) {
+    super('finish-required')
+    this.finish = finish
   }
 }
 
@@ -107,20 +116,65 @@ export function passkeyAvailable(): boolean {
   return typeof window !== 'undefined' && typeof window.PublicKeyCredential !== 'undefined' && !!navigator.credentials
 }
 
-async function prfSalt(): Promise<ArrayBuffer> {
-  return crypto.subtle.digest('SHA-256', encoder.encode(PRF_LABEL))
+let saltPromise: Promise<ArrayBuffer> | null = null
+
+function prfSalt(): Promise<ArrayBuffer> {
+  saltPromise ??= crypto.subtle.digest('SHA-256', encoder.encode(PRF_LABEL))
+  return saltPromise
+}
+
+type CapabilityReader = { getClientCapabilities?: () => Promise<Record<string, boolean | undefined>> }
+let prfPromise: Promise<boolean | null> | null = null
+
+export function prfSupport(): Promise<boolean | null> {
+  if (!passkeyAvailable()) return Promise.resolve(false)
+  prfPromise ??= (async () => {
+    try {
+      const reader = window.PublicKeyCredential as unknown as CapabilityReader
+      if (typeof reader.getClientCapabilities !== 'function') return null
+      const value = (await reader.getClientCapabilities())['extension:prf']
+      return typeof value === 'boolean' ? value : null
+    } catch {
+      return null
+    }
+  })()
+  return prfPromise
+}
+
+type UnknownSignaler = { signalUnknownCredential?: (options: { rpId: string; credentialId: string }) => Promise<void> }
+
+export function forgetPasskey(credentialId: string | null | undefined): void {
+  if (!credentialId || !passkeyAvailable()) return
+  try {
+    const signaler = window.PublicKeyCredential as unknown as UnknownSignaler
+    if (typeof signaler.signalUnknownCredential !== 'function') return
+    void signaler.signalUnknownCredential({ rpId: relyingPartyId(), credentialId }).catch(() => {})
+  } catch {
+  }
+}
+
+export function discardRecovery(payload: RecoveryPayload | null | undefined): void {
+  if (payload?.kind === 'passkey') forgetPasskey(payload.lookup_id)
+}
+
+export function passkeyLabel(locale: string, now = new Date()): string {
+  const day = now.toLocaleDateString(locale)
+  const time = now.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })
+  return `Veilix · ${day} ${time}`
 }
 
 function asCancellation(error: unknown): never {
   if (error instanceof RecoveryError) throw error
   if (error instanceof DOMException && (error.name === 'NotAllowedError' || error.name === 'AbortError')) throw new RecoveryError('cancelled')
   if (error instanceof DOMException && error.name === 'NotSupportedError') throw new RecoveryError('unsupported')
+  if (error instanceof DOMException && error.name === 'ConstraintError') throw new RecoveryError('authenticator')
+  if (error instanceof DOMException && error.name === 'SecurityError') throw new RecoveryError('origin')
   throw error
 }
 
 type PrfAssertion = { rawId: ArrayBuffer; output: Uint8Array; assertion: PasskeyAssertion }
 
-async function evaluatePrf(challenge: Uint8Array, allow?: ArrayBuffer): Promise<PrfAssertion> {
+async function evaluatePrf(challenge: Uint8Array, allow?: { id: ArrayBuffer; transports?: AuthenticatorTransport[] }, missing: RecoveryErrorCode = 'prf-unsupported'): Promise<PrfAssertion> {
   const salt = await prfSalt()
   let credential: Credential | null
   try {
@@ -129,7 +183,7 @@ async function evaluatePrf(challenge: Uint8Array, allow?: ArrayBuffer): Promise<
         challenge: buffer(challenge),
         rpId: relyingPartyId(),
         userVerification: 'required',
-        allowCredentials: allow ? [{ type: 'public-key', id: allow }] : [],
+        allowCredentials: allow ? [{ type: 'public-key', id: allow.id, ...(allow.transports?.length ? { transports: allow.transports } : {}) }] : [],
         extensions: { prf: { eval: { first: salt } } } as AuthenticationExtensionsClientInputs,
       },
     })
@@ -138,7 +192,10 @@ async function evaluatePrf(challenge: Uint8Array, allow?: ArrayBuffer): Promise<
   }
   if (!(credential instanceof PublicKeyCredential)) throw new RecoveryError('cancelled')
   const first = (credential.getClientExtensionResults() as PrfExtensionResults).prf?.results?.first
-  if (!first) throw new RecoveryError('prf-unsupported')
+  if (!first) {
+    if (missing === 'prf-restore') forgetPasskey(toBase64Url(credential.rawId))
+    throw new RecoveryError(missing)
+  }
   const response = credential.response as AuthenticatorAssertionResponse
   return {
     rawId: credential.rawId,
@@ -168,8 +225,17 @@ function credentialPublicKey(attestation: AuthenticatorAttestationResponse): { p
   throw new RecoveryError('key-unsupported')
 }
 
+function transportsOf(attestation: AuthenticatorAttestationResponse): AuthenticatorTransport[] {
+  try {
+    return typeof attestation.getTransports === 'function' ? (attestation.getTransports() as AuthenticatorTransport[]) : []
+  } catch {
+    return []
+  }
+}
+
 export async function createPasskey(keyId: string, label: string): Promise<RecoveryPayload> {
   if (!passkeyAvailable()) throw new RecoveryError('unsupported')
+  if ((await prfSupport()) === false) throw new RecoveryError('prf-unsupported')
   const salt = await prfSalt()
   let credential: Credential | null
   try {
@@ -187,25 +253,81 @@ export async function createPasskey(keyId: string, label: string): Promise<Recov
     asCancellation(error)
   }
   if (!(credential instanceof PublicKeyCredential)) throw new RecoveryError('cancelled')
+  const lookupId = toBase64Url(credential.rawId)
   const prf = (credential.getClientExtensionResults() as PrfExtensionResults).prf
-  if (!prf?.enabled && !prf?.results?.first) throw new RecoveryError('prf-unsupported')
-  const { publicKey, algorithm } = credentialPublicKey(credential.response as AuthenticatorAttestationResponse)
-  const output = prf.results?.first ? toBytes(prf.results.first) : (await evaluatePrf(random(32), credential.rawId)).output
-  return {
+  if (!prf?.enabled && !prf?.results?.first) {
+    forgetPasskey(lookupId)
+    throw new RecoveryError('prf-unsupported')
+  }
+  const attestation = credential.response as AuthenticatorAttestationResponse
+  let key: { publicKey: ArrayBuffer | Uint8Array; algorithm: number }
+  try {
+    key = credentialPublicKey(attestation)
+  } catch (error) {
+    forgetPasskey(lookupId)
+    throw error
+  }
+  const payload = async (output: Uint8Array): Promise<RecoveryPayload> => ({
     kind: 'passkey',
-    lookup_id: toBase64Url(credential.rawId),
+    lookup_id: lookupId,
     sealed_secret: await sealKeyId(output, keyId),
     label,
-    public_key: toBase64Url(publicKey),
-    public_key_alg: algorithm,
+    public_key: toBase64Url(key.publicKey),
+    public_key_alg: key.algorithm,
+  })
+  if (prf.results?.first) return payload(toBytes(prf.results.first))
+  const allow = { id: credential.rawId, transports: transportsOf(attestation) }
+  const finish = async () => {
+    try {
+      return await payload((await evaluatePrf(random(32), allow)).output)
+    } catch (error) {
+      if (error instanceof RecoveryError && error.code === 'prf-unsupported') forgetPasskey(lookupId)
+      throw error
+    }
   }
+  try {
+    return await finish()
+  } catch (error) {
+    if (error instanceof RecoveryError && error.code === 'cancelled') throw new PasskeyFinishRequired(finish)
+    throw error
+  }
+}
+
+const CHALLENGE_MARGIN_MS = 30_000
+let preparedChallenge: { value: string; expiresAt: number } | null = null
+let pendingChallenge: Promise<void> | null = null
+
+export function prepareRecoveryChallenge(): Promise<void> {
+  if (preparedChallenge && preparedChallenge.expiresAt - Date.now() > CHALLENGE_MARGIN_MS) return Promise.resolve()
+  pendingChallenge ??= getRecoveryChallenge()
+    .then(({ challenge, expires_in }) => { preparedChallenge = { value: challenge, expiresAt: Date.now() + expires_in * 1000 } })
+    .catch(() => {})
+    .finally(() => { pendingChallenge = null })
+  return pendingChallenge
+}
+
+function takeChallenge(): string | null {
+  const prepared = preparedChallenge
+  preparedChallenge = null
+  return prepared && prepared.expiresAt - Date.now() > CHALLENGE_MARGIN_MS ? prepared.value : null
 }
 
 export async function unlockWithPasskey(): Promise<string> {
   if (!passkeyAvailable()) throw new RecoveryError('unsupported')
-  const { challenge } = await getRecoveryChallenge()
-  const { rawId, output, assertion } = await evaluatePrf(fromBase64Url(challenge))
-  return openKeyId(output, await fetchSealed(toBase64Url(rawId), assertion))
+  try {
+    const challenge = takeChallenge() ?? (await getRecoveryChallenge()).challenge
+    const { rawId, output, assertion } = await evaluatePrf(fromBase64Url(challenge), undefined, 'prf-restore')
+    const lookupId = toBase64Url(rawId)
+    try {
+      return await openKeyId(output, await fetchSealed(lookupId, assertion))
+    } catch (error) {
+      if (error instanceof RecoveryError && error.code === 'not-found') forgetPasskey(lookupId)
+      throw error
+    }
+  } catch (error) {
+    void prepareRecoveryChallenge()
+    throw error
+  }
 }
 
 export async function createRecoveryFile(keyId: string, label: string): Promise<{ payload: RecoveryPayload; file: Blob; filename: string }> {
@@ -255,7 +377,10 @@ export function recoveryErrorMessage(error: unknown, lang: 'fr' | 'en'): string 
   const fr: Record<RecoveryErrorCode, string> = {
     'unsupported': 'Ce navigateur ne gère pas les passkeys. Utilisez plutôt le fichier de récupération.',
     'prf-unsupported': "Cette passkey ne permet pas le chiffrement nécessaire (extension PRF). Essayez un autre gestionnaire (iCloud, Google, Windows Hello récent, 1Password) ou le fichier de récupération.",
-    'cancelled': 'Opération annulée.',
+    'prf-restore': 'Ce navigateur ne transmet pas le secret de chiffrement de la passkey (extension PRF). Réessayez depuis le navigateur où vous l’avez créée, ou utilisez votre fichier de récupération ou votre phrase de 12 mots.',
+    'authenticator': 'Ce gestionnaire ou cette clé de sécurité ne peut pas créer de passkey Veilix (déverrouillage par code ou biométrie requis). Essayez un autre gestionnaire ou le fichier de récupération.',
+    'origin': 'Le navigateur a refusé la passkey pour ce site. Vérifiez que l’adresse est bien veilix.fr, puis réessayez.',
+    'cancelled': 'Opération annulée, ou aucune passkey Veilix n’est disponible sur cet appareil.',
     'not-found': 'Aucun compte Veilix associé à ce moyen de récupération, ou il a été révoqué.',
     'invalid-file': "Ce fichier n’est pas un fichier de récupération Veilix valide.",
     'corrupted': 'Impossible de déchiffrer\u00a0: le moyen de récupération ne correspond pas.',
@@ -266,7 +391,10 @@ export function recoveryErrorMessage(error: unknown, lang: 'fr' | 'en'): string 
   const en: Record<RecoveryErrorCode, string> = {
     'unsupported': 'This browser does not support passkeys. Use the recovery file instead.',
     'prf-unsupported': 'This passkey cannot provide the required encryption (PRF extension). Try another manager (iCloud, Google, recent Windows Hello, 1Password) or the recovery file.',
-    'cancelled': 'Cancelled.',
+    'prf-restore': 'This browser does not pass on the passkey encryption secret (PRF extension). Try again from the browser where you created it, or use your recovery file or your 12-word phrase.',
+    'authenticator': 'This manager or security key cannot create a Veilix passkey (PIN or biometric unlock required). Try another manager or the recovery file.',
+    'origin': 'The browser refused the passkey for this site. Check that the address is veilix.fr, then try again.',
+    'cancelled': 'Cancelled, or no Veilix passkey is available on this device.',
     'not-found': 'No Veilix account is linked to this recovery method, or it was revoked.',
     'invalid-file': 'This file is not a valid Veilix recovery file.',
     'corrupted': 'Could not decrypt: the recovery method does not match.',

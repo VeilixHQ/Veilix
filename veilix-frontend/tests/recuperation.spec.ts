@@ -4,7 +4,7 @@ import { test, expect, signIn, signInShared, storedKeyIds, API_ORIGIN, SAMPLE_KE
 
 const FULL_KEY_ID = 'b7e4c1d9a2f8e3b6c5d4a7f9e2b1c8d3a6f5e4b7c2d9a8f1e6b3c4d5a2f7e8b9'
 
-type StoredPasskey = { lookup_id: string; sealed_secret: string; public_key: string; public_key_alg: number }
+type StoredPasskey = { lookup_id: string; sealed_secret: string; public_key: string; public_key_alg: number; label?: string }
 
 function fromB64(value: string): Buffer {
   return Buffer.from(value, 'base64url')
@@ -483,4 +483,111 @@ test('à l’inscription, un fichier téléchargé puis une passkey créée rest
   expect(body.additional_recovery?.kind).toBe('file')
   expect(body.additional_recovery?.lookup_id).toBe(file.id)
   expect(pageErrors).toEqual([])
+})
+
+async function servePasskeys(page: Page, unlockStatus = 200) {
+  const state: { stored: StoredPasskey | null; challenges: number } = { stored: null, challenges: 0 }
+  const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }
+  await page.route(`${API_ORIGIN}/**`, async route => {
+    const request = route.request()
+    const path = new URL(request.url()).pathname
+    if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors })
+    const json = (status: number, body: unknown) => route.fulfill({ status, headers: cors, contentType: 'application/json', body: JSON.stringify(body) })
+    if (path === '/recovery' && request.method() === 'POST') {
+      state.stored = request.postDataJSON()
+      return json(201, { id: 1, kind: 'passkey', label: 'Veilix', created_at: '2026-12-01T09:00:00', last_used_at: null, needs_renewal: false })
+    }
+    if (path === '/recovery/challenge') {
+      state.challenges += 1
+      return json(200, { challenge: randomBytes(32).toString('base64url'), expires_in: 300 })
+    }
+    if (path === '/recovery/unlock') return unlockStatus === 200 ? json(200, { kind: 'passkey', sealed_secret: state.stored?.sealed_secret }) : json(unlockStatus, { detail: 'RECOVERY_UNKNOWN' })
+    if (path === '/key/verify') return json(200, { exists: true, plan: 'pro', status: 'active' })
+    return route.fallback()
+  })
+  return state
+}
+
+test('si la seconde demande de passkey est refusée, un bouton permet de la finaliser', async ({ page, api, pageErrors }) => {
+  void api
+  await page.addInitScript(() => {
+    const originalResults = PublicKeyCredential.prototype.getClientExtensionResults
+    PublicKeyCredential.prototype.getClientExtensionResults = function () {
+      const results = originalResults.call(this) as AuthenticationExtensionsClientOutputs & { prf?: unknown }
+      return this.response instanceof AuthenticatorAttestationResponse ? { ...results, prf: { enabled: true } } : results
+    }
+    const originalGet = navigator.credentials.get.bind(navigator.credentials)
+    const seen: unknown[] = []
+    Object.assign(window, { passkeyRequests: seen })
+    let refused = false
+    navigator.credentials.get = async options => {
+      seen.push((options?.publicKey?.allowCredentials ?? []).length)
+      if (!refused) {
+        refused = true
+        throw new DOMException('refusé', 'NotAllowedError')
+      }
+      return originalGet(options)
+    }
+  })
+  await addAuthenticator(page)
+  await signIn(page)
+  await setIdentity(page, FULL_KEY_ID)
+  const state = await servePasskeys(page)
+  await page.goto('/settings?onglet=securite')
+  await page.getByRole('button', { name: 'Ajouter une passkey' }).click()
+  await expect(page.getByText(/Appuyez sur «\u00a0Finaliser la passkey\u00a0»/)).toBeVisible()
+  expect(state.stored).toBeNull()
+  await page.getByRole('button', { name: 'Finaliser la passkey' }).click()
+  await expect(page.getByText('Passkey ajoutée')).toBeVisible()
+  expect(state.stored?.sealed_secret).toMatch(/^vrk1:/)
+  expect(await page.evaluate(() => (window as unknown as { passkeyRequests: number[] }).passkeyRequests)).toEqual([1, 1])
+  await expect(page.getByRole('button', { name: 'Ajouter une passkey' })).toBeVisible()
+  expect(pageErrors).toEqual([])
+})
+
+test('un navigateur qui annonce ne pas gérer PRF ne propose pas de passkey', async ({ page, api, pageErrors }) => {
+  void api
+  await page.addInitScript(() => {
+    Object.defineProperty(PublicKeyCredential, 'getClientCapabilities', { value: async () => ({ 'extension:prf': false }), configurable: true })
+    const create = navigator.credentials.create.bind(navigator.credentials)
+    Object.assign(window, { passkeyCreations: 0 })
+    navigator.credentials.create = async options => {
+      Object.assign(window, { passkeyCreations: (window as unknown as { passkeyCreations: number }).passkeyCreations + 1 })
+      return create(options)
+    }
+  })
+  await signIn(page)
+  await page.goto('/settings?onglet=securite')
+  await expect(page.getByRole('button', { name: 'Ajouter une passkey' })).toBeDisabled()
+  await page.goto('/access?mode=restore')
+  await expect(page.getByRole('button', { name: 'Avec mon fichier de récupération' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Avec ma passkey' })).toHaveCount(0)
+  expect(await page.evaluate(() => (window as unknown as { passkeyCreations: number }).passkeyCreations)).toBe(0)
+  expect(pageErrors).toEqual([])
+})
+
+test('la restauration prépare le challenge dès l’affichage et signale une passkey inconnue au gestionnaire', async ({ page, api, pageErrors }) => {
+  void api
+  await page.addInitScript(() => {
+    const signals: { rpId: string; credentialId: string }[] = []
+    Object.assign(window, { passkeySignals: signals })
+    Object.defineProperty(PublicKeyCredential, 'signalUnknownCredential', { value: async (options: { rpId: string; credentialId: string }) => { signals.push(options) }, configurable: true })
+  })
+  await addAuthenticator(page)
+  await signIn(page)
+  await setIdentity(page, FULL_KEY_ID)
+  const state = await servePasskeys(page, 404)
+  await page.goto('/settings?onglet=securite')
+  await page.getByRole('button', { name: 'Ajouter une passkey' }).click()
+  await expect(page.getByText('Passkey ajoutée')).toBeVisible()
+  expect(state.stored?.label).toMatch(/^Veilix · \d{2}\/\d{2}\/\d{4} \d{2}:\d{2}$/)
+  await setIdentity(page, null)
+  await page.goto('/access?mode=restore')
+  await expect.poll(() => state.challenges).toBe(1)
+  await page.getByRole('button', { name: 'Avec ma passkey' }).click()
+  await expect(page.getByText('Aucun compte Veilix associé à ce moyen de récupération, ou il a été révoqué.')).toBeVisible()
+  const signals = await page.evaluate(() => (window as unknown as { passkeySignals: { rpId: string; credentialId: string }[] }).passkeySignals)
+  expect(signals.map(signal => signal.credentialId)).toEqual([state.stored?.lookup_id])
+  await expect.poll(() => state.challenges).toBe(2)
+  expect(pageErrors.filter(message => !/404/.test(message))).toEqual([])
 })

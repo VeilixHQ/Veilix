@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { test, expect, signIn, API_ORIGIN } from './fixtures'
+import { test, expect, settle, signIn, storedKeyIds, API_ORIGIN } from './fixtures'
 
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }
 const WORDS = [...Array(11).fill('abandon'), 'about']
@@ -53,4 +53,31 @@ test('revenir du paiement par le bouton précédent réactive les boutons', asyn
   await expect(pay).not.toHaveAttribute('aria-busy', 'true')
   await expect(page.locator('.plan__cta button[disabled]')).toHaveCount(0)
   expect(pageErrors).toEqual([])
+})
+
+test('une inscription dont la réponse se perd se termine au second essai sans refus du moyen de récupération', async ({ page, api, pageErrors }) => {
+  void api
+  let registers = 0
+  await page.route(`${API_ORIGIN}/key/register`, route => {
+    registers += 1
+    if (registers === 1) return route.abort('connectionreset')
+    return route.fulfill({ status: 422, headers: CORS, contentType: 'application/json', body: JSON.stringify({ detail: 'RECOVERY_EXISTS' }) })
+  })
+  await answerVerify(page, 200, { exists: true, plan: 'free', status: 'active' })
+  await page.goto('/access?mode=new')
+  await settle(page)
+  await page.getByRole('checkbox', { name: /J’accepte les conditions d’utilisation/ }).check()
+  await page.getByRole('button', { name: 'Créer ma clé' }).click()
+  const more = page.getByRole('button', { name: /Autres options/ })
+  if (await more.isVisible()) await more.click()
+  await page.getByRole('button', { name: /Fichier de récupération/ }).click()
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: /^Télécharger le fichier$/ }).click()
+  await download
+  await page.getByRole('checkbox', { name: /J’ai rangé ce fichier en lieu sûr/ }).check()
+  await page.getByRole('button', { name: 'Continuer' }).click()
+  await expect.poll(() => registers).toBe(1)
+  await expect.poll(async () => (await storedKeyIds(page)).indexedDb).toMatch(/^[0-9a-f]{64}$/)
+  await expect(page.getByText('Ce moyen de récupération a été refusé', { exact: false })).toHaveCount(0)
+  expect(pageErrors.filter(message => !/ERR_CONNECTION_RESET|Failed to fetch|net::/.test(message))).toEqual([])
 })

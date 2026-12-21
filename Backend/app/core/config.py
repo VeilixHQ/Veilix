@@ -152,7 +152,7 @@ if IS_PRODUCTION and not CLIENT_IP_HEADER:
 
 WEBAUTHN_ORIGIN = (os.getenv("WEBAUTHN_ORIGIN", "").strip() or FRONTEND_URL).rstrip("/")
 WEBAUTHN_RP_ID = (os.getenv("WEBAUTHN_RP_ID", "").strip().lower() or (urlsplit(WEBAUTHN_ORIGIN).hostname or "")).rstrip(".")
-WEBAUTHN_CHALLENGE_SECONDS = 120
+WEBAUTHN_CHALLENGE_SECONDS = 300
 _webauthn_host = urlsplit(WEBAUTHN_ORIGIN).hostname or ""
 if not WEBAUTHN_RP_ID or not (_webauthn_host == WEBAUTHN_RP_ID or _webauthn_host.endswith("." + WEBAUTHN_RP_ID)):
     raise RuntimeError("Configuration incohérente : WEBAUTHN_RP_ID doit être le domaine de WEBAUTHN_ORIGIN ou l'un de ses domaines parents.")

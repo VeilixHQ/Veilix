@@ -1,8 +1,8 @@
 'use client'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ApiError, addRecoveryMethod, rotateKey, verifyKey } from '@/lib/api'
+import { ApiError, RecoveryPayload, addRecoveryMethod, rotateKey, verifyKey } from '@/lib/api'
 import { VeilixIdentity, generateIdentity, getDeviceMode, getIdentity, holdSharedSession, saveIdentity } from '@/lib/crypto'
-import { createPasskey, createRecoveryFile, saveFile } from '@/lib/recovery'
+import { PasskeyFinishRequired, RecoveryError, createPasskey, createRecoveryFile, discardRecovery, passkeyLabel, recoveryErrorMessage, saveFile } from '@/lib/recovery'
 import { usePasskeyAvailable } from '@/hooks/usePasskeyAvailable'
 import { APP } from '@/lib/translations-app'
 import type { Lang } from '@/lib/translations'
@@ -49,6 +49,7 @@ export function KeyRotationPanel({ lang, onToast, onRotated, onRecoveryCreated }
   const t = APP[lang].settings
   const common = APP[lang].common
   const canPasskey = usePasskeyAvailable()
+  const [finishing, setFinishing] = useState<(() => Promise<RecoveryPayload>) | null>(null)
   const [step, setStep] = useState<Step>('idle')
   const [busy, setBusy] = useState(false)
   const [identity, setIdentity] = useState<VeilixIdentity | null>(null)
@@ -75,7 +76,7 @@ export function KeyRotationPanel({ lang, onToast, onRotated, onRecoveryCreated }
   }, [unfinished])
 
   function label() {
-    return `Veilix · ${new Date().toLocaleDateString(common.locale)}`
+    return passkeyLabel(common.locale)
   }
 
   const accept = useCallback(async (next: VeilixIdentity) => {
@@ -166,12 +167,26 @@ export function KeyRotationPanel({ lang, onToast, onRotated, onRecoveryCreated }
   async function addPasskey() {
     if (!identity) return
     setBusy(true)
+    let payload: RecoveryPayload | null = null
     try {
-      await addRecoveryMethod(await createPasskey(identity.keyId, label()))
+      payload = finishing ? await finishing() : await createPasskey(identity.keyId, label())
+      setFinishing(null)
+      await addRecoveryMethod(payload)
       onToast(t.newRecoverySaved, 'success')
       finish()
-    } catch {
-      onToast(t.newRecoveryFailed, 'error')
+    } catch (error) {
+      if (error instanceof PasskeyFinishRequired) {
+        setFinishing(() => error.finish)
+        onToast(t.newRecoveryFinishHint, 'info')
+        return
+      }
+      setFinishing(null)
+      if (error instanceof RecoveryError) {
+        onToast(recoveryErrorMessage(error, lang), 'error')
+      } else {
+        discardRecovery(payload)
+        onToast(t.newRecoveryFailed, 'error')
+      }
     } finally {
       setBusy(false)
     }
@@ -273,7 +288,7 @@ export function KeyRotationPanel({ lang, onToast, onRotated, onRecoveryCreated }
           </div>
         ) : (
           <div className="set-actions set-actions--column">
-            <Button variant="primary" size="md" action="key" block onClick={addPasskey} loading={busy} disabled={!canPasskey} title={canPasskey ? undefined : t.newRecoveryNoPasskey}>{t.newRecoveryPasskey}</Button>
+            <Button variant="primary" size="md" action="key" block onClick={addPasskey} loading={busy} disabled={!canPasskey} title={canPasskey ? undefined : t.newRecoveryNoPasskey}>{finishing ? t.newRecoveryFinish : t.newRecoveryPasskey}</Button>
             <Button variant="secondary" size="md" action="download" block onClick={addFile} disabled={busy}>{t.newRecoveryFile}</Button>
             <Button variant="secondary" size="md" action="reveal" block onClick={() => setStep('phrase')} disabled={busy}>{t.newRecoveryPhrase}</Button>
           </div>

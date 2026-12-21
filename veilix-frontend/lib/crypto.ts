@@ -332,21 +332,32 @@ async function getSharedIdentity(): Promise<StoredIdentity | null> {
 }
 
 
+async function readIdentity(): Promise<StoredIdentity | null> {
+  if (getDeviceMode() === 'shared') return getSharedIdentity()
+  const record = await idbGet<Record<string, unknown>>(RECORD_KEY)
+  if (!record || typeof record.keyId !== 'string') return null
+  const stored: StoredIdentity = {
+    keyId: record.keyId,
+    createdAt: typeof record.createdAt === 'number' ? record.createdAt : Date.now(),
+  }
+  if (Object.keys(record).some(field => field !== 'keyId' && field !== 'createdAt')) {
+    await idbSet(RECORD_KEY, stored)
+  }
+  return stored
+}
+
+const IDENTITY_RETRY_MS = 250
+
 export async function getIdentity(): Promise<StoredIdentity | null> {
   try {
-    if (getDeviceMode() === 'shared') return await getSharedIdentity()
-    const record = await idbGet<Record<string, unknown>>(RECORD_KEY)
-    if (!record || typeof record.keyId !== 'string') return null
-    const stored: StoredIdentity = {
-      keyId: record.keyId,
-      createdAt: typeof record.createdAt === 'number' ? record.createdAt : Date.now(),
-    }
-    if (Object.keys(record).some(field => field !== 'keyId' && field !== 'createdAt')) {
-      await idbSet(RECORD_KEY, stored)
-    }
-    return stored
+    return await readIdentity()
   } catch {
-    return null
+    await new Promise(resolve => setTimeout(resolve, IDENTITY_RETRY_MS))
+    try {
+      return await readIdentity()
+    } catch {
+      return null
+    }
   }
 }
 

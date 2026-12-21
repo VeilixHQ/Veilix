@@ -105,6 +105,6 @@ def verify_assertion(public_key: str, alg: int, client_data_raw: bytes, authenti
 
 
 def counter_is_valid(stored: int, received: int) -> bool:
-    if stored == 0 and received == 0:
+    if received == 0:
         return True
     return received > stored

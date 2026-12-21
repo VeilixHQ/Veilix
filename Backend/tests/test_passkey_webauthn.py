@@ -193,6 +193,14 @@ def test_compteur_nul_des_passkeys_synchronisees_accepte(client):
         assert client.post("/recovery/unlock", json=auth.assertion(challenge(client), compteur=0)).status_code == 200
 
 
+def test_compteur_revenu_a_zero_accepte_sans_effacer_le_maximum(client, db):
+    _, auth, _ = enregistrer(client)
+    assert client.post("/recovery/unlock", json=auth.assertion(challenge(client), compteur=5)).status_code == 200
+    assert client.post("/recovery/unlock", json=auth.assertion(challenge(client), compteur=0)).status_code == 200
+    assert db.query(RecoveryMethod).one().sign_count == 5
+    _refus(client, auth.assertion(challenge(client), compteur=4), "PASSKEY_COUNTER")
+
+
 def test_echec_sans_trace_d_utilisation(client):
     cle, auth, _ = enregistrer(client)
     _refus(client, auth.assertion(challenge(client), signataire=Authentificateur("ec")), "PASSKEY_SIGNATURE")

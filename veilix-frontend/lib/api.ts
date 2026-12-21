@@ -481,7 +481,7 @@ export async function pwnedPasswordRange(prefix: string): Promise<string> {
 
 
 export async function getRecoveryChallenge(): Promise<{ challenge: string; expires_in: number }> {
-  const res = await fetch(`${API_URL}/recovery/challenge`, { method: 'POST', headers: { 'Content-Type': 'application/json' } })
+  const res = await fetch(`${API_URL}/recovery/challenge`, { method: 'POST', signal: requestSignal(), headers: { 'Content-Type': 'application/json' } })
   return jsonOrThrow(res, 'Challenge indisponible')
 }
 

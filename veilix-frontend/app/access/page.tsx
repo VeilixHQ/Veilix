@@ -21,7 +21,7 @@ import {
   type VeilixIdentity,
 } from '@/lib/crypto'
 import { ApiError, BetaPhase, BillingInterval, BillingPlan, RecoveryPayload, billing, checkAccessCode, getBetaStatus, getPackAvailability, registerKey, verifyKey } from '@/lib/api'
-import { createPasskey, createRecoveryFile, recoveryErrorMessage, saveFile, unlockWithFile, unlockWithPasskey } from '@/lib/recovery'
+import { PasskeyFinishRequired, createPasskey, createRecoveryFile, discardRecovery, passkeyLabel, prepareRecoveryChallenge, recoveryErrorMessage, saveFile, unlockWithFile, unlockWithPasskey } from '@/lib/recovery'
 import { usePasskeyAvailable } from '@/hooks/usePasskeyAvailable'
 import { goToPayment } from '@/lib/payment'
 import { usePageRestored } from '@/hooks/usePageRestored'
@@ -111,6 +111,10 @@ function AccessContent() {
   const [registered, setRegistered] = useState(false)
   const recoveryFileRef = useRef<{ keyId: string; payload: RecoveryPayload; file: Blob; filename: string } | null>(null)
   const canPasskey = usePasskeyAvailable()
+  const [passkeyFinish, setPasskeyFinish] = useState<(() => Promise<RecoveryPayload>) | null>(null)
+  useEffect(() => {
+    if (step === 'restore' && canPasskey) void prepareRecoveryChallenge()
+  }, [step, canPasskey])
   const restoreFileRef = useRef<HTMLInputElement | null>(null)
   const [publicBetaOpen, setPublicBetaOpen] = useState(false)
   const termsPhase = publicBetaOpen || accessCode.startsWith('VEILIX-PUB') ? 'public' : 'private'
@@ -215,7 +219,7 @@ function AccessContent() {
   }
 
   function recoveryLabel() {
-    return `Veilix · ${new Date().toLocaleDateString(lang === 'fr' ? 'fr-FR' : 'en-GB')}`
+    return passkeyLabel(lang === 'fr' ? 'fr-FR' : 'en-GB')
   }
 
   function continueWith(recovery: RecoveryPayload | null) {
@@ -230,11 +234,18 @@ function AccessContent() {
     if (!identity) return
     setLoading(true)
     try {
-      const recovery = await createPasskey(identity.keyId, recoveryLabel())
+      const recovery = passkeyFinish ? await passkeyFinish() : await createPasskey(identity.keyId, recoveryLabel())
+      setPasskeyFinish(null)
       showToast(lang === 'fr' ? 'Passkey créée' : 'Passkey created', 'success')
       continueWith(recovery)
     } catch (error) {
-      showToast(recoveryErrorMessage(error, lang), 'error')
+      if (error instanceof PasskeyFinishRequired) {
+        setPasskeyFinish(() => error.finish)
+        showToast(t.access.passkeyFinish, 'info')
+      } else {
+        setPasskeyFinish(null)
+        showToast(recoveryErrorMessage(error, lang), 'error')
+      }
     } finally {
       setLoading(false)
     }
@@ -251,18 +262,46 @@ function AccessContent() {
     setFileDownloaded(true)
   }
 
+  async function keyAlreadyRegistered(keyId: string): Promise<boolean> {
+    try {
+      return (await verifyKey(keyId))?.exists === true
+    } catch {
+      return false
+    }
+  }
+
+  async function registerOnce(keyId: string, recovery: RecoveryPayload | null, additional: RecoveryPayload | null): Promise<boolean | null | undefined> {
+    try {
+      const result = await registerKey(keyId, openSignup ? null : accessCode.trim(), needsContact ? contactEmail.trim() : undefined, recovery, additional)
+      return result.recovery_saved
+    } catch (error) {
+      const retryable = !(error instanceof ApiError) || error.status === 422 || error.status >= 500
+      if (retryable && (await keyAlreadyRegistered(keyId))) return undefined
+      throw error
+    }
+  }
+
   async function handleFinalize(recoveryOverride?: RecoveryPayload | null, additionalOverride?: RecoveryPayload | null) {
     if (!identity || (needsContact && !EMAIL_PATTERN.test(contactEmail.trim()))) return
     const recovery = recoveryOverride === undefined ? pendingRecovery : recoveryOverride
     const additional = additionalOverride === undefined ? additionalRecovery : additionalOverride
     setLoading(true)
     try {
-      if (!registered) {
-        const result = await registerKey(identity.keyId, openSignup ? null : accessCode.trim(), needsContact ? contactEmail.trim() : undefined, recovery, additional)
-        await saveIdentity({ keyId: identity.keyId, createdAt: identity.createdAt }, sharedDevice ? 'shared' : 'personal')
+      let recoverySaved: boolean | null | undefined
+      const registeredNow = !registered
+      if (registeredNow) {
+        recoverySaved = await registerOnce(identity.keyId, recovery, additional)
         setRegistered(true)
+      }
+      try {
+        await saveIdentity({ keyId: identity.keyId, createdAt: identity.createdAt }, sharedDevice ? 'shared' : 'personal')
+      } catch {
+        showToast(t.access.keyNotStored, 'error')
+        return
+      }
+      if (registeredNow) {
         showToast(lang === 'fr' ? 'Clé créée avec succès' : 'Key created successfully', 'success')
-        if (recovery && result.recovery_saved === false) {
+        if (recovery && recoverySaved === false) {
           showToast(t.access.recoveryNotSaved, 'warning')
           setRevealed(false)
           setConfirmWords({})
@@ -281,6 +320,8 @@ function AccessContent() {
       router.push(codePhase === 'public' ? '/pricing?paiement=requis' : '/dashboard')
     } catch (error) {
       if (error instanceof ApiError && error.status === 422) {
+        discardRecovery(recovery)
+        discardRecovery(additional)
         showToast(t.access.recoveryRefused, 'error')
         recoveryFileRef.current = null
         setPendingRecovery(null)
@@ -699,9 +740,9 @@ function AccessContent() {
                       : 'Tip: then add a recovery file in settings, in case you lose access to your passkey manager.')}
                 </p>
                 <div className="access-actions">
-                  <BackButton label={t.access.back} onClick={() => setStep('method')} />
+                  <BackButton label={t.access.back} onClick={() => { setPasskeyFinish(null); setStep('method') }} />
                   <Button variant="primary" size="md" action="key" loading={loading} onClick={handlePasskeySetup}>
-                    {lang === 'fr' ? 'Créer la passkey' : 'Create passkey'}
+                    {passkeyFinish ? (lang === 'fr' ? 'Finaliser la passkey' : 'Finish the passkey') : (lang === 'fr' ? 'Créer la passkey' : 'Create passkey')}
                   </Button>
                 </div>
               </div>

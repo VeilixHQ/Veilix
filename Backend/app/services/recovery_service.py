@@ -139,7 +139,7 @@ def _verify_passkey(db: Session, record: RecoveryMethod, body: UnlockRequest) ->
     except webauthn.WebauthnError as error:
         db.rollback()
         raise HTTPException(status_code=401, detail=error.code)
-    record.sign_count = count
+    record.sign_count = max(record.sign_count or 0, count)
 
 
 def unlock(db: Session, body: UnlockRequest) -> RecoveryMethod:
