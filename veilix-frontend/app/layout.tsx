@@ -1,4 +1,4 @@
-import type { Metadata } from 'next'
+import type { Metadata, Viewport } from 'next'
 import { headers } from 'next/headers'
 import { connection } from 'next/server'
 import localFont from 'next/font/local'
@@ -32,6 +32,10 @@ const mono = localFont({
 
 const SITE_URL = 'https://veilix.fr'
 const DESCRIPTION = "Un alias email par site, votre adresse reste privée. Sans mot de passe ni archive de vos e-mails, Open Source, hébergé en Europe. Adresse de contact demandée en bêta."
+
+export const viewport: Viewport = {
+  colorScheme: 'only light',
+}
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),

@@ -50,3 +50,14 @@ test('les pages anglaises déclarent l’anglais dès le HTML serveur', async ({
   await expect(page.locator('html')).toHaveAttribute('lang', 'fr')
   await expect(page.locator('.skip-link')).toHaveText('Aller au contenu')
 })
+
+test('le site impose le thème clair, même quand le navigateur assombrit les pages', async ({ page, api, pageErrors }) => {
+  void api
+  await page.emulateMedia({ colorScheme: 'dark' })
+  for (const path of ['/', '/kit-media', '/en', '/dashboard']) {
+    await page.goto(path)
+    await expect(page.locator('meta[name="color-scheme"]')).toHaveAttribute('content', 'only light')
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)).toMatch(/^(only light|light only)$/)
+  }
+  expect(pageErrors).toEqual([])
+})

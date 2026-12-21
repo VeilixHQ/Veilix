@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 :root {
-  color-scheme: light;
+  color-scheme: only light;
 
   --veil-1: #edf2fb;
   --veil-2: #e2eafc;
