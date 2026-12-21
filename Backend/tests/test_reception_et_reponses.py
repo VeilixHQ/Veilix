@@ -142,7 +142,7 @@ def test_pieces_jointes_trop_lourdes_remplacees_par_une_note(client, emails, ali
 def test_nombre_de_pieces_jointes_limite(client, emails, alias_actif):
     fichiers = [(f"attachment-{i}", (f"f{i}.txt", b"contenu", "text/plain")) for i in range(25)]
     recevoir(client, alias_actif["alias_email"], fichiers=fichiers)
-    assert len(emails[0]["_files"]) == 20
+    assert len(emails[0]["_files"]) == 10
 
 
 @pytest.mark.parametrize("destination", ["boucle@alias.veilix-tests.fr", "x@ALIAS.veilix-tests.fr"])

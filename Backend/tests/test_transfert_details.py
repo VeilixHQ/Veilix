@@ -50,7 +50,7 @@ def test_pied_de_page_avant_la_fin_du_html(client_reel, envois):
     assert html.index("Reçu par Veilix") < html.index("</body>")
 
 
-def test_au_dela_de_vingt_pieces_un_avis_est_ajoute(client_reel, envois):
+def test_au_dela_de_dix_pieces_un_avis_est_ajoute(client_reel, envois):
     alias = creer_alias(client_reel, envois)
     message = base(alias["alias_email"])
     message.set_content("Les photos")
@@ -58,5 +58,5 @@ def test_au_dela_de_vingt_pieces_un_avis_est_ajoute(client_reel, envois):
         message.add_attachment(f"photo {numero}".encode(), maintype="text", subtype="plain", filename=f"note{numero}.txt")
     livrer(alias["alias_email"], message)
     recu = envois.envoyes_a(ADRESSE_REELLE)[-1].message
-    assert len(list(recu.iter_attachments())) == 20
-    assert "3 pièce(s) jointe(s) non transférée(s)" in recu.get_body(("plain",)).get_content()
+    assert len(list(recu.iter_attachments())) == 10
+    assert "13 pièce(s) jointe(s) non transférée(s)" in recu.get_body(("plain",)).get_content()

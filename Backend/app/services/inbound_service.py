@@ -19,7 +19,7 @@ from app.services.destination_service import is_verified
 
 logger = logging.getLogger("veilix.inbound")
 
-MAX_ATTACHMENTS = 20
+MAX_ATTACHMENTS = 10
 UNSUBSCRIBE_URI = re.compile(r"<(https://[!#-;=?-~]{1,1000})>")
 UNSUBSCRIBE_MAX = 2000
 MAX_ATTACHMENTS_BYTES = 14 * 1024 * 1024

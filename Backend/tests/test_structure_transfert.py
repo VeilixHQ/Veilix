@@ -175,3 +175,17 @@ def test_invitation_d_un_autre_organisateur_sans_boutons_de_reponse(client_reel,
     recu = envois.envoyes_a(ADRESSE_REELLE)[-1].message
     assert [partie for partie in recu.walk() if partie.get_content_type() == "text/calendar" and not partie.get_filename()] == []
     assert [partie.get_filename() for partie in recu.iter_attachments()] == ["piece-1.ics"]
+
+
+def test_invitation_gmail_en_double_n_ajoute_pas_de_piece_en_plus(client_reel, envois):
+    alias = creer_alias(client_reel, envois)
+    message = base(alias["alias_email"])
+    message.set_content("Invitation : Point projet")
+    message.add_alternative(INVITATION, subtype="calendar", params={"method": "REQUEST"})
+    message.add_attachment(INVITATION.encode(), maintype="text", subtype="calendar", filename="invite.ics")
+    livrer(alias["alias_email"], message)
+    recu = envois.envoyes_a(ADRESSE_REELLE)[-1].message
+    agendas = [partie for partie in recu.walk() if partie.get_content_type() == "text/calendar" and not partie.get_filename()]
+    assert len(agendas) == 1
+    assert agendas[0].get_param("method") == "REQUEST"
+    assert [partie.get_filename() for partie in recu.iter_attachments()] == ["invite.ics"]

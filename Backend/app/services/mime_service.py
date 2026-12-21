@@ -146,13 +146,18 @@ def build_mime(data: dict, files: list | None = None) -> bytes:
     message.set_content(data.get("text") or "")
     if data.get("html"):
         message.add_alternative(data["html"], subtype="html")
-    for kind, item in files or []:
+    duplicates = set()
+    for position, (kind, item) in enumerate(files or []):
         method = getattr(item, "method", None)
         if kind == "attachment" and method and _content_type(item[2]) == ("text", "calendar"):
             message.add_alternative(item[1].decode("utf-8", "replace"), subtype="calendar", params={"method": method})
+            if any(other is not item and other[1] == item[1] and not getattr(other, "method", None) for _, other in files):
+                duplicates.add(position)
     inline = [item for kind, item in files or [] if kind == "inline" and getattr(item, "content_id", None)]
     html_part = message.get_body(("html",)) if inline and data.get("html") else None
-    for kind, item in files or []:
+    for position, (kind, item) in enumerate(files or []):
+        if position in duplicates:
+            continue
         name, content, content_type = item
         maintype, subtype = _content_type(content_type)
         if html_part is not None and kind == "inline" and getattr(item, "content_id", None):
