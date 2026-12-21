@@ -230,3 +230,20 @@ test('sans l’option, aucune demande d’adresse courte n’est envoyée', asyn
   const body = api.calls.find(call => call.method === 'POST' && call.path === '/alias')?.body as Record<string, unknown>
   expect(body).not.toHaveProperty('short')
 })
+
+test('sur mobile, ouvrir le menu du compte ferme le menu de navigation', async ({ page, api, pageErrors }) => {
+  void api
+  await page.setViewportSize({ width: 390, height: 844 })
+  await signIn(page)
+  await page.goto('/dashboard')
+  await page.getByRole('button', { name: 'Ouvrir le menu' }).click()
+  await expect(page.locator('.site-nav__sheet')).toBeVisible()
+  await page.getByRole('button', { name: 'Mon compte' }).click()
+  await expect(page.locator('.site-nav__sheet')).toHaveCount(0)
+  await expect(page.getByRole('menuitem', { name: 'Se déconnecter' })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: 'Se déconnecter' })).toBeInViewport()
+  await page.getByRole('button', { name: 'Ouvrir le menu' }).click()
+  await expect(page.locator('.site-nav__sheet')).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: 'Se déconnecter' })).toHaveCount(0)
+  expect(pageErrors).toEqual([])
+})

@@ -145,12 +145,12 @@ export function SiteNav({ t, lang, setLang, mode = 'public', showLang = true, ri
   useEffect(() => {
     if (!menuOpen) return
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenuOpen(false) }
-    const onDown = (e: MouseEvent) => { if (headerRef.current && !headerRef.current.contains(e.target as Node)) setMenuOpen(false) }
+    const onDown = (e: PointerEvent) => { if (headerRef.current && !headerRef.current.contains(e.target as Node)) setMenuOpen(false) }
     document.addEventListener('keydown', onKey)
-    document.addEventListener('mousedown', onDown)
+    document.addEventListener('pointerdown', onDown)
     return () => {
       document.removeEventListener('keydown', onKey)
-      document.removeEventListener('mousedown', onDown)
+      document.removeEventListener('pointerdown', onDown)
     }
   }, [menuOpen])
 
@@ -193,7 +193,7 @@ export function SiteNav({ t, lang, setLang, mode = 'public', showLang = true, ri
             </>
           )}
           {mode === 'auth' && <BackButton href={localizedHref('/', lang)} size="sm" label={t.nav.back} />}
-          {mode === 'app' && rightSlot}
+          {mode === 'app' && rightSlot && <div className="site-nav__slot" onClickCapture={() => setMenuOpen(false)}>{rightSlot}</div>}
           {hasSheet && (
             <button
               type="button"

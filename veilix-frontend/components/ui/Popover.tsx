@@ -25,7 +25,7 @@ export function Popover({ trigger, children, align = 'end', role = 'menu', label
 
   useEffect(() => {
     if (!open) return
-    const onDown = (e: MouseEvent) => { if (wrap.current && !wrap.current.contains(e.target as Node)) close(false) }
+    const onDown = (e: PointerEvent) => { if (wrap.current && !wrap.current.contains(e.target as Node)) close(false) }
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') { e.preventDefault(); close() }
       if (role === 'menu' && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
@@ -37,11 +37,11 @@ export function Popover({ trigger, children, align = 'end', role = 'menu', label
         items[next].focus()
       }
     }
-    document.addEventListener('mousedown', onDown)
+    document.addEventListener('pointerdown', onDown)
     document.addEventListener('keydown', onKey)
     requestAnimationFrame(() => panel.current?.querySelector<HTMLElement>('[role="menuitem"], a, button, input')?.focus())
     return () => {
-      document.removeEventListener('mousedown', onDown)
+      document.removeEventListener('pointerdown', onDown)
       document.removeEventListener('keydown', onKey)
     }
   }, [open, close, role])
