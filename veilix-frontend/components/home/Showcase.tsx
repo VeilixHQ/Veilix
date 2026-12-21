@@ -89,9 +89,12 @@ export function Showcase({ lang, startHref, startLabel }: { lang: Lang; startHre
   }
 
   function copy(alias: Alias) {
-    navigator.clipboard?.writeText(alias.alias_email).catch(ignore)
-    setCopied(alias.id)
-    later(() => setCopied(current => (current === alias.id ? null : current)), 1600)
+    const writing = navigator.clipboard?.writeText(alias.alias_email)
+    if (!writing) return
+    writing.then(() => {
+      setCopied(alias.id)
+      later(() => setCopied(current => (current === alias.id ? null : current)), 1600)
+    }, ignore)
   }
 
   function reset() {

@@ -29,6 +29,7 @@ import { useSignupOpen } from '@/hooks/useSignupOpen'
 import { T } from '@/lib/translations'
 import { EMAIL_PATTERN, betaRhythm, betaRights, betaTerms } from '@/lib/beta'
 import { useLang } from '@/hooks/useLang'
+import { useInAppBrowser } from '@/lib/inapp'
 
 type Step = 'choice' | 'open' | 'code' | 'generating' | 'method' | 'passkey' | 'file' | 'reveal' | 'confirm' | 'contact' | 'restore'
 type PlanChoice = 'pro-yearly' | 'pro-monthly' | 'pack'
@@ -103,6 +104,8 @@ function AccessContent() {
   const [checkingCode, setCheckingCode] = useState(false)
   const [restoreWords, setRestoreWords] = useState<string[]>(Array(12).fill(''))
   const restoreInputRefs = useRef<(HTMLInputElement | null)[]>([])
+  const backspaceHandled = useRef(false)
+  const boundInputs = useRef(new WeakSet<HTMLInputElement>())
   const [loading, setLoading] = useState(false)
   const [pendingRecovery, setPendingRecovery] = useState<RecoveryPayload | null>(null)
   const [additionalRecovery, setAdditionalRecovery] = useState<RecoveryPayload | null>(null)
@@ -111,6 +114,7 @@ function AccessContent() {
   const [registered, setRegistered] = useState(false)
   const recoveryFileRef = useRef<{ keyId: string; payload: RecoveryPayload; file: Blob; filename: string } | null>(null)
   const canPasskey = usePasskeyAvailable()
+  const inApp = useInAppBrowser()
   const [passkeyFinish, setPasskeyFinish] = useState<(() => Promise<RecoveryPayload>) | null>(null)
   useEffect(() => {
     if (step === 'restore' && canPasskey) void prepareRecoveryChallenge()
@@ -462,8 +466,25 @@ function AccessContent() {
     if (words.length > 1) fillWords(0, words)
   }
 
+  function handleWordBeforeInput(index: number, e: InputEvent) {
+    const input = e.currentTarget as HTMLInputElement
+    if (e.inputType === 'deleteContentBackward' && !input.value && index > 0 && !backspaceHandled.current) {
+      e.preventDefault()
+      restoreInputRefs.current[index - 1]?.focus()
+    }
+  }
+
+  function bindWordInput(index: number, el: HTMLInputElement | null) {
+    restoreInputRefs.current[index] = el
+    if (!el || boundInputs.current.has(el)) return
+    boundInputs.current.add(el)
+    el.addEventListener('beforeinput', e => handleWordBeforeInput(index, e as InputEvent))
+  }
+
   function handleWordKeyDown(index: number, e: React.KeyboardEvent<HTMLInputElement>) {
     if (e.key === 'Backspace' && !restoreWords[index] && index > 0) {
+      backspaceHandled.current = true
+      setTimeout(() => { backspaceHandled.current = false }, 0)
       restoreInputRefs.current[index - 1]?.focus()
     } else if (e.key === 'ArrowRight' && index < 11) {
       restoreInputRefs.current[index + 1]?.focus()
@@ -697,7 +718,11 @@ function AccessContent() {
                       {option.badge && <span className="access-option__badge">{option.badge}</span>}
                     </span>
                     <span className="access-option__text">
-                      {option.disabled ? (lang === 'fr' ? 'Indisponible dans ce navigateur.' : 'Not available in this browser.') : option.text}
+                      {option.disabled
+                        ? inApp
+                          ? (lang === 'fr' ? 'Indisponible dans le navigateur de cette application. Ouvrez veilix.fr dans Safari ou Chrome pour utiliser une passkey.' : 'Not available in this app’s browser. Open veilix.fr in Safari or Chrome to use a passkey.')
+                          : (lang === 'fr' ? 'Indisponible dans ce navigateur.' : 'Not available in this browser.')
+                        : option.text}
                     </span>
                     {!option.disabled && option.detail && <span className="access-option__detail">{option.detail}</span>}
                   </button>
@@ -915,7 +940,7 @@ function AccessContent() {
                   <Button variant="secondary" size="md" action="upload" block disabled={loading} onClick={() => restoreFileRef.current?.click()}>
                     {lang === 'fr' ? 'Avec mon fichier de récupération' : 'With my recovery file'}
                   </Button>
-                  <input ref={restoreFileRef} type="file" accept=".json,application/json" className="sr-only" tabIndex={-1} aria-hidden onChange={e => handleFileRestore(e.target.files?.[0])} />
+                  <input ref={restoreFileRef} type="file" accept=".json,application/json,text/plain,application/octet-stream" className="sr-only" tabIndex={-1} aria-hidden onChange={e => handleFileRestore(e.target.files?.[0])} />
                 </div>
                 <Notice title={t.access.restoreWhyTitle}>
                   {t.access.restoreWhy}
@@ -958,7 +983,7 @@ function AccessContent() {
                       <label className="seed__index" htmlFor={`restore-word-${i}`}>{i + 1}</label>
                       <input
                         id={`restore-word-${i}`}
-                        ref={el => { restoreInputRefs.current[i] = el }}
+                        ref={el => bindWordInput(i, el)}
                         className="seed__input"
                         value={word}
                         onChange={e => handleWordChange(i, e.target.value)}

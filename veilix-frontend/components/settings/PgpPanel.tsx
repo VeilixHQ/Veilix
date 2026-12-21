@@ -7,6 +7,7 @@ import { PackUpsell, isPack } from './shared'
 import { Button, DeleteButton, Switch } from '@/components/ui'
 import { useConfirm } from '@/components/app/Confirm'
 import { APP } from '@/lib/translations-app'
+import { parseServerDate } from '@/lib/dates'
 
 export function PgpPanel({ lang, plan, onToast }: { lang: Lang; plan: string; onToast: (message: string, type: 'success' | 'error' | 'info') => void }) {
   const t = FT[lang].settings
@@ -78,7 +79,7 @@ export function PgpPanel({ lang, plan, onToast }: { lang: Lang; plan: string; on
               {status.expires_at && (
                 <div className="set-dl__row">
                   <dt>{t.pgpExpires}</dt>
-                  <dd>{new Date(status.expires_at).toLocaleDateString(lang === 'fr' ? 'fr-FR' : 'en-GB')}</dd>
+                  <dd>{parseServerDate(status.expires_at).toLocaleDateString(lang === 'fr' ? 'fr-FR' : 'en-GB')}</dd>
                 </div>
               )}
             </dl>

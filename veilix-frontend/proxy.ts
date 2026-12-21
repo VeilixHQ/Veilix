@@ -8,7 +8,12 @@ function apiOrigin(): string {
   }
 }
 
-function buildContentSecurityPolicy(nonce: string, isDev: boolean): string {
+function loopback(host: string | null): boolean {
+  const name = (host ?? '').replace(/:\d+$/, '').replace(/^\[|\]$/g, '').toLowerCase()
+  return name === 'localhost' || name === '127.0.0.1' || name === '::1'
+}
+
+function buildContentSecurityPolicy(nonce: string, isDev: boolean, local = false): string {
   const connectSources = ["'self'", apiOrigin()]
   if (isDev) {
     connectSources.push('ws://localhost:*', 'ws://127.0.0.1:*')
@@ -31,7 +36,7 @@ function buildContentSecurityPolicy(nonce: string, isDev: boolean): string {
     "form-action 'self'",
     "frame-ancestors 'none'",
   ]
-  if (!isDev) {
+  if (!isDev && !local) {
     directives.push('upgrade-insecure-requests')
   }
   return directives.join('; ')
@@ -39,7 +44,7 @@ function buildContentSecurityPolicy(nonce: string, isDev: boolean): string {
 
 export function proxy(request: NextRequest) {
   const nonce = Buffer.from(crypto.randomUUID()).toString('base64')
-  const contentSecurityPolicy = buildContentSecurityPolicy(nonce, process.env.NODE_ENV === 'development')
+  const contentSecurityPolicy = buildContentSecurityPolicy(nonce, process.env.NODE_ENV === 'development', loopback(request.headers.get('host')))
 
   const requestHeaders = new Headers(request.headers)
   requestHeaders.set('x-nonce', nonce)

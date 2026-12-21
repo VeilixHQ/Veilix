@@ -605,7 +605,7 @@ def test_reponse_trop_lourde_jamais_inspectee(client_stalwart, stalwart, alias, 
     pieces = [(f"photo{numero}.jpg", b"\xff\xd8\xff" + os.urandom(8 * 1024 * 1024), "image/jpeg") for numero in range(2)]
     reponse = _reponse_avec_pieces(smtp, stalwart, alias, pieces)
     assert reponse.pieces() == {}
-    assert "taille supérieure à 15 Mo" in reponse.texte()
+    assert "taille supérieure à 14 Mo" in reponse.texte()
     assert "Bonjour, voici la facture." in reponse.texte()
 
 

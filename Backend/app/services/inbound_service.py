@@ -3,8 +3,9 @@ import hmac
 import html as html_lib
 import logging
 import re
+from datetime import datetime, timedelta, timezone
 from dataclasses import dataclass, field
-from email.utils import formataddr, make_msgid, parseaddr
+from email.utils import format_datetime, formataddr, make_msgid, parseaddr, parsedate_to_datetime
 
 from sqlalchemy.orm import Session, object_session
 
@@ -21,12 +22,14 @@ logger = logging.getLogger("veilix.inbound")
 MAX_ATTACHMENTS = 20
 UNSUBSCRIBE_URI = re.compile(r"<(https://[!#-;=?-~]{1,1000})>")
 UNSUBSCRIBE_MAX = 2000
-MAX_ATTACHMENTS_BYTES = 15 * 1024 * 1024
+MAX_ATTACHMENTS_BYTES = 14 * 1024 * 1024
 MAX_RECEIVED_HEADERS = 30
 HOUR_SECONDS = 3600
 DAY_SECONDS = 24 * 3600
 WEEK_SECONDS = 7 * DAY_SECONDS
-OVERSIZE_NOTICE = "[Veilix] Pièces jointes non transférées (taille supérieure à 15 Mo)."
+OVERSIZE_NOTICE = "[Veilix] Pièces jointes non transférées (taille supérieure à 14 Mo)."
+TOO_MANY_NOTICE = "[Veilix] {count} pièce(s) jointe(s) non transférée(s) : un message transféré en contient au plus 20 / {count} attachment(s) not forwarded: a forwarded message holds at most 20."
+DATE_FUTURE_SLACK = timedelta(days=1)
 REFUSED_NOTICE = "[Veilix] Pièces jointes non transférées (refusées par le service d'envoi)."
 EMPTY_BODY_NOTICE = "[Veilix] Ce message ne contient pas de texte."
 ATTACHMENT_ONLY_NOTICE = "[Veilix] Ce message ne contient pas de texte : son contenu se trouve en pièce jointe."
@@ -189,7 +192,24 @@ def _inline(item: tuple, html: str) -> bool:
     return bool(content_id) and item[2].lower().startswith("image/") and f"cid:{content_id.lower()}" in html
 
 
-def _content(text: str, html: str, attachments: list[tuple[str, bytes, str]], data: dict, oversized: bool = False) -> list:
+def original_date(headers: list[tuple[str, str]]) -> str | None:
+    value = next((value for key, value in headers if key.strip().lower() == "date"), None)
+    if not value:
+        return None
+    try:
+        moment = parsedate_to_datetime(value.strip())
+    except (TypeError, ValueError, IndexError, OverflowError):
+        return None
+    if moment is None:
+        return None
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=timezone.utc)
+    if moment > datetime.now(timezone.utc) + DATE_FUTURE_SLACK:
+        return None
+    return format_datetime(moment)
+
+
+def _content(text: str, html: str, attachments: list[tuple[str, bytes, str]], data: dict, oversized: bool = False, dropped: int = 0) -> list:
     kept = attachments[:MAX_ATTACHMENTS]
     blocked = [item[0] for item in kept if _blocked_format(item[0])]
     kept = [item for item in kept if not _blocked_format(item[0])]
@@ -198,6 +218,10 @@ def _content(text: str, html: str, attachments: list[tuple[str, bytes, str]], da
     data["text"] = text or ""
     if html:
         data["html"] = html
+        if not data["text"].strip():
+            data["text"] = privacy.html_to_text(html)
+    if dropped:
+        _with_notice(data, TOO_MANY_NOTICE.format(count=dropped))
     if blocked:
         _with_blocked_notice(data, blocked)
     if oversized or _oversized(kept):
@@ -513,7 +537,10 @@ def _relay(db: Session, alias: Alias, destination: str, sender: str, message: In
     if reply_address:
         original_id = mime_service.clean_message_id(sender_auth.message_id(message.headers))
         _thread(data, reply_service.forward_thread(db, alias, sender, original_id, outbound_id))
-    files = _content(message.text, message.html, attachments, data)
+    date = original_date(message.headers)
+    if date:
+        data["_date"] = date
+    files = _content(message.text, message.html, attachments, data, dropped=max(0, len(message.attachments) - MAX_ATTACHMENTS))
     if leak_alert:
         _with_notice(data, leak_service.NOTICE.format(domain=leaked_from))
     if not reply_allowed:
@@ -598,7 +625,8 @@ def _reply(db: Session, token: str, sender: str, message: InboundMessage) -> dic
     html_source, signed_html = privacy.without_signatures(action_service.strip_links(message.html))
     signed = signed or signed_text or signed_html
     html, fallback = scrubber.html(html_source)
-    files = _content(scrubber.text(text) or fallback, html, attachments, data, oversized)
+    dropped = 0 if oversized else max(0, len(message.attachments) - MAX_ATTACHMENTS)
+    files = _content(scrubber.text(text) or fallback, html, attachments, data, oversized, dropped)
     if removed or unverifiable:
         _with_notice(data, REMOVED_ATTACHMENT_NOTICE)
         logger.warning("Réponse : pièce(s) jointe(s) retirée(s) : %d contenant l'adresse réelle du titulaire, %d impossible(s) à vérifier.", len(removed), len(unverifiable))

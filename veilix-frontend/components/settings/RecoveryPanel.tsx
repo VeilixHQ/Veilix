@@ -10,6 +10,7 @@ import { Button, DeleteButton } from '@/components/ui'
 import { formatDate } from '@/lib/beta'
 import { useConfirm } from '@/components/app/Confirm'
 import { APP } from '@/lib/translations-app'
+import { parseServerDate } from '@/lib/dates'
 
 const RECOVERY_LIMIT = 10
 
@@ -153,9 +154,10 @@ export function RecoveryPanel({ lang, onToast }: { lang: Lang; onToast: (message
       <h2 className="ui-h3 set-title">{t.title}</h2>
       <p className="set-desc">{t.desc}</p>
       <div className="set-actions set-actions--spaced">
-        <Button variant="primary" size="sm" action="key" type="button" onClick={addPasskey} disabled={busy || !canPasskey} title={canPasskey ? undefined : t.noPasskey}>{finishing ? t.finishPasskey : t.addPasskey}</Button>
+        <Button variant="primary" size="sm" action="key" type="button" onClick={addPasskey} disabled={busy || !canPasskey}>{finishing ? t.finishPasskey : t.addPasskey}</Button>
         <Button variant="secondary" size="sm" action="download" type="button" onClick={addFile} disabled={busy}>{t.addFile}</Button>
       </div>
+      {!canPasskey && <p className="set-muted set-muted--spaced">{t.noPasskey}</p>}
       {methods === null ? (
         <p role="status" className="set-muted set-muted--spaced">{t.loading}</p>
       ) : methods.length === 0 ? (
@@ -167,8 +169,8 @@ export function RecoveryPanel({ lang, onToast }: { lang: Lang; onToast: (message
               <div className="set-list__main">
                 <div className="set-list__name">{method.kind === 'passkey' ? t.passkey : t.file}{method.label ? ` (${method.label})` : ''}</div>
                 <div className="set-list__meta">
-                  {t.created} {new Date(method.created_at).toLocaleDateString(locale)}
-                  {method.last_used_at ? `, ${t.used} ${new Date(method.last_used_at).toLocaleDateString(locale)}` : ''}
+                  {t.created} {parseServerDate(method.created_at).toLocaleDateString(locale)}
+                  {method.last_used_at ? `, ${t.used} ${parseServerDate(method.last_used_at).toLocaleDateString(locale)}` : ''}
                 </div>
                 {method.needs_renewal && <div className="set-list__meta" data-tone="warn">{method.renewal_deadline ? t.renewBefore(formatDate(method.renewal_deadline, lang)) : t.renew}</div>}
               </div>

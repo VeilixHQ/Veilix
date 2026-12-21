@@ -14,6 +14,7 @@ test('une limite de débit pendant la restauration affiche un message clair', as
   void api
   await answerVerify(page, 429, { detail: 'Too many requests' })
   await page.goto('/access?mode=restore')
+  await settle(page)
   for (const [index, word] of WORDS.entries()) await page.locator(`#restore-word-${index}`).fill(word)
   await page.getByRole('button', { name: 'Restaurer' }).click()
   await expect(page.getByText('Trop de tentatives depuis ce réseau. Patientez une minute puis réessayez.')).toBeVisible()
@@ -35,6 +36,7 @@ test('une clé supprimée ailleurs renvoie vers la restauration avec une explica
 test('la phrase saisie d’un bloc dans le champ de collage remplit les 12 mots', async ({ page, api, pageErrors }) => {
   void api
   await page.goto('/access?mode=restore')
+  await settle(page)
   await page.getByRole('textbox', { name: 'Coller votre phrase de 12 mots ici…' }).fill(WORDS.join(' '))
   for (const [index, word] of WORDS.entries()) await expect(page.locator(`#restore-word-${index}`)).toHaveValue(word)
   expect(pageErrors).toEqual([])

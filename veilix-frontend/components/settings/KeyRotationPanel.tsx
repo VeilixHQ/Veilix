@@ -288,9 +288,10 @@ export function KeyRotationPanel({ lang, onToast, onRotated, onRecoveryCreated }
           </div>
         ) : (
           <div className="set-actions set-actions--column">
-            <Button variant="primary" size="md" action="key" block onClick={addPasskey} loading={busy} disabled={!canPasskey} title={canPasskey ? undefined : t.newRecoveryNoPasskey}>{finishing ? t.newRecoveryFinish : t.newRecoveryPasskey}</Button>
+            <Button variant="primary" size="md" action="key" block onClick={addPasskey} loading={busy} disabled={!canPasskey}>{finishing ? t.newRecoveryFinish : t.newRecoveryPasskey}</Button>
             <Button variant="secondary" size="md" action="download" block onClick={addFile} disabled={busy}>{t.newRecoveryFile}</Button>
             <Button variant="secondary" size="md" action="reveal" block onClick={() => setStep('phrase')} disabled={busy}>{t.newRecoveryPhrase}</Button>
+            {!canPasskey && <p className="set-muted">{t.newRecoveryNoPasskey}</p>}
           </div>
         )}
       </Dialog>

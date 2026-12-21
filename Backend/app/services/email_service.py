@@ -57,8 +57,9 @@ SEPARATOR = "\n\n--\n\n"
 SUPPORT_ADDRESS = "Veilix <support@veilix.fr>"
 
 
-def _send_text(to_email: str, subject: str, text: str) -> None:
+def _send_text(to_email: str, subject: str, text: str, headers: dict | None = None) -> None:
     send_message({
+        **(headers or {}),
         "from":                       _noreply(),
         "to":                         to_email,
         "subject":                    subject,
@@ -212,7 +213,7 @@ def send_beta_closing(to_email: str, phase: str, launch_at: datetime | None = No
     ))
 
 
-def send_launch_waitlist(to_email: str, launch_at: datetime | None, leave_url: str) -> None:
+def send_launch_waitlist(to_email: str, launch_at: datetime | None, leave_url: str, one_click_url: str | None = None) -> None:
     when = f"le {day_fr(launch_at)}" if launch_at else "très bientôt"
     when_en = f"on {day_en(launch_at)}" if launch_at else "very soon"
     _send_text(to_email, "Vous serez prévenu du lancement de Veilix", _bilingual(
@@ -224,7 +225,7 @@ def send_launch_waitlist(to_email: str, launch_at: datetime | None, leave_url: s
         f"Veilix opens {when_en}. We will write to you that day, only once, and your address will then be erased from the list. "
         "Until then, it stays encrypted and is used for nothing else.\n\n"
         f"To leave the list at any time:\n{leave_url}",
-    ))
+    ), {"h:List-Unsubscribe": f"<{one_click_url}>", "h:List-Unsubscribe-Post": "List-Unsubscribe=One-Click"} if one_click_url else None)
 
 
 def send_launch_confirm(to_email: str, confirm_url: str) -> None:

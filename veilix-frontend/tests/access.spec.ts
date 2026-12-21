@@ -40,7 +40,8 @@ test('la création de clé mène au choix du moyen de récupération puis aux 12
   await expect(page.locator('.seed__word')).toHaveCount(12)
 })
 
-test('coller 12 mots remplit toute la grille de restauration', async ({ page, api }) => {
+test('coller 12 mots remplit toute la grille de restauration', async ({ page, api, browserName }) => {
+  test.skip(browserName === 'firefox', 'Firefox ignore le contenu d’un collage simulé, le champ de collage est testé à part')
   void api
   await page.goto('/access?mode=restore')
   await settle(page)
@@ -143,7 +144,8 @@ test('une inscription refusée faute de place pour l’heure s’explique en ang
   await expect(page.getByText('Too many signups right now. Try again in an hour.')).toBeVisible()
 })
 
-test('la reconnexion explique l’absence d’e-mail et l’usage d’une passkey sur téléphone', async ({ page, api, pageErrors }) => {
+test('la reconnexion explique l’absence d’e-mail et l’usage d’une passkey sur téléphone', async ({ page, api, pageErrors, browserName }) => {
+  test.skip(browserName === 'webkit', 'WebKit sous Linux n’a pas de passkeys, l’explication dépend de leur présence')
   void api
   await page.goto('/access?mode=restore')
   const notice = page.locator('.access-stack').getByText('Pourquoi pas d’e\u2011mail\u00a0?')

@@ -234,7 +234,7 @@ def encrypted_mime(data: dict, files: list, cert, protect_headers: bool = True) 
         "To": data.get("to"),
         "Subject": data.get("subject"),
         "Reply-To": data.get("h:Reply-To"),
-        "Date": formatdate(localtime=False),
+        "Date": data.get("_date") or formatdate(localtime=False),
         "Message-Id": data.get("h:Message-Id") or make_msgid(domain=mime_service.message_id_domain(data.get("from"))),
         "X-Veilix-Hops": data.get("h:X-Veilix-Hops"),
         "X-Auto-Response-Suppress": data.get("h:X-Auto-Response-Suppress"),

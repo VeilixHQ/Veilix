@@ -54,7 +54,7 @@ export default function Contact() {
           </dl>
         </section>
 
-        {!sent ? (
+        {sent && <Notice tone="info" title={pt.sentTitle} role="status">{pt.sentDesc}</Notice>}
           <section className="doc-card">
             <h2 className="doc-card__title">{pt.formTitle}</h2>
             <form onSubmit={handleSubmit} className="contact-form">
@@ -63,9 +63,6 @@ export default function Contact() {
               <Button type="submit" action="send" block size="lg">{pt.send}</Button>
             </form>
           </section>
-        ) : (
-          <Notice tone="ok" title={pt.sentTitle} role="status">{pt.sentDesc}</Notice>
-        )}
       </ContentShell>
   )
 }

@@ -126,7 +126,7 @@ def build_mime(data: dict, files: list | None = None) -> bytes:
     message["From"] = _sender(data["from"])
     message["To"] = _ascii_domain(data["to"])
     message["Subject"] = data.get("subject") or ""
-    message["Date"] = formatdate()
+    message["Date"] = data.get("_date") or formatdate()
     message["Message-ID"] = data.get("h:Message-Id") or make_msgid(domain=message_id_domain(data["from"]))
     message["MIME-Version"] = "1.0"
     for key, value in data.items():

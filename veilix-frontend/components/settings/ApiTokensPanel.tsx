@@ -7,6 +7,7 @@ import { CopyButton, PackUpsell, isPack } from './shared'
 import { Button, DeleteButton, Notice } from '@/components/ui'
 import { useConfirm } from '@/components/app/Confirm'
 import { APP } from '@/lib/translations-app'
+import { parseServerDate } from '@/lib/dates'
 
 export function ApiTokensPanel({ lang, plan, apiUrl, onToast }: { lang: Lang; plan: string; apiUrl: string; onToast: (message: string, type: 'success' | 'error' | 'info') => void }) {
   const t = FT[lang].settings
@@ -55,7 +56,7 @@ export function ApiTokensPanel({ lang, plan, apiUrl, onToast }: { lang: Lang; pl
     }
   }
 
-  const formatDay = (value: string) => new Date(value).toLocaleDateString(lang === 'fr' ? 'fr-FR' : 'en-GB')
+  const formatDay = (value: string) => parseServerDate(value).toLocaleDateString(lang === 'fr' ? 'fr-FR' : 'en-GB')
 
   const example = `curl ${apiUrl}/alias \\\n  -H "Authorization: Bearer vlx_..."`
 
@@ -92,7 +93,7 @@ export function ApiTokensPanel({ lang, plan, apiUrl, onToast }: { lang: Lang; pl
             <li key={token.id}>
               <div className="set-list__main">
                 <div className="set-list__name">{token.name}</div>
-                <div className="set-list__meta"><span className="set-list__meta--mono">{token.prefix}…</span>, {lang === 'fr' ? 'créé le' : 'created'} {formatDay(token.created_at)}, {new Date(token.expires_at) <= new Date() ? t.apiExpired : `${t.apiExpires} ${formatDay(token.expires_at)}`}, {token.last_used_on ? `${t.apiLastUsed} ${formatDay(token.last_used_on)}` : t.apiNeverUsed}</div>
+                <div className="set-list__meta"><span className="set-list__meta--mono">{token.prefix}…</span>, {lang === 'fr' ? 'créé le' : 'created'} {formatDay(token.created_at)}, {parseServerDate(token.expires_at) <= new Date() ? t.apiExpired : `${t.apiExpires} ${formatDay(token.expires_at)}`}, {token.last_used_on ? `${t.apiLastUsed} ${formatDay(token.last_used_on)}` : t.apiNeverUsed}</div>
               </div>
               <DeleteButton size="sm" label={t.apiRevoke} openWidth={150} onClick={() => revoke(token)} />
             </li>
