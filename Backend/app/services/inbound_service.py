@@ -28,7 +28,7 @@ HOUR_SECONDS = 3600
 DAY_SECONDS = 24 * 3600
 WEEK_SECONDS = 7 * DAY_SECONDS
 OVERSIZE_NOTICE = "[Veilix] Pièces jointes non transférées (taille supérieure à 14 Mo)."
-TOO_MANY_NOTICE = "[Veilix] {count} pièce(s) jointe(s) non transférée(s) : un message transféré en contient au plus 20 / {count} attachment(s) not forwarded: a forwarded message holds at most 20."
+TOO_MANY_NOTICE = "[Veilix] {count} pièce(s) jointe(s) non transférée(s) : un message transféré en contient au plus {limit} / {count} attachment(s) not forwarded: a forwarded message holds at most {limit}."
 DATE_FUTURE_SLACK = timedelta(days=1)
 REFUSED_NOTICE = "[Veilix] Pièces jointes non transférées (refusées par le service d'envoi)."
 EMPTY_BODY_NOTICE = "[Veilix] Ce message ne contient pas de texte."
@@ -221,7 +221,7 @@ def _content(text: str, html: str, attachments: list[tuple[str, bytes, str]], da
         if not data["text"].strip():
             data["text"] = privacy.html_to_text(html)
     if dropped:
-        _with_notice(data, TOO_MANY_NOTICE.format(count=dropped))
+        _with_notice(data, TOO_MANY_NOTICE.format(count=dropped, limit=MAX_ATTACHMENTS))
     if blocked:
         _with_blocked_notice(data, blocked)
     if oversized or _oversized(kept):

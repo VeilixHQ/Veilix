@@ -59,4 +59,4 @@ def test_au_dela_de_dix_pieces_un_avis_est_ajoute(client_reel, envois):
     livrer(alias["alias_email"], message)
     recu = envois.envoyes_a(ADRESSE_REELLE)[-1].message
     assert len(list(recu.iter_attachments())) == 10
-    assert "13 pièce(s) jointe(s) non transférée(s)" in recu.get_body(("plain",)).get_content()
+    assert "13 pièce(s) jointe(s) non transférée(s) : un message transféré en contient au plus 10" in recu.get_body(("plain",)).get_content()
