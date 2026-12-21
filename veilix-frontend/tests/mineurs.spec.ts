@@ -99,3 +99,28 @@ test.describe('navigateur intégré à une application', () => {
     expect(pageErrors).toEqual([])
   })
 })
+
+test('les compteurs se mettent à jour au retour sur l’onglet', async ({ page, api, pageErrors }) => {
+  await signIn(page)
+  await page.goto('/dashboard')
+  await expect(page.getByText('38 transférés, 112 bloqués')).toBeVisible()
+  await page.waitForTimeout(2100)
+  api.aliases[0].blocked_count = 115
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await expect(page.getByText('38 transférés, 115 bloqués')).toBeVisible()
+  expect(pageErrors).toEqual([])
+})
+
+test('une erreur pendant la mise à jour discrète n’affiche pas de message', async ({ page, api, pageErrors }) => {
+  await signIn(page)
+  await page.goto('/dashboard')
+  await expect(page.getByText('x7k2m9pl4q@alias.veilix.fr')).toBeVisible()
+  await page.waitForTimeout(2100)
+  api.failures.set('/alias', 1)
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect.poll(() => api.calls.filter(call => call.method === 'GET' && call.path === '/alias').length).toBeGreaterThan(1)
+  await page.waitForTimeout(300)
+  await expect(page.getByText('Impossible de charger vos alias')).toHaveCount(0)
+  await expect(page.getByText('x7k2m9pl4q@alias.veilix.fr')).toBeVisible()
+  expect(pageErrors).toEqual([])
+})
