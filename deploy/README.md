@@ -451,6 +451,12 @@ Ce test lit les fichiers Compose de `deploy/` tels que Docker les interprète et
 
 Ce test lance `host/update-images.sh` sur une pile jetable (copie de `deploy/`, fausses images d'API et de site) : copie de la base avant une migration, retour aux images précédentes et restauration de la base quand la nouvelle API ne démarre pas, puis migration réussie sans copie laissée sur le disque (section 9).
 
+```bash
+./deploy/tests/indexnow.sh
+```
+
+Ce test lance `host/indexnow.sh` contre un faux service IndexNow : sitemap de référence enregistré sans envoi au premier passage, seules les pages ajoutées ou dont la date `lastmod` a changé envoyées et une seule fois, nouvel essai au passage suivant après un refus, rien d'envoyé ni de remplacé avec un sitemap injoignable, illisible ou sans fichier de clé ou avec une clé non publiée, et une page sans date `lastmod` signalée dans le journal. Il vérifie aussi que le service tourne sous `veilix` toutes les 15 minutes.
+
 Ces tests tournent aussi dans la CI (job `deploiement` de `tests.yml`).
 
 ## 9. Durcissement de l'hôte
@@ -513,6 +519,12 @@ printf 'UPDATE_PULL=true\nUPDATE_GNUPGHOME=/home/veilix/.gnupg-deploiement\n' | 
 
 Le journal du service (`journalctl -u veilix-update`) dit ce qui a été tiré (`Code tiré : … vers …`) ou pourquoi rien ne l'a été. Pour déployer peu après chaque poussée plutôt que le dimanche, rendez le minuteur plus fréquent (`sudo systemctl edit veilix-update.timer`, `OnCalendar=hourly`) : sans nouveau commit vérifié, le passage ne fait que remettre à jour les images. `tests/code_verifie.sh` (sans Docker, en root) vérifie chacun de ces refus avec des clés OpenPGP de test ; la variante SSH repose sur le même mécanisme de Git mais n'y est pas testée.
 
+
+**Envoi des pages modifiées à IndexNow.** Toutes les 15 minutes, `veilix-indexnow.timer` lance `host/indexnow.sh` sous `veilix`. Le script lit le sitemap de la production (`http://127.0.0.1:3000/sitemap.xml`) et le compare au dernier sitemap envoyé, gardé dans `/var/lib/veilix-indexnow`. Il envoie à IndexNow (Bing, Yandex, Seznam…) les seules pages ajoutées ou dont la date `lastmod` a changé, avec la clé de `veilix-frontend/public`, après avoir vérifié qu'elle est bien servie en ligne : sans elle, IndexNow accepterait l'envoi puis l'écarterait sans le dire. L'envoi suit donc chaque mise en production, quelle que soit la façon de déployer, et une page inchangée n'est jamais renvoyée. Au premier passage, le sitemap devient la référence sans rien envoyer. Après un refus d'IndexNow, ou avec un sitemap injoignable ou illisible, la référence est gardée et l'envoi est retenté au passage suivant. La date `lastmod` vient de `sitemap_dates.py` (section 11) : une page dont la date ne change pas n'est pas envoyée. Le journal (`journalctl -u veilix-indexnow`) liste les pages envoyées et la réponse d'IndexNow.
+
+```bash
+sudo install -m 644 /opt/veilix/deploy/host/veilix-indexnow.service /opt/veilix/deploy/host/veilix-indexnow.timer /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now veilix-indexnow.timer
+```
 
 ## 10. Messagerie avec Stalwart
 
@@ -730,6 +742,6 @@ Ces réglages se font dans les paramètres du dépôt GitHub ; les workflows fon
 
 **Secrets de l'agent SEO.** Les jobs de `agent-seo.yml` tournent dans l'environnement GitHub `agent-seo`. Dans *Settings > Environments*, créez-le (GitHub le crée sinon vide au premier passage), limitez *Deployment branches* à `main`, déplacez-y `ANTHROPIC_API_KEY`, `SEO_BRIEF_URL`, `SEO_BRIEF_TOKEN`, `TELEGRAM_BOT_TOKEN` et `TELEGRAM_CHAT_ID`, puis supprimez-les des secrets du dépôt : tant qu'ils y restent, un workflow modifié sur n'importe quelle branche peut les lire.
 
-**Dates du sitemap.** `seo.yml` ne crée plus de branche ni de demande de fusion : sur chaque branche, il vérifie que les dates du sitemap sont à jour et échoue sinon. Les dates partent donc dans le même commit signé que la modification du site : avant de committer un changement de `veilix-frontend`, lancer `python3 .github/scripts/sitemap_dates.py` et ajouter `veilix-frontend/app/sitemap.ts` et `.github/sitemap-hashes.json` au commit. IndexNow n'est appelé que sur `main`.
+**Dates du sitemap.** `seo.yml` ne crée plus de branche ni de demande de fusion : sur chaque branche, il vérifie que les dates du sitemap sont à jour et échoue sinon. Les dates partent donc dans le même commit signé que la modification du site : avant de committer un changement de `veilix-frontend`, lancer `python3 .github/scripts/sitemap_dates.py` et ajouter `veilix-frontend/app/sitemap.ts` et `.github/sitemap-hashes.json` au commit. L'envoi des pages modifiées à IndexNow se fait depuis le serveur (section 9), pas depuis GitHub.
 
 **CI des propositions automatiques.** Une branche ou une demande de fusion créée avec le `GITHUB_TOKEN` (agent SEO) ne déclenche aucun workflow : `tests.yml` et `frontend.yml` ne tournent pas avant la relecture. Pour qu'ils tournent, il faut une GitHub App propre au dépôt (droits *Contents* et *Pull requests* en écriture, installée sur ce seul dépôt), son identifiant en variable et sa clé privée en secret de l'environnement `agent-seo`, puis un jeton créé dans le job par `actions/create-github-app-token` (épinglé par empreinte) et utilisé à la place du `GITHUB_TOKEN` pour le `push` et la création de la demande de fusion. Rien de cela n'est en place. En attendant, fermer puis rouvrir la demande de fusion depuis l'interface lance la CI.

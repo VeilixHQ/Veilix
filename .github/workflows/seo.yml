@@ -36,35 +36,3 @@ jobs:
             echo "::error::Dates du sitemap à mettre à jour : lancez python3 .github/scripts/sitemap_dates.py puis ajoutez veilix-frontend/app/sitemap.ts et .github/sitemap-hashes.json au commit."
             exit 1
           fi
-
-  indexnow:
-    needs: sitemap
-    if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    steps:
-      - name: Attente du déploiement
-        if: github.event_name == 'push'
-        run: sleep 300
-
-      - name: Vérification du sitemap en ligne
-        run: |
-          set -euo pipefail
-          SITEMAP=$(curl -fsS https://veilix.fr/sitemap.xml)
-          URLS=$(echo "$SITEMAP" | grep -o '<loc>' | wc -l)
-          DATES=$(echo "$SITEMAP" | grep -o '<lastmod>' | wc -l)
-          echo "$SITEMAP" | grep -oE '<loc>[^<]*</loc>|<lastmod>[^<]*</lastmod>' | paste - -
-          echo "URL : $URLS, dates : $DATES"
-          [ "$URLS" -gt 0 ] && [ "$URLS" = "$DATES" ]
-
-      - name: Envoi des URL à IndexNow
-        run: |
-          set -euo pipefail
-          KEY=780c24ab83dc432dcefdb32571693a13
-          PUBLIEE=$(curl -fsS "https://veilix.fr/$KEY.txt")
-          grep -qx "$KEY" <<< "$PUBLIEE"
-          URLS=$(curl -fsS https://veilix.fr/sitemap.xml | grep -o '<loc>[^<]*</loc>' | sed 's#<loc>##;s#</loc>##' | jq -R . | jq -sc .)
-          echo "$URLS"
-          BODY=$(jq -nc --arg key "$KEY" --argjson urls "$URLS" '{host:"veilix.fr",key:$key,keyLocation:("https://veilix.fr/"+$key+".txt"),urlList:$urls}')
-          CODE=$(curl -sS -o /dev/null -w '%{http_code}' -X POST https://api.indexnow.org/indexnow -H 'Content-Type: application/json; charset=utf-8' -d "$BODY")
-          echo "Réponse IndexNow : $CODE"
-          [ "$CODE" = "200" ] || [ "$CODE" = "202" ]
