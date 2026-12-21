@@ -1,10 +1,13 @@
 'use client'
 import Link from 'next/link'
-import { Translations } from '@/lib/translations'
-import { localizedHref } from '@/lib/i18n-routes'
+import { usePathname, useRouter } from 'next/navigation'
+import { Lang, Translations } from '@/lib/translations'
+import { localizedHref, switchTarget } from '@/lib/i18n-routes'
+import { useLang } from '@/hooks/useLang'
 import { Container, Logo } from '@/components/ui'
 import { GithubStarButton } from './GithubStarButton'
 import { StatusLink } from './StatusLink'
+import { Flag, LANG_NAMES } from './SiteNav'
 
 const SOCIAL_LINKS = [
   {
@@ -26,7 +29,33 @@ const SOCIAL_LINKS = [
 
 const HELP = { fr: 'Aide', en: 'Help' }
 
-export function SiteFooter({ t, compact = false }: { t: Translations; compact?: boolean }) {
+function FooterLang({ lang, alternateHref }: { lang: Lang; alternateHref?: string }) {
+  const pathname = usePathname() ?? '/'
+  const router = useRouter()
+  const [, setLang] = useLang()
+  const other: Lang = lang === 'fr' ? 'en' : 'fr'
+  const href = switchTarget(pathname, other, alternateHref)
+  const label = (
+    <>
+      <Flag lang={other} />
+      <span>{LANG_NAMES[other]}</span>
+    </>
+  )
+  if (href) {
+    return (
+      <Link href={href} className="site-footer__link site-footer__lang" lang={other} hrefLang={other} onClick={e => { e.preventDefault(); setLang(other); router.push(`${href}${window.location.hash}`) }}>
+        {label}
+      </Link>
+    )
+  }
+  return (
+    <button type="button" className="site-footer__link site-footer__lang" lang={other} onClick={() => setLang(other)}>
+      {label}
+    </button>
+  )
+}
+
+export function SiteFooter({ t, compact = false, alternateHref }: { t: Translations; compact?: boolean; alternateHref?: string }) {
   const lang = t.footerLocale.startsWith('fr') ? 'fr' : 'en'
   const href = (path: string) => localizedHref(path, lang)
   if (compact) {
@@ -83,6 +112,7 @@ export function SiteFooter({ t, compact = false }: { t: Translations; compact?: 
           <div className="site-footer__meta">
             <span>{t.footerCopy}</span>
             <StatusLink lang={lang} newTab={t.footerNewTab} />
+            <FooterLang lang={lang} alternateHref={alternateHref} />
             <nav aria-label={t.footerLegalLabel}>
               <ul className="site-footer__inline">
                 {t.footerLegal.map(link => (

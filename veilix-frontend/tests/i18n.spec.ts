@@ -33,6 +33,12 @@ async function setStoredLang(page: Page, lang: 'fr' | 'en') {
   await page.evaluate(l => window.localStorage.setItem('veilix_lang', l), lang)
 }
 
+async function englishFooter(page: Page) {
+  let text = await page.locator('footer').innerText()
+  for (const foreign of await page.locator('footer [lang="fr"]').allInnerTexts()) text = text.replace(foreign, '')
+  return text
+}
+
 async function chooseLang(page: Page, name: 'English' | 'Français') {
   await page.locator('.site-nav__lang').click()
   await page.getByRole('menuitem', { name }).click()
@@ -50,7 +56,7 @@ for (const guide of GUIDES) {
     await expect(page.locator('link[rel="alternate"][hreflang="fr-FR"]')).toHaveAttribute('href', `https://veilix.fr${guide.fr}`)
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', `https://veilix.fr${guide.en}`)
     await expect(page.locator('meta[property="og:locale"]')).toHaveAttribute('content', 'en_GB')
-    const text = [await page.locator('.site-nav').innerText(), await page.locator('main').innerText(), await page.locator('footer').innerText()].join('\n')
+    const text = [await page.locator('.site-nav').innerText(), await page.locator('main').innerText(), await englishFooter(page)].join('\n')
     expect(text).not.toMatch(FRENCH)
     await chooseLang(page, 'Français')
     await expect(page).toHaveURL(guide.fr)
@@ -218,7 +224,7 @@ test('l’accueil anglais existe sur /en et renvoie vers l’accueil français',
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://veilix.fr/en')
   await expect(page.locator('link[rel="alternate"][hreflang="fr-FR"]')).toHaveAttribute('href', 'https://veilix.fr')
   await expect(page.locator('meta[property="og:locale"]')).toHaveAttribute('content', 'en_GB')
-  const text = [await page.locator('.site-nav').innerText(), await page.locator('main').innerText(), await page.locator('footer').innerText()].join('\n')
+  const text = [await page.locator('.site-nav').innerText(), await page.locator('main').innerText(), await englishFooter(page)].join('\n')
   expect(text).not.toMatch(FRENCH)
   await chooseLang(page, 'Français')
   await expect(page).toHaveURL('/')
@@ -230,4 +236,57 @@ test('l’accueil anglais existe sur /en et renvoie vers l’accueil français',
   await page.goto('/en/transparency')
   await expect(page.locator('.content-crumbs a').first()).toHaveAttribute('href', '/en')
   expect(pageErrors).toEqual([])
+})
+
+function footerLangHref(html: string) {
+  const tag = /<a[^>]*site-footer__lang[^>]*>/.exec(html)?.[0] ?? ''
+  return /href="([^"]*)"/.exec(tag)?.[1] ?? null
+}
+
+test('le bas de page lie la même page dans l’autre langue dès le HTML', async ({ request }) => {
+  const pairs = [
+    { fr: '/', en: '/en' },
+    { fr: '/email-jetable', en: '/en/disposable-email' },
+    { fr: '/transparence', en: '/en/transparency' },
+    { fr: '/kit-media', en: '/en/media-kit' },
+    { fr: '/blog/arreter-le-spam', en: '/en/blog/stop-spam-emails' },
+  ]
+  for (const pair of pairs) {
+    expect(footerLangHref(await (await request.get(pair.fr)).text()), pair.fr).toBe(pair.en)
+    expect(footerLangHref(await (await request.get(pair.en)).text()), pair.en).toBe(pair.fr)
+  }
+})
+
+test('le lien de langue du bas de page change de page et garde la section', async ({ page, api, pageErrors }) => {
+  void api
+  await page.goto('/email-jetable#comparatif')
+  await settle(page)
+  const footer = page.locator('.site-footer')
+  await footer.getByRole('link', { name: 'English' }).click()
+  await expect(page).toHaveURL('/en/disposable-email#comparatif')
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+  await footer.getByRole('link', { name: 'Français' }).click()
+  await expect(page).toHaveURL('/email-jetable#comparatif')
+  await expect(page.locator('html')).toHaveAttribute('lang', 'fr')
+  expect(pageErrors).toEqual([])
+})
+
+test('sur une page bilingue, le bas de page change la langue sans changer d’adresse', async ({ page, api, pageErrors }) => {
+  void api
+  await page.goto('/pricing')
+  await settle(page)
+  await page.locator('.site-footer').getByRole('button', { name: 'English' }).click()
+  await expect(page).toHaveURL('/pricing')
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+  await expect(page.locator('.site-footer').getByRole('button', { name: 'Français' })).toBeVisible()
+  expect(pageErrors).toEqual([])
+})
+
+test('le sélecteur du haut propose un vrai lien vers la traduction', async ({ page, api }) => {
+  void api
+  await page.goto('/temp-mail')
+  await settle(page)
+  await page.locator('.site-nav__lang').click()
+  await expect(page.getByRole('menuitem', { name: 'English' })).toHaveAttribute('href', '/en/temp-mail')
+  await expect(page.getByRole('menuitem', { name: 'Français' })).not.toHaveAttribute('href', /./)
 })

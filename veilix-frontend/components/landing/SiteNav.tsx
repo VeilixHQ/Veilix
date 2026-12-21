@@ -10,7 +10,7 @@ import { useSignupOpen } from '@/hooks/useSignupOpen'
 import { useDocumentTitle } from '@/hooks/useLang'
 import { BackButton, ButtonLink, Logo, Popover } from '@/components/ui'
 
-function Flag({ lang }: { lang: Lang }) {
+export function Flag({ lang }: { lang: Lang }) {
   const id = useId()
   if (lang === 'fr') {
     return (
@@ -33,7 +33,7 @@ function Flag({ lang }: { lang: Lang }) {
   )
 }
 
-const LANG_NAMES: Record<Lang, string> = { fr: 'Français', en: 'English' }
+export const LANG_NAMES: Record<Lang, string> = { fr: 'Français', en: 'English' }
 const CURRENT_LANG: Record<Lang, (label: string) => string> = { fr: label => `, ${label}\u00a0: français`, en: label => `, ${label}: English` }
 
 function declaredAlternate(target: Lang): string | null {
@@ -72,13 +72,28 @@ export function LangSwitcher({ lang, setLang, label = 'Langue', alternateHref, o
     >
       {close => (
         <>
-          {(['fr', 'en'] as Lang[]).map(l => (
-            <button key={l} type="button" role="menuitem" className="ui-menu-item" lang={l} onClick={() => { close(); choose(l) }}>
-              <Flag lang={l} />
-              <span className="lang-name">{LANG_NAMES[l]}</span>
-              {l === lang && <Check aria-hidden />}
-            </button>
-          ))}
+          {(['fr', 'en'] as Lang[]).map(l => {
+            const content = (
+              <>
+                <Flag lang={l} />
+                <span className="lang-name">{LANG_NAMES[l]}</span>
+                {l === lang && <Check aria-hidden />}
+              </>
+            )
+            const href = l === lang ? null : switchTarget(pathname, l, alternateHref)
+            if (href) {
+              return (
+                <Link key={l} href={href} role="menuitem" className="ui-menu-item" lang={l} hrefLang={l} onClick={e => { e.preventDefault(); close(); choose(l) }}>
+                  {content}
+                </Link>
+              )
+            }
+            return (
+              <button key={l} type="button" role="menuitem" className="ui-menu-item" lang={l} onClick={() => { close(); choose(l) }}>
+                {content}
+              </button>
+            )
+          })}
         </>
       )}
     </Popover>

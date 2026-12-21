@@ -48,7 +48,7 @@ export function ContentShell({ breadcrumb, children, lang: langProp, setLang, ar
           {article ? <article className="content-article" lang={lang}>{children}</article> : <div className="content-doc">{children}</div>}
         </Container>
       </main>
-      <SiteFooter t={t} />
+      <SiteFooter t={t} alternateHref={alternateHref} />
     </div>
   )
 }

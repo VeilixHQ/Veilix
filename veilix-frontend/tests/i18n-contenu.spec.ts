@@ -13,6 +13,12 @@ const PAGES = [
 
 const FRENCH = /[àâçéèêëîïôûùüÿœ«»]|\b(le|la|les|des|une|est|pour|vous|votre|avec|sans|dans|sur|Accueil|Tarifs|Sécurité|Mis à jour)\b|\u00a0[:;?!]/
 
+async function englishFooter(page: Page) {
+  let text = await page.locator('footer').innerText()
+  for (const foreign of await page.locator('footer [lang="fr"]').allInnerTexts()) text = text.replace(foreign, '')
+  return text
+}
+
 async function chooseLang(page: Page, name: 'English' | 'Français') {
   await page.locator('.site-nav__lang').click()
   await page.getByRole('menuitem', { name }).click()
@@ -59,7 +65,7 @@ for (const p of PAGES) {
     expect(enFaq > 0).toBe(p.faq)
     await expect(page.locator('main details')).toHaveCount(enFaq)
 
-    const text = [await page.locator('.site-nav').innerText(), await page.locator('main').innerText(), await page.locator('footer').innerText()].join('\n')
+    const text = [await page.locator('.site-nav').innerText(), await page.locator('main').innerText(), await englishFooter(page)].join('\n')
     expect(text).not.toMatch(FRENCH)
 
     const localized = new Set(LOCALIZED_ROUTES.map(route => route.fr))

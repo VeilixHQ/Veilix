@@ -592,6 +592,7 @@ button.ui-tag:focus-visible { border-radius: var(--r-pill); }
 .content-small { font-size: var(--t-xs); }
 .action-addr { font-family: var(--font-mono); font-size: var(--t-sm); font-weight: 500; color: var(--ink); white-space: nowrap; }
 .site-footer__meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 20px; }
+.site-footer__lang { gap: var(--s-2); padding: 0; border: 0; background: none; font: inherit; font-size: var(--t-sm); cursor: pointer; }
 .status-link { --tone: var(--ink-3); display: inline-flex; align-items: center; gap: 8px; color: var(--ink-2); text-decoration: none; }
 .site-footer__base a.status-link { color: var(--ink-2); }
 .status-link:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
