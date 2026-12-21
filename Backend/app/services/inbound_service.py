@@ -4,7 +4,7 @@ import html as html_lib
 import logging
 import re
 from dataclasses import dataclass, field
-from email.utils import formataddr, parseaddr
+from email.utils import formataddr, make_msgid, parseaddr
 
 from sqlalchemy.orm import Session, object_session
 
@@ -13,7 +13,7 @@ from app.core.config import INTERNAL_DOMAINS
 from app.core.envelope import ALIAS_DESTINATION, unseal
 from app.models.alias import Alias
 from app.models.key import Key
-from app.services import action_service, alias_service, domain_service, email_service, leak_service, pgp_service, privacy, reply_service, sender_auth, sender_block_service
+from app.services import action_service, alias_service, domain_service, email_service, leak_service, mime_service, pgp_service, privacy, reply_service, sender_auth, sender_block_service
 from app.services.destination_service import is_verified
 
 logger = logging.getLogger("veilix.inbound")
@@ -88,6 +88,7 @@ class InboundMessage:
     dmarc_failed: bool = False
     trusted_verdicts: bool = False
     from_address: str | None = None
+    encrypted: tuple[str, str | None, str] | None = None
 
 
 def normalize_address(value: str) -> str:
@@ -151,10 +152,20 @@ def _deliverable(db: Session, alias: Alias | None) -> str | None:
     return destination
 
 
+BODY_OPEN = re.compile(r"<body\b[^>]*>", re.IGNORECASE)
+
+
+def _html_notice(html: str, fragment: str) -> str:
+    found = BODY_OPEN.search(html)
+    if found:
+        return f"{html[:found.end()]}{fragment}{html[found.end():]}"
+    return f"{fragment}{html}"
+
+
 def _with_notice(data: dict, notice: str) -> None:
     data["text"] = f"{data.get('text', '')}\n\n{notice}".strip()
     if data.get("html"):
-        data["html"] = f"{data['html']}<p>{notice}</p>"
+        data["html"] = _html_notice(data["html"], f"<p>{notice}</p>")
 
 
 def _oversized(attachments: list[tuple[str, bytes, str]]) -> bool:
@@ -170,14 +181,20 @@ def _with_blocked_notice(data: dict, names: list[str]) -> None:
     notice = BLOCKED_FORMAT_NOTICE.format(names=", ".join(names))
     data["text"] = f"{data.get('text', '')}\n\n{notice}".strip()
     if data.get("html"):
-        data["html"] = f"{data['html']}<p>{html_lib.escape(notice)}</p>"
+        data["html"] = _html_notice(data["html"], f"<p>{html_lib.escape(notice)}</p>")
+
+
+def _inline(item: tuple, html: str) -> bool:
+    content_id = getattr(item, "content_id", None)
+    return bool(content_id) and item[2].lower().startswith("image/") and f"cid:{content_id.lower()}" in html
 
 
 def _content(text: str, html: str, attachments: list[tuple[str, bytes, str]], data: dict, oversized: bool = False) -> list:
     kept = attachments[:MAX_ATTACHMENTS]
     blocked = [item[0] for item in kept if _blocked_format(item[0])]
     kept = [item for item in kept if not _blocked_format(item[0])]
-    files = [("attachment", item) for item in kept]
+    referenced = (html or "").lower()
+    files = [("inline" if _inline(item, referenced) else "attachment", item) for item in kept]
     data["text"] = text or ""
     if html:
         data["html"] = html
@@ -189,6 +206,13 @@ def _content(text: str, html: str, attachments: list[tuple[str, bytes, str]], da
     if not data["text"].strip() and not (html or "").strip():
         data["text"] = ATTACHMENT_ONLY_NOTICE if files else EMPTY_BODY_NOTICE
     return files
+
+
+def _thread(data: dict, known: list[str]) -> None:
+    if not known:
+        return
+    data["h:In-Reply-To"] = known[-1]
+    data["h:References"] = " ".join(known)
 
 
 def _outbound_id(dedupe_key: str | None, kind: str) -> str | None:
@@ -206,6 +230,7 @@ def _send(data: dict, files: list, signer=None) -> int:
         if not files:
             raise Rejected()
     degraded = dict(data)
+    degraded.pop("_encrypted", None)
     _with_notice(degraded, REFUSED_NOTICE)
     try:
         email_service.send_message(degraded, [], signer)
@@ -471,8 +496,8 @@ def _relay(db: Session, alias: Alias, destination: str, sender: str, message: In
             if one_click:
                 data["h:List-Unsubscribe-Post"] = "List-Unsubscribe=One-Click"
     attachments = [
-        (privacy.safe_filename(name, f"piece-{index}"), content, content_type)
-        for index, (name, content, content_type) in enumerate(message.attachments[:MAX_ATTACHMENTS], start=1)
+        mime_service.replaced(item, name=privacy.safe_filename(item[0], mime_service.fallback_name(index, item[2])))
+        for index, item in enumerate(message.attachments[:MAX_ATTACHMENTS], start=1)
     ]
     reply_allowed = bool(sender) and (authenticated or not config.REPLY_REQUIRE_AUTHENTICATED_SENDER)
     reply_address = None
@@ -482,9 +507,12 @@ def _relay(db: Session, alias: Alias, destination: str, sender: str, message: In
         data["origin"] = alias.alias_email
         data["h:Reply-To"] = reply_address
         attachments = [privacy.redirect_organizer(item, sender, reply_address) for item in attachments]
-    outbound_id = _outbound_id(message.dedupe_key, "forward")
-    if outbound_id:
-        data["h:Message-Id"] = outbound_id
+    attachments = [item if reply_address and f"mailto:{reply_address}".encode() in item[1] else mime_service.without_method(item) for item in attachments]
+    outbound_id = _outbound_id(message.dedupe_key, "forward") or make_msgid(domain=config.SENDING_DOMAIN or config.DOMAIN)
+    data["h:Message-Id"] = outbound_id
+    if reply_address:
+        original_id = mime_service.clean_message_id(sender_auth.message_id(message.headers))
+        _thread(data, reply_service.forward_thread(db, alias, sender, original_id, outbound_id))
     files = _content(message.text, message.html, attachments, data)
     if leak_alert:
         _with_notice(data, leak_service.NOTICE.format(domain=leaked_from))
@@ -504,6 +532,8 @@ def _relay(db: Session, alias: Alias, destination: str, sender: str, message: In
             email_service.send_pgp_paused(destination, f"{config.FRONTEND_URL}/pricing")
         except Exception as exc:
             logger.error("Envoi de l'avis de chiffrement suspendu impossible : %s", type(exc).__name__)
+    if message.encrypted and authenticated and not flagged:
+        data["_encrypted"] = message.encrypted
     return _send(data, files, signer)
 
 
@@ -560,9 +590,10 @@ def _reply(db: Session, token: str, sender: str, message: InboundMessage) -> dic
             continue
         name = privacy.safe_filename(scrubber.text(item[0]), f"piece-{index}")
         (unverifiable if verdict == privacy.UNVERIFIABLE else removed).append(name)
-    outbound_id = _outbound_id(message.dedupe_key, "reply")
-    if outbound_id:
-        data["h:Message-Id"] = outbound_id
+    outbound_id = _outbound_id(message.dedupe_key, "reply") or make_msgid(domain=config.SENDING_DOMAIN or config.DOMAIN)
+    data["h:Message-Id"] = outbound_id
+    owner_id = mime_service.clean_message_id(sender_auth.message_id(message.headers))
+    _thread(data, reply_service.reply_thread(db, alias, token, owner_id, outbound_id))
     text, signed_text = privacy.without_signatures(action_service.strip_links(message.text))
     html_source, signed_html = privacy.without_signatures(action_service.strip_links(message.html))
     signed = signed or signed_text or signed_html

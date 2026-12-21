@@ -1,4 +1,4 @@
-from sqlalchemy import Column, ForeignKey, Integer, String
+from sqlalchemy import Column, ForeignKey, Integer, String, Text
 
 from app.db.base import Base
 
@@ -10,3 +10,4 @@ class ReplyRoute(Base):
     alias_id = Column(Integer, ForeignKey("aliases.id", ondelete="CASCADE"), nullable=False, index=True)
     token_hash = Column(String(64), nullable=False, unique=True, index=True)
     sender_email = Column(String, nullable=False)
+    thread = Column(Text, nullable=True)

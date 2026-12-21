@@ -17,6 +17,7 @@ CONTEXTES = [
     envelope.ALIAS_DESTINATION,
     envelope.DESTINATION_EMAIL,
     envelope.REPLY_SENDER,
+    envelope.REPLY_THREAD,
     envelope.CONTACT_EMAIL,
     envelope.BLOCKED_PATTERN,
     envelope.CATCH_ALL_DESTINATION,

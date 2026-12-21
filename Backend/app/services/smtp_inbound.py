@@ -114,6 +114,7 @@ def _delivery_message(delivery: stalwart_service.Delivery, recipient: str) -> In
         dmarc_failed=verdicts.trusted and verdicts.dmarc == "fail",
         trusted_verdicts=True,
         from_address=delivery.from_address,
+        encrypted=parsed.encrypted,
     )
     message.dedupe_key = dedupe.message_key(
         _identity(delivery),

@@ -9,7 +9,7 @@ from tests.outils_email import ADRESSE_REELLE, SPF_OK, creer_alias, entetes_tran
 
 ENTETES_AUTORISES_EN_TRANSFERT = {
     "received", "return-path", "from", "to", "subject", "date", "reply-to", "message-id", "mime-version",
-    "content-type", "content-transfer-encoding", "x-veilix-hops", "x-auto-response-suppress",
+    "content-type", "content-transfer-encoding", "x-veilix-hops", "x-auto-response-suppress", "in-reply-to", "references",
 }
 ENTETES_AUTORISES_EN_REPONSE = ENTETES_AUTORISES_EN_TRANSFERT - {"reply-to", "x-veilix-hops", "x-auto-response-suppress"}
 
