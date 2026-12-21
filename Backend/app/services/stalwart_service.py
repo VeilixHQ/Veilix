@@ -613,7 +613,7 @@ def dsn_events(message: Message, raw: bytes, token: str, direct: bool = False) -
             logger.warning("Avis de non-remise non reconnu : enveloppe de rebond invalide.")
             continue
         address_status = status.startswith(ADDRESS_STATUSES)
-        if own_report and status.startswith(FORMAT_STATUS):
+        if own_report and status.startswith("5.") and not address_status:
             continue
         if own_report and not address_status:
             logger.warning("Échec d'envoi signalé par notre serveur (%s) : vérifier le relais sortant.", status)
@@ -635,7 +635,7 @@ def dsn_events(message: Message, raw: bytes, token: str, direct: bool = False) -
     return events
 
 
-def relay_refusals(message: Message, raw: bytes, token: str) -> list[tuple[str, str, str]]:
+def relay_refusals(message: Message, raw: bytes, token: str) -> list[tuple[str, str, str, bool]]:
     if message.get_content_type() != "multipart/report" or not config.STALWART_AUTHSERV_ID:
         return []
     blocks = _status_blocks(message)
@@ -653,12 +653,13 @@ def relay_refusals(message: Message, raw: bytes, token: str) -> list[tuple[str, 
         recipient = _normalize(_typed_value(_field(block, "Final-Recipient")) or _typed_value(_field(block, "Original-Recipient")))
         if _field(block, "Action").lower() != "failed" or not recipient:
             continue
-        if not _field(block, "Status").startswith(FORMAT_STATUS):
+        status = _field(block, "Status").split(" ")[0]
+        if not status.startswith("5.") or status.startswith(ADDRESS_STATUSES):
             continue
         if not token or not tag_valid(token, origin, recipient):
             logger.warning("Refus du relais non reconnu : enveloppe de rebond invalide.")
             continue
-        refusals.append((recipient, origin, message_id))
+        refusals.append((recipient, origin, message_id, status.startswith(FORMAT_STATUS)))
     return refusals
 
 
