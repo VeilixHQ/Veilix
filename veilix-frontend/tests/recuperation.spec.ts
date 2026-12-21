@@ -18,7 +18,7 @@ async function addAuthenticator(page: Page) {
   })
 }
 
-async function useIdentity(page: Page, keyId: string | null) {
+async function setIdentity(page: Page, keyId: string | null) {
   await page.evaluate(id => new Promise<void>((resolve, reject) => {
     const request = indexedDB.open('veilix', 1)
     request.onupgradeneeded = () => request.result.createObjectStore('identity')
@@ -296,11 +296,10 @@ test('le renouvellement de clé est traduit en anglais', async ({ page, api, pag
   expect(pageErrors).toEqual([])
 })
 
-test('une passkey enregistrée envoie sa clé publique, puis déverrouille avec une assertion signée sur un challenge du serveur', async ({ page, api, pageErrors, baseURL }) => {
-  void api
+async function passkeyRoundTrip(page: Page, pageErrors: string[], baseURL: string | undefined) {
   await addAuthenticator(page)
   await signIn(page)
-  await useIdentity(page, FULL_KEY_ID)
+  await setIdentity(page, FULL_KEY_ID)
   const origin = new URL(baseURL ?? 'http://localhost').origin
   let stored: StoredPasskey | null = null
   const challenges = new Set<string>()
@@ -340,7 +339,7 @@ test('une passkey enregistrée envoie sa clé publique, puis déverrouille avec 
   expect(saved?.public_key).toMatch(/^[A-Za-z0-9_-]{40,}$/)
   expect([-7, -8, -257]).toContain(saved?.public_key_alg)
 
-  await useIdentity(page, null)
+  await setIdentity(page, null)
   await page.goto('/access?mode=restore')
   await page.getByRole('button', { name: 'Avec ma passkey' }).click()
   await expect(page).toHaveURL(/\/dashboard/)
@@ -348,13 +347,27 @@ test('une passkey enregistrée envoie sa clé publique, puis déverrouille avec 
   expect(challenges.size).toBe(0)
   expect(await storedKeyIds(page)).toEqual({ indexedDb: FULL_KEY_ID, tab: null })
   expect(pageErrors).toEqual([])
+}
+
+test('une passkey enregistrée envoie sa clé publique, puis déverrouille avec une assertion signée sur un challenge du serveur', async ({ page, api, pageErrors, baseURL }) => {
+  void api
+  await passkeyRoundTrip(page, pageErrors, baseURL)
+})
+
+test('sans getPublicKey, la clé publique est lue dans les données d’attestation et la passkey fonctionne', async ({ page, api, pageErrors, baseURL }) => {
+  void api
+  await page.addInitScript(() => {
+    Object.defineProperty(AuthenticatorAttestationResponse.prototype, 'getPublicKey', { value: () => null, configurable: true })
+    Object.defineProperty(AuthenticatorAttestationResponse.prototype, 'getPublicKeyAlgorithm', { value: () => null, configurable: true })
+  })
+  await passkeyRoundTrip(page, pageErrors, baseURL)
 })
 
 test('une passkey refusée par le serveur affiche un message clair sans connecter', async ({ page, api, pageErrors }) => {
   void api
   await addAuthenticator(page)
   await signIn(page)
-  await useIdentity(page, FULL_KEY_ID)
+  await setIdentity(page, FULL_KEY_ID)
   await page.route(`${API_ORIGIN}/recovery`, route => route.request().method() === 'POST'
     ? route.fulfill({
       status: 201,
@@ -378,7 +391,7 @@ test('une passkey refusée par le serveur affiche un message clair sans connecte
     contentType: 'application/json',
     body: JSON.stringify({ challenge: randomBytes(32).toString('base64url'), expires_in: 120 }),
   }))
-  await useIdentity(page, null)
+  await setIdentity(page, null)
   await page.goto('/access?mode=restore')
   await page.getByRole('button', { name: 'Avec ma passkey' }).click()
   await expect(page.getByText('Veilix n’a pas pu vérifier cette passkey. Réessayez, ou utilisez votre fichier de récupération ou votre phrase de 12 mots.')).toBeVisible()
@@ -390,7 +403,7 @@ test('une ancienne passkey expirée affiche comment retrouver l’accès sans co
   void api
   await addAuthenticator(page)
   await signIn(page)
-  await useIdentity(page, FULL_KEY_ID)
+  await setIdentity(page, FULL_KEY_ID)
   await page.route(`${API_ORIGIN}/recovery`, route => route.request().method() === 'POST'
     ? route.fulfill({
       status: 201,
@@ -414,7 +427,7 @@ test('une ancienne passkey expirée affiche comment retrouver l’accès sans co
     contentType: 'application/json',
     body: JSON.stringify({ challenge: randomBytes(32).toString('base64url'), expires_in: 120 }),
   }))
-  await useIdentity(page, null)
+  await setIdentity(page, null)
   await page.goto('/access?mode=restore')
   await page.getByRole('button', { name: 'Avec ma passkey' }).click()
   await expect(page.getByText('Cette passkey a expiré : elle date d’avant la vérification par le serveur et n’ouvre plus votre compte. Utilisez votre fichier de récupération ou votre phrase de 12 mots, puis ajoutez une nouvelle passkey.')).toBeVisible()

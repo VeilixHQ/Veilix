@@ -1,4 +1,5 @@
 import { ApiError, PasskeyAssertion, RecoveryPayload, getRecoveryChallenge, unlockRecovery } from './api'
+import { publicKeyFromAttestation } from './cose'
 
 const SEALED_PREFIX = 'vrk1:'
 const WRAP_INFO = 'veilix-recovery-wrap-v1'
@@ -150,6 +151,23 @@ async function evaluatePrf(challenge: Uint8Array, allow?: ArrayBuffer): Promise<
   }
 }
 
+function credentialPublicKey(attestation: AuthenticatorAttestationResponse): { publicKey: ArrayBuffer | Uint8Array; algorithm: number } {
+  let publicKey: ArrayBuffer | null = null
+  let algorithm: number | null = null
+  try {
+    publicKey = typeof attestation.getPublicKey === 'function' ? attestation.getPublicKey() : null
+    algorithm = typeof attestation.getPublicKeyAlgorithm === 'function' ? attestation.getPublicKeyAlgorithm() : null
+  } catch {
+    publicKey = null
+  }
+  if (publicKey && algorithm !== null && PUBLIC_KEY_ALGORITHMS.includes(algorithm)) return { publicKey, algorithm }
+  try {
+    const parsed = publicKeyFromAttestation(attestation.attestationObject)
+    if (PUBLIC_KEY_ALGORITHMS.includes(parsed.algorithm)) return parsed
+  } catch {}
+  throw new RecoveryError('key-unsupported')
+}
+
 export async function createPasskey(keyId: string, label: string): Promise<RecoveryPayload> {
   if (!passkeyAvailable()) throw new RecoveryError('unsupported')
   const salt = await prfSalt()
@@ -171,10 +189,7 @@ export async function createPasskey(keyId: string, label: string): Promise<Recov
   if (!(credential instanceof PublicKeyCredential)) throw new RecoveryError('cancelled')
   const prf = (credential.getClientExtensionResults() as PrfExtensionResults).prf
   if (!prf?.enabled && !prf?.results?.first) throw new RecoveryError('prf-unsupported')
-  const attestation = credential.response as AuthenticatorAttestationResponse
-  const publicKey = typeof attestation.getPublicKey === 'function' ? attestation.getPublicKey() : null
-  const algorithm = typeof attestation.getPublicKeyAlgorithm === 'function' ? attestation.getPublicKeyAlgorithm() : null
-  if (!publicKey || algorithm === null || !PUBLIC_KEY_ALGORITHMS.includes(algorithm)) throw new RecoveryError('key-unsupported')
+  const { publicKey, algorithm } = credentialPublicKey(credential.response as AuthenticatorAttestationResponse)
   const output = prf.results?.first ? toBytes(prf.results.first) : (await evaluatePrf(random(32), credential.rawId)).output
   return {
     kind: 'passkey',
