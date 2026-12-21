@@ -14,7 +14,7 @@ const PAGES: { path: string; lastModified: string; priority: number; changeFrequ
   { path: '/temp-mail', lastModified: '2026-12-20', priority: 0.8, changeFrequency: 'monthly' },
   { path: '/adresse-mail-piratee', lastModified: '2026-12-20', priority: 0.8, changeFrequency: 'monthly' },
   { path: '/mot-de-passe-compromis', lastModified: '2026-12-20', priority: 0.7, changeFrequency: 'monthly' },
-  { path: '/comparatif/meilleurs-alias-email', lastModified: '2026-12-20', priority: 0.8, changeFrequency: 'monthly' },
+  { path: '/comparatif/meilleurs-alias-email', lastModified: '2026-12-21', priority: 0.8, changeFrequency: 'monthly' },
   { path: '/securite', lastModified: '2026-12-20', priority: 0.8, changeFrequency: 'monthly' },
   { path: '/faits-verifies', lastModified: '2026-12-20', priority: 0.8, changeFrequency: 'monthly' },
   { path: '/blog', lastModified: '2026-12-20', priority: 0.8, changeFrequency: 'daily' },
