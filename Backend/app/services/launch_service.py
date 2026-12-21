@@ -94,13 +94,19 @@ def leave_url(record: LaunchSignup) -> str:
     return f"{config.FRONTEND_URL}/beta?retrait={leave_token(record)}"
 
 
+def one_click_url(record: LaunchSignup) -> str | None:
+    if not config.API_HOST:
+        return None
+    return f"https://{config.API_HOST}/launch/leave/{leave_token(record)}"
+
+
 def count(db: Session) -> int:
     return db.query(LaunchSignup).filter(LaunchSignup.confirmed_at.isnot(None)).count()
 
 
-def _send_waitlist_confirmation(address: str, day: datetime | None, leave_link: str) -> None:
+def _send_waitlist_confirmation(address: str, day: datetime | None, leave_link: str, one_click: str | None = None) -> None:
     try:
-        email_service.send_launch_waitlist(address, day, leave_link)
+        email_service.send_launch_waitlist(address, day, leave_link, one_click)
     except Exception as exc:
         logger.error("Envoi de la confirmation de liste d'attente impossible : %s", type(exc).__name__)
 
@@ -148,7 +154,7 @@ def confirm(db: Session, token: str, tasks: BackgroundTasks) -> bool:
     record.consent_at = now
     db.commit()
     address = unseal_service(db, LAUNCH_SIGNUP_EMAIL, record.email)
-    tasks.add_task(_send_waitlist_confirmation, address, opens_at(), leave_url(record))
+    tasks.add_task(_send_waitlist_confirmation, address, opens_at(), leave_url(record), one_click_url(record))
     return True
 
 

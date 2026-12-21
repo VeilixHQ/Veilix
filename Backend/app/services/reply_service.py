@@ -1,5 +1,6 @@
 import hashlib
 import hmac
+import json
 import string
 
 from sqlalchemy.dialects.postgresql import insert
@@ -7,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import HMAC_SECRET, REPLY_DOMAIN
 from app.core.encryption import hash_email
-from app.core.envelope import REPLY_SENDER, seal, unseal
+from app.core.envelope import REPLY_SENDER, REPLY_THREAD, seal, unseal
 from app.models.alias import Alias
 from app.models.reply_ban import ReplyBan
 from app.models.reply_route import ReplyRoute
@@ -100,3 +101,41 @@ def ban_replies(db: Session, addresses) -> None:
 
 def replies_banned(db: Session, address: str) -> bool:
     return db.query(ReplyBan.email_hmac).filter(ReplyBan.email_hmac == _ban_fingerprint(address)).first() is not None
+
+
+THREAD_DEPTH = 10
+THREAD_SIDES = ("owner", "correspondent")
+
+
+def _thread_of(db: Session, alias: Alias, route: ReplyRoute) -> dict[str, list[str]]:
+    if not route.thread:
+        return {side: [] for side in THREAD_SIDES}
+    try:
+        stored = json.loads(unseal(db, alias.key_id, route.thread, context=REPLY_THREAD) or "{}")
+    except (ValueError, TypeError):
+        stored = {}
+    if not isinstance(stored, dict):
+        stored = {}
+    return {side: [value for value in stored.get(side) or [] if isinstance(value, str)][-THREAD_DEPTH:] for side in THREAD_SIDES}
+
+
+def _exchange(db: Session, alias: Alias, token_hash: str, side: str, owner_id: str | None, correspondent_id: str | None) -> list[str]:
+    route = db.query(ReplyRoute).filter(ReplyRoute.token_hash == token_hash).with_for_update().first()
+    if route is None:
+        return []
+    thread = _thread_of(db, alias, route)
+    known = list(thread[side])
+    for name, value in (("owner", owner_id), ("correspondent", correspondent_id)):
+        if value and value not in thread[name]:
+            thread[name] = (thread[name] + [value])[-THREAD_DEPTH:]
+    route.thread = seal(db, alias.key_id, json.dumps(thread, separators=(",", ":")), REPLY_THREAD)[0]
+    db.commit()
+    return known
+
+
+def forward_thread(db: Session, alias: Alias, sender: str, original_id: str | None, forward_id: str | None) -> list[str]:
+    return _exchange(db, alias, route_hash(alias.id, sender), "owner", forward_id, original_id)
+
+
+def reply_thread(db: Session, alias: Alias, token: str, owner_id: str | None, reply_id: str | None) -> list[str]:
+    return _exchange(db, alias, _token_hash(token), "correspondent", owner_id, reply_id)

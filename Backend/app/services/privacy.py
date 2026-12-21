@@ -10,6 +10,8 @@ import zlib
 from email import message_from_bytes, policy as email_policy
 from urllib.parse import quote, unquote
 
+from app.services import mime_service
+
 TEXT_TYPES = ("application/ics", "application/json", "application/xml", "message/rfc822")
 TEXT_EXTENSIONS = (".ics", ".ifb", ".vcf", ".vcs", ".eml", ".txt", ".csv", ".htm", ".html", ".md", ".xml", ".json")
 CALENDAR_EXTENSIONS = (".ics", ".ifb", ".vcs")
@@ -780,7 +782,7 @@ class Scrubber:
 
     def screen(self, item: tuple[str, bytes, str], index: int, budget: list[int] | None = None) -> tuple[tuple[str, bytes, str] | None, str | None]:
         filename, content, content_type = item
-        name = safe_filename(self.text(filename), f"piece-{index}")
+        name = safe_filename(self.text(filename), mime_service.fallback_name(index, content_type))
         if is_signature(filename, content, content_type):
             return None, SIGNATURE
         if is_calendar(filename, content_type):
@@ -814,4 +816,4 @@ def redirect_organizer(item: tuple[str, bytes, str], organizer: str, reply_addre
         rb"(?im)^(ORGANIZER\b[^\r\n]*?:mailto:)" + re.escape(organizer.encode("utf-8")) + rb"[ \t]*(?=\r?$)"
     )
     rewritten = pattern.sub(lambda match: match.group(1) + reply_address.encode("utf-8"), _FOLDING.sub(b"", content))
-    return filename, rewritten, content_type
+    return mime_service.replaced(item, content=rewritten)

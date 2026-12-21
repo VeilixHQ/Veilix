@@ -2,7 +2,22 @@
 
 import { useEffect, useState } from 'react'
 import { checkAuth, verifyKey } from '@/lib/api'
-import { getIdentity } from '@/lib/crypto'
+import { REVOKED_KEY, getIdentity, onIdentityChange } from '@/lib/crypto'
+
+function markSessionRevoked() {
+  try {
+    sessionStorage.setItem(REVOKED_KEY, '1')
+  } catch {
+  }
+}
+
+export function sessionRevoked(): boolean {
+  try {
+    return sessionStorage.getItem(REVOKED_KEY) === '1'
+  } catch {
+    return false
+  }
+}
 
 export function useAuth() {
   const [user, setUser] = useState<boolean | null>(null)
@@ -11,6 +26,7 @@ export function useAuth() {
 
   useEffect(() => {
     let alive = true
+    let loadedKeyId: string | null = null
 
     const run = async () => {
       try {
@@ -24,8 +40,14 @@ export function useAuth() {
           try {
             const identity = await getIdentity()
             if (identity) {
+              loadedKeyId = identity.keyId
               const check = await verifyKey(identity.keyId)
               if (!alive) return
+              if (check?.exists === false) {
+                markSessionRevoked()
+                setUser(false)
+                return
+              }
               setPlan(check?.plan ?? null)
             }
           } catch {
@@ -42,8 +64,15 @@ export function useAuth() {
 
     run()
 
+    const stopListening = onIdentityChange(async keyId => {
+      const current = await getIdentity()
+      if (!alive || !loadedKeyId || !keyId) return
+      if (current && current.keyId !== loadedKeyId) window.location.reload()
+    })
+
     return () => {
       alive = false
+      stopListening()
     }
   }, [])
 

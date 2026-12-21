@@ -154,8 +154,8 @@ export const PT = {
       messageLabel: 'Message',
       messagePlaceholder: 'Décrivez votre problème ou votre question…',
       send: 'Envoyer',
-      sentTitle: 'Message envoyé\u00a0!',
-      sentDesc: "Votre client mail va s’ouvrir. On vous répond sous 48\u00a0h.",
+      sentTitle: 'Ouverture de votre messagerie',
+      sentDesc: "Votre application mail doit s’ouvrir avec le message prêt à envoyer. Rien ne s’est ouvert\u00a0? Écrivez directement à contact@veilix.fr, votre texte reste ci-dessous. On vous répond sous 48\u00a0h.",
       addressesTitle: 'Écrire directement à la bonne adresse',
       addresses: [
         { email: 'contact@veilix.fr', role: 'Communication générale' },
@@ -447,8 +447,8 @@ export const PT = {
       messageLabel: 'Message',
       messagePlaceholder: 'Describe your issue or question...',
       send: 'Send',
-      sentTitle: 'Message sent!',
-      sentDesc: "Your mail client will open. We’ll reply within 48 hours.",
+      sentTitle: 'Opening your mail app',
+      sentDesc: "Your mail app should open with the message ready to send. Nothing opened? Write directly to contact@veilix.fr, your text is still below. We’ll reply within 48 hours.",
       addressesTitle: 'Write directly to the right address',
       addresses: [
         { email: 'contact@veilix.fr', role: 'General enquiries' },

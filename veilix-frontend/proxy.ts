@@ -10,7 +10,12 @@ function apiOrigin(): string {
 
 const PAIEMENT = /^\/(en\/)?paiement(\/|$)/
 
-function buildContentSecurityPolicy(nonce: string, isDev: boolean, paiement: boolean): string {
+function loopback(host: string | null): boolean {
+  const name = (host ?? '').replace(/:\d+$/, '').replace(/^\[|\]$/g, '').toLowerCase()
+  return name === 'localhost' || name === '127.0.0.1' || name === '::1'
+}
+
+function buildContentSecurityPolicy(nonce: string, isDev: boolean, paiement: boolean, local = false): string {
   const connectSources = ["'self'", apiOrigin()]
   if (paiement) {
     connectSources.push('https://api.stripe.com')
@@ -36,7 +41,7 @@ function buildContentSecurityPolicy(nonce: string, isDev: boolean, paiement: boo
     "form-action 'self'",
     "frame-ancestors 'none'",
   ]
-  if (!isDev) {
+  if (!isDev && !local) {
     directives.push('upgrade-insecure-requests')
   }
   return directives.join('; ')
@@ -44,7 +49,7 @@ function buildContentSecurityPolicy(nonce: string, isDev: boolean, paiement: boo
 
 export function proxy(request: NextRequest) {
   const nonce = Buffer.from(crypto.randomUUID()).toString('base64')
-  const contentSecurityPolicy = buildContentSecurityPolicy(nonce, process.env.NODE_ENV === 'development', PAIEMENT.test(request.nextUrl.pathname))
+  const contentSecurityPolicy = buildContentSecurityPolicy(nonce, process.env.NODE_ENV === 'development', PAIEMENT.test(request.nextUrl.pathname), loopback(request.headers.get('host')))
 
   const requestHeaders = new Headers(request.headers)
   requestHeaders.set('x-nonce', nonce)

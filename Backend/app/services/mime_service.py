@@ -1,5 +1,6 @@
 import base64
 import binascii
+import mimetypes
 import quopri
 import re
 from dataclasses import dataclass, field
@@ -20,6 +21,49 @@ MAX_STRUCTURED_HEADER_BYTES = 4096
 MAX_STRUCTURED_HEADERS_BYTES = 32 * 1024
 STRUCTURED_HEADER = re.compile(rb"(?im)^(?:content-type|content-disposition|from|subject)[ \t]*+:")
 LINE_BREAKS = re.compile(r"[\r\n]+")
+CONTENT_ID = re.compile(r"^[!-;=?-~]{1,200}$")
+CALENDAR_METHOD = re.compile(r"^[A-Za-z-]{1,20}$")
+MESSAGE_ID = re.compile(r"^<[!-;=?-~]{1,200}>$")
+ENCRYPTED_TYPES = {("multipart", "encrypted"), ("application", "pkcs7-mime"), ("application", "x-pkcs7-mime")}
+MAX_ENCRYPTED_TYPE = 512
+
+
+class Part(tuple):
+    content_id: str | None
+    method: str | None
+
+    def __new__(cls, name: str, content: bytes, content_type: str, content_id: str | None = None, method: str | None = None):
+        part = super().__new__(cls, (name, content, content_type))
+        part.content_id = content_id
+        part.method = method
+        return part
+
+
+def replaced(item: tuple, name: str | None = None, content: bytes | None = None) -> tuple:
+    name = item[0] if name is None else name
+    content = item[1] if content is None else content
+    if isinstance(item, Part):
+        return Part(name, content, item[2], item.content_id, item.method)
+    return (name, content, item[2])
+
+
+def without_method(item: tuple) -> tuple:
+    if isinstance(item, Part) and item.method:
+        return Part(item[0], item[1], item[2], item.content_id, None)
+    return item
+
+
+def fallback_name(index: int, content_type: str | None) -> str:
+    maintype, subtype = _content_type(content_type)
+    extension = ".ics" if (maintype, subtype) == ("text", "calendar") else mimetypes.guess_extension(f"{maintype}/{subtype}", strict=False)
+    if (maintype, subtype) == ("application", "octet-stream"):
+        extension = None
+    return f"piece-{index}{extension or ''}"
+
+
+def clean_message_id(value: str | None) -> str | None:
+    value = "".join((value or "").split())
+    return value if MESSAGE_ID.match(value) and value.count("@") == 1 else None
 
 
 class Unparseable(ValueError):
@@ -34,6 +78,7 @@ class ParsedMessage:
     text: str = ""
     html: str = ""
     attachments: list[tuple[str, bytes, str]] = field(default_factory=list)
+    encrypted: tuple[str, str | None, str] | None = None
 
 
 def _content_type(value: str | None) -> tuple[str, str]:
@@ -81,17 +126,43 @@ def build_mime(data: dict, files: list | None = None) -> bytes:
     message["From"] = _sender(data["from"])
     message["To"] = _ascii_domain(data["to"])
     message["Subject"] = data.get("subject") or ""
-    message["Date"] = formatdate()
+    message["Date"] = data.get("_date") or formatdate()
     message["Message-ID"] = data.get("h:Message-Id") or make_msgid(domain=message_id_domain(data["from"]))
     message["MIME-Version"] = "1.0"
     for key, value in data.items():
         if key.startswith("h:") and key[2:].strip().lower() not in OMITTED_HEADERS:
             message[key[2:]] = value
+    encrypted = data.get("_encrypted")
+    if encrypted:
+        content_type, transfer_encoding, body = encrypted
+        message["Content-Type"] = content_type
+        if transfer_encoding:
+            message["Content-Transfer-Encoding"] = transfer_encoding
+        message.set_payload(body)
+        try:
+            return message.as_bytes()
+        except errors.HeaderWriteError:
+            return message.as_bytes(policy=policy.SMTPUTF8)
     message.set_content(data.get("text") or "")
     if data.get("html"):
         message.add_alternative(data["html"], subtype="html")
-    for _, (name, content, content_type) in files or []:
+    duplicates = set()
+    for position, (kind, item) in enumerate(files or []):
+        method = getattr(item, "method", None)
+        if kind == "attachment" and method and _content_type(item[2]) == ("text", "calendar"):
+            message.add_alternative(item[1].decode("utf-8", "replace"), subtype="calendar", params={"method": method})
+            if any(other is not item and other[1] == item[1] and not getattr(other, "method", None) for _, other in files):
+                duplicates.add(position)
+    inline = [item for kind, item in files or [] if kind == "inline" and getattr(item, "content_id", None)]
+    html_part = message.get_body(("html",)) if inline and data.get("html") else None
+    for position, (kind, item) in enumerate(files or []):
+        if position in duplicates:
+            continue
+        name, content, content_type = item
         maintype, subtype = _content_type(content_type)
+        if html_part is not None and kind == "inline" and getattr(item, "content_id", None):
+            html_part.add_related(content, maintype=maintype, subtype=subtype, cid=f"<{item.content_id}>", filename=name, disposition="inline")
+            continue
         message.add_attachment(content, maintype=maintype, subtype=subtype, filename=name)
     try:
         return message.as_bytes()
@@ -146,7 +217,15 @@ def _attachments(message: Message, skipped: tuple) -> list[tuple[str, bytes, str
                 visit(child)
             return
         content = part.get_payload(decode=True) or b""
-        found.append((part.get_filename() or "", content, content_type))
+        content_id = "".join(str(part.get("Content-ID", "") or "").split()).strip("<>")
+        method = str(part.get_param("method") or "") if content_type == "text/calendar" else ""
+        found.append(Part(
+            part.get_filename() or "",
+            content,
+            content_type,
+            content_id if CONTENT_ID.match(content_id) else None,
+            method.upper() if CALENDAR_METHOD.match(method) else None,
+        ))
 
     visit(message)
     return found
@@ -184,6 +263,40 @@ def _oversized_headers(raw: bytes) -> bool:
     return False
 
 
+def _pgp_structure(message: Message) -> bool:
+    if str(message.get_param("protocol") or "").lower() != "application/pgp-encrypted":
+        return False
+    parts = list(message.iter_parts())
+    if [part.get_content_type() for part in parts] != ["application/pgp-encrypted", "application/octet-stream"]:
+        return False
+    armor = (parts[1].get_payload(decode=True) or b"").strip()
+    return armor.startswith(b"-----BEGIN PGP MESSAGE-----") and armor.endswith(b"-----END PGP MESSAGE-----") and armor.count(b"-----BEGIN") == 1
+
+
+def _encrypted_body(message: Message, raw: bytes) -> tuple[str, str | None, str] | None:
+    if (message.get_content_maintype(), message.get_content_subtype()) not in ENCRYPTED_TYPES:
+        return None
+    if message.get_content_maintype() == "application" and str(message.get_param("smime-type") or "").lower() != "enveloped-data":
+        return None
+    content_type = LINE_BREAKS.sub(" ", str(message.get("Content-Type", "") or "")).strip()
+    if not content_type or len(content_type) > MAX_ENCRYPTED_TYPE or not content_type.isascii():
+        return None
+    if message.get_content_maintype() == "application" and str(message.get("Content-Transfer-Encoding", "") or "").strip().lower() != "base64":
+        return None
+    if message.get_content_maintype() == "multipart" and not _pgp_structure(message):
+        return None
+    separator = min((index for index in (raw.find(b"\r\n\r\n"), raw.find(b"\n\n")) if index >= 0), default=-1)
+    if separator < 0:
+        return None
+    body = raw[separator:].lstrip(b"\r\n")
+    try:
+        text = body.decode("ascii")
+    except UnicodeDecodeError:
+        return None
+    lines = "\r\n".join(text.splitlines()) + "\r\n"
+    return content_type, "base64" if message.get_content_maintype() == "application" else None, lines
+
+
 def parse_message(raw: bytes) -> ParsedMessage:
     if raw.count(b"\n--") > MAX_PART_DELIMITERS:
         raise Unparseable("trop de parties MIME")
@@ -200,6 +313,7 @@ def parse_message(raw: bytes) -> ParsedMessage:
             text=_text_of(text_part),
             html=_text_of(html_part),
             attachments=_attachments(message, (text_part, html_part)),
+            encrypted=_encrypted_body(message, raw),
         )
     except RecursionError:
         raise Unparseable("imbrication MIME trop profonde") from None

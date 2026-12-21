@@ -63,6 +63,8 @@ jobs:
 
       - name: Tests navigateur et captures
         run: npx playwright test --trace off
+        env:
+          HOME: /root
 
       - name: Rapport en cas d'échec
         if: failure()

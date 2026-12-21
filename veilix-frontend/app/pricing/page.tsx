@@ -14,6 +14,7 @@ import { FAQS } from '@/lib/pricing-faq'
 import { useLang } from '@/hooks/useLang'
 import { goToPayment } from '@/lib/payment'
 import { PLANS, PlanData, lienPaiement, offreDe } from '@/lib/offres'
+import { usePageRestored } from '@/hooks/usePageRestored'
 
 const PACK_REFRESH_MS = 60_000
 
@@ -86,6 +87,7 @@ export default function Pricing() {
   const [paymentRequired, setPaymentRequired] = useState(false)
   const [subscribed, setSubscribed] = useState(false)
   const [openingPortal, setOpeningPortal] = useState(false)
+  usePageRestored(() => setOpeningPortal(false))
   const [payError, setPayError] = useState('')
 
   useEffect(() => {

@@ -35,6 +35,8 @@ const DESCRIPTION = "Un alias email par site, votre adresse reste privée. Sans 
 
 export const viewport: Viewport = {
   colorScheme: 'only light',
+  viewportFit: 'cover',
+  interactiveWidget: 'resizes-content',
 }
 
 export const metadata: Metadata = {

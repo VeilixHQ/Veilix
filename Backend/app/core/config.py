@@ -35,6 +35,7 @@ CUSTOM_DOMAINS_ENABLED = os.getenv("CUSTOM_DOMAINS_ENABLED", "false").strip().lo
 CUSTOM_DOMAINS_MX_HOST = (os.getenv("CUSTOM_DOMAINS_MX_HOST") or STALWART_AUTHSERV_ID).strip().lower().rstrip(".")
 CUSTOM_DOMAINS_TEST_ZONE = os.getenv("CUSTOM_DOMAINS_TEST_ZONE", "").strip().lower().strip(".")
 FRONTEND_URL        = os.getenv("FRONTEND_URL", "http://localhost:3000").rstrip("/")
+API_HOST            = os.getenv("API_HOST", "").strip().lower().strip("/")
 TRUSTPILOT_REVIEW_URL = os.getenv("TRUSTPILOT_REVIEW_URL", "https://fr.trustpilot.com/evaluate/veilix.fr").strip()
 ENCRYPTION_KEY      = os.getenv("ENCRYPTION_KEY")
 HMAC_SECRET         = os.getenv("HMAC_SECRET")
@@ -152,7 +153,7 @@ if IS_PRODUCTION and not CLIENT_IP_HEADER:
 
 WEBAUTHN_ORIGIN = (os.getenv("WEBAUTHN_ORIGIN", "").strip() or FRONTEND_URL).rstrip("/")
 WEBAUTHN_RP_ID = (os.getenv("WEBAUTHN_RP_ID", "").strip().lower() or (urlsplit(WEBAUTHN_ORIGIN).hostname or "")).rstrip(".")
-WEBAUTHN_CHALLENGE_SECONDS = 120
+WEBAUTHN_CHALLENGE_SECONDS = 300
 _webauthn_host = urlsplit(WEBAUTHN_ORIGIN).hostname or ""
 if not WEBAUTHN_RP_ID or not (_webauthn_host == WEBAUTHN_RP_ID or _webauthn_host.endswith("." + WEBAUTHN_RP_ID)):
     raise RuntimeError("Configuration incohérente : WEBAUTHN_RP_ID doit être le domaine de WEBAUTHN_ORIGIN ou l'un de ses domaines parents.")

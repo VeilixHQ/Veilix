@@ -35,3 +35,31 @@ export async function clearCopiedSecret(): Promise<void> {
   } catch {
   }
 }
+
+export interface ReservedCopy {
+  fill: (text: string | null) => Promise<boolean>
+}
+
+export function reserveCopy(): ReservedCopy | null {
+  if (typeof window === 'undefined' || typeof ClipboardItem === 'undefined' || !navigator.clipboard?.write) return null
+  if (navigator.vendor !== 'Apple Computer, Inc.') return null
+  let resolveBlob: (blob: Blob) => void = () => {}
+  let rejectBlob: (reason: unknown) => void = () => {}
+  const blob = new Promise<Blob>((resolve, reject) => {
+    resolveBlob = resolve
+    rejectBlob = reject
+  })
+  let written: Promise<boolean>
+  try {
+    written = navigator.clipboard.write([new ClipboardItem({ 'text/plain': blob })]).then(() => true, () => false)
+  } catch {
+    return null
+  }
+  return {
+    fill: text => {
+      if (text === null) rejectBlob(new Error('cancelled'))
+      else resolveBlob(new Blob([text], { type: 'text/plain' }))
+      return written
+    },
+  }
+}

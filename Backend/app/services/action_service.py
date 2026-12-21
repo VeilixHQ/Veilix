@@ -83,11 +83,12 @@ def add_footer(data: dict, alias: Alias, reply_address: str | None) -> None:
         if block:
             links.append(f'<a href="{html.escape(block)}">Bloquer cet expéditeur</a>')
         links.append(f'<a href="{html.escape(off)}">Désactiver cet alias</a>')
-        data["html"] = (
-            f"{data['html']}"
+        footer = (
             '<p style="margin-top:24px;padding-top:8px;border-top:1px solid #e2e8f0;font-size:12px;color:#64748b">'
             f"Reçu par Veilix via {html.escape(alias.alias_email)} · " + " · ".join(links) + "</p>"
         )
+        closing = data["html"].lower().rfind("</body")
+        data["html"] = f"{data['html'][:closing]}{footer}{data['html'][closing:]}" if closing >= 0 else f"{data['html']}{footer}"
 
 
 def _without_actions(value: str) -> str:

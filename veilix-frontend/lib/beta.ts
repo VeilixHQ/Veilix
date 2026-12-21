@@ -1,3 +1,5 @@
+import { parseServerDate } from '@/lib/dates'
+
 export const BETA_TERMS = "En rejoignant la bêta de Veilix, vous acceptez de participer activement aux tests et de transmettre les retours demandés dans les délais indiqués. Votre code d’accès est strictement personnel\u00a0: tout partage, vente, publication ou contournement des règles entraînera sa révocation immédiate et la suspension de votre accès sans préavis. En cas de retour manquant, un rappel vous sera envoyé. Sans réponse dans les 48 heures suivant ce rappel, votre accès à la bêta sera automatiquement suspendu. Votre accès pourra être réactivé après réception du retour si la phase de test est toujours en cours."
 
 export const BETA_TERMS_EN = 'By joining the Veilix beta, you agree to take an active part in testing and to send the requested feedback within the stated deadlines. Your access code is strictly personal: any sharing, sale, publication or attempt to get around the rules will lead to its immediate revocation and the suspension of your access without notice. If feedback is missing, you will receive a reminder. Without a reply within 48 hours of that reminder, your beta access will be suspended automatically. Your access can be reactivated once the feedback is received, if the test phase is still running.'
@@ -27,9 +29,7 @@ export const TRUSTPILOT_REVIEW_URL = 'https://fr.trustpilot.com/evaluate/veilix.
 
 export const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
-function toDate(value: string) {
-  return new Date(value.endsWith('Z') ? value : `${value}Z`)
-}
+const toDate = parseServerDate
 
 function frenchDay(date: Date) {
   return date.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Paris' }).replace(/^1 /, '1er ')

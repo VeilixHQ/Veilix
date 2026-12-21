@@ -114,6 +114,7 @@ def _delivery_message(delivery: stalwart_service.Delivery, recipient: str) -> In
         dmarc_failed=verdicts.trusted and verdicts.dmarc == "fail",
         trusted_verdicts=True,
         from_address=delivery.from_address,
+        encrypted=parsed.encrypted,
     )
     message.dedupe_key = dedupe.message_key(
         _identity(delivery),
@@ -124,8 +125,13 @@ def _delivery_message(delivery: stalwart_service.Delivery, recipient: str) -> In
     return message
 
 
-def _recover(db: Session, recipient: str, origin: str, message_id: str) -> None:
+def _recover(db: Session, recipient: str, origin: str, message_id: str, resendable: bool) -> None:
     found = relay_service.find(db, message_id, recipient)
+    if found is not None and not resendable:
+        relay_service.forget(db, found[0])
+        logger.warning("Message refusé par le relais pour une raison autre que son format : titulaire prévenu.")
+        delivery_service.content_refused(db, origin, recipient)
+        return
     if found is not None:
         lookup, mime = found
         alias = delivery_service.origin_alias(db, inbound_service.normalize_address(origin))
@@ -162,8 +168,8 @@ def _process_dsn(db: Session, delivery: stalwart_service.Delivery, recipient: st
     if state == dedupe.BUSY:
         raise inbound_service.Deferred()
     try:
-        for failed, origin, message_id in refusals:
-            _recover(db, failed, origin, message_id)
+        for failed, origin, message_id, resendable in refusals:
+            _recover(db, failed, origin, message_id, resendable)
         for event in events:
             delivery_service.handle_event(db, event)
     except BaseException:

@@ -1,6 +1,6 @@
 from typing import Optional
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Path, Request
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy.orm import Session
 
@@ -45,6 +45,12 @@ def signup(body: LaunchSignupRequest, request: Request, tasks: BackgroundTasks, 
 def confirm(body: LaunchLeaveRequest, tasks: BackgroundTasks, db: Session = Depends(get_db)):
     if not launch_service.confirm(db, body.token, tasks):
         raise HTTPException(status_code=404, detail="Lien de confirmation invalide ou expiré. / Invalid or expired confirmation link.")
+    return {"status": "ok"}
+
+
+@router.post("/launch/leave/{token}", dependencies=[Depends(ip_limit("launch-leave", 20, 3600))])
+def leave_one_click(token: str = Path(min_length=3, max_length=100), db: Session = Depends(get_db)):
+    launch_service.leave(db, token)
     return {"status": "ok"}
 
 

@@ -175,8 +175,11 @@ export interface StoredIdentity {
 }
 
 
+let dbPromise: Promise<IDBDatabase> | null = null
+
 function openDb(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
+  if (dbPromise) return dbPromise
+  const opening = new Promise<IDBDatabase>((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, DB_VERSION)
     req.onupgradeneeded = () => {
       const db = req.result
@@ -184,9 +187,43 @@ function openDb(): Promise<IDBDatabase> {
         db.createObjectStore(STORE_NAME)
       }
     }
-    req.onsuccess = () => resolve(req.result)
+    req.onsuccess = () => {
+      const db = req.result
+      const reset = () => { if (dbPromise === opening) dbPromise = null }
+      db.onversionchange = () => { db.close(); reset() }
+      db.onclose = reset
+      resolve(db)
+    }
     req.onerror = () => reject(req.error)
+    req.onblocked = () => reject(new Error('blocked'))
   })
+  dbPromise = opening
+  opening.catch(() => { if (dbPromise === opening) dbPromise = null })
+  return opening
+}
+
+const IDENTITY_CHANNEL = 'veilix-identity'
+const TAB_ID = Math.random().toString(36).slice(2)
+
+function announceIdentity(keyId: string | null): void {
+  try {
+    const channel = new BroadcastChannel(IDENTITY_CHANNEL)
+    channel.postMessage({ keyId, tab: TAB_ID })
+    channel.close()
+  } catch {
+  }
+}
+
+export function onIdentityChange(listener: (keyId: string | null) => void): () => void {
+  if (typeof BroadcastChannel === 'undefined') return () => {}
+  const channel = new BroadcastChannel(IDENTITY_CHANNEL)
+  channel.onmessage = event => {
+    const data = event.data as { keyId?: unknown, tab?: unknown } | null
+    if (data?.tab === TAB_ID) return
+    const keyId = data?.keyId
+    listener(typeof keyId === 'string' ? keyId : null)
+  }
+  return () => channel.close()
 }
 
 async function idbGet<T>(key: string): Promise<T | null> {
@@ -283,10 +320,32 @@ async function storeIdentity(identity: StoredIdentity, mode: DeviceMode): Promis
 }
 
 
+export const REVOKED_KEY = 'veilix_key_revoked'
+
+function clearRevokedMark() {
+  try {
+    sessionStorage.removeItem(REVOKED_KEY)
+  } catch {
+  }
+}
+
+export async function requestPersistentStorage(): Promise<boolean> {
+  try {
+    if (typeof navigator === 'undefined' || !navigator.storage?.persist) return false
+    if (await navigator.storage.persisted?.()) return true
+    return await navigator.storage.persist()
+  } catch {
+    return false
+  }
+}
+
 export async function saveIdentity(identity: StoredIdentity, mode?: DeviceMode): Promise<void> {
   const resolved = mode ?? getDeviceMode()
   writeDeviceMode(resolved)
   await storeIdentity(identity, resolved)
+  clearRevokedMark()
+  if (resolved === 'personal') announceIdentity(identity.keyId)
+  if (resolved === 'personal') void requestPersistentStorage()
 }
 
 
@@ -311,21 +370,32 @@ async function getSharedIdentity(): Promise<StoredIdentity | null> {
 }
 
 
+async function readIdentity(): Promise<StoredIdentity | null> {
+  if (getDeviceMode() === 'shared') return getSharedIdentity()
+  const record = await idbGet<Record<string, unknown>>(RECORD_KEY)
+  if (!record || typeof record.keyId !== 'string') return null
+  const stored: StoredIdentity = {
+    keyId: record.keyId,
+    createdAt: typeof record.createdAt === 'number' ? record.createdAt : Date.now(),
+  }
+  if (Object.keys(record).some(field => field !== 'keyId' && field !== 'createdAt')) {
+    await idbSet(RECORD_KEY, stored)
+  }
+  return stored
+}
+
+const IDENTITY_RETRY_MS = 250
+
 export async function getIdentity(): Promise<StoredIdentity | null> {
   try {
-    if (getDeviceMode() === 'shared') return await getSharedIdentity()
-    const record = await idbGet<Record<string, unknown>>(RECORD_KEY)
-    if (!record || typeof record.keyId !== 'string') return null
-    const stored: StoredIdentity = {
-      keyId: record.keyId,
-      createdAt: typeof record.createdAt === 'number' ? record.createdAt : Date.now(),
-    }
-    if (Object.keys(record).some(field => field !== 'keyId' && field !== 'createdAt')) {
-      await idbSet(RECORD_KEY, stored)
-    }
-    return stored
+    return await readIdentity()
   } catch {
-    return null
+    await new Promise(resolve => setTimeout(resolve, IDENTITY_RETRY_MS))
+    try {
+      return await readIdentity()
+    } catch {
+      return null
+    }
   }
 }
 
@@ -334,4 +404,5 @@ export async function forgetIdentity(): Promise<void> {
   clearTabIdentity()
   writeTimestamp(SIGNED_OUT_KEY)
   await idbDelete(RECORD_KEY)
+  announceIdentity(null)
 }

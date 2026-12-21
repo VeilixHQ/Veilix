@@ -333,6 +333,21 @@ test('un double clic ne lance qu’une confirmation', async ({ page, api }) => {
   expect(await confirmations(page)).toHaveLength(1)
 })
 
+test('revenir sur la page par le bouton précédent réactive le paiement', async ({ page, api }) => {
+  void api
+  await servirStripe(page, { issue: 'attente' })
+  await signIn(page)
+  await page.goto('/paiement?offre=pack')
+  await pret(page)
+  await page.getByLabel('E-mail pour le reçu').fill('camille@exemple.fr')
+  await bouton(page).click()
+  await expect(bouton(page)).toContainText('Validation du paiement')
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })))
+  await expect(bouton(page)).not.toContainText('Validation du paiement')
+  await bouton(page).click()
+  expect(await confirmations(page)).toHaveLength(2)
+})
+
 test('Entrée dans le champ e-mail valide le paiement par carte', async ({ page, api }) => {
   void api
   await servirStripe(page, { issue: 'succes' })

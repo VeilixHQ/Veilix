@@ -1,7 +1,7 @@
 'use client'
 import { useState, useEffect, useRef, useSyncExternalStore, Suspense } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { useAuth } from '@/hooks/useAuth'
+import { sessionRevoked, useAuth } from '@/hooks/useAuth'
 import '@/components/app/app.css'
 import { Toast, useToast } from '@/components/Toast'
 import { SiteNav } from '@/components/landing/SiteNav'
@@ -21,13 +21,15 @@ import {
   type VeilixIdentity,
 } from '@/lib/crypto'
 import { ApiError, BetaPhase, RecoveryPayload, checkAccessCode, getBetaStatus, getPackAvailability, registerKey, verifyKey } from '@/lib/api'
-import { createPasskey, createRecoveryFile, recoveryErrorMessage, saveFile, unlockWithFile, unlockWithPasskey } from '@/lib/recovery'
+import { PasskeyFinishRequired, createPasskey, createRecoveryFile, discardRecovery, passkeyLabel, prepareRecoveryChallenge, recoveryErrorMessage, saveFile, unlockWithFile, unlockWithPasskey } from '@/lib/recovery'
 import { usePasskeyAvailable } from '@/hooks/usePasskeyAvailable'
+import { usePageRestored } from '@/hooks/usePageRestored'
 import { detailsOffre, lienPaiement, offreDepuisInscription, type OffreId } from '@/lib/offres'
 import { useSignupOpen } from '@/hooks/useSignupOpen'
 import { T } from '@/lib/translations'
 import { EMAIL_PATTERN, betaRhythm, betaRights, betaTerms } from '@/lib/beta'
 import { useLang } from '@/hooks/useLang'
+import { useInAppBrowser } from '@/lib/inapp'
 
 type Step = 'choice' | 'open' | 'code' | 'generating' | 'method' | 'passkey' | 'file' | 'reveal' | 'confirm' | 'contact' | 'restore'
 
@@ -78,8 +80,14 @@ function AccessContent() {
   }, [authLoading, user, router])
 
   const { toast, showToast, hideToast } = useToast()
+  usePageRestored(() => setLoading(false))
   const [lang, setLang] = useLang()
   const t = T[lang]
+
+  useEffect(() => {
+    if (mode !== 'restore' || !sessionRevoked()) return
+    showToast(lang === 'fr' ? 'La clé de ce navigateur n’ouvre plus votre compte (renouvelée ou supprimée sur un autre appareil). Restaurez votre accès avec votre moyen de récupération.' : 'The key in this browser no longer opens your account (renewed or deleted on another device). Restore your access with your recovery method.', 'warning')
+  }, [mode, lang, showToast])
 
   const [step, setStep] = useState<Step>(mode === 'restore' ? 'restore' : mode === 'code' ? 'code' : mode === 'new' ? 'open' : 'choice')
   const [identity, setIdentity] = useState<VeilixIdentity | null>(null)
@@ -94,6 +102,8 @@ function AccessContent() {
   const [checkingCode, setCheckingCode] = useState(false)
   const [restoreWords, setRestoreWords] = useState<string[]>(Array(12).fill(''))
   const restoreInputRefs = useRef<(HTMLInputElement | null)[]>([])
+  const backspaceHandled = useRef(false)
+  const boundInputs = useRef(new WeakSet<HTMLInputElement>())
   const [loading, setLoading] = useState(false)
   const [pendingRecovery, setPendingRecovery] = useState<RecoveryPayload | null>(null)
   const [additionalRecovery, setAdditionalRecovery] = useState<RecoveryPayload | null>(null)
@@ -102,6 +112,11 @@ function AccessContent() {
   const [registered, setRegistered] = useState(false)
   const recoveryFileRef = useRef<{ keyId: string; payload: RecoveryPayload; file: Blob; filename: string } | null>(null)
   const canPasskey = usePasskeyAvailable()
+  const inApp = useInAppBrowser()
+  const [passkeyFinish, setPasskeyFinish] = useState<(() => Promise<RecoveryPayload>) | null>(null)
+  useEffect(() => {
+    if (step === 'restore' && canPasskey) void prepareRecoveryChallenge()
+  }, [step, canPasskey])
   const restoreFileRef = useRef<HTMLInputElement | null>(null)
   const [publicBetaOpen, setPublicBetaOpen] = useState(false)
   const termsPhase = publicBetaOpen || accessCode.startsWith('VEILIX-PUB') ? 'public' : 'private'
@@ -191,7 +206,7 @@ function AccessContent() {
   }
 
   function recoveryLabel() {
-    return `Veilix · ${new Date().toLocaleDateString(lang === 'fr' ? 'fr-FR' : 'en-GB')}`
+    return passkeyLabel(lang === 'fr' ? 'fr-FR' : 'en-GB')
   }
 
   function continueWith(recovery: RecoveryPayload | null) {
@@ -206,11 +221,18 @@ function AccessContent() {
     if (!identity) return
     setLoading(true)
     try {
-      const recovery = await createPasskey(identity.keyId, recoveryLabel())
+      const recovery = passkeyFinish ? await passkeyFinish() : await createPasskey(identity.keyId, recoveryLabel())
+      setPasskeyFinish(null)
       showToast(lang === 'fr' ? 'Passkey créée' : 'Passkey created', 'success')
       continueWith(recovery)
     } catch (error) {
-      showToast(recoveryErrorMessage(error, lang), 'error')
+      if (error instanceof PasskeyFinishRequired) {
+        setPasskeyFinish(() => error.finish)
+        showToast(t.access.passkeyFinish, 'info')
+      } else {
+        setPasskeyFinish(null)
+        showToast(recoveryErrorMessage(error, lang), 'error')
+      }
     } finally {
       setLoading(false)
     }
@@ -227,18 +249,46 @@ function AccessContent() {
     setFileDownloaded(true)
   }
 
+  async function keyAlreadyRegistered(keyId: string): Promise<boolean> {
+    try {
+      return (await verifyKey(keyId))?.exists === true
+    } catch {
+      return false
+    }
+  }
+
+  async function registerOnce(keyId: string, recovery: RecoveryPayload | null, additional: RecoveryPayload | null): Promise<boolean | null | undefined> {
+    try {
+      const result = await registerKey(keyId, openSignup ? null : accessCode.trim(), needsContact ? contactEmail.trim() : undefined, recovery, additional)
+      return result.recovery_saved
+    } catch (error) {
+      const retryable = !(error instanceof ApiError) || error.status === 422 || error.status >= 500
+      if (retryable && (await keyAlreadyRegistered(keyId))) return undefined
+      throw error
+    }
+  }
+
   async function handleFinalize(recoveryOverride?: RecoveryPayload | null, additionalOverride?: RecoveryPayload | null) {
     if (!identity || (needsContact && !EMAIL_PATTERN.test(contactEmail.trim()))) return
     const recovery = recoveryOverride === undefined ? pendingRecovery : recoveryOverride
     const additional = additionalOverride === undefined ? additionalRecovery : additionalOverride
     setLoading(true)
     try {
-      if (!registered) {
-        const result = await registerKey(identity.keyId, openSignup ? null : accessCode.trim(), needsContact ? contactEmail.trim() : undefined, recovery, additional)
-        await saveIdentity({ keyId: identity.keyId, createdAt: identity.createdAt }, sharedDevice ? 'shared' : 'personal')
+      let recoverySaved: boolean | null | undefined
+      const registeredNow = !registered
+      if (registeredNow) {
+        recoverySaved = await registerOnce(identity.keyId, recovery, additional)
         setRegistered(true)
+      }
+      try {
+        await saveIdentity({ keyId: identity.keyId, createdAt: identity.createdAt }, sharedDevice ? 'shared' : 'personal')
+      } catch {
+        showToast(t.access.keyNotStored, 'error')
+        return
+      }
+      if (registeredNow) {
         showToast(lang === 'fr' ? 'Clé créée avec succès' : 'Key created successfully', 'success')
-        if (recovery && result.recovery_saved === false) {
+        if (recovery && recoverySaved === false) {
           showToast(t.access.recoveryNotSaved, 'warning')
           setRevealed(false)
           setConfirmWords({})
@@ -257,6 +307,8 @@ function AccessContent() {
       router.push(codePhase === 'public' ? '/pricing?paiement=requis' : '/dashboard')
     } catch (error) {
       if (error instanceof ApiError && error.status === 422) {
+        discardRecovery(recovery)
+        discardRecovery(additional)
         showToast(t.access.recoveryRefused, 'error')
         recoveryFileRef.current = null
         setPendingRecovery(null)
@@ -345,19 +397,23 @@ function AccessContent() {
       setRestoreWords(Array(12).fill(''))
       showToast(lang === 'fr' ? 'Clé restaurée avec succès' : 'Key restored successfully', 'success')
       router.push('/dashboard')
-    } catch {
-      showToast(lang === 'fr' ? 'Erreur lors de la restauration' : 'Error during restoration', 'error')
+    } catch (error) {
+      showToast(recoveryErrorMessage(error, lang), 'error')
     } finally {
       setLoading(false)
     }
   }
 
   function handleWordChange(index: number, value: string) {
-    if (value.includes(' ')) {
-      const clean = value.replace(/\s+/g, ' ').trim()
+    if (/\s/.test(value)) {
+      const words = value.trim().split(/\s+/).filter(Boolean)
+      if (words.length > 1) {
+        fillWords(index, words)
+        return
+      }
       setRestoreWords(prev => {
         const next = [...prev]
-        next[index] = clean.split(' ')[0] || ''
+        next[index] = words[0] || ''
         return next
       })
       restoreInputRefs.current[index + 1]?.focus()
@@ -370,23 +426,48 @@ function AccessContent() {
     })
   }
 
+  function fillWords(index: number, words: string[]) {
+    setRestoreWords(prev => {
+      const next = [...prev]
+      words.slice(0, 12).forEach((w, i) => { if (index + i < 12) next[index + i] = w.toLowerCase() })
+      return next
+    })
+    const lastFilled = Math.min(index + words.length - 1, 11)
+    setTimeout(() => restoreInputRefs.current[lastFilled]?.focus(), 0)
+  }
+
   function handleWordPaste(index: number, e: React.ClipboardEvent<HTMLInputElement>) {
-    const text = e.clipboardData.getData('text').trim()
-    const words = text.split(/\s+/)
+    const words = e.clipboardData.getData('text').trim().split(/\s+/).filter(Boolean)
     if (words.length > 1) {
       e.preventDefault()
-      setRestoreWords(prev => {
-        const next = [...prev]
-        words.slice(0, 12).forEach((w, i) => { if (index + i < 12) next[index + i] = w.toLowerCase() })
-        return next
-      })
-      const lastFilled = Math.min(index + words.length - 1, 11)
-      setTimeout(() => restoreInputRefs.current[lastFilled]?.focus(), 0)
+      fillWords(index, words)
     }
+  }
+
+  function handlePasteFieldChange(value: string) {
+    const words = value.trim().split(/\s+/).filter(Boolean)
+    if (words.length > 1) fillWords(0, words)
+  }
+
+  function handleWordBeforeInput(index: number, e: InputEvent) {
+    const input = e.currentTarget as HTMLInputElement
+    if (e.inputType === 'deleteContentBackward' && !input.value && index > 0 && !backspaceHandled.current) {
+      e.preventDefault()
+      restoreInputRefs.current[index - 1]?.focus()
+    }
+  }
+
+  function bindWordInput(index: number, el: HTMLInputElement | null) {
+    restoreInputRefs.current[index] = el
+    if (!el || boundInputs.current.has(el)) return
+    boundInputs.current.add(el)
+    el.addEventListener('beforeinput', e => handleWordBeforeInput(index, e as InputEvent))
   }
 
   function handleWordKeyDown(index: number, e: React.KeyboardEvent<HTMLInputElement>) {
     if (e.key === 'Backspace' && !restoreWords[index] && index > 0) {
+      backspaceHandled.current = true
+      setTimeout(() => { backspaceHandled.current = false }, 0)
       restoreInputRefs.current[index - 1]?.focus()
     } else if (e.key === 'ArrowRight' && index < 11) {
       restoreInputRefs.current[index + 1]?.focus()
@@ -626,7 +707,11 @@ function AccessContent() {
                       {option.badge && <span className="access-option__badge">{option.badge}</span>}
                     </span>
                     <span className="access-option__text">
-                      {option.disabled ? (lang === 'fr' ? 'Indisponible dans ce navigateur.' : 'Not available in this browser.') : option.text}
+                      {option.disabled
+                        ? inApp
+                          ? (lang === 'fr' ? 'Indisponible dans le navigateur de cette application. Ouvrez veilix.fr dans Safari ou Chrome pour utiliser une passkey.' : 'Not available in this app’s browser. Open veilix.fr in Safari or Chrome to use a passkey.')
+                          : (lang === 'fr' ? 'Indisponible dans ce navigateur.' : 'Not available in this browser.')
+                        : option.text}
                     </span>
                     {!option.disabled && option.detail && <span className="access-option__detail">{option.detail}</span>}
                   </button>
@@ -669,9 +754,9 @@ function AccessContent() {
                       : 'Tip: then add a recovery file in settings, in case you lose access to your passkey manager.')}
                 </p>
                 <div className="access-actions">
-                  <BackButton label={t.access.back} onClick={() => setStep('method')} />
+                  <BackButton label={t.access.back} onClick={() => { setPasskeyFinish(null); setStep('method') }} />
                   <Button variant="primary" size="md" action="key" loading={loading} onClick={handlePasskeySetup}>
-                    {lang === 'fr' ? 'Créer la passkey' : 'Create passkey'}
+                    {passkeyFinish ? (lang === 'fr' ? 'Finaliser la passkey' : 'Finish the passkey') : (lang === 'fr' ? 'Créer la passkey' : 'Create passkey')}
                   </Button>
                 </div>
               </div>
@@ -844,7 +929,7 @@ function AccessContent() {
                   <Button variant="secondary" size="md" action="upload" block disabled={loading} onClick={() => restoreFileRef.current?.click()}>
                     {lang === 'fr' ? 'Avec mon fichier de récupération' : 'With my recovery file'}
                   </Button>
-                  <input ref={restoreFileRef} type="file" accept=".json,application/json" className="sr-only" tabIndex={-1} aria-hidden onChange={e => handleFileRestore(e.target.files?.[0])} />
+                  <input ref={restoreFileRef} type="file" accept=".json,application/json,text/plain,application/octet-stream" className="sr-only" tabIndex={-1} aria-hidden onChange={e => handleFileRestore(e.target.files?.[0])} />
                 </div>
                 <Notice title={t.access.restoreWhyTitle}>
                   {t.access.restoreWhy}
@@ -856,7 +941,7 @@ function AccessContent() {
 
               <div className="access-card">
                 <div className="seed-paste">
-                  <input type="text" className="seed-paste__input" aria-label={t.access.pastePlaceholder} placeholder={t.access.pastePlaceholder} onPaste={e => handleWordPaste(0, e)} onChange={() => {}} value="" />
+                  <input type="text" className="seed-paste__input" aria-label={t.access.pastePlaceholder} placeholder={t.access.pastePlaceholder} onPaste={e => handleWordPaste(0, e)} onChange={e => handlePasteFieldChange(e.target.value)} value="" autoCapitalize="none" autoCorrect="off" spellCheck={false} />
                   <Button
                     variant="secondary"
                     icon={<ClipboardPaste />}
@@ -871,7 +956,7 @@ function AccessContent() {
                         })
                         showToast(lang === 'fr' ? 'Phrase collée' : 'Phrase pasted', 'success')
                       } catch {
-                        showToast(lang === 'fr' ? 'Collage indisponible\u00a0: utilisez Ctrl+V dans le champ.' : 'Paste unavailable: use Ctrl+V in the field.', 'error')
+                        showToast(lang === 'fr' ? 'Collage indisponible\u00a0: collez dans le champ (Ctrl+V, ou appui long puis Coller sur téléphone).' : 'Paste unavailable: paste into the field (Ctrl+V, or long-press then Paste on a phone).', 'error')
                       }
                     }}
                   >
@@ -887,7 +972,7 @@ function AccessContent() {
                       <label className="seed__index" htmlFor={`restore-word-${i}`}>{i + 1}</label>
                       <input
                         id={`restore-word-${i}`}
-                        ref={el => { restoreInputRefs.current[i] = el }}
+                        ref={el => bindWordInput(i, el)}
                         className="seed__input"
                         value={word}
                         onChange={e => handleWordChange(i, e.target.value)}
@@ -895,7 +980,9 @@ function AccessContent() {
                         onKeyDown={e => handleWordKeyDown(i, e)}
                         aria-label={lang === 'fr' ? `Mot ${i + 1}` : `Word ${i + 1}`}
                         autoComplete="off"
-                        autoCapitalize="off"
+                        autoCapitalize="none"
+                        autoCorrect="off"
+                        enterKeyHint={i < 11 ? 'next' : 'go'}
                         spellCheck={false}
                       />
                     </li>

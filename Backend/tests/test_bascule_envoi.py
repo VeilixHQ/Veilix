@@ -309,6 +309,50 @@ def test_refus_hors_format_jamais_contourne(client_stalwart, stalwart, alias, sm
     assert [r for r in stalwart.remises if r.expediteur.startswith("direct+")] == []
 
 
+@pytest.mark.parametrize("statut", ["5.7.1", "5.7.26", "5.3.4", "5.0.0"])
+def test_refus_hors_format_previent_le_titulaire(client_stalwart, stalwart, alias, smtp, db, statut):
+    _transferer(smtp, alias, pieces=[PDF])
+    [remise] = stalwart.remises
+    stalwart.vider()
+    requete = _refus_du_relais(remise, statut=statut)
+    assert livrer(smtp, requete).code == ACCEPTE
+    [avis] = stalwart.remises
+    assert avis.destinataires == [ADRESSE_REELLE]
+    assert avis.message["Subject"] == SUJET_AVIS
+    assert alias["alias_email"] in avis.texte()
+    assert _non_remis(db, alias) == 1
+    assert _copies(db) == []
+    assert livrer(smtp, requete).code == ACCEPTE
+    assert len(stalwart.remises) == 1
+    assert _non_remis(db, alias) == 1
+
+
+def test_refus_hors_format_d_une_reponse_previent_le_titulaire(client_stalwart, stalwart, alias, smtp, db):
+    _transferer(smtp, alias)
+    adresse_de_reponse = stalwart.remises[-1].message["Reply-To"]
+    stalwart.vider()
+    brut = message_brut(adresse_de_reponse, expediteur=ADRESSE_REELLE, sujet="Re: Facture", pieces=[PDF])
+    resultats = RESULTATS_OK.replace("exemple.org", "example.com").replace("jean.dupont", "alice")
+    livrer(smtp, livraison(adresse_de_reponse, brut, resultats=resultats))
+    [reponse] = stalwart.remises
+    stalwart.vider()
+    avant = len(_copies(db))
+    assert livrer(smtp, _refus_du_relais(reponse, statut="5.7.1")).code == ACCEPTE
+    [avis] = stalwart.remises
+    assert avis.destinataires == [ADRESSE_REELLE]
+    assert "n'a pas pu être remise" in avis.texte()
+    assert [r for r in stalwart.remises if r.expediteur.startswith("direct+")] == []
+    assert len(_copies(db)) == avant - 1
+
+
+def test_refus_d_adresse_par_le_relais_sans_avis_de_contenu(client_stalwart, stalwart, alias, smtp, db):
+    _transferer(smtp, alias, pieces=[PDF])
+    [remise] = stalwart.remises
+    stalwart.vider()
+    assert livrer(smtp, _refus_du_relais(remise, statut="5.1.1")).code == ACCEPTE
+    assert _avis(stalwart) == []
+
+
 def test_refus_d_un_envoi_direct_jamais_renvoye(client_stalwart, stalwart, alias, smtp, db):
     _transferer(smtp, alias, pieces=[SEPT_Z])
     [remise] = stalwart.remises

@@ -392,7 +392,13 @@ samp,
 .page-wrap { margin: 0 auto; padding: calc(var(--nav-h) + 56px) max(var(--gutter), env(safe-area-inset-left, 0px)) var(--s-20); }
 
 .icon-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 36px; height: 36px; padding: 0 10px; border-radius: var(--r-pill); border: 1px solid transparent; background: transparent; color: var(--ink-2); font-size: var(--t-sm); font-weight: 500; cursor: pointer; transition: background var(--dur-1) var(--ease), color var(--dur-1) var(--ease); }
-.icon-btn:hover { background: var(--veil-1); color: var(--ink); }
+@media (any-hover: hover) { .icon-btn:hover { background: var(--veil-1); color: var(--ink); } }
 .icon-btn[aria-expanded="true"] { background: var(--veil-2); color: var(--ink); }
 .footer-link { font-size: var(--t-sm); color: var(--ink-2); text-decoration: none; }
 .footer-link:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+
+@supports (-webkit-touch-callout: none) {
+  input:not([type='checkbox'], [type='radio'], [type='range'], [type='file']), textarea, select {
+    font-size: max(16px, 1em) !important;
+  }
+}

@@ -2,7 +2,9 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
+import { isNetworkFailure, retryLater } from '@/lib/retry'
 import { getAliases, getAccount, createAlias, disableAlias, enableAlias, deleteAlias, resendConfirmation, dismissLeak, getDomains, getMailboxes, addMailbox, resendMailbox, Account, ApiError, CustomDomain, Mailbox } from '@/lib/api'
+import { reserveCopy } from '@/lib/clipboard'
 import { BlockedSendersModal } from '@/components/BlockedSendersModal'
 import { FT, errorMessage } from '@/lib/translations-features'
 import { useAuth } from '@/hooks/useAuth'
@@ -39,6 +41,8 @@ const UPGRADE_REASONS: Record<string, UpgradeReason> = {
 
 const PAYMENT_CONFIRM_ATTEMPTS = 10
 const PAYMENT_CONFIRM_DELAY_MS = 2000
+const ACCOUNT_RETRY_ATTEMPTS = 3
+const ACCOUNT_RETRY_DELAY_MS = 3000
 const MAILBOX_POLL_MS = 5000
 const TOOLBAR_THRESHOLD = 4
 const LEAVE_MS = 200
@@ -185,6 +189,7 @@ export default function Dashboard() {
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const busyRef = useRef(new Set<number>())
+  const aliasGeneration = useRef(0)
   const searchRef = useRef<HTMLInputElement>(null)
   const { showWarning, countdown, stayConnected, sessionExpired, endReason } = useInactivityTimeout({
     onExpire: () => {
@@ -228,7 +233,10 @@ export default function Dashboard() {
         }
       })
       .catch(error => {
-        setAccount(null)
+        setAccount(current => (isNetworkFailure(error) ? current : null))
+        if (isNetworkFailure(error) && attempt < ACCOUNT_RETRY_ATTEMPTS) {
+          return new Promise<void>(resolve => { retryLater(resolve, ACCOUNT_RETRY_DELAY_MS * (attempt + 1)) }).then(() => load(attempt + 1))
+        }
         if (!(error instanceof ApiError && error.status === 402)) return
         const justPaid = new URLSearchParams(window.location.search).get('paiement') === 'ok'
         if (justPaid && attempt < PAYMENT_CONFIRM_ATTEMPTS) {
@@ -240,10 +248,13 @@ export default function Dashboard() {
     return load(0)
   }, [router, showToast, text])
 
-  const fetchAliases = useCallback(() => getAliases()
-    .then(data => { if (Array.isArray(data)) setAliases(data) })
+  const fetchAliases = useCallback(() => {
+    const generation = ++aliasGeneration.current
+    return getAliases()
+    .then(data => { if (generation === aliasGeneration.current && Array.isArray(data)) setAliases(data) })
     .catch(() => showToast(text.loadFailed, 'error'))
-    .finally(() => setLoading(false)), [showToast, text])
+    .finally(() => setLoading(false))
+  }, [showToast, text])
 
   const fetchMailboxes = useCallback(() => getMailboxes()
     .then(setMailboxes)
@@ -257,6 +268,13 @@ export default function Dashboard() {
 
   useEffect(() => {
     if (!authLoading && user) refresh()
+  }, [authLoading, user, refresh])
+
+  useEffect(() => {
+    if (authLoading || !user) return
+    const onOnline = () => refresh()
+    window.addEventListener('online', onOnline)
+    return () => window.removeEventListener('online', onOnline)
   }, [authLoading, user, refresh])
 
   useEffect(() => {
@@ -292,10 +310,12 @@ export default function Dashboard() {
 
   const create = useCallback(async (options: { destination_id?: string | null; label?: string; domain_id?: number | null; local_part?: string; short?: boolean } = {}) => {
     setCreating(true)
+    const reserved = reserveCopy()
     try {
       const result = await createAlias(options.label || '', options)
       const detail = detailOf(result)
       if (detail) {
+        void reserved?.fill(null)
         const reason = UPGRADE_REASONS[detail]
         if (reason) {
           setOptionsOpen(false)
@@ -312,8 +332,9 @@ export default function Dashboard() {
       setOptionShort(false)
       setSearch('')
       setStatusFilter('all')
+      aliasGeneration.current++
       setAliases(list => [result as Alias, ...list.filter(a => a.id !== result.id)])
-      const copiedOk = await copy(result.alias_email)
+      const copiedOk = reserved ? await reserved.fill(result.alias_email) : await copy(result.alias_email)
       setHighlight(result.id)
       if (copiedOk) setCopied(result.id)
       showToast(
@@ -325,6 +346,7 @@ export default function Dashboard() {
       window.setTimeout(() => setCopied(null), 2500)
       refresh()
     } catch {
+      void reserved?.fill(null)
       showToast(text.createNetwork, 'error')
     } finally {
       setCreating(false)
@@ -338,6 +360,7 @@ export default function Dashboard() {
   }, [])
 
   const patchAlias = useCallback((id: number, patch: Partial<Alias>) => {
+    aliasGeneration.current++
     setAliases(list => list.map(a => (a.id === id ? { ...a, ...patch } : a)))
   }, [])
 
@@ -397,6 +420,7 @@ export default function Dashboard() {
     setLeavingIds(ids => [...ids, alias.id])
     const removal = deleteAlias(alias.id).then(detailOf, () => 'NETWORK')
     await new Promise(resolve => window.setTimeout(resolve, LEAVE_MS))
+    aliasGeneration.current++
     setAliases(list => list.filter(a => a.id !== alias.id))
     setLeavingIds(ids => ids.filter(id => id !== alias.id))
     const failure = await removal

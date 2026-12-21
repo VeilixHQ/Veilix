@@ -149,3 +149,30 @@
 .ui-switch[data-busy] .ui-switch__cb:checked + .ui-switch__track .ui-switch__thumb::after {
   border-top-color: var(--veil-6);
 }
+
+@media (forced-colors: active) {
+  .ui-switch__track {
+    border: 1.5px solid ButtonText;
+    background: Canvas;
+  }
+
+  .ui-switch__thumb {
+    forced-color-adjust: none;
+    background: ButtonText;
+  }
+
+  .ui-switch__cb:checked + .ui-switch__track {
+    forced-color-adjust: none;
+    border-color: Highlight;
+    background: Highlight;
+  }
+
+  .ui-switch__cb:checked + .ui-switch__track .ui-switch__thumb {
+    background: HighlightText;
+  }
+
+  .ui-switch__cb:focus-visible + .ui-switch__track {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+}

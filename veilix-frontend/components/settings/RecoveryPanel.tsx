@@ -2,13 +2,17 @@
 import { useEffect, useState } from 'react'
 import { ApiError, RecoveryMethod, addRecoveryMethod, deleteRecoveryMethod, getRecoveryMethods } from '@/lib/api'
 import { getDeviceMode, getIdentity } from '@/lib/crypto'
-import { createPasskey, createRecoveryFile, recoveryErrorMessage, saveFile } from '@/lib/recovery'
+import { PasskeyFinishRequired, RecoveryError, createPasskey, createRecoveryFile, discardRecovery, passkeyLabel, recoveryErrorMessage, saveFile } from '@/lib/recovery'
+import type { RecoveryPayload } from '@/lib/api'
 import { usePasskeyAvailable } from '@/hooks/usePasskeyAvailable'
 import type { Lang } from '@/lib/translations'
 import { Button, DeleteButton } from '@/components/ui'
 import { formatDate } from '@/lib/beta'
 import { useConfirm } from '@/components/app/Confirm'
 import { APP } from '@/lib/translations-app'
+import { parseServerDate } from '@/lib/dates'
+
+const RECOVERY_LIMIT = 10
 
 const TEXT = {
   fr: {
@@ -17,6 +21,8 @@ const TEXT = {
     seed: "Votre phrase de récupération de 12 mots, si vous en avez une, n’apparaît pas ici\u00a0: Veilix ne la connaît pas. Elle reste valable.",
     empty: 'Aucune passkey ni fichier de récupération. Ajoutez-en au moins un si vous n’avez pas noté de phrase de 12 mots.',
     addPasskey: 'Ajouter une passkey',
+    finishPasskey: 'Finaliser la passkey',
+    finishHint: 'Passkey créée. Appuyez sur «\u00a0Finaliser la passkey\u00a0» pour confirmer une seconde fois avec Face ID, votre empreinte ou votre code.',
     addFile: 'Nouveau fichier de récupération',
     passkey: 'Passkey',
     file: 'Fichier de récupération',
@@ -38,6 +44,8 @@ const TEXT = {
     seed: 'Your 12-word recovery phrase, if you have one, is not listed here: Veilix does not know it. It remains valid.',
     empty: 'No passkey or recovery file yet. Add at least one if you did not write down a 12-word phrase.',
     addPasskey: 'Add a passkey',
+    finishPasskey: 'Finish the passkey',
+    finishHint: 'Passkey created. Press “Finish the passkey” to confirm once more with Face ID, your fingerprint or your PIN.',
     addFile: 'New recovery file',
     passkey: 'Passkey',
     file: 'Recovery file',
@@ -61,6 +69,7 @@ export function RecoveryPanel({ lang, onToast }: { lang: Lang; onToast: (message
   const [methods, setMethods] = useState<RecoveryMethod[] | null>(null)
   const [busy, setBusy] = useState(false)
   const canPasskey = usePasskeyAvailable()
+  const [finishing, setFinishing] = useState<(() => Promise<RecoveryPayload>) | null>(null)
   const [confirm, confirmation] = useConfirm(lang)
   const ask = APP[lang].confirm
 
@@ -71,7 +80,7 @@ export function RecoveryPanel({ lang, onToast }: { lang: Lang; onToast: (message
   }, [])
 
   function label() {
-    return `Veilix · ${new Date().toLocaleDateString(locale)}`
+    return passkeyLabel(locale)
   }
 
   async function keyId(): Promise<string> {
@@ -86,12 +95,26 @@ export function RecoveryPanel({ lang, onToast }: { lang: Lang; onToast: (message
   }
 
   async function addPasskey() {
+    if (!finishing && methods && methods.length >= RECOVERY_LIMIT) {
+      onToast(t.limit, 'error')
+      return
+    }
     setBusy(true)
+    let payload: RecoveryPayload | null = null
     try {
-      const created = await addRecoveryMethod(await createPasskey(await keyId(), label()))
+      payload = finishing ? await finishing() : await createPasskey(await keyId(), label())
+      setFinishing(null)
+      const created = await addRecoveryMethod(payload)
       setMethods(prev => [created, ...(prev || [])])
       onToast(t.passkeyAdded, 'success')
     } catch (error) {
+      if (error instanceof PasskeyFinishRequired) {
+        setFinishing(() => error.finish)
+        onToast(t.finishHint, 'info')
+        return
+      }
+      setFinishing(null)
+      if (!(error instanceof RecoveryError)) discardRecovery(payload)
       reportError(error)
     } finally {
       setBusy(false)
@@ -131,9 +154,10 @@ export function RecoveryPanel({ lang, onToast }: { lang: Lang; onToast: (message
       <h2 className="ui-h3 set-title">{t.title}</h2>
       <p className="set-desc">{t.desc}</p>
       <div className="set-actions set-actions--spaced">
-        <Button variant="primary" size="sm" action="key" type="button" onClick={addPasskey} disabled={busy || !canPasskey} title={canPasskey ? undefined : t.noPasskey}>{t.addPasskey}</Button>
+        <Button variant="primary" size="sm" action="key" type="button" onClick={addPasskey} disabled={busy || !canPasskey}>{finishing ? t.finishPasskey : t.addPasskey}</Button>
         <Button variant="secondary" size="sm" action="download" type="button" onClick={addFile} disabled={busy}>{t.addFile}</Button>
       </div>
+      {!canPasskey && <p className="set-muted set-muted--spaced">{t.noPasskey}</p>}
       {methods === null ? (
         <p role="status" className="set-muted set-muted--spaced">{t.loading}</p>
       ) : methods.length === 0 ? (
@@ -145,8 +169,8 @@ export function RecoveryPanel({ lang, onToast }: { lang: Lang; onToast: (message
               <div className="set-list__main">
                 <div className="set-list__name">{method.kind === 'passkey' ? t.passkey : t.file}{method.label ? ` (${method.label})` : ''}</div>
                 <div className="set-list__meta">
-                  {t.created} {new Date(method.created_at).toLocaleDateString(locale)}
-                  {method.last_used_at ? `, ${t.used} ${new Date(method.last_used_at).toLocaleDateString(locale)}` : ''}
+                  {t.created} {parseServerDate(method.created_at).toLocaleDateString(locale)}
+                  {method.last_used_at ? `, ${t.used} ${parseServerDate(method.last_used_at).toLocaleDateString(locale)}` : ''}
                 </div>
                 {method.needs_renewal && <div className="set-list__meta" data-tone="warn">{method.renewal_deadline ? t.renewBefore(formatDate(method.renewal_deadline, lang)) : t.renew}</div>}
               </div>

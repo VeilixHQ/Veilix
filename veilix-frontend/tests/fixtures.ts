@@ -172,7 +172,7 @@ export const test = base.extend<Fixtures>({
     const errors: string[] = []
     page.on('pageerror', error => errors.push(error.message))
     page.on('console', message => {
-      if (message.type() === 'error' && !/Failed to load resource|Download the React DevTools/.test(message.text())) errors.push(message.text())
+      if (message.type() === 'error' && !/Failed to load resource|Download the React DevTools|Viewport argument key "interactive-widget"|CORS request did not succeed/.test(message.text())) errors.push(message.text())
     })
     await provide(errors)
   },

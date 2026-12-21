@@ -84,7 +84,8 @@ test('supprimer un alias le retire de la liste', async ({ page, api }) => {
 test.describe('clavier', () => {
   test.skip(({ isMobile }) => isMobile, 'raccourcis réservés aux claviers physiques')
 
-  test('la palette retrouve et copie un alias', async ({ page, context }) => {
+  test('la palette retrouve et copie un alias', async ({ page, context, browserName }) => {
+    test.skip(browserName === 'firefox', 'Firefox n’accorde pas la lecture du presse-papiers aux tests')
     await context.grantPermissions(['clipboard-read', 'clipboard-write'])
     await page.goto('/dashboard')
     await expect(page.locator('.alias-row')).toHaveCount(SAMPLE_ALIASES.length)

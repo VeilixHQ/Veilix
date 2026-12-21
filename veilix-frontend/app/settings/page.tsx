@@ -3,6 +3,7 @@ import { useState, useEffect, useSyncExternalStore } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { DeviceMode, getDeviceMode, getIdentity, setDeviceMode } from '@/lib/crypto'
+import { isNetworkFailure, retryLater } from '@/lib/retry'
 import { Account, ApiError, BillingStatus, billing, exportAccount, getAccount } from '@/lib/api'
 import { SiteNav } from '@/components/landing/SiteNav'
 import { SiteFooter } from '@/components/landing/SiteFooter'
@@ -30,6 +31,8 @@ import { MailboxesPanel } from '@/components/settings/MailboxesPanel'
 import { Container, CopyButton, Spinner } from '@/components/ui'
 import '@/components/app/app.css'
 import { DeleteAccount } from '@/components/BetaPanel'
+import { usePageRestored } from '@/hooks/usePageRestored'
+import { parseServerDate } from '@/lib/dates'
 
 type TabType = 'boites' | 'securite' | 'abonnement' | 'donnees'
 
@@ -68,6 +71,7 @@ export default function SettingsPage() {
   const [account, setAccount] = useState<Account | null>(null)
   const [billingStatus, setBillingStatus] = useState<BillingStatus | null>(null)
   const [openingPortal, setOpeningPortal] = useState(false)
+  usePageRestored(() => setOpeningPortal(false))
   const [exporting, setExporting] = useState(false)
   const [device, setDevice] = useState<DeviceMode>('personal')
   const [showKey, setShowKey] = useState(false)
@@ -81,18 +85,27 @@ export default function SettingsPage() {
   })
 
   useEffect(() => {
+    let alive = true
+    let stopRetry = () => {}
     getIdentity().then(id => {
+      if (!alive) return
       if (!id) {
         router.push('/access?mode=restore')
         return
       }
       setKeyId(id.keyId)
       setDevice(getDeviceMode())
-      getAccount().then(setAccount).catch(error => {
+      const loadAccount = (attempt: number) => getAccount().then(setAccount).catch(error => {
         if (error instanceof ApiError && error.status === 402) router.push('/pricing?paiement=requis')
+        else if (isNetworkFailure(error) && attempt < 3 && alive) stopRetry = retryLater(() => loadAccount(attempt + 1), 3000 * (attempt + 1))
       })
+      loadAccount(0)
       billing.status().then(setBillingStatus).catch(() => {})
     })
+    return () => {
+      alive = false
+      stopRetry()
+    }
   }, [router])
 
   function selectTab(id: TabType) {
@@ -160,7 +173,7 @@ export default function SettingsPage() {
 
   const plan = account?.plan ?? ''
   const subscribed = ACTIVE_STATUSES.includes(billingStatus?.subscription_status ?? '')
-  const periodEnd = billingStatus?.period_end ? new Date(`${billingStatus.period_end}Z`).toLocaleDateString(common.locale, { day: 'numeric', month: 'long', year: 'numeric' }) : null
+  const periodEnd = billingStatus?.period_end ? parseServerDate(billingStatus.period_end).toLocaleDateString(common.locale, { day: 'numeric', month: 'long', year: 'numeric' }) : null
 
   return (
     <div className="app-shell app-shell--flex">

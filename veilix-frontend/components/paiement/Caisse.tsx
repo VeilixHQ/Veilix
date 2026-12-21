@@ -4,6 +4,7 @@ import { Button } from '@/components/Button'
 import { Input, Notice } from '@/components/ui'
 import type { PackAvailability } from '@/lib/api'
 import { EMAIL_PATTERN } from '@/lib/beta'
+import { usePageRestored } from '@/hooks/usePageRestored'
 import type { OffreId } from '@/lib/offres'
 import type { Lang } from '@/lib/translations'
 import { APP } from '@/lib/translations-app'
@@ -34,6 +35,10 @@ export function Caisse({ offre, lang, session, prix, places, avantages, email, o
   const [erreurEmail, setErreurEmail] = useState<string | null>(null)
   const [erreurPaiement, setErreurPaiement] = useState<{ cle: string; valeur: ErreurPaiement } | null>(null)
   const [envoi, setEnvoi] = useState(false)
+  usePageRestored(() => {
+    verrou.current = false
+    setEnvoi(false)
+  })
   const caisse = useCaisseStripe({
     clientSecret: session?.clientSecret ?? null,
     publishableKey: session?.publishableKey ?? null,

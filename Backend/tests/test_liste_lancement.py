@@ -224,3 +224,22 @@ def test_les_inscriptions_deja_enregistrees_restent_confirmees_apres_la_migratio
     ligne = db.query(LaunchSignup).one()
     assert ligne.confirmed_at == ligne.created_at
     assert launch_service.count(db) == 1
+
+
+def test_desinscription_en_un_clic_depuis_la_messagerie(client, emails, db, lancement):
+    lancement.setattr(config, "API_HOST", "api.veilix.test")
+    bienvenue = inscrire_et_confirmer(client, emails, "clic@example.com")
+    entete = bienvenue["h:List-Unsubscribe"]
+    assert bienvenue["h:List-Unsubscribe-Post"] == "List-Unsubscribe=One-Click"
+    adresse = re.fullmatch(r"<https://api\.veilix\.test(/launch/leave/\S+)>", entete).group(1)
+    assert adresse.endswith(lien_de_retrait(bienvenue))
+    reponse = client.post(adresse, content="List-Unsubscribe=One-Click", headers={"Content-Type": "application/x-www-form-urlencoded"})
+    assert reponse.status_code == 200
+    assert db.query(LaunchSignup).count() == 0
+    assert client.post(adresse, content="List-Unsubscribe=One-Click").status_code == 200
+
+
+def test_sans_hote_d_api_pas_d_en_tete_de_desinscription(client, emails, db, lancement):
+    lancement.setattr(config, "API_HOST", "")
+    bienvenue = inscrire_et_confirmer(client, emails, "sans@example.com")
+    assert "h:List-Unsubscribe" not in bienvenue

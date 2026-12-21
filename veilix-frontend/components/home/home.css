@@ -101,7 +101,7 @@
 .demo__steps li { position: relative; z-index: 1; display: flex; justify-content: center; }
 .demo__step { display: flex; flex-direction: column; align-items: center; gap: var(--s-2); border: 0; background: none; padding: 0 var(--s-1); cursor: pointer; color: var(--ink-3); font-size: var(--t-sm); font-weight: 500; text-align: center; border-radius: var(--r-md); }
 .demo__step:disabled { cursor: default; }
-.demo__step:not(:disabled):hover .demo__dot { transform: scale(1.06); }
+@media (any-hover: hover) { .demo__step:not(:disabled):hover .demo__dot { transform: scale(1.06); } }
 .demo__dot { width: 44px; height: 44px; border-radius: 50%; display: grid; place-content: center; background: var(--surface); border: 1.5px solid var(--veil-4); color: var(--ink-2); font-weight: 600; font-size: var(--t-md); transition: background-color var(--dur-3) var(--ease), color var(--dur-3) var(--ease), border-color var(--dur-3) var(--ease), transform var(--dur-2) var(--ease), box-shadow var(--dur-3) var(--ease); }
 .demo__dot svg { width: 18px; height: 18px; }
 .demo__steps li[data-state='current'] .demo__dot { background: var(--ink); color: var(--ink-inverse); border-color: var(--ink); box-shadow: 0 0 0 6px rgba(var(--accent-rgb), 0.45); }
@@ -261,7 +261,8 @@
 .showcase__title { display: flex; align-items: center; gap: var(--s-3); font-size: var(--t-lg); font-weight: 600; letter-spacing: -0.01em; color: var(--ink); }
 .showcase__count { margin-top: 2px; font-size: var(--t-xs); color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .showcase__reset { display: inline-flex; align-items: center; gap: var(--s-2); min-height: var(--s-10); padding: 0 var(--s-3); border: 1px solid var(--line-strong); border-radius: var(--r-pill); background: var(--surface); color: var(--ink-2); font-size: var(--t-xs); font-weight: 500; cursor: pointer; transition: color var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease); }
-.showcase__reset:hover, .showcase__reset:focus-visible { border-color: var(--ink-2); color: var(--ink); }
+.showcase__reset:focus-visible { border-color: var(--ink-2); color: var(--ink); }
+@media (any-hover: hover) { .showcase__reset:hover { border-color: var(--ink-2); color: var(--ink); } }
 .showcase__reset svg { width: 14px; height: 14px; }
 .ui-input.showcase__search { height: 40px; font-size: var(--t-sm); }
 .showcase__list { min-height: 0; }
