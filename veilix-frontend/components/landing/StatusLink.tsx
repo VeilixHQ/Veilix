@@ -27,7 +27,7 @@ export function StatusLink({ lang, newTab }: { lang: 'fr' | 'en'; newTab: string
   return (
     <a ref={ref} href={STATUS_PAGE_URL} target="_blank" rel="noopener noreferrer" className="status-link" data-state={state ?? 'unknown'}>
       <span className="status-link__dot" aria-hidden />
-      <span className="status-link__text" data-reserve={text.operational}>{state ? text[state] : text.unknown}</span>
+      {state ? text.short[state] : text.unknown}
       <span className="sr-only"> ({newTab})</span>
     </a>
   )

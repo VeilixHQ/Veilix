@@ -52,6 +52,7 @@ export const STATUS_TEXT = {
     downtime: 'Panne en cours',
     maintenance: 'Maintenance en cours',
     unknown: 'État du service',
+    short: { operational: 'Tout fonctionne', degraded: 'Service perturbé', downtime: 'Panne en cours', maintenance: 'En maintenance' },
     service: { operational: 'Opérationnel', degraded: 'Perturbé', downtime: 'En panne', maintenance: 'En maintenance' },
   },
   en: {
@@ -60,6 +61,7 @@ export const STATUS_TEXT = {
     downtime: 'Ongoing outage',
     maintenance: 'Maintenance in progress',
     unknown: 'Service status',
+    short: { operational: 'All operational', degraded: 'Degraded service', downtime: 'Ongoing outage', maintenance: 'Maintenance' },
     service: { operational: 'Operational', degraded: 'Degraded', downtime: 'Down', maintenance: 'Maintenance' },
   },
 } as const

@@ -31,7 +31,7 @@ test('le pied de page renvoie vers la page d’état', async ({ page, api }) => 
   const link = page.locator('.site-footer .status-link')
   await link.scrollIntoViewIfNeeded()
   await expect(link).toHaveAttribute('href', 'https://status.veilix.fr')
-  await expect(link).toContainText('Tous les services fonctionnent')
+  await expect(link).toContainText('Tout fonctionne')
 })
 
 test('le pied de page ne bouge pas quand l’état du service arrive', async ({ page, api }) => {
