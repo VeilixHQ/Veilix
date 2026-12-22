@@ -5,8 +5,8 @@ export const SITE_URL = 'https://veilix.fr'
 
 type Faq = { q: string; a: string }
 
-const IN_LANGUAGE: Record<Lang, string> = { fr: 'fr-FR', en: 'en' }
-const OG_LOCALE: Record<Lang, string> = { fr: 'fr_FR', en: 'en_GB' }
+export const IN_LANGUAGE: Record<Lang, string> = { fr: 'fr-FR', en: 'en' }
+export const OG_LOCALE: Record<Lang, string> = { fr: 'fr_FR', en: 'en_GB' }
 const HOME: Record<Lang, string> = { fr: 'Accueil', en: 'Home' }
 
 export function languageAlternates(path: string, alternate?: string | null): Record<string, string> | undefined {

@@ -1,8 +1,15 @@
 'use client'
 import { useCallback, useEffect, useSyncExternalStore } from 'react'
 import { usePathname } from 'next/navigation'
-import { PAGE_TITLES, type Lang } from '@/lib/translations'
+import type { Lang } from '@/lib/translations'
 import { routeLang } from '@/lib/i18n-routes'
+import { SITE_PAGE_TITLES } from '@/lib/site-pages'
+
+const PAGE_TITLES: ReadonlyArray<Record<Lang, string>> = [
+  { fr: 'Veilix\u00a0: alias email anonymes et sécurisés', en: 'Veilix: anonymous and secure email aliases' },
+  { fr: 'Page introuvable | Veilix', en: 'Page not found | Veilix' },
+  ...SITE_PAGE_TITLES,
+]
 
 const STORAGE_KEY = 'veilix_lang'
 const listeners = new Set<() => void>()

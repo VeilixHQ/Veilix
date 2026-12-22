@@ -20,7 +20,7 @@ const withLogos = (texts: [string, string][]) => LOGO_FILES.map((logo, i) => ({ 
 const withColors = (names: string[]) => COLOR_HEXES.map((hex, i) => ({ name: names[i], hex }))
 
 const fr = {
-  meta: { title: 'Kit média | Veilix', description: 'Logos, couleurs, typographie, présentation et faits clés de Veilix, le service d’alias email anonymes Open Source hébergé en Europe.' },
+  meta: { title: 'Kit média\u00a0: logos, couleurs et faits clés | Veilix', description: 'Logos, couleurs, typographie, présentation et faits clés de Veilix, le service d’alias email anonymes Open Source hébergé en Europe.' },
   articleTitle: 'Kit média de Veilix',
   breadcrumb: 'Kit média',
   h1: 'Kit média',
@@ -75,7 +75,7 @@ const fr = {
 }
 
 const enContent: typeof fr = {
-  meta: { title: 'Media kit | Veilix', description: 'Logos, colours, typography, overview and key facts about Veilix, the Open Source anonymous email alias service hosted in Europe.' },
+  meta: { title: 'Media kit: logos, colours and key facts | Veilix', description: 'Logos, colours, typography, overview and key facts about Veilix, the Open Source anonymous email alias service hosted in Europe.' },
   articleTitle: 'Veilix media kit',
   breadcrumb: 'Media kit',
   h1: 'Media kit',

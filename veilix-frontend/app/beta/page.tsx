@@ -13,6 +13,7 @@ import { T } from '@/lib/translations'
 import { PT } from '@/lib/translations-pages'
 import { PAGE_FORMATS } from '@/lib/formats-pages'
 import { useLang } from '@/hooks/useLang'
+import { localizedHref } from '@/lib/i18n-routes'
 
 function subscribeToUrl() {
   return () => {}
@@ -135,7 +136,7 @@ export default function BetaPage() {
           </div>
 
           <Checkbox id="beta-accept" checked={accepted} onChange={e => setAccepted(e.target.checked)}>
-            {b.acceptBefore}<a href="/conditions-utilisation#beta" target="_blank" rel="noopener" className="ui-link">{b.acceptLink}<span className="sr-only"> ({t.footerNewTab})</span></a>{b.acceptAfter}
+            {b.acceptBefore}<a href={localizedHref('/conditions-utilisation#beta', lang)} target="_blank" rel="noopener" className="ui-link">{b.acceptLink}<span className="sr-only"> ({t.footerNewTab})</span></a>{b.acceptAfter}
           </Checkbox>
 
           {error && <p role="alert" className="wait-error">{error}</p>}

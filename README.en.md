@@ -10,10 +10,10 @@
 </p>
 
 <p align="center">
-  <a href="https://veilix.fr/?utm_source=github">veilix.fr</a> ·
-  <a href="https://veilix.fr/pricing">Pricing</a> ·
-  <a href="https://veilix.fr/transparence">Transparency</a> ·
-  <a href="https://veilix.fr/securite">Security</a> ·
+  <a href="https://veilix.fr/en?utm_source=github">veilix.fr</a> ·
+  <a href="https://veilix.fr/en/pricing">Pricing</a> ·
+  <a href="https://veilix.fr/en/transparency">Transparency</a> ·
+  <a href="https://veilix.fr/en/security">Security</a> ·
   <a href="README.md">Français</a>
 </p>
 
@@ -69,7 +69,7 @@ All prices include all taxes. VAT not applicable, article 293 B of the French Ge
 
 ### Report a vulnerability
 
-Write to **security@veilix.fr** describing the issue and how to reproduce it, without making it public before it is fixed. Details on [veilix.fr/securite](https://veilix.fr/securite) and in [`security.txt`](veilix-frontend/public/.well-known/security.txt).
+Write to **security@veilix.fr** describing the issue and how to reproduce it, without making it public before it is fixed. Details on [veilix.fr/en/security](https://veilix.fr/en/security) and in [`security.txt`](veilix-frontend/public/.well-known/security.txt).
 
 ## Architecture
 

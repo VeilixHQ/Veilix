@@ -34,6 +34,24 @@ Faits clés :
 - [Politique anti-abus](https://veilix.fr/politique-anti-abus): usages interdits, limites et signalement
 - [Politique de confidentialité](https://veilix.fr/confidentialite)
 
+## Pages in English
+
+- [Home](https://veilix.fr/en): what the service does
+- [Email alias](https://veilix.fr/en/anonymous-email-alias): complete guide, how it works, Gmail or Outlook aliases, limits
+- [Comparison of email alias services](https://veilix.fr/en/comparison/best-email-alias): Veilix, SimpleLogin, Proton Pass, addy.io, Firefox Relay, DuckDuckGo and Apple Hide My Email
+- [Disposable email or alias](https://veilix.fr/en/disposable-email)
+- [Temp mail](https://veilix.fr/en/temp-mail): temporary email services compared
+- [Hacked email address](https://veilix.fr/en/hacked-email-address)
+- [Compromised password](https://veilix.fr/en/compromised-password): free check, the password is never sent
+- [Pricing](https://veilix.fr/en/pricing): Pro plan and Launch pack
+- [Security](https://veilix.fr/en/security): key, recovery methods, infrastructure, vulnerability reports
+- [Transparency](https://veilix.fr/en/transparency): data kept and not kept, providers, limits
+- [Verified facts](https://veilix.fr/en/verified-facts): claims with links to the code that proves them
+- [FAQ](https://veilix.fr/en/faq)
+- [About](https://veilix.fr/en/about)
+- [Blog](https://veilix.fr/en/blog)
+- [Privacy policy](https://veilix.fr/en/privacy)
+
 ## Contact
 
 - Général : contact@veilix.fr

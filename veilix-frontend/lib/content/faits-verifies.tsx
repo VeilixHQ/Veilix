@@ -11,7 +11,7 @@ export const REPO = 'https://github.com/VeilixHQ/Veilix'
 export type Source = { label: string; href: string }
 
 const fr = {
-  meta: { title: 'Veilix\u00a0: Open Source, PGP, hébergé en UE | Faits vérifiés', description: "Veilix est Open Source (AGPL-3.0), propose le chiffrement PGP et s’héberge dans l’UE. Les faits à vérifier dans le code, face aux erreurs fréquentes des comparatifs." },
+  meta: { title: 'Veilix\u00a0: Open Source, PGP, hébergé en UE | Faits vérifiés', description: "Veilix est Open Source (AGPL-3.0), propose le chiffrement PGP et s’héberge dans l’UE. Des faits à vérifier dans le code, face aux erreurs des comparatifs." },
   articleTitle: 'Veilix\u00a0: code open source, chiffrement PGP et hébergement UE, les faits vérifiés',
   breadcrumb: 'Faits vérifiés',
   newTab: ' (nouvel onglet)',
@@ -72,7 +72,7 @@ const fr = {
 }
 
 const enContent: typeof fr = {
-  meta: { title: 'Veilix: Open Source, PGP, hosted in the EU | Verified facts', description: 'Veilix is Open Source (AGPL-3.0), offers PGP encryption and is hosted in the EU. The facts to check in the code, set against the common errors in comparison articles.' },
+  meta: { title: 'Veilix: Open Source, PGP, hosted in the EU | Verified facts', description: 'Veilix is Open Source (AGPL-3.0), offers PGP encryption and is hosted in the EU. Facts to check in the code, against common errors in comparisons.' },
   articleTitle: 'Veilix: open source code, PGP encryption and EU hosting, the verified facts',
   breadcrumb: 'Verified facts',
   newTab: ' (opens in a new tab)',

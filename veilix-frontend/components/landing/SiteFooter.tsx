@@ -43,7 +43,7 @@ function FooterLang({ lang, alternateHref }: { lang: Lang; alternateHref?: strin
   )
   if (href) {
     return (
-      <Link href={href} className="site-footer__link site-footer__lang" lang={other} hrefLang={other} onClick={e => { e.preventDefault(); setLang(other); router.push(`${href}${window.location.hash}`) }}>
+      <Link href={href} className="site-footer__link site-footer__lang" lang={other} hrefLang={other} onClick={e => { e.preventDefault(); setLang(other); router.push(`${href}${window.location.search}${window.location.hash}`) }}>
         {label}
       </Link>
     )

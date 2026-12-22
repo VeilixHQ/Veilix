@@ -233,7 +233,7 @@ export const HOME = {
       title: 'Veilix features.',
       sub: 'Each feature has a precise role: protect your address, stay in charge of your conversations and keep control of your data.',
       pack: 'Launch pack',
-      cta: { label: 'Compare plans', href: '/pricing' },
+      cta: { label: 'Compare plans', href: '/en/pricing' },
       items: [
         { title: 'One alias per site', text: 'Generate a random address for every site, with a label to find it again easily.', art: 'generate' },
         { title: 'Forwarding to your inbox', text: 'Messages are forwarded to one or several destination inboxes, attachments included.', art: 'relay' },
@@ -300,10 +300,10 @@ export const HOME = {
       sub: 'Every claim on this page can be checked: the figures link to their explanation, the code is public, the service status is live.',
       verify: 'Check',
       items: [
-        { n: '0', l: 'password to remember', href: '/securite#key' },
-        { n: '3', l: 'recovery methods: passkey, file or phrase', href: '/securite#key' },
-        { n: '1', l: 'encryption key unique to each account', href: '/securite#chiffrement' },
-        { n: '14', l: 'days of free trial', href: '/pricing' },
+        { n: '0', l: 'password to remember', href: '/en/security#key' },
+        { n: '3', l: 'recovery methods: passkey, file or phrase', href: '/en/security#key' },
+        { n: '1', l: 'encryption key unique to each account', href: '/en/security#chiffrement' },
+        { n: '14', l: 'days of free trial', href: '/en/pricing' },
       ],
       code: {
         title: 'Public code',

@@ -285,7 +285,7 @@ const english: GuideContent = {
               ['Launch pack', '€49 / year, limited to 100 copies', 'Everything in Pro, unlimited aliases, 10 destination inboxes, PGP encryption, API, flagging of unusual senders'],
             ]}
           />
-          <p>Veilix has no free plan: it is funded solely by its subscribers, with no advertising and no sale of data. A 14-day free trial is offered, payment method required. Full details on the <Link href="/pricing">Pricing</Link> page.</p>
+          <p>Veilix has no free plan: it is funded solely by its subscribers, with no advertising and no sale of data. A 14-day free trial is offered, payment method required. Full details on the <Link href={en('/pricing')}>Pricing</Link> page.</p>
         </>
       ),
     },
@@ -293,7 +293,7 @@ const english: GuideContent = {
       id: 'limites',
       title: 'What an alias protects, and its limits',
       body: (
-        <p>For the sites you give it to, the alias hides your address: they only see the alias. There are, however, limits inherent to the email protocol: the content of a message (a signature, a name) can identify you, and your email provider sees the forwarded messages. Veilix explains them plainly on the <Link href={en('/transparence')}>Transparency</Link> page, and details its protective measures on the <Link href="/securite">Security</Link> page.</p>
+        <p>For the sites you give it to, the alias hides your address: they only see the alias. There are, however, limits inherent to the email protocol: the content of a message (a signature, a name) can identify you, and your email provider sees the forwarded messages. Veilix explains them plainly on the <Link href={en('/transparence')}>Transparency</Link> page, and details its protective measures on the <Link href={en('/securite')}>Security</Link> page.</p>
       ),
     },
   ],
@@ -308,7 +308,7 @@ const english: GuideContent = {
     { q: 'Where is the data hosted?', a: 'The API, the database and email routing are hosted in the European Union.' },
     { q: 'How much does Veilix cost?', a: 'The Pro plan costs €4.50 per month or €36 per year, the Launch pack €49 per year. Prices include all taxes, VAT not applicable (article 293 B of the French General Tax Code). A 14-day free trial is offered, payment method required.' },
   ],
-  faqFollow: <p className="content-follow">More answers on the <Link href="/faq">FAQ</Link> page.</p>,
+  faqFollow: <p className="content-follow">More answers on the <Link href={en('/faq')}>FAQ</Link> page.</p>,
 }
 
 export const ALIAS_EMAIL_ANONYME: Record<Lang, GuideContent> = { fr, en: english }

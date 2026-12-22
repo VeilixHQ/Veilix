@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import { Home } from '@/components/pages/Home'
 
 const TITLE = 'Veilix: anonymous and secure email aliases'
-const DESCRIPTION = 'One email alias per website, so your address stays private. No password and no archive of your emails, Open Source, hosted in Europe. A contact address is requested during the beta.'
+const DESCRIPTION = 'One email alias per website: your address stays private. No password, no email archive, Open Source, hosted in Europe. Contact address requested in beta.'
 
 export const metadata: Metadata = {
   title: { absolute: TITLE },

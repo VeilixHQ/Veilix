@@ -1,5 +1,7 @@
 import type { Page } from '@playwright/test'
 import { test, expect, settle, signIn, API_ORIGIN } from './fixtures'
+import { LOCALIZED_ROUTES } from '../lib/i18n-routes'
+import { FAQS } from '../lib/pricing-faq'
 
 const GUIDES = [
   { fr: '/email-jetable', en: '/en/disposable-email', title: /^Disposable email: limits and a lasting alternative/ },
@@ -14,10 +16,10 @@ const FRENCH = /[àâçéèêëîïôûùüÿœ]|\b(le|la|les|des|une|est|pour|v
 const TITLES = [
   { path: '/', fr: 'Veilix\u00a0: alias email anonymes et sécurisés', en: 'Veilix: anonymous and secure email aliases' },
   { path: '/pricing', fr: 'Tarifs\u00a0: alias email dès 3 € par mois, essai 14 jours | Veilix', en: 'Pricing: email aliases from €3 per month, 14-day trial | Veilix' },
-  { path: '/securite', fr: 'Sécurité | Veilix', en: 'Security | Veilix' },
+  { path: '/securite', fr: 'Sécurité des alias email\u00a0: chiffrement et clé | Veilix', en: 'Email alias security: encryption and key | Veilix' },
   { path: '/faq', fr: 'Questions fréquentes sur les alias email | Veilix', en: 'Frequently asked questions about email aliases | Veilix' },
-  { path: '/a-propos', fr: 'À propos | Veilix', en: 'About | Veilix' },
-  { path: '/contact', fr: 'Contact | Veilix', en: 'Contact | Veilix' },
+  { path: '/a-propos', fr: 'À propos du service d’alias email | Veilix', en: 'About the email alias service | Veilix' },
+  { path: '/contact', fr: 'Contact\u00a0: assistance, sécurité et partenariats | Veilix', en: 'Contact: support, security and partnerships | Veilix' },
   { path: '/mentions-legales', fr: 'Mentions légales | Veilix', en: 'Legal notice | Veilix' },
   { path: '/conditions-utilisation', fr: /^Conditions d[’']utilisation \| Veilix$/, en: 'Terms of use | Veilix' },
   { path: '/confidentialite', fr: 'Politique de confidentialité | Veilix', en: 'Privacy policy | Veilix' },
@@ -105,12 +107,12 @@ test('le sélecteur mène à la traduction d’un article de blog', async ({ pag
   await expect(page).toHaveURL('/blog/arreter-le-spam')
 })
 
-test('sur une page bilingue, le sélecteur change la langue sans changer d’adresse et localise les liens', async ({ page, api, pageErrors }) => {
+test('sur les tarifs, le sélecteur mène à la page anglaise et localise les liens', async ({ page, api, pageErrors }) => {
   void api
   await page.goto('/pricing')
   await settle(page)
   await chooseLang(page, 'English')
-  await expect(page).toHaveURL('/pricing')
+  await expect(page).toHaveURL('/en/pricing')
   await expect(page.locator('html')).toHaveAttribute('lang', 'en')
   await expect(page).toHaveTitle('Pricing: email aliases from €3 per month, 14-day trial | Veilix')
   const footer = page.locator('.site-footer')
@@ -141,15 +143,17 @@ for (const lang of ['fr', 'en'] as const) {
   })
 }
 
-test('le titre d’onglet suit le sélecteur sur une page bilingue', async ({ page, api }) => {
+test('le titre d’onglet suit le sélecteur sur la page À propos', async ({ page, api }) => {
   void api
   await page.goto('/a-propos')
   await settle(page)
-  await expect(page).toHaveTitle('À propos | Veilix')
+  await expect(page).toHaveTitle('À propos du service d’alias email | Veilix')
   await chooseLang(page, 'English')
-  await expect(page).toHaveTitle('About | Veilix')
+  await expect(page).toHaveURL('/en/about')
+  await expect(page).toHaveTitle('About the email alias service | Veilix')
   await chooseLang(page, 'Français')
-  await expect(page).toHaveTitle('À propos | Veilix')
+  await expect(page).toHaveURL('/a-propos')
+  await expect(page).toHaveTitle('À propos du service d’alias email | Veilix')
 })
 
 test('le tableau de bord propose le sélecteur de langue et passe en anglais', async ({ page, api, pageErrors }) => {
@@ -184,7 +188,7 @@ test('l’administration affiche son titre d’onglet en anglais', async ({ page
 
 test('le plan du site déclare les versions anglaises des guides et leurs équivalents', async ({ request }) => {
   const xml = await (await request.get('/sitemap.xml')).text()
-  for (const guide of GUIDES) {
+  for (const guide of [...GUIDES, ...SITE_PAGES]) {
     expect(xml).toContain(`<loc>https://veilix.fr${guide.en}</loc>`)
     expect(xml).toContain(`<xhtml:link rel="alternate" hreflang="en" href="https://veilix.fr${guide.en}" />`)
   }
@@ -271,15 +275,99 @@ test('le lien de langue du bas de page change de page et garde la section', asyn
   expect(pageErrors).toEqual([])
 })
 
-test('sur une page bilingue, le bas de page change la langue sans changer d’adresse', async ({ page, api, pageErrors }) => {
+test('changer de langue garde les paramètres de l’adresse', async ({ page, api, pageErrors }) => {
   void api
-  await page.goto('/pricing')
+  await page.goto('/pricing?paiement=requis')
   await settle(page)
-  await page.locator('.site-footer').getByRole('button', { name: 'English' }).click()
-  await expect(page).toHaveURL('/pricing')
+  await page.locator('.site-footer').getByRole('link', { name: 'English' }).click()
+  await expect(page).toHaveURL('/en/pricing?paiement=requis')
   await expect(page.locator('html')).toHaveAttribute('lang', 'en')
-  await expect(page.locator('.site-footer').getByRole('button', { name: 'Français' })).toBeVisible()
+  await chooseLang(page, 'Français')
+  await expect(page).toHaveURL('/pricing?paiement=requis')
+  await expect(page.locator('html')).toHaveAttribute('lang', 'fr')
   expect(pageErrors).toEqual([])
+})
+
+const SITE_PAGES = [
+  { fr: '/pricing', en: '/en/pricing' },
+  { fr: '/securite', en: '/en/security' },
+  { fr: '/faq', en: '/en/faq' },
+  { fr: '/a-propos', en: '/en/about' },
+  { fr: '/contact', en: '/en/contact' },
+  { fr: '/beta', en: '/en/beta' },
+  { fr: '/confidentialite', en: '/en/privacy' },
+  { fr: '/conditions-utilisation', en: '/en/terms' },
+  { fr: '/mentions-legales', en: '/en/legal-notice' },
+]
+
+for (const entry of SITE_PAGES) {
+  test(`${entry.en} est servie en anglais, liée à ${entry.fr} et ne renvoie vers aucune page française traduite`, async ({ page, api, pageErrors }) => {
+    void api
+    await setStoredLang(page, 'fr')
+    const response = await page.goto(entry.en)
+    expect(response?.status()).toBe(200)
+    const html = await response?.text() ?? ''
+    expect(html).toMatch(/<html[^>]*lang="en"/)
+    const served = /<h1[^>]*>([\s\S]*?)<\/h1>/.exec(html)?.[1] ?? ''
+    expect(served).not.toBe('')
+    expect(served).not.toMatch(FRENCH)
+    await settle(page)
+    await expect(page).toHaveTitle(TITLES.find(item => item.path === entry.fr)?.en ?? '')
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+    await expect(page.locator('h1')).toHaveCount(1)
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', `https://veilix.fr${entry.en}`)
+    await expect(page.locator('link[rel="alternate"][hreflang="fr-FR"]')).toHaveAttribute('href', `https://veilix.fr${entry.fr}`)
+    await expect(page.locator('link[rel="alternate"][hreflang="en"]')).toHaveAttribute('href', `https://veilix.fr${entry.en}`)
+    await expect(page.locator('meta[property="og:locale"]')).toHaveAttribute('content', 'en_GB')
+    const text = [await page.locator('.site-nav').innerText(), await page.locator('main').innerText(), await englishFooter(page)].join('\n')
+    expect(text).not.toMatch(FRENCH)
+    const translated = new Set(LOCALIZED_ROUTES.map(route => route.fr))
+    const links = await page.locator('a[href^="/"]:not([hreflang="fr"])').evaluateAll(items => items.map(item => (item.getAttribute('href') ?? '').split(/[?#]/)[0]))
+    expect(links.filter(href => translated.has(href))).toEqual([])
+    expect(pageErrors).toEqual([])
+  })
+
+  test(`${entry.fr} suit la langue enregistrée et annonce sa version anglaise`, async ({ page, api }) => {
+    void api
+    await page.goto(entry.fr)
+    await expect(page.locator('html')).toHaveAttribute('lang', 'fr')
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', `https://veilix.fr${entry.fr}`)
+    await expect(page.locator('link[rel="alternate"][hreflang="en"]')).toHaveAttribute('href', `https://veilix.fr${entry.en}`)
+    await setStoredLang(page, 'en')
+    await page.goto(entry.fr)
+    await expect(page).toHaveURL(entry.fr)
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+    await expect(page).toHaveTitle(TITLES.find(item => item.path === entry.fr)?.en ?? '')
+  })
+}
+
+test('la FAQ et les tarifs publient leurs questions en données structurées dans la langue de la page', async ({ request }) => {
+  for (const { path, lang, question } of [
+    { path: '/faq', lang: 'fr-FR', question: 'Qu’est-ce que Veilix\u00a0?' },
+    { path: '/en/faq', lang: 'en', question: 'What is Veilix?' },
+    { path: '/pricing', lang: 'fr-FR', question: FAQS.fr[0].q },
+    { path: '/en/pricing', lang: 'en', question: FAQS.en[0].q },
+  ]) {
+    const html = await (await request.get(path)).text()
+    const blocks = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map(match => JSON.parse(match[1]))
+    const faq = blocks.filter(block => block['@type'] === 'FAQPage')
+    expect(faq, path).toHaveLength(1)
+    expect(faq[0].inLanguage, path).toBe(lang)
+    expect(faq[0].mainEntity[0].name, path).toBe(question)
+  }
+})
+
+test('chaque guide et le comparatif renvoient vers les autres guides dans leur langue', async ({ page, api }) => {
+  void api
+  const all = [...GUIDES.map(({ fr, en }) => ({ fr, en })), { fr: '/comparatif/meilleurs-alias-email', en: '/en/comparison/best-email-alias' }]
+  for (const lang of ['fr', 'en'] as const) {
+    for (const guide of all) {
+      await page.goto(guide[lang])
+      const related = page.getByRole('navigation', { name: lang === 'fr' ? 'À lire aussi' : 'Read next' })
+      const hrefs = await related.getByRole('link').evaluateAll(items => items.map(item => item.getAttribute('href') ?? ''))
+      expect(hrefs.sort(), guide[lang]).toEqual(all.filter(other => other !== guide).map(other => other[lang]).sort())
+    }
+  }
 })
 
 test('le sélecteur du haut propose un vrai lien vers la traduction', async ({ page, api }) => {

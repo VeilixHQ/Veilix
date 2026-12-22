@@ -1,6 +1,7 @@
 import { Fragment } from 'react'
 import type { Metadata } from 'next'
 import { ContentShell } from '@/components/content/ContentShell'
+import { RelatedGuides } from '@/components/content/RelatedGuides'
 import { TableScroll } from '@/components/content/TableScroll'
 import { JsonLd } from '@/components/JsonLd'
 import { articleJsonLd, pageMetadata } from '@/lib/seo'
@@ -85,6 +86,8 @@ export function Guide({ content, lang, tool }: { content: GuideContent; lang: La
           </ul>
         </>
       )}
+
+      <RelatedGuides current={c.path} lang={lang} />
     </ContentShell>
   )
 }

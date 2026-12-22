@@ -235,6 +235,7 @@ const PUBLIC_SOURCES = [
   'veilix-frontend/app/access/page.tsx',
   'veilix-frontend/app/pricing/page.tsx',
   'veilix-frontend/lib/pricing-faq.ts',
+  'veilix-frontend/lib/site-pages.ts',
   'veilix-frontend/lib/content/kit-media.tsx',
   'veilix-frontend/lib/content/comparatif.tsx',
   'veilix-frontend/lib/content/politique-anti-abus.tsx',

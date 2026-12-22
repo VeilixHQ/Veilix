@@ -123,6 +123,8 @@ const TEXT = {
     redirect: 'Redirection sécurisée vers Stripe…',
     subscribed: 'Vous avez déjà un abonnement. Changement d’offre, factures et résiliation se font depuis votre espace Stripe.',
     manage: 'Gérer mon abonnement',
+    payFailed: 'Paiement indisponible pour le moment. Réessayez plus tard.',
+    portalFailed: 'Espace de paiement indisponible pour le moment.',
   },
   en: {
     left: (n: number, total: number) => `${n} of ${total} packs left`,
@@ -138,6 +140,8 @@ const TEXT = {
     redirect: 'Secure redirect to Stripe…',
     subscribed: 'You already have a subscription. Plan changes, invoices and cancellation are handled in your Stripe space.',
     manage: 'Manage my subscription',
+    payFailed: 'Payment is unavailable right now. Please try again later.',
+    portalFailed: 'The payment space is unavailable right now.',
   },
 }
 
@@ -201,7 +205,7 @@ export default function Pricing() {
       const { url } = await billing.checkout(plan, interval)
       goToPayment(url)
     } catch (error) {
-      setPayError(error instanceof ApiError ? error.message : 'Paiement indisponible pour le moment. Réessayez plus tard.')
+      setPayError(error instanceof ApiError ? error.message : tx.payFailed)
       setPaying(null)
     }
   }
@@ -215,7 +219,7 @@ export default function Pricing() {
       const { url } = await billing.portal()
       goToPayment(url)
     } catch (error) {
-      setPayError(error instanceof ApiError ? error.message : 'Espace de paiement indisponible pour le moment.')
+      setPayError(error instanceof ApiError ? error.message : tx.portalFailed)
       setPaying(null)
     }
   }
@@ -273,7 +277,7 @@ export default function Pricing() {
                 const planId = isPack ? 'pack' : 'pro'
                 const hasToggle = !!plan.monthly
                 const cur = hasToggle && !proYearly ? plan.monthly! : plan.yearly
-                const href = !signupOpen ? startHref(signupOpen) : hasToggle ? `${plan.href}&billing=${proYearly ? 'yearly' : 'monthly'}` : plan.href
+                const href = !signupOpen ? startHref(signupOpen, lang) : hasToggle ? `${plan.href}&billing=${proYearly ? 'yearly' : 'monthly'}` : plan.href
                 const interval = planId !== 'pro' || proYearly ? 'yearly' : 'monthly'
                 const payingThis = paying === `${planId}-${interval}`
                 return (

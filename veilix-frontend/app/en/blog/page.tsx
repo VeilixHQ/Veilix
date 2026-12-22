@@ -38,7 +38,7 @@ export default function EnglishBlogIndex() {
       <h1>Data breaches, hacks and email protection</h1>
       <p className="lead">Each article breaks down a real breach or attack from its official sources, explains what was exposed and gives concrete steps to protect your personal email address.</p>
       <p>We only publish when real news calls for it, never filler. Prefer French? Read the <Link href="/blog" hrefLang="fr">French edition</Link>.</p>
-      <p>Our practical guides: <Link href={localizedHref('/adresse-mail-piratee', 'en')}>find out if your email address has been hacked</Link>, <Link href={localizedHref('/mot-de-passe-compromis', 'en')}>check whether a password is compromised</Link> and <Link href={localizedHref('/email-jetable', 'en')}>choose between a disposable email and an alias</Link>.{anonymous && <> To write without revealing your address, read our guide to <Link href={`/en/blog/${anonymous.slug}`}>sending an anonymous email</Link>.</>} To check our commitments, see the <Link href={localizedHref('/faits-verifies', 'en')}>verified facts</Link> page.</p>
+      <p>Our practical guides: <Link href={localizedHref('/adresse-mail-piratee', 'en')}>find out if your email address has been hacked</Link>, <Link href={localizedHref('/mot-de-passe-compromis', 'en')}>check whether a password is compromised</Link>, <Link href={localizedHref('/email-jetable', 'en')}>choose between a disposable email and an alias</Link> and <Link href={localizedHref('/temp-mail', 'en')}>compare temp mail services</Link>.{anonymous && <> To write without revealing your address, read our guide to <Link href={`/en/blog/${anonymous.slug}`}>sending an anonymous email</Link>.</>} To check our commitments, see the <Link href={localizedHref('/faits-verifies', 'en')}>verified facts</Link> page.</p>
 
       {posts.length === 0 ? (
         <p>The first English articles are on their way. In the meantime, learn <Link href={localizedHref('/alias-email-anonyme', 'en')}>how an anonymous email alias works</Link>.</p>
@@ -59,7 +59,7 @@ export default function EnglishBlogIndex() {
 
       <h2 id="try">Protect your address now</h2>
       <p>With a different alias for every site, a breach only exposes that alias: you switch it off and your personal address stays private.</p>
-      <Link href="/beta" className="cta">Get notified at launch</Link>
+      <Link href={localizedHref('/beta', 'en')} className="cta">Get notified at launch</Link>
     </ContentShell>
   )
 }

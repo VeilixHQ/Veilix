@@ -1,6 +1,8 @@
 import type { Lang } from '@/lib/translations'
 
-export const LOCALIZED_ROUTES: ReadonlyArray<{ fr: string; en: string }> = [
+type LocalizedRoute = { fr: string; en: string; followsPreference?: true }
+
+export const LOCALIZED_ROUTES: ReadonlyArray<LocalizedRoute> = [
   { fr: '/email-jetable', en: '/en/disposable-email' },
   { fr: '/temp-mail', en: '/en/temp-mail' },
   { fr: '/alias-email-anonyme', en: '/en/anonymous-email-alias' },
@@ -13,6 +15,15 @@ export const LOCALIZED_ROUTES: ReadonlyArray<{ fr: string; en: string }> = [
   { fr: '/comparatif/meilleurs-alias-email', en: '/en/comparison/best-email-alias' },
   { fr: '/politique-anti-abus', en: '/en/anti-abuse-policy' },
   { fr: '/blog', en: '/en/blog' },
+  { fr: '/pricing', en: '/en/pricing', followsPreference: true },
+  { fr: '/securite', en: '/en/security', followsPreference: true },
+  { fr: '/faq', en: '/en/faq', followsPreference: true },
+  { fr: '/a-propos', en: '/en/about', followsPreference: true },
+  { fr: '/contact', en: '/en/contact', followsPreference: true },
+  { fr: '/beta', en: '/en/beta', followsPreference: true },
+  { fr: '/confidentialite', en: '/en/privacy', followsPreference: true },
+  { fr: '/conditions-utilisation', en: '/en/terms', followsPreference: true },
+  { fr: '/mentions-legales', en: '/en/legal-notice', followsPreference: true },
 ]
 
 function normalize(path: string): string {
@@ -23,7 +34,7 @@ function normalize(path: string): string {
 export function routeLang(path: string): Lang | null {
   const clean = normalize(path)
   if (clean === '/en' || clean.startsWith('/en/')) return 'en'
-  if (LOCALIZED_ROUTES.some(r => r.fr === clean) || clean.startsWith('/blog/')) return 'fr'
+  if (LOCALIZED_ROUTES.some(r => r.fr === clean && !r.followsPreference) || clean.startsWith('/blog/')) return 'fr'
   return null
 }
 
@@ -36,6 +47,7 @@ export function counterpartRoute(path: string, target: Lang): string | null {
 
 export function switchTarget(path: string, target: Lang, alternateHref?: string | null): string | null {
   if (normalize(path) === '/') return target === 'en' ? '/en' : null
+  if (LOCALIZED_ROUTES.some(r => r.fr === normalize(path) && r.followsPreference)) return target === 'en' ? counterpartRoute(path, 'en') : null
   const current = routeLang(path)
   if (current === null || current === target) return null
   if (alternateHref) return alternateHref

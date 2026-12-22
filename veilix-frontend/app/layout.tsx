@@ -8,6 +8,7 @@ import { ChannelCapture } from '@/components/ChannelCapture'
 import { SharedDeviceGuard } from '@/components/SharedDeviceGuard'
 import { SkipLink } from '@/components/SkipLink'
 import { JsonLd } from '@/components/JsonLd'
+import { localizedHref } from '@/lib/i18n-routes'
 import type { Lang } from '@/lib/translations'
 
 const sans = localFont({
@@ -31,7 +32,7 @@ const mono = localFont({
 })
 
 const SITE_URL = 'https://veilix.fr'
-const DESCRIPTION = "Un alias email par site, votre adresse reste privée. Sans mot de passe ni archive de vos e-mails, Open Source, hébergé en Europe. Adresse de contact demandée en bêta."
+const DESCRIPTION = "Un alias email par site, votre adresse reste privée. Sans mot de passe ni archive d’e-mails, Open Source, hébergé en Europe. Adresse de contact demandée en bêta."
 
 export const viewport: Viewport = {
   colorScheme: 'only light',
@@ -120,6 +121,7 @@ const STRUCTURED_COPY: Record<Lang, {
 
 function structuredData(lang: Lang) {
   const copy = STRUCTURED_COPY[lang]
+  const pricing = `${SITE_URL}${localizedHref('/pricing', lang)}`
   return {
     '@context': 'https://schema.org',
     '@graph': [
@@ -152,9 +154,9 @@ function structuredData(lang: Lang) {
         license: 'https://www.gnu.org/licenses/agpl-3.0.html',
         featureList: copy.features,
         offers: [
-          { '@type': 'Offer', name: copy.offers[0], price: '4.50', priceCurrency: 'EUR', url: `${SITE_URL}/pricing` },
-          { '@type': 'Offer', name: copy.offers[1], price: '36.00', priceCurrency: 'EUR', url: `${SITE_URL}/pricing` },
-          { '@type': 'Offer', name: copy.offers[2], price: '49.00', priceCurrency: 'EUR', url: `${SITE_URL}/pricing` },
+          { '@type': 'Offer', name: copy.offers[0], price: '4.50', priceCurrency: 'EUR', url: pricing },
+          { '@type': 'Offer', name: copy.offers[1], price: '36.00', priceCurrency: 'EUR', url: pricing },
+          { '@type': 'Offer', name: copy.offers[2], price: '49.00', priceCurrency: 'EUR', url: pricing },
         ],
         publisher: { '@id': `${SITE_URL}/#organization` },
       },

@@ -17,6 +17,16 @@ const PUBLIC_PAGES = [
   '/mentions-legales',
   '/confidentialite',
   '/access',
+  '/en',
+  '/en/pricing',
+  '/en/security',
+  '/en/faq',
+  '/en/about',
+  '/en/contact',
+  '/en/beta',
+  '/en/privacy',
+  '/en/terms',
+  '/en/legal-notice',
 ]
 
 for (const path of PUBLIC_PAGES) {
