@@ -198,6 +198,7 @@ STRIPE_PRICE_PRO_MONTHLY     = os.getenv("STRIPE_PRICE_PRO_MONTHLY", "").strip()
 STRIPE_PRICE_PRO_YEARLY      = os.getenv("STRIPE_PRICE_PRO_YEARLY", "").strip()
 STRIPE_PRICE_PACK_YEARLY     = os.getenv("STRIPE_PRICE_PACK_YEARLY", "").strip()
 STRIPE_PUBLISHABLE_KEY       = os.getenv("STRIPE_PUBLISHABLE_KEY", "").strip()
+INVOICE_FOOTER               = os.getenv("INVOICE_FOOTER", "").strip() or "TVA non applicable, art. 293 B du CGI"
 
 if IS_PRODUCTION and len(HMAC_SECRET) < SHARED_SECRET_MIN_LENGTH:
     raise RuntimeError(f"Configuration de production incomplète : HMAC_SECRET doit contenir au moins {SHARED_SECRET_MIN_LENGTH} caractères.")

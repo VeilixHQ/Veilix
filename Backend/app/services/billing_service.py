@@ -192,7 +192,8 @@ def status_after_suspension(db: Session, key: Key, now: datetime | None = None) 
 def _customer(db: Session, key: Key) -> str:
     if key.stripe_customer_id:
         return key.stripe_customer_id
-    customer = _request("POST", "customers", {"metadata[veilix_key]": str(key.id)}, idempotency=f"veilix-customer-{key.id}")
+    details = {"metadata[veilix_key]": str(key.id), "invoice_settings[footer]": config.INVOICE_FOOTER}
+    customer = _request("POST", "customers", details, idempotency=f"veilix-customer-{key.id}")
     key.stripe_customer_id = customer["id"]
     db.commit()
     return key.stripe_customer_id

@@ -466,3 +466,20 @@ def test_un_compte_ne_peut_pas_accumuler_les_demandes_en_attente(client, db, lan
     assert sorted(codes) == [200] * 4 + [429] * 4
     assert etats(stripe) == ["open"]
     assert caisse(client, cle).status_code == 200
+
+
+def clients_crees(stripe):
+    return [donnees for methode, chemin, donnees in stripe.appels if methode == "POST" and chemin == "customers"]
+
+
+def test_les_factures_portent_la_mention_de_tva(client, stripe, lance):
+    cle = inscrire_sans_code(client)
+    assert client.post("/billing/checkout", headers=entetes(cle), json={"plan": "pro", "interval": "monthly"}).status_code == 200
+    assert [donnees["invoice_settings[footer]"] for donnees in clients_crees(stripe)] == ["TVA non applicable, art. 293 B du CGI"]
+
+
+def test_le_pied_de_facture_se_regle_sur_le_serveur(client, stripe, lance):
+    lance.setattr(config, "INVOICE_FOOTER", "Exemple EI, SIRET 000. TVA non applicable, art. 293 B du CGI")
+    cle = inscrire_sans_code(client)
+    client.post("/billing/checkout", headers=entetes(cle), json={"plan": "pro", "interval": "monthly"})
+    assert [donnees["invoice_settings[footer]"] for donnees in clients_crees(stripe)] == ["Exemple EI, SIRET 000. TVA non applicable, art. 293 B du CGI"]
