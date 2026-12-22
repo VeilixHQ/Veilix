@@ -9,6 +9,7 @@ services:
       - STAGING_ALLOWED_IPS
       - MTA_STS_SITES
       - ADMIN_ALLOWED_IPS
+      - GOMEMLIMIT=${GOMEMLIMIT_CADDY:-300MiB}
     mem_limit: ${MEM_CADDY:-384m}
     memswap_limit: ${MEM_CADDY:-384m}
     pids_limit: 256

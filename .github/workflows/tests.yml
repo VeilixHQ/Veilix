@@ -69,6 +69,7 @@ jobs:
           persist-credentials: false
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends age
       - run: sudo apt-get install -y --no-install-recommends nftables && sudo nft -c -f deploy/host/firewall.nft
+      - run: sudo ./deploy/tests/pare_feu.sh
       - run: ./deploy/tests/compose_durcissement.sh
       - run: ./deploy/tests/backup_roundtrip.sh
       - run: ./deploy/tests/sauvegarde_rotation.sh
@@ -76,6 +77,9 @@ jobs:
       - run: ./deploy/tests/mise_a_jour.sh
       - run: ./deploy/tests/indexnow.sh
       - run: sudo ./deploy/tests/code_verifie.sh
+      - run: ./deploy/tests/signature.sh
+      - run: sudo ./deploy/tests/staging_separe.sh
+      - run: sudo ./deploy/tests/agents_acces.sh
       - run: ./deploy/tests/copy_db_tls.sh
       - run: ./deploy/tests/apply_mail.sh
       - run: ./deploy/tests/db_roles_search_path.sh

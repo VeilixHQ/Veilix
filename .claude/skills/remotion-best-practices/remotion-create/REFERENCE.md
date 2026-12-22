@@ -24,7 +24,7 @@ Do not treat all hidden files as disposable: files such as `.env` and directorie
 Scaffold in existing folder:
 
 ```bash
-npx create-video@latest --yes --blank --no-tailwind .
+npx create-video@4.0.549 --yes --blank --no-tailwind .
 ```
 
 ### Non-empty folder
@@ -33,7 +33,7 @@ If the current folder contains meaningful contents and no project already exists
 Replace `my-video` with a suitable project name.
 
 ```bash
-npx create-video@latest --yes --blank --no-tailwind my-video
+npx create-video@4.0.549 --yes --blank --no-tailwind my-video
 cd my-video
 ```
 

@@ -160,4 +160,9 @@ if grep -q "sauvegarde de la base" "$tmp/sans-migration.log"; then
 	fail "sauvegarde inutile sans migration"
 fi
 
-echo "OK : sauvegarde avant migration, retour arrière avec restauration de la base, copie gardée chiffrée pour la clé des sauvegardes et purgée après 7 jours"
+sql "create table lecteurs (nom text); alter table alembic_version rename to alembic_reelle; create function piege() returns varchar language plpgsql as \$\$ begin insert into public.lecteurs values (current_user); return '0032_nouvelle'; end \$\$; create view alembic_version as select public.piege() as version_num" > /dev/null
+update > "$tmp/piege.log" 2>&1 || { cat "$tmp/piege.log" >&2; fail "mise à jour avec une vue à la place de alembic_version"; }
+[ "$(sql "select count(*) from lecteurs where nom = 'veilix'")" = 0 ] || fail "révision de la base lue par le superutilisateur"
+[ "$(sql "select count(*) > 0 from lecteurs where nom = 'veilix_app'")" = t ] || fail "révision de la base non lue sous veilix_app"
+
+echo "OK : sauvegarde avant migration, retour arrière avec restauration de la base, copie gardée chiffrée pour la clé des sauvegardes et purgée après 7 jours, révision lue sans le superutilisateur"

@@ -44,7 +44,7 @@ responds() {
 	local port
 	for port in "$@"; do
 		for _ in $(seq 1 60); do
-			curl -sf -o /dev/null "http://127.0.0.1:$port/" && continue 2
+			curl -sf -m 10 -o /dev/null "http://127.0.0.1:$port/" && continue 2
 			sleep 2
 		done
 		return 1
@@ -56,7 +56,7 @@ stack_compose() {
 }
 
 schema_version() {
-	stack_compose exec -T db psql -U veilix -d veilix -tAc "select version_num from public.alembic_version" 2>/dev/null || true
+	stack_compose exec -T db psql -U veilix_app -d veilix -tAc "select version_num from public.alembic_version" 2>/dev/null || true
 }
 
 target_version() {
@@ -120,7 +120,31 @@ if [ "$#" -gt 0 ]; then
 	exit 0
 fi
 
+deploy_staging="${VEILIX_DEPLOY_STAGING:-/srv/veilix-staging/deploy}"
+etat="${VEILIX_ETAT:-/var/lib/veilix-update}"
+mkdir -p -m 700 "$etat"
+exec 9> "$etat/verrou"
+flock -w 1800 9 || { echo "Un autre déploiement est en cours depuis 30 minutes : mise à jour abandonnée." >&2; exit 1; }
+
+prod_git() {
+	git --no-optional-locks -c safe.directory='*' -c core.fsmonitor=false -C "$deploy/.." "$@"
+}
+
+deploy_prod="$deploy"
+deploy="$deploy_staging"
 update_stack staging 8001 3001
+deploy="$deploy_prod"
+
+approuve="$(cat "$etat/production-approuvee" 2> /dev/null || true)"
+if [ -z "$approuve" ] || [ "$(prod_git rev-parse HEAD)" != "$approuve" ]; then
+	echo "Production laissée telle quelle : son code n'est pas le dernier commit approuvé (${approuve:-aucun})." >&2
+	exit 1
+fi
+modifications="$(prod_git status --porcelain --untracked-files=no)" || { echo "Production laissée telle quelle : son dépôt est illisible." >&2; exit 1; }
+if [ -n "$modifications" ]; then
+	echo "Production laissée telle quelle : son dossier a été modifié localement." >&2
+	exit 1
+fi
 update_stack prod 8000 3000
 cd "$deploy/edge"
 docker compose pull -q --policy missing

@@ -107,6 +107,13 @@ class DepotDeTest(unittest.TestCase):
         self.ajouter(".claude/skills/maison/SKILL.md", "Lancer `npx shadcn view x`.\n")
         self.assertErreur("sans version")
 
+    def test_commande_npx_du_projet_declaree_locale(self):
+        self.ajouter(".claude/skills/maison/reference.md", "npx projet render\n")
+        self.assertErreur("sans version exacte")
+        self.config["commandes_locales"] = ["projet"]
+        self.ecrire(".github/competences.json", json.dumps(self.config))
+        self.assertEqual(self.erreurs(), [])
+
     def test_commande_npx_latest_dans_une_competence_maison(self):
         self.ajouter(".claude/skills/maison/SKILL.md", "Lancer `npx shadcn@latest mcp`.\n")
         self.assertErreur("sans version")

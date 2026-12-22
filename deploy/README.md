@@ -121,13 +121,13 @@ Les sites servis sont ceux copiés dans `edge/sites-enabled/`. Staging est priv�
 cd /opt/veilix/deploy/edge && umask 077 && printf 'STAGING_ALLOWED_IPS=203.0.113.4/32 2001:db8:1234::/48\n' > .env && docker compose up -d
 ```
 
-**Administration.** Les routes `/admin` et `/stats` de l'API de production ne sont servies qu'aux adresses de `ADMIN_ALLOWED_IPS` (même format, dans le même `edge/.env`) : ailleurs, Caddy répond `404` sans joindre l'API. Sans cette variable, toutes les adresses sont admises ; présente mais vide, elle ferme ces routes à tous. Mettez-y votre adresse et celle du service qui lit `/stats`, puis recréez le conteneur :
+**Administration.** Les routes `/admin` et `/stats` de l'API de production ne sont servies qu'aux adresses de `ADMIN_ALLOWED_IPS` (même format, dans le même `edge/.env`) : ailleurs, Caddy répond `404` sans joindre l'API. Par défaut (variable absente ou vide), ces routes sont fermées à Internet, y compris le panneau d'administration du site, que votre navigateur ouvre par `https://api.veilix.fr/admin`. Mettez-y votre adresse et celle du service qui lit `/stats`, puis recréez le conteneur (`0.0.0.0/0 ::/0` admet toutes les adresses ; il reste alors la clé d'administration ou le jeton de statistiques). `edge/env.example` liste toutes les variables de ce fichier. `ADMIN_ALLOWED_IPS` existe aussi dans `app/prod.env`, contrôlée par l'API elle-même : adresses exactes, séparées par des virgules. Commande pour Caddy :
 
 ```bash
 cd /opt/veilix/deploy/edge && umask 077 && printf 'ADMIN_ALLOWED_IPS=203.0.113.4/32\n' >> .env && docker compose up -d
 ```
 
-**Corps des requêtes.** Caddy reçoit le corps d'une requête vers l'API (jusqu'à 2 Mio, au-delà le reste suit en flux) avant d'ouvrir la connexion vers elle : un client qui envoie son corps au compte-gouttes occupe Caddy, pas l'une des places de l'API (`API_LIMIT_CONCURRENCY`), et il est coupé au bout de 30 secondes (`read_body`). Caddy ne parle que HTTP/1.1 et HTTP/2 : en HTTP/3 ce délai n'est pas garanti. Le site n'accepte pas de corps de plus de 1 Mio. Caddy est limité à `MEM_CADDY` (384 Mio par défaut, à mettre dans `edge/.env`).
+**Corps des requêtes.** Caddy reçoit en entier le corps d'une requête vers l'API (256 Kio au plus, 512 Kio pour le webhook de paiement, `413` au-delà) avant d'ouvrir la connexion vers elle : un client qui envoie son corps au compte-gouttes occupe Caddy, pas l'une des places de l'API (`API_LIMIT_CONCURRENCY`), et il est coupé au bout de 30 secondes (`read_body`). Caddy ne parle que HTTP/1.1 et HTTP/2 : en HTTP/3 ce délai n'est pas garanti. L'API n'est servie qu'en HTTP/1.1, une requête à la fois par connexion : avec le plafond de connexions du pare-feu, un client ne peut pas y faire garder plus de 256 corps en mémoire. `strict_sni_host` refuse (`421`) une requête vers l'API passée par une connexion ouverte pour le site. Le site n'accepte pas de corps de plus de 1 Mio et compresse lui-même ses pages : Caddy ne compresse rien, ce qui coûterait plus de 1 Mio par réponse lue lentement. Caddy est limité à `MEM_CADDY` (384 Mio par défaut, à mettre dans `edge/.env`) ; `GOMEMLIMIT_CADDY` (300 Mio) lui fait libérer sa mémoire avant ce plafond et doit rester en dessous.
 
 Créez ensuite le fichier des accès (ignoré par git) :
 
@@ -168,6 +168,22 @@ docker compose --env-file prod.env exec api python -m scripts.chiffrement_par_co
 ```
 
 En production, l'API ne relit que les clés de compte enveloppées par le fournisseur configuré : une clé restée en local renvoie 503 jusqu'à ce `--rewrap`, seul chemin qui relit encore les autres fournisseurs. La même commande lie chaque clé de compte à son compte et réécrit les données chiffrées au format lié à leur colonne (`v4:`). Après le déploiement de ce format, lancez-la, puis vérifiez que `--dry-run` affiche `Champs à convertir : 0. Clés à ré-envelopper : 0.` ; ensuite seulement, `ENCRYPTION_BOUND_ONLY=true` fait refuser les anciens formats (désactivé par défaut).
+
+Après une compromission possible de la mémoire de l'API, renouvelez aussi la clé de chaque compte et rechiffrez ses données. Faites une sauvegarde, arrêtez l'API, lancez la commande (elle demande confirmation), puis redémarrez :
+
+```bash
+docker compose --env-file prod.env stop api
+```
+
+```bash
+docker compose --env-file prod.env run --rm --no-deps api python -m scripts.chiffrement_par_compte --rotate-dek
+```
+
+```bash
+docker compose --env-file prod.env up -d api
+```
+
+Chaque compte est traité dans une seule transaction : un échec le laisse avec son ancienne clé. Les sauvegardes antérieures restent lisibles avec l'ancienne clé jusqu'à leur purge. Pour changer de clé maîtresse, faites tourner la clé dans Scaleway Key Manager avant `--rotate-dek` ; passer à un autre identifiant de clé (`KEK_SCALEWAY_KEY_ID`) n'est pas pris en charge.
 
 Trois comptes PostgreSQL, sans aucun privilège d'administration pour les deux premiers :
 
@@ -415,7 +431,7 @@ Ce test, sans Docker (un faux `docker` enregistre les appels), vérifie que `cop
 ./deploy/tests/caddy_api.sh
 ```
 
-Ce test lance Caddy avec le `Caddyfile` du dépôt devant un faux service : staging coupe la connexion d'une adresse absente de `STAGING_ALLOWED_IPS` sans calculer de hachage et ne demande le mot de passe qu'aux adresses autorisées, la politique MTA-STS n'est servie (en `text/plain`, mode `testing`) que pour les noms de `MTA_STS_SITES`, un message de 40 Mio passe, un corps de 43 Mio (annoncé ou non) et un JSON de 3 Mio sont refusés en `413`, un corps inachevé n'atteint pas l'API (ni sur une route ordinaire ni sur `/email/inbound`), le site refuse un corps de 3 Mio, le site reçoit les en-têtes de sécurité de repli quand la réponse n'en a pas et garde ceux qu'elle pose (CSP, CORP, `Permissions-Policy` non doublés ni remplacés), le hook de Stalwart (`/email/inbound/stalwart` et `/email/inbound/stalwart/rcpt`) répond `404` depuis l'extérieur, `/admin` et `/stats` répondent `404` (même encodés ou avec une double barre) à une adresse absente de `ADMIN_ALLOWED_IPS` et passent sans cette variable, le site `mx.veilix.fr` ne transmet que le défi ACME, l'erreur `502` d'un service arrêté est journalisée sans IP, URI ni en-têtes, le site et l'API envoient un seul en-tête HSTS avec `includeSubDomains` et sans `preload` (même quand l'application envoie le sien ou que Caddy répond seul), et l'API d'administration n'écoute pas en TCP tandis que `caddy reload` fonctionne.
+Ce test lance Caddy avec le `Caddyfile` du dépôt devant un faux service : staging coupe la connexion d'une adresse absente de `STAGING_ALLOWED_IPS` sans calculer de hachage et ne demande le mot de passe qu'aux adresses autorisées, la politique MTA-STS n'est servie (en `text/plain`, mode `testing`) que pour les noms de `MTA_STS_SITES`, un corps de plus de 256 Kio (512 Kio pour le webhook de paiement), annoncé ou non, est refusé en `413`, un corps inachevé n'atteint pas l'API, 250 corps inachevés d'un même client ne tuent pas Caddy sous 384 Mio, l'API ne répond qu'en HTTP/1.1 et refuse une connexion ouverte pour le site, Caddy ne compresse rien, le site refuse un corps de 3 Mio, le site reçoit les en-têtes de sécurité de repli quand la réponse n'en a pas et garde ceux qu'elle pose (CSP, CORP, `Permissions-Policy` non doublés ni remplacés), le hook de Stalwart (`/email/inbound/stalwart` et `/email/inbound/stalwart/rcpt`) répond `404` depuis l'extérieur, `/admin` et `/stats` répondent `404` (même encodés ou avec une double barre) à une adresse absente de `ADMIN_ALLOWED_IPS` et sans cette variable, le site `mx.veilix.fr` ne transmet que le défi ACME, l'erreur `502` d'un service arrêté est journalisée sans IP, URI ni en-têtes, le site et l'API envoient un seul en-tête HSTS avec `includeSubDomains` et sans `preload` (même quand l'application envoie le sien ou que Caddy répond seul), et l'API d'administration n'écoute pas en TCP tandis que `caddy reload` fonctionne.
 
 ```bash
 ./deploy/tests/apply_mail.sh
@@ -454,6 +470,18 @@ Ce test lit les fichiers Compose de `deploy/` tels que Docker les interprète et
 Ce test lance `host/update-images.sh` sur une pile jetable (copie de `deploy/`, fausses images d'API et de site) : copie de la base avant une migration, retour aux images précédentes et restauration de la base quand la nouvelle API ne démarre pas, puis migration réussie sans copie laissée sur le disque (section 9).
 
 ```bash
+sudo ./deploy/tests/pare_feu.sh
+```
+
+Ce test charge les règles de `host/firewall.nft` entre deux réseaux isolés, avec un plafond abaissé, et vérifie que les connexions web sont comptées par adresse IPv4 et par réseau IPv6 `/64` (partie ignorée, avec un message, sur un noyau sans IPv6).
+
+```bash
+sudo ./deploy/tests/staging_separe.sh && sudo ./deploy/tests/agents_acces.sh
+```
+
+Le premier test, sans Docker, vérifie sur des dépôts jetables que staging ne peut ni avancer le code de la production ni la reconstruire, et passe en revue chaque refus de la section 9. Le second envoie au compte des agents des ordres permis et des ordres piégés, puis contrôle ses règles `sudo` (compte et fichiers temporaires, retirés à la fin).
+
+```bash
 ./deploy/tests/indexnow.sh
 ```
 
@@ -488,10 +516,58 @@ Pour ouvrir un accès SSH direct, retirez `ListenAddress` de ce fichier, autoris
 Toutes les images de base (PostgreSQL, Caddy, Stalwart, Python, Node) sont épinglées par empreinte `@sha256` dans les fichiers compose et les Dockerfile : une image republiée en amont, même piégée, n'entre jamais en production sans relecture. Dependabot ouvre chaque lundi une demande de fusion par empreinte ou version à monter (images de `deploy/app`, `deploy/edge` et `deploy/mail`, actions GitHub, dépendances Python et npm du site). Après fusion, sur le serveur :
 
 ```bash
-cd /opt/veilix && git pull --ff-only && sudo systemctl start veilix-update.service
+sudo veilix-production deployer <commit de main>
 ```
 
-Le minuteur du dimanche à 4 h 30 UTC fait la même chose sans `git pull` (sauf avec `UPDATE_PULL=true`, voir plus bas) : il tire les empreintes du dépôt et reconstruit l'API et le site, staging en premier ; en cas d'échec, la production n'est pas touchée. Pour une seule pile : `sudo /opt/veilix/deploy/host/update-images.sh staging 8001 3001`.
+Le minuteur du dimanche à 4 h 30 UTC reconstruit staging depuis `/srv/veilix-staging`, puis la production depuis `/opt/veilix`. La production n'est reconstruite que si son code est exactement le dernier commit approuvé (`/var/lib/veilix-update/production-approuvee`) et si son dossier n'a pas été modifié. Sinon elle reste telle quelle, le service échoue et la sonde `HEARTBEAT_URL` alerte. Si staging échoue, la production n'est pas touchée.
+
+**Staging et production séparés.** Chaque pile a son dossier et sa seule commande de déploiement :
+
+- `sudo veilix-production deployer <commit>` : le commit doit être sur `main`, signé par une clé approuvée et prolonger le code en place. Le déploiement tourne dans l'unité systemd `veilix-production` : une coupure de la connexion SSH ne l'interrompt pas. La liste des fichiers modifiés dans `deploy/` est affichée. Le commit devient le commit approuvé une fois déployé ; en cas d'échec, le code revient au précédent. `sudo veilix-production etat` affiche le code en place et le commit approuvé.
+- `sudo veilix-staging deployer <commit>` : le commit doit être sur `veilix/staging` et signé. Un commit dont `deploy/` diffère de la version approuvée est refusé, car un fichier Compose peut donner accès à tout le serveur : ajoutez `--deploy-modifie` après l'avoir relu. Un lien symbolique dans `Backend` ou `veilix-frontend` est refusé aussi. Il faut au moins 8 Go libres, et la construction est arrêtée après 45 minutes. En cas d'échec, le dossier revient au commit précédent.
+- `sudo veilix-staging reserver [heures]` bloque les déploiements de staging pendant un essai (24 heures par défaut, 72 au plus), `liberer` les rouvre, `etat` affiche la situation.
+
+Un verrou commun empêche deux déploiements en même temps. N'avancez pas `/opt/veilix` avec `git pull` : la production ne serait plus reconstruite le dimanche.
+
+Installation, une fois. Ces copies appartiennent à root : relancez la première commande après chaque modification approuvée de ces scripts.
+
+```bash
+cd /opt/veilix/deploy/host && for s in production staging sante agents; do sudo install -m 755 -o root -g root $s.sh /usr/local/sbin/veilix-$s; done
+```
+
+```bash
+sed 's/^/veilix namespaces="git" /' /opt/veilix/deploy/signature/cle-publique.pub | sudo tee /etc/veilix/signataires > /dev/null
+```
+
+```bash
+sudo install -d -o veilix -g veilix /srv/veilix-staging && sudo -u veilix git clone https://github.com/VeilixHQ/Veilix.git /srv/veilix-staging
+```
+
+La branche `veilix/staging` doit exister sur GitHub, créée depuis `main` avec un dernier commit signé. Approuvez ensuite la production, puis déployez staging une première fois (sans quoi le passage du dimanche s'arrête avant la production) :
+
+```bash
+sudo veilix-production deployer "$(git ls-remote https://github.com/VeilixHQ/Veilix.git refs/heads/main | cut -f1)" && sudo veilix-staging deployer "$(git ls-remote https://github.com/VeilixHQ/Veilix.git refs/heads/veilix/staging | cut -f1)"
+```
+
+**Commits relus.** `veilix-production`, `veilix-staging` et `pull-code.sh` vérifient chaque commit apporté, pas seulement le dernier : depuis le code en place pour la production, depuis le commit approuvé pour staging. La tête doit toujours être signée. Un commit intermédiaire sans signature approuvée (Dependabot, captures du workflow Frontend, fusion faite dans l'interface de GitHub) arrête le déploiement, qui le nomme. Relisez-le (`git show <commit>`), puis ajoutez son identifiant complet à `/etc/veilix/commits-relus`, un par ligne, suivi d'une note si vous voulez. Ce fichier appartient à root et reste hors du dépôt ; un fichier que d'autres peuvent modifier est refusé :
+
+```bash
+echo "<commit> relu le <date>" | sudo tee -a /etc/veilix/commits-relus > /dev/null && sudo chmod 644 /etc/veilix/commits-relus
+```
+
+**Accès des agents.** Réinstallez d'abord `sshd-veilix.conf` (plus haut), qui admet ce compte. Dans une session d'agent, `VEILIX_ORDRE_SIGNATURE=signer` fait passer la signature des commits par sa clé. Le compte `veilix-agents` n'a ni terminal ni groupe `docker`. Sa clé SSH n'accepte que `signer`, `sante`, `staging etat`, `staging deployer <commit>`, `tester site` et `tester api` (liaison avec staging seulement). `host/agents.sudoers` répète ces limites côté `sudo`, où le commit passe par l'entrée standard (`deployer-entree`) et jamais en argument : ni la production, ni `--deploy-modifie`, ni la réservation de staging ne lui sont ouverts.
+
+```bash
+sudo useradd --system --create-home --shell /bin/bash veilix-agents && sudo install -m 440 -o root -g root /opt/veilix/deploy/host/agents.sudoers /etc/sudoers.d/veilix-agents && sudo visudo -c
+```
+
+La ligne de sa clé, dans `/home/veilix-agents/.ssh/authorized_keys` (dossier et fichier à root, lisibles par tous) :
+
+```
+restrict,command="/usr/local/sbin/veilix-agents" ssh-ed25519 AAAA… veilix-agents
+```
+
+Pour couper cet accès : `sudo rm /home/veilix-agents/.ssh/authorized_keys`.
 
 Migrations : avant de démarrer une API dont la révision Alembic (`alembic heads` de la nouvelle image) diffère de celle de la base, le script copie la base (`pg_dump`) dans `/var/lib/veilix-update` (dossier `700`) ; sans copie réussie, rien n'est mis à jour. Si la pile ne répond plus, l'API et le site reviennent aux images précédentes et, si la migration a changé le schéma, la base est restaurée depuis cette copie (sous `veilix_app`, comme `backup/restore.sh`) : les écritures faites entre la migration et le retour arrière sont perdues, et la copie reste dans `/var/lib/veilix-update` pour examen, chiffrée pour la clé publique `AGE_RECIPIENT` de `backup/backup.env` (en clair si ce fichier manque). Chaque passage efface les copies de plus de 7 jours. Comme pour les sauvegardes, la table `relay_copies` y est vide. Après une mise à jour réussie, la copie est supprimée. Le journal du service commence par le commit déployé (`Commit déployé : …`). Pour une empreinte de PostgreSQL ou de Caddy, le retour arrière se fait par `git revert` puis le même service. Stalwart n'est pas mis à jour par ce service : lisez les notes de version (le format de configuration change d'une version majeure à l'autre), puis, après une sauvegarde, `cd /opt/veilix/deploy/mail && ./apply.sh`, qui recrée le conteneur avec la nouvelle image. `tests/mise_a_jour.sh` vérifie la copie avant migration, le retour arrière des images et de la base, la copie gardée chiffrée et purgée après 7 jours, et l'absence de copie quand aucune migration n'est prévue. Une URL de battement de cœur (`HEARTBEAT_URL` dans `host/update.env`, droits `600`) alerte si la mise à jour échoue ou ne passe pas :
 
@@ -499,9 +575,9 @@ Migrations : avant de démarrer une API dont la révision Alembic (`alembic head
 sudo install -m 644 /opt/veilix/deploy/host/veilix-update.service /opt/veilix/deploy/host/veilix-update.timer /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now veilix-update.timer
 ```
 
-**Code vérifié avant déploiement.** Par défaut, le service ne touche pas au code : `git pull` reste manuel. Avec `UPDATE_PULL=true` dans `host/update.env`, il commence par `host/pull-code.sh`, qui récupère `main` (ou `UPDATE_BRANCH`) et ne l'applique (avance rapide seulement) que si la tête est signée par une clé que vous avez approuvée. Il refuse un arbre modifié localement, un historique réécrit, une tête non signée ou signée par une autre clé, et tout tirage si aucune vérification n'est configurée : le service échoue alors, sans mise à jour des images, et la sonde `HEARTBEAT_URL` alerte. Git tourne sous le propriétaire du dépôt (`veilix`), jamais en root, et le script impose ses propres réglages de vérification (programme `gpg`, niveau de confiance `fully`, aucun crochet) : ceux de `.git/config` ne comptent pas. Seule la tête compte : elle atteste tout l'historique qui y mène, les commits intermédiaires (Dependabot, demandes de fusion) n'ont pas à être signés. Les fusions faites dans l'interface de GitHub sont signées par GitHub, pas par vous : faites le dernier commit vous-même, signé (`git commit -S`, ou `git config commit.gpgsign true`), avant de pousser.
+**Code vérifié avant déploiement.** Par défaut, le service ne touche pas au code. Dès qu'un commit approuvé existe (`veilix-production`, ci-dessus), `UPDATE_PULL=true` est refusé : une clé qui signe ne doit pas suffire à publier. La suite ne concerne qu'une installation sans commit approuvé. Avec `UPDATE_PULL=true` dans `host/update.env`, il commence par `host/pull-code.sh`, qui récupère `main` (ou `UPDATE_BRANCH`) et ne l'applique (avance rapide seulement) que si la tête est signée par une clé que vous avez approuvée. Il refuse un arbre modifié localement, un historique réécrit, une tête non signée ou signée par une autre clé, et tout tirage si aucune vérification n'est configurée : le service échoue alors, sans mise à jour des images, et la sonde `HEARTBEAT_URL` alerte. Git tourne sous le propriétaire du dépôt (`veilix`), jamais en root, et le script impose ses propres réglages de vérification (programme `gpg`, niveau de confiance `fully`, aucun crochet) : ceux de `.git/config` ne comptent pas. Tous les commits apportés comptent, pas seulement la tête : voir « Commits relus » ci-dessous.
 
-**Signature des commits faits depuis les sessions cloud.** La clé de signature `veilix-signature-serveur` (empreinte `SHA256:VGqd/jKN6RIgaoKGC8rpCHSE+E21MiWS9KIh7nvAahI`) est générée sur le serveur, dans `/root/.veilix-signature/key` (mode 600, root seul), et n'en sort jamais. Sa partie publique, `deploy/signature/cle-publique.pub`, est enregistrée comme clé de signature du compte GitHub VeilixHQ : les commits qu'elle signe y apparaissent « Verified ». Dans une session qui a l'accès SSH (`veilix-ssh`), `./deploy/signature/activer.sh` règle le dépôt : à chaque commit, git transmet le contenu à signer par SSH à `/usr/local/sbin/veilix-sign` (copie de `deploy/signature/veilix-sign`), qui le signe (`ssh-keygen -Y sign -n git`) et renvoie la signature seule. Sans accès au serveur, le commit échoue au lieu de partir sans signature. Pour retirer la clé : la supprimer des clés de signature du compte GitHub, puis `sudo rm -r /root/.veilix-signature`.
+**Signature des commits faits depuis les sessions cloud.** La clé de signature `veilix-signature-serveur` (empreinte `SHA256:VGqd/jKN6RIgaoKGC8rpCHSE+E21MiWS9KIh7nvAahI`) est générée sur le serveur, dans `/root/.veilix-signature/key` (mode 600, root seul), et n'en sort jamais. Sa partie publique, `deploy/signature/cle-publique.pub`, est enregistrée comme clé de signature du compte GitHub VeilixHQ : les commits qu'elle signe y apparaissent « Verified ». Dans une session qui a l'accès SSH (`veilix-ssh`), `./deploy/signature/activer.sh` règle le dépôt et copie le programme de signature dans `~/.config/veilix/signature`, hors de l'arbre de travail : fusionner une branche ne peut pas le remplacer (relancez `activer.sh` depuis `main` si ce programme change). `tests/signature.sh` le vérifie. À chaque commit, git transmet le contenu à signer par SSH à `/usr/local/sbin/veilix-sign` (copie de `deploy/signature/veilix-sign`), qui le signe (`ssh-keygen -Y sign -n git`) et renvoie la signature seule. Sans accès au serveur, le commit échoue au lieu de partir sans signature. Pour retirer la clé : la supprimer des clés de signature du compte GitHub, puis `sudo rm -r /root/.veilix-signature`.
 
 Trois réglages possibles, du plus sûr au moins sûr :
 
@@ -519,10 +595,10 @@ sudo -u veilix sh -c 'umask 077 && mkdir -p ~/.gnupg-deploiement && GNUPGHOME=~/
 printf 'UPDATE_PULL=true\nUPDATE_GNUPGHOME=/home/veilix/.gnupg-deploiement\n' | sudo tee -a /opt/veilix/deploy/host/update.env > /dev/null
 ```
 
-Le journal du service (`journalctl -u veilix-update`) dit ce qui a été tiré (`Code tiré : … vers …`) ou pourquoi rien ne l'a été. Pour déployer peu après chaque poussée plutôt que le dimanche, rendez le minuteur plus fréquent (`sudo systemctl edit veilix-update.timer`, `OnCalendar=hourly`) : sans nouveau commit vérifié, le passage ne fait que remettre à jour les images. `tests/code_verifie.sh` (sans Docker, en root) vérifie chacun de ces refus avec des clés OpenPGP de test ; la variante SSH repose sur le même mécanisme de Git mais n'y est pas testée.
+Le journal du service (`journalctl -u veilix-update`) dit ce qui a été tiré (`Code tiré : … vers …`) ou pourquoi rien ne l'a été. Pour déployer peu après chaque poussée plutôt que le dimanche, rendez le minuteur plus fréquent (`sudo systemctl edit veilix-update.timer`, `OnCalendar=hourly`) : sans nouveau commit vérifié, le passage ne fait que remettre à jour les images. `tests/code_verifie.sh` (sans Docker, en root) vérifie chacun de ces refus avec des clés OpenPGP et SSH de test.
 
 
-**Envoi des pages modifiées à IndexNow.** Toutes les 15 minutes, `veilix-indexnow.timer` lance `host/indexnow.sh` sous `veilix`. Le script lit le sitemap de la production (`http://127.0.0.1:3000/sitemap.xml`) et le compare au dernier sitemap envoyé, gardé dans `/var/lib/veilix-indexnow`. Il envoie à IndexNow (Bing, Yandex, Seznam…) les seules pages ajoutées ou dont la date `lastmod` a changé, avec la clé de `veilix-frontend/public`, après avoir vérifié qu'elle est bien servie en ligne : sans elle, IndexNow accepterait l'envoi puis l'écarterait sans le dire. L'envoi suit donc chaque mise en production, quelle que soit la façon de déployer, et une page inchangée n'est jamais renvoyée. Au premier passage, le sitemap devient la référence sans rien envoyer. Après un refus d'IndexNow, ou avec un sitemap injoignable ou illisible, la référence est gardée et l'envoi est retenté au passage suivant. La date `lastmod` vient de `sitemap_dates.py` (section 11) : une page dont la date ne change pas n'est pas envoyée. Le journal (`journalctl -u veilix-indexnow`) liste les pages envoyées et la réponse d'IndexNow.
+**Envoi des pages modifiées à IndexNow.** Toutes les 15 minutes, `veilix-indexnow.timer` lance `host/indexnow.sh` sous un utilisateur créé pour l'occasion par systemd (`DynamicUser`), sans accès au socket de Docker ni au groupe `docker` ; il lui faut seulement pouvoir lire `/opt/veilix`. Le script lit le sitemap de la production (`http://127.0.0.1:3000/sitemap.xml`) et le compare au dernier sitemap envoyé, gardé dans `/var/lib/veilix-indexnow`. Il envoie à IndexNow (Bing, Yandex, Seznam…) les seules pages ajoutées ou dont la date `lastmod` a changé, avec la clé de `veilix-frontend/public`, après avoir vérifié qu'elle est bien servie en ligne : sans elle, IndexNow accepterait l'envoi puis l'écarterait sans le dire. L'envoi suit donc chaque mise en production, quelle que soit la façon de déployer, et une page inchangée n'est jamais renvoyée. Au premier passage, le sitemap devient la référence sans rien envoyer. Après un refus d'IndexNow, ou avec un sitemap injoignable ou illisible, la référence est gardée et l'envoi est retenté au passage suivant. La date `lastmod` vient de `sitemap_dates.py` (section 11) : une page dont la date ne change pas n'est pas envoyée. Le journal (`journalctl -u veilix-indexnow`) liste les pages envoyées et la réponse d'IndexNow.
 
 ```bash
 sudo install -m 644 /opt/veilix/deploy/host/veilix-indexnow.service /opt/veilix/deploy/host/veilix-indexnow.timer /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now veilix-indexnow.timer
@@ -576,6 +652,8 @@ cd /opt/veilix/deploy/app && docker compose --env-file prod.env exec -T api pyth
 `False` signifie que le plan en place sur le serveur précède cette ligne (ajoutée le 18 décembre 2026) : relancez `./apply.sh` dans `deploy/mail`, qui redémarre Stalwart. Le test de bout en bout (section 8) contrôle l'annonce sur les deux ports, puis soumet un message avec `NOTIFY=SUCCESS` et vérifie que l'avis revient à l'API et efface la copie.
 
 **Adresse postmaster.** `postmaster@MAIL_HOSTNAME` est une vraie boîte de Stalwart, hors de l'API : c'est l'adresse de confiance de Microsoft SNDS, qui y envoie ses liens d'autorisation et de renouvellement. La route la garde en local et le hook de réception l'ignore ; toute autre adresse de ce domaine est refusée en 550.
+
+**Adresses de service du domaine d'alias.** `abuse@` et `postmaster@` du domaine d'alias sont transmises, message d'origine en pièce jointe, à `ROLE_MAILBOX` (par exemple `ROLE_MAILBOX=postmaster@MAIL_HOSTNAME` dans `app/prod.env`), 50 messages par jour au plus. Sans `ROLE_MAILBOX`, elles sont refusées en 550 avec l'adresse du support.
 
 **Plaintes.** TEM ne transmet aucune plainte de destinataire (pas de boucle de rétroaction) : ses webhooks, en bêta, passent par Topics and Events et ne signalent que remises, rebonds et blocages. Aucune route n'est donc branchée ; les plaintes ne remontent plus une fois Mailgun quitté.
 
