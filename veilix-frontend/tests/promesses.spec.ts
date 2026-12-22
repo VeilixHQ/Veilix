@@ -151,6 +151,17 @@ test('les sauvegardes sont décrites telles qu’elles sont faites : toutes les 
   const backups = page.locator('#donnees + * tr', { hasText: 'Sauvegardes chiffrées' })
   await expect(backups).toContainText('toutes les heures')
   await expect(backups).toContainText('15 jours au plus')
+  expect(read('deploy/backup/backup.sh')).toContain('tant que la nouvelle échoue')
+  await expect(backups).toContainText('sa dernière copie valable, chiffrée, est gardée jusqu’à la reprise des sauvegardes')
+  await page.goto('/en/transparency')
+  await expect(page.getByRole('row', { name: /^Encrypted backups/ })).toContainText('its last valid copy, encrypted, is kept until backups resume')
+  expect(read('README.md')).toContain("sa dernière copie valable, chiffrée, est gardée jusqu'à la reprise des sauvegardes")
+  expect(read('README.en.md')).toContain('its last valid copy, encrypted, is kept until backups resume')
+  for (const prefix of ['6.', '7.']) {
+    const section = (lang: 'fr' | 'en') => PT[lang].confidentialite.sections.find(item => item.title.startsWith(prefix))?.content ?? ''
+    expect(section('fr'), prefix).toContain('gardée jusqu’à la reprise des sauvegardes')
+    expect(section('en'), prefix).toContain('kept until backups resume')
+  }
 
   const retention = (lang: 'fr' | 'en') => PT[lang].confidentialite.sections.find(section => section.title.startsWith('7.'))?.content ?? ''
   const hosting = (lang: 'fr' | 'en') => PT[lang].confidentialite.sections.find(section => section.title.startsWith('6.'))?.content ?? ''

@@ -93,7 +93,7 @@ const fr = {
       ['Compteurs anti-abus', 'Limiter les requêtes abusives', 'Identifiants, dont l’adresse IP, réduits à une empreinte HMAC', '2 jours au maximum'],
       ['Empreintes des messages reçus', 'Éviter les doublons', 'Empreintes uniquement, à l’heure près, sans objet ni expéditeur', '3 jours au maximum'],
       ['Copie de secours des messages confiés à Scaleway', 'Renvoyer un message que Scaleway refuserait', 'Chiffrée avec une clé de service, jamais sauvegardée', 'Effacée dès la remise confirmée, au plus tard après 10 minutes'],
-      ['Sauvegardes chiffrées', 'Restaurer le service après une panne', 'Copie de la base de données, sans les copies de secours des messages, et de la file d’attente de la messagerie, chiffrée (age) avec une clé gardée hors du serveur\u00a0; secrets du serveur à part, pour une autre clé', 'Une sauvegarde toutes les heures, conservée 7 jours, plus 7 instantanés quotidiens\u00a0: 15 jours au plus, y compris pour les données supprimées'],
+      ['Sauvegardes chiffrées', 'Restaurer le service après une panne', 'Copie de la base de données, sans les copies de secours des messages, et de la file d’attente de la messagerie, chiffrée (age) avec une clé gardée hors du serveur\u00a0; secrets du serveur à part, pour une autre clé', 'Une sauvegarde toutes les heures, conservée 7 jours, plus 7 instantanés quotidiens\u00a0: 15 jours au plus, y compris pour les données supprimées. Seule exception\u00a0: si la sauvegarde d’une base échoue durablement, sa dernière copie valable, chiffrée, est gardée jusqu’à la reprise des sauvegardes.'],
     ],
   },
   never: {
@@ -168,7 +168,7 @@ const fr = {
       <ul>
         <li>Supprimer un alias efface ses données associées&nbsp;: libellé, compteurs, expéditeurs bloqués, correspondants. Pour un alias de domaine personnalisé, seule une empreinte de son adresse est gardée, pour que le catch-all ne le recrée jamais&nbsp;: elle est effacée avec le domaine ou le compte.</li>
         <li>Exporter vos données depuis <strong>Paramètres, Données et compte</strong>.</li>
-        <li>Supprimer votre compte depuis <strong>Paramètres, Données et compte</strong>&nbsp;: clé, alias, adresses de destination et données associées sont effacés immédiatement de la base de données, puis des sauvegardes chiffrées au plus tard 15 jours après. Restent seulement des totaux anonymes, les compteurs anti-abus par adresse IP, effacés sous 2 jours, et deux exceptions&nbsp;: pour un compte suspendu pour abus, l’empreinte de ses adresses de destination (voir le tableau)&nbsp;; pour un compte banni pour fraude, son code d’accès révoqué et l’empreinte de son adresse de contact.</li>
+        <li>Supprimer votre compte depuis <strong>Paramètres, Données et compte</strong>&nbsp;: clé, alias, adresses de destination et données associées sont effacés immédiatement de la base de données, puis des sauvegardes chiffrées au plus tard 15 jours après, sauf panne durable des sauvegardes (voir le tableau). Restent seulement des totaux anonymes, les compteurs anti-abus par adresse IP, effacés sous 2 jours, et deux exceptions&nbsp;: pour un compte suspendu pour abus, l’empreinte de ses adresses de destination (voir le tableau)&nbsp;; pour un compte banni pour fraude, son code d’accès révoqué et l’empreinte de son adresse de contact.</li>
         <li>Pour toute question&nbsp;: <a href="mailto:legal@veilix.fr">legal@veilix.fr</a>.</li>
       </ul>
     ),
@@ -267,7 +267,7 @@ const enContent: typeof fr = {
       ['Anti-abuse counters', 'Limit abusive requests', 'Identifiers, including the IP address, reduced to an HMAC fingerprint', '2 days at most'],
       ['Fingerprints of received messages', 'Avoid duplicates', 'Fingerprints only, to the nearest hour, with no subject or sender', '3 days at most'],
       ['Backup copy of messages handed to Scaleway', 'Resend a message that Scaleway refuses', 'Encrypted with a service key, never backed up', 'Erased as soon as delivery is confirmed, after 10 minutes at most'],
-      ['Encrypted backups', 'Restore the service after an outage', 'Copy of the database, without the backup copies of messages, and of the mail queue, encrypted (age) with a key kept outside the server; server secrets separately, for another key', 'One backup every hour, kept for 7 days, plus 7 daily snapshots: 15 days at most, including for deleted data'],
+      ['Encrypted backups', 'Restore the service after an outage', 'Copy of the database, without the backup copies of messages, and of the mail queue, encrypted (age) with a key kept outside the server; server secrets separately, for another key', 'One backup every hour, kept for 7 days, plus 7 daily snapshots: 15 days at most, including for deleted data. One exception: if the backup of a database keeps failing, its last valid copy, encrypted, is kept until backups resume.'],
     ],
   },
   never: {
@@ -342,7 +342,7 @@ const enContent: typeof fr = {
       <ul>
         <li>Deleting an alias erases its associated data: label, counters, blocked senders, correspondents. For a custom domain alias, only a fingerprint of its address is kept, so that the catch-all never recreates it: it is erased with the domain or the account.</li>
         <li>Export your data from <strong>Settings, Data and account</strong>.</li>
-        <li>Delete your account from <strong>Settings, Data and account</strong>: key, aliases, destination addresses and associated data are erased immediately from the database, then from the encrypted backups at most 15 days later. All that remains are anonymous totals, the anti-abuse counters per IP address, erased within 2 days, and two exceptions: for an account suspended for abuse, the fingerprint of its destination addresses (see the table); for an account banned for fraud, its revoked access code and the fingerprint of its contact address.</li>
+        <li>Delete your account from <strong>Settings, Data and account</strong>: key, aliases, destination addresses and associated data are erased immediately from the database, then from the encrypted backups at most 15 days later, unless backups fail for a long time (see the table). All that remains are anonymous totals, the anti-abuse counters per IP address, erased within 2 days, and two exceptions: for an account suspended for abuse, the fingerprint of its destination addresses (see the table); for an account banned for fraud, its revoked access code and the fingerprint of its contact address.</li>
         <li>For any question: <a href="mailto:legal@veilix.fr">legal@veilix.fr</a>.</li>
       </ul>
     ),
