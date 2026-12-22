@@ -6,6 +6,7 @@ prod="${VEILIX_PRODUCTION:-/opt/veilix}"
 staging="${VEILIX_STAGING:-/srv/veilix-staging}"
 etat="${VEILIX_ETAT:-/var/lib/veilix-update}"
 signataires="${VEILIX_SIGNATAIRES:-/etc/veilix/signataires}"
+commits_relus="${VEILIX_COMMITS_RELUS:-/etc/veilix/commits-relus}"
 branche=veilix/staging
 libre_minimum=$((8 * 1024 * 1024 * 1024))
 
@@ -28,8 +29,26 @@ depot() {
 }
 
 signe() {
-	git -c safe.directory='*' -C "$staging" -c gpg.ssh.program=ssh-keygen -c gpg.minTrustLevel=fully \
+	git -c safe.directory='*' -C "$staging" -c gpg.program=gpg -c gpg.x509.program=false -c gpg.ssh.program=ssh-keygen \
+		-c gpg.minTrustLevel=fully \
 		-c gpg.ssh.allowedSignersFile="$signataires" verify-commit "$1" > /dev/null 2>&1
+}
+
+verifier_commits() {
+	local commit liste relus="" refuses=()
+	if [ -e "$commits_relus" ]; then
+		[ "$(stat -L -c %u "$commits_relus")" = 0 ] && [ -z "$(find -L "$commits_relus" -perm /022)" ] || refuser "$commits_relus doit appartenir à root et n'être modifiable que par lui."
+		relus="$(cut -d ' ' -f 1 "$commits_relus")"
+	fi
+	liste="$(depot rev-list "$1..$2")" || refuser "historique de $2 illisible."
+	for commit in $liste; do
+		signe "$commit" || grep -qxF "$commit" <<< "$relus" || refuses+=("$commit")
+	done
+	[ "${#refuses[@]}" -gt 0 ] || return 0
+	for commit in "${refuses[@]}"; do
+		depot --no-pager log -1 --format='%H %an : %s' "$commit" >&2
+	done
+	refuser "${#refuses[@]} commit(s) ci-dessus, inclus dans $2, sans signature approuvée : relisez-les, puis ajoutez leur identifiant complet à $commits_relus."
 }
 
 fin_reservation() {
@@ -71,6 +90,7 @@ deployer() {
 		|| refuser "dépôt distant injoignable."
 	depot merge-base --is-ancestor "$sha" "refs/remotes/origin/$branche" 2> /dev/null || refuser "$sha est absent de $branche."
 	signe "$sha" || refuser "$sha n'est pas signé par une clé approuvée."
+	verifier_commits "$approuve" "$sha"
 	for dossier in Backend veilix-frontend deploy; do
 		[ "$(depot cat-file -t "$sha:$dossier" 2> /dev/null)" = tree ] || refuser "$dossier n'est pas un dossier dans $sha."
 	done

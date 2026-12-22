@@ -5,6 +5,7 @@ umask 077
 prod="${VEILIX_PRODUCTION:-/opt/veilix}"
 etat="${VEILIX_ETAT:-/var/lib/veilix-update}"
 signataires="${VEILIX_SIGNATAIRES:-/etc/veilix/signataires}"
+commits_relus="${VEILIX_COMMITS_RELUS:-/etc/veilix/commits-relus}"
 
 refuser() {
 	echo "Production inchangée : $1" >&2
@@ -22,8 +23,26 @@ depot() (
 )
 
 signe() {
-	git -c safe.directory='*' -C "$prod" -c gpg.ssh.program=ssh-keygen -c gpg.minTrustLevel=fully \
+	git -c safe.directory='*' -C "$prod" -c gpg.program=gpg -c gpg.x509.program=false -c gpg.ssh.program=ssh-keygen \
+		-c gpg.minTrustLevel=fully \
 		-c gpg.ssh.allowedSignersFile="$signataires" verify-commit "$1" > /dev/null 2>&1
+}
+
+verifier_commits() {
+	local commit liste relus="" refuses=()
+	if [ -e "$commits_relus" ]; then
+		[ "$(stat -L -c %u "$commits_relus")" = 0 ] && [ -z "$(find -L "$commits_relus" -perm /022)" ] || refuser "$commits_relus doit appartenir à root et n'être modifiable que par lui."
+		relus="$(cut -d ' ' -f 1 "$commits_relus")"
+	fi
+	liste="$(depot rev-list "$1..$2")" || refuser "historique de $2 illisible."
+	for commit in $liste; do
+		signe "$commit" || grep -qxF "$commit" <<< "$relus" || refuses+=("$commit")
+	done
+	[ "${#refuses[@]}" -gt 0 ] || return 0
+	for commit in "${refuses[@]}"; do
+		depot --no-pager log -1 --format='%H %an : %s' "$commit" >&2
+	done
+	refuser "${#refuses[@]} commit(s) ci-dessus, inclus dans $2, sans signature approuvée : relisez-les, puis ajoutez leur identifiant complet à $commits_relus."
 }
 
 executer() {
@@ -38,6 +57,7 @@ executer() {
 	depot merge-base --is-ancestor HEAD "$sha" || refuser "$sha est plus ancien que le code en place."
 	signe "$sha" || refuser "$sha n'est pas signé par une clé approuvée."
 	avant="$(depot rev-parse HEAD)"
+	verifier_commits "$avant" "$sha"
 	echo "Fichiers modifiés dans deploy/ depuis $avant :"
 	depot --no-pager diff --stat "$avant" "$sha" -- deploy
 	depot merge --quiet --ff-only "$sha"

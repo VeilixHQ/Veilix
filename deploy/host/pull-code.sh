@@ -31,7 +31,7 @@ as_owner() {
 }
 
 repo_git() {
-	as_owner git -C "$repo" -c core.hooksPath=/dev/null -c core.fsmonitor=false -c gpg.program=gpg -c gpg.ssh.program=ssh-keygen \
+	as_owner git -C "$repo" -c core.hooksPath=/dev/null -c core.fsmonitor=false -c gpg.program=gpg -c gpg.x509.program=false -c gpg.ssh.program=ssh-keygen \
 		-c gpg.minTrustLevel=fully ${UPDATE_ALLOWED_SIGNERS:+-c gpg.ssh.allowedSignersFile="$UPDATE_ALLOWED_SIGNERS"} "$@"
 }
 
@@ -46,8 +46,10 @@ fi
 repo_git merge-base --is-ancestor HEAD FETCH_HEAD || fail "$target ne prolonge pas $current (historique réécrit)."
 
 declare -A excepted=()
-if [ -n "${UPDATE_EXCEPTIONS:-}" ]; then
-	exceptions="$(realpath -e -- "$UPDATE_EXCEPTIONS")" || fail "liste UPDATE_EXCEPTIONS introuvable : $UPDATE_EXCEPTIONS."
+list="${UPDATE_EXCEPTIONS:-}"
+[ -n "$list" ] || [ ! -e /etc/veilix/commits-relus ] || list=/etc/veilix/commits-relus
+if [ -n "$list" ]; then
+	exceptions="$(realpath -e -- "$list")" || fail "liste des commits relus introuvable : $list."
 	[[ "$exceptions" != "$(realpath -- "$repo")"/* ]] || fail "$exceptions est dans le dépôt : tenez cette liste ailleurs."
 	[ "$(stat -c %u "$exceptions")" = 0 ] && [ -z "$(find "$exceptions" -perm /022)" ] || fail "$exceptions doit appartenir à root et n'être modifiable que par lui."
 	while read -r commit _ || [ -n "$commit" ]; do
@@ -76,7 +78,7 @@ for commit in $incoming; do
 done
 if [ "${#refused[@]}" -gt 0 ]; then
 	printf '%s\n' "${refused[@]}" >&2
-	fail "${#refused[@]} commit(s) ci-dessus ni signés par une clé approuvée ni d'un auteur attendu ; relisez-les, puis ajoutez leur empreinte à la liste UPDATE_EXCEPTIONS."
+	fail "${#refused[@]} commit(s) ci-dessus ni signés par une clé approuvée ni d'un auteur attendu ; relisez-les, puis ajoutez leur empreinte à ${list:-/etc/veilix/commits-relus}."
 fi
 if [ -z "${UPDATE_GNUPGHOME:-}" ] && [ -z "${UPDATE_ALLOWED_SIGNERS:-}" ]; then
 	echo "Avertissement : $target vérifié par ses auteurs seulement, pas par une signature." >&2

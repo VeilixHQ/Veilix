@@ -91,7 +91,7 @@ echo 'COMPOSE_PROJECT_NAME=veilix-staging' > "$prod/deploy/app/staging.env"
 echo 'AGE_RECIPIENT=' > "$prod/deploy/backup/backup.env"
 chown -R "$user:$group" "$prod" "$staging" "$tmp/origine.git"
 
-export VEILIX_PRODUCTION="$prod" VEILIX_STAGING="$staging" VEILIX_ETAT="$etat" VEILIX_SIGNATAIRES="$tmp/signataires"
+export VEILIX_PRODUCTION="$prod" VEILIX_STAGING="$staging" VEILIX_ETAT="$etat" VEILIX_SIGNATAIRES="$tmp/signataires" VEILIX_COMMITS_RELUS="$tmp/relus"
 export VEILIX_DEPLOY="$prod/deploy" VEILIX_DEPLOY_STAGING="$staging/deploy" UPDATE_WORKDIR="$etat" HEARTBEAT_URL=http://battement.test/
 
 lancer() {
@@ -165,6 +165,20 @@ refuse "commit non signé" "$sha_non_signe" "pas signé"
 sha_autre_cle="$(commit autre "autre clé")"
 travail push -q origin travaux:veilix/staging
 refuse "commit signé par une autre clé" "$sha_autre_cle" "pas signé"
+
+sha_couvert="$(commit approuvee "signé par-dessus")"
+travail push -q origin travaux:veilix/staging
+refuse "commits non signés sous une tête signée" "$sha_couvert" "sans signature approuvée"
+grep -q "^$sha_non_signe " "$tmp/sortie" && grep -q "^$sha_autre_cle " "$tmp/sortie" || fail "commits refusés non nommés sur staging"
+printf '%s relu\n%s\n' "$sha_non_signe" "$sha_autre_cle" > "$tmp/relus"
+chmod 666 "$tmp/relus"
+refuse "liste des commits relus modifiable par tous" "$sha_couvert" "appartenir à root"
+chmod 644 "$tmp/relus"
+publier deployer "$sha_couvert" || fail "commits relus refusés sur staging"
+rm "$tmp/relus"
+publier deployer "$sha_couvert" && fail "commits acceptés sans la liste des commits relus"
+travail push -q -f origin "$nouveau:veilix/staging"
+publier deployer "$nouveau" || fail "retour au commit précédent refusé"
 
 travail checkout -q -b ailleurs "$nouveau"
 sha_autre_branche="$(commit approuvee ailleurs)"
@@ -249,6 +263,31 @@ refuse_production "main non signé" "$sha_main_non_signe" "pas signé"
 echo 9 > "$tmp/travail/veilix-frontend/version"
 sha_main="$(commit approuvee "main signé")"
 travail push -q origin main
+refuse_production "commit non signé sous une tête signée" "$sha_main" "sans signature approuvée"
+grep -q "^$sha_main_non_signe " "$tmp/sortie" || fail "commit refusé non nommé en production"
+echo "$sha_main_non_signe" > "$tmp/relus"
+chmod 644 "$tmp/relus"
+
+cat > "$tmp/faux-gpg" <<EOS
+#!/bin/sh
+echo appel >> "$tmp/faux-gpg-appels"
+case "\$*" in
+	*--verify*) printf '[GNUPG:] NEWSIG\n[GNUPG:] GOODSIG 0123456789ABCDEF essai\n[GNUPG:] VALIDSIG 0123456789ABCDEF0123456789ABCDEF01234567\n[GNUPG:] TRUST_ULTIMATE 0 pgp\n' ;;
+	*) cat > /dev/null; printf '[GNUPG:] SIG_CREATED D\n' >&2; printf -- '-----BEGIN PGP SIGNATURE-----\n\nZXNzYWk=\n-----END PGP SIGNATURE-----\n' ;;
+esac
+EOS
+chmod 755 "$tmp/faux-gpg"
+travail checkout -q -b openpgp
+travail -c gpg.format=openpgp -c gpg.program="$tmp/faux-gpg" -c user.signingkey=essai commit -q --allow-empty -S -m "faux openpgp"
+sha_faux_openpgp="$(travail rev-parse HEAD)"
+travail push -q origin openpgp:main
+chez_prod config gpg.program "$tmp/faux-gpg"
+rm "$tmp/faux-gpg-appels"
+refuse_production "vérification remplacée par la configuration du dépôt" "$sha_faux_openpgp" "pas signé"
+[ ! -e "$tmp/faux-gpg-appels" ] || fail "programme du dépôt lancé en root pour vérifier une signature"
+chez_prod config --unset gpg.program
+travail checkout -q main
+travail push -q -f origin main
 echo local >> "$prod/Backend/version"
 refuse_production "dossier modifié" "$sha_main" "modifié localement"
 dimanche && fail "dossier de production modifié accepté le dimanche"
