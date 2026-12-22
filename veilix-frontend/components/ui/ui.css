@@ -604,6 +604,8 @@ html:has(.ui-dialog[open]) { overflow: hidden; }
 .site-footer__lang { gap: var(--s-2); padding: 0; border: 0; background: none; font: inherit; font-size: var(--t-sm); cursor: pointer; }
 .status-link { --tone: var(--ink-3); display: inline-flex; align-items: center; gap: 8px; color: var(--ink-2); text-decoration: none; }
 .site-footer__base a.status-link { color: var(--ink-2); }
+.status-link__text { display: inline-grid; }
+.status-link__text::after { content: attr(data-reserve); height: 0; overflow: hidden; visibility: hidden; white-space: pre; }
 .status-link:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 .status-link[data-state='operational'] { --tone: var(--ok); }
 .status-link[data-state='degraded'] { --tone: var(--warn); }

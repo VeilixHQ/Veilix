@@ -30,6 +30,22 @@ test('le menu de la page suit la lecture', async ({ page }) => {
   await expect(current(page)).toHaveAttribute('href', '#etat')
 })
 
+test('en bas de page, la dernière entrée reste active même si la page s’allonge ensuite', async ({ page }) => {
+  await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }))
+  await expect(current(page)).toHaveAttribute('href', '#report')
+  await page.evaluate(() => {
+    const ajout = document.createElement('div')
+    ajout.style.height = '60px'
+    document.querySelector('.site-footer')?.append(ajout)
+  })
+  await page.waitForTimeout(300)
+  await page.evaluate(() => window.scrollBy({ top: 20, behavior: 'instant' }))
+  await page.waitForTimeout(300)
+  await expect(current(page)).toHaveAttribute('href', '#report')
+  await page.evaluate(() => document.getElementById('verify')?.scrollIntoView({ block: 'start', behavior: 'instant' }))
+  await expect(current(page)).toHaveAttribute('href', '#verify')
+})
+
 test('un clic amène la section juste sous la barre de navigation', async ({ page }) => {
   const link = menu(page).getByRole('link', { name: 'Ce que Veilix ne fait pas' })
   await link.click()

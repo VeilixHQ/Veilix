@@ -31,15 +31,18 @@ export function SectionNav({ items, label, title }: { items: readonly SectionNav
   const listRef = useRef<HTMLUListElement>(null)
   const lock = useRef<string | null>(null)
   const timer = useRef(0)
+  const end = useRef(Infinity)
   const ids = items.map(item => item.id).join(' ')
 
   const pick = useCallback(() => {
     if (lock.current) return
     const order = ids.split(' ')
-    if (atBottom()) {
+    if (atBottom()) end.current = Math.min(end.current, window.scrollY)
+    if (window.scrollY >= end.current) {
       setActive(order[order.length - 1])
       return
     }
+    end.current = Infinity
     let current = order[0]
     for (const id of order) {
       const section = document.getElementById(id)
@@ -67,6 +70,7 @@ export function SectionNav({ items, label, title }: { items: readonly SectionNav
     const thresholds = Array.from({ length: 11 }, (_, i) => i / 10)
     let observer: IntersectionObserver | null = null
     const observe = () => {
+      end.current = Infinity
       observer?.disconnect()
       observer = new IntersectionObserver(schedule, { rootMargin: `-${Math.round(readingLine(sections[0]))}px 0px 0px 0px`, threshold: thresholds })
       sections.forEach(section => observer?.observe(section))
