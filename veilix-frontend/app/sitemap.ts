@@ -27,6 +27,7 @@ const PAGES: { path: string; lastModified: string; priority: number; changeFrequ
   { path: '/confidentialite', lastModified: '2026-12-22', priority: 0.4, changeFrequency: 'yearly' },
   { path: '/conditions-utilisation', lastModified: '2026-12-22', priority: 0.3, changeFrequency: 'yearly' },
   { path: '/politique-anti-abus', lastModified: '2026-12-22', priority: 0.3, changeFrequency: 'yearly' },
+  { path: '/moyens-de-paiement', lastModified: '2026-12-22', priority: 0.4, changeFrequency: 'yearly' },
   { path: '/mentions-legales', lastModified: '2026-12-22', priority: 0.3, changeFrequency: 'yearly' },
   { path: '/retractation', lastModified: '2026-12-22', priority: 0.3, changeFrequency: 'yearly' },
 ]

@@ -8,6 +8,8 @@ import { Container, Logo } from '@/components/ui'
 import { GithubStarButton } from './GithubStarButton'
 import { StatusLink } from './StatusLink'
 import { Flag, LANG_NAMES } from './SiteNav'
+import { PaymentBrandList } from '@/components/PaymentBrands'
+import { FOOTER_BRANDS } from '@/lib/content/moyens-paiement'
 
 const SOCIAL_LINKS = [
   {
@@ -107,6 +109,10 @@ export function SiteFooter({ t, compact = false, alternateHref, prefetch }: { t:
               </ul>
             </nav>
           ))}
+        </div>
+        <div className="site-footer__pay">
+          <PaymentBrandList brands={FOOTER_BRANDS} label={t.footerPay.label} />
+          <Link href={href(t.footerPay.href)} className="site-footer__link site-footer__pay-more">{t.footerPay.more}</Link>
         </div>
         <div className="site-footer__base">
           <div className="site-footer__meta">

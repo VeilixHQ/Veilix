@@ -45,6 +45,15 @@ Certains éléments de l’interface s’inspirent de composants publiés sur Ui
 - Fichiers : `components/app/payment.css`, étape « Votre offre » de `app/access/page.tsx`
 - Adaptation : séparateur « Paiement sécurisé par Stripe » et note des étapes ; aucun champ de carte bancaire, la carte est saisie dans le formulaire de Stripe de la page `/paiement`.
 
+## Logos des moyens de paiement
+
+- Cartes (Visa, Mastercard, American Express, Discover, JCB, Diners Club, UnionPay) et Google Pay : https://github.com/activemerchant/payment_icons
+- Auteur : Shopify
+- Licence : MIT, Copyright 2015 Shopify Inc
+- Apple Pay : logo officiel fourni par Apple, sans modification du dessin, https://developer.apple.com/apple-pay/marketing/
+- Fichiers : `public/paiement/*.svg`
+- Les marques et logos appartiennent à leurs propriétaires respectifs ; ils indiquent seulement les moyens de paiement acceptés et n’impliquent aucun partenariat.
+
 ## Licence MIT
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:

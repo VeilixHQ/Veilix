@@ -163,6 +163,33 @@ test('le pied de page présente quatre colonnes de quatre pages', async ({ page,
   await expect(page.locator('.site-footer .social')).toHaveCount(3)
 })
 
+test('le pied de page montre les moyens de paiement et mène à leur page', async ({ page, api, pageErrors }) => {
+  void api
+  await page.goto('/')
+  await settle(page)
+  const pay = page.getByRole('list', { name: 'Moyens de paiement acceptés' })
+  await pay.scrollIntoViewIfNeeded()
+  expect(await pay.getByRole('img').evaluateAll(imgs => imgs.map(img => img.getAttribute('alt')))).toEqual(['Visa', 'Mastercard', 'American Express', 'Apple Pay', 'Google Pay'])
+  for (const img of await pay.getByRole('img').all()) {
+    await img.scrollIntoViewIfNeeded()
+    await expect.poll(() => img.evaluate(el => (el as HTMLImageElement).complete && (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
+  }
+  await page.locator('.site-footer').getByRole('link', { name: 'et bien plus' }).click()
+  await expect(page).toHaveURL(/\/moyens-de-paiement$/)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Moyens de paiement acceptés')
+  await expect(page.locator('main .pay-brands--labelled').first().locator('li')).toHaveCount(7)
+  expect(pageErrors).toEqual([])
+})
+
+test('le lien et bien plus suit la langue anglaise', async ({ page, api }) => {
+  void api
+  await page.goto('/en')
+  await settle(page)
+  const more = page.locator('.site-footer').getByRole('link', { name: 'and more' })
+  await expect(more).toHaveAttribute('href', '/en/payment-methods')
+  await expect(page.getByRole('list', { name: 'Accepted payment methods' }).getByRole('img')).toHaveCount(5)
+})
+
 test('les preuves affichent les étoiles et l’état réels', async ({ page, api }) => {
   void api
   await page.goto('/')

@@ -223,6 +223,7 @@ export const T = {
       },
     ],
     footerLegalLabel: 'Informations légales',
+    footerPay: { label: 'Moyens de paiement acceptés', more: 'et bien plus', href: '/moyens-de-paiement' },
     footerLegal: [
       { label: 'Mentions légales', href: '/mentions-legales' },
       { label: 'Confidentialité', href: '/confidentialite' },
@@ -442,6 +443,7 @@ export const T = {
       },
     ],
     footerLegalLabel: 'Legal information',
+    footerPay: { label: 'Accepted payment methods', more: 'and more', href: '/moyens-de-paiement' },
     footerLegal: [
       { label: 'Legal notice', href: '/mentions-legales' },
       { label: 'Privacy', href: '/confidentialite' },
