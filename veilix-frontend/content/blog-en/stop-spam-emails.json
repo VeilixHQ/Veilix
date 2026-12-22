@@ -4,7 +4,7 @@
   "title": "Anti-spam system: which solution to stop getting spam emails",
   "description": "How an anti-spam system works, which solution to choose for a personal inbox and the 4-step method to block spam emails at the source.",
   "published": "2026-11-28",
-  "updated": "2026-12-21",
+  "updated": "2026-12-22",
   "category": "guide",
   "summary": "An anti-spam system sorts messages by the sender’s authentication, their content and their reputation. For a personal inbox, the best solution combines your email service’s filter, reporting to Signal Spam and a different alias for each site, which you switch off as soon as it gets spam.",
   "sections": [
@@ -38,7 +38,7 @@
     },
     {
       "heading": "4. Cut spam off at the source with one alias per site",
-      "body": "The lasting solution is to stop giving out your personal address. With an [email alias](/en/anonymous-email-alias), each site gets a different address that forwards messages to your inbox.\n\n- An alias is getting spam? **Disable it**: no more messages reach you, and your personal address stays untouched.\n- Only one sender is causing trouble? **Block it**, by address or by entire domain, without disabling the alias.\n- You can see **which site** leaked or sold your address, since each alias belongs to that site alone.\n\nVeilix adds its own filter in front of your aliases: messages that are probably junk are **blocked by default**, those whose sender is spoofed (SPF, DKIM or DMARC failure) are **refused**, and each blocked message is counted in the alias’s statistics. If you prefer to receive everything, an option lets probable spam through with “[Spam?]” in the subject.\n\nFor one-off use, a disposable address may be enough: the [disposable email or alias](/en/disposable-email) page compares the two approaches."
+      "body": "The lasting solution is to stop giving out your personal address. With an [email alias](/en/anonymous-email-alias), each site gets a different address that forwards messages to your inbox.\n\n- An alias is getting spam? **Disable it**: no more messages reach you, and your personal address stays untouched.\n- Only one sender is causing trouble? **Block it**, by address or by entire domain, without disabling the alias.\n- You can see **which site** leaked or sold your address, since each alias belongs to that site alone.\n\nVeilix adds its own filter in front of your aliases: messages that are probably junk are **blocked by default**, those whose sender is clearly spoofed, or that its domain asks to reject (DMARC “reject” policy), are **refused**, and each blocked message is counted in the alias’s statistics. A message whose sender cannot be verified, without being clearly fake, reaches you with “[Expéditeur non vérifié]” (unverified sender) in the subject. If you prefer to receive probable spam too, an option lets it through with “[Spam?]” in the subject.\n\nFor one-off use, a disposable address may be enough: the [disposable email or alias](/en/disposable-email) page compares the two approaches."
     },
     {
       "heading": "What about unwanted text messages?",

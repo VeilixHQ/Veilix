@@ -4,7 +4,7 @@ import { localizedHref } from '@/lib/i18n-routes'
 const en = (href: string) => localizedHref(href, 'en')
 
 export const ABUSE_PATH = '/politique-anti-abus'
-export const ABUSE_UPDATED = '2026-11-25'
+export const ABUSE_UPDATED = '2026-12-22'
 
 const fr = {
   meta: { title: 'Politique anti-abus | Veilix', description: "Usages interdits, limites d’envoi, contrôles et signalement\u00a0: comment Veilix lutte contre le spam, l’hameçonnage et le harcèlement via ses alias email." },
@@ -39,8 +39,8 @@ const fr = {
     limits: 'Le nombre de messages relayés est limité par alias et par compte, de même que le nombre de réponses envoyées depuis un alias. La création d’alias est elle aussi limitée. Ces seuils protègent le service et sa réputation auprès des fournisseurs de messagerie, sans gêner un usage normal.',
     checksTitle: 'Des contrôles sur chaque message reçu',
     checks: 'Avant d’être relayé, chaque message passe par les contrôles anti-usurpation (SPF, DKIM, DMARC) et anti-spam. Les doublons sont écartés.',
-    bouncesTitle: 'Une surveillance des rebonds et des plaintes',
-    bounces: 'Les rebonds et les plaintes pour spam sont suivis. Lorsqu’ils se répètent sur une adresse de destination, les envois vers celle-ci sont suspendus.',
+    bouncesTitle: 'Une surveillance des rebonds et des signalements',
+    bounces: 'Les rebonds sont suivis automatiquement\u00a0: lorsqu’une adresse de destination n’existe plus ou refuse durablement les messages, les envois vers celle-ci sont suspendus. Les signalements de spam que Microsoft nous transmet (Outlook.com, Hotmail) sont lus à la main.',
   },
   report: {
     title: 'Signaler un abus',
@@ -107,8 +107,8 @@ const enContent: typeof fr = {
     limits: 'The number of messages relayed is limited per alias and per account, as is the number of replies sent from an alias. Alias creation is limited too. These thresholds protect the service and its reputation with email providers, without getting in the way of normal use.',
     checksTitle: 'Checks on every message received',
     checks: 'Before it is relayed, each message goes through anti-spoofing (SPF, DKIM, DMARC) and anti-spam checks. Duplicates are discarded.',
-    bouncesTitle: 'Monitoring of bounces and complaints',
-    bounces: 'Bounces and spam complaints are tracked. When they recur for a destination address, sending to that address is suspended.',
+    bouncesTitle: 'Monitoring of bounces and reports',
+    bounces: 'Bounces are tracked automatically: when a destination address no longer exists or keeps refusing messages, sending to that address is suspended. The spam reports Microsoft forwards to us (Outlook.com, Hotmail) are read by hand.',
   },
   report: {
     title: 'Report abuse',

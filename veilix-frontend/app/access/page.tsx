@@ -697,8 +697,8 @@ function AccessContent() {
                     title: lang === 'fr' ? 'Phrase de 12 mots' : '12-word phrase',
                     badge: lang === 'fr' ? 'Avancé' : 'Advanced',
                     text: lang === 'fr'
-                      ? 'Une phrase de récupération de 12 mots, à noter sur papier. Rien ne quitte votre navigateur, mais tout repose sur votre sauvegarde.'
-                      : 'A 12-word recovery phrase to write down on paper. Nothing leaves your browser, but everything rests on your backup.',
+                      ? 'Une phrase de récupération de 12 mots, à noter sur papier. Elle ne quitte pas votre navigateur, mais tout repose sur votre sauvegarde.'
+                      : 'A 12-word recovery phrase to write down on paper. It does not leave your browser, but everything rests on your backup.',
                     detail: lang === 'fr' ? 'Norme BIP39, compatible avec les portefeuilles crypto.' : 'BIP39 standard, compatible with crypto wallets.',
                     disabled: false,
                   },
@@ -734,8 +734,8 @@ function AccessContent() {
 
               <p className="access-note access-note--center access-note--spaced">
                 {lang === 'fr'
-                  ? 'Dans les trois cas, Veilix ne peut pas ouvrir votre compte à votre place\u00a0: le serveur ne garde qu’un bloc chiffré.'
-                  : 'In all three cases, Veilix cannot open your account for you: the server only keeps an encrypted blob.'}
+                  ? 'Dans les trois cas, Veilix ne peut pas retrouver votre accès à votre place\u00a0: le serveur ne garde qu’une empreinte de votre clé et, pour la passkey et le fichier, un bloc chiffré qu’il ne peut pas ouvrir.'
+                  : 'In all three cases, Veilix cannot recover your access for you: the server only keeps a fingerprint of your key and, for the passkey and the file, an encrypted blob it cannot open.'}
               </p>
             </div>
           )}
@@ -748,8 +748,8 @@ function AccessContent() {
                 </h1>
                 <p className="access-sub pre-line">
                   {lang === 'fr'
-                    ? 'Votre appareil va vous demander Face ID, votre empreinte ou votre code. La passkey chiffre votre clé Veilix sur votre appareil\u00a0: le serveur ne reçoit qu’un bloc chiffré.'
-                    : 'Your device will ask for Face ID, your fingerprint or your PIN. The passkey encrypts your Veilix key on your device: the server only receives an encrypted blob.'}
+                    ? 'Votre appareil va vous demander Face ID, votre empreinte ou votre code. La passkey chiffre votre clé Veilix sur votre appareil\u00a0: le serveur ne conserve qu’un bloc chiffré, qu’il ne peut pas ouvrir, et une empreinte de votre clé.'
+                    : 'Your device will ask for Face ID, your fingerprint or your PIN. The passkey encrypts your Veilix key on your device: the server only keeps an encrypted blob it cannot open and a fingerprint of your key.'}
                 </p>
               </div>
               <div className="access-card">
