@@ -266,3 +266,37 @@ def test_variante_unicode_de_l_adresse_ne_fait_pas_echouer_le_nettoyage():
     nettoyeur = privacy.Scrubber({"sophie.kim@gmail.com": "a@alias.veilix-tests.fr"}, protected=("sophie.kim@gmail.com",))
     assert "gmail.com" not in nettoyeur.text("Écrire à \u017fophie.kim@gmail.com")
     assert nettoyeur.content("Écrire à \u017fophie.kim@gmail.com".encode()) is not None
+
+
+CORPS_SANS_FIN_DE_BALISE = {
+    "balises body repetees": "<body " * 170_000,
+    "balises body collees": "<BODY\t" * 170_000 + "fin",
+}
+
+
+@pytest.mark.parametrize("nom", sorted(CORPS_SANS_FIN_DE_BALISE))
+def test_avis_insere_dans_un_corps_html_hostile_d_un_mega_en_temps_borne(nom):
+    from app.services import inbound_service, pgp_service
+
+    corps = CORPS_SANS_FIN_DE_BALISE[nom]
+    debut = time.perf_counter()
+    assert inbound_service._html_notice(corps, "<p>avis</p>") == f"<p>avis</p>{corps}"
+    assert pgp_service._with_legacy_html(corps, ["Subject: x"]).endswith(corps)
+    assert time.perf_counter() - debut < 0.5
+
+
+@pytest.mark.parametrize("ouverture", ["<body>", "<BODY class='a'>", "<html><head></head><body\nstyle=\"x\">", "<bodyguard><body>"])
+def test_avis_insere_juste_apres_l_ouverture_du_corps(ouverture):
+    from app.services import inbound_service, pgp_service
+
+    assert inbound_service._html_notice(f"{ouverture}<p>texte</p>", "<p>avis</p>") == f"{ouverture}<p>avis</p><p>texte</p>"
+    assert pgp_service._with_legacy_html(f"{ouverture}<p>texte</p>", ["x"]).startswith(f"{ouverture}<div ")
+
+
+@pytest.mark.parametrize("prefixe", ["İ" * 40, "ǰŉΐ" * 20, "ß" * 5])
+def test_avis_insere_au_bon_endroit_quand_la_casse_change_la_longueur(prefixe):
+    from app.services import inbound_service, mime_service
+
+    html = f"<html><!-- {prefixe} --><BODY class='a'><p>texte</p>"
+    assert mime_service.body_open_end(html) == html.index("<p>texte")
+    assert inbound_service._html_notice(html, "<p>avis</p>") == html.replace("<p>texte", "<p>avis</p><p>texte")
