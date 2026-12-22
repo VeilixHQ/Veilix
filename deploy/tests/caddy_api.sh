@@ -21,11 +21,11 @@ fail() {
 mkdir -p "$tmp/sites-enabled" "$tmp/auth"
 cat > "$tmp/sites-enabled/test.caddy" <<'CADDY'
 http://:8080 {
-	import api 18999
+	import api_routes 18999
 }
 
 http://:8081 {
-	import api 18998
+	import api_routes 18998
 }
 
 http://:8083 {
@@ -34,6 +34,16 @@ http://:8083 {
 }
 
 http://:8084 {
+	import site 18999
+}
+
+https://api.essai.test:8443 {
+	tls internal
+	import api 18999
+}
+
+https://site.essai.test:8443 {
+	tls internal
 	import site 18999
 }
 CADDY
@@ -49,12 +59,13 @@ verrou = threading.Lock()
 
 class Amont(BaseHTTPRequestHandler):
     def do_GET(self):
-        corps = str(recues["n"]).encode() if self.path == "/__compteur" else b"ok"
+        corps = {"/__compteur": str(recues["n"]).encode(), "/long": b"texte " * 2000}.get(self.path, b"ok")
         self.send_response(200)
         if self.path == "/avec-entetes":
             self.send_header("Content-Security-Policy", "script-src 'nonce-essai'")
             self.send_header("Cross-Origin-Resource-Policy", "cross-origin")
             self.send_header("Permissions-Policy", "camera=(self)")
+        self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(corps)))
         self.end_headers()
         self.wfile.write(corps)
@@ -86,7 +97,7 @@ PY
 staging_password="$(head -c 18 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 printf 'veilix %s\n' "$(docker run --rm "$image" caddy hash-password --algorithm bcrypt --bcrypt-cost 14 --plaintext "$staging_password")" > "$tmp/auth/users"
 
-docker run -d --name "$name" -p 127.0.0.1:58080:8080 -p 127.0.0.1:58081:8081 -p 127.0.0.1:58082:80 -p 127.0.0.1:58083:8083 -p 127.0.0.1:58084:8084 \
+docker run -d --name "$name" -p 127.0.0.1:58080:8080 -p 127.0.0.1:58081:8081 -p 127.0.0.1:58082:80 -p 127.0.0.1:58083:8083 -p 127.0.0.1:58084:8084 -p 127.0.0.1:58085:8443 -m 384m --memory-swap 384m \
 	-v "$here/edge/Caddyfile:/etc/caddy/Caddyfile:ro" \
 	-v "$tmp/sites-enabled:/etc/caddy/sites-enabled:ro" \
 	-v "$tmp/auth:/etc/caddy/auth:ro" \
@@ -106,13 +117,7 @@ for _ in $(seq 1 30); do
 	sleep 1
 done
 [ "$(status -X POST --data-binary 'petit' http://127.0.0.1:58080/email/inbound)" = "200" ] || fail "petite requête refusée"
-head -c $((40 * 1024 * 1024)) /dev/zero > "$tmp/40mio"
-[ "$(status -X POST -H 'Content-Type: multipart/form-data; boundary=x' --data-binary @"$tmp/40mio" http://127.0.0.1:58080/email/inbound)" = "200" ] || fail "message de 40 Mio refusé"
-head -c $((43 * 1024 * 1024)) /dev/zero > "$tmp/43mio"
-[ "$(status -X POST -H 'Content-Type: multipart/form-data; boundary=x' --data-binary @"$tmp/43mio" http://127.0.0.1:58080/email/inbound)" = "413" ] || fail "corps de 43 Mio accepté"
-[ "$(status -X POST -H 'Transfer-Encoding: chunked' -H 'Content-Type: multipart/form-data; boundary=x' --data-binary @"$tmp/43mio" http://127.0.0.1:58080/email/inbound)" = "413" ] || fail "corps de 43 Mio sans longueur annoncée accepté"
 head -c $((3 * 1024 * 1024)) /dev/zero > "$tmp/3mio"
-[ "$(status -X POST -H 'Content-Type: application/json' --data-binary @"$tmp/3mio" http://127.0.0.1:58080/email/inbound)" = "413" ] || fail "JSON de 3 Mio accepté"
 [ "$(status -X POST -H 'Content-Type: application/json' --data-binary '{"a":1}' http://127.0.0.1:58080/email/events)" = "200" ] || fail "petit JSON refusé"
 [ "$(status -X POST -H 'Content-Type: text/plain' --data-binary @"$tmp/3mio" http://127.0.0.1:58080/key/verify)" = "413" ] || fail "corps de 3 Mio accepté hors réception de message"
 [ "$(status -X POST -H 'Content-Type: application/JSON' --data-binary @"$tmp/3mio" http://127.0.0.1:58080/key/verify)" = "413" ] || fail "JSON de 3 Mio accepté sous une autre casse"
@@ -120,12 +125,15 @@ head -c $((3 * 1024 * 1024)) /dev/zero > "$tmp/3mio"
 [ "$(status -X POST -H 'Content-Type: text/plain' --data-binary 'petit' http://127.0.0.1:58080/key/verify)" = "200" ] || fail "petite requête refusée hors réception de message"
 head -c $((300 * 1024)) /dev/zero > "$tmp/300kio"
 head -c $((200 * 1024)) /dev/zero > "$tmp/200kio"
-head -c $((900 * 1024)) /dev/zero > "$tmp/900kio"
-head -c $((1536 * 1024)) /dev/zero > "$tmp/1500kio"
+head -c $((500 * 1024)) /dev/zero > "$tmp/500kio"
+head -c $((600 * 1024)) /dev/zero > "$tmp/600kio"
 [ "$(status -X POST -H 'Content-Type: application/json' --data-binary @"$tmp/300kio" http://127.0.0.1:58080/pgp)" = "413" ] || fail "corps de 300 Kio accepté sur une route ordinaire"
 [ "$(status -X POST -H 'Content-Type: application/json' --data-binary @"$tmp/200kio" http://127.0.0.1:58080/pgp)" = "200" ] || fail "corps de 200 Kio refusé sur une route ordinaire"
-[ "$(status -X POST -H 'Content-Type: application/json' --data-binary @"$tmp/900kio" http://127.0.0.1:58080/billing/webhook)" = "200" ] || fail "webhook de 900 Kio refusé"
-[ "$(status -X POST -H 'Content-Type: application/json' --data-binary @"$tmp/1500kio" http://127.0.0.1:58080/billing/webhook)" = "413" ] || fail "webhook de 1,5 Mio accepté"
+for chemin in /email/inbound /email/events; do
+	[ "$(status -X POST -H 'Content-Type: multipart/form-data; boundary=x' --data-binary @"$tmp/300kio" "http://127.0.0.1:58080$chemin")" = "413" ] || fail "corps de 300 Kio accepté sur une route retirée ($chemin)"
+done
+[ "$(status -X POST -H 'Content-Type: application/json' --data-binary @"$tmp/500kio" http://127.0.0.1:58080/billing/webhook)" = "200" ] || fail "webhook de 500 Kio refusé"
+[ "$(status -X POST -H 'Content-Type: application/json' --data-binary @"$tmp/600kio" http://127.0.0.1:58080/billing/webhook)" = "413" ] || fail "webhook de 600 Kio accepté"
 recues() {
 	docker exec "$name-amont" python -c "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:18999/__compteur').read().decode())"
 }
@@ -149,8 +157,40 @@ done
 [ "$(status -X POST --data-binary @"$tmp/3mio" http://127.0.0.1:58084/)" = "413" ] || fail "corps de 3 Mio accepté par le site"
 [ "$(status -X POST --data-binary 'petit' http://127.0.0.1:58084/)" = "200" ] || fail "petite requête refusée par le site"
 for chemin in /admin/beta /stats/acquisition; do
-	[ "$(status "http://127.0.0.1:58080$chemin")" = "200" ] || fail "$chemin refusé alors que ADMIN_ALLOWED_IPS est vide"
+	[ "$(status "http://127.0.0.1:58080$chemin")" = "404" ] || fail "$chemin servi alors que ADMIN_ALLOWED_IPS est absente"
 done
+
+chiffre() {
+	curl -sk --noproxy '*' -o /dev/null --http2 --connect-to "::127.0.0.1:58085" "$@" || true
+}
+[ "$(chiffre -w '%{http_code} %{http_version}' https://api.essai.test:8443/)" = "200 1.1" ] || fail "API servie autrement qu'en HTTP/1.1 : $(chiffre -w '%{http_code} %{http_version}' https://api.essai.test:8443/)"
+[ "$(chiffre -w '%{http_code} %{http_version}' https://site.essai.test:8443/)" = "200 2" ] || fail "site non servi en HTTP/2"
+[ "$(chiffre -w '%{http_code}' -H 'Host: api.essai.test:8443' https://site.essai.test:8443/)" = "421" ] || fail "API joignable par une connexion HTTP/2 ouverte pour le site"
+if curl -sk -D - -o /dev/null -H 'Accept-Encoding: zstd, gzip' http://127.0.0.1:58084/long | grep -qi '^content-encoding:'; then
+	fail "Caddy compresse lui-même les pages du site"
+fi
+
+avant="$(recues)"
+python3 -I - <<'PY' || fail "250 corps inachevés non tenus"
+import socket
+import ssl
+import time
+
+contexte = ssl.create_default_context()
+contexte.check_hostname = False
+contexte.verify_mode = ssl.CERT_NONE
+taille = 512 * 1024
+entete = f"POST /billing/webhook HTTP/1.1\r\nHost: api.essai.test:8443\r\nContent-Type: application/json\r\nContent-Length: {taille}\r\n\r\n".encode()
+prises = []
+for _ in range(250):
+    prise = contexte.wrap_socket(socket.create_connection(("127.0.0.1", 58085), 10), server_hostname="api.essai.test")
+    prise.sendall(entete + b"x" * (taille - 1))
+    prises.append(prise)
+time.sleep(2)
+PY
+[ "$(recues)" = "$avant" ] || fail "corps inachevé transmis à l'API"
+[ "$(docker inspect -f '{{.State.Running}} {{.State.OOMKilled}} {{.RestartCount}}' "$name")" = "true false 0" ] || fail "Caddy tué par 250 corps inachevés d'un même client"
+[ "$(status http://127.0.0.1:58080/)" = "200" ] || fail "Caddy ne répond plus après 250 corps inachevés"
 
 entetes() {
 	curl -s -D - -o /dev/null "$1" | tr -d '\r'
@@ -211,6 +251,7 @@ policy() {
 	curl -s -H "Host: $1" "http://127.0.0.1:$2/.well-known/mta-sts.txt" || true
 }
 if policy mta-sts.alias.veilix.fr 58082 | grep -q STSv1; then fail "politique MTA-STS servie sans MTA_STS_SITES"; fi
+[ "$(docker run --rm -e ADMIN_ALLOWED_IPS=192.0.2.0/24 -v "$here/edge/Caddyfile:/etc/caddy/Caddyfile:ro" -v "$tmp/sites-enabled:/etc/caddy/sites-enabled:ro" -v "$tmp/auth:/etc/caddy/auth:ro" "$image" caddy adapt --config /etc/caddy/Caddyfile 2>/dev/null | grep -c '192.0.2.0/24')" = 1 ] || fail "ADMIN_ALLOWED_IPS non lue par le Caddyfile"
 docker run -d --name "$name-mta-sts" -p 127.0.0.1:58094:80 -p 127.0.0.1:58095:8080 -e MTA_STS_SITES="http://mta-sts.alias.veilix.test, http://mta-sts.alias.staging.veilix.test" -e ADMIN_ALLOWED_IPS="192.0.2.0/24" \
 	-v "$here/edge/Caddyfile:/etc/caddy/Caddyfile:ro" \
 	-v "$tmp/sites-enabled:/etc/caddy/sites-enabled:ro" \
@@ -245,5 +286,6 @@ docker exec "$name" caddy reload --config /etc/caddy/Caddyfile >/dev/null 2>&1 |
 
 echo "OK : API d'administration seulement sur une socket Unix du conteneur, caddy reload fonctionnel"
 echo "OK : HSTS avec includeSubDomains (sans preload) sur le site et l'API, en remplacement de l'en-tête de l'application"
+echo "OK : API en HTTP/1.1 seulement, même par une connexion ouverte pour le site, et aucune compression faite par Caddy"
 echo "OK : corps reçus en entier par Caddy avant d'atteindre l'API, routes d'administration et de statistiques fermées hors ADMIN_ALLOWED_IPS"
-echo "OK : en-têtes de sécurité de repli sur le site sans remplacer ceux de l'application, corps limités (40 Mio acceptés pour un message, 43 Mio et JSON de 3 Mio refusés, 256 Kio ailleurs, 1 Mio pour les webhooks et le site, corps inachevé coupé), staging fermé hors STAGING_ALLOWED_IPS avant tout calcul de mot de passe, politique MTA-STS servie seulement si MTA_STS_SITES est renseigné, hook Stalwart fermé, seul le défi ACME de mx.veilix.fr transmis, journal d'erreurs sans IP, URI ni en-têtes"
+echo "OK : en-têtes de sécurité de repli sur le site sans remplacer ceux de l'application, corps limités (256 Kio sur l'API, 512 Kio pour le webhook de paiement, 1 Mio pour le site, corps inachevé coupé, 250 corps inachevés tenus sous 384 Mio), staging fermé hors STAGING_ALLOWED_IPS avant tout calcul de mot de passe, politique MTA-STS servie seulement si MTA_STS_SITES est renseigné, hook Stalwart fermé, seul le défi ACME de mx.veilix.fr transmis, journal d'erreurs sans IP, URI ni en-têtes"

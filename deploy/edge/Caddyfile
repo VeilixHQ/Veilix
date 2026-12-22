@@ -3,6 +3,7 @@
 	order abort before basic_auth
 	servers {
 		protocols h1 h2
+		strict_sni_host on
 		timeouts {
 			read_header 10s
 			read_body 30s
@@ -37,41 +38,39 @@
 	request_body {
 		max_size 1MiB
 	}
-	encode zstd gzip
 	reverse_proxy 127.0.0.1:{args[0]}
 }
 
 (body_limit) {
-	@ordinary not path /email/inbound /email/events /billing/webhook
+	@ordinary not path /billing/webhook
 	request_body @ordinary {
 		max_size 256KiB
 	}
-	@webhooks path /email/events /billing/webhook
-	request_body @webhooks {
-		max_size 1MiB
-	}
-	@json header Content-Type *json*
-	request_body @json {
-		max_size 2MiB
-	}
 	request_body {
-		max_size 41MiB
+		max_size 512KiB
 	}
 }
 
 (api) {
+	tls {
+		alpn http/1.1
+	}
+	import api_routes {args[0]}
+}
+
+(api_routes) {
 	@stalwart path /email/inbound/stalwart /email/inbound/stalwart/*
 	respond @stalwart 404
 	@admin_outside {
 		path /admin /admin/* /stats /stats/*
-		not remote_ip {$ADMIN_ALLOWED_IPS:0.0.0.0/0 ::/0}
+		not remote_ip {$ADMIN_ALLOWED_IPS:127.0.0.1/8 ::1}
 	}
 	respond @admin_outside 404
 	import body_limit
 	header -Server
 	header >Strict-Transport-Security "max-age=31536000; includeSubDomains"
 	reverse_proxy 127.0.0.1:{args[0]} {
-		request_buffers 2MiB
+		request_buffers 512KiB
 		header_up X-Real-IP {remote_host}
 		header_down -Server
 	}

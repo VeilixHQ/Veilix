@@ -122,19 +122,30 @@ def _bloc_caddy(texte, entete):
 def test_caddy_recoit_les_corps_en_entier_avant_de_joindre_l_api():
     caddyfile = (DEPLOY / "edge" / "Caddyfile").read_text()
     staging = (DEPLOY / "edge" / "sites" / "staging.caddy").read_text()
-    for bloc in (_bloc_caddy(caddyfile, "(api)"), _bloc_caddy(staging, "handle_path /api/*")):
+    for bloc in (_bloc_caddy(caddyfile, "(api_routes)"), _bloc_caddy(staging, "handle_path /api/*")):
         proxy = _bloc_caddy(bloc, "reverse_proxy 127.0.0.1:" + ("{args[0]}" if "{args[0]}" in bloc else "8001"))
-        assert re.search(r"^\s*request_buffers 2MiB$", proxy, re.M)
+        assert re.search(r"^\s*request_buffers 512KiB$", proxy, re.M)
     assert re.search(r"^\s*protocols h1 h2$", _bloc_caddy(caddyfile, "servers"), re.M)
+    tailles = re.findall(r"max_size (\w+)", _bloc_caddy(caddyfile, "(body_limit)"))
+    assert tailles == ["256KiB", "512KiB"]
+
+
+def test_l_api_ne_partage_pas_une_connexion_entre_de_nombreuses_requetes():
+    caddyfile = (DEPLOY / "edge" / "Caddyfile").read_text()
+    assert re.search(r"^\s*alpn http/1\.1$", _bloc_caddy(_bloc_caddy(caddyfile, "(api)"), "tls"), re.M)
+    assert re.search(r"^\s*strict_sni_host on$", _bloc_caddy(caddyfile, "servers"), re.M)
+    assert "import api 8000" in (DEPLOY / "edge" / "sites" / "prod.caddy").read_text()
+    assert not re.search(r"^\s*encode\b", caddyfile, re.M)
+    assert "GOMEMLIMIT=${GOMEMLIMIT_CADDY:-300MiB}" in (DEPLOY / "edge" / "compose.yml").read_text()
 
 
 def test_le_site_borne_les_corps_et_l_api_filtre_l_administration():
     caddyfile = (DEPLOY / "edge" / "Caddyfile").read_text()
     assert re.search(r"max_size 1MiB", _bloc_caddy(caddyfile, "(site)"))
-    api = _bloc_caddy(caddyfile, "(api)")
+    api = _bloc_caddy(caddyfile, "(api_routes)")
     filtre = _bloc_caddy(api, "@admin_outside")
     assert "path /admin /admin/* /stats /stats/*" in filtre
-    assert "not remote_ip {$ADMIN_ALLOWED_IPS:" in filtre
+    assert "not remote_ip {$ADMIN_ALLOWED_IPS:127.0.0.1/8 ::1}" in filtre
     assert api.index("respond @admin_outside 404") < api.index("reverse_proxy")
     assert "ADMIN_ALLOWED_IPS" in (DEPLOY / "edge" / "compose.yml").read_text()
 
@@ -199,7 +210,7 @@ def test_le_pare_feu_borne_les_connexions_et_ferme_les_metadonnees_aux_conteneur
     assert transfert
     assert re.search(r"type filter hook forward priority -\d+; policy accept;", transfert.group(1))
     assert "ip daddr 169.254.0.0/16 drop" in transfert.group(1)
-    for famille in ("ip saddr", "ip6 saddr"):
+    for famille in ("ip saddr", "ip6 saddr and ffff:ffff:ffff:ffff::"):
         assert re.search(r"tcp dport \{ 80, 443 \} ct state new add @\w+ \{ " + famille + r" ct count over \d+ \} reject with tcp reset", regles)
 
 
@@ -235,3 +246,4 @@ def test_la_mise_a_jour_ne_tire_que_du_code_verifie():
     assert "gpg.minTrustLevel=fully" in script
     assert "--ff-only" in script
     assert "setpriv" in script
+    assert 'rev-list "$current..$target"' in script
