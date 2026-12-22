@@ -120,7 +120,30 @@ if [ "$#" -gt 0 ]; then
 	exit 0
 fi
 
+deploy_staging="${VEILIX_DEPLOY_STAGING:-/srv/veilix-staging/deploy}"
+etat="${VEILIX_ETAT:-/var/lib/veilix-update}"
+mkdir -p -m 700 "$etat"
+exec 9> "$etat/verrou"
+flock -w 1800 9 || { echo "Un autre déploiement est en cours depuis 30 minutes : mise à jour abandonnée." >&2; exit 1; }
+
+prod_git() {
+	git -c safe.directory='*' -c core.fsmonitor=false -C "$deploy/.." "$@"
+}
+
+deploy_prod="$deploy"
+deploy="$deploy_staging"
 update_stack staging 8001 3001
+deploy="$deploy_prod"
+
+approuve="$(cat "$etat/production-approuvee" 2> /dev/null || true)"
+if [ -z "$approuve" ] || [ "$(prod_git rev-parse HEAD)" != "$approuve" ]; then
+	echo "Production laissée telle quelle : son code n'est pas le dernier commit approuvé (${approuve:-aucun})." >&2
+	exit 1
+fi
+if [ -n "$(prod_git status --porcelain --untracked-files=no)" ]; then
+	echo "Production laissée telle quelle : son dossier a été modifié localement." >&2
+	exit 1
+fi
 update_stack prod 8000 3000
 cd "$deploy/edge"
 docker compose pull -q --policy missing
