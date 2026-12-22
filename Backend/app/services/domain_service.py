@@ -166,6 +166,7 @@ def add_domain(db: Session, key: Key, raw: str) -> CustomDomain:
     name = normalize_domain(raw)
     if is_internal_domain(name):
         raise HTTPException(status_code=400, detail="INVALID_DOMAIN")
+    db.query(Key.id).filter(Key.id == key.id).with_for_update().one()
     if db.query(CustomDomain).filter(CustomDomain.key_id == key.id).count() >= MAX_DOMAINS_PER_KEY:
         raise HTTPException(status_code=403, detail="DOMAIN_LIMIT")
     if _verified_elsewhere(db, name, key.id) or db.query(CustomDomain.id).filter(CustomDomain.key_id == key.id, CustomDomain.domain == name).first():
