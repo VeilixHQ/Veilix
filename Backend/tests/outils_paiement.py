@@ -11,6 +11,14 @@ SECRET_WEBHOOK = "whsec_test"
 PRIX = {"pro_mensuel": "price_pro_m", "pro_annuel": "price_pro_a", "pack": "price_pack"}
 
 
+def presenter_facture(facture):
+    presentee = {nom: valeur for nom, valeur in facture.items() if nom not in ("subscription", "prix", "payment_intent")}
+    presentee["parent"] = {"type": "subscription_details", "subscription_details": {"subscription": facture.get("subscription"), "metadata": {}}}
+    ligne = {"amount": facture.get("amount_paid", 0), "pricing": {"type": "price_details", "price_details": {"price": facture.get("prix")}}}
+    presentee.setdefault("lines", {"object": "list", "data": [ligne]})
+    return presentee
+
+
 @dataclass
 class FauxStripe:
     appels: list[tuple[str, str, dict]] = field(default_factory=list)
@@ -21,6 +29,7 @@ class FauxStripe:
     clients: int = 0
     pannes: set[str] = field(default_factory=set)
     refus: set[str] = field(default_factory=set)
+    motif_refus: str = "charge_disputed"
     statut_remboursement: str = "succeeded"
     prix: dict[str, dict] = field(default_factory=lambda: {
         PRIX["pro_mensuel"]: {"id": PRIX["pro_mensuel"], "unit_amount": 450, "currency": "eur", "recurring": {"interval": "month", "interval_count": 1}, "active": True},
@@ -67,7 +76,15 @@ class FauxStripe:
             return httpx.Response(200, json={"url": "https://billing.stripe.test/p/1"})
         if chemin == "invoices":
             trouvees = [f for f in self.factures.values() if f.get("subscription") == filtres.get("subscription") and filtres.get("status") in (None, f["status"])]
-            return httpx.Response(200, json={"object": "list", "data": trouvees, "has_more": False})
+            return httpx.Response(200, json={"object": "list", "data": [presenter_facture(f) for f in trouvees], "has_more": False})
+        if chemin == "invoice_payments":
+            intention, facture = filtres.get("payment[payment_intent]"), filtres.get("invoice")
+            trouves = [
+                {"id": f"inpay_{f['id']}", "invoice": f["id"], "status": "paid", "payment": {"type": "payment_intent", "payment_intent": f["payment_intent"]}}
+                for f in self.factures.values()
+                if f.get("payment_intent") and f["status"] == "paid" and intention in (None, f["payment_intent"]) and facture in (None, f["id"])
+            ]
+            return httpx.Response(200, json={"object": "list", "data": trouves, "has_more": False})
         if chemin.startswith("invoices/"):
             _, identifiant, *action = chemin.split("/")
             facture = self.factures.get(identifiant)
@@ -78,13 +95,13 @@ class FauxStripe:
                 if facture["status"] != depart:
                     return httpx.Response(400, json={"error": {"code": "invoice_not_editable"}})
                 facture["status"] = arrivee
-            return httpx.Response(200, json=facture)
+            return httpx.Response(200, json=presenter_facture(facture))
         if chemin == "refunds" and method == "GET":
             trouves = [r for r in self.remboursements if r.get("payment_intent") == filtres.get("payment_intent")]
             return httpx.Response(200, json={"object": "list", "data": trouves, "has_more": False})
         if chemin == "refunds" and method == "POST":
             if dict(data or {}).get("payment_intent") in self.refus:
-                return httpx.Response(400, json={"error": {"code": "charge_disputed"}})
+                return httpx.Response(400, json={"error": {"code": self.motif_refus}})
             remboursement = {"id": f"re_{len(self.remboursements) + 1}", "status": self.statut_remboursement, **dict(data or {}), "idempotence": (headers or {}).get("Idempotency-Key")}
             self.remboursements.append(remboursement)
             return httpx.Response(200, json=remboursement)
@@ -110,13 +127,14 @@ class FauxStripe:
         }
         if statut == "active":
             facture = f"in_auto_{identifiant}"
-            self.factures[facture] = {"id": facture, "amount_paid": 4800, "payment_intent": f"pi_auto_{identifiant}", "status": "paid", "subscription": identifiant, "currency": "eur"}
+            self.factures[facture] = {"id": facture, "amount_paid": 4800, "payment_intent": f"pi_auto_{identifiant}", "status": "paid", "subscription": identifiant, "currency": "eur", "prix": prix}
             self.abonnements[identifiant]["latest_invoice"] = facture
         return self.abonnements[identifiant]
 
-    def facture_payee(self, abonnement, montant=4800, intention="pi_1"):
+    def facture_payee(self, abonnement, montant=4800, intention="pi_1", prix=None):
+        prix = prix or self.abonnements[abonnement]["items"]["data"][0]["price"]["id"]
         identifiant = f"in_{sum(1 for nom in self.factures if not nom.startswith('in_auto_')) + 1}"
-        self.factures[identifiant] = {"id": identifiant, "amount_paid": montant, "payment_intent": intention, "status": "paid", "subscription": abonnement, "currency": "eur"}
+        self.factures[identifiant] = {"id": identifiant, "amount_paid": montant, "payment_intent": intention, "status": "paid", "subscription": abonnement, "currency": "eur", "prix": prix}
         self.abonnements[abonnement]["latest_invoice"] = identifiant
         return identifiant
 
