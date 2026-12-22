@@ -23,7 +23,7 @@ const CONTENT: Record<Lang, {
   fr: {
     kicker: 'Légal',
     title: "Conditions d’utilisation",
-    updated: 'Mis à jour le 22 décembre 2026',
+    updated: 'Mis à jour le 23 décembre 2026',
     tabs: { cgu: 'CGU', cgv: 'CGV', beta: 'Bêta', abus: 'Signaler un abus' },
     titles: {
       cgu: "Conditions générales d’utilisation",
@@ -58,9 +58,10 @@ const CONTENT: Record<Lang, {
         { title: '6. Prix garanti du Pack de lancement', content: "Le prix d’un Pack de lancement payé reste inchangé tant que l’abonnement reste actif. Il est perdu en cas de résiliation ou de paiement non régularisé." },
         { title: '7. Droit de rétractation et remboursement', content: "Vous pouvez renoncer à votre abonnement sans justification dès la souscription et jusqu’à 14 jours après la fin de l’essai, ou après la souscription s’il n’y a pas d’essai. Un délai qui se termine un samedi, un dimanche ou un jour férié est prolongé jusqu’au jour ouvrable suivant. La rétractation se fait en ligne, avec le lien «\u00a0Renoncer au contrat ici\u00a0» en bas de chaque page (veilix.fr/retractation), ou en écrivant à support@veilix.fr. Un accusé de réception vous est envoyé par e-mail. L’abonnement prend fin aussitôt et tout montant payé est remboursé sur le moyen de paiement utilisé, dans les 14 jours qui suivent votre déclaration. Les crédits déjà utilisés ne sont pas remboursés." },
         { title: '8. Résiliation', content: "Les abonnements sont sans engagement. Vous pouvez résilier à tout moment depuis les paramètres\u00a0; la résiliation prend effet à la fin de la période déjà payée." },
-        { title: '9. Évolution des prix', content: "Les prix peuvent évoluer avec un préavis de 30 jours par e-mail ou sur le site, sans effet sur un Pack de lancement payé et toujours actif." },
-        { title: '10. Factures', content: "Les factures sont disponibles dans votre espace de paiement Stripe." },
-        { title: '11. Médiation de la consommation', mediator: true },
+        { title: '9. Paiement contesté auprès de votre banque', content: "Vous restez libre de contester un paiement auprès de votre banque. Si elle reprend la somme versée, l’abonnement prend fin aussitôt, vos alias ne transfèrent plus les messages et, pour un Pack de lancement, l’exemplaire et le prix garanti sont perdus. Vos alias sont conservés et fonctionnent de nouveau si vous reprenez un abonnement. Si la contestation est finalement rejetée et que la somme nous est rendue, la période payée est rétablie ou remboursée, à votre choix. En cas de problème, vous pouvez d’abord écrire à support@veilix.fr\u00a0: aucune démarche préalable n’est exigée." },
+        { title: '10. Évolution des prix', content: "Les prix peuvent évoluer avec un préavis de 30 jours par e-mail ou sur le site, sans effet sur un Pack de lancement payé et toujours actif." },
+        { title: '11. Factures', content: "Les factures sont disponibles dans votre espace de paiement Stripe." },
+        { title: '12. Médiation de la consommation', mediator: true },
       ],
       beta: [
         { title: '1. Calendrier', content: "Bêta privée du 1er décembre 2026 au 15 janvier 2027, sur invitation, inscriptions jusqu’au 31 décembre 2026. Bêta publique à partir du 5 janvier 2027\u00a0: inscription ouverte à tous, sans code, avec l’essai gratuit de 14 jours puis l’abonnement choisi. Lancement officiel le 1er février 2027. Ces dates peuvent évoluer\u00a0; tout changement est annoncé par e-mail." },
@@ -81,7 +82,7 @@ const CONTENT: Record<Lang, {
   en: {
     kicker: 'Legal',
     title: 'Terms of use',
-    updated: 'Updated 22 December 2026',
+    updated: 'Updated 23 December 2026',
     tabs: { cgu: 'Terms of service', cgv: 'Terms of sale', beta: 'Beta', abus: 'Report abuse' },
     titles: {
       cgu: 'Terms of service',
@@ -116,9 +117,10 @@ const CONTENT: Record<Lang, {
         { title: '6. Locked Launch pack price', content: 'The price of a paid Launch pack stays the same as long as the subscription remains active. It is lost if you cancel or if a payment remains unsettled.' },
         { title: '7. Withdrawal and refunds', content: 'You can withdraw from your subscription without giving a reason, from the moment you subscribe until 14 days after the end of the trial, or after subscribing if there is no trial. A period ending on a Saturday, Sunday or French public holiday is extended to the next working day. You can withdraw online, with the “Withdraw from contract here” link at the bottom of every page (veilix.fr/retractation), or by writing to support@veilix.fr. An acknowledgement is sent to you by email. The subscription ends immediately and any amount paid is refunded to the payment method used, within 14 days of your statement. Credits already used are not refunded.' },
         { title: '8. Cancellation', content: 'Subscriptions have no commitment. You can cancel at any time from settings; cancellation takes effect at the end of the period already paid.' },
-        { title: '9. Price changes', content: 'Prices may change with 30 days’ notice by email or on the site, with no effect on a paid and still active Launch pack.' },
-        { title: '10. Invoices', content: 'Invoices are available in your Stripe payment portal.' },
-        { title: '11. Consumer mediation', mediator: true },
+        { title: '9. Payment disputed with your bank', content: 'You remain free to dispute a payment with your bank. If it takes the amount back, the subscription ends immediately, your aliases stop forwarding messages and, for a Launch pack, the copy and the locked price are lost. Your aliases are kept and work again if you take out a new subscription. If the dispute is finally rejected and the amount is returned to us, the paid period is restored or refunded, as you choose. If something is wrong, you can write to support@veilix.fr first: no prior step is required.' },
+        { title: '10. Price changes', content: 'Prices may change with 30 days’ notice by email or on the site, with no effect on a paid and still active Launch pack.' },
+        { title: '11. Invoices', content: 'Invoices are available in your Stripe payment portal.' },
+        { title: '12. Consumer mediation', mediator: true },
       ],
       beta: [
         { title: '1. Schedule', content: 'Private beta from 1 December 2026 to 15 January 2027, by invitation, signups until 31 December 2026. Public beta from 5 January 2027: signup open to everyone, without a code, with the 14-day free trial and then the chosen plan. Official launch on 1 February 2027. These dates may change; any change is announced by email.' },

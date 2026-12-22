@@ -1,9 +1,9 @@
 import { test, expect } from './fixtures'
 
 const PAGES = [
-  { path: '/conditions-utilisation#cgv', titre: '11. Médiation de la consommation', texte: 'après nous avoir sollicités et à défaut de réponse vous satisfaisant, vous avez la possibilité de recourir gratuitement à une procédure de médiation de la consommation' },
+  { path: '/conditions-utilisation#cgv', titre: '12. Médiation de la consommation', texte: 'après nous avoir sollicités et à défaut de réponse vous satisfaisant, vous avez la possibilité de recourir gratuitement à une procédure de médiation de la consommation' },
   { path: '/mentions-legales', titre: '5. Médiation de la consommation', texte: 'après nous avoir sollicités et à défaut de réponse vous satisfaisant, vous avez la possibilité de recourir gratuitement à une procédure de médiation de la consommation' },
-  { path: '/en/terms#cgv', titre: '11. Consumer mediation', texte: 'you may use a consumer mediation procedure free of charge' },
+  { path: '/en/terms#cgv', titre: '12. Consumer mediation', texte: 'you may use a consumer mediation procedure free of charge' },
   { path: '/en/legal-notice', titre: '5. Consumer mediation', texte: 'you may use a consumer mediation procedure free of charge' },
 ]
 

@@ -379,3 +379,24 @@ test('la politique cite les cookies du formulaire Stripe, limités à la page de
   expect(en).toContain('On the payment page only, the Stripe form sets cookies needed to prevent fraud; Veilix cannot read them.')
   expect(en).not.toMatch(/Veilix uses no cookies,/)
 })
+
+test('les conditions de vente décrivent ce qui arrive après un paiement repris par la banque', async ({ page, api, pageErrors }) => {
+  void api
+  const facturation = read('Backend/app/services/billing_service.py')
+  expect(facturation).toContain('DISPUTE_EVENTS = ("charge.dispute.funds_withdrawn",)')
+  expect(facturation).toContain('def _end_disputed')
+
+  const main = page.locator('main')
+  await page.goto('/conditions-utilisation#cgv')
+  await expect(main.getByRole('heading', { name: '9. Paiement contesté auprès de votre banque' })).toBeVisible()
+  await expect(main).toContainText('Vous restez libre de contester un paiement auprès de votre banque')
+  await expect(main).toContainText('l’abonnement prend fin aussitôt')
+  await expect(main).toContainText('la période payée est rétablie ou remboursée')
+
+  await page.goto('/en/terms#cgv')
+  await expect(main.getByRole('heading', { name: '9. Payment disputed with your bank' })).toBeVisible()
+  await expect(main).toContainText('You remain free to dispute a payment with your bank')
+  await expect(main).toContainText('the subscription ends immediately')
+  await expect(main).toContainText('the paid period is restored or refunded')
+  expect(pageErrors).toEqual([])
+})
