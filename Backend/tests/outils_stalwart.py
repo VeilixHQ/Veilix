@@ -147,6 +147,7 @@ def livraison(
     resultats: str | None = RESULTATS_OK,
     authserv_id: str = AUTHSERV_ID,
     score_spam: str | None = None,
+    exterieur: bool | None = None,
 ) -> Livraison:
     if isinstance(destinataires, str):
         destinataires = [destinataires]
@@ -156,6 +157,10 @@ def livraison(
         ajoutes.append(f"Authentication-Results: {authserv_id};\r\n\t{resultats}\r\n")
     if score_spam is not None:
         ajoutes.append(f"X-Spam-Score: {score_spam}\r\n")
+    if exterieur is None:
+        exterieur = f"reporting-mta: dns; {authserv_id}".encode() not in brut.lower()
+    if not exterieur:
+        ajoutes = []
     if enveloppe is None:
         enveloppe = parseaddr(message_from_bytes(brut, policy=policy.default).get("From", "") or "")[1]
     return Livraison(enveloppe.lower(), [adresse.lower() for adresse in destinataires], "".join(ajoutes).encode() + brut)

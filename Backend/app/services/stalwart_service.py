@@ -53,6 +53,9 @@ DIAGNOSTIC_MASKS = (
 RESULT_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]*$")
 
 
+EXTERNAL_HEADERS = ("received", "authentication-results")
+
+
 class SendError(Exception):
     pass
 
@@ -594,6 +597,13 @@ def _masked_diagnostic(value: str) -> str:
     for pattern, replacement in DIAGNOSTIC_MASKS:
         text = pattern.sub(replacement, text)
     return " ".join(text.split())[:DIAGNOSTIC_LENGTH] or "sans diagnostic"
+
+
+def forged_report(delivery: Delivery) -> bool:
+    message = delivery.parsed.message
+    blocks = _status_blocks(message) if message.get_content_type() == "multipart/report" else []
+    ours = bool(blocks) and bool(config.STALWART_AUTHSERV_ID) and _typed_value(_field(blocks[0], "Reporting-MTA")).lower() == config.STALWART_AUTHSERV_ID
+    return ours and any(name.strip().lower() in EXTERNAL_HEADERS for name, _ in delivery.headers)
 
 
 def dsn_events(message: Message, raw: bytes, token: str, direct: bool = False) -> list[dict]:

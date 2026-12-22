@@ -180,3 +180,20 @@ def test_rebond_definitif_reconnu_avec_un_en_tete_renvoye_decode(client_stalwart
         assert livrer(smtp, livraison(remise.expediteur, avis, enveloppe="", resultats=RESULTATS_NEUTRES)).code == ACCEPTE
     assert "Avis de non-remise reçu (5.1.1, relais)" in caplog.text
     assert "sans en-têtes du message d'origine" not in caplog.text
+
+
+@pytest.mark.parametrize("statut, action", [("5.6.0", "failed"), ("5.1.1", "failed"), ("2.0.0", "delivered")])
+def test_faux_avis_a_notre_nom_recu_de_l_exterieur_ignore(client_stalwart, stalwart, alias, smtp, db, caplog, statut, action):
+    brut = message_brut(alias["alias_email"], pieces=[PDF], message_id="<faux@exemple.org>")
+    assert livrer(smtp, livraison(alias["alias_email"], brut)).code == ACCEPTE
+    [remise] = stalwart.remises
+    stalwart.vider()
+    copies = db.query(RelayCopy).count()
+    db.rollback()
+    avis = avis_de_non_remise(remise.expediteur, remise.destinataires[0], remise.message["From"], statut=statut, action=action, mta_rapporteur=AUTHSERV_ID, message_id=remise.message["Message-ID"])
+    with caplog.at_level("WARNING", logger="veilix.smtp"):
+        assert livrer(smtp, livraison(remise.expediteur, avis, enveloppe="", resultats=RESULTATS_NEUTRES, exterieur=True)).code == ACCEPTE
+    assert "reçu de l'extérieur" in caplog.text
+    assert stalwart.remises == []
+    assert db.query(RelayCopy).count() == copies
+    assert db.query(Alias).one().undelivered_count in (0, None)
