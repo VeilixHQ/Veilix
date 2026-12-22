@@ -1,7 +1,7 @@
 import Pricing from '@/app/pricing/page'
 import { JsonLd } from '@/components/JsonLd'
 import { FAQS } from '@/lib/pricing-faq'
-import { faqJsonLd, sitePageMetadata } from '@/lib/site-pages'
+import { faqJsonLd, sitePageMetadata } from '@/lib/content/site-pages'
 
 export const metadata = sitePageMetadata('/pricing', 'en')
 

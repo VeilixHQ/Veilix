@@ -24,7 +24,7 @@ class DatesDuSitemap(unittest.TestCase):
             "ROOT": racine,
             "FRONT": self.site,
             "PAGES_TEXT": self.site / "lib" / "translations-pages.ts",
-            "PAGES_META": self.site / "lib" / "site-pages.ts",
+            "PAGES_META": self.site / "lib" / "content" / "site-pages.ts",
             "ROUTES": self.site / "lib" / "i18n-routes.ts",
             "POSTS": [self.site / "content" / "blog", self.site / "content" / "blog-en"],
             "HOME_SOURCES": [self.site / source.relative_to(dates.FRONT) for source in dates.HOME_SOURCES],
@@ -53,7 +53,7 @@ class DatesDuSitemap(unittest.TestCase):
         self.assertEqual(self.pages_changees("app/en/security/page.tsx", "import", "import  "), {"/securite"})
 
     def test_titre_et_description_dune_seule_page(self):
-        self.assertEqual(self.pages_changees("lib/site-pages.ts", "Questions fréquentes", "Vos questions"), {"/faq"})
+        self.assertEqual(self.pages_changees("lib/content/site-pages.ts", "Questions fréquentes", "Vos questions"), {"/faq"})
 
     def test_accueil_suit_ses_textes(self):
         self.assertEqual(self.pages_changees("lib/translations-home.ts", "Comparer les offres", "Voir les offres"), {""})

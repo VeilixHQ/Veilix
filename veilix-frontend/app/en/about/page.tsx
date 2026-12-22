@@ -1,6 +1,6 @@
 import About from '@/app/a-propos/page'
 import { JsonLd } from '@/components/JsonLd'
-import { aboutJsonLd, sitePageMetadata } from '@/lib/site-pages'
+import { aboutJsonLd, sitePageMetadata } from '@/lib/content/site-pages'
 
 export const metadata = sitePageMetadata('/a-propos', 'en')
 

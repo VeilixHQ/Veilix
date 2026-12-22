@@ -11,10 +11,10 @@ FRONT = ROOT / "veilix-frontend"
 SITEMAP = FRONT / "app" / "sitemap.ts"
 STATE = ROOT / ".github" / "sitemap-hashes.json"
 PAGES_TEXT = FRONT / "lib" / "translations-pages.ts"
-PAGES_META = FRONT / "lib" / "site-pages.ts"
+PAGES_META = FRONT / "lib" / "content" / "site-pages.ts"
 ROUTES = FRONT / "lib" / "i18n-routes.ts"
 POSTS = [FRONT / "content" / "blog", FRONT / "content" / "blog-en"]
-TEXT_IMPORT = re.compile(r"from '@/(lib/content/(?!i18n')[\w-]+|lib/pricing-faq)'")
+TEXT_IMPORT = re.compile(r"from '@/(lib/content/(?!(?:i18n|site-pages)')[\w-]+|lib/pricing-faq)'")
 
 SECTIONS = {
     "/pricing": "pricing",

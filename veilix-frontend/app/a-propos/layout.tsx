@@ -1,4 +1,4 @@
-import { aboutJsonLd, sitePageMetadata } from '@/lib/site-pages'
+import { aboutJsonLd, sitePageMetadata } from '@/lib/content/site-pages'
 import { JsonLd } from '@/components/JsonLd'
 
 export const metadata = sitePageMetadata('/a-propos', 'fr')

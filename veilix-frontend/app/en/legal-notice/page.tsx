@@ -1,5 +1,5 @@
 import LegalNotice from '@/app/mentions-legales/page'
-import { sitePageMetadata } from '@/lib/site-pages'
+import { sitePageMetadata } from '@/lib/content/site-pages'
 
 export const metadata = sitePageMetadata('/mentions-legales', 'en')
 

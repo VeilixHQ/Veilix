@@ -3,7 +3,7 @@ import { useCallback, useEffect, useSyncExternalStore } from 'react'
 import { usePathname } from 'next/navigation'
 import type { Lang } from '@/lib/translations'
 import { routeLang } from '@/lib/i18n-routes'
-import { SITE_PAGE_TITLES } from '@/lib/site-pages'
+import { SITE_PAGE_TITLES } from '@/lib/content/site-pages'
 
 const PAGE_TITLES: ReadonlyArray<Record<Lang, string>> = [
   { fr: 'Veilix\u00a0: alias email anonymes et sécurisés', en: 'Veilix: anonymous and secure email aliases' },

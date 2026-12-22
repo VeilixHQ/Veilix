@@ -1,7 +1,7 @@
 import Faq from '@/app/faq/page'
 import { JsonLd } from '@/components/JsonLd'
 import { PT } from '@/lib/translations-pages'
-import { faqJsonLd, sitePageMetadata } from '@/lib/site-pages'
+import { faqJsonLd, sitePageMetadata } from '@/lib/content/site-pages'
 
 export const metadata = sitePageMetadata('/faq', 'en')
 

@@ -1,5 +1,5 @@
 import { PT } from '@/lib/translations-pages'
-import { faqJsonLd, sitePageMetadata } from '@/lib/site-pages'
+import { faqJsonLd, sitePageMetadata } from '@/lib/content/site-pages'
 import { JsonLd } from '@/components/JsonLd'
 
 export const metadata = sitePageMetadata('/faq', 'fr')

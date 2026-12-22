@@ -1,4 +1,4 @@
-import { sitePageMetadata } from '@/lib/site-pages'
+import { sitePageMetadata } from '@/lib/content/site-pages'
 
 export const metadata = sitePageMetadata('/confidentialite', 'fr')
 
