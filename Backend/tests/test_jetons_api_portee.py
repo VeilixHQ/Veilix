@@ -239,3 +239,18 @@ def test_jeton_ne_coupe_pas_les_alertes_de_fuite(client, compte):
 def test_la_cle_garde_la_gestion_des_domaines_et_des_preferences(client, compte):
     assert client.patch("/preferences", headers=entetes(compte["cle"]), json={"leak_alerts": False}).status_code == 200
     assert client.get("/preferences", headers=entetes(compte["cle"])).json()["leak_alerts"] is False
+
+
+def test_jeton_ne_lit_pas_l_adresse_reelle_dans_la_cle_pgp(client, compte):
+    pysequoia = pytest.importorskip("pysequoia")
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", DeprecationWarning)
+        certificat = str(pysequoia.Cert.generate("Titulaire <vraie.adresse@example.com>"))
+    assert client.put("/pgp", headers=entetes(compte["cle"]), json={"public_key": certificat}).status_code == 200
+    vue = client.get("/pgp", headers=porteur(compte["jeton"]))
+    assert vue.status_code == 200
+    assert "vraie.adresse@example.com" not in vue.text
+    assert vue.json()["user_ids"] == []
+    assert vue.json()["fingerprint"] is None
+    assert vue.json()["configured"] is True
+    assert client.get("/pgp", headers=entetes(compte["cle"])).json()["user_ids"] == ["Titulaire <vraie.adresse@example.com>"]

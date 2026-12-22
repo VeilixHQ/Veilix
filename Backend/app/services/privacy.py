@@ -1,6 +1,7 @@
 import base64
 import binascii
 import bz2
+import hashlib
 import html as html_lib
 import io
 import re
@@ -9,6 +10,8 @@ import zipfile
 import zlib
 from email import message_from_bytes, policy as email_policy
 from urllib.parse import quote, unquote
+
+import idna
 
 from app.services import mime_service
 
@@ -107,6 +110,10 @@ _URL_SAFE_ALPHABET = bytes.maketrans(b"-_", b"+/")
 
 
 class _TooLarge(Exception):
+    pass
+
+
+class _Reveals(Exception):
     pass
 
 
@@ -239,16 +246,23 @@ def _address_forms(address: str) -> list[str]:
     forms = [address]
     if not at:
         return forms
-    for converted in (_idna_ascii(domain), _idna_unicode(domain)):
-        if converted and converted != domain:
+    for converted in (_idna_ascii(domain), _idna_unicode(domain), _idna_legacy(domain)):
+        if converted and converted != domain and f"{local}@{converted}" not in forms:
             forms.append(f"{local}@{converted}")
     return forms
 
 
-def _idna_ascii(domain: str) -> str | None:
+def _idna_legacy(domain: str) -> str | None:
     try:
         return domain.encode("idna").decode("ascii").lower()
     except UnicodeError:
+        return None
+
+
+def _idna_ascii(domain: str) -> str | None:
+    try:
+        return idna.encode(domain, uts46=True).decode("ascii").lower()
+    except (idna.IDNAError, UnicodeError):
         return None
 
 
@@ -256,8 +270,8 @@ def _idna_unicode(domain: str) -> str | None:
     if "xn--" not in domain:
         return None
     try:
-        return domain.encode("ascii").decode("idna").lower()
-    except UnicodeError:
+        return idna.decode(domain).lower()
+    except (idna.IDNAError, UnicodeError):
         return None
 
 
@@ -442,6 +456,10 @@ def _pdf_hex(value: bytes) -> bytes:
         return b""
 
 
+_PDF_ENCRYPT = re.compile(b"/" + b"".join(b"(?:%c|#(?i:%02x))" % (letter, letter) for letter in b"Encrypt") + rb"(?![A-Za-z0-9#])")
+_UNREADABLE_ENTRY = (RuntimeError, NotImplementedError, zipfile.BadZipFile, zlib.error, EOFError, OSError, ValueError)
+
+
 def _pdf_strings(value: bytes) -> bytes:
     found = [_pdf_hex(match.group(1)) for match in _PDF_HEX.finditer(value)]
     for array in _PDF_ARRAY.finditer(value):
@@ -474,10 +492,21 @@ def _inflated(raw: bytes, limit: int) -> bytes | None:
         return None
 
 
+_CONTENT_ID_REFERENCE = re.compile(r"cid:([^\s\"'<>()]{1,998})", re.IGNORECASE)
+
+
+def _neutral_content_id(match: re.Match) -> str:
+    return "cid:" + hashlib.sha256(match.group(1).lower().encode("utf-8", "surrogatepass")).hexdigest()[:24]
+
+
+def neutral_content_ids(html: str) -> str:
+    return _CONTENT_ID_REFERENCE.sub(_neutral_content_id, html) if html else html
+
+
 class Scrubber:
     def __init__(self, replacements: dict[str, str], protected: tuple[str, ...] | None = None):
-        self._replacements = {source.lower(): target for source, target in replacements.items() if source}
-        guarded = self._replacements if protected is None else [address.lower() for address in protected if address]
+        self._replacements = {form: target for source, target in replacements.items() if source for form in _address_forms(source.lower())}
+        guarded = self._replacements if protected is None else [form for address in protected if address for form in _address_forms(address.lower())]
         self._guarded = list(dict.fromkeys(guarded))
         groups = {}
         targets = {}
@@ -650,12 +679,12 @@ class Scrubber:
                         raise _TooLarge()
                     try:
                         data = archive.read(info)
-                    except (RuntimeError, NotImplementedError):
+                    except _UNREADABLE_ENTRY:
                         raise _Opaque()
-                    if self._inspect(data, budget, depth + 1):
+                    if self._inspect(data, budget, depth + 1) or self._markup_bytes_reveal(data):
                         return True
         except (zipfile.BadZipFile, zipfile.LargeZipFile, zlib.error, ValueError, OSError, EOFError):
-            return False
+            raise _Opaque()
         return False
 
     def _inspect_tar(self, value: bytes, budget: list[int], depth: int) -> bool | None:
@@ -690,6 +719,8 @@ class Scrubber:
     def _inspect_pdf(self, value: bytes, budget: list[int], depth: int) -> bool:
         if self._found_bytes(_pdf_strings(value)):
             return True
+        if _PDF_ENCRYPT.search(value):
+            raise _Opaque()
         position = 0
         streams = 0
         while True:
@@ -768,10 +799,17 @@ class Scrubber:
                         data = source.read(info)
                         if info.filename.lower().endswith(OFFICE_PARTS):
                             data = self.content(data)
+                            if self._markup_bytes_reveal(data):
+                                raise _Reveals()
                         target.writestr(info, data)
                 return output.getvalue()
         except (zipfile.BadZipFile, zipfile.LargeZipFile, zlib.error, RuntimeError, NotImplementedError, ValueError, OSError, EOFError):
             return None
+
+    def _markup_bytes_reveal(self, content: bytes) -> bool:
+        if not self._guarded or content[:SNIFF_BYTES].lstrip(b"\xef\xbb\xbf \t\r\n")[:1] != b"<":
+            return False
+        return self._found_markup(content.decode("utf-8", "replace"))
 
     def _markup_reveals(self, filename: str, content: bytes, content_type: str) -> bool:
         if not self._guarded or not (is_html(filename, content_type) or content[:SNIFF_BYTES].lstrip()[:1] == b"<"):
@@ -790,7 +828,10 @@ class Scrubber:
         if is_text_like(filename, content_type):
             content = self.content(content)
         elif is_office(filename, content):
-            content = self._rewrite_office(content)
+            try:
+                content = self._rewrite_office(content)
+            except _Reveals:
+                return None, REVEALS
         if content is None:
             return None, UNVERIFIABLE
         verdict = self.assess(content, budget)

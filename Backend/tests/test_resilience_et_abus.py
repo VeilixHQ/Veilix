@@ -532,3 +532,9 @@ def test_piece_base64_volumineuse_inspectee_sans_exploser_la_memoire():
         tracemalloc.stop()
     assert gardee is not None
     assert pic < 6 * len(piece)
+
+
+def test_compteur_de_sauts_demesure_borne_sans_erreur():
+    from app.services import sender_auth
+
+    assert sender_auth.hops([["X-Veilix-Hops", "9" * 5000]]) == 99

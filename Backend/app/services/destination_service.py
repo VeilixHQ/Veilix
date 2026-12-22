@@ -270,6 +270,11 @@ def resolve_id(db: Session, key_id: int, destination_id: str) -> str:
     raise HTTPException(status_code=404, detail="DESTINATION_NOT_FOUND")
 
 
+def _seniority(record: DestinationVerification | None, item: dict) -> tuple:
+    since = (record.verified_at or record.created_at) if record else None
+    return (not item["verified"], since is None, since.replace(tzinfo=None) if since else None, item["email"])
+
+
 def _entries(db: Session, key_id: int) -> list[dict]:
     records = {r.email_hmac: r for r in db.query(DestinationVerification).filter(DestinationVerification.key_id == key_id).all()}
     counts = dict(
@@ -291,7 +296,7 @@ def _entries(db: Session, key_id: int) -> list[dict]:
             "created_at": record.created_at if record else None,
         })
     if result and not any(item["is_default"] for item in result):
-        fallback = max(result, key=lambda item: (item["verified"], item["aliases"]))
+        fallback = min(result, key=lambda item: _seniority(records.get(item["email_hmac"]), item))
         fallback["is_default"] = True
     result.sort(key=lambda item: (not item["is_default"], item["email"]))
     return result
