@@ -13,7 +13,7 @@ from urllib.parse import quote, unquote
 
 import idna
 
-from app.services import mime_service
+from app.services import mime_service, pdf_text
 
 TEXT_TYPES = ("application/ics", "application/json", "application/xml", "message/rfc822")
 TEXT_EXTENSIONS = (".ics", ".ifb", ".vcf", ".vcs", ".eml", ".txt", ".csv", ".htm", ".html", ".md", ".xml", ".json")
@@ -467,6 +467,7 @@ def _pdf_strings(value: bytes) -> bytes:
         pieces = [_pdf_literal(match.group(1)) for match in _PDF_LITERAL.finditer(content)]
         pieces += [_pdf_hex(match.group(1)) for match in _PDF_HEX.finditer(content)]
         found.append(b"".join(pieces))
+    found += [_pdf_literal(match.group(1)) for match in _PDF_LITERAL.finditer(value) if b"\\" in match.group(1)]
     return b"\x01".join(item for item in found if item)
 
 
@@ -704,13 +705,21 @@ class Scrubber:
             return None
         return False
 
-    def _inspect_pdf_stream(self, raw: bytes, budget: list[int], depth: int) -> bool:
+    def _inspect_pdf_stream(self, raw: bytes, budget: list[int], depth: int, shown: list[bytes], cmaps: list, mapped: list[int]) -> bool:
         sources = [raw, *_pdf_filtered(raw)]
         decoded = sources[1:]
         for source in sources:
             inflated = _inflated(source, max(budget[0], 0) + 1)
             if inflated:
                 decoded.append(inflated)
+        for candidate in sources + decoded[len(sources) - 1:]:
+            cmap = pdf_text.parse_cmap(candidate, mapped)
+            if cmap is not None:
+                cmaps.append(cmap)
+                continue
+            codes = pdf_text.shown_codes(candidate, _pdf_literal)
+            if codes:
+                shown.append(codes)
         for candidate in decoded:
             if self._found_bytes(_pdf_strings(candidate)) or self._inspect(candidate, budget, depth + 1, whole=False):
                 return True
@@ -723,10 +732,13 @@ class Scrubber:
             raise _Opaque()
         position = 0
         streams = 0
+        shown: list[bytes] = []
+        cmaps: list = []
+        mapped = [pdf_text.MAX_MAPPED_CODES]
         while True:
             start = value.find(b"stream", position)
             if start < 0:
-                return False
+                return self._pdf_text_reveals(shown, cmaps)
             body = start + len(b"stream")
             if value.startswith(b"\r\n", body):
                 body += 2
@@ -737,13 +749,16 @@ class Scrubber:
                 continue
             end = value.find(b"endstream", body)
             if end < 0:
-                return False
+                return self._pdf_text_reveals(shown, cmaps)
             position = end + len(b"endstream")
             streams += 1
             if streams > MAX_PDF_STREAMS:
                 raise _TooLarge()
-            if end > body and self._inspect_pdf_stream(value[body:end], budget, depth):
+            if end > body and self._inspect_pdf_stream(value[body:end], budget, depth, shown, cmaps, mapped):
                 return True
+
+    def _pdf_text_reveals(self, shown: list[bytes], cmaps: list) -> bool:
+        return any(self._found_text(text) for text in pdf_text.readable(shown, cmaps))
 
     def _inspect_mime(self, value: bytes, budget: list[int], depth: int) -> bool | None:
         try:
@@ -775,7 +790,7 @@ class Scrubber:
         local = [allowance]
         try:
             return REVEALS if self._inspect(value, local) else None
-        except _TooLarge:
+        except (_TooLarge, pdf_text.TooMuchText):
             local[0] = 0
             return UNVERIFIABLE
         except _Opaque:
