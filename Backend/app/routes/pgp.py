@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.core.rate_limit import enforce_daily_limit
-from app.core.security import get_current_key, get_current_key_id_str, require_key_header
+from app.core.security import get_current_key, get_current_key_id_str, is_token_request, require_key_header
 from app.db.session import get_db
 from app.models.key import Key
 from app.services import pgp_service
@@ -33,8 +33,9 @@ class PgpResponse(BaseModel):
 
 
 @router.get("/pgp", response_model=PgpResponse)
-def status(key: Key = Depends(get_current_key)):
-    return pgp_service.describe(key)
+def status(key: Key = Depends(get_current_key), via_token: bool = Depends(is_token_request)):
+    described = pgp_service.describe(key)
+    return {**described, "user_ids": [], "fingerprint": None} if via_token else described
 
 
 @router.put("/pgp", response_model=PgpResponse, dependencies=[Depends(require_key_header)])
