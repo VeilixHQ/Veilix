@@ -20,7 +20,7 @@ def serveur(client):
 
     prise = socket.socket()
     prise.bind(("127.0.0.1", 0))
-    configuration = uvicorn.Config(app, log_level="critical", lifespan="off", limit_concurrency=400)
+    configuration = uvicorn.Config(app, log_config=None, access_log=False, lifespan="off", limit_concurrency=400)
     instance = uvicorn.Server(configuration)
     fil = threading.Thread(target=instance.run, kwargs={"sockets": [prise]}, daemon=True)
     fil.start()
