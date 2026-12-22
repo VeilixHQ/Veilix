@@ -81,6 +81,7 @@ INBOUND_SECRET_PROD=$inbound_secret
 INBOUND_SECRET_STAGING=$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')
 SMTP_PASSWORD_PROD=$smtp_password
 SMTP_PASSWORD_STAGING=$staging_password
+POSTMASTER_PASSWORD=$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')
 RELAY_HOST=tem
 RELAY_PORT=1025
 RELAY_STARTTLS=optional
@@ -479,6 +480,11 @@ if not refuse("jean@example.org", ["inconnu@client.test"], message("jean@example
 envoyer("jean@example.org", [alias_client], message("Jean <jean@example.org>", alias_client, "Domaine client"))
 if not refuse("jean@example.org", ["quelqu.un@example.net"], message("jean@example.org", "quelqu.un@example.net", "Relais ouvert"), 550):
     echec("relais ouvert")
+envoyer("jean@example.org", [f"postmaster@{hote}"], message("jean@example.org", f"postmaster@{hote}", "Postmaster"))
+if attendre("Postmaster", delai=5):
+    echec("message pour postmaster relayé au lieu d'être gardé sur le serveur")
+if not refuse("jean@example.org", [f"inconnu@{hote}"], message("jean@example.org", f"inconnu@{hote}", "Inconnu du serveur"), 550):
+    echec("adresse inconnue du nom du serveur acceptée")
 if not refuse("jean@example.org", ["x@domaine-inconnu.test"], message("jean@example.org", "x@domaine-inconnu.test", "Domaine inconnu"), 550):
     echec("domaine inconnu accepté")
 if not refuse(f"usurpe@{domaine}", ["victime@example.net"], message(f"usurpe@{domaine}", "victime@example.net", "Usurpation"), 550):

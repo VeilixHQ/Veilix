@@ -573,6 +573,8 @@ cd /opt/veilix/deploy/app && docker compose --env-file prod.env exec -T api pyth
 
 `False` signifie que le plan en place sur le serveur précède cette ligne (ajoutée le 18 décembre 2026) : relancez `./apply.sh` dans `deploy/mail`, qui redémarre Stalwart. Le test de bout en bout (section 8) contrôle l'annonce sur les deux ports, puis soumet un message avec `NOTIFY=SUCCESS` et vérifie que l'avis revient à l'API et efface la copie.
 
+**Adresse postmaster.** `postmaster@MAIL_HOSTNAME` est une vraie boîte de Stalwart, hors de l'API : c'est l'adresse de confiance de Microsoft SNDS, qui y envoie ses liens d'autorisation et de renouvellement. La route la garde en local et le hook de réception l'ignore ; toute autre adresse de ce domaine est refusée en 550.
+
 **Plaintes.** TEM ne transmet aucune plainte de destinataire (pas de boucle de rétroaction) : ses webhooks, en bêta, passent par Topics and Events et ne signalent que remises, rebonds et blocages. Aucune route n'est donc branchée ; les plaintes ne remontent plus une fois Mailgun quitté.
 
 **Certificat de `mx.veilix.fr`.** Stalwart obtient le sien auprès de Let's Encrypt (défi HTTP-01) : Caddy transmet seulement `http://mx.veilix.fr/.well-known/acme-challenge/` à `127.0.0.1:8080` (`edge/sites/mail.caddy`). Réutiliser le certificat de Caddy aurait demandé de lire ses clés privées, propriété de `root`, depuis un autre conteneur, et de recharger Stalwart à chaque renouvellement.
@@ -591,7 +593,7 @@ Les variables de Stalwart (ignorées par git, droits `600`) :
 cd /opt/veilix/deploy/mail && cp env.example mail.env && chmod 600 mail.env
 ```
 
-Renseignez `STALWART_ADMIN_PASSWORD`, `INBOUND_SECRET_PROD`, `INBOUND_SECRET_STAGING`, `SMTP_PASSWORD_PROD` et `SMTP_PASSWORD_STAGING` avec des valeurs tirées au hasard (`openssl rand -hex 32` pour chacune) ; en `staging` comme en `production`, l'API refuse de démarrer si `STALWART_SMTP_PASSWORD` ou `STALWART_INBOUND_SECRET` compte moins de 32 caractères, comme `STRIPE_WEBHOOK_SECRET` et `STATS_API_TOKEN` lorsqu'ils sont renseignés, puis les accès TEM de chaque environnement : `RELAY_USER_*` est l'identifiant du projet Scaleway, `RELAY_PASSWORD_*` la clé secrète d'une clé d'API limitée à TEM. `PROD_INBOUND_HOST`, `STAGING_INBOUND_HOST` et `INBOUND_PORT` gardent leurs valeurs d'exemple (`veilix-prod-api`, `veilix-staging-api`, `2525`) ; `INBOUND_MEMORY_MB_PROD` et `INBOUND_MEMORY_MB_STAGING` reprennent le `STALWART_INBOUND_MEMORY_MB` de chaque pile (480 et 120 dans l'exemple). Laissez `ACME=false` pour le premier lancement. Puis :
+Renseignez `STALWART_ADMIN_PASSWORD`, `INBOUND_SECRET_PROD`, `INBOUND_SECRET_STAGING`, `SMTP_PASSWORD_PROD`, `SMTP_PASSWORD_STAGING` et `POSTMASTER_PASSWORD` avec des valeurs tirées au hasard (`openssl rand -hex 32` pour chacune) ; en `staging` comme en `production`, l'API refuse de démarrer si `STALWART_SMTP_PASSWORD` ou `STALWART_INBOUND_SECRET` compte moins de 32 caractères, comme `STRIPE_WEBHOOK_SECRET` et `STATS_API_TOKEN` lorsqu'ils sont renseignés, puis les accès TEM de chaque environnement : `RELAY_USER_*` est l'identifiant du projet Scaleway, `RELAY_PASSWORD_*` la clé secrète d'une clé d'API limitée à TEM. `PROD_INBOUND_HOST`, `STAGING_INBOUND_HOST` et `INBOUND_PORT` gardent leurs valeurs d'exemple (`veilix-prod-api`, `veilix-staging-api`, `2525`) ; `INBOUND_MEMORY_MB_PROD` et `INBOUND_MEMORY_MB_STAGING` reprennent le `STALWART_INBOUND_MEMORY_MB` de chaque pile (480 et 120 dans l'exemple). Laissez `ACME=false` pour le premier lancement. Puis :
 
 ```bash
 ./apply.sh

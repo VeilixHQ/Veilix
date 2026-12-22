@@ -52,6 +52,7 @@ sed -E \
 	-e "s/^STALWART_ADMIN_PASSWORD=$/STALWART_ADMIN_PASSWORD=$(password)/" \
 	-e "s/^INBOUND_SECRET_(PROD|STAGING)=$/INBOUND_SECRET_\1=$(password)/" \
 	-e "s/^SMTP_PASSWORD_(PROD|STAGING)=$/SMTP_PASSWORD_\1=$(password)/" \
+	-e "s/^POSTMASTER_PASSWORD=$/POSTMASTER_PASSWORD=$(password)/" \
 	-e "s/^RELAY_USER_(PROD|STAGING)=$/RELAY_USER_\1=projet-essai/" \
 	-e "s/^RELAY_PASSWORD_(PROD|STAGING)=$/RELAY_PASSWORD_\1=$(password)/" \
 	"$here/mail/env.example" > "$tmp/mail.env"
