@@ -1,6 +1,6 @@
 import { test, expect, SAMPLE_STATUS } from './fixtures'
 
-for (const [langue, chemin] of [['français', '/securite'], ['anglais', '/en/securite']]) {
+for (const [langue, chemin] of [['français', '/securite'], ['anglais', '/en/transparency']]) {
   for (const etat of ['operational', 'degraded', 'downtime', 'maintenance']) {
     test(`en ${langue}, le pied de page ne bouge pas quand l’état « ${etat} » arrive`, async ({ page, api, isMobile }) => {
       void api

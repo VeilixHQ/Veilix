@@ -1,7 +1,7 @@
 'use client'
 import { Button, Input, Notice, Textarea } from '@/components/ui'
 import { Mail, MessageSquare } from 'lucide-react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { ContentShell } from '@/components/content/ContentShell'
 import { PT } from '@/lib/translations-pages'
 import { useLang } from '@/hooks/useLang'
@@ -10,13 +10,13 @@ export default function Contact() {
   const [lang, setLang] = useLang()
   const pt = PT[lang].contact
 
-  const [subject, setSubject] = useState('')
-  const [message, setMessage] = useState('')
+  const subject = useRef<HTMLInputElement>(null)
+  const message = useRef<HTMLTextAreaElement>(null)
   const [sent, setSent] = useState(false)
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
-    window.location.href = `mailto:contact@veilix.fr?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(message)}`
+    window.location.href = `mailto:contact@veilix.fr?subject=${encodeURIComponent(subject.current?.value ?? '')}&body=${encodeURIComponent(message.current?.value ?? '')}`
     setSent(true)
   }
 
@@ -58,8 +58,8 @@ export default function Contact() {
           <section className="doc-card">
             <h2 className="doc-card__title">{pt.formTitle}</h2>
             <form onSubmit={handleSubmit} className="contact-form">
-              <Input label={pt.subjectLabel} type="text" value={subject} onChange={e => setSubject(e.target.value)} placeholder={pt.subjectPlaceholder} required />
-              <Textarea label={pt.messageLabel} value={message} onChange={e => setMessage(e.target.value)} placeholder={pt.messagePlaceholder} rows={5} required />
+              <Input label={pt.subjectLabel} type="text" ref={subject} placeholder={pt.subjectPlaceholder} required />
+              <Textarea label={pt.messageLabel} ref={message} placeholder={pt.messagePlaceholder} rows={5} required />
               <Button type="submit" action="send" block size="lg">{pt.send}</Button>
             </form>
           </section>

@@ -24,6 +24,26 @@ test('le formulaire de contact reste affiché si aucune messagerie ne s’ouvre'
   expect(pageErrors).toEqual([])
 })
 
+test('le texte saisi avant la fin du chargement de la page de contact est conservé', async ({ page, api, pageErrors }) => {
+  void api
+  let liberer = () => {}
+  const attente = new Promise<void>(resoudre => { liberer = resoudre })
+  await page.route('**/_next/static/**/*.js', async route => {
+    await attente
+    await route.continue()
+  })
+  await page.goto('/contact', { waitUntil: 'commit' })
+  await page.getByLabel('Sujet').fill('Question')
+  await page.getByLabel('Message').fill('Bonjour, une question sur les alias.')
+  liberer()
+  await settle(page)
+  await expect(page.getByLabel('Sujet')).toHaveValue('Question')
+  await page.getByRole('button', { name: /Envoyer/ }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'Ouverture de votre messagerie' })).toBeVisible()
+  await expect(page.getByLabel('Message')).toHaveValue('Bonjour, une question sur les alias.')
+  expect(pageErrors).toEqual([])
+})
+
 test('la démo de l’accueil n’affiche pas « Copié » si la copie échoue', async ({ page, api, pageErrors }) => {
   void api
   await page.addInitScript(() => {
