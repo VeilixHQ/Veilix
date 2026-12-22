@@ -81,3 +81,19 @@ test('aucun déplacement proposé sans autre boîte confirmée', async ({ page, 
   await expect(page.getByRole('listitem').filter({ hasText: 'camille@exemple.fr' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Déplacer les alias' })).toHaveCount(0)
 })
+
+test('un bouton de suppression garde sa taille au toucher', async ({ page, api }, info) => {
+  void api
+  test.skip(!info.project.use.hasTouch, 'écran tactile seulement')
+  await page.route(url => url.origin === API_ORIGIN && url.pathname === '/destinations', route =>
+    route.request().method() === 'OPTIONS' ? route.fulfill({ status: 204, headers: CORS }) : route.fulfill({ status: 200, headers: CORS, json: [{ id: 'd1', email: 'camille@exemple.fr', verified: true, is_default: true, aliases: 3, created_at: null }, { id: 'd2', email: 'inutile@exemple.fr', verified: true, is_default: false, aliases: 0, created_at: null }] }))
+  await signIn(page)
+  await page.goto('/settings?onglet=boites')
+  const button = page.getByRole('button', { name: 'Retirer' })
+  const before = await button.boundingBox()
+  await button.tap()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Annuler' }).tap()
+  await page.waitForTimeout(500)
+  await expect(button).toBeFocused()
+  expect(await button.boundingBox()).toEqual(before)
+})

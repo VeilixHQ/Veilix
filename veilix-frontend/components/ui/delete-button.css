@@ -29,8 +29,8 @@
 .vx-delete[data-state='pending'] .vx-delete__icon { display: none; }
 .vx-delete__spinner { position: absolute; right: 14px; }
 @media (any-hover: none) {
-  .vx-delete:not(.vx-delete--icon-only) { width: auto; padding: 0 16px 0 14px; gap: 8px; background: var(--err); }
-  .vx-delete:not(.vx-delete--icon-only):disabled:not([data-state='pending']) { background: var(--disabled-fill); }
-  .vx-delete:not(.vx-delete--icon-only) .vx-delete__icon { width: 15px; height: 15px; transform: none; }
-  .vx-delete:not(.vx-delete--icon-only) .vx-delete__text { position: static; font-size: var(--t-xs); transform: none; }
+  .vx-delete.vx-delete:not(.vx-delete--icon-only) { width: auto; padding: 0 16px 0 14px; gap: 8px; background: var(--err); }
+  .vx-delete.vx-delete:not(.vx-delete--icon-only):disabled:not([data-state='pending']) { background: var(--disabled-fill); }
+  .vx-delete.vx-delete:not(.vx-delete--icon-only) .vx-delete__icon { width: 15px; height: 15px; transform: none; }
+  .vx-delete.vx-delete:not(.vx-delete--icon-only) .vx-delete__text { position: static; font-size: var(--t-xs); transform: none; }
 }

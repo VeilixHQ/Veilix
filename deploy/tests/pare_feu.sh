@@ -40,7 +40,7 @@ done
 ip -n "$serveur" link set vpf0 up
 ip -n "$client" link set vpf1 up
 
-sed 's/ct count over 256/ct count over 3/' "$here/host/firewall.nft" > "$tmp/firewall.nft"
+sed 's/ct count over 64/ct count over 3/' "$here/host/firewall.nft" > "$tmp/firewall.nft"
 [ "$(grep -c 'ct count over 3' "$tmp/firewall.nft")" = 2 ] || fail "plafond de connexions absent des règles"
 ip netns exec "$serveur" nft -f "$tmp/firewall.nft"
 
