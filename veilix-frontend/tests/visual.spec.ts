@@ -18,11 +18,17 @@ async function openDashboard(page: Page) {
   await settle(page)
 }
 
+async function loadImages(page: Page) {
+  await page.evaluate(() => { for (const img of document.images) img.loading = 'eager' })
+  await expect.poll(() => page.evaluate(() => [...document.images].filter(img => !img.complete).length)).toBe(0)
+}
+
 for (const { name, path, fullPage } of PAGES) {
   test(`page ${name}`, async ({ page, api }) => {
     void api
     await page.goto(path)
     await settle(page)
+    if (fullPage) await loadImages(page)
     await expect(page).toHaveScreenshot(`${name}.png`, { fullPage })
   })
 }
