@@ -44,7 +44,7 @@ responds() {
 	local port
 	for port in "$@"; do
 		for _ in $(seq 1 60); do
-			curl -sf -o /dev/null "http://127.0.0.1:$port/" && continue 2
+			curl -sf -m 10 -o /dev/null "http://127.0.0.1:$port/" && continue 2
 			sleep 2
 		done
 		return 1
@@ -127,7 +127,7 @@ exec 9> "$etat/verrou"
 flock -w 1800 9 || { echo "Un autre déploiement est en cours depuis 30 minutes : mise à jour abandonnée." >&2; exit 1; }
 
 prod_git() {
-	git -c safe.directory='*' -c core.fsmonitor=false -C "$deploy/.." "$@"
+	git --no-optional-locks -c safe.directory='*' -c core.fsmonitor=false -C "$deploy/.." "$@"
 }
 
 deploy_prod="$deploy"
@@ -140,7 +140,8 @@ if [ -z "$approuve" ] || [ "$(prod_git rev-parse HEAD)" != "$approuve" ]; then
 	echo "Production laissée telle quelle : son code n'est pas le dernier commit approuvé (${approuve:-aucun})." >&2
 	exit 1
 fi
-if [ -n "$(prod_git status --porcelain --untracked-files=no)" ]; then
+modifications="$(prod_git status --porcelain --untracked-files=no)" || { echo "Production laissée telle quelle : son dépôt est illisible." >&2; exit 1; }
+if [ -n "$modifications" ]; then
 	echo "Production laissée telle quelle : son dossier a été modifié localement." >&2
 	exit 1
 fi

@@ -24,9 +24,10 @@ export LIBRE="$((20 * 1024 * 1024 * 1024))"
 cat > "$tmp/bin/docker" <<'EOS'
 #!/bin/sh
 echo "$PWD docker $*" >> "$APPELS"
-if [ -n "${CASSE:-}" ]; then
-	case "$*" in *"up -d") exit 1 ;; esac
-fi
+case "$*" in
+	*"up -d") [ -z "${CASSE:-}" ] || exit 1 ;;
+	*"build -q") [ -z "${BLOQUE:-}" ] || sleep 30 ;;
+esac
 exit 0
 EOS
 cat > "$tmp/bin/curl" <<'EOS'
@@ -37,6 +38,11 @@ cat > "$tmp/bin/df" <<'EOS'
 #!/bin/sh
 printf 'Avail\n%s\n' "$LIBRE"
 EOS
+cat > "$tmp/bin/systemd-run" <<'EOS'
+#!/bin/sh
+echo "$PWD systemd-run $*" >> "$APPELS"
+EOS
+printf '#!/bin/sh\n' > "$tmp/bin/journalctl"
 chmod +x "$tmp/bin/"*
 
 for nom in approuvee autre; do
@@ -108,7 +114,10 @@ tete() {
 dimanche && fail "production reconstruite sans aucun commit approuvé"
 grep -q "prod.env" "$APPELS" && fail "production touchée sans commit approuvé"
 
-production deployer "$approuve" || fail "commit approuvé refusé en production"
+production deployer "$approuve" || fail "lancement de la production refusé"
+grep -q "systemd-run .*--wait.* executer $approuve$" "$APPELS" || fail "production lancée hors de systemd : une coupure SSH l'interromprait"
+grep -q "docker" "$APPELS" && fail "production déployée hors de systemd"
+production executer "$approuve" || fail "commit approuvé refusé en production"
 [ "$(cat "$etat/production-approuvee")" = "$approuve" ] || fail "commit approuvé non enregistré"
 grep -q "^$prod/deploy/app docker .*prod.env.* up -d$" "$APPELS" || fail "production non déployée"
 grep -q "staging" "$APPELS" && fail "staging touché par la production"
@@ -118,6 +127,9 @@ dimanche || fail "passage du dimanche refusé alors que tout est approuvé"
 grep -q "^$staging/deploy/app docker .*staging.env.* up -d$" "$APPELS" || fail "staging absent du passage du dimanche"
 grep -q "^$prod/deploy/app docker .*prod.env.* up -d$" "$APPELS" || fail "production absente du passage du dimanche"
 grep -q "battement.test" "$APPELS" || fail "battement de cœur absent"
+touch -d '1 hour ago' "$prod/Backend/version"
+dimanche || fail "second passage du dimanche refusé"
+[ "$(stat -c %U "$prod/.git/index")" = "$user" ] || fail "index de la production réécrit en root le dimanche"
 
 travail checkout -q -b travaux
 echo 2 > "$tmp/travail/Backend/version"
@@ -126,6 +138,7 @@ travail push -q origin travaux:veilix/staging
 publier deployer "$nouveau" || fail "commit signé refusé sur staging"
 [ "$(tete "$staging")" = "$nouveau" ] || fail "staging n'a pas avancé"
 [ "$(stat -c %U "$staging/Backend/version")" = "$user" ] || fail "git lancé en root au lieu du propriétaire du dossier"
+[ "$(stat -c %a "$staging/Backend/version")" = 644 ] || fail "fichiers de staging illisibles dans les images"
 [ "$(tete "$prod")" = "$approuve" ] || fail "production déplacée par staging"
 grep -q "^$prod/" "$APPELS" && fail "commande lancée dans le dossier de production"
 grep -q "prod.env" "$APPELS" && fail "production touchée par staging"
@@ -170,6 +183,11 @@ ln -s /etc "$tmp/travail/Backend"
 sha_lien="$(commit approuvee lien)"
 travail push -q -f origin travaux:veilix/staging
 refuse "Backend remplacé par un lien" "$sha_lien" "dossier"
+travail checkout -q -B travaux "$nouveau"
+ln -s /etc "$tmp/travail/veilix-frontend/public"
+sha_lien_interne="$(commit approuvee "lien interne")"
+travail push -q -f origin travaux:veilix/staging
+refuse "lien dans veilix-frontend" "$sha_lien_interne" "lien"
 
 travail checkout -q -B travaux "$nouveau"
 echo 4 > "$tmp/travail/Backend/version"
@@ -200,6 +218,10 @@ LIBRE="$((8 * 1024 * 1024 * 1024 - 1))" refuse "moins de 8 Go libres" "$sha_vali
 CASSE=1 publier deployer "$sha_valide" && fail "déploiement cassé signalé comme réussi"
 [ "$(tete "$staging")" = "$nouveau" ] || fail "staging reste sur un commit cassé"
 
+BLOQUE=1 VEILIX_DELAI=1 publier deployer "$sha_valide" && fail "construction bloquée signalée comme réussie"
+[ "$(tete "$staging")" = "$nouveau" ] || fail "staging reste sur un commit bloqué"
+flock -n "$etat/verrou" true || fail "verrou gardé après une construction bloquée"
+
 publier deployer "$sha_valide" || fail "réservation expirée encore bloquante"
 [ "$(tete "$staging")" = "$sha_valide" ] || fail "commit valide non déployé"
 [ "$(tete "$prod")" = "$approuve" ] || fail "production déplacée"
@@ -207,38 +229,55 @@ publier deployer "$sha_valide" || fail "réservation expirée encore bloquante"
 refuse_production() {
 	local avant
 	avant="$(tete "$prod")"
-	production deployer "$2" && fail "$1 : accepté en production"
+	production executer "$2" && fail "$1 : accepté en production"
+	grep -q "$3" "$tmp/sortie" || fail "$1 : refus sans la bonne explication"
 	[ "$(tete "$prod")" = "$avant" ] || fail "$1 : production déplacée"
 	[ "$(cat "$etat/production-approuvee")" = "$approuve" ] || fail "$1 : commit approuvé modifié"
 	grep -q "prod.env" "$APPELS" && fail "$1 : production reconstruite"
 	return 0
 }
-refuse_production "commit de staging absent de main" "$sha_valide"
-refuse_production "nom de branche" main
+git -C "$prod" fetch -q origin veilix/staging
+refuse_production "commit de staging absent de main" "$sha_valide" "absent de main"
+refuse_production "nom de branche" main "40 caractères"
 travail checkout -q main
 sha_main_non_signe="$(commit - "main non signé")"
 travail push -q origin main
-refuse_production "main non signé" "$sha_main_non_signe"
+refuse_production "main non signé" "$sha_main_non_signe" "pas signé"
+echo 9 > "$tmp/travail/veilix-frontend/version"
 sha_main="$(commit approuvee "main signé")"
 travail push -q origin main
 echo local >> "$prod/Backend/version"
-refuse_production "dossier modifié" "$sha_main"
+refuse_production "dossier modifié" "$sha_main" "modifié localement"
 dimanche && fail "dossier de production modifié accepté le dimanche"
 grep -q "prod.env" "$APPELS" && fail "dossier modifié publié le dimanche"
+cp -p "$prod/.git/index" "$tmp/index"
+echo illisible > "$prod/.git/index"
+refuse_production "dépôt illisible" "$sha_main" "illisible"
+dimanche && fail "dépôt de production illisible accepté le dimanche"
+grep -q "prod.env" "$APPELS" && fail "dépôt illisible publié le dimanche"
+cp -p "$tmp/index" "$prod/.git/index"
 git -C "$prod" checkout -q -- Backend/version
+CASSE=1 production executer "$sha_main" && fail "production cassée signalée comme réussie"
+[ "$(tete "$prod")" = "$approuve" ] || fail "code de production avancé malgré l'échec"
+dimanche || fail "passage du dimanche bloqué par un déploiement raté"
+[ "$(cat "$etat/production-approuvee")" = "$approuve" ] || fail "commit cassé enregistré comme approuvé"
 
 git -C "$prod" fetch -q origin
 git -C "$prod" merge -q --ff-only "$sha_main"
+chown -R "$user:$group" "$prod"
 dimanche && fail "production non approuvée acceptée le dimanche"
 grep -q "staging.env" "$APPELS" || fail "staging non mis à jour le dimanche"
 grep -q "prod.env" "$APPELS" && fail "production reconstruite sans accord"
 grep -q "battement.test" "$APPELS" && fail "battement de cœur envoyé malgré le refus"
 
-CASSE=1 production deployer "$sha_main" && fail "production cassée signalée comme réussie"
-[ "$(cat "$etat/production-approuvee")" = "$approuve" ] || fail "commit cassé enregistré comme approuvé"
-production deployer "$sha_main" || fail "commit signé de main refusé en production"
+git -C "$prod" reset -q --hard "$approuve"
+chown -R "$user:$group" "$prod"
+production executer "$sha_main" || fail "commit signé de main refusé en production"
 [ "$(cat "$etat/production-approuvee")" = "$sha_main" ] || fail "nouveau commit approuvé non enregistré"
-production deployer "$approuve" && fail "retour en arrière accepté en production"
+production executer "$approuve" && fail "retour en arrière accepté en production"
+[ "$(stat -c %a "$prod/veilix-frontend/version")" = 644 ] || fail "fichiers de production illisibles dans les images"
 dimanche || fail "passage du dimanche refusé après l'accord"
+UPDATE_PULL=true UPDATE_ALLOWED_SIGNERS="$tmp/signataires" VEILIX_REPO="$prod" lancer "$here/host/pull-code.sh" && fail "code tiré automatiquement malgré le commit approuvé"
+grep -q "approuvé" "$tmp/sortie" || fail "tirage automatique refusé sans explication"
 
 echo "OK : staging et production séparés, production limitée au commit approuvé, staging limité aux commits signés de sa branche, réservation, verrou et espace libre respectés"

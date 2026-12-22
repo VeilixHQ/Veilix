@@ -18,9 +18,10 @@ refuser() {
 proprietaire="$(stat -c %U "$staging")"
 maison="$(getent passwd "$proprietaire" | cut -d: -f6)"
 
-en_proprietaire() {
+en_proprietaire() (
+	umask 022
 	setpriv --reuid="$proprietaire" --regid="$(id -g "$proprietaire")" --init-groups --reset-env env HOME="$maison" "$@"
-}
+)
 
 depot() {
 	en_proprietaire git -C "$staging" -c core.hooksPath=/dev/null -c core.fsmonitor=false "$@"
@@ -56,7 +57,7 @@ placer() {
 }
 
 deployer() {
-	local sha="$1" option="${2:-}" fin approuve avant dossier
+	local sha="$1" option="${2:-}" fin approuve avant dossier contenu
 	[[ "$sha" =~ ^[0-9a-f]{40}$ ]] || refuser "donnez l'identifiant complet du commit, 40 caractères."
 	[ -z "$option" ] || [ "$option" = --deploy-modifie ] || refuser "option inconnue : $option"
 	exec 9> "$etat/verrou"
@@ -73,12 +74,16 @@ deployer() {
 	for dossier in Backend veilix-frontend deploy; do
 		[ "$(depot cat-file -t "$sha:$dossier" 2> /dev/null)" = tree ] || refuser "$dossier n'est pas un dossier dans $sha."
 	done
+	contenu="$(depot ls-tree -r "$sha" -- Backend veilix-frontend)" || refuser "contenu de $sha illisible."
+	if grep -qv '^100' <<< "$contenu"; then
+		refuser "$sha contient un lien ou un sous-module dans Backend ou veilix-frontend."
+	fi
 	if [ "$option" != --deploy-modifie ] && [ "$(depot rev-parse "$sha:deploy")" != "$(depot rev-parse "$approuve:deploy")" ]; then
 		refuser "deploy/ diffère de la version approuvée en production, l'accord de l'utilisateur est nécessaire."
 	fi
 	avant="$(depot rev-parse HEAD)"
 	placer "$sha"
-	if ! VEILIX_DEPLOY="$staging/deploy" "$prod/deploy/host/update-images.sh" staging 8001 3001; then
+	if ! VEILIX_DEPLOY="$staging/deploy" timeout -k 30 "${VEILIX_DELAI:-45m}" "$prod/deploy/host/update-images.sh" staging 8001 3001 9>&-; then
 		placer "$avant"
 		refuser "le déploiement de $sha a échoué, retour à $avant."
 	fi

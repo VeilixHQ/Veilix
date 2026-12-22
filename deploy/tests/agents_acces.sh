@@ -12,6 +12,7 @@ fail() {
 	exit 1
 }
 
+grep -q "VEILIX_ORDRE_SIGNATURE" "$here/signature/signer-commit.sh" || fail "signature impossible avec la clé des agents"
 [ -x "$agents" ] || fail "agents.sh absent"
 sha=0123456789abcdef0123456789abcdef01234567
 mkdir "$tmp/bin"
