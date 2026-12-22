@@ -23,9 +23,11 @@ const TAB_AWAY_KEY = 'veilix_tab_away'
 const SESSION_EVENT = 'veilix-session'
 
 export const SHARED_IDLE_LIMIT_MS = 15 * 60 * 1000
+export const HELD_IDLE_LIMIT_MS = 45 * 60 * 1000
 export const TAB_REOPEN_GRACE_MS = 10 * 1000
 
 let sessionHolds = 0
+let lastGestureAt = 0
 
 export type SessionChange = 'activity' | 'signed-out' | 'tab-closed'
 
@@ -68,12 +70,17 @@ export function recordActivity(): void {
   if (getDeviceMode() === 'shared') writeTimestamp(ACTIVITY_KEY)
 }
 
+export function recordGesture(): void {
+  lastGestureAt = Date.now()
+}
+
 export function sharedSessionHeld(): boolean {
-  return sessionHolds > 0
+  return sessionHolds > 0 && Date.now() - lastGestureAt < HELD_IDLE_LIMIT_MS
 }
 
 export function holdSharedSession(): () => void {
   sessionHolds += 1
+  recordGesture()
   let released = false
   return () => {
     if (released) return

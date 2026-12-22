@@ -18,6 +18,33 @@ test('la clé copiée quitte le presse-papiers après une minute', async ({ page
   await expect.poll(() => clipboard(page)).toBe('')
 })
 
+test('si l’effacement échoue sans le focus, il est repris au retour sur l’onglet', async ({ page, api }) => {
+  void api
+  await page.clock.install()
+  await signIn(page)
+  await page.goto('/settings?onglet=securite')
+  await page.getByRole('button', { name: 'Afficher ma clé' }).click()
+  await page.getByRole('button', { name: 'Copier la clé' }).click()
+  await expect.poll(() => clipboard(page)).toBe(SAMPLE_KEY_ID)
+  await page.evaluate(() => {
+    const write = navigator.clipboard.writeText.bind(navigator.clipboard)
+    const state = { failures: 0 }
+    Object.assign(window, { clipboardState: state, clipboardRestore: () => { navigator.clipboard.writeText = write } })
+    navigator.clipboard.writeText = async () => {
+      state.failures += 1
+      throw new DOMException('Document is not focused.', 'NotAllowedError')
+    }
+  })
+  await page.clock.runFor(61 * 1000)
+  await expect.poll(() => page.evaluate(() => (window as unknown as { clipboardState: { failures: number } }).clipboardState.failures)).toBe(1)
+  expect(await clipboard(page)).toBe(SAMPLE_KEY_ID)
+  await page.evaluate(() => {
+    (window as unknown as { clipboardRestore: () => void }).clipboardRestore()
+    window.dispatchEvent(new Event('focus'))
+  })
+  await expect.poll(() => clipboard(page)).toBe('')
+})
+
 test('se déconnecter vide le presse-papiers de la clé copiée', async ({ page, api }) => {
   void api
   await signIn(page)

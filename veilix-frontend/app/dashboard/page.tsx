@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { isNetworkFailure, retryLater } from '@/lib/retry'
 import { getAliases, getAccount, createAlias, disableAlias, enableAlias, deleteAlias, resendConfirmation, dismissLeak, getDomains, getMailboxes, addMailbox, resendMailbox, Account, ApiError, CustomDomain, Mailbox } from '@/lib/api'
 import { reserveCopy } from '@/lib/clipboard'
+import { getDeviceMode } from '@/lib/crypto'
 import { BlockedSendersModal } from '@/components/BlockedSendersModal'
 import { FT, errorMessage } from '@/lib/translations-features'
 import { useAuth } from '@/hooks/useAuth'
@@ -196,6 +197,7 @@ export default function Dashboard() {
   const { showWarning, countdown, stayConnected, sessionExpired, endReason } = useInactivityTimeout({
     onExpire: () => {
       setAliases([])
+      setSearch('')
       setMailboxes(null)
       setAccount(null)
       setDomains([])
@@ -215,7 +217,7 @@ export default function Dashboard() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
     const set = (name: string, value: string, fallback: string) => (value && value !== fallback ? params.set(name, value) : params.delete(name))
-    set('q', search.trim(), '')
+    set('q', getDeviceMode() === 'shared' ? '' : search.trim(), '')
     set('statut', statusFilter, 'all')
     set('tri', sortOrder, 'recent')
     const next = params.toString()

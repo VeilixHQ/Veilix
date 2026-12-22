@@ -101,7 +101,8 @@ async function fetchSealed(lookupId: string, assertion?: PasskeyAssertion): Prom
   try {
     return (await unlockRecovery(lookupId, assertion)).sealed_secret
   } catch (error) {
-    if (error instanceof ApiError && (error.status === 404 || error.status === 422)) throw new RecoveryError('not-found')
+    if (error instanceof ApiError && error.status === 404 && error.message === 'RECOVERY_UNKNOWN') throw new RecoveryError('not-found')
+    if (error instanceof ApiError && error.status === 422) throw new RecoveryError(assertion ? 'verification' : 'invalid-file')
     if (error instanceof ApiError && error.status === 401) throw new RecoveryError('verification')
     if (error instanceof ApiError && error.status === 410) throw new RecoveryError('expired')
     throw error
@@ -192,10 +193,7 @@ async function evaluatePrf(challenge: Uint8Array, allow?: { id: ArrayBuffer; tra
   }
   if (!(credential instanceof PublicKeyCredential)) throw new RecoveryError('cancelled')
   const first = (credential.getClientExtensionResults() as PrfExtensionResults).prf?.results?.first
-  if (!first) {
-    if (missing === 'prf-restore') forgetPasskey(toBase64Url(credential.rawId))
-    throw new RecoveryError(missing)
-  }
+  if (!first) throw new RecoveryError(missing)
   const response = credential.response as AuthenticatorAssertionResponse
   return {
     rawId: credential.rawId,
