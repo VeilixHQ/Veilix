@@ -17,13 +17,14 @@ window.Stripe = function (cle, options) {
         var demande = /_(pro|pack)_(monthly|yearly)_/.exec(secret) || []
         var mensuel = demande[2] === 'monthly'
         var prix = demande[1] === 'pack' ? 4900 : mensuel ? 450 : 3600
-        var essai = window.__sansEssai ? null : { trialEnd: ${FIN_ESSAI}, trialPeriodDays: 14 }
+        var sansEssai = window.__sansEssai || demande[1] === 'pack'
+        var essai = sansEssai ? null : { trialEnd: ${FIN_ESSAI}, trialPeriodDays: 14 }
         session = {
           id: 'cs_test_faux',
           status: { type: 'open' },
           currency: 'eur',
           recurring: { interval: mensuel ? 'month' : 'year', intervalCount: 1, trial: essai, dueNext: { total: { minorUnitsAmount: prix } } },
-          total: { total: { minorUnitsAmount: window.__sansEssai ? prix : 0, amount: '' } },
+          total: { total: { minorUnitsAmount: sansEssai ? prix : 0, amount: '' } },
         }
       })
       var changements = []
@@ -201,7 +202,7 @@ test('le Pack : prix annuel seul et places restantes calculées par le serveur',
   await expect(page.locator('.pay-option', { hasText: 'Pack de lancement' })).toContainText('63 places restantes sur 100')
   await expect(page.getByText('Facturation annuelle uniquement')).toBeVisible()
   await expect(page.getByRole('radio', { name: /Mensuelle/ })).toHaveCount(0)
-  await expect(bouton(page)).toHaveText(texte('S’abonner : 0 € aujourd’hui, puis 49 € par an'))
+  await expect(bouton(page)).toHaveText(texte('S’abonner : 49 € aujourd’hui, puis 49 € par an'))
   expect(appelsCaisse(api.calls).at(-1)).toEqual({ plan: 'pack', interval: 'yearly', lang: 'fr' })
 })
 
@@ -387,6 +388,21 @@ test('une session expirée bloque le bouton, puis se recharge en gardant l’e-m
   await expect(page.getByText('Cette session de paiement a expiré.')).toHaveCount(0)
   await expect(page.getByLabel('E-mail pour le reçu')).toHaveValue('camille@exemple.fr')
   await expect(bouton(page)).toBeEnabled()
+})
+
+test('le Pack de lancement est payé aujourd’hui, sans essai annoncé', async ({ page, api, pageErrors }) => {
+  await servirStripe(page)
+  await signIn(page)
+  await page.goto('/paiement?offre=pack')
+  await pret(page)
+  const recap = page.locator('.pay-recap')
+  await expect(recap.locator('.pay-line--total dd')).toHaveText(texte('49 €'))
+  await expect(page.locator('main')).not.toContainText(/essai/i)
+  await expect(recap.locator('.pay-schedule__text')).toHaveText(/^Prochain prélèvement de 49[\s\u202f]€ le .+, puis chaque année\.$/)
+  await expect(bouton(page)).toHaveText(texte('S’abonner : 49 € aujourd’hui, puis 49 € par an'))
+  await expect(page.locator('.pay-legal')).toContainText('Droit de rétractation de 14 jours, avec remboursement intégral')
+  expect(appelsCaisse(api.calls).at(-1)).toMatchObject({ plan: 'pack' })
+  expect(pageErrors).toEqual([])
 })
 
 test('sans essai, le montant du jour, l’échéance et le bouton le disent', async ({ page, api }) => {

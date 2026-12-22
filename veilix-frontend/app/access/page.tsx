@@ -534,9 +534,13 @@ function AccessContent() {
                   {lang === 'fr' ? 'Votre offre' : 'Your plan'}
                 </h1>
                 <p className="access-sub pre-line">
-                  {lang === 'fr'
-                    ? "14 jours offerts, puis l’offre choisie. Vous pourrez en changer ou résilier à tout moment, en ligne."
-                    : '14 days free, then the plan you choose. You can change or cancel at any time, online.'}
+                  {offre === 'pack'
+                    ? lang === 'fr'
+                      ? "Payée dès l’abonnement, remboursable pendant 14 jours. Vous pourrez résilier à tout moment, en ligne."
+                      : 'Paid when you subscribe, refundable for 14 days. You can cancel at any time, online.'
+                    : lang === 'fr'
+                      ? "14 jours offerts, puis l’offre choisie. Vous pourrez résilier à tout moment, en ligne."
+                      : '14 days free, then the plan you choose. You can cancel at any time, online.'}
                 </p>
               </div>
               <div className="access-card vx-pay">
@@ -567,8 +571,11 @@ function AccessContent() {
                 </div>
                 <p className="vx-pay__note">
                   {lang === 'fr'
-                    ? "Étapes\u00a0: votre clé est créée dans votre navigateur, vous choisissez comment la retrouver, puis vous indiquez un e-mail et une carte sur la page de paiement. Ils sont transmis à Stripe et Veilix ne conserve ni l’un ni l’autre. Aucun débit pendant 14 jours."
-                    : 'Steps: your key is created in your browser, you choose how to get it back, then you enter an email and a card on the payment page. They go to Stripe and Veilix keeps neither. Nothing is charged for 14 days.'}
+                    ? "Étapes\u00a0: votre clé est créée dans votre navigateur, vous choisissez comment la retrouver, puis vous indiquez un e-mail et une carte sur la page de paiement. Ils sont transmis à Stripe et Veilix ne conserve ni l’un ni l’autre. "
+                    : 'Steps: your key is created in your browser, you choose how to get it back, then you enter an email and a card on the payment page. They go to Stripe and Veilix keeps neither. '}
+                  {offre === 'pack'
+                    ? lang === 'fr' ? 'Les 49 € sont débités à la validation du paiement.' : 'The €49 is charged when you confirm the payment.'
+                    : lang === 'fr' ? 'Aucun débit pendant 14 jours.' : 'Nothing is charged for 14 days.'}
                 </p>
                 <DeviceChoice lang={lang} shared={sharedDevice} onChange={setSharedDevice} />
                 <Checkbox id="accept-cgu" checked={cguAccepted} onChange={e => setCguAccepted(e.target.checked)}>

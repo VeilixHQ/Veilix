@@ -256,14 +256,14 @@ def send_launch_open(to_email: str, pricing_url: str, public_beta: bool = False)
     _send_text(to_email, "La bêta publique de Veilix est ouverte" if public_beta else "Veilix est ouvert", _bilingual(
         f"{opening}"
         "Un alias différent pour chaque site, sans e-mail ni mot de passe pour vous connecter, "
-        "avec un essai gratuit de 14 jours (moyen de paiement requis). "
-        "Le Pack de lancement est limité à 100 exemplaires.\n\n"
+        "avec un essai gratuit de 14 jours sur le plan Pro (moyen de paiement requis). "
+        "Le Pack de lancement, limité à 100 exemplaires, se paie dès l'abonnement et reste remboursable pendant 14 jours.\n\n"
         f"Choisir votre offre :\n{pricing_url}\n\n"
         "Votre adresse vient d'être effacée de la liste d'attente : vous ne recevrez pas d'autre message de notre part.",
         f"{opening_en}"
         "A different alias for every site, with no email or password to sign in, "
-        "and a 14-day free trial (payment method required). "
-        "The Launch pack is limited to 100 copies.\n\n"
+        "and a 14-day free trial on the Pro plan (payment method required). "
+        "The Launch pack, limited to 100 copies, is paid when you subscribe and can be refunded for 14 days.\n\n"
         f"Choose your plan:\n{pricing_url}\n\n"
         "Your address has just been erased from the waitlist: you will not receive any other message from us.",
     ))

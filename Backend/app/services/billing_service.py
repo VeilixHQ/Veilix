@@ -199,14 +199,14 @@ def _customer(db: Session, key: Key) -> str:
     return key.stripe_customer_id
 
 
-def _trial(db: Session, key: Key, now: datetime) -> dict:
+def _trial(db: Session, key: Key, plan: str, now: datetime) -> dict:
     if key.stripe_subscription_id:
         return {}
     if is_beta_tester(db, key) and config.BETA_TESTER_FREE_DAYS > 0:
         start = max(now, config.LAUNCH_AT) if config.LAUNCH_AT else now
         end = start + timedelta(days=config.BETA_TESTER_FREE_DAYS)
         return {"subscription_data[trial_end]": str(int(end.replace(tzinfo=timezone.utc).timestamp()))}
-    if config.TRIAL_DAYS > 0:
+    if config.TRIAL_DAYS > 0 and plan != "pack":
         return {"subscription_data[trial_period_days]": str(config.TRIAL_DAYS)}
     return {}
 
@@ -278,7 +278,7 @@ def _checkout_session(db: Session, key: Key, plan: str, interval: str, now: date
         interval = "yearly"
         if key.founder_number is None and pack_service.availability(db)["remaining"] <= 0:
             raise HTTPException(status_code=409, detail="Le Pack de lancement est épuisé.")
-    trial = _trial(db, key, now)
+    trial = _trial(db, key, plan, now)
     signature = (plan, interval, lang, tuple(sorted(trial)))
     secret = None if renew else _prepared(key.id, signature)
     if secret:

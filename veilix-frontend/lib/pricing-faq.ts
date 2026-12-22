@@ -2,7 +2,7 @@ export const FAQS: Record<'fr' | 'en', { q: string; a: string }[]> = {
   fr: [
     {
       q: 'Comment fonctionne l’essai de 14 jours\u00a0?',
-      a: "Vous choisissez une offre et vous enregistrez un moyen de paiement chez Stripe\u00a0: rien n’est débité pendant 14 jours.\nÀ la fin de l’essai, l’abonnement démarre automatiquement, sauf si vous l’avez résilié avant, en ligne et en quelques clics.",
+      a: "L’essai concerne le plan Pro. Vous enregistrez un moyen de paiement chez Stripe\u00a0: rien n’est débité pendant 14 jours.\nÀ la fin de l’essai, l’abonnement démarre automatiquement, sauf si vous l’avez résilié avant, en ligne et en quelques clics.\nLe Pack de lancement n’a pas d’essai\u00a0: il est payé dès l’abonnement, ce qui vous attribue aussitôt l’un des 100 exemplaires, et vous avez 14 jours pour être remboursé.",
     },
     {
       q: "Pourquoi un moyen de paiement est-il requis pour l’essai\u00a0?",
@@ -18,13 +18,13 @@ export const FAQS: Record<'fr' | 'en', { q: string; a: string }[]> = {
     },
     {
       q: 'Puis-je résilier ou être remboursé\u00a0?',
-      a: "Oui. Vous résiliez à tout moment depuis Paramètres, Abonnement, puis «\u00a0Gérer mon abonnement\u00a0». Pendant l’essai, rien n’est débité.\nVous avez ensuite 14 jours après la fin de l’essai pour demander un remboursement intégral, sans justification, en ligne, avec le lien «\u00a0Renoncer au contrat ici\u00a0» en bas de chaque page.",
+      a: "Oui. Vous résiliez à tout moment depuis Paramètres, Abonnement, puis «\u00a0Gérer mon abonnement\u00a0». Pendant l’essai du plan Pro, rien n’est débité.\nVous pouvez demander un remboursement intégral jusqu’à 14 jours après la fin de l’essai ou, pour le Pack de lancement, après l’abonnement, sans justification, en ligne, avec le lien «\u00a0Renoncer au contrat ici\u00a0» en bas de chaque page.",
     },
   ],
   en: [
     {
       q: 'How does the 14-day trial work?',
-      a: 'You pick a plan and add a payment method with Stripe: nothing is charged for 14 days.\nWhen the trial ends, your subscription starts automatically unless you cancelled before, online in a few clicks.',
+      a: 'The trial applies to the Pro plan. You add a payment method with Stripe: nothing is charged for 14 days.\nWhen the trial ends, your subscription starts automatically unless you cancelled before, online in a few clicks.\nThe Launch pack has no trial: it is paid when you subscribe, which gives you one of the 100 copies right away, and you have 14 days to get a refund.',
     },
     {
       q: 'Why is a payment method required for the trial?',
@@ -40,7 +40,7 @@ export const FAQS: Record<'fr' | 'en', { q: string; a: string }[]> = {
     },
     {
       q: 'Can I cancel or get a refund?',
-      a: 'Yes. You can cancel at any time from Settings, Subscription, then "Manage my subscription". Nothing is charged during the trial.\nYou then have 14 days after the trial ends to ask for a full refund, without giving a reason, online, with the “Withdraw from contract here” link at the bottom of every page.',
+      a: 'Yes. You can cancel at any time from Settings, Subscription, then "Manage my subscription". Nothing is charged during the Pro trial.\nYou can ask for a full refund up to 14 days after the trial ends or, for the Launch pack, after you subscribe, without giving a reason, online, with the “Withdraw from contract here” link at the bottom of every page.',
     },
   ],
 }

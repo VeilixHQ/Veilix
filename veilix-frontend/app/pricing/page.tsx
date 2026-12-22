@@ -28,10 +28,13 @@ const TEXT = {
     saving: '−33 %',
     today: '14\u00a0jours d’essai gratuit',
     opening: 'Ouverture le 5\u00a0janvier 2027, avec 14\u00a0jours d’essai gratuit',
+    packRefund: 'Remboursable pendant 14\u00a0jours',
+    packTerms: 'payé dès l’abonnement',
+    packOpening: 'Ouverture le 5\u00a0janvier 2027, remboursable pendant 14\u00a0jours',
     tax: 'Prix TTC. TVA non applicable, article 293\u00a0B du CGI.',
     more: 'Une autre question\u00a0? Écrivez-nous à',
     redirect: 'Redirection sécurisée vers Stripe…',
-    subscribed: 'Vous avez déjà un abonnement. Changement d’offre, factures et résiliation se font depuis votre espace Stripe.',
+    subscribed: 'Vous avez déjà un abonnement. Carte, factures et résiliation se gèrent depuis votre espace Stripe.',
     manage: 'Gérer mon abonnement',
   },
   en: {
@@ -43,10 +46,13 @@ const TEXT = {
     saving: '−33%',
     today: '14-day free trial',
     opening: 'Opens January 5, 2027, with a 14-day free trial',
+    packRefund: 'Refundable for 14\u00a0days',
+    packTerms: 'paid when you subscribe',
+    packOpening: 'Opens January 5, 2027, refundable for 14\u00a0days',
     tax: 'All prices include taxes. VAT not applicable, article 293 B of the French Tax Code.',
     more: 'Another question? Write to us at',
     redirect: 'Secure redirect to Stripe…',
-    subscribed: 'You already have a subscription. Plan changes, invoices and cancellation are handled in your Stripe space.',
+    subscribed: 'You already have a subscription. Card, invoices and cancellation are handled in your Stripe space.',
     manage: 'Manage my subscription',
   },
 }
@@ -55,8 +61,8 @@ const SAFETY: Record<'fr' | 'en', { label: string; items: { icon: typeof Calenda
   fr: {
     label: 'Vos garanties',
     items: [
-      { icon: CalendarCheck, title: '0 € pendant 14 jours', text: 'Aucun débit avant la fin de l’essai.' },
-      { icon: RotateCcw, title: 'Remboursé sans justification', text: 'Jusqu’à 14 jours après la fin de l’essai, en ligne.' },
+      { icon: CalendarCheck, title: '0 € pendant 14 jours', text: 'Avec le plan Pro, aucun débit avant la fin de l’essai.' },
+      { icon: RotateCcw, title: 'Remboursé sans justification', text: 'Jusqu’à 14 jours après l’abonnement ou la fin de l’essai, en ligne.' },
       { icon: CircleX, title: 'Résiliable en ligne', text: 'En quelques clics depuis vos paramètres, sans appel ni formulaire.' },
       { icon: Lock, title: 'Paiement par Stripe', text: 'Veilix ne conserve ni votre carte ni votre e-mail de facturation.' },
     ],
@@ -64,8 +70,8 @@ const SAFETY: Record<'fr' | 'en', { label: string; items: { icon: typeof Calenda
   en: {
     label: 'Your guarantees',
     items: [
-      { icon: CalendarCheck, title: '€0 for 14 days', text: 'Nothing is charged before the trial ends.' },
-      { icon: RotateCcw, title: 'Refunded, no questions asked', text: 'Up to 14 days after the trial ends, online.' },
+      { icon: CalendarCheck, title: '€0 for 14 days', text: 'With Pro, nothing is charged before the trial ends.' },
+      { icon: RotateCcw, title: 'Refunded, no questions asked', text: 'Up to 14 days after you subscribe or the trial ends, online.' },
       { icon: CircleX, title: 'Cancel online', text: 'A few clicks from your settings, no call, no form.' },
       { icon: Lock, title: 'Payment by Stripe', text: 'Veilix keeps neither your card nor your billing email.' },
     ],
@@ -149,8 +155,8 @@ export default function Pricing() {
               {paymentRequired && canPay && (
                 <Notice role="status">
                   {lang === 'fr'
-                    ? "Votre clé est prête. Choisissez une offre et enregistrez votre moyen de paiement pour activer votre compte\u00a0: rien n’est prélevé avant la fin de la période gratuite."
-                    : 'Your key is ready. Pick a plan and add your payment method to activate your account: nothing is charged before the free period ends.'}
+                    ? "Votre clé est prête. Choisissez une offre et enregistrez votre moyen de paiement pour activer votre compte. Le montant à payer aujourd’hui s’affiche avant de valider."
+                    : 'Your key is ready. Pick a plan and add your payment method to activate your account. The amount due today is shown before you confirm.'}
                 </Notice>
               )}
               {subscribed && (
@@ -218,8 +224,8 @@ export default function Pricing() {
                           </ButtonLink>
                         )}
                         {!(isPack && soldOut) && (signupOpen || canPay
-                          ? <p className="plan__reassure"><strong>{tx.today}</strong>, {cur.then}</p>
-                          : <p className="plan__reassure">{tx.opening}</p>)}
+                          ? <p className="plan__reassure"><strong>{isPack ? tx.packRefund : tx.today}</strong>, {isPack ? tx.packTerms : cur.then}</p>
+                          : <p className="plan__reassure">{isPack ? tx.packOpening : tx.opening}</p>)}
                       </>)}
                     </div>
                     <div className="plan__features">

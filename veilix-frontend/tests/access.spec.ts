@@ -29,6 +29,9 @@ test('le pack cliqué est la seule offre proposée', async ({ page, api, pageErr
   await expect(offre).toContainText('49 €')
   await expect(page.getByRole('radio')).toHaveCount(0)
   await expect(page.getByText('Pro, annuel')).toHaveCount(0)
+  await expect(page.getByText('Payée dès l’abonnement, remboursable pendant 14 jours.')).toBeVisible()
+  await expect(page.locator('.vx-pay__note')).toContainText('ni l’un ni l’autre. Les 49 € sont débités à la validation du paiement.')
+  await expect(page.locator('main')).not.toContainText(/jours offerts|Aucun débit/)
   await expect(page.getByRole('link', { name: 'Changer d’offre' })).toHaveAttribute('href', '/pricing')
   expect(pageErrors).toEqual([])
 })
@@ -41,6 +44,8 @@ test('le Pro mensuel cliqué reste le Pro mensuel', async ({ page, api }) => {
   await expect(offre.getByRole('heading', { name: 'Pro' })).toBeVisible()
   await expect(offre).toContainText('4,50 €')
   await expect(offre).toContainText('/ mois')
+  await expect(page.getByText('14 jours offerts, puis l’offre choisie.')).toBeVisible()
+  await expect(page.locator('.vx-pay__note')).toContainText('Aucun débit pendant 14 jours.')
 })
 
 test('un pack épuisé se replie sur le Pro annuel en le disant', async ({ page, api }) => {
@@ -52,6 +57,7 @@ test('un pack épuisé se replie sur le Pro annuel en le disant', async ({ page,
   await expect(offre.getByRole('heading', { name: 'Pro' })).toBeVisible()
   await expect(offre).toContainText('36 €')
   await expect(page.getByText('Le Pack de lancement est épuisé.')).toBeVisible()
+  await expect(page.getByText('14 jours offerts, puis l’offre choisie.')).toBeVisible()
 })
 
 test('la création de clé mène au choix du moyen de récupération puis aux 12 mots', async ({ page, api }) => {

@@ -132,7 +132,7 @@ const fr: GuideContent = {
               ['Pack de lancement', '49 € / an, limité à 100 exemplaires', 'Tout le Pro, alias illimités, 10 boîtes de destination, chiffrement PGP, API, signalement des expéditeurs inhabituels'],
             ]}
           />
-          <p>Veilix n’a pas d’offre gratuite&nbsp;: il est financé uniquement par ses abonnés, sans publicité ni revente de données. Un essai gratuit de 14 jours est proposé, moyen de paiement requis. Détail complet sur la page <Link href="/pricing">Tarifs</Link>.</p>
+          <p>Veilix n’a pas d’offre gratuite&nbsp;: il est financé uniquement par ses abonnés, sans publicité ni revente de données. L’offre Pro commence par un essai gratuit de 14 jours, moyen de paiement requis. Détail complet sur la page <Link href="/pricing">Tarifs</Link>.</p>
         </>
       ),
     },
@@ -153,7 +153,7 @@ const fr: GuideContent = {
     { q: 'Que faire si un alias reçoit du spam\u00a0?', a: 'Désactivez-le en un clic\u00a0: les messages ne vous sont plus relayés. Vous pouvez aussi bloquer un expéditeur ou un domaine entier sans désactiver l’alias.' },
     { q: 'Veilix stocke-t-il mes e-mails\u00a0?', a: 'Non. Les messages sont relayés, jamais archivés\u00a0: leur copie de secours, chiffrée le temps du transit, est effacée dès la remise, au plus tard après 10 minutes. La page Transparence détaille les seules données conservées.' },
     { q: 'Où sont hébergées les données\u00a0?', a: 'L’API, la base de données et l’acheminement des e-mails sont hébergés dans l’Union européenne.' },
-    { q: 'Combien coûte Veilix\u00a0?', a: 'L’offre Pro coûte 4,50 € par mois ou 36 € par an, le Pack de lancement 49 € par an. Prix TTC, TVA non applicable (article 293 B du CGI). Un essai gratuit de 14 jours est proposé, moyen de paiement requis.' },
+    { q: 'Combien coûte Veilix\u00a0?', a: 'L’offre Pro coûte 4,50 € par mois ou 36 € par an, le Pack de lancement 49 € par an. Prix TTC, TVA non applicable (article 293 B du CGI). L’offre Pro commence par un essai gratuit de 14 jours, moyen de paiement requis.' },
   ],
   faqFollow: <p className="content-follow">D’autres réponses sur la page <Link href="/faq">FAQ</Link>.</p>,
 }
@@ -285,7 +285,7 @@ const english: GuideContent = {
               ['Launch pack', '€49 / year, limited to 100 copies', 'Everything in Pro, unlimited aliases, 10 destination inboxes, PGP encryption, API, flagging of unusual senders'],
             ]}
           />
-          <p>Veilix has no free plan: it is funded solely by its subscribers, with no advertising and no sale of data. A 14-day free trial is offered, payment method required. Full details on the <Link href="/pricing">Pricing</Link> page.</p>
+          <p>Veilix has no free plan: it is funded solely by its subscribers, with no advertising and no sale of data. The Pro plan starts with a 14-day free trial, payment method required. Full details on the <Link href="/pricing">Pricing</Link> page.</p>
         </>
       ),
     },
@@ -306,7 +306,7 @@ const english: GuideContent = {
     { q: 'What should I do if an alias receives spam?', a: 'Switch it off in one click: messages are no longer forwarded to you. You can also block a sender or an entire domain without switching the alias off.' },
     { q: 'Does Veilix store my emails?', a: 'No. Messages are forwarded, never archived: their backup copy, encrypted while in transit, is deleted once delivered, after 10 minutes at most. The Transparency page details the only data that is kept.' },
     { q: 'Where is the data hosted?', a: 'The API, the database and email routing are hosted in the European Union.' },
-    { q: 'How much does Veilix cost?', a: 'The Pro plan costs €4.50 per month or €36 per year, the Launch pack €49 per year. Prices include all taxes, VAT not applicable (article 293 B of the French General Tax Code). A 14-day free trial is offered, payment method required.' },
+    { q: 'How much does Veilix cost?', a: 'The Pro plan costs €4.50 per month or €36 per year, the Launch pack €49 per year. Prices include all taxes, VAT not applicable (article 293 B of the French General Tax Code). The Pro plan starts with a 14-day free trial, payment method required.' },
   ],
   faqFollow: <p className="content-follow">More answers on the <Link href="/faq">FAQ</Link> page.</p>,
 }

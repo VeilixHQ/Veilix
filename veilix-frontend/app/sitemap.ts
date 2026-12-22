@@ -18,7 +18,7 @@ const PAGES: { path: string; lastModified: string; priority: number; changeFrequ
   { path: '/securite', lastModified: '2026-12-20', priority: 0.8, changeFrequency: 'monthly' },
   { path: '/faits-verifies', lastModified: '2026-12-20', priority: 0.8, changeFrequency: 'monthly' },
   { path: '/blog', lastModified: '2026-12-20', priority: 0.8, changeFrequency: 'daily' },
-  { path: '/faq', lastModified: '2026-12-20', priority: 0.8, changeFrequency: 'monthly' },
+  { path: '/faq', lastModified: '2026-12-22', priority: 0.8, changeFrequency: 'monthly' },
   { path: '/beta', lastModified: '2026-12-20', priority: 0.7, changeFrequency: 'weekly' },
   { path: '/a-propos', lastModified: '2026-12-20', priority: 0.6, changeFrequency: 'monthly' },
   { path: '/feuille-de-route', lastModified: '2026-12-20', priority: 0.5, changeFrequency: 'monthly' },

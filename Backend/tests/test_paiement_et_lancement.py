@@ -214,6 +214,29 @@ def test_webhook_refuse_une_signature_non_ascii_sans_erreur_interne(stripe, sign
     assert refus.value.status_code == 400
 
 
+def test_le_pack_se_paie_des_l_abonnement_et_reserve_son_numero(client, db, lance, stripe):
+    cle, _ = inscrire_sans_code(client)
+    assert client.post("/billing/checkout", headers=entetes(cle), json={"plan": "pack"}).status_code == 200
+    envoye = stripe.derniere_session()
+    assert envoye["line_items[0][price]"] == PRIX["pack"]
+    assert not [champ for champ in envoye if "trial" in champ]
+
+    identifiant = cle_en_base(db, cle).id
+    stripe.abonnement("sub_pack", "cus_1", PRIX["pack"], statut="active")
+    stripe.facture_payee("sub_pack")
+    envoyer_evenement(client, "checkout.session.completed", {"client_reference_id": str(identifiant), "customer": "cus_1", "subscription": "sub_pack"})
+    payeur = cle_en_base(db, cle)
+    assert payeur.status == "active" and payeur.plan == "pack" and payeur.founder_number == 1
+    assert pack_service.availability(db)["remaining"] == pack_service.PACK_TOTAL - 1
+
+
+@pytest.mark.parametrize("intervalle", ["monthly", "yearly"])
+def test_le_plan_pro_garde_son_essai(client, lance, stripe, intervalle):
+    cle, _ = inscrire_sans_code(client)
+    client.post("/billing/checkout", headers=entetes(cle), json={"plan": "pro", "interval": intervalle})
+    assert stripe.derniere_session()["subscription_data[trial_period_days]"] == "14"
+
+
 def test_essai_du_pack_sans_paiement_ne_reserve_aucun_numero(client, db, lance, stripe):
     cle, _ = inscrire_sans_code(client)
     client.post("/billing/checkout", headers=entetes(cle), json={"plan": "pack"})

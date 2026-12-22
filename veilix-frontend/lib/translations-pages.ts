@@ -4,7 +4,7 @@ export const PT = {
     pricing: {
       kicker: 'Tarifs',
       title: 'Protégez votre adresse dès 3 € par mois',
-      subtitle: '14 jours offerts. Carte requise, aucun débit avant la fin de l’essai.',
+      subtitle: 'Plan Pro\u00a0: 14 jours offerts, aucun débit avant la fin de l’essai.\nPack de lancement\u00a0: remboursable pendant 14 jours.',
       faqTitle: 'Questions sur les tarifs',
     },
     securite: {
@@ -131,8 +131,8 @@ export const PT = {
         { title: '1. Acceptation des conditions', content: "En utilisant Veilix, vous acceptez les présentes CGU." },
         { title: '2. Description du service', content: "Veilix permet de créer des alias email temporaires, sans compte utilisateur traditionnel." },
         { title: '3. Utilisation du service', content: "Interdiction d’utiliser Veilix pour spam, phishing ou contenus illégaux." },
-        { title: '4. Plans et tarification', content: "Veilix propose un essai de 14 jours, moyen de paiement requis. Plan Pro\u00a0: 100 alias, 4,50 €/mois ou 36 €/an. Pack de lancement\u00a0: offre limitée à 100 exemplaires, alias illimités, 49 €/an, tarif bloqué tant que l’abonnement reste actif. Préavis de 30 jours pour tout changement de tarif. Prix TTC, TVA non applicable, article 293 B du CGI." },
-        { title: '5. Essai, paiement et remboursement', content: "Paiements sécurisés via Stripe. Aucun débit pendant les 14 jours d’essai\u00a0; à l’issue de l’essai, l’abonnement démarre automatiquement, sauf annulation préalable. Remboursement possible sous 14 jours." },
+        { title: '4. Plans et tarification', content: "Plan Pro\u00a0: 100 alias, 4,50 €/mois ou 36 €/an, après un essai de 14 jours, moyen de paiement requis. Pack de lancement\u00a0: offre limitée à 100 exemplaires, alias illimités, 49 €/an payés dès l’abonnement, sans essai, tarif bloqué tant que l’abonnement reste actif. Préavis de 30 jours pour tout changement de tarif. Prix TTC, TVA non applicable, article 293 B du CGI." },
+        { title: '5. Essai, paiement et remboursement', content: "Paiements sécurisés via Stripe. Aucun débit pendant les 14 jours d’essai du plan Pro\u00a0; à l’issue de l’essai, l’abonnement démarre automatiquement, sauf annulation préalable. Le Pack de lancement est payé dès l’abonnement. Remboursement possible sous 14 jours." },
         { title: '6. Disponibilité du service', content: "Service disponible 24/7, hors maintenance ponctuelle." },
         { title: '7. Résiliation', content: 'Vous pouvez résilier votre abonnement à tout moment depuis la gestion de votre abonnement. La suppression de votre clé est possible à tout moment via «\u00a0Oublier cette clé\u00a0».' },
         { title: '8. Limitation de responsabilité', content: "Responsabilité limitée aux sommes versées sur 12 mois." },
@@ -174,8 +174,8 @@ export const PT = {
           category: 'Général',
           items: [
             { q: "Qu’est-ce que Veilix\u00a0?", a: "Veilix est un service d’alias e-mail. Il vous permet de créer un alias différent pour chaque site\u00a0: les messages reçus sont relayés vers votre boîte e-mail personnelle, dont l’adresse n’est jamais communiquée aux sites." },
-            { q: 'Veilix est-il gratuit\u00a0?', a: "Non. Veilix est financé uniquement par ses abonnés, sans publicité ni revente de données. Vous pouvez l’essayer gratuitement pendant 14 jours (moyen de paiement requis). Ensuite, le plan Pro (100 alias) coûte 4,50 €/mois ou 36 €/an, et le Pack de lancement (alias illimités, offre limitée à 100 exemplaires) 49 €/an." },
-            { q: "Comment fonctionne l’essai de 14 jours\u00a0?", a: "Vous enregistrez un moyen de paiement, rien n’est débité pendant 14 jours. À la fin de l’essai, l’abonnement démarre automatiquement, sauf si vous l’avez annulé avant." },
+            { q: 'Veilix est-il gratuit\u00a0?', a: "Non. Veilix est financé uniquement par ses abonnés, sans publicité ni revente de données. Le plan Pro (100 alias) s’essaie gratuitement pendant 14 jours (moyen de paiement requis), puis coûte 4,50 €/mois ou 36 €/an. Le Pack de lancement (alias illimités, offre limitée à 100 exemplaires) coûte 49 €/an, payés dès l’abonnement." },
+            { q: "Comment fonctionne l’essai de 14 jours\u00a0?", a: "L’essai concerne le plan Pro. Vous enregistrez un moyen de paiement, rien n’est débité pendant 14 jours. À la fin de l’essai, l’abonnement démarre automatiquement, sauf si vous l’avez annulé avant." },
             { q: 'Veilix est-il Open Source\u00a0?', a: 'Oui, entièrement\u00a0: le site et le backend sont open source sous licence AGPL-3.0 et publiquement auditables sur github.com/VeilixHQ/Veilix.' },
           ],
         },
@@ -297,7 +297,7 @@ export const PT = {
     pricing: {
       kicker: 'Pricing',
       title: 'Protect your address from €3 a month',
-      subtitle: '14 days free. Card required, nothing charged before the trial ends.',
+      subtitle: 'Pro: 14 days free, nothing charged before the trial ends.\nLaunch pack: refundable for 14 days.',
       faqTitle: 'Pricing questions',
     },
     securite: {
@@ -424,8 +424,8 @@ export const PT = {
         { title: '1. Acceptance of terms', content: "By using Veilix, you accept these Terms of Service." },
         { title: '2. Service description', content: "Veilix allows the creation of temporary email aliases, without a traditional user account." },
         { title: '3. Service usage', content: "Prohibited to use Veilix for spam, phishing or illegal content." },
-        { title: '4. Plans and pricing', content: "Veilix offers a 14-day trial, payment method required. Pro plan: 100 aliases, €4.50/month or €36/year. Launch pack: limited to 100 copies, unlimited aliases, €49/year, price locked as long as the subscription stays active. 30-day notice for any pricing change. Prices are final. VAT not applicable, article 293 B of the French General Tax Code." },
-        { title: '5. Trial, payment and refund', content: "Secure payments via Stripe. No charge during the 14-day trial; when the trial ends, the subscription starts automatically unless cancelled beforehand. Refund possible within 14 days." },
+        { title: '4. Plans and pricing', content: "Pro plan: 100 aliases, €4.50/month or €36/year, after a 14-day trial, payment method required. Launch pack: limited to 100 copies, unlimited aliases, €49/year paid when you subscribe, with no trial, price locked as long as the subscription stays active. 30-day notice for any pricing change. Prices are final. VAT not applicable, article 293 B of the French General Tax Code." },
+        { title: '5. Trial, payment and refund', content: "Secure payments via Stripe. No charge during the 14-day Pro trial; when the trial ends, the subscription starts automatically unless cancelled beforehand. The Launch pack is paid when you subscribe. Refund possible within 14 days." },
         { title: '6. Service availability', content: "Service available 24/7, except scheduled maintenance." },
         { title: '7. Termination', content: 'You can cancel your subscription at any time from your subscription settings. Deleting your key is possible anytime via "Forget this key".' },
         { title: '8. Limitation of liability', content: "Liability limited to amounts paid over 12 months." },
@@ -467,8 +467,8 @@ export const PT = {
           category: 'General',
           items: [
             { q: 'What is Veilix?', a: 'Veilix is an email alias service. It lets you create a different alias for each website: incoming messages are forwarded to your personal inbox, whose address is never shared with websites.' },
-            { q: 'Is Veilix free?', a: 'No. Veilix is funded only by its subscribers, with no advertising and no resale of data. You can try it free for 14 days (payment method required). After that, the Pro plan (100 aliases) costs €4.50/month or €36/year, and the Launch pack (unlimited aliases, limited to 100 copies) €49/year.' },
-            { q: 'How does the 14-day trial work?', a: 'You add a payment method, nothing is charged for 14 days. When the trial ends, your subscription starts automatically unless you cancelled before.' },
+            { q: 'Is Veilix free?', a: 'No. Veilix is funded only by its subscribers, with no advertising and no resale of data. You can try the Pro plan (100 aliases) free for 14 days (payment method required), then it costs €4.50/month or €36/year. The Launch pack (unlimited aliases, limited to 100 copies) costs €49/year, paid when you subscribe.' },
+            { q: 'How does the 14-day trial work?', a: 'The trial applies to the Pro plan. You add a payment method, nothing is charged for 14 days. When the trial ends, your subscription starts automatically unless you cancelled before.' },
             { q: 'Is Veilix Open Source?', a: 'Yes, entirely: the website and the backend are open source under the AGPL-3.0 licence and publicly auditable at github.com/VeilixHQ/Veilix.' },
           ],
         },
