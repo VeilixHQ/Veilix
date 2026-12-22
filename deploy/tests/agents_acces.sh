@@ -21,6 +21,7 @@ for commande in sudo nc; do
 	cat > "$tmp/bin/$commande" <<'EOS'
 #!/bin/sh
 echo "$(basename "$0") $*" >> "$APPELS"
+case "$*" in *deployer-entree) cat >> "$APPELS" ;; esac
 EOS
 	chmod +x "$tmp/bin/$commande"
 done
@@ -37,7 +38,7 @@ accepte() {
 accepte signer "sudo -n /usr/local/sbin/veilix-sign"
 accepte sante "sudo -n /usr/local/sbin/veilix-sante"
 accepte "staging etat" "sudo -n /usr/local/sbin/veilix-staging etat"
-accepte "staging deployer $sha" "sudo -n /usr/local/sbin/veilix-staging deployer $sha"
+accepte "staging deployer $sha" "sudo -n /usr/local/sbin/veilix-staging deployer-entree"$'\n'"$sha"
 accepte "tester site" "nc -N 127.0.0.1 3001"
 accepte "tester api" "nc -N 127.0.0.1 8001"
 
@@ -79,7 +80,7 @@ if [ ! -e /etc/sudoers.d/veilix-agents ]; then
 		[ -e "/usr/local/sbin/$binaire" ] || touch "$tmp/absent-$binaire"
 	done
 	permis() {
-		sudo -n -l -U "$compte" "$@" > /dev/null 2>&1
+		setpriv --reuid="$compte" --regid="$(id -g "$compte")" --init-groups env HOME=/ sudo -n "$@" < /dev/null > /dev/null 2>&1
 	}
 	creer_binaires() {
 		local binaire
@@ -98,13 +99,15 @@ if [ ! -e /etc/sudoers.d/veilix-agents ]; then
 	permis /usr/local/sbin/veilix-sign || fail "signature refusée par sudo"
 	permis /usr/local/sbin/veilix-sante || fail "état du serveur refusé par sudo"
 	permis /usr/local/sbin/veilix-staging etat || fail "état de staging refusé par sudo"
-	permis /usr/local/sbin/veilix-staging deployer "$sha" || fail "déploiement de staging refusé par sudo"
+	permis /usr/local/sbin/veilix-staging deployer-entree || fail "déploiement de staging refusé par sudo"
 	permis /usr/local/sbin/veilix-staging deployer "$sha" --deploy-modifie && fail "modification de deploy/ permise par sudo"
+	permis /usr/local/sbin/veilix-staging deployer-entree --deploy-modifie && fail "argument permis au déploiement de staging"
+	permis /usr/local/sbin/veilix-staging deployer "$sha" && fail "déploiement avec argument permis par sudo"
 	permis /usr/local/sbin/veilix-staging deployer main && fail "nom de branche permis par sudo"
 	permis /usr/local/sbin/veilix-staging liberer && fail "libération de staging permise par sudo"
 	permis /usr/local/sbin/veilix-production deployer "$sha" && fail "production permise par sudo"
 	permis /usr/local/sbin/veilix-sign autre && fail "argument permis à la signature"
-	permis /bin/sh && fail "terminal root permis par sudo"
+	permis /bin/sh -c true && fail "terminal root permis par sudo"
 fi
 
 echo "OK : accès des agents limité à signer, sante, staging etat, staging deployer <commit>, tester site et tester api, dans la commande SSH comme dans sudo"

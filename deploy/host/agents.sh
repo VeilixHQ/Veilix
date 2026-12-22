@@ -12,7 +12,7 @@ case "$ordre" in
 esac
 
 if [[ "$ordre" =~ ^staging\ deployer\ ([0-9a-f]{40})$ ]]; then
-	exec sudo -n /usr/local/sbin/veilix-staging deployer "${BASH_REMATCH[1]}"
+	exec sudo -n /usr/local/sbin/veilix-staging deployer-entree <<< "${BASH_REMATCH[1]}"
 fi
 
 echo "Ordre refusé. Ordres possibles : signer, sante, staging etat, staging deployer <commit>, tester site, tester api." >&2

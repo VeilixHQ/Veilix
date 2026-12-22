@@ -527,7 +527,7 @@ La branche `veilix/staging` doit exister sur GitHub, créée depuis `main` avec 
 sudo veilix-production deployer "$(git ls-remote https://github.com/VeilixHQ/Veilix.git refs/heads/main | cut -f1)" && sudo veilix-staging deployer "$(git ls-remote https://github.com/VeilixHQ/Veilix.git refs/heads/veilix/staging | cut -f1)"
 ```
 
-**Accès des agents.** Réinstallez d'abord `sshd-veilix.conf` (plus haut), qui admet ce compte. Dans une session d'agent, `VEILIX_ORDRE_SIGNATURE=signer` fait passer la signature des commits par sa clé. Le compte `veilix-agents` n'a ni terminal ni groupe `docker`. Sa clé SSH n'accepte que `signer`, `sante`, `staging etat`, `staging deployer <commit>`, `tester site` et `tester api` (liaison avec staging seulement). `host/agents.sudoers` répète ces limites côté `sudo` : ni la production, ni `--deploy-modifie`, ni la réservation de staging ne lui sont ouverts.
+**Accès des agents.** Réinstallez d'abord `sshd-veilix.conf` (plus haut), qui admet ce compte. Dans une session d'agent, `VEILIX_ORDRE_SIGNATURE=signer` fait passer la signature des commits par sa clé. Le compte `veilix-agents` n'a ni terminal ni groupe `docker`. Sa clé SSH n'accepte que `signer`, `sante`, `staging etat`, `staging deployer <commit>`, `tester site` et `tester api` (liaison avec staging seulement). `host/agents.sudoers` répète ces limites côté `sudo`, où le commit passe par l'entrée standard (`deployer-entree`) et jamais en argument : ni la production, ni `--deploy-modifie`, ni la réservation de staging ne lui sont ouverts.
 
 ```bash
 sudo useradd --system --create-home --shell /bin/bash veilix-agents && sudo install -m 440 -o root -g root /opt/veilix/deploy/host/agents.sudoers /etc/sudoers.d/veilix-agents && sudo visudo -c
