@@ -6,9 +6,9 @@ services:
     restart: unless-stopped
     network_mode: host
     environment:
-      - STAGING_ALLOWED_IPS
-      - MTA_STS_SITES
-      - ADMIN_ALLOWED_IPS
+      - STAGING_ALLOWED_IPS=${STAGING_ALLOWED_IPS:-127.0.0.1/8 ::1}
+      - MTA_STS_SITES=${MTA_STS_SITES:-http://mta-sts.invalid}
+      - ADMIN_ALLOWED_IPS=${ADMIN_ALLOWED_IPS:-127.0.0.1/8 ::1}
       - GOMEMLIMIT=${GOMEMLIMIT_CADDY:-900MiB}
     mem_limit: ${MEM_CADDY:-1g}
     memswap_limit: ${MEM_CADDY:-1g}

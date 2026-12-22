@@ -257,3 +257,13 @@ def test_la_memoire_de_caddy_couvre_les_connexions_admises_par_adresse():
     assert len(limites) == 1
     assert limites.pop() * 250 * 55 / 1024 < memoire
     assert int(re.search(r"GOMEMLIMIT_CADDY:-(\d+)MiB", compose).group(1)) < memoire
+
+
+def test_une_variable_vide_de_caddy_reprend_sa_valeur_fermee():
+    compose = (DEPLOY / "edge" / "compose.yml").read_text()
+    caddyfile = (DEPLOY / "edge" / "Caddyfile").read_text()
+    exemple = (DEPLOY / "edge" / "env.example").read_text()
+    for nom in ("STAGING_ALLOWED_IPS", "ADMIN_ALLOWED_IPS", "MTA_STS_SITES"):
+        assert f"{nom}=\n" in exemple
+        defaut = re.search(r"\{\$" + nom + r":([^}]+)\}", caddyfile).group(1)
+        assert f"- {nom}=${{{nom}:-{defaut}}}\n" in compose

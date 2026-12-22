@@ -661,7 +661,7 @@ cd /opt/veilix/deploy/app && docker compose --env-file prod.env exec -T api pyth
 
 **Adresses de service du domaine d'alias.** `abuse@` et `postmaster@` du domaine d'alias sont transmises, message d'origine en pièce jointe, à `ROLE_MAILBOX` (par exemple `ROLE_MAILBOX=postmaster@MAIL_HOSTNAME` dans `app/prod.env`), 50 messages par jour au plus. Sans `ROLE_MAILBOX`, elles sont refusées en 550 avec l'adresse du support.
 
-**Plaintes.** TEM ne transmet aucune plainte de destinataire (pas de boucle de rétroaction) : ses webhooks, en bêta, passent par Topics and Events et ne signalent que remises, rebonds et blocages. Aucune route n'est donc branchée ; les plaintes ne remontent plus une fois Mailgun quitté.
+**Plaintes.** TEM ne transmet aucune plainte de destinataire (pas de boucle de rétroaction) : ses webhooks, en bêta, passent par Topics and Events et ne signalent que remises, rebonds et blocages. Aucune route n'est donc branchée : aucune plainte n'est traitée automatiquement. Seule source, pour les messages partis directement de notre adresse IP : le programme JMRP de Microsoft (Outlook, Hotmail), qui envoie ses signalements à `postmaster@MAIL_HOSTNAME`, une boîte lue à la main.
 
 **Certificat de `mx.veilix.fr`.** Stalwart obtient le sien auprès de Let's Encrypt (défi HTTP-01) : Caddy transmet seulement `http://mx.veilix.fr/.well-known/acme-challenge/` à `127.0.0.1:8080` (`edge/sites/mail.caddy`). Réutiliser le certificat de Caddy aurait demandé de lire ses clés privées, propriété de `root`, depuis un autre conteneur, et de recharger Stalwart à chaque renouvellement.
 
