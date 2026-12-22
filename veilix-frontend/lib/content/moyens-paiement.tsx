@@ -53,11 +53,11 @@ const fr = {
       <>
         <ol>
           <li>Vous choisissez une offre sur la page <Link href="/pricing">Tarifs</Link>.</li>
-          <li>Vous êtes redirigé vers la page de paiement sécurisée de <strong>Stripe</strong>, notre prestataire de paiement.</li>
+          <li>Vous payez sur Veilix, dans un formulaire sécurisé fourni par <strong>Stripe</strong>, notre prestataire de paiement.</li>
           <li>Votre banque peut vous demander une confirmation (3-D Secure), dans son application ou par SMS.</li>
-          <li>Vous revenez sur Veilix, votre abonnement est actif.</li>
+          <li>Votre abonnement est actif et vous ouvrez votre espace.</li>
         </ol>
-        <p>Les prix sont affichés en euros, toutes taxes comprises. Pendant l’<strong>essai de 14 jours</strong>, un moyen de paiement est demandé mais rien n’est débité avant la fin de l’essai.</p>
+        <p>Les prix sont affichés en euros, toutes taxes comprises. Pendant l’<strong>essai de 14 jours</strong> du plan Pro, un moyen de paiement est demandé mais rien n’est débité avant la fin de l’essai. Le Pack de lancement est payé dès l’abonnement.</p>
       </>
     ),
   },
@@ -65,7 +65,7 @@ const fr = {
     title: 'Sécurité de vos données de paiement',
     body: (
       <>
-        <p>Veilix ne voit ni ne conserve votre numéro de carte. Il est saisi chez Stripe, certifié PCI DSS au plus haut niveau, et Veilix ne reçoit qu’une référence d’abonnement.</p>
+        <p>Veilix ne voit ni ne conserve votre numéro de carte. Il est saisi dans un formulaire de Stripe, certifié PCI DSS au plus haut niveau, et Veilix ne reçoit qu’une référence d’abonnement.</p>
         <p>Pour la liste complète de ce que Veilix conserve, consultez la page <Link href="/transparence">Transparence</Link>.</p>
       </>
     ),
@@ -75,7 +75,7 @@ const fr = {
     body: (
       <>
         <p>Dans Paramètres, Abonnement, « Gérer mon abonnement » ouvre l’espace sécurisé de Stripe. Vous pouvez y changer de moyen de paiement, télécharger vos factures, changer d’offre ou résilier.</p>
-        <p>Après le premier paiement, vous avez 14 jours pour demander un remboursement intégral, sans justification (voir les <Link href="/conditions-utilisation">conditions d’utilisation</Link>).</p>
+        <p>Vous pouvez demander un remboursement intégral, sans justification, jusqu’à 14 jours après la fin de l’essai ou, pour le Pack de lancement, après l’abonnement, en ligne depuis la page <Link href="/retractation">Renoncer au contrat</Link>.</p>
       </>
     ),
   },
@@ -85,8 +85,8 @@ const fr = {
   },
   faqSection: { title: 'Questions fréquentes' },
   faq: [
-    { q: 'Veilix voit-il mon numéro de carte\u00a0?', a: 'Non. Le numéro est saisi sur la page de paiement de Stripe et n’arrive jamais sur les serveurs de Veilix.' },
-    { q: 'Pourquoi une carte est-elle demandée pour l’essai\u00a0?', a: 'Pour que l’abonnement démarre sans interruption à la fin des 14 jours. Rien n’est débité pendant l’essai, et vous pouvez résilier avant la fin.' },
+    { q: 'Veilix voit-il mon numéro de carte\u00a0?', a: 'Non. Le numéro est saisi dans un formulaire fourni par Stripe et n’arrive jamais sur les serveurs de Veilix.' },
+    { q: 'Pourquoi un moyen de paiement est-il demandé pour l’essai Pro\u00a0?', a: 'Pour que l’abonnement démarre sans interruption à la fin des 14 jours. Rien n’est débité pendant l’essai, et vous pouvez résilier avant la fin.' },
     { q: 'Puis-je payer avec une carte émise hors de France\u00a0?', a: 'Oui, si elle appartient à l’un des réseaux acceptés. Le prix reste fixé en euros\u00a0; votre banque peut appliquer des frais de change.' },
     { q: 'Comment changer de carte\u00a0?', a: 'Dans Paramètres, Abonnement, ouvrez «\u00a0Gérer mon abonnement\u00a0», puis modifiez le moyen de paiement dans l’espace sécurisé de Stripe.' },
   ],
@@ -116,11 +116,11 @@ const enContent: typeof fr = {
       <>
         <ol>
           <li>You choose a plan on the <Link href={en('/pricing')}>Pricing</Link> page.</li>
-          <li>You are redirected to the secure payment page of <strong>Stripe</strong>, our payment provider.</li>
+          <li>You pay on Veilix, in a secure form provided by <strong>Stripe</strong>, our payment provider.</li>
           <li>Your bank may ask you to confirm (3-D Secure), in its app or by text message.</li>
-          <li>You come back to Veilix and your subscription is active.</li>
+          <li>Your subscription is active and you open your space.</li>
         </ol>
-        <p>Prices are shown in euros, all taxes included. During the <strong>14-day trial</strong>, a payment method is required but nothing is charged before the trial ends.</p>
+        <p>Prices are shown in euros, all taxes included. During the <strong>14-day trial</strong> of the Pro plan, a payment method is required but nothing is charged before the trial ends. The Launch pack is paid as soon as you subscribe.</p>
       </>
     ),
   },
@@ -128,7 +128,7 @@ const enContent: typeof fr = {
     title: 'Security of your payment details',
     body: (
       <>
-        <p>Veilix never sees or stores your card number. It is entered at Stripe, certified PCI DSS at the highest level, and Veilix only receives a subscription reference.</p>
+        <p>Veilix never sees or stores your card number. It is entered in a form from Stripe, certified PCI DSS at the highest level, and Veilix only receives a subscription reference.</p>
         <p>For the full list of what Veilix keeps, see the <Link href={en('/transparence')}>Transparency</Link> page.</p>
       </>
     ),
@@ -138,7 +138,7 @@ const enContent: typeof fr = {
     body: (
       <>
         <p>In Settings, Subscription, “Manage my subscription” opens Stripe’s secure area. There you can change your payment method, download your invoices, switch plans or cancel.</p>
-        <p>After your first payment, you have 14 days to ask for a full refund, with no reason needed (see the <Link href={en('/conditions-utilisation')}>terms of use</Link>).</p>
+        <p>You can ask for a full refund, with no reason needed, up to 14 days after the trial ends or, for the Launch pack, after subscribing, online from the <Link href={en('/retractation')}>Withdraw from the contract</Link> page.</p>
       </>
     ),
   },
@@ -148,8 +148,8 @@ const enContent: typeof fr = {
   },
   faqSection: { title: 'Frequently asked questions' },
   faq: [
-    { q: 'Does Veilix see my card number?', a: 'No. The number is entered on Stripe’s payment page and never reaches Veilix’s servers.' },
-    { q: 'Why is a card required for the trial?', a: 'So that your subscription starts without interruption at the end of the 14 days. Nothing is charged during the trial, and you can cancel before it ends.' },
+    { q: 'Does Veilix see my card number?', a: 'No. The number is entered in a form provided by Stripe and never reaches Veilix’s servers.' },
+    { q: 'Why is a payment method required for the Pro trial?', a: 'So that your subscription starts without interruption at the end of the 14 days. Nothing is charged during the trial, and you can cancel before it ends.' },
     { q: 'Can I pay with a card issued outside France?', a: 'Yes, if it belongs to one of the accepted networks. The price stays in euros; your bank may charge currency conversion fees.' },
     { q: 'How do I change my card?', a: 'In Settings, Subscription, open “Manage my subscription”, then change the payment method in Stripe’s secure area.' },
   ],
