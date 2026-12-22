@@ -3,9 +3,15 @@ from datetime import datetime
 import pytest
 
 from app.services import email_service
+from app.services.withdrawal_service import Declaration
 
 MOMENT = datetime(2027, 7, 1, 10, 0)
 LIEN = "https://app.veilix.test/lien"
+
+
+def declaration(adresse):
+    return Declaration(name="Camille Martin", email=adresse, submitted_at=MOMENT, offer="pro-annuel", subscribed_on=MOMENT.date())
+
 
 ENVOIS = {
     "code_prive": (lambda a: email_service.send_beta_code(a, "private", "VEILIX-PRIV-AAAAA-BBBBB", LIEN, MOMENT), ["VEILIX-PRIV-AAAAA-BBBBB", "1er juillet 2027 à 12:00", "1 July 2027 at 12:00"]),
@@ -21,6 +27,9 @@ ENVOIS = {
     "cloture_sans_date": (lambda a: email_service.send_beta_closing(a, "public", None), ["prochainement", "soon"]),
     "liste_lancement": (lambda a: email_service.send_launch_waitlist(a, MOMENT, LIEN), ["le 1er juillet 2027", "on 1 July 2027"]),
     "confirmation_liste_lancement": (lambda a: email_service.send_launch_confirm(a, LIEN), ["7 jours", "7 days"]),
+    "retractation_remboursee": (lambda a: email_service.send_withdrawal_receipt(declaration(a), 3600, "eur"), ["Camille Martin", "36,00 €", "€36.00", "Pro annuel, souscrit le 1er juillet 2027", "Pro, yearly, taken out on 1 July 2027"]),
+    "retractation_sans_debit": (lambda a: email_service.send_withdrawal_receipt(declaration(a), 0, "eur"), ["Aucun montant", "nothing to refund"]),
+    "retractation_en_cours": (lambda a: email_service.send_withdrawal_receipt(declaration(a), None, "eur"), ["14 jours", "14 days"]),
     "ouverture": (lambda a: email_service.send_launch_open(a, LIEN, False), ["open to everyone"]),
     "ouverture_beta": (lambda a: email_service.send_launch_open(a, LIEN, True), ["public beta is open"]),
     "paiement": (lambda a: email_service.send_payment_required(a, LIEN, 90), ["90 jours", "90 days"]),

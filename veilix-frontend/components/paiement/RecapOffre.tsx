@@ -128,7 +128,7 @@ export function MentionsPaiement({ lang, resume }: { lang: Lang; resume: ResumeC
           {lecture.essai && ` ${t.legalTrial}`}
         </p>
       )}
-      <p>{t.legalWithdrawal}</p>
+      <p>{t.legalWithdrawal}<LienNouvelOnglet href="/retractation" lang={lang}>{t.legalWithdrawalLink}</LienNouvelOnglet>.</p>
       <p>
         {t.legalAcceptStart}
         <LienNouvelOnglet href="/conditions-utilisation" lang={lang}>{t.legalTerms}</LienNouvelOnglet>

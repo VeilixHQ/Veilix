@@ -1,0 +1,248 @@
+import logging
+from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta, timezone
+
+from fastapi import HTTPException
+from sqlalchemy.orm import Session
+
+from app.core.dates import paris
+from app.models.key import Key
+from app.services import billing_service, email_service
+from app.services.billing_service import FAILED_REFUNDS
+
+logger = logging.getLogger("veilix.billing")
+
+WITHDRAWAL_DAYS = 14
+FIXED_HOLIDAYS = {(1, 1), (5, 1), (5, 8), (7, 14), (8, 15), (11, 1), (11, 11), (12, 25)}
+EASTER_HOLIDAYS = (1, 39, 50)
+NOTHING = "Aucun abonnement en cours à rétracter."
+EXPIRED = "Le délai de rétractation est terminé. Vous pouvez résilier depuis vos paramètres."
+NOT_SENT = "Votre demande n'a pas pu être transmise. Réessayez ou écrivez à support@veilix.fr."
+
+
+@dataclass(frozen=True)
+class Declaration:
+    name: str
+    email: str
+    submitted_at: datetime
+    offer: str | None = None
+    subscribed_on: date | None = None
+
+
+@dataclass(frozen=True)
+class Contract:
+    subscription_id: str
+    offer: str | None
+    subscribed_on: date
+    last_day: date
+    ended: bool
+
+
+@dataclass(frozen=True)
+class Payment:
+    invoice_id: str
+    intent: str | None
+    remaining: int
+    attempts: int
+    currency: str
+
+
+@dataclass
+class Progress:
+    canceled: bool = False
+    refunded: int = 0
+    currency: str = "eur"
+    failed: list[str] = field(default_factory=list)
+
+
+def _easter(year: int) -> date:
+    a, b, c = year % 19, year // 100, year % 100
+    d, e = divmod(b, 4)
+    g = (8 * b + 13) // 25
+    h = (19 * a + b - d - g + 15) % 30
+    i, k = divmod(c, 4)
+    m = (32 + 2 * e + 2 * i - h - k) % 7
+    n = (a + 11 * h + 22 * m) // 451
+    month, day = divmod(h + m - 7 * n + 114, 31)
+    return date(year, month, day + 1)
+
+
+def _day_off(day: date) -> bool:
+    if day.weekday() >= 5 or (day.month, day.day) in FIXED_HOLIDAYS:
+        return True
+    return (day - _easter(day.year)).days in EASTER_HOLIDAYS
+
+
+def last_day(start: date) -> date:
+    day = start + timedelta(days=WITHDRAWAL_DAYS)
+    while _day_off(day):
+        day += timedelta(days=1)
+    return day
+
+
+def _local_day(timestamp) -> date:
+    return paris(datetime.fromtimestamp(int(timestamp), timezone.utc).replace(tzinfo=None)).date()
+
+
+def _require_open() -> None:
+    if not billing_service.configured():
+        raise HTTPException(status_code=503, detail=billing_service.CLOSED)
+
+
+def _contract(subscription_id: str | None) -> Contract | None:
+    if not subscription_id:
+        return None
+    subscription = billing_service.subscription(subscription_id)
+    if subscription is None:
+        return None
+    created = int(subscription.get("start_date") or subscription["created"])
+    start = max(created, int(subscription.get("trial_end") or 0))
+    return Contract(
+        subscription_id=subscription["id"],
+        offer=billing_service.offer_of(subscription),
+        subscribed_on=_local_day(created),
+        last_day=last_day(_local_day(start)),
+        ended=subscription.get("status") in billing_service.ENDED_STATUSES,
+    )
+
+
+def _payment(invoice: dict) -> Payment:
+    intent = billing_service.payment_intent_of(invoice)
+    refunds = billing_service.refunds_of(intent) if intent else []
+    returned = sum(int(refund.get("amount") or 0) for refund in refunds if refund.get("status") not in FAILED_REFUNDS)
+    return Payment(
+        invoice_id=invoice["id"],
+        intent=intent,
+        remaining=max(invoice["amount_paid"] - returned, 0),
+        attempts=len(refunds),
+        currency=invoice.get("currency") or "eur",
+    )
+
+
+def _payments(contract: Contract) -> list[Payment]:
+    return [_payment(invoice) for invoice in billing_service.paid_invoices(contract.subscription_id)]
+
+
+def _refusal(contract: Contract | None, now: datetime) -> str | None:
+    if contract is None:
+        return "none"
+    if paris(now).date() > contract.last_day:
+        return "none" if contract.ended else "expired"
+    if contract.ended and not any(payment.remaining for payment in _payments(contract)):
+        return "ended"
+    return None
+
+
+def state(db: Session, key: Key) -> dict:
+    _require_open()
+    subscription_id = key.stripe_subscription_id
+    db.commit()
+    contract = _contract(subscription_id)
+    reason = _refusal(contract, billing_service._now())
+    if contract is None or reason in ("none", "ended"):
+        return {"eligible": False, "reason": reason}
+    payments = _payments(contract) if reason is None else []
+    return {
+        "eligible": reason is None,
+        "reason": reason,
+        "offer": contract.offer,
+        "subscribed_on": contract.subscribed_on,
+        "last_day": contract.last_day,
+        "refundable": sum(payment.remaining for payment in payments),
+        "currency": payments[0].currency if payments else "eur",
+    }
+
+
+def _refund(invoice: dict, progress: Progress) -> None:
+    try:
+        payment = _payment(invoice)
+        progress.currency = payment.currency
+        if not payment.remaining:
+            return
+        reference = f"veilix-retractation-{payment.invoice_id}-{payment.remaining}-{payment.attempts}"
+        done = payment.intent and billing_service.refund(payment.intent, payment.remaining, idempotency=reference)
+    except HTTPException:
+        done = False
+    if done:
+        progress.refunded += payment.remaining
+    else:
+        progress.failed.append(invoice["id"])
+
+
+def _end(contract: Contract, key_id: int, progress: Progress) -> None:
+    billing_service._cancel(contract.subscription_id)
+    progress.canceled = True
+    billing_service.forget_prepared(key_id)
+    for invoice in billing_service.paid_invoices(contract.subscription_id):
+        _refund(invoice, progress)
+
+
+def _refresh(db: Session, key: Key, subscription_id: str) -> None:
+    try:
+        billing_service._refresh_subscription(db, key, subscription_id)
+    except Exception as exc:
+        db.rollback()
+        logger.error("Compte non actualisé après une rétractation : %s", type(exc).__name__)
+
+
+def _acknowledge(declaration: Declaration, refunded: int | None, currency: str) -> bool:
+    try:
+        email_service.send_withdrawal_receipt(declaration, refunded, currency)
+    except Exception as exc:
+        logger.error("Envoi de l'accusé de réception de rétractation impossible : %s", type(exc).__name__)
+        return False
+    return True
+
+
+def _alert_support(declaration: Declaration, reference: str, progress: Progress | None = None) -> bool:
+    try:
+        email_service.send_withdrawal_to_support(declaration, reference, progress)
+    except Exception as exc:
+        logger.error("Rétractation à traiter à la main non transmise au support : %s", type(exc).__name__)
+        return False
+    return True
+
+
+def _result(status: str, declaration: Declaration, receipt_sent: bool, refunded: int = 0, currency: str = "eur") -> dict:
+    return {"status": status, "submitted_at": f"{declaration.submitted_at.isoformat(timespec='seconds')}Z", "refunded": refunded, "currency": currency, "receipt_sent": receipt_sent}
+
+
+def withdraw(db: Session, key: Key, name: str, email: str) -> dict:
+    _require_open()
+    now = billing_service._now()
+    key_id, subscription_id = key.id, key.stripe_subscription_id
+    db.commit()
+    declaration = Declaration(name=name, email=email, submitted_at=now)
+    progress = Progress()
+    complete = False
+    try:
+        contract = _contract(subscription_id)
+        reason = _refusal(contract, now)
+        if reason:
+            raise HTTPException(status_code=409, detail=EXPIRED if reason == "expired" else NOTHING)
+        declaration = Declaration(name=name, email=email, submitted_at=now, offer=contract.offer, subscribed_on=contract.subscribed_on)
+        _end(contract, key_id, progress)
+        complete = not progress.failed
+    except HTTPException as exc:
+        if exc.status_code == 409:
+            raise
+    except Exception as exc:
+        logger.error("Rétractation interrompue : %s", type(exc).__name__)
+    if progress.canceled:
+        _refresh(db, key, subscription_id)
+        db.commit()
+    if complete:
+        receipt = _acknowledge(declaration, progress.refunded, progress.currency)
+        return _result("done", declaration, receipt, progress.refunded, progress.currency)
+    logger.error("Rétractation reçue mais non terminée : à traiter à la main.")
+    if not _alert_support(declaration, f"Abonnement Stripe : {subscription_id}", progress):
+        raise HTTPException(status_code=502, detail=NOT_SENT)
+    return _result("received", declaration, _acknowledge(declaration, None, "eur"))
+
+
+def request_without_key(name: str, email: str, payment_email: str, offer: str, subscribed_on: date) -> dict:
+    _require_open()
+    declaration = Declaration(name=name, email=email, submitted_at=billing_service._now(), offer=offer, subscribed_on=subscribed_on)
+    if not _alert_support(declaration, f"E-mail utilisé pour le paiement : {payment_email}"):
+        raise HTTPException(status_code=502, detail=NOT_SENT)
+    return _result("received", declaration, _acknowledge(declaration, None, "eur"))

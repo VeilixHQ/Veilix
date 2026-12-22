@@ -19,21 +19,23 @@ async function authHeaders(): Promise<Record<string, string>> {
 
 const REQUEST_TIMEOUT_MS = 20_000
 
-export function requestSignal(signal?: AbortSignal | null): AbortSignal | undefined {
+const WITHDRAWAL_TIMEOUT_MS = 90_000
+
+export function requestSignal(signal?: AbortSignal | null, timeoutMs = REQUEST_TIMEOUT_MS): AbortSignal | undefined {
   if (typeof AbortSignal === 'undefined' || typeof AbortSignal.timeout !== 'function') return signal ?? undefined
-  const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+  const timeout = AbortSignal.timeout(timeoutMs)
   if (!signal) return timeout
   return typeof AbortSignal.any === 'function' ? AbortSignal.any([signal, timeout]) : signal
 }
 
-async function fetchWithAuth(url: string, options: RequestInit = {}) {
+async function fetchWithAuth(url: string, options: RequestInit = {}, timeoutMs?: number) {
   const headers = await authHeaders()
   if (!headers['X-Veilix-Key-Id']) {
     throw new Error('Aucune identité locale')
   }
   const res = await fetch(`${API_URL}${url}`, {
     ...options,
-    signal: requestSignal(options.signal),
+    signal: requestSignal(options.signal, timeoutMs),
     redirect: 'error',
     headers: {
       'Content-Type': 'application/json',
@@ -330,8 +332,8 @@ export type BillingPlan = 'pro' | 'pack'
 export type BillingInterval = 'monthly' | 'yearly'
 export type BillingStatus = { open: boolean; subscription_status: string | null; period_end: string | null; can_manage: boolean; publishable_key?: string | null }
 
-async function billingRequest<T>(path: string, method: 'GET' | 'POST', body?: unknown, options: RequestInit = {}): Promise<T> {
-  const res = await fetchWithAuth(`/billing${path}`, { ...options, method, body: body === undefined ? undefined : JSON.stringify(body) })
+async function billingRequest<T>(path: string, method: 'GET' | 'POST', body?: unknown, options: RequestInit = {}, timeoutMs?: number): Promise<T> {
+  const res = await fetchWithAuth(`/billing${path}`, { ...options, method, body: body === undefined ? undefined : JSON.stringify(body) }, timeoutMs)
   if (!res.ok) throw new ApiError(res.status, await errorDetail(res, 'Paiement indisponible pour le moment'))
   return res.json()
 }
@@ -340,9 +342,25 @@ export type OffreStripe = { id: 'pro-mensuel' | 'pro-annuel' | 'pack'; plan: Bil
 export type OffresStripe = { open: boolean; custom_domains: boolean; pack: PackAvailability; offers: OffreStripe[] }
 export type EtatSession = { status: 'open' | 'complete' | 'expired'; access: boolean; subscription_status: string | null }
 
+export type EtatRetractation = { eligible: boolean; reason: 'none' | 'ended' | 'expired' | null; offer: OffreStripe['id'] | null; subscribed_on: string | null; last_day: string | null; refundable: number; currency: string | null }
+export type DeclarationRetractation = { name: string; email: string }
+export type DemandeRetractation = DeclarationRetractation & { payment_email: string; offer: OffreStripe['id']; subscribed_on: string }
+export type ResultatRetractation = { status: 'done' | 'received'; submitted_at: string; refunded: number; currency: string; receipt_sent: boolean }
+
 export async function getOffres(): Promise<OffresStripe> {
   const res = await fetch(`${API_URL}/billing/offres`, { cache: 'no-store' })
   if (!res.ok) throw new ApiError(res.status, 'Offres indisponibles')
+  return res.json()
+}
+
+async function demanderRetractation(demande: DemandeRetractation): Promise<ResultatRetractation> {
+  const res = await fetch(`${API_URL}/billing/retractation/demande`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(demande),
+    signal: requestSignal(null, WITHDRAWAL_TIMEOUT_MS),
+  })
+  if (!res.ok) throw new ApiError(res.status, 'Demande non envoyée')
   return res.json()
 }
 
@@ -352,6 +370,9 @@ export const billing = {
   prepare: (plan: BillingPlan, interval: BillingInterval, lang: 'fr' | 'en') => billingRequest<unknown>('/checkout', 'POST', { plan, interval, lang }, { keepalive: true }).then(() => undefined, () => undefined),
   session: (id: string) => billingRequest<EtatSession>(`/session/${encodeURIComponent(id)}`, 'GET'),
   portal: () => billingRequest<{ url: string }>('/portal', 'POST'),
+  retractation: () => billingRequest<EtatRetractation>('/retractation', 'GET', undefined, {}, WITHDRAWAL_TIMEOUT_MS),
+  seRetracter: (declaration: DeclarationRetractation) => billingRequest<ResultatRetractation>('/retractation', 'POST', declaration, {}, WITHDRAWAL_TIMEOUT_MS),
+  demanderRetractation,
 }
 
 export const adminBeta = {

@@ -165,6 +165,8 @@ ROUTES_RESERVEES_A_LA_CLE = [
     ("get", "/billing/status", None),
     ("post", "/billing/checkout", {"plan": "pro", "interval": "monthly"}),
     ("post", "/billing/portal", None),
+    ("get", "/billing/retractation", None),
+    ("post", "/billing/retractation", {"name": "Camille Martin", "email": "camille@example.com"}),
     ("get", "/admin/beta", None),
     ("get", "/api-tokens", None),
     ("post", "/api-tokens", {"name": "x"}),

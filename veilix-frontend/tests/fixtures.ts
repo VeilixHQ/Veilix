@@ -78,6 +78,10 @@ function respond(state: ApiState, method: string, path: string, body: unknown): 
   if (path.startsWith('/preferences')) return method === 'GET' ? { leak_alerts: true, weekly_digest: false, receive_suspected_spam: false, digest_sent_at: null } : body
   if (path.startsWith('/billing/status')) return { open: true, subscription_status: null, period_end: null, can_manage: false, publishable_key: 'pk_test_veilix' }
   if (path === '/billing/offres') return { open: true, custom_domains: false, pack: { total: 100, taken: 37, remaining: 63 }, offers: [{ id: 'pro-mensuel', plan: 'pro', interval: 'monthly', amount: 450, currency: 'eur' }, { id: 'pro-annuel', plan: 'pro', interval: 'yearly', amount: 3600, currency: 'eur' }, { id: 'pack', plan: 'pack', interval: 'yearly', amount: 4900, currency: 'eur' }] }
+  if (path === '/billing/retractation') return method === 'GET'
+    ? { eligible: true, reason: null, offer: 'pro-annuel', subscribed_on: '2027-01-05', last_day: '2027-02-02', refundable: 3600, currency: 'eur' }
+    : { status: 'done', submitted_at: '2027-01-20T09:30:00Z', refunded: 3600, currency: 'eur', receipt_sent: true }
+  if (path === '/billing/retractation/demande') return { status: 'received', submitted_at: '2027-01-20T09:30:00Z', refunded: 0, currency: 'eur', receipt_sent: true }
   if (path.startsWith('/billing/session/')) return { status: 'complete', access: true, subscription_status: 'trialing' }
   if (path === '/billing/checkout') {
     const demande = (body ?? {}) as { plan?: string; interval?: string }

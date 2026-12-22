@@ -15,6 +15,7 @@ const PUBLIC_PAGES = [
   '/blog',
   '/en/blog',
   '/mentions-legales',
+  '/retractation',
   '/confidentialite',
   '/access',
 ]

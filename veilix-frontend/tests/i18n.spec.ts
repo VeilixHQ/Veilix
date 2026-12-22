@@ -18,6 +18,7 @@ const TITLES = [
   { path: '/faq', fr: 'Questions fréquentes sur les alias email | Veilix', en: 'Frequently asked questions about email aliases | Veilix' },
   { path: '/a-propos', fr: 'À propos | Veilix', en: 'About | Veilix' },
   { path: '/contact', fr: 'Contact | Veilix', en: 'Contact | Veilix' },
+  { path: '/retractation', fr: 'Rétractation | Veilix', en: 'Withdrawal | Veilix' },
   { path: '/mentions-legales', fr: 'Mentions légales | Veilix', en: 'Legal notice | Veilix' },
   { path: '/conditions-utilisation', fr: /^Conditions d[’']utilisation \| Veilix$/, en: 'Terms of use | Veilix' },
   { path: '/confidentialite', fr: 'Politique de confidentialité | Veilix', en: 'Privacy policy | Veilix' },

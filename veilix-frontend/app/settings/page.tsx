@@ -269,6 +269,7 @@ export default function SettingsPage() {
                 {billingStatus?.can_manage ? (
                   <>
                     <P>{text.portalText}</P>
+                    {subscribed && <P>{text.withdrawalText}<Link href="/retractation" className="ui-link">{text.withdrawalLink}</Link>.</P>}
                     <Button variant="primary" size="md" action="external" progress loading={openingPortal} pendingLabel={text.openingStripe} onClick={handleManageSubscription}>{text.manage}</Button>
                   </>
                 ) : billingStatus?.open && !subscribed ? (

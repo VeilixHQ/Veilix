@@ -30,6 +30,7 @@ SEAT_RELEASE_STATUSES = ("canceled", "unpaid", "incomplete_expired")
 INTERVALS = ("monthly", "yearly")
 TESTER_CODES = ("used", "revoked")
 PLANS = ("pro", "pack")
+FAILED_REFUNDS = ("failed", "canceled")
 SUBSCRIPTION_EVENTS = ("customer.subscription.created", "customer.subscription.updated", "customer.subscription.deleted")
 INVOICE_EVENTS = ("invoice.paid",)
 OFFERS = (("pro-mensuel", "pro", "monthly"), ("pro-annuel", "pro", "yearly"), ("pack", "pack", "yearly"))
@@ -354,6 +355,15 @@ def expire_open_sessions(customer: str) -> None:
         _expire(session["id"])
 
 
+def _stop_collection(subscription_id: str) -> None:
+    for invoice in _list("invoices", subscription=subscription_id):
+        path = f"invoices/{invoice['id']}"
+        if invoice.get("status") == "draft":
+            invoice = _request("POST", f"{path}/finalize", {"auto_advance": "false"})
+        if invoice.get("status") == "open":
+            _request("POST", f"{path}/void")
+
+
 def _cancel(subscription_id: str) -> None:
     path = f"subscriptions/{subscription_id}"
     subscription = _request("GET", path, missing_ok=True)
@@ -362,9 +372,10 @@ def _cancel(subscription_id: str) -> None:
         return
     if subscription.get("status") not in ENDED_STATUSES and _request("DELETE", path, missing_ok=True) is None:
         logger.warning("Abonnement Stripe disparu pendant la résiliation : considéré comme déjà résilié.")
+    _stop_collection(subscription_id)
 
 
-def _payment_intent(invoice: dict) -> str | None:
+def payment_intent_of(invoice: dict) -> str | None:
     intent = invoice.get("payment_intent")
     if isinstance(intent, dict):
         intent = intent.get("id")
@@ -386,7 +397,7 @@ def _refund_latest_invoice(subscription: dict) -> bool:
     invoice = _request("GET", f"invoices/{invoice_id}", missing_ok=True)
     if not invoice or not invoice.get("amount_paid"):
         return False
-    intent = _payment_intent(invoice)
+    intent = payment_intent_of(invoice)
     if not intent:
         logger.error("Paiement à rembourser introuvable : remboursement manuel à prévoir.")
         return False
@@ -403,6 +414,7 @@ def cancel_and_refund(subscription_id: str) -> None:
         return
     if subscription.get("status") not in ENDED_STATUSES:
         subscription = _request("DELETE", path, missing_ok=True) or subscription
+    _stop_collection(subscription_id)
     _refund_latest_invoice(subscription)
 
 
@@ -487,6 +499,29 @@ def _past_due_since(key: Key, subscription: dict, now: datetime) -> datetime | N
 def _price_of(subscription: dict) -> str | None:
     items = (subscription.get("items") or {}).get("data") or [{}]
     return (items[0].get("price") or {}).get("id")
+
+
+def offer_of(subscription: dict) -> str | None:
+    price = _price_of(subscription)
+    prices = _prices()
+    return next((identifier for identifier, plan, interval in OFFERS if price and prices[(plan, interval)] == price), None)
+
+
+def subscription(subscription_id: str) -> dict | None:
+    return _request("GET", f"subscriptions/{subscription_id}", missing_ok=True)
+
+
+def refunds_of(intent: str) -> list[dict]:
+    return _list("refunds", payment_intent=intent)
+
+
+def refund(intent: str, amount: int, idempotency: str) -> bool:
+    created = _request("POST", "refunds", {"payment_intent": intent, "amount": str(amount)}, idempotency=idempotency)
+    return created.get("status") not in FAILED_REFUNDS
+
+
+def paid_invoices(subscription_id: str) -> list[dict]:
+    return [invoice for invoice in _list("invoices", subscription=subscription_id, status="paid") if int(invoice.get("amount_paid") or 0) > 0]
 
 
 def _invoice_paid(subscription: dict) -> bool:

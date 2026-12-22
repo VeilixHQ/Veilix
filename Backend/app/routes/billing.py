@@ -1,17 +1,20 @@
 import logging
-from typing import Literal
+import re
+import unicodedata
+from datetime import date
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel
+from pydantic import AfterValidator, BaseModel, EmailStr
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
-from app.core import config
+from app.core import config, rate_limit
 from app.core.rate_limit import ip_limit
 from app.db.session import get_db
 from app.models.key import Key
 from app.routes.beta import get_existing_key
-from app.services import billing_service, pack_service
+from app.services import billing_service, pack_service, withdrawal_service
 
 logger = logging.getLogger("veilix.billing")
 
@@ -20,6 +23,50 @@ router = APIRouter(prefix="/billing", tags=["Paiement"])
 MAX_WEBHOOK_BYTES = 1024 * 1024
 
 limit_creations = ip_limit("billing-checkout", 20, 3600)
+
+
+NAME_MAX = 100
+NAME_PARTS = re.compile(r"(?:[ ,'’-]|\.(?= |$))+")
+
+
+def _person_name(value: str) -> str:
+    name = value.strip()
+    letters = NAME_PARTS.sub("", name)
+    if not letters or len(name) > NAME_MAX or any(unicodedata.category(character)[0] not in "LM" for character in letters):
+        raise ValueError("Nom invalide")
+    return name
+
+
+OfferId = Literal["pro-mensuel", "pro-annuel", "pack"]
+
+
+class WithdrawalStatement(BaseModel):
+    name: Annotated[str, AfterValidator(_person_name)]
+    email: EmailStr
+
+
+class WithdrawalRequest(WithdrawalStatement):
+    payment_email: EmailStr
+    offer: OfferId
+    subscribed_on: date
+
+
+class WithdrawalState(BaseModel):
+    eligible: bool
+    reason: Literal["none", "ended", "expired"] | None = None
+    offer: OfferId | None = None
+    subscribed_on: date | None = None
+    last_day: date | None = None
+    refundable: int = 0
+    currency: str | None = None
+
+
+class WithdrawalResult(BaseModel):
+    status: Literal["done", "received"]
+    submitted_at: str
+    refunded: int
+    currency: str
+    receipt_sent: bool
 
 
 class CheckoutRequest(BaseModel):
@@ -98,6 +145,22 @@ def session_state(session_id: str, key: Key = Depends(get_existing_key)):
 @router.post("/portal", dependencies=[Depends(ip_limit("billing-portal", 20, 3600))])
 def portal(key: Key = Depends(get_existing_key)):
     return {"url": billing_service.portal_url(key)}
+
+
+@router.get("/retractation", response_model=WithdrawalState, dependencies=[Depends(ip_limit("withdraw-state", 30, 60))])
+def withdrawal_state(key: Key = Depends(get_existing_key), db: Session = Depends(get_db)):
+    return withdrawal_service.state(db, key)
+
+
+@router.post("/retractation", response_model=WithdrawalResult, dependencies=[Depends(ip_limit("withdraw", 10, 3600))])
+def withdraw(body: WithdrawalStatement, key: Key = Depends(get_existing_key), db: Session = Depends(get_db)):
+    return withdrawal_service.withdraw(db, key, body.name, str(body.email))
+
+
+@router.post("/retractation/demande", response_model=WithdrawalResult, dependencies=[Depends(ip_limit("withdraw-form", 5, 3600))])
+def withdraw_without_key(body: WithdrawalRequest):
+    rate_limit.hit("withdraw-email", str(body.email).lower(), 3, 24 * 3600, "Une demande a déjà été envoyée pour cette adresse. Écrivez à support@veilix.fr.")
+    return withdrawal_service.request_without_key(body.name, str(body.email), str(body.payment_email), body.offer, body.subscribed_on)
 
 
 @router.post("/webhook")

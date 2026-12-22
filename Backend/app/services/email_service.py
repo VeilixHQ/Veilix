@@ -54,7 +54,8 @@ SIGNATURE = "\n\nL'équipe Veilix"
 SEPARATOR = "\n\n--\n\n"
 
 
-SUPPORT_ADDRESS = "Veilix <support@veilix.fr>"
+SUPPORT_EMAIL = "support@veilix.fr"
+SUPPORT_ADDRESS = f"Veilix <{SUPPORT_EMAIL}>"
 
 
 def _send_text(to_email: str, subject: str, text: str, headers: dict | None = None) -> None:
@@ -331,6 +332,69 @@ def send_pack_sold_out(to_email: str, pricing_url: str) -> None:
         "Your Launch pack subscription has therefore been cancelled and the amount paid will be refunded in full "
         "to the payment method you used within the next few days.\n\n"
         f"You can choose the Pro plan to keep your account:\n{pricing_url}",
+    ))
+
+
+OFFER_NAMES = {"pro-mensuel": "Pro mensuel", "pro-annuel": "Pro annuel", "pack": "Pack de lancement"}
+OFFER_NAMES_EN = {"pro-mensuel": "Pro, monthly", "pro-annuel": "Pro, yearly", "pack": "Launch pack"}
+
+
+def _amount(cents: int, currency: str) -> tuple[str, str]:
+    value = f"{cents / 100:.2f}"
+    if currency == "eur":
+        return f"{value.replace('.', ',')} €", f"€{value}"
+    return f"{value.replace('.', ',')} {currency.upper()}", f"{value} {currency.upper()}"
+
+
+def _declaration(declaration) -> tuple[str, str]:
+    contract, contract_en = "abonnement Veilix", "Veilix subscription"
+    if declaration.offer:
+        contract, contract_en = f"{contract} {OFFER_NAMES[declaration.offer]}", f"{contract_en}, {OFFER_NAMES_EN[declaration.offer]}"
+    if declaration.subscribed_on:
+        day = datetime(declaration.subscribed_on.year, declaration.subscribed_on.month, declaration.subscribed_on.day, 12)
+        contract, contract_en = f"{contract}, souscrit le {day_fr(day)}", f"{contract_en}, taken out on {day_en(day)}"
+    return (
+        f"    Nom : {declaration.name}\n"
+        f"    Contrat : {contract}\n"
+        f"    Adresse de réception de cet accusé : {declaration.email}\n"
+        f"    Envoyée le : {date_fr(declaration.submitted_at)} (heure de Paris)",
+        f"    Name: {declaration.name}\n"
+        f"    Contract: {contract_en}\n"
+        f"    Address receiving this acknowledgement: {declaration.email}\n"
+        f"    Sent on: {date_en(declaration.submitted_at)}",
+    )
+
+
+def send_withdrawal_receipt(declaration, refunded: int | None, currency: str) -> None:
+    content, content_en = _declaration(declaration)
+    if refunded is None:
+        outcome = "Notre équipe termine le traitement. Si votre déclaration est dans le délai de rétractation, tout montant payé vous est remboursé au plus tard 14 jours après son envoi."
+        outcome_en = "Our team is completing the process. If your statement was sent within the withdrawal period, any amount paid will be refunded within 14 days of it."
+    elif refunded == 0:
+        outcome = "Votre abonnement est résilié. Aucun montant n'est à rembourser."
+        outcome_en = "Your subscription is cancelled. There is nothing to refund."
+    else:
+        amount, amount_en = _amount(refunded, currency)
+        outcome = f"Votre abonnement est résilié et {amount} vous sont remboursés sur le moyen de paiement utilisé. Le délai d'affichage dépend de votre banque, en général 5 à 10 jours."
+        outcome_en = f"Your subscription is cancelled and {amount_en} is being refunded to the payment method you used. How soon it appears depends on your bank, usually 5 to 10 days."
+    _send_text(declaration.email, "Accusé de réception de votre rétractation", _bilingual(
+        f"Nous avons bien reçu votre déclaration de rétractation. En voici le contenu :\n\n{content}\n\n{outcome}\n\n"
+        "Conservez ce message. Si vous n'êtes pas à l'origine de cette demande, répondez-nous.",
+        f"We have received your withdrawal statement. Here is its content:\n\n{content_en}\n\n{outcome_en}\n\n"
+        "Please keep this message. If you did not make this request, reply to us.",
+    ))
+
+
+def send_withdrawal_to_support(declaration, reference: str, progress=None) -> None:
+    content, _ = _declaration(declaration)
+    done = ""
+    if progress is not None:
+        done = f"    Déjà résilié : {'oui' if progress.canceled else 'non'}\n    Déjà remboursé : {_amount(progress.refunded, progress.currency)[0]}\n"
+        if progress.failed:
+            done += f"    Factures à rembourser : {', '.join(progress.failed)}\n"
+    _send_text(SUPPORT_EMAIL, "Rétractation à traiter", (
+        f"Une déclaration de rétractation demande un traitement manuel :\n\n{content}\n    {reference}\n{done}\n"
+        "À faire dans Stripe : vérifier le contrat, le résilier et rembourser les paiements au plus tard 14 jours après l'envoi."
     ))
 
 

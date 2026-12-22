@@ -18,7 +18,7 @@ export const FAQS: Record<'fr' | 'en', { q: string; a: string }[]> = {
     },
     {
       q: 'Puis-je résilier ou être remboursé\u00a0?',
-      a: "Oui. Vous résiliez à tout moment depuis Paramètres, Abonnement, puis «\u00a0Gérer mon abonnement\u00a0». Pendant l’essai, rien n’est débité.\nAprès le premier paiement, vous avez 14 jours pour demander un remboursement intégral, sans justification, en écrivant à support@veilix.fr.",
+      a: "Oui. Vous résiliez à tout moment depuis Paramètres, Abonnement, puis «\u00a0Gérer mon abonnement\u00a0». Pendant l’essai, rien n’est débité.\nVous avez ensuite 14 jours après la fin de l’essai pour demander un remboursement intégral, sans justification, en ligne, avec le lien «\u00a0Renoncer au contrat ici\u00a0» en bas de chaque page.",
     },
   ],
   en: [
@@ -40,7 +40,7 @@ export const FAQS: Record<'fr' | 'en', { q: string; a: string }[]> = {
     },
     {
       q: 'Can I cancel or get a refund?',
-      a: 'Yes. You can cancel at any time from Settings, Subscription, then "Manage my subscription". Nothing is charged during the trial.\nAfter your first payment, you have 14 days to ask for a full refund, without giving a reason, by writing to support@veilix.fr.',
+      a: 'Yes. You can cancel at any time from Settings, Subscription, then "Manage my subscription". Nothing is charged during the trial.\nYou then have 14 days after the trial ends to ask for a full refund, without giving a reason, online, with the “Withdraw from contract here” link at the bottom of every page.',
     },
   ],
 }
