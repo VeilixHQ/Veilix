@@ -26,6 +26,21 @@ test('après la clé, direction la page de paiement de l’offre choisie', async
   expect(await page.evaluate(() => performance.getEntriesByType('navigation')[0].name)).toMatch(/\/paiement\?offre=pro-mensuel$/)
 })
 
+test('en fin d’inscription, la session de l’offre choisie est préparée avant la page de paiement', async ({ page, api }) => {
+  await startSignup(page, '/access?mode=new&plan=pro&billing=monthly')
+  await page.getByRole('button', { name: /Fichier de récupération/ }).click()
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: /^Télécharger le fichier$/ }).click()
+  await download
+  await page.getByRole('checkbox', { name: /J’ai rangé ce fichier en lieu sûr/ }).check()
+  await page.route(url => url.pathname === '/paiement', async route => {
+    await expect.poll(() => api.calls.some(appel => appel.path === '/billing/checkout')).toBe(true)
+    await route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>Paiement</title>' })
+  })
+  await page.getByRole('button', { name: 'Continuer' }).click()
+  await expect.poll(() => api.calls.filter(appel => appel.path === '/billing/checkout').map(appel => appel.body)).toEqual([{ plan: 'pro', interval: 'monthly', lang: 'fr' }])
+})
+
 test('le portail de paiement n’ouvre qu’une adresse Stripe', async ({ page, api }) => {
   void api
   const visited: string[] = []

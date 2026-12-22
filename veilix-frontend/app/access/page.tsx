@@ -20,11 +20,11 @@ import {
   saveIdentity,
   type VeilixIdentity,
 } from '@/lib/crypto'
-import { ApiError, BetaPhase, RecoveryPayload, checkAccessCode, getBetaStatus, getPackAvailability, registerKey, verifyKey } from '@/lib/api'
+import { ApiError, BetaPhase, RecoveryPayload, billing, checkAccessCode, getBetaStatus, getPackAvailability, registerKey, verifyKey } from '@/lib/api'
 import { PasskeyFinishRequired, createPasskey, createRecoveryFile, discardRecovery, passkeyLabel, prepareRecoveryChallenge, recoveryErrorMessage, saveFile, unlockWithFile, unlockWithPasskey } from '@/lib/recovery'
 import { usePasskeyAvailable } from '@/hooks/usePasskeyAvailable'
 import { usePageRestored } from '@/hooks/usePageRestored'
-import { detailsOffre, lienPaiement, offreDepuisInscription, type OffreId } from '@/lib/offres'
+import { detailsOffre, lienPaiement, offreDepuisInscription, planEtIntervalle, type OffreId } from '@/lib/offres'
 import { useSignupOpen } from '@/hooks/useSignupOpen'
 import { T } from '@/lib/translations'
 import { EMAIL_PATTERN, betaRhythm, betaRights, betaTerms } from '@/lib/beta'
@@ -301,6 +301,8 @@ function AccessContent() {
       setConfirmWords({})
       recoveryFileRef.current = null
       if (openSignup) {
+        const { plan, interval } = planEtIntervalle(offre)
+        billing.prepare(plan, interval, lang)
         window.location.assign(lienPaiement(offre))
         return
       }

@@ -109,9 +109,10 @@ interface SiteNavProps {
   showAccess?: boolean
   rightSlot?: React.ReactNode
   alternateHref?: string
+  prefetch?: boolean
 }
 
-export function SiteNav({ t, lang, setLang, mode = 'public', showLang = true, showAccess = true, rightSlot, alternateHref }: SiteNavProps) {
+export function SiteNav({ t, lang, setLang, mode = 'public', showLang = true, showAccess = true, rightSlot, alternateHref, prefetch }: SiteNavProps) {
   const signupOpen = useSignupOpen()
   const pathname = usePathname()
   const headerRef = useRef<HTMLElement>(null)
@@ -175,12 +176,12 @@ export function SiteNav({ t, lang, setLang, mode = 'public', showLang = true, sh
     <header ref={headerRef} className="site-nav" data-mode={mode} data-menu={menuOpen || undefined}>
       <nav className="site-nav__bar" aria-label={t.nav.main}>
         <div className="site-nav__start">
-          <Logo href={mode === 'app' ? '/dashboard' : localizedHref('/', lang)} lang={lang} />
+          <Logo href={mode === 'app' ? '/dashboard' : localizedHref('/', lang)} lang={lang} prefetch={prefetch} />
           {links.length > 0 && (
             <ul className="site-nav__links">
               {links.map(l => (
                 <li key={l.href}>
-                  <Link href={l.href} className="site-nav__link" aria-current={isCurrent(l.href) ? 'page' : undefined}>{l.label}</Link>
+                  <Link href={l.href} prefetch={prefetch} className="site-nav__link" aria-current={isCurrent(l.href) ? 'page' : undefined}>{l.label}</Link>
                 </li>
               ))}
             </ul>
@@ -216,7 +217,7 @@ export function SiteNav({ t, lang, setLang, mode = 'public', showLang = true, sh
           {links.length > 0 && <ul>
             {links.map((l, i) => (
               <li key={l.href} style={{ ['--i' as string]: i }}>
-                <Link href={l.href} className="site-nav__sheet-link" onClick={() => setMenuOpen(false)} aria-current={isCurrent(l.href) ? 'page' : undefined}>
+                <Link href={l.href} prefetch={prefetch} className="site-nav__sheet-link" onClick={() => setMenuOpen(false)} aria-current={isCurrent(l.href) ? 'page' : undefined}>
                   {l.label}
                   <ArrowRight aria-hidden />
                 </Link>

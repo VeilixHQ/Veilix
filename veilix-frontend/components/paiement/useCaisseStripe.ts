@@ -42,8 +42,7 @@ function initial(cle: string): Etat {
 
 export function useCaisseStripe({ session, lang, hoteExpress, hoteCarte }: Options) {
   const actions = useRef<StripeCheckoutLoadActionsSuccess | null>(null)
-  const [tentative, setTentative] = useState(0)
-  const cle = `${session?.cle ?? ''}:${lang}:${tentative}`
+  const cle = `${session?.cle ?? ''}:${lang}`
   const [etat, setEtat] = useState<Etat>(() => initial(cle))
 
   useEffect(() => {
@@ -69,11 +68,6 @@ export function useCaisseStripe({ session, lang, hoteExpress, hoteCarte }: Optio
           elementsOptions: { appearance: apparenceStripe() },
           adaptivePricing: { allowed: false },
         })
-        const carte = caisse.createPaymentElement({ layout: 'tabs', wallets: { applePay: 'never', googlePay: 'never', link: 'never' } })
-        carte.on('ready', () => pret('carte'))
-        carte.on('loaderror', echec)
-        carte.mount(hoteCarte.current)
-        nettoyages.push(() => carte.destroy())
         if (hoteExpress.current) {
           const boutons = caisse.createExpressCheckoutElement({
             buttonHeight: 48,
@@ -99,6 +93,11 @@ export function useCaisseStripe({ session, lang, hoteExpress, hoteCarte }: Optio
           boutons.mount(hoteExpress.current)
           nettoyages.push(() => boutons.destroy())
         }
+        const carte = caisse.createPaymentElement({ layout: 'tabs', wallets: { applePay: 'never', googlePay: 'never', link: 'never' } })
+        carte.on('ready', () => pret('carte'))
+        carte.on('loaderror', echec)
+        carte.mount(hoteCarte.current)
+        nettoyages.push(() => carte.destroy())
         caisse.on('change', ouverte => maj({ resume: resumer(ouverte) }))
         return caisse.loadActions()
       })
@@ -130,8 +129,6 @@ export function useCaisseStripe({ session, lang, hoteExpress, hoteCarte }: Optio
     return null
   }, [])
 
-  const reessayer = useCallback(() => setTentative(valeur => valeur + 1), [])
-
   const courant = etat.cle === cle ? etat : initial(cle)
-  return { phase: courant.phase, resume: courant.resume, express: courant.express, issueExpress: courant.issueExpress, confirmer, reessayer }
+  return { phase: courant.phase, resume: courant.resume, express: courant.express, issueExpress: courant.issueExpress, confirmer }
 }

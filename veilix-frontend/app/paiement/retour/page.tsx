@@ -1,5 +1,5 @@
 'use client'
-import { Suspense, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { Button, ButtonLink } from '@/components/Button'
 import { Notice } from '@/components/ui'
@@ -18,7 +18,7 @@ const ESSAIS = 20
 
 type Etat = 'verification' | 'actif' | 'attente' | 'lent' | 'ouvert' | 'expire' | 'echec'
 
-function RetourContenu() {
+export default function RetourPaiement() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const [lang, setLang] = useLang()
@@ -122,13 +122,5 @@ function RetourContenu() {
         )}
       </div>
     </CadrePaiement>
-  )
-}
-
-export default function RetourPaiement() {
-  return (
-    <Suspense fallback={<div className="pay-shell" />}>
-      <RetourContenu />
-    </Suspense>
   )
 }

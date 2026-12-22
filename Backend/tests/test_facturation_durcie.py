@@ -233,8 +233,8 @@ def test_suppression_du_compte_resilie_tous_les_abonnements_du_client(client, db
 
 def test_nouvelle_session_de_paiement_expire_la_precedente(client, db, lance, stripe):
     cle = inscrire_sans_code(client)
-    for _ in range(2):
-        assert client.post("/billing/checkout", headers=entetes(cle), json={"plan": "pro", "interval": "monthly"}).status_code == 200
+    for formule in ("monthly", "yearly"):
+        assert client.post("/billing/checkout", headers=entetes(cle), json={"plan": "pro", "interval": formule}).status_code == 200
     assert [s["status"] for s in stripe.sessions.values()] == ["expired", "open"]
 
 

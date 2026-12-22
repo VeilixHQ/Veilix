@@ -1,5 +1,6 @@
 import threading
 from datetime import timedelta
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import httpx
 import pytest
@@ -60,7 +61,7 @@ def test_offres_vides_si_stripe_est_injoignable(client, stripe, monkeypatch):
     def panne(*args, **kwargs):
         raise httpx.ConnectError("panne")
 
-    monkeypatch.setattr(billing_service.httpx, "request", panne)
+    monkeypatch.setattr(billing_service._CLIENT, "request", panne)
     reponse = client.get("/billing/offres")
     assert reponse.status_code == 200
     assert reponse.json()["open"] is True
@@ -183,7 +184,7 @@ def test_premier_paiement_sans_recherche_d_anciennes_sessions(client, lance, str
     cle = inscrire_sans_code(client)
     assert client.post("/billing/checkout", headers=entetes(cle), json={"plan": "pro"}).status_code == 200
     assert recherches_de_sessions(stripe) == []
-    assert client.post("/billing/checkout", headers=entetes(cle), json={"plan": "pro"}).status_code == 200
+    assert client.post("/billing/checkout", headers=entetes(cle), json={"plan": "pro", "interval": "monthly"}).status_code == 200
     assert len(recherches_de_sessions(stripe)) == 1
 
 
@@ -197,8 +198,8 @@ def test_l_ancienne_session_se_ferme_pendant_la_creation_de_la_nouvelle(client, 
             rendez_vous.wait()
         return stripe.request(method, url, **options)
 
-    monkeypatch.setattr(billing_service.httpx, "request", ensemble)
-    assert client.post("/billing/checkout", headers=entetes(cle), json={"plan": "pro"}).status_code == 200
+    monkeypatch.setattr(billing_service._CLIENT, "request", ensemble)
+    assert client.post("/billing/checkout", headers=entetes(cle), json={"plan": "pro", "interval": "monthly"}).status_code == 200
     assert [session["status"] for session in stripe.sessions.values()] == ["expired", "open"]
 
 
@@ -215,8 +216,8 @@ def test_la_reponse_attend_la_fermeture_de_l_ancienne_session(client, lance, str
             creee.set()
         return reponse
 
-    monkeypatch.setattr(billing_service.httpx, "request", fermeture_lente)
-    assert client.post("/billing/checkout", headers=entetes(cle), json={"plan": "pro"}).status_code == 200
+    monkeypatch.setattr(billing_service._CLIENT, "request", fermeture_lente)
+    assert client.post("/billing/checkout", headers=entetes(cle), json={"plan": "pro", "interval": "monthly"}).status_code == 200
     assert stripe.sessions["cs_1"]["status"] == "expired"
 
 
@@ -229,8 +230,8 @@ def test_creation_refusee_par_stripe_ferme_quand_meme_l_ancienne_session(client,
             raise httpx.ConnectError("panne")
         return stripe.request(method, url, **options)
 
-    monkeypatch.setattr(billing_service.httpx, "request", creation_en_panne)
-    assert client.post("/billing/checkout", headers=entetes(cle), json={"plan": "pro"}).status_code == 502
+    monkeypatch.setattr(billing_service._CLIENT, "request", creation_en_panne)
+    assert client.post("/billing/checkout", headers=entetes(cle), json={"plan": "pro", "interval": "monthly"}).status_code == 502
     assert stripe.sessions["cs_1"]["status"] == "expired"
 
 
@@ -239,3 +240,229 @@ def test_l_etat_du_paiement_donne_la_cle_publique(client, lance, stripe, monkeyp
     assert client.get("/billing/status", headers=entetes(cle)).json()["publishable_key"] == "pk_test_veilix"
     monkeypatch.setattr(config, "STRIPE_SECRET_KEY", "")
     assert client.get("/billing/status", headers=entetes(cle)).json()["publishable_key"] is None
+
+
+def caisse(client, cle, **corps):
+    return client.post("/billing/checkout", headers=entetes(cle), json={"plan": "pro", "interval": "yearly", **corps})
+
+
+def etats(stripe):
+    return [session["status"] for session in stripe.sessions.values()]
+
+
+def test_la_session_preparee_est_reprise_sans_rappeler_stripe(client, lance, stripe):
+    cle = inscrire_sans_code(client)
+    premiere = caisse(client, cle)
+    avant = len(stripe.appels)
+    seconde = caisse(client, cle)
+    assert premiere.status_code == seconde.status_code == 200
+    assert seconde.json() == premiere.json()
+    assert len(stripe.appels) == avant
+    assert etats(stripe) == ["open"]
+
+
+def test_deux_demandes_simultanees_donnent_une_seule_session(client, lance, stripe, monkeypatch):
+    cle = inscrire_sans_code(client)
+    en_cours = threading.Event()
+
+    def lente(method, url, **options):
+        if method == "POST" and url.endswith("checkout/sessions"):
+            en_cours.set()
+            threading.Event().wait(0.3)
+        return stripe.request(method, url, **options)
+
+    monkeypatch.setattr(billing_service._CLIENT, "request", lente)
+    reponses = []
+    premiere = threading.Thread(target=lambda: reponses.append(caisse(client, cle)))
+    premiere.start()
+    assert en_cours.wait(3)
+    reponses.append(caisse(client, cle))
+    premiere.join(5)
+    assert [reponse.status_code for reponse in reponses] == [200, 200]
+    assert reponses[0].json() == reponses[1].json()
+    assert etats(stripe) == ["open"]
+    assert stripe.clients == 1
+
+
+@pytest.mark.parametrize("changement", [{"interval": "monthly"}, {"plan": "pack"}, {"lang": "en"}, {"renew": True}])
+def test_une_demande_differente_ferme_la_session_preparee(client, lance, stripe, changement):
+    cle = inscrire_sans_code(client)
+    premiere = caisse(client, cle).json()["client_secret"]
+    seconde = caisse(client, cle, **changement).json()["client_secret"]
+    assert seconde != premiere
+    assert etats(stripe) == ["expired", "open"]
+
+
+def test_revenir_a_la_premiere_offre_ne_rend_pas_une_session_fermee(client, lance, stripe):
+    cle = inscrire_sans_code(client)
+    premiere = caisse(client, cle).json()["client_secret"]
+    caisse(client, cle, interval="monthly")
+    assert caisse(client, cle).json()["client_secret"] != premiere
+    assert etats(stripe) == ["expired", "expired", "open"]
+
+
+def test_une_session_preparee_ne_sert_pas_a_un_autre_compte(client, lance, stripe):
+    premiere = caisse(client, inscrire_sans_code(client)).json()["client_secret"]
+    seconde = caisse(client, inscrire_sans_code(client, contact="autre@example.com")).json()["client_secret"]
+    assert seconde != premiere
+
+
+def test_une_session_preparee_ne_dure_pas(client, lance, stripe, monkeypatch):
+    cle = inscrire_sans_code(client)
+    premiere = caisse(client, cle).json()["client_secret"]
+    maintenant = billing_service.time.monotonic()
+    monkeypatch.setattr(billing_service.time, "monotonic", lambda: maintenant + billing_service.PREPARED_SECONDS + 1)
+    assert caisse(client, cle).json()["client_secret"] != premiere
+    assert etats(stripe) == ["expired", "open"]
+
+
+def test_une_session_payee_n_est_jamais_reprise(client, db, lance, stripe):
+    cle = inscrire_sans_code(client)
+    premiere = caisse(client, cle).json()["client_secret"]
+    stripe.sessions["cs_1"]["status"] = "complete"
+    assert client.get("/billing/session/cs_1", headers=entetes(cle)).json()["status"] == "complete"
+    assert caisse(client, cle).json()["client_secret"] != premiere
+
+
+def test_apres_un_abonnement_la_session_preparee_est_oubliee(client, db, lance, stripe):
+    cle = inscrire_sans_code(client)
+    abonner(client, db, stripe, cle, "sub_1")
+    assert caisse(client, cle, interval="monthly").status_code == 409
+    assert billing_service._PREPARED == {}
+
+
+def test_un_compte_suspendu_ne_recupere_pas_sa_session_preparee(client, db, lance, stripe):
+    cle = inscrire_sans_code(client)
+    assert caisse(client, cle).status_code == 200
+    compte = compte_de(db, cle)
+    compte.status = "suspended"
+    db.commit()
+    assert caisse(client, cle).status_code == 403
+
+
+def test_un_pack_epuise_ne_rend_pas_la_session_preparee(client, lance, stripe, monkeypatch):
+    cle = inscrire_sans_code(client)
+    assert caisse(client, cle, plan="pack").status_code == 200
+    monkeypatch.setattr(billing_service.pack_service, "availability", lambda db: {"total": 100, "taken": 100, "remaining": 0})
+    assert caisse(client, cle, plan="pack").status_code == 409
+
+
+def test_seules_les_creations_comptent_dans_la_limite(client, lance, stripe):
+    cle = inscrire_sans_code(client)
+    assert {caisse(client, cle).status_code for _ in range(25)} == {200}
+    codes = [caisse(client, cle, renew=True).status_code for _ in range(20)]
+    assert codes == [200] * 19 + [429]
+    assert len(stripe.sessions) == 20
+
+
+def test_un_compte_supprime_ne_laisse_pas_de_session_preparee(client, db, lance, stripe):
+    cle = inscrire_sans_code(client)
+    assert caisse(client, cle).status_code == 200
+    beta_service.delete_account(db, compte_de(db, cle))
+    assert billing_service._PREPARED == {}
+
+
+def test_une_demande_en_attente_ne_retient_pas_la_base(client, db, lance, stripe):
+    from app.db.session import engine
+
+    compte = compte_de(db, inscrire_sans_code(client))
+    db.commit()
+    verrou = billing_service._CHECKOUT_LOCKS[compte.id % billing_service.CHECKOUT_LOCKS]
+    db.commit()
+    occupees = engine.pool.checkedout()
+    resultat = []
+    with verrou:
+        attente = threading.Thread(target=lambda: resultat.append(billing_service.checkout_session(db, compte, "pro", "yearly")))
+        compte.id
+        attente.start()
+        threading.Event().wait(0.3)
+        assert attente.is_alive()
+        assert engine.pool.checkedout() == occupees
+    attente.join(5)
+    assert resultat[0]["client_secret"]
+
+
+def test_la_limite_est_verifiee_sans_retenir_la_base(client, db, lance, stripe):
+    from app.db.session import engine
+
+    compte = compte_de(db, inscrire_sans_code(client))
+    db.commit()
+    libre = engine.pool.checkedout()
+    observees = []
+    billing_service.checkout_session(db, compte, "pro", "yearly", before_creation=lambda: observees.append(engine.pool.checkedout()))
+    assert observees == [libre]
+
+
+def test_une_attente_trop_longue_est_refusee(client, db, lance, stripe, monkeypatch):
+    cle = inscrire_sans_code(client)
+    identifiant = compte_de(db, cle).id
+    db.commit()
+    monkeypatch.setattr(billing_service, "CHECKOUT_WAIT_SECONDS", 0.05)
+    with billing_service._CHECKOUT_LOCKS[identifiant % billing_service.CHECKOUT_LOCKS]:
+        assert caisse(client, cle).status_code == 502
+    assert caisse(client, cle).status_code == 200
+
+
+def test_un_compte_supprime_pendant_l_attente_est_refuse(client, db, lance, stripe):
+    cle = inscrire_sans_code(client)
+    identifiant = compte_de(db, cle).id
+    db.commit()
+    reponses = []
+    with billing_service._CHECKOUT_LOCKS[identifiant % billing_service.CHECKOUT_LOCKS]:
+        attente = threading.Thread(target=lambda: reponses.append(caisse(client, cle)))
+        attente.start()
+        threading.Event().wait(0.4)
+        beta_service.delete_account(db, compte_de(db, cle))
+    attente.join(5)
+    assert reponses[0].status_code == 401
+    assert stripe.sessions == {}
+
+
+def test_les_appels_a_stripe_gardent_la_meme_connexion(monkeypatch):
+    connexions = set()
+
+    class Reponse(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def do_GET(self):
+            connexions.add(self.client_address)
+            corps = b'{"id": "price_1"}'
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(corps)))
+            self.end_headers()
+            self.wfile.write(corps)
+
+        def log_message(self, *args):
+            return None
+
+    serveur = ThreadingHTTPServer(("127.0.0.1", 0), Reponse)
+    threading.Thread(target=serveur.serve_forever, daemon=True).start()
+    try:
+        monkeypatch.setattr(config, "STRIPE_API_URL", f"http://127.0.0.1:{serveur.server_port}")
+        for _ in range(3):
+            assert billing_service._request("GET", "prices/price_1") == {"id": "price_1"}
+    finally:
+        serveur.shutdown()
+        serveur.server_close()
+    assert len(connexions) == 1
+
+
+def test_un_compte_ne_peut_pas_accumuler_les_demandes_en_attente(client, db, lance, stripe):
+    cle = inscrire_sans_code(client)
+    identifiant = compte_de(db, cle).id
+    db.commit()
+    codes = []
+    with billing_service._CHECKOUT_LOCKS[identifiant % billing_service.CHECKOUT_LOCKS]:
+        attentes = [threading.Thread(target=lambda: codes.append(caisse(client, cle).status_code)) for _ in range(8)]
+        for attente in attentes:
+            attente.start()
+        for _ in range(40):
+            if len(codes) == 4:
+                break
+            threading.Event().wait(0.05)
+        assert codes == [429] * 4
+    for attente in attentes:
+        attente.join(5)
+    assert sorted(codes) == [200] * 4 + [429] * 4
+    assert etats(stripe) == ["open"]
+    assert caisse(client, cle).status_code == 200

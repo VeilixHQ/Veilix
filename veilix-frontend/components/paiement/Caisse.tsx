@@ -102,7 +102,7 @@ export function Caisse({ offre, lang, session, prix, places, avantages, email, o
           </Notice>
         )}
         {caisse.phase === 'echec' ? (
-          <Notice tone="err" role="alert" title={t.loadFailed} actions={<Button variant="secondary" size="sm" action="refresh" onClick={caisse.reessayer}>{t.retry}</Button>}>
+          <Notice tone="err" role="alert" title={t.loadFailed} actions={<Button variant="secondary" size="sm" action="refresh" onClick={onRecharger}>{t.retry}</Button>}>
             <p>{t.loadFailedHelp}</p>
           </Notice>
         ) : (

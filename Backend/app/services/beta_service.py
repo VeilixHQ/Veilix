@@ -302,6 +302,7 @@ def delete_account(db: Session, key: Key) -> None:
 
     if key.stripe_customer_id and config.STRIPE_SECRET_KEY:
         billing_service.expire_open_sessions(key.stripe_customer_id)
+    billing_service.forget_prepared(key.id)
     billing_service.cancel_subscription(key)
     access = db.query(AccessCode).filter(AccessCode.key_id == key.id).first()
     phase = access.phase if access else None

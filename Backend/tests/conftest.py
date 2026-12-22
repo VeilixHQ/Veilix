@@ -270,6 +270,7 @@ def stripe(monkeypatch):
     }
     for nom, valeur in reglages.items():
         monkeypatch.setattr(config, nom, valeur)
-    monkeypatch.setattr(billing_service.httpx, "request", faux.request)
+    monkeypatch.setattr(billing_service._CLIENT, "request", faux.request)
     monkeypatch.setattr(billing_service, "_PRICE_CACHE", {})
+    monkeypatch.setattr(billing_service, "_PREPARED", {}, raising=False)
     return faux

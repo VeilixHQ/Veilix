@@ -13,9 +13,9 @@ export function LogoMark({ size = 22, className }: { size?: number; className?: 
 
 const HOME_LABEL = { fr: 'Veilix, accueil', en: 'Veilix, home' }
 
-export function Logo({ href = '/', label, size = 'md', lang = 'fr' }: { href?: string; label?: string; size?: 'sm' | 'md'; lang?: 'fr' | 'en' }) {
+export function Logo({ href = '/', label, size = 'md', lang = 'fr', prefetch }: { href?: string; label?: string; size?: 'sm' | 'md'; lang?: 'fr' | 'en'; prefetch?: boolean }) {
   return (
-    <Link href={href} aria-label={label ?? HOME_LABEL[lang]} className="ui-logo" data-size={size}>
+    <Link href={href} prefetch={prefetch} aria-label={label ?? HOME_LABEL[lang]} className="ui-logo" data-size={size}>
       <LogoMark size={size === 'sm' ? 20 : 23} />
       <span>Veilix</span>
     </Link>

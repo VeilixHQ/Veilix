@@ -55,7 +55,7 @@ function FooterLang({ lang, alternateHref }: { lang: Lang; alternateHref?: strin
   )
 }
 
-export function SiteFooter({ t, compact = false, alternateHref }: { t: Translations; compact?: boolean; alternateHref?: string }) {
+export function SiteFooter({ t, compact = false, alternateHref, prefetch }: { t: Translations; compact?: boolean; alternateHref?: string; prefetch?: boolean }) {
   const lang = t.footerLocale.startsWith('fr') ? 'fr' : 'en'
   const href = (path: string) => localizedHref(path, lang)
   if (compact) {
@@ -69,7 +69,7 @@ export function SiteFooter({ t, compact = false, alternateHref }: { t: Translati
             </div>
             <ul className="site-footer__inline">
               {[{ label: HELP[lang], href: '/faq' }, { label: 'Contact', href: '/contact' }, ...t.footerLegal].map(link => (
-                <li key={link.href}><Link href={href(link.href)} className="site-footer__link">{link.label}</Link></li>
+                <li key={link.href}><Link href={href(link.href)} prefetch={prefetch} className="site-footer__link">{link.label}</Link></li>
               ))}
             </ul>
           </div>
@@ -82,7 +82,7 @@ export function SiteFooter({ t, compact = false, alternateHref }: { t: Translati
       <Container>
         <div className="site-footer__grid">
           <div className="site-footer__brand">
-            <Logo lang={lang} />
+            <Logo lang={lang} prefetch={prefetch} />
             <p>{t.footerDesc}</p>
             <div className="site-footer__social">
               {SOCIAL_LINKS.map(s => (
@@ -101,7 +101,7 @@ export function SiteFooter({ t, compact = false, alternateHref }: { t: Translati
                   <li key={link.href}>
                     {link.href.startsWith('http')
                       ? <a href={link.href} target="_blank" rel="noopener noreferrer" className="site-footer__link">{link.label}<span className="sr-only"> ({t.footerNewTab})</span></a>
-                      : <Link href={href(link.href)} className="site-footer__link">{link.label}</Link>}
+                      : <Link href={href(link.href)} prefetch={prefetch} className="site-footer__link">{link.label}</Link>}
                   </li>
                 ))}
               </ul>
@@ -116,7 +116,7 @@ export function SiteFooter({ t, compact = false, alternateHref }: { t: Translati
             <nav aria-label={t.footerLegalLabel}>
               <ul className="site-footer__inline">
                 {t.footerLegal.map(link => (
-                  <li key={link.href}><Link href={href(link.href)} className="site-footer__link">{link.label}</Link></li>
+                  <li key={link.href}><Link href={href(link.href)} prefetch={prefetch} className="site-footer__link">{link.label}</Link></li>
                 ))}
               </ul>
             </nav>

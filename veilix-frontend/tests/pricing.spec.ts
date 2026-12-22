@@ -155,3 +155,26 @@ test('connecté, les boutons des cartes mènent à la page de paiement de l’of
   void api
   expect(pageErrors).toEqual([])
 })
+
+test('connecté, cliquer sur une offre prépare la session avant même d’arriver sur la page de paiement', async ({ page, api }) => {
+  await mockPacks(page, 12)
+  await signIn(page)
+  await page.goto('/pricing')
+  await settle(page)
+  await page.route(url => url.pathname === '/paiement', async route => {
+    await expect.poll(() => api.calls.some(appel => appel.path === '/billing/checkout')).toBe(true)
+    await route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>Paiement</title>' })
+  })
+  await page.locator('.plan[data-highlight]').getByRole('link', { name: 'Réserver mon pack' }).click()
+  await expect.poll(() => api.calls.filter(appel => appel.path === '/billing/checkout').map(appel => appel.body)).toEqual([{ plan: 'pack', interval: 'yearly', lang: 'fr' }])
+})
+
+test('regarder les tarifs ne prépare aucune session de paiement', async ({ page, api }) => {
+  await mockPacks(page, 12)
+  await signIn(page)
+  await page.goto('/pricing')
+  await settle(page)
+  await page.locator('.plan[data-highlight]').getByRole('link', { name: 'Réserver mon pack' }).hover()
+  await page.waitForTimeout(300)
+  expect(api.calls.filter(appel => appel.path === '/billing/checkout')).toEqual([])
+})

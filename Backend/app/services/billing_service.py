@@ -3,7 +3,9 @@ import hmac
 import json
 import logging
 import re
+import threading
 import time
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlencode
@@ -34,10 +36,15 @@ OFFERS = (("pro-mensuel", "pro", "monthly"), ("pro-annuel", "pro", "yearly"), ("
 STRIPE_INTERVALS = {"monthly": "month", "yearly": "year"}
 PRICE_CACHE_SECONDS = 600
 EXPIRY_WORKERS = 4
+PREPARED_SECONDS = 600
+CHECKOUT_LOCKS = 64
+CHECKOUT_WAIT_SECONDS = 10
+CHECKOUT_QUEUE = 4
 SESSION_ID = re.compile(r"^cs_[A-Za-z0-9_]{1,250}$")
 SESSION_STATUSES = ("open", "complete", "expired")
 LOCALES = ("fr", "en")
 CLOSED = "Le paiement en ligne n'est pas encore ouvert."
+BUSY = "Trop de demandes en même temps. Réessayez dans un instant."
 UNAVAILABLE = "Paiement indisponible pour le moment. Réessayez plus tard."
 
 
@@ -107,6 +114,12 @@ def plan_of_price(price_id: str | None) -> str | None:
     return None
 
 
+_CLIENT = httpx.Client(
+    timeout=httpx.Timeout(20.0, connect=5.0),
+    limits=httpx.Limits(max_connections=20, max_keepalive_connections=10, keepalive_expiry=30.0),
+)
+
+
 def _missing(response: httpx.Response) -> bool:
     if response.status_code == 404:
         return True
@@ -120,13 +133,12 @@ def _missing(response: httpx.Response) -> bool:
 def _request(method: str, path: str, data: dict | None = None, idempotency: str | None = None, missing_ok: bool = False) -> dict | None:
     headers = {"Idempotency-Key": idempotency} if idempotency else None
     try:
-        response = httpx.request(
+        response = _CLIENT.request(
             method,
             f"{config.STRIPE_API_URL}/v1/{path}",
             auth=(config.STRIPE_SECRET_KEY, ""),
             data=data,
             headers=headers,
-            timeout=httpx.Timeout(20.0, connect=5.0),
         )
     except httpx.HTTPError as exc:
         logger.error("Stripe injoignable : %s", type(exc).__name__)
@@ -197,8 +209,61 @@ def _trial(db: Session, key: Key, now: datetime) -> dict:
     return {}
 
 
-def checkout_session(db: Session, key: Key, plan: str, interval: str, now: datetime | None = None, lang: str = "fr") -> dict[str, str]:
-    now = now or _now()
+_PREPARED: dict[int, tuple[float, tuple, str]] = {}
+_CHECKOUT_LOCKS = tuple(threading.Lock() for _ in range(CHECKOUT_LOCKS))
+_CHECKOUT_QUEUES = tuple(threading.BoundedSemaphore(CHECKOUT_QUEUE) for _ in range(CHECKOUT_LOCKS))
+
+
+def forget_prepared(key_id: int) -> None:
+    _PREPARED.pop(key_id, None)
+
+
+def _prepared(key_id: int, signature: tuple) -> str | None:
+    entry = _PREPARED.get(key_id)
+    if entry is None or entry[1] != signature or time.monotonic() - entry[0] >= PREPARED_SECONDS:
+        return None
+    return entry[2]
+
+
+def _remember(key_id: int, signature: tuple, secret: str) -> None:
+    moment = time.monotonic()
+    for known, entry in list(_PREPARED.items()):
+        if moment - entry[0] >= PREPARED_SECONDS:
+            _PREPARED.pop(known, None)
+    _PREPARED[key_id] = (moment, signature, secret)
+
+
+def checkout_session(
+    db: Session,
+    key: Key,
+    plan: str,
+    interval: str,
+    now: datetime | None = None,
+    lang: str = "fr",
+    renew: bool = False,
+    before_creation: Callable[[], None] | None = None,
+) -> dict[str, str]:
+    key_id = key.id
+    slot = key_id % CHECKOUT_LOCKS
+    lock, queue = _CHECKOUT_LOCKS[slot], _CHECKOUT_QUEUES[slot]
+    db.commit()
+    if not queue.acquire(blocking=False):
+        raise HTTPException(status_code=429, detail=BUSY)
+    try:
+        if not lock.acquire(timeout=CHECKOUT_WAIT_SECONDS):
+            raise HTTPException(status_code=502, detail=UNAVAILABLE)
+        try:
+            current = db.get(Key, key_id, populate_existing=True)
+            if current is None:
+                raise HTTPException(status_code=401, detail="Clé inconnue")
+            return _checkout_session(db, current, plan, interval, now or _now(), lang if lang in LOCALES else "fr", renew, before_creation)
+        finally:
+            lock.release()
+    finally:
+        queue.release()
+
+
+def _checkout_session(db: Session, key: Key, plan: str, interval: str, now: datetime, lang: str, renew: bool, before_creation: Callable[[], None] | None) -> dict[str, str]:
     if not configured():
         raise HTTPException(status_code=503, detail=CLOSED)
     if key.status == "suspended":
@@ -211,6 +276,15 @@ def checkout_session(db: Session, key: Key, plan: str, interval: str, now: datet
         interval = "yearly"
         if key.founder_number is None and pack_service.availability(db)["remaining"] <= 0:
             raise HTTPException(status_code=409, detail="Le Pack de lancement est épuisé.")
+    trial = _trial(db, key, now)
+    signature = (plan, interval, lang, tuple(sorted(trial)))
+    secret = None if renew else _prepared(key.id, signature)
+    if secret:
+        return {"client_secret": secret, "publishable_key": config.STRIPE_PUBLISHABLE_KEY}
+    if before_creation:
+        db.commit()
+        before_creation()
+    forget_prepared(key.id)
     returning = bool(key.stripe_customer_id)
     customer = _customer(db, key)
     previous = open_sessions(customer) if returning else []
@@ -222,16 +296,17 @@ def checkout_session(db: Session, key: Key, plan: str, interval: str, now: datet
         "line_items[0][quantity]": "1",
         "payment_method_collection": "always",
         "subscription_data[metadata][veilix_key]": str(key.id),
-        "locale": lang if lang in LOCALES else "fr",
+        "locale": lang,
         "ui_mode": "elements",
         "return_url": f"{config.FRONTEND_URL}/paiement/retour?session_id={{CHECKOUT_SESSION_ID}}",
-        **_trial(db, key, now),
+        **trial,
     }
     with ThreadPoolExecutor(max_workers=EXPIRY_WORKERS) as pool:
         closures = [pool.submit(_expire, item["id"]) for item in previous]
         session = _request("POST", "checkout/sessions", data)
     for closure in closures:
         closure.result()
+    _remember(key.id, signature, session["client_secret"])
     return {"client_secret": session["client_secret"], "publishable_key": config.STRIPE_PUBLISHABLE_KEY}
 
 
@@ -244,6 +319,8 @@ def session_state(key: Key, session_id: str) -> dict:
     if not isinstance(session, dict) or session.get("customer") != key.stripe_customer_id:
         raise HTTPException(status_code=404, detail="Session de paiement introuvable.")
     status = session.get("status") if session.get("status") in SESSION_STATUSES else "open"
+    if status != "open":
+        forget_prepared(key.id)
     return {"status": status, "access": has_access(key), "subscription_status": key.subscription_status}
 
 
@@ -499,6 +576,7 @@ def handle_event(db: Session, event: dict) -> str:
             logger.error("Second abonnement pour le même compte : résilié et remboursé.")
             cancel_and_refund(payload["subscription"])
             return "canceled"
+        forget_prepared(key.id)
         _refresh_subscription(db, key, payload["subscription"])
         return "updated"
     if kind in SUBSCRIPTION_EVENTS:

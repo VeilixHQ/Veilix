@@ -309,7 +309,7 @@ def test_suppression_du_compte_refusee_si_stripe_ne_resilie_pas(client, db, lanc
             return httpx.Response(500, json={"error": {"message": "panne"}})
         return repondre(method, url, **options)
 
-    monkeypatch.setattr(billing_service.httpx, "request", resiliation_en_panne)
+    monkeypatch.setattr(billing_service._CLIENT, "request", resiliation_en_panne)
     assert client.delete("/key/me", headers=entetes(cle)).status_code == 502
     assert cle_en_base(db, cle).status == "active"
 
@@ -332,7 +332,7 @@ def test_suppression_du_compte_si_l_abonnement_disparait_pendant_la_resiliation(
             return httpx.Response(400, json={"error": {"code": "resource_missing", "message": "No such subscription"}})
         return repondre(method, url, **options)
 
-    monkeypatch.setattr(billing_service.httpx, "request", abonnement_disparu)
+    monkeypatch.setattr(billing_service._CLIENT, "request", abonnement_disparu)
     assert client.delete("/key/me", headers=entetes(cle)).status_code == 204
     db.expire_all()
     assert db.query(Key).filter(Key.key_id == stored_key_id(cle)).first() is None
@@ -347,14 +347,14 @@ def test_suppression_du_compte_refusee_si_stripe_est_en_panne(client, db, lance,
             raise panne
         return panne
 
-    monkeypatch.setattr(billing_service.httpx, "request", stripe_en_panne)
+    monkeypatch.setattr(billing_service._CLIENT, "request", stripe_en_panne)
     assert client.delete("/key/me", headers=entetes(cle)).status_code == 502
     assert cle_en_base(db, cle).status == "active"
 
 
 def test_suppression_sans_stripe_configure_ni_abonnement(client, db, monkeypatch):
     monkeypatch.setattr(config, "STRIPE_SECRET_KEY", "")
-    monkeypatch.setattr(billing_service.httpx, "request", lambda *args, **options: pytest.fail("Stripe ne doit pas être appelé"))
+    monkeypatch.setattr(billing_service._CLIENT, "request", lambda *args, **options: pytest.fail("Stripe ne doit pas être appelé"))
     cle = nouvelle_cle()
     assert client.post("/key/register", json=corps_d_inscription(cle, code_d_acces("public"))).status_code == 200
     assert client.delete("/key/me", headers=entetes(cle)).status_code == 204
@@ -377,12 +377,12 @@ def test_compte_non_paye_conserve_si_la_resiliation_echoue(client, db, stripe, m
     compte.stripe_subscription_id = "sub_impaye"
     db.commit()
     stripe.abonnement("sub_impaye", "cus_1", PRIX["pro_mensuel"], statut="incomplete")
-    monkeypatch.setattr(billing_service.httpx, "request", lambda method, url, **options: httpx.Response(503, json={}))
+    monkeypatch.setattr(billing_service._CLIENT, "request", lambda method, url, **options: httpx.Response(503, json={}))
     plus_tard = beta_service.now_utc() + timedelta(days=30)
     assert beta_service.release_unpaid(db, plus_tard) == 0
     assert cle_en_base(db, cle).stripe_subscription_id == "sub_impaye"
 
-    monkeypatch.setattr(billing_service.httpx, "request", stripe.request)
+    monkeypatch.setattr(billing_service._CLIENT, "request", stripe.request)
     assert beta_service.release_unpaid(db, plus_tard) == 1
     assert ("DELETE", "subscriptions/sub_impaye", {}) in stripe.appels
 

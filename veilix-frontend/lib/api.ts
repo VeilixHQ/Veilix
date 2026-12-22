@@ -330,8 +330,8 @@ export type BillingPlan = 'pro' | 'pack'
 export type BillingInterval = 'monthly' | 'yearly'
 export type BillingStatus = { open: boolean; subscription_status: string | null; period_end: string | null; can_manage: boolean; publishable_key?: string | null }
 
-async function billingRequest<T>(path: string, method: 'GET' | 'POST', body?: unknown): Promise<T> {
-  const res = await fetchWithAuth(`/billing${path}`, { method, body: body === undefined ? undefined : JSON.stringify(body) })
+async function billingRequest<T>(path: string, method: 'GET' | 'POST', body?: unknown, options: RequestInit = {}): Promise<T> {
+  const res = await fetchWithAuth(`/billing${path}`, { ...options, method, body: body === undefined ? undefined : JSON.stringify(body) })
   if (!res.ok) throw new ApiError(res.status, await errorDetail(res, 'Paiement indisponible pour le moment'))
   return res.json()
 }
@@ -348,7 +348,8 @@ export async function getOffres(): Promise<OffresStripe> {
 
 export const billing = {
   status: () => billingRequest<BillingStatus>('/status', 'GET'),
-  checkout: (plan: BillingPlan, interval: BillingInterval, lang: 'fr' | 'en' = 'fr') => billingRequest<{ client_secret: string; publishable_key: string }>('/checkout', 'POST', { plan, interval, lang }),
+  checkout: (plan: BillingPlan, interval: BillingInterval, lang: 'fr' | 'en' = 'fr', renew = false) => billingRequest<{ client_secret: string; publishable_key: string }>('/checkout', 'POST', { plan, interval, lang, ...(renew ? { renew } : {}) }),
+  prepare: (plan: BillingPlan, interval: BillingInterval, lang: 'fr' | 'en') => billingRequest<unknown>('/checkout', 'POST', { plan, interval, lang }, { keepalive: true }).then(() => undefined, () => undefined),
   session: (id: string) => billingRequest<EtatSession>(`/session/${encodeURIComponent(id)}`, 'GET'),
   portal: () => billingRequest<{ url: string }>('/portal', 'POST'),
 }

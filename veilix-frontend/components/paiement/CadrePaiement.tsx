@@ -22,9 +22,9 @@ export function CadrePaiement({ lang, setLang, children }: CadrePaiementProps) {
   const t = T[lang]
   return (
     <div className="pay-shell" onClickCapture={quitterEnRechargeant}>
-      <SiteNav t={t} lang={lang} setLang={setLang} showAccess={false} />
+      <SiteNav t={t} lang={lang} setLang={setLang} showAccess={false} prefetch={false} />
       <main id="contenu" className="pay-main">{children}</main>
-      <SiteFooter t={t} compact />
+      <SiteFooter t={t} compact prefetch={false} />
     </div>
   )
 }

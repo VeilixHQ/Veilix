@@ -209,7 +209,7 @@ export default function Pricing() {
                         {isPack && soldOut ? (
                           <Button variant="secondary" size="lg" block disabled>{tx.full}</Button>
                         ) : canPay ? (
-                          <ButtonLink href={lienPaiement(offreDe(planId, interval))} external variant={highlight ? 'primary' : 'secondary'} size="lg" block action="pay">
+                          <ButtonLink href={lienPaiement(offreDe(planId, interval))} external onClick={() => billing.prepare(planId, interval, lang)} variant={highlight ? 'primary' : 'secondary'} size="lg" block action="pay">
                             {plan.cta}
                           </ButtonLink>
                         ) : (

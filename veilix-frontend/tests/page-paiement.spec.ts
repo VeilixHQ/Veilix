@@ -413,14 +413,15 @@ test('pendant le chargement, le bouton est inactif et le squelette annoncé', as
 })
 
 test('un abonnement déjà actif renvoie vers sa gestion, sans formulaire', async ({ page, api }) => {
+  void api
   await servirStripe(page)
   await page.route(`${API_ORIGIN}/billing/status`, route => route.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify({ open: true, subscription_status: 'active', period_end: null, can_manage: true }) }))
+  await page.route(`${API_ORIGIN}/billing/checkout`, route => route.fulfill({ status: 409, headers: CORS, contentType: 'application/json', body: JSON.stringify({ detail: 'Un abonnement est déjà actif : gérez-le depuis votre tableau de bord.' }) }))
   await signIn(page)
   await page.goto('/paiement?offre=pro-annuel')
   await expect(page.getByText('Vous avez déjà un abonnement Veilix.')).toBeVisible()
   await expect(page.getByRole('link', { name: 'Gérer mon abonnement' })).toHaveAttribute('href', '/settings?onglet=abonnement')
   await expect(page.locator('[data-faux-stripe]')).toHaveCount(0)
-  expect(appelsCaisse(api.calls)).toEqual([])
 })
 
 test('une offre refusée par le serveur affiche sa raison et les offres', async ({ page, api }) => {
@@ -805,4 +806,56 @@ test('le script Stripe est demandé avant la réponse de l’état du paiement',
   await pret(page)
   expect(new Set(demandes).size).toBe(1)
   expect(await page.locator('script[src^="https://js.stripe.com/"]').getAttribute('src')).toBe(demandes[0])
+})
+
+for (const chemin of ['/paiement?offre=pack', '/paiement/retour?session_id=cs_test_faux']) {
+  test(`${chemin.split('?')[0]} : le contenu arrive affiché dans la page, sans bloc caché à dévoiler`, async ({ request }) => {
+    const html = await (await request.get(chemin)).text()
+    expect(html).toContain('class="pay-heading"')
+    expect(html).not.toContain('$RC("B:')
+  })
+}
+
+test('la page de paiement ne précharge aucune autre page du site', async ({ page, api }) => {
+  void api
+  await servirStripe(page)
+  const pages: string[] = []
+  page.on('request', requete => { if (requete.headers()['rsc'] || requete.url().includes('_rsc=')) pages.push(requete.url()) })
+  await signIn(page)
+  pages.length = 0
+  await page.goto('/paiement?offre=pack')
+  await pret(page)
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+  await page.waitForTimeout(600)
+  expect(pages).toEqual([])
+})
+
+test('la session est demandée sans attendre l’état du paiement', async ({ page, api }) => {
+  await servirStripe(page)
+  let liberer = () => {}
+  const attente = new Promise<void>(resoudre => { liberer = resoudre })
+  await page.route(`${API_ORIGIN}/billing/status`, async route => {
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS })
+    await attente
+    await route.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify({ open: true, subscription_status: null, period_end: null, can_manage: false, publishable_key: 'pk_test_veilix' }) })
+  })
+  await signIn(page)
+  await page.goto('/paiement?offre=pack')
+  await expect.poll(() => api.calls.filter(appel => appel.path === '/billing/checkout').length).toBe(1)
+  liberer()
+  await pret(page)
+  expect(api.calls.filter(appel => appel.path === '/billing/checkout')).toHaveLength(1)
+})
+
+test('recharger un paiement expiré demande une session neuve', async ({ page, api }) => {
+  await servirStripe(page)
+  await signIn(page)
+  await page.goto('/paiement?offre=pack')
+  await pret(page)
+  await page.evaluate(() => (window as unknown as Fenetre).__expirer())
+  await page.getByRole('button', { name: 'Recharger le paiement' }).click()
+  await expect.poll(() => appelsCaisse(api.calls)).toEqual([
+    { plan: 'pack', interval: 'yearly', lang: 'fr' },
+    { plan: 'pack', interval: 'yearly', lang: 'fr', renew: true },
+  ])
 })

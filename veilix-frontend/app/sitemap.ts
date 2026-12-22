@@ -7,7 +7,7 @@ const ENGLISH_ADDED = '2026-12-20'
 
 const PAGES: { path: string; lastModified: string; priority: number; changeFrequency: MetadataRoute.Sitemap[number]['changeFrequency'] }[] = [
   { path: '', lastModified: '2026-12-22', priority: 1, changeFrequency: 'weekly' },
-  { path: '/pricing', lastModified: '2026-12-21', priority: 0.9, changeFrequency: 'monthly' },
+  { path: '/pricing', lastModified: '2026-12-22', priority: 0.9, changeFrequency: 'monthly' },
   { path: '/alias-email-anonyme', lastModified: '2026-12-20', priority: 0.9, changeFrequency: 'monthly' },
   { path: '/transparence', lastModified: '2026-12-20', priority: 0.8, changeFrequency: 'monthly' },
   { path: '/email-jetable', lastModified: '2026-12-20', priority: 0.8, changeFrequency: 'monthly' },

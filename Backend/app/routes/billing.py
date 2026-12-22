@@ -19,11 +19,14 @@ router = APIRouter(prefix="/billing", tags=["Paiement"])
 
 MAX_WEBHOOK_BYTES = 1024 * 1024
 
+limit_creations = ip_limit("billing-checkout", 20, 3600)
+
 
 class CheckoutRequest(BaseModel):
     plan: Literal["pro", "pack"] = "pro"
     interval: Literal["monthly", "yearly"] = "yearly"
     lang: Literal["fr", "en"] = "fr"
+    renew: bool = False
 
 
 class Offer(BaseModel):
@@ -82,9 +85,9 @@ def offres(db: Session = Depends(get_db)):
     )
 
 
-@router.post("/checkout", dependencies=[Depends(ip_limit("billing-checkout", 20, 3600))])
-def checkout(body: CheckoutRequest, key: Key = Depends(get_existing_key), db: Session = Depends(get_db)):
-    return billing_service.checkout_session(db, key, body.plan, body.interval, lang=body.lang)
+@router.post("/checkout", dependencies=[Depends(ip_limit("billing-prepare", 120, 3600))])
+def checkout(body: CheckoutRequest, request: Request, key: Key = Depends(get_existing_key), db: Session = Depends(get_db)):
+    return billing_service.checkout_session(db, key, body.plan, body.interval, lang=body.lang, renew=body.renew, before_creation=lambda: limit_creations(request))
 
 
 @router.get("/session/{session_id}", response_model=SessionState, dependencies=[Depends(ip_limit("billing-session", 60, 60))])
