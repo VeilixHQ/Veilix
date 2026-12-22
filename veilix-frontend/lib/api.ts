@@ -194,6 +194,14 @@ export async function removeMailbox(id: string): Promise<Mailbox[]> {
   return jsonOrThrow(await fetchWithAuth(`/destinations/${id}`, { method: 'DELETE' }), 'Retrait impossible')
 }
 
+export async function moveMailboxAliases(id: string, to: string): Promise<Mailbox[]> {
+  return jsonOrThrow(await fetchWithAuth(`/destinations/${id}/move`, { method: 'POST', body: JSON.stringify({ to }) }), 'Déplacement impossible')
+}
+
+export async function moveAlias(id: number, destination_id: string): Promise<{ destination_email: string; status: string }> {
+  return jsonOrThrow(await fetchWithAuth(`/alias/${id}/destination`, { method: 'PATCH', body: JSON.stringify({ destination_id }) }), 'Déplacement impossible')
+}
+
 export async function exportAccount(): Promise<unknown> {
   return jsonOrThrow(await fetchWithAuth('/account/export'), "Export impossible")
 }

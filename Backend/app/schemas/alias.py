@@ -28,6 +28,9 @@ class AliasResponse(BaseModel):
 class UpdateAliasRequest(BaseModel):
     label: Optional[str] = Field(default=None, max_length=64)
 
+class MoveAliasRequest(BaseModel):
+    destination_id: str = Field(min_length=1, max_length=128)
+
 class BlockSenderRequest(BaseModel):
     sender: str = Field(min_length=3, max_length=320)
 

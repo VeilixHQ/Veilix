@@ -1,12 +1,13 @@
 'use client'
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
-import { ApiError, Mailbox, PgpStatus, deletePgp, getMailboxes, getPgp, removeMailbox } from '@/lib/api'
+import { ApiError, Mailbox, PgpStatus, deletePgp, getMailboxes, getPgp, moveMailboxAliases, removeMailbox } from '@/lib/api'
 import { errorMessage } from '@/lib/translations-features'
 import { APP } from '@/lib/translations-app'
 import type { Lang } from '@/lib/translations'
 import { Button, DeleteButton, Dialog, Notice } from '@/components/ui'
 import { useConfirm } from '@/components/app/Confirm'
+import { MoveDialog, moveTargets } from '@/components/app/MoveDialog'
 
 type Attached = { mailboxes: Mailbox[]; pgp: PgpStatus }
 
@@ -22,6 +23,7 @@ export function RotationReview({ lang, onToast, onClose }: {
   const [attached, setAttached] = useState<Attached | null>(null)
   const [failed, setFailed] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [moving, setMoving] = useState<Mailbox | null>(null)
   const [confirm, confirmation] = useConfirm(lang)
 
   const load = useCallback(() => Promise.all([getMailboxes(), getPgp()])
@@ -36,8 +38,10 @@ export function RotationReview({ lang, onToast, onClose }: {
       const next = await action()
       setAttached(current => current && { ...current, ...next })
       onToast(success, 'success')
+      return true
     } catch (error) {
       onToast(errorMessage(lang, error instanceof ApiError ? error.message : null, text.actionFailed), 'error')
+      return false
     } finally {
       setBusy(false)
     }
@@ -94,6 +98,7 @@ export function RotationReview({ lang, onToast, onClose }: {
                         </div>
                       )}
                     </div>
+                    {item.aliases > 0 && moveTargets(attached.mailboxes, item.email).length > 0 && <div className="set-actions"><Button variant="secondary" size="sm" action="forward" disabled={busy} onClick={() => setMoving(item)}>{text.move}</Button></div>}
                     {item.aliases === 0 && <div className="set-actions"><DeleteButton size="sm" label={text.remove} disabled={busy} onClick={() => dropMailbox(item)} /></div>}
                   </li>
                 ))}
@@ -114,6 +119,15 @@ export function RotationReview({ lang, onToast, onClose }: {
           </>
         )}
       </Dialog>
+      {moving && attached && (
+        <MoveDialog
+          lang={lang}
+          description={text.moveAll(moving.aliases, moving.email)}
+          targets={moveTargets(attached.mailboxes, moving.email)}
+          onMove={target => run(async () => ({ mailboxes: await moveMailboxAliases(moving.id, target.id) }), text.moved(moving.aliases, target.email))}
+          onClose={() => setMoving(null)}
+        />
+      )}
       {confirmation}
     </>
   )

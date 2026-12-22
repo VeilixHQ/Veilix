@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Optional
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy.orm import Session
 
 from app.core.rate_limit import enforce_daily_limit, ip_limit
@@ -30,6 +30,10 @@ class AddDestinationRequest(BaseModel):
     email: EmailStr
 
 
+class MoveAliasesRequest(BaseModel):
+    to: str = Field(min_length=1, max_length=128)
+
+
 @router.post("/destination/confirm", response_model=ConfirmDestinationResponse, dependencies=[Depends(ip_limit("confirm", 30, 3600))])
 def confirm(body: ConfirmDestinationRequest, db: Session = Depends(get_db)):
     activated = confirm_destination(db, body.token)
@@ -53,6 +57,14 @@ def add(body: AddDestinationRequest, key: Key = Depends(get_current_key), key_id
 def make_default(destination_id: str, key: Key = Depends(get_current_key), key_id_str: str = Depends(get_current_key_id_str), db: Session = Depends(get_db)):
     enforce_daily_limit(key_id_str)
     destination_service.set_default(db, key.id, destination_service.resolve_id(db, key.id, destination_id))
+    return list_all(key, db)
+
+
+@router.post("/destinations/{destination_id}/move", response_model=list[DestinationResponse], dependencies=[Depends(require_key_header)])
+def move(destination_id: str, body: MoveAliasesRequest, key: Key = Depends(get_current_key), key_id_str: str = Depends(get_current_key_id_str), db: Session = Depends(get_db)):
+    enforce_daily_limit(key_id_str)
+    source = destination_service.resolve_id(db, key.id, destination_id)
+    destination_service.move_all(db, key.id, source, destination_service.resolve_id(db, key.id, body.to))
     return list_all(key, db)
 
 

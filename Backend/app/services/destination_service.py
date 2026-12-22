@@ -4,14 +4,14 @@ import secrets
 from datetime import datetime, timedelta, timezone
 
 from fastapi import HTTPException
-from sqlalchemy import func, text
+from sqlalchemy import case, func, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core import rate_limit
 from app.core.config import FRONTEND_URL, INTERNAL_DOMAINS
 from app.core.encryption import hash_email
-from app.core.envelope import ALIAS_DESTINATION, DESTINATION_EMAIL, seal, unseal
+from app.core.envelope import ALIAS_DESTINATION, CATCH_ALL_DESTINATION, DESTINATION_EMAIL, seal, unseal
 from app.models.alias import Alias
 from app.models.custom_domain import CustomDomain
 from app.models.delivery import DestinationHealth
@@ -380,6 +380,66 @@ def remove_destination(db: Session, key_id: int, email_hmac: str) -> None:
     db.commit()
     if was_default:
         _promote_default(db, key_id)
+
+
+def _target(db: Session, key_id: int, email_hmac: str) -> str:
+    record = _find(db, key_id, email_hmac)
+    email = _email_of(db, key_id, record, email_hmac)
+    if not email:
+        raise HTTPException(status_code=404, detail="DESTINATION_NOT_FOUND")
+    if record is None or record.verified_at is None:
+        raise HTTPException(status_code=409, detail="DESTINATION_NOT_VERIFIED")
+    return email
+
+
+def _redirect(db: Session, key_id: int, aliases, email: str, email_hmac: str) -> int:
+    sealed, version = seal(db, key_id, email, ALIAS_DESTINATION)
+    return aliases.update(
+        {
+            Alias.destination_email: sealed,
+            Alias.key_version: version,
+            Alias.email_hmac: email_hmac,
+            Alias.action_epoch: Alias.action_epoch + 1,
+            Alias.status: case((Alias.status == "pending", "active"), else_=Alias.status),
+        },
+        synchronize_session=False,
+    )
+
+
+def move_alias(db: Session, key_id: int, alias_id: int, target_hmac: str, limit: int | None) -> Alias:
+    from app.services.key_service import lock_account
+
+    lock_account(db, key_id)
+    alias = db.query(Alias).filter(Alias.id == alias_id, Alias.key_id == key_id).populate_existing().first()
+    if alias is None:
+        raise HTTPException(status_code=404, detail="Alias introuvable")
+    email = _target(db, key_id, target_hmac)
+    if alias.email_hmac != target_hmac:
+        others = {row[0] for row in db.query(Alias.email_hmac).filter(Alias.key_id == key_id, Alias.id != alias_id).distinct()}
+        if limit is not None and len(others | {target_hmac}) > max(limit, len(others | {alias.email_hmac})):
+            raise HTTPException(status_code=403, detail="DESTINATION_LIMIT")
+        _redirect(db, key_id, db.query(Alias).filter(Alias.id == alias_id, Alias.key_id == key_id), email, target_hmac)
+    db.commit()
+    db.refresh(alias)
+    return alias
+
+
+def move_all(db: Session, key_id: int, source_hmac: str, target_hmac: str) -> int:
+    from app.services.key_service import lock_account
+
+    lock_account(db, key_id)
+    if source_hmac == target_hmac:
+        raise HTTPException(status_code=400, detail="DESTINATION_SAME")
+    email = _target(db, key_id, target_hmac)
+    moved = _redirect(db, key_id, db.query(Alias).filter(Alias.key_id == key_id, Alias.email_hmac == source_hmac), email, target_hmac)
+    catch_alls = db.query(CustomDomain).filter(CustomDomain.key_id == key_id, CustomDomain.catch_all_destination_hmac == source_hmac)
+    sealed, version = seal(db, key_id, email, CATCH_ALL_DESTINATION)
+    catch_alls.update(
+        {CustomDomain.catch_all_destination: sealed, CustomDomain.catch_all_key_version: version, CustomDomain.catch_all_destination_hmac: target_hmac},
+        synchronize_session=False,
+    )
+    db.commit()
+    return moved
 
 
 def _promote_default(db: Session, key_id: int) -> None:

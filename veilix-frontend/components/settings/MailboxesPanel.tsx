@@ -1,12 +1,13 @@
 'use client'
 import { useEffect, useState } from 'react'
-import { ApiError, Mailbox, addMailbox, getMailboxes, removeMailbox, resendMailbox, setDefaultMailbox } from '@/lib/api'
+import { ApiError, Mailbox, addMailbox, getMailboxes, moveMailboxAliases, removeMailbox, resendMailbox, setDefaultMailbox } from '@/lib/api'
 import { errorMessage } from '@/lib/translations-features'
 import { Button } from '@/components/Button'
 import { DeleteButton } from '@/components/ui'
 import { Input } from '@/components/Input'
 import { APP } from '@/lib/translations-app'
 import { useConfirm } from '@/components/app/Confirm'
+import { MoveDialog, moveTargets } from '@/components/app/MoveDialog'
 import type { Lang } from '@/lib/translations'
 
 type Toast = (message: string, type: 'success' | 'error' | 'info') => void
@@ -16,6 +17,7 @@ export function MailboxesPanel({ limit, onToast, lang = 'fr' }: { limit: number 
   const [items, setItems] = useState<Mailbox[] | null>(null)
   const [email, setEmail] = useState('')
   const [busy, setBusy] = useState<string | null>(null)
+  const [moving, setMoving] = useState<Mailbox | null>(null)
   const [confirm, confirmation] = useConfirm(lang)
   const ask = APP[lang].confirm.mailboxRemove
 
@@ -31,8 +33,10 @@ export function MailboxesPanel({ limit, onToast, lang = 'fr' }: { limit: number 
       const next = await action()
       if (next) setItems(next)
       onToast(success, 'success')
+      return true
     } catch (error) {
       onToast(errorMessage(lang, error instanceof ApiError ? error.message : null, text.actionFailed), 'error')
+      return false
     } finally {
       setBusy(null)
     }
@@ -78,6 +82,7 @@ export function MailboxesPanel({ limit, onToast, lang = 'fr' }: { limit: number 
               <div className="set-actions">
                 {!item.verified && <Button variant="secondary" size="sm" action="send" disabled={busy !== null} onClick={() => run(item.id, () => resendMailbox(item.id), text.linkResent(item.email))}>{text.resend}</Button>}
                 {!item.is_default && <Button variant="secondary" size="sm" disabled={busy !== null} onClick={() => run(item.id, () => setDefaultMailbox(item.id), text.defaultChanged)}>{text.setDefault}</Button>}
+                {item.aliases > 0 && moveTargets(items, item.email).length > 0 && <Button variant="secondary" size="sm" action="forward" disabled={busy !== null} onClick={() => setMoving(item)}>{text.move}</Button>}
                 {item.aliases === 0 && <DeleteButton size="sm" label={text.remove} disabled={busy !== null} onClick={() => remove(item)} />}
               </div>
             </li>
@@ -92,6 +97,15 @@ export function MailboxesPanel({ limit, onToast, lang = 'fr' }: { limit: number 
           <Input label={text.addLabel} type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder={APP[lang].common.emailPlaceholder} autoComplete="email" required />
           <Button type="submit" variant="primary" size="md" action="add" loading={busy === 'add'} disabled={!email.trim() || busy !== null}>{text.add}</Button>
         </form>
+      )}
+      {moving && items && (
+        <MoveDialog
+          lang={lang}
+          description={text.moveAll(moving.aliases, moving.email)}
+          targets={moveTargets(items, moving.email)}
+          onMove={target => run(moving.id, () => moveMailboxAliases(moving.id, target.id), text.moved(moving.aliases, target.email))}
+          onClose={() => setMoving(null)}
+        />
       )}
       {confirmation}
     </section>

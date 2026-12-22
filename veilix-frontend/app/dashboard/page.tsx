@@ -3,7 +3,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { isNetworkFailure, retryLater } from '@/lib/retry'
-import { getAliases, getAccount, createAlias, disableAlias, enableAlias, deleteAlias, resendConfirmation, dismissLeak, getDomains, getMailboxes, addMailbox, resendMailbox, Account, ApiError, CustomDomain, Mailbox } from '@/lib/api'
+import { getAliases, getAccount, createAlias, disableAlias, enableAlias, deleteAlias, resendConfirmation, dismissLeak, getDomains, getMailboxes, addMailbox, moveAlias, resendMailbox, Account, ApiError, CustomDomain, Mailbox } from '@/lib/api'
 import { reserveCopy } from '@/lib/clipboard'
 import { getDeviceMode } from '@/lib/crypto'
 import { BlockedSendersModal } from '@/components/BlockedSendersModal'
@@ -19,6 +19,7 @@ import { SessionExpiredModal } from '@/components/SessionExpiredModal'
 import { UpgradeModal, UpgradeReason } from '@/components/UpgradeModal'
 import { BetaPanel } from '@/components/BetaPanel'
 import { Modal } from '@/components/Modal'
+import { MoveDialog, moveTargets } from '@/components/app/MoveDialog'
 import { AliasRow, AliasSkeleton, NOTE_MAX_LENGTH } from '@/components/dashboard/AliasRow'
 import { GettingStarted } from '@/components/dashboard/GettingStarted'
 import { CommandPalette } from '@/components/dashboard/CommandPalette'
@@ -181,6 +182,7 @@ export default function Dashboard() {
   const [optionShort, setOptionShort] = useState(false)
   const [upgradeReason, setUpgradeReason] = useState<UpgradeReason | null>(null)
   const [sendersFor, setSendersFor] = useState<Alias | null>(null)
+  const [moving, setMoving] = useState<Alias | null>(null)
   const [deleting, setDeleting] = useState<Alias | null>(null)
   const [search, setSearch] = useState(() => (typeof window === 'undefined' ? '' : new URLSearchParams(window.location.search).get('q') ?? ''))
   const [statusFilter, setStatusFilter] = useState<StatusFilter>(() => (typeof window === 'undefined' ? 'all' : readParam('statut', STATUS_FILTERS, 'all')))
@@ -525,6 +527,20 @@ export default function Dashboard() {
   const statusOptions = STATUS_FILTERS.filter(status => status === 'all' || counts[status] > 0 || status === statusFilter)
     .map(status => ({ value: status, label: text.status[status], count: counts[status] }))
 
+  async function handleMove(alias: Alias, target: Mailbox) {
+    try {
+      const { destination_email, status } = await moveAlias(alias.id, target.id)
+      patchAlias(alias.id, { destination_email, status })
+      fetchMailboxes()
+      fetchAccount()
+      showToast(APP[lang].mailboxes.moved(1, target.email), 'success')
+      return true
+    } catch (error) {
+      showToast(errorMessage(lang, error instanceof ApiError ? error.message : null, APP[lang].mailboxes.actionFailed), 'error')
+      return false
+    }
+  }
+
   function clearFilters() {
     setSearch('')
     setStatusFilter('all')
@@ -619,6 +635,7 @@ export default function Dashboard() {
                   onResend={() => handleResend(alias)}
                   onDismissLeak={() => handleDismissLeak(alias)}
                   onSenders={() => setSendersFor(alias)}
+                  onMove={moveTargets(mailboxes || [], alias.destination_email).length > 0 ? () => setMoving(alias) : undefined}
                   onDelete={() => setDeleting(alias)}
                   onNoteSaved={note => patchAlias(alias.id, { label: note })}
                   onToast={showToast}
@@ -657,6 +674,16 @@ export default function Dashboard() {
 
       {sendersFor && (
         <BlockedSendersModal lang={lang} aliasId={sendersFor.id} aliasEmail={sendersFor.alias_email} onClose={() => { setSendersFor(null); fetchAliases() }} onToast={showToast} />
+      )}
+
+      {moving && (
+        <MoveDialog
+          lang={lang}
+          description={APP[lang].mailboxes.moveOne(moving.alias_email)}
+          targets={moveTargets(mailboxes || [], moving.destination_email)}
+          onMove={target => handleMove(moving, target)}
+          onClose={() => setMoving(null)}
+        />
       )}
 
       {deleting && (

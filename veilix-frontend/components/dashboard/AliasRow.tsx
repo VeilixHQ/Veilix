@@ -1,6 +1,6 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
-import { Ban, Check, Copy, MoreHorizontal, ShieldAlert, Trash2 } from 'lucide-react'
+import { Ban, Check, Copy, Inbox, MoreHorizontal, ShieldAlert, Trash2 } from 'lucide-react'
 import { updateAliasNote } from '@/lib/api'
 import { FT } from '@/lib/translations-features'
 import { Button, Popover, Status, Switch } from '@/components/ui'
@@ -24,6 +24,7 @@ const ROW_TEXT = {
     actions: (alias: string) => `Actions pour ${alias}`,
     more: (alias: string) => `Plus d’actions pour ${alias}`,
     senders: 'Expéditeurs bloqués',
+    move: 'Changer de boîte…',
     remove: 'Supprimer l’alias…',
     copy: (alias: string) => `Copier ${alias}`,
     copied: 'Copié',
@@ -44,6 +45,7 @@ const ROW_TEXT = {
     actions: (alias: string) => `Actions for ${alias}`,
     more: (alias: string) => `More actions for ${alias}`,
     senders: 'Blocked senders',
+    move: 'Change inbox…',
     remove: 'Delete alias…',
     copy: (alias: string) => `Copy ${alias}`,
     copied: 'Copied',
@@ -114,7 +116,7 @@ function NoteField({ alias, onSaved, onToast, lang, saveNote }: { alias: Alias; 
   )
 }
 
-function RowMenu({ alias, onSenders, onDelete, lang }: { alias: Alias; onSenders: () => void; onDelete: () => void; lang: Lang }) {
+function RowMenu({ alias, onSenders, onMove, onDelete, lang }: { alias: Alias; onSenders: () => void; onMove?: () => void; onDelete: () => void; lang: Lang }) {
   const text = ROW_TEXT[lang]
   return (
     <Popover
@@ -129,6 +131,7 @@ function RowMenu({ alias, onSenders, onDelete, lang }: { alias: Alias; onSenders
       {close => (
         <>
           <button role="menuitem" type="button" className="ui-menu-item" onClick={() => { close(); onSenders() }}><Ban aria-hidden />{text.senders}</button>
+          {onMove && <button role="menuitem" type="button" className="ui-menu-item" onClick={() => { close(); onMove() }}><Inbox aria-hidden />{text.move}</button>}
           <button role="menuitem" type="button" className="ui-menu-item ui-menu-item--danger" onClick={() => { close(); onDelete() }}><Trash2 aria-hidden />{text.remove}</button>
         </>
       )}
@@ -148,6 +151,7 @@ type AliasRowProps = {
   onResend: () => void
   onDismissLeak: () => void
   onSenders: () => void
+  onMove?: () => void
   onDelete: () => void
   onNoteSaved: (note: string | null) => void
   onToast: Notify
@@ -156,7 +160,7 @@ type AliasRowProps = {
   showMenu?: boolean
 }
 
-export function AliasRow({ alias, copied, highlighted, leaving, busy, showDestination, onCopy, onToggle, onResend, onDismissLeak, onSenders, onDelete, onNoteSaved, onToast, lang = 'fr', saveNote = updateAliasNote, showMenu = true }: AliasRowProps) {
+export function AliasRow({ alias, copied, highlighted, leaving, busy, showDestination, onCopy, onToggle, onResend, onDismissLeak, onSenders, onMove, onDelete, onNoteSaved, onToast, lang = 'fr', saveNote = updateAliasNote, showMenu = true }: AliasRowProps) {
   const ft = FT[lang]
   const text = ROW_TEXT[lang]
   const isActive = alias.status === 'active'
@@ -205,7 +209,7 @@ export function AliasRow({ alias, copied, highlighted, leaving, busy, showDestin
           {alias.status !== 'pending' && (
             <Switch id={`alias-toggle-${alias.id}`} size="sm" checked={isActive} busy={busy} onChange={onToggle} label={text.toggle(isActive, alias.alias_email)} />
           )}
-          {showMenu && <RowMenu alias={alias} onSenders={onSenders} onDelete={onDelete} lang={lang} />}
+          {showMenu && <RowMenu alias={alias} onSenders={onSenders} onMove={onMove} onDelete={onDelete} lang={lang} />}
         </div>
       )}
     </li>
