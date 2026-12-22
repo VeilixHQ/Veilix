@@ -29,9 +29,11 @@ def test_stalwart_n_envoie_aucun_rapport_d_echec_ni_rapport_agrege():
 
 def test_aucun_avis_ni_rapport_ne_part_vers_un_domaine_qui_n_est_pas_le_notre():
     routes = _reglage("MtaOutboundStrategy")["route"]["match"]
-    premiere = routes["0"]
-    assert premiere == {"if": "(source == 'dsn' || source == 'report') && !is_local_domain(rcpt_domain)", "then": "'local'"}
     assert sorted(routes, key=int) == [str(i) for i in range(len(routes))]
+    ordre = [routes[str(i)] for i in range(len(routes))]
+    avis = {"if": "(source == 'dsn' || source == 'report') && !is_local_domain(rcpt_domain)", "then": "'local'"}
+    assert avis in ordre
+    assert {route["then"] for route in ordre[: ordre.index(avis)]} <= {"'local'"}
 
 
 def test_le_script_de_reception_compte_chaque_fin_de_ligne_au_moins_comme_l_api():
