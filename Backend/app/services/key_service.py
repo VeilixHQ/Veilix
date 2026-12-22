@@ -76,6 +76,7 @@ def _evict_previous_holder(db: Session, key_id: int) -> int:
     db.query(DestinationVerification).filter(
         DestinationVerification.key_id == key_id, DestinationVerification.verified_at.is_(None)
     ).update({DestinationVerification.token_hash: None, DestinationVerification.token_expires_at: None}, synchronize_session=False)
+    db.query(DestinationVerification).filter(DestinationVerification.key_id == key_id).update({DestinationVerification.is_default: False}, synchronize_session=False)
     db.query(Alias).filter(Alias.key_id == key_id).update({Alias.action_epoch: Alias.action_epoch + 1}, synchronize_session=False)
     return (
         db.query(CustomDomain)

@@ -271,3 +271,42 @@ def test_un_second_renouvellement_avec_l_ancienne_cle_est_refuse(client, db, mon
     assert concurrente["resultat"] == 409
     assert client.post("/key/verify", json={"key_id": titulaire}).json()["exists"] is True
     assert client.post("/key/verify", json={"key_id": intrus}).json()["exists"] is False
+
+
+def test_le_renouvellement_retire_la_boite_par_defaut_choisie_par_l_intrus(client, emails):
+    from tests.test_reception_et_reponses import recevoir
+
+    cle = inscrire(client, plan="pack")
+    for adresse in ("titulaire@example.com", "intrus@evil.example"):
+        assert client.post("/destinations", headers=entetes(cle), json={"email": adresse}).status_code == 200
+        assert client.post("/destination/confirm", json={"token": jeton_de(lien_de_confirmation(emails[-1]))}).status_code == 200
+    boites = {b["email"]: b for b in client.get("/destinations", headers=entetes(cle)).json()}
+    for _ in range(2):
+        assert client.post("/alias", headers=entetes(cle), json={"destination_id": boites["titulaire@example.com"]["id"]}).status_code == 200
+    assert client.post(f"/destinations/{boites['intrus@evil.example']['id']}/default", headers=entetes(cle)).status_code == 200
+    nouvelle = nouvelle_cle()
+    assert client.post("/key/rotate", headers=entetes(cle), json={"key_id": nouvelle}).status_code == 200
+    apres = client.get("/destinations", headers=entetes(nouvelle)).json()
+    assert [b["email"] for b in apres if b["is_default"]] == ["titulaire@example.com"]
+    alias = client.post("/alias", headers=entetes(nouvelle), json={"label": "banque"}).json()
+    assert alias["destination_email"] == "titulaire@example.com"
+    emails.clear()
+    recevoir(client, alias["alias_email"])
+    assert "intrus@evil.example" not in [e["to"] for e in emails]
+
+
+def test_apres_renouvellement_la_boite_la_plus_ancienne_l_emporte_sur_celle_qui_a_le_plus_d_alias(client, emails):
+    cle = inscrire(client, plan="pack")
+    for adresse in ("titulaire@example.com", "intrus@evil.example"):
+        assert client.post("/destinations", headers=entetes(cle), json={"email": adresse}).status_code == 200
+        assert client.post("/destination/confirm", json={"token": jeton_de(lien_de_confirmation(emails[-1]))}).status_code == 200
+    boites = {b["email"]: b for b in client.get("/destinations", headers=entetes(cle)).json()}
+    for adresse, nombre in (("titulaire@example.com", 2), ("intrus@evil.example", 3)):
+        for _ in range(nombre):
+            assert client.post("/alias", headers=entetes(cle), json={"destination_id": boites[adresse]["id"]}).status_code == 200
+    assert client.post(f"/destinations/{boites['intrus@evil.example']['id']}/default", headers=entetes(cle)).status_code == 200
+    nouvelle = nouvelle_cle()
+    assert client.post("/key/rotate", headers=entetes(cle), json={"key_id": nouvelle}).status_code == 200
+    apres = client.get("/destinations", headers=entetes(nouvelle)).json()
+    assert [b["email"] for b in apres if b["is_default"]] == ["titulaire@example.com"]
+    assert client.post("/alias", headers=entetes(nouvelle), json={"label": "banque"}).json()["destination_email"] == "titulaire@example.com"
