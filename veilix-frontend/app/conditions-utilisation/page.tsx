@@ -1,12 +1,13 @@
 'use client'
 import { useState, useSyncExternalStore } from 'react'
+import { ConsumerMediator } from '@/components/content/ConsumerMediator'
 import { ContentShell } from '@/components/content/ContentShell'
 import type { Lang } from '@/lib/translations'
 import { useLang } from '@/hooks/useLang'
 import { Notice, Tabs } from '@/components/ui'
 
 type Tab = 'cgu' | 'cgv' | 'beta' | 'abus'
-type Section = { title: string; content: string }
+type Section = { title: string; content: string } | { title: string; mediator: true }
 
 const TAB_IDS: Tab[] = ['cgu', 'cgv', 'beta', 'abus']
 
@@ -22,7 +23,7 @@ const CONTENT: Record<Lang, {
   fr: {
     kicker: 'Légal',
     title: "Conditions d’utilisation",
-    updated: 'Mis à jour le 18 décembre 2026',
+    updated: 'Mis à jour le 22 décembre 2026',
     tabs: { cgu: 'CGU', cgv: 'CGV', beta: 'Bêta', abus: 'Signaler un abus' },
     titles: {
       cgu: "Conditions générales d’utilisation",
@@ -46,7 +47,7 @@ const CONTENT: Record<Lang, {
         { title: '9. Données personnelles', content: 'Le traitement de vos données est décrit dans la politique de confidentialité.' },
         { title: '10. Propriété intellectuelle', content: "L’intégralité du code de Veilix, site et backend, est open source sous licence AGPL-3.0 et publiquement consultable sur github.com/VeilixHQ/Veilix. La marque Veilix et son logo restent la propriété de l’éditeur." },
         { title: '11. Modifications', content: "Toute modification importante des présentes conditions est annoncée sur le site au moins 30 jours avant son entrée en vigueur." },
-        { title: '12. Droit applicable', content: "Les présentes conditions sont soumises au droit français. En cas de litige, une solution amiable est recherchée en priorité\u00a0; à défaut, les tribunaux français sont compétents, sous réserve des règles protectrices du consommateur." },
+        { title: '12. Droit applicable', content: "Les présentes conditions sont soumises au droit français. En cas de litige, une solution amiable est recherchée en priorité, y compris avec le médiateur de la consommation indiqué dans les CGV\u00a0; à défaut, les tribunaux français sont compétents, sous réserve des règles protectrices du consommateur." },
       ],
       cgv: [
         { title: '1. Objet', content: "Les présentes conditions régissent la vente des abonnements Veilix. Le paiement en ligne ouvre le 5 janvier 2027, avec la bêta publique." },
@@ -59,6 +60,7 @@ const CONTENT: Record<Lang, {
         { title: '8. Résiliation', content: "Les abonnements sont sans engagement. Vous pouvez résilier à tout moment depuis les paramètres\u00a0; la résiliation prend effet à la fin de la période déjà payée." },
         { title: '9. Évolution des prix', content: "Les prix peuvent évoluer avec un préavis de 30 jours par e-mail ou sur le site, sans effet sur un Pack de lancement payé et toujours actif." },
         { title: '10. Factures', content: "Les factures sont disponibles dans votre espace de paiement Stripe." },
+        { title: '11. Médiation de la consommation', mediator: true },
       ],
       beta: [
         { title: '1. Calendrier', content: "Bêta privée du 1er décembre 2026 au 15 janvier 2027, sur invitation, inscriptions jusqu’au 31 décembre 2026. Bêta publique à partir du 5 janvier 2027\u00a0: inscription ouverte à tous, sans code, avec l’essai gratuit de 14 jours puis l’abonnement choisi. Lancement officiel le 1er février 2027. Ces dates peuvent évoluer\u00a0; tout changement est annoncé par e-mail." },
@@ -79,7 +81,7 @@ const CONTENT: Record<Lang, {
   en: {
     kicker: 'Legal',
     title: 'Terms of use',
-    updated: 'Updated 18 December 2026',
+    updated: 'Updated 22 December 2026',
     tabs: { cgu: 'Terms of service', cgv: 'Terms of sale', beta: 'Beta', abus: 'Report abuse' },
     titles: {
       cgu: 'Terms of service',
@@ -103,7 +105,7 @@ const CONTENT: Record<Lang, {
         { title: '9. Personal data', content: 'How your data is processed is described in the privacy policy.' },
         { title: '10. Intellectual property', content: 'All of the Veilix code, website and backend, is open source under the AGPL-3.0 licence and publicly available at github.com/VeilixHQ/Veilix. The Veilix brand and logo remain the property of the publisher.' },
         { title: '11. Changes', content: 'Any significant change to these terms is announced on the site at least 30 days before it takes effect.' },
-        { title: '12. Governing law', content: 'These terms are governed by French law. Any dispute will first be settled amicably where possible; otherwise French courts have jurisdiction, subject to consumer protection rules.' },
+        { title: '12. Governing law', content: 'These terms are governed by French law. Any dispute will first be settled amicably where possible, including with the consumer mediator named in the Terms of sale; otherwise French courts have jurisdiction, subject to consumer protection rules.' },
       ],
       cgv: [
         { title: '1. Purpose', content: 'These terms govern the sale of Veilix subscriptions. Online payment opens on 5 January 2027, with the public beta.' },
@@ -116,6 +118,7 @@ const CONTENT: Record<Lang, {
         { title: '8. Cancellation', content: 'Subscriptions have no commitment. You can cancel at any time from settings; cancellation takes effect at the end of the period already paid.' },
         { title: '9. Price changes', content: 'Prices may change with 30 days’ notice by email or on the site, with no effect on a paid and still active Launch pack.' },
         { title: '10. Invoices', content: 'Invoices are available in your Stripe payment portal.' },
+        { title: '11. Consumer mediation', mediator: true },
       ],
       beta: [
         { title: '1. Schedule', content: 'Private beta from 1 December 2026 to 15 January 2027, by invitation, signups until 31 December 2026. Public beta from 5 January 2027: signup open to everyone, without a code, with the 14-day free trial and then the chosen plan. Official launch on 1 February 2027. These dates may change; any change is announced by email.' },
@@ -185,7 +188,7 @@ export default function ConditionsUtilisation() {
             {c.sections[active].map(section => (
               <section key={section.title}>
                 <h3 className="doc-h3">{section.title}</h3>
-                <p className="doc-body">{section.content}</p>
+                {'mediator' in section ? <ConsumerMediator lang={lang} /> : <p className="doc-body">{section.content}</p>}
               </section>
             ))}
           </div>

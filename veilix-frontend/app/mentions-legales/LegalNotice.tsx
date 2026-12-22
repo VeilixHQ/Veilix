@@ -1,4 +1,5 @@
 'use client'
+import { ConsumerMediator } from '@/components/content/ConsumerMediator'
 import { ContentShell } from '@/components/content/ContentShell'
 import { useLang } from '@/hooks/useLang'
 import type { Editor } from '@/lib/editor'
@@ -102,7 +103,14 @@ export function LegalNotice({ editor }: { editor: Editor | null }) {
 
           <div>
             <h2 className="doc-h2">
-              {isFr ? '5. Contact' : '5. Contact'}
+              {isFr ? '5. Médiation de la consommation' : '5. Consumer mediation'}
+            </h2>
+            <ConsumerMediator lang={lang} />
+          </div>
+
+          <div>
+            <h2 className="doc-h2">
+              6. Contact
             </h2>
             <p className="doc-body">
               {isFr
