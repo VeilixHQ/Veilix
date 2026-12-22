@@ -47,10 +47,10 @@ Certains éléments de l’interface s’inspirent de composants publiés sur Ui
 
 ## Logos des moyens de paiement
 
-- Cartes (Visa, Mastercard, American Express, Discover, JCB, Diners Club, UnionPay) : https://github.com/aaronfagan/svg-credit-card-payment-icons, style « flat-rounded »
-- Auteur : Aaron Fagan
-- Licence : Apache License 2.0, https://www.apache.org/licenses/LICENSE-2.0
-- Apple Pay et Google Pay : https://simpleicons.org, licence CC0 1.0 (domaine public), posés sur une carte blanche aux mêmes proportions
+- Cartes (Visa, Mastercard, American Express, Discover, JCB, Diners Club, UnionPay) et Google Pay : https://github.com/activemerchant/payment_icons
+- Auteur : Shopify
+- Licence : MIT, Copyright 2015 Shopify Inc
+- Apple Pay : logo officiel fourni par Apple, sans modification du dessin, https://developer.apple.com/apple-pay/marketing/
 - Fichiers : `public/paiement/*.svg`
 - Les marques et logos appartiennent à leurs propriétaires respectifs ; ils indiquent seulement les moyens de paiement acceptés et n’impliquent aucun partenariat.
 
