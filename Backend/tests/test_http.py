@@ -340,3 +340,10 @@ def test_en_tete_d_ip_repete_la_ligne_ajoutee_par_le_proxy_fait_foi(monkeypatch)
     monkeypatch.setattr(limiter, "CLIENT_IP_HEADER", "X-Forwarded-For")
     assert limiter.client_ip(_requete([("x-forwarded-for", "203.0.113.99"), ("x-forwarded-for", "1.2.3.4, 198.51.100.7")])) == "198.51.100.7"
     assert limiter.client_ip(_requete([("x-forwarded-for", "198.51.100.7, 1.2.3.4"), ("x-forwarded-for", "203.0.113.99")])) == "203.0.113.99"
+
+
+@pytest.mark.parametrize("methode", ["GET", "POST", "PUT", "PATCH", "DELETE"])
+def test_cors_autorise_chaque_methode_utilisee_par_le_site(client, methode):
+    reponse = client.options("/pgp", headers={"Origin": "https://app.veilix.test", "Access-Control-Request-Method": methode, "Access-Control-Request-Headers": "content-type,x-veilix-key-id"})
+    assert reponse.status_code == 200
+    assert methode in reponse.headers["access-control-allow-methods"]

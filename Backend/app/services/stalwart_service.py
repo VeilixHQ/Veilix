@@ -501,8 +501,11 @@ def _diagnostic(block: Message) -> str:
     return _masked_diagnostic(_raw_field(block, "Diagnostic-Code"))
 
 
+MAX_FIELD_LENGTH = 1024
+
+
 def _field(block: Message, name: str) -> str:
-    return _unfold(str(block.get(name, "") or ""))
+    return _unfold(_raw_field(block, name)[:MAX_FIELD_LENGTH])
 
 
 def _raw_field(block: Message, name: str) -> str:
@@ -541,7 +544,10 @@ def _returned_headers(message: Message, raw: bytes) -> Message | None:
         head = message_from_bytes(parts[0] + b"\r\n\r\n", policy=policy.default)
         if head.get_content_type() not in RETURNED_TYPES:
             continue
-        return message_from_bytes(_decoded(parts[1], str(head.get("Content-Transfer-Encoding", "") or "")).lstrip(b"\r\n"), policy=policy.default)
+        returned = _decoded(parts[1], str(head.get("Content-Transfer-Encoding", "") or "")).lstrip(b"\r\n")
+        if mime_service.oversized_headers(returned):
+            return None
+        return message_from_bytes(returned, policy=policy.default)
     return None
 
 

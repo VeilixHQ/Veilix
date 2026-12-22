@@ -17,9 +17,11 @@ from app.core import config
 OMITTED_HEADERS = {"message-id", "from", "to", "subject", "date", "mime-version", "content-type", "content-transfer-encoding"}
 MIME_TOKEN = re.compile(r"^[A-Za-z0-9!#$&^_.+-]{1,64}$")
 MAX_PART_DELIMITERS = 10000
+MAX_BOUNDARY_WORK = 8_000_000
+BOUNDARY_PARAMETER = re.compile(rb"(?i)boundary[ \t]*=")
 MAX_STRUCTURED_HEADER_BYTES = 4096
 MAX_STRUCTURED_HEADERS_BYTES = 32 * 1024
-STRUCTURED_HEADER = re.compile(rb"(?im)^(?:content-type|content-disposition|from|subject)[ \t]*+:")
+STRUCTURED_HEADER = re.compile(rb"(?im)^(?:content-type|content-disposition|content-transfer-encoding|content-id|message-id|from|subject)[ \t]*+:")
 LINE_BREAKS = re.compile(r"[\r\n]+")
 CONTENT_ID = re.compile(r"^[!-;=?-~]{1,200}$")
 CALENDAR_METHOD = re.compile(r"^[A-Za-z-]{1,20}$")
@@ -253,7 +255,12 @@ def _field_end(raw: bytes, position: int, limit: int) -> int:
         position = end + 1
 
 
-def _oversized_headers(raw: bytes) -> bool:
+def _unix_lines(raw: bytes) -> bytes:
+    return raw.replace(b"\r\n", b"\n").replace(b"\r", b"\n") if b"\r" in raw else raw
+
+
+def oversized_headers(raw: bytes) -> bool:
+    raw = _unix_lines(raw)
     total = 0
     for match in STRUCTURED_HEADER.finditer(raw):
         length = _field_end(raw, match.end(), match.start() + MAX_STRUCTURED_HEADER_BYTES) - match.start()
@@ -298,9 +305,12 @@ def _encrypted_body(message: Message, raw: bytes) -> tuple[str, str | None, str]
 
 
 def parse_message(raw: bytes) -> ParsedMessage:
-    if raw.count(b"\n--") > MAX_PART_DELIMITERS:
+    lines = _unix_lines(raw)
+    if lines.count(b"\n--") > MAX_PART_DELIMITERS:
         raise Unparseable("trop de parties MIME")
-    if _oversized_headers(raw):
+    if len(BOUNDARY_PARAMETER.findall(lines)) * lines.count(b"\n") > MAX_BOUNDARY_WORK:
+        raise Unparseable("imbrication MIME démesurée")
+    if oversized_headers(lines):
         raise Unparseable("en-têtes MIME démesurés")
     try:
         message = message_from_bytes(raw, policy=policy.default)
@@ -319,3 +329,14 @@ def parse_message(raw: bytes) -> ParsedMessage:
         raise Unparseable("imbrication MIME trop profonde") from None
     except Exception as exc:
         raise Unparseable(f"structure MIME illisible ({type(exc).__name__})") from None
+
+
+BODY_TAG = re.compile(r"<body(?![A-Za-z0-9_-])", re.IGNORECASE)
+
+
+def body_open_end(html: str) -> int | None:
+    opening = BODY_TAG.search(html)
+    if opening is None:
+        return None
+    end = html.find(">", opening.end())
+    return None if end < 0 else end + 1

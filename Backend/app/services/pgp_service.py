@@ -24,7 +24,6 @@ OUTER_HEADERS = ("From", "To", "Subject", "Reply-To", "Date", "Message-Id", "X-V
 HP_OUTER_HEADERS = ("From", "To", "Subject", "Reply-To", "Date", "Message-Id")
 LEGACY_DISPLAY_HEADERS = ("Subject", "From")
 HIDDEN_SUBJECT = "[...]"
-_BODY_TAG = re.compile(r"<body[^>]*>", re.IGNORECASE)
 
 
 def _sequoia():
@@ -185,10 +184,10 @@ def _legacy_display(headers: dict) -> list[str]:
 
 def _with_legacy_html(html: str, lines: list[str]) -> str:
     element = f'<div class="header-protection-legacy-display"><pre>{html_lib.escape(chr(10).join(lines))}</pre></div>'
-    opening = _BODY_TAG.search(html)
-    if opening is None:
+    end = mime_service.body_open_end(html)
+    if end is None:
         return element + html
-    return html[:opening.end()] + element + html[opening.end():]
+    return html[:end] + element + html[end:]
 
 
 def _body(text: str, html: str, legacy: list[str]) -> EmailMessage:

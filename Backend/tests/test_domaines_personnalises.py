@@ -683,3 +683,13 @@ def test_controle_periodique_sans_connexion_tenue_pendant_le_dns(client, dns, do
     finally:
         session.close()
     assert tenues and max(tenues) == 0, tenues
+
+
+def test_ajouts_simultanes_ne_depassent_pas_la_limite(client, dns, domaines_actifs):
+    from concurrent.futures import ThreadPoolExecutor
+
+    cle = inscrire(client, plan="pack")
+    with ThreadPoolExecutor(max_workers=8) as executeur:
+        codes = list(executeur.map(lambda rang: ajouter(client, cle, f"simultane{rang}.fr").status_code, range(8)))
+    assert sorted(codes) == [200] * 3 + [403] * 5
+    assert len(client.get("/domains", headers=entetes(cle)).json()) == 3

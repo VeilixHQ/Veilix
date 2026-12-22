@@ -292,3 +292,135 @@ def test_texte_sans_signature_en_ligne():
     assert privacy.without_signatures(texte) == ("Avant\nCorps\n\nApres", True)
     assert privacy.without_signatures("Bonjour") == ("Bonjour", False)
     assert privacy.without_signatures("x\n-----BEGIN PGP SIGNATURE-----\nsans fin") == ("x\n", True)
+
+
+PDF_CHIFFRES = {
+    "dictionnaire de fin": b"%PDF-1.4\n1 0 obj\n<< /Filter /Standard /V 2 /R 3 >>\nendobj\ntrailer\n<< /Root 2 0 R /Encrypt 1 0 R >>\n%%EOF",
+    "flux de references": b"%PDF-1.7\n5 0 obj\n<< /Type /XRef /Encrypt 1 0 R /Length 4 >>\nstream\n\x00\x01\x02\x03\nendstream\nendobj\n%%EOF",
+    "nom echappe": b"%PDF-1.4\ntrailer\n<< /Root 2 0 R /Enc#72ypt 1 0 R >>\n%%EOF",
+}
+
+
+@pytest.mark.parametrize("nom", sorted(PDF_CHIFFRES))
+def test_pdf_protege_par_mot_de_passe_retire_comme_inverifiable(nom):
+    from app.services import privacy
+
+    retenue, verdict = _nettoyeur().screen(("d.pdf", PDF_CHIFFRES[nom], "application/pdf"), 1)
+    assert retenue is None and verdict == privacy.UNVERIFIABLE
+
+
+def test_archive_dont_une_entree_est_illisible_retiree_comme_inverifiable():
+    from app.services import privacy
+
+    archive = bytearray(_zip({"ok.txt": b"bonjour", "notes.txt": b"x" * 400 + SECRET}))
+    position = archive.find(b"PK\x01\x02", archive.find(b"PK\x01\x02") + 4)
+    archive[position + 16] ^= 1
+    assert ADRESSE_REELLE.encode() not in archive
+    retenue, verdict = _nettoyeur().screen(("a.zip", bytes(archive), "application/zip"), 1)
+    assert retenue is None and verdict == privacy.UNVERIFIABLE
+
+
+def test_archive_tronquee_retiree_comme_inverifiable():
+    from app.services import privacy
+
+    archive = _zip({"notes.txt": b"x" * 400 + SECRET})
+    retenue, verdict = _nettoyeur().screen(("a.zip", archive[: len(archive) - 30], "application/zip"), 1)
+    assert retenue is None and verdict == privacy.UNVERIFIABLE
+
+
+def _docx(corps: str) -> bytes:
+    document = f'<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p>{corps}</w:p></w:body></w:document>'
+    return _zip({"[Content_Types].xml": b"<Types/>", "word/document.xml": document.encode()})
+
+
+def test_adresse_decoupee_entre_deux_segments_word_jamais_transmise():
+    local, domaine = ADRESSE_REELLE.split("@")
+    piece = ("cv.docx", _docx(f"<w:r><w:t>{local}</w:t></w:r><w:r><w:rPr><w:b/></w:rPr><w:t>@{domaine}</w:t></w:r>"), "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+    assert ADRESSE_REELLE.encode() not in zipfile.ZipFile(io.BytesIO(piece[1])).read("word/document.xml")
+    retenue, verdict = _nettoyeur().screen(piece, 1)
+    assert retenue is None and verdict is not None
+
+
+def test_adresse_decoupee_par_des_balises_dans_une_archive_jamais_transmise():
+    local, domaine = ADRESSE_REELLE.split("@")
+    piece = ("pages.zip", _zip({"page.xml": f"<a><b>{local}</b><c>@{domaine}</c></a>".encode()}), "application/zip")
+    retenue, verdict = _nettoyeur().screen(piece, 1)
+    assert retenue is None and verdict is not None
+
+
+def test_document_word_sans_adresse_conserve():
+    piece = ("cv.docx", _docx("<w:r><w:t>Bonjour</w:t></w:r><w:r><w:t> madame</w:t></w:r>"), "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+    retenue, verdict = _nettoyeur().screen(piece, 1)
+    assert retenue is not None and verdict is None
+
+
+def _nettoyeur_idn(adresse: str):
+    from app.services import privacy
+
+    return privacy.Scrubber({adresse: "a1@alias.veilix-tests.fr"}, protected=(adresse,))
+
+
+@pytest.mark.parametrize("stockee, citee", [
+    ("hans@müller-privat.de", "hans@xn--mller-privat-dlb.de"),
+    ("hans@xn--mller-privat-dlb.de", "hans@müller-privat.de"),
+    ("hans@müller-privat.de", "Hans@XN--MLLER-PRIVAT-DLB.DE"),
+])
+def test_adresse_a_domaine_accentue_retiree_sous_ses_deux_formes(stockee, citee):
+    nettoyeur = _nettoyeur_idn(stockee)
+    texte = nettoyeur.text(f"Le 3 mars, <{citee}> a écrit :")
+    assert "mller" not in texte.lower() and "müller" not in texte.lower()
+    assert "a1@alias.veilix-tests.fr" in texte
+    html, repli = nettoyeur.html(f"<p>À : {citee}</p>")
+    assert "mller" not in (html + repli).lower() and "müller" not in (html + repli).lower()
+    assert nettoyeur.content(f"To: {citee}\n".encode()) == b"To: a1@alias.veilix-tests.fr\n"
+
+
+@pytest.mark.parametrize("expediteur, titulaire, attendu", [
+    ("hans@xn--mller-privat-dlb.de", "hans@müller-privat.de", True),
+    ("hans@müller-privat.de", "hans@xn--mller-privat-dlb.de", True),
+    ("alice@example.com", "alice@example.com", True),
+    ("hans@muller-privat.de", "hans@müller-privat.de", False),
+    ("autre@xn--mller-privat-dlb.de", "hans@müller-privat.de", False),
+    ("", "", False),
+])
+def test_titulaire_reconnu_quelle_que_soit_la_forme_de_son_domaine(expediteur, titulaire, attendu):
+    from app.services import inbound_service
+
+    assert inbound_service.same_mailbox(expediteur, titulaire) is attendu
+
+
+@pytest.mark.parametrize("reference", ["cid:part1.AbCd12.EfGh34@example.com", "CID:part1.AbCd12%40example.com", "cid:logo@EXAMPLE.com"])
+def test_reference_d_image_integree_ne_revele_pas_le_domaine_du_titulaire(client_stalwart, stalwart, alias, smtp, reference):
+    transferer(smtp, alias)
+    retour = stalwart.remises[-1].message["Reply-To"]
+    stalwart.vider()
+    brut = message_brut(retour, expediteur=ADRESSE_REELLE, sujet="Re: Facture", texte="Voici le logo.", html=f'<p>Voici le logo.</p><img src="{reference}" alt="logo">')
+    resultats = RESULTATS_OK.replace("exemple.org", "example.com").replace("jean.dupont", "alice")
+    assert livrer(smtp, livraison(retour, brut, resultats=resultats)).code == ACCEPTE
+    [reponse] = stalwart.envoyes_a("jean.dupont@exemple.org")
+    assert b"example.com" not in reponse.brut.lower()
+    assert b"Voici le logo." in reponse.brut
+
+
+def test_references_d_images_integrees_restent_distinctes_et_stables():
+    from app.services import privacy
+
+    html = '<img src="cid:a@example.com"><img src="cid:b@example.com"><img src=cid:a@example.com>'
+    neutre = privacy.neutral_content_ids(html)
+    references = [morceau.split('"')[0].split(">")[0] for morceau in neutre.split("cid:")[1:]]
+    assert "example.com" not in neutre
+    assert references[0] == references[2] != references[1]
+    assert privacy.neutral_content_ids("<p>sans image</p>") == "<p>sans image</p>"
+    assert privacy.neutral_content_ids("") == ""
+
+
+@pytest.mark.parametrize("stockee, citee", [
+    ("x@straße.de", "x@xn--strae-oqa.de"),
+    ("x@xn--strae-oqa.de", "x@straße.de"),
+    ("x@straße.de", "x@STRASSE.de"),
+])
+def test_adresse_a_domaine_en_eszett_retiree_sous_ses_ecritures(stockee, citee):
+    nettoyeur = _nettoyeur_idn(stockee)
+    texte = nettoyeur.text(f"Le 3 mars, <{citee}> a écrit :").lower()
+    assert "stra" not in texte
+    assert "a1@alias.veilix-tests.fr" in texte

@@ -81,7 +81,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=CORS_ORIGINS,
     allow_credentials=False,
-    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Content-Type", "X-Veilix-Key-Id", "X-Client-Source"],
 )
 app.add_middleware(BaseHTTPMiddleware, dispatch=add_security_headers)

@@ -120,6 +120,17 @@ def _unreadable_from(message: InboundMessage) -> bool:
     return message.from_address == ""
 
 
+def same_mailbox(first: str, second: str) -> bool:
+    if not first or not second:
+        return False
+    if first == second:
+        return True
+    first_local, _, first_domain = first.rpartition("@")
+    second_local, _, second_domain = second.rpartition("@")
+    domain = sender_auth.comparable_domain(first_domain)
+    return bool(first_local) and first_local == second_local and bool(domain) and domain == sender_auth.comparable_domain(second_domain)
+
+
 def without_at_sign(value: str) -> str:
     return " ".join(value.replace("@", " at ").split())
 
@@ -155,13 +166,10 @@ def _deliverable(db: Session, alias: Alias | None) -> str | None:
     return destination
 
 
-BODY_OPEN = re.compile(r"<body\b[^>]*>", re.IGNORECASE)
-
-
 def _html_notice(html: str, fragment: str) -> str:
-    found = BODY_OPEN.search(html)
-    if found:
-        return f"{html[:found.end()]}{fragment}{html[found.end():]}"
+    end = mime_service.body_open_end(html)
+    if end is not None:
+        return f"{html[:end]}{fragment}{html[end:]}"
     return f"{fragment}{html}"
 
 
@@ -571,7 +579,7 @@ def _reply(db: Session, token: str, sender: str, message: InboundMessage) -> dic
         return dict(IGNORED)
     alias, correspondent = found
     owner = _deliverable(db, alias)
-    if not owner or sender != owner:
+    if not owner or not same_mailbox(sender, owner):
         logger.warning("Réponse refusée : expéditeur non autorisé.")
         return dict(IGNORED)
     if reply_service.replies_banned(db, owner):
@@ -625,6 +633,7 @@ def _reply(db: Session, token: str, sender: str, message: InboundMessage) -> dic
     html_source, signed_html = privacy.without_signatures(action_service.strip_links(message.html))
     signed = signed or signed_text or signed_html
     html, fallback = scrubber.html(html_source)
+    html = privacy.neutral_content_ids(html)
     dropped = 0 if oversized else max(0, len(message.attachments) - MAX_ATTACHMENTS)
     files = _content(scrubber.text(text) or fallback, html, attachments, data, oversized, dropped)
     if removed or unverifiable:
