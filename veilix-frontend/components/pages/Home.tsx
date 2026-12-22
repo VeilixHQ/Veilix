@@ -38,7 +38,7 @@ export function Home() {
     <div lang={lang}>
       <SiteNav t={t} lang={lang} setLang={setLang} />
       <main id="contenu">
-        <Hero text={h.hero} veil={h.veil} startHref={href} startLabel={startLabel} />
+        <Hero text={h.hero} veil={h.veil} lang={lang} startHref={href} startLabel={startLabel} />
         <HowItWorks text={h.how} signupOpen={signupOpen} startHref={href} />
         <Compare text={h.compare} />
         <Timeline text={h.features} />
