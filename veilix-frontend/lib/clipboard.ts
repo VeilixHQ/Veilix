@@ -5,11 +5,17 @@ export const SECRET_CLIPBOARD_MS = 60 * 1000
 let copied: string | null = null
 let timer: ReturnType<typeof setTimeout> | null = null
 let watching = false
+let overdue = false
 
 function forget(): void {
   copied = null
+  overdue = false
   if (timer) clearTimeout(timer)
   timer = null
+}
+
+function retryClear(): void {
+  if (overdue) void clearCopiedSecret()
 }
 
 function watchOtherCopies(): void {
@@ -17,6 +23,9 @@ function watchOtherCopies(): void {
   watching = true
   document.addEventListener('copy', forget)
   document.addEventListener('cut', forget)
+  window.addEventListener('focus', retryClear)
+  window.addEventListener('pointerup', retryClear)
+  window.addEventListener('keyup', retryClear)
 }
 
 export async function copySecret(value: string): Promise<void> {
@@ -28,11 +37,13 @@ export async function copySecret(value: string): Promise<void> {
 }
 
 export async function clearCopiedSecret(): Promise<void> {
-  if (copied === null) return
-  forget()
+  const target = copied
+  if (target === null) return
   try {
     await navigator.clipboard.writeText('')
+    if (copied === target) forget()
   } catch {
+    if (copied === target) overdue = true
   }
 }
 

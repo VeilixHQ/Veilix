@@ -7,7 +7,7 @@ export const HOME = {
       sub: 'Veilix crée une adresse différente pour chaque site où vous vous inscrivez et relaie les e-mails vers votre boîte habituelle.',
       how: 'Voir le fonctionnement',
       facts: [
-        { k: 'No Logs', v: 'Aucun historique de vos e‑mails\u00a0: contenu et objet effacés dès la remise.' },
+        { k: 'No Logs', v: 'Aucune archive de vos e‑mails\u00a0: contenu et objet effacés dès la remise.' },
         { k: 'No Account', v: 'Ni e‑mail de connexion ni mot de passe\u00a0: une clé créée sur votre appareil vous identifie.' },
         { k: 'Open Source', v: 'Le code du site et du serveur est public, sous licence AGPL‑3.0.' },
       ],
@@ -122,7 +122,7 @@ export const HOME = {
       dropTitle: 'Jamais conservé',
       drop: [
         { k: 'Le contenu de vos e-mails', v: 'Ni le texte, ni les pièces jointes\u00a0: relayés, jamais archivés. Leur copie de secours, chiffrée, est effacée dès la remise.' },
-        { k: 'L’historique de vos messages', v: 'Ni objet, ni liste des e-mails reçus\u00a0: une empreinte anti-doublon, effacée sous 3 jours.' },
+        { k: 'L’objet et la liste de vos messages', v: 'Seules traces\u00a0: une empreinte anti-doublon, effacée sous 3 jours, et les derniers identifiants d’un échange, sous 30 jours.' },
         { k: 'Un mot de passe', v: 'Il n’y en a pas\u00a0: vous vous connectez avec votre clé.' },
         { k: 'Votre adresse IP en clair', v: 'Réduite à une empreinte contre les abus, effacée sous 2 jours.' },
         { k: 'Des cookies de suivi', v: 'Aucun, ni publicitaire ni de mesure d’audience.' },
@@ -173,7 +173,7 @@ export const HOME = {
       sub: 'Veilix creates a different address for every site you sign up to and forwards emails to your usual inbox.',
       how: 'See how it works',
       facts: [
-        { k: 'No Logs', v: 'No history of your emails: content and subject erased once delivered.' },
+        { k: 'No Logs', v: 'No archive of your emails: content and subject erased once delivered.' },
         { k: 'No Account', v: 'No login email, no password: a key created on your device identifies you.' },
         { k: 'Open Source', v: 'The code of the website and the server is public, under the AGPL‑3.0 licence.' },
       ],
@@ -288,7 +288,7 @@ export const HOME = {
       dropTitle: 'Never kept',
       drop: [
         { k: 'The content of your emails', v: 'Neither the text nor the attachments: forwarded, never archived. Their encrypted backup copy is erased once delivered.' },
-        { k: 'The history of your messages', v: 'No subjects, no list of received emails: an anti-duplicate fingerprint, erased within 3 days.' },
+        { k: 'The subject and list of your messages', v: 'The only traces: an anti-duplicate fingerprint, erased within 3 days, and the latest identifiers of an exchange, within 30 days.' },
         { k: 'A password', v: 'There is none: you sign in with your key.' },
         { k: 'Your IP address in clear', v: 'Reduced to a fingerprint against abuse, deleted within 2 days.' },
         { k: 'Tracking cookies', v: 'None, neither for advertising nor for audience measurement.' },

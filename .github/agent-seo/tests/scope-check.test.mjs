@@ -325,6 +325,13 @@ for (const [nom, contenu] of [
   ['lien vers un domaine non autorisé', PAGE('      <a href="https://exemple.invalid/offre">Offre</a>')],
   ['lien sans protocole vers un domaine non autorisé', PAGE('      <a href="//exemple.invalid/offre">Offre</a>')],
   ['lien vers un dépôt GitHub tiers', PAGE('      <a href="https://github.com/inconnu/outil">Outil</a>')],
+  ['constructeur assemblé par des noms', `const a = 'constr'\nconst b = 'uctor'\nconst k = [a, b].join('')\nconst o = {}\no[k][k]('return 1')()\n${PAGE('      <p>x</p>')}`],
+  ['constructeur rangé dans une variable', `const a = 'constr'\nconst b = 'uctor'\nconst k = \`${'${a}${b}'}\`\nconst f = PAGES[k]\nconst PAGES = {}\nf('return 1')\n${PAGE('      <p>x</p>')}`],
+  ['fonction calculée passée en rappel', `const k = 'x'\nconst o = {}\nconst r = ['return 1'].map(o[k])\n${PAGE('      <p>{r.length}</p>')}`],
+  ['fonction calculée reçue en paramètre', `const k = 'x'\nconst o = {}\nfunction lancer(h: (s: string) => void) {\n  h('return 1')\n}\nlancer(o[k])\n${PAGE('      <p>x</p>')}`],
+  ['méthode autorisée remplacée', `const k = 'x'\nconst o = {}\nconst p = { map: o[k] }\np.map('return 1')\n${PAGE('      <p>x</p>')}`],
+  ['fonction réaffectée', `const k = 'x'\nconst o = {}\nlet f = () => 1\nf = o[k]\nf('return 1')\n${PAGE('      <p>x</p>')}`],
+  ['classe héritée d’un accès calculé', `const k = 'x'\nconst o = {}\nclass C extends o[k] {}\n${PAGE('      <p>x</p>')}`],
   ['import.meta', `const u = import.meta.url\n${PAGE('      <p>{u}</p>')}`],
 ]) {
   test(`le contournement syntaxique (${nom}) est refusé`, () => {
@@ -429,6 +436,33 @@ test('un extrait du brief recopié dans le résumé de la demande de fusion est 
   })
   assert.equal(code, 1, sortie)
   assert.match(sortie, /extrait du brief/)
+})
+
+const PAGE_SIMPLE = 'export default function Page() {\n  return <h1>Guide</h1>\n}\n'
+
+for (const [nom, resume] of [
+  ['lien non autorisé', 'SEO : guide\n- voir https://exemple.invalid/offre'],
+  ['lien sans protocole', 'SEO : guide\n- voir www.exemple.invalid'],
+  ['mention', 'SEO : guide\n- relecture par @quelquun'],
+  ['fermeture de ticket', 'SEO : guide\n- Closes #12'],
+  ['ticket d’un autre dépôt', 'SEO : guide\n- voir exemple/depot#3'],
+  ['saut des contrôles', 'SEO : guide [skip ci]\n- page'],
+  ['saut des contrôles en pied', 'SEO : guide\n- page\n\nskip-checks: true'],
+  ['affirmation interdite', 'SEO : guide\n- service zéro connaissance'],
+  ['signature', 'SEO : guide\n- Generated with un outil'],
+  ['balise HTML', 'SEO : guide\n<details>caché</details>'],
+]) {
+  test(`un résumé avec ${nom} est refusé`, () => {
+    const { code, sortie } = controler({ 'veilix-frontend/app/guide/page.tsx': PAGE_SIMPLE, '.agent-seo/summary.md': `${resume}\n` })
+    assert.equal(code, 1, sortie)
+    assert.match(sortie, /résumé/)
+  })
+}
+
+test('un résumé ordinaire est accepté', () => {
+  const resume = 'SEO : guide des alias e-mail\n- ajout de la page /guide, requête « alias email gratuit »\n- lien vers https://www.cnil.fr/fr et contact@veilix.fr\n'
+  const { code, sortie } = controler({ 'veilix-frontend/app/guide/page.tsx': PAGE_SIMPLE, '.agent-seo/summary.md': resume })
+  assert.equal(code, 0, sortie)
 })
 
 test('un mot-clé court du brief reste utilisable dans une page', () => {

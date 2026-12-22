@@ -33,6 +33,13 @@ async function setIdentity(page: Page, keyId: string | null) {
   }), keyId)
 }
 
+async function closeReview(page: Page) {
+  const review = page.getByRole('dialog', { name: 'Vérifiez ce qui reste rattaché à votre compte' })
+  await expect(review).toBeVisible()
+  await review.getByRole('button', { name: 'J’ai vérifié' }).click()
+  await expect(review).toBeHidden()
+}
+
 function verifyAssertion(stored: StoredPasskey, body: Record<string, string>, challenges: Set<string>, origin: string): string | null {
   const clientDataRaw = fromB64(body.client_data_json ?? '')
   const clientData = JSON.parse(clientDataRaw.toString('utf8') || '{}')
@@ -79,6 +86,7 @@ test('renouveler la clé remplace la clé du navigateur et impose un nouveau moy
   await recovery.getByText('J’ai noté ces 12 mots en lieu sûr.').click()
   await finish.click()
   await expect(recovery).toBeHidden()
+  await closeReview(page)
 
   await page.getByRole('button', { name: 'Afficher ma clé' }).click()
   await expect(page.getByText(newKeyId)).toBeVisible()
@@ -198,6 +206,87 @@ test('sur un appareil partagé, l’inactivité ne fait pas perdre la nouvelle c
   expect((await storedKeyIds(page)).tab).toBe(newKeyId)
 })
 
+test('sur un appareil partagé, la phrase se masque après 15 minutes sans geste et la session finit par se fermer', async ({ page, api }) => {
+  void api
+  await page.clock.install()
+  await signInShared(page)
+  await page.goto('/settings?onglet=securite')
+  await page.getByRole('button', { name: 'Renouveler ma clé' }).click()
+  await page.getByRole('button', { name: 'Renouveler', exact: true }).click()
+  const recovery = page.getByRole('dialog', { name: 'Créez un nouveau moyen de récupération' })
+  await expect(recovery).toContainText('sans aucun geste pendant une heure, la session se ferme')
+  await recovery.getByRole('button', { name: 'Afficher ma nouvelle phrase de 12 mots' }).click()
+  await expect(recovery.getByRole('listitem')).toHaveCount(12)
+  await page.clock.runFor(16 * 60 * 1000)
+  const reveal = recovery.getByRole('button', { name: 'Cliquez pour afficher les 12 mots' })
+  await expect(reveal).toBeVisible()
+  await expect(recovery.getByRole('listitem')).toHaveCount(0)
+  await reveal.click()
+  await expect(recovery.getByRole('listitem')).toHaveCount(12)
+  await page.clock.runFor(50 * 60 * 1000)
+  await expect(page.getByRole('heading', { name: 'Session expirée' })).toHaveCount(0)
+  await page.clock.runFor(12 * 60 * 1000)
+  await expect(page.getByRole('heading', { name: 'Session expirée' })).toBeVisible()
+  await expect(page.locator('.seed__word')).toHaveCount(0)
+  expect((await storedKeyIds(page)).tab).toBeNull()
+})
+
+test('après un renouvellement, les boîtes et la clé PGP rattachées se vérifient et se retirent', async ({ page, api, pageErrors }) => {
+  void api
+  let mailboxes = [
+    { id: 'd1', email: 'camille@exemple.fr', verified: true, is_default: true, aliases: 2, created_at: null },
+    { id: 'd2', email: 'inconnue@exemple.fr', verified: true, is_default: false, aliases: 0, created_at: null },
+  ]
+  let pgp = { configured: true, enabled: true, protect_headers: true, fingerprint: 'abcd1234abcd1234', user_ids: ['Inconnu <inconnu@exemple.fr>'], expires_at: null as string | null }
+  await page.route(url => url.origin === API_ORIGIN && /^\/(destinations|pgp)/.test(url.pathname), route => {
+    const request = route.request()
+    if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS })
+    const path = new URL(request.url()).pathname
+    if (request.method() === 'DELETE' && path === '/destinations/d2') mailboxes = mailboxes.filter(item => item.id !== 'd2')
+    if (request.method() === 'DELETE' && path === '/pgp') pgp = { ...pgp, configured: false, fingerprint: null as unknown as string, user_ids: [] }
+    return route.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify(path === '/pgp' ? pgp : mailboxes) })
+  })
+  await signIn(page)
+  await page.goto('/settings?onglet=securite')
+  await page.getByRole('button', { name: 'Renouveler ma clé' }).click()
+  await page.getByRole('button', { name: 'Renouveler', exact: true }).click()
+  const recovery = page.getByRole('dialog', { name: 'Créez un nouveau moyen de récupération' })
+  await recovery.getByRole('button', { name: 'Afficher ma nouvelle phrase de 12 mots' }).click()
+  await recovery.getByText('J’ai noté ces 12 mots en lieu sûr.').click()
+  await recovery.getByRole('button', { name: 'Terminer' }).click()
+
+  const review = page.getByRole('dialog', { name: 'Vérifiez ce qui reste rattaché à votre compte' })
+  const used = review.getByRole('listitem').filter({ hasText: 'camille@exemple.fr' })
+  await expect(used).toContainText(/Utilisée par 2 alias/)
+  await expect(used.getByRole('link', { name: 'Voir mes alias' })).toHaveAttribute('href', '/dashboard')
+  await expect(used.getByRole('button', { name: 'Retirer' })).toHaveCount(0)
+  await review.getByRole('listitem').filter({ hasText: 'inconnue@exemple.fr' }).getByRole('button', { name: 'Retirer' }).click()
+  await page.getByRole('alertdialog', { name: /^Retirer cette boîte de réception/ }).getByRole('button', { name: 'Retirer la boîte' }).click()
+  await expect(review.getByText('inconnue@exemple.fr')).toHaveCount(0)
+  await expect(review).toContainText('Inconnu <inconnu@exemple.fr>')
+  await review.getByRole('button', { name: 'Retirer la clé' }).click()
+  await page.getByRole('alertdialog', { name: /^Retirer la clé PGP/ }).getByRole('button', { name: 'Retirer la clé' }).click()
+  await expect(review.getByText('Aucune clé PGP.')).toBeVisible()
+  await closeReview(page)
+  expect(pageErrors).toEqual([])
+})
+
+test('après un renouvellement, une panne de chargement propose de réessayer', async ({ page, api }) => {
+  await signIn(page)
+  await page.goto('/settings?onglet=securite')
+  await page.getByRole('button', { name: 'Renouveler ma clé' }).click()
+  await page.getByRole('button', { name: 'Renouveler', exact: true }).click()
+  const recovery = page.getByRole('dialog', { name: 'Créez un nouveau moyen de récupération' })
+  await recovery.getByRole('button', { name: 'Afficher ma nouvelle phrase de 12 mots' }).click()
+  await recovery.getByText('J’ai noté ces 12 mots en lieu sûr.').click()
+  api.failures.set('/destinations', 1)
+  await recovery.getByRole('button', { name: 'Terminer' }).click()
+  const review = page.getByRole('dialog', { name: 'Vérifiez ce qui reste rattaché à votre compte' })
+  await expect(review.getByRole('alert')).toContainText('Impossible de charger')
+  await review.getByRole('button', { name: 'Réessayer' }).click()
+  await expect(review.getByText('camille@exemple.fr')).toBeVisible()
+})
+
 test('un échec du renouvellement garde la clé actuelle', async ({ page, api, pageErrors }) => {
   await signIn(page)
   api.failures.set('/key/rotate', 1)
@@ -243,6 +332,7 @@ test('quitter la page pendant le renouvellement demande confirmation, jusqu’au
   await recovery.getByText('J’ai noté ces 12 mots en lieu sûr.').click()
   await recovery.getByRole('button', { name: 'Terminer' }).click()
   await expect(recovery).toBeHidden()
+  await closeReview(page)
   expect(await leavingIsGuarded(page)).toBe(false)
   expect(pageErrors).toEqual([])
 })
@@ -485,7 +575,7 @@ test('à l’inscription, un fichier téléchargé puis une passkey créée rest
   expect(pageErrors).toEqual([])
 })
 
-async function servePasskeys(page: Page, unlockStatus = 200) {
+async function servePasskeys(page: Page, unlockStatus = 200, unlockDetail = 'RECOVERY_UNKNOWN') {
   const state: { stored: StoredPasskey | null; challenges: number } = { stored: null, challenges: 0 }
   const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }
   await page.route(`${API_ORIGIN}/**`, async route => {
@@ -501,7 +591,7 @@ async function servePasskeys(page: Page, unlockStatus = 200) {
       state.challenges += 1
       return json(200, { challenge: randomBytes(32).toString('base64url'), expires_in: 300 })
     }
-    if (path === '/recovery/unlock') return unlockStatus === 200 ? json(200, { kind: 'passkey', sealed_secret: state.stored?.sealed_secret }) : json(unlockStatus, { detail: 'RECOVERY_UNKNOWN' })
+    if (path === '/recovery/unlock') return unlockStatus === 200 ? json(200, { kind: 'passkey', sealed_secret: state.stored?.sealed_secret }) : json(unlockStatus, { detail: unlockDetail })
     if (path === '/key/verify') return json(200, { exists: true, plan: 'pro', status: 'active' })
     return route.fallback()
   })
@@ -591,3 +681,30 @@ test('la restauration prépare le challenge dès l’affichage et signale une pa
   await expect.poll(() => state.challenges).toBe(2)
   expect(pageErrors.filter(message => !/404/.test(message))).toEqual([])
 })
+
+for (const cas of [
+  { nom: 'le navigateur ne transmet pas le secret PRF', sansPrf: true, statut: 200, message: 'Ce navigateur ne transmet pas le secret de chiffrement de la passkey' },
+  { nom: 'une erreur 404 ne vient pas du compte', sansPrf: false, statut: 404, message: 'Serveur inaccessible' },
+]) {
+  test(`une passkey valable n’est pas signalée comme inconnue quand ${cas.nom}`, async ({ page, api }) => {
+    void api
+    await page.addInitScript(() => {
+      const signals: unknown[] = []
+      Object.assign(window, { passkeySignals: signals })
+      Object.defineProperty(PublicKeyCredential, 'signalUnknownCredential', { value: async (options: unknown) => { signals.push(options) }, configurable: true })
+    })
+    await addAuthenticator(page)
+    await signIn(page)
+    await setIdentity(page, FULL_KEY_ID)
+    await servePasskeys(page, cas.statut, 'Not Found')
+    await page.goto('/settings?onglet=securite')
+    await page.getByRole('button', { name: 'Ajouter une passkey' }).click()
+    await expect(page.getByText('Passkey ajoutée')).toBeVisible()
+    await setIdentity(page, null)
+    if (cas.sansPrf) await page.addInitScript(() => { PublicKeyCredential.prototype.getClientExtensionResults = () => ({}) })
+    await page.goto('/access?mode=restore')
+    await page.getByRole('button', { name: 'Avec ma passkey' }).click()
+    await expect(page.getByText(cas.message)).toBeVisible()
+    expect(await page.evaluate(() => (window as unknown as { passkeySignals: unknown[] }).passkeySignals)).toEqual([])
+  })
+}

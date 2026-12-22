@@ -36,6 +36,32 @@
       "reason": "fonction annoncée comme à venir"
     }
   ],
+  "resume_interdit": [
+    {
+      "id": "mention",
+      "pattern": "(^|[^\\p{L}\\p{N}.])@[a-z0-9][a-z0-9-]*"
+    },
+    {
+      "id": "reference_de_ticket",
+      "pattern": "(^|[^&\\p{L}\\p{N}])([\\w.-]+/[\\w.-]+)?#\\d+|\\bgh-\\d+"
+    },
+    {
+      "id": "fermeture_de_ticket",
+      "pattern": "\\b(close[sd]?|fix(e[sd])?|resolve[sd]?)\\s*:?\\s+(#|https?:|[\\w.-]+/[\\w.-]+#)"
+    },
+    {
+      "id": "saut_des_controles",
+      "pattern": "\\[\\s*(skip ci|ci skip|no ci|skip actions|actions skip)\\s*\\]|\\bskip checks\\s*:"
+    },
+    {
+      "id": "lien_sans_protocole",
+      "pattern": "(?<!/)\\bwww\\."
+    },
+    {
+      "id": "balise_html",
+      "pattern": "<\\s*[/!a-z]"
+    }
+  ],
   "signatures": [
     "(généré|rédigé|écrit|créé|produit)e?s? (par|avec|grâce à) (claude|anthropic|chatgpt|une ia|l.ia|une intelligence artificielle)",
     "co[- ]authored[- ]by",

@@ -245,6 +245,32 @@ test('pendant l’avertissement d’inactivité, bouger la souris ne prolonge pa
   expect(await storedKeyIds(page)).toEqual({ indexedDb: null, tab: null })
 })
 
+test('sur un appareil partagé, la recherche du tableau de bord ne reste pas dans l’adresse', async ({ page, api }) => {
+  void api
+  await signInShared(page)
+  await page.goto('/dashboard?q=banque')
+  const search = page.getByRole('searchbox', { name: /Filtrer/ })
+  await expect(page).toHaveURL(/\/dashboard$/)
+  await search.fill('assurance')
+  await page.getByRole('group', { name: 'Statut des alias' }).getByRole('button', { name: /Désactivés/ }).click()
+  await expect(page).toHaveURL(/\/dashboard\?statut=disabled$/)
+})
+
+test('sur un appareil personnel, la recherche reste dans l’adresse et disparaît à la déconnexion', async ({ page, context, api }) => {
+  void api
+  await signIn(page)
+  await page.goto('/dashboard')
+  await page.getByRole('searchbox', { name: /Filtrer/ }).fill('banque')
+  await expect(page).toHaveURL(/q=banque/)
+  const other = await context.newPage()
+  await other.goto('/dashboard')
+  await other.getByRole('button', { name: 'Mon compte' }).click()
+  await other.getByRole('menuitem', { name: 'Se déconnecter' }).click()
+  await other.getByRole('button', { name: /me déconnecter/ }).click()
+  await expect(page.getByRole('heading', { name: 'Vous êtes déconnecté' })).toBeVisible()
+  await expect(page).not.toHaveURL(/q=/)
+})
+
 test('sur un appareil partagé, le tableau de bord expiré ne garde aucun alias dans la page', async ({ page, api }) => {
   void api
   await page.clock.install()

@@ -3,7 +3,7 @@
   "title": "Système anti-spam : quelle solution pour ne plus recevoir de spam",
   "description": "Comment marche un système anti-spam, quelle solution choisir pour une boîte mail personnelle et la méthode en 4 étapes pour bloquer les spams à la source.",
   "published": "2026-11-28",
-  "updated": "2026-12-21",
+  "updated": "2026-12-22",
   "category": "guide",
   "summary": "Un système anti-spam trie les messages selon l’authentification de l’expéditeur, son contenu et sa réputation. Pour une boîte mail personnelle, la meilleure solution combine le filtre de votre messagerie, le signalement sur Signal Spam et un alias différent par site, que vous coupez dès qu’il reçoit du spam.",
   "sections": [
@@ -37,7 +37,7 @@
     },
     {
       "heading": "4. Couper le spam à la source avec un alias par site",
-      "body": "La solution durable est de ne plus donner votre adresse personnelle. Avec un [alias email](/alias-email-anonyme), chaque site reçoit une adresse différente qui relaie les messages vers votre boîte.\n\n- Un alias reçoit du spam ? **Désactivez-le** : plus aucun message ne vous parvient, votre adresse personnelle reste intacte.\n- Un seul expéditeur pose problème ? **Bloquez-le**, par adresse ou par domaine entier, sans couper l’alias.\n- Vous voyez **quel site** a laissé fuiter ou revendu votre adresse, puisque chaque alias lui est propre.\n\nVeilix ajoute son propre filtre devant vos alias : les messages probablement indésirables sont **bloqués par défaut**, ceux dont l’expéditeur est usurpé (échec SPF, DKIM ou DMARC) sont **refusés**, et chaque message bloqué est compté dans les statistiques de l’alias. Si vous préférez tout recevoir, une option laisse passer le spam probable avec la mention « [Spam ?] » dans l’objet.\n\nPour un usage ponctuel, une adresse jetable peut suffire : la page [email jetable ou alias](/email-jetable) compare les deux approches."
+      "body": "La solution durable est de ne plus donner votre adresse personnelle. Avec un [alias email](/alias-email-anonyme), chaque site reçoit une adresse différente qui relaie les messages vers votre boîte.\n\n- Un alias reçoit du spam ? **Désactivez-le** : plus aucun message ne vous parvient, votre adresse personnelle reste intacte.\n- Un seul expéditeur pose problème ? **Bloquez-le**, par adresse ou par domaine entier, sans couper l’alias.\n- Vous voyez **quel site** a laissé fuiter ou revendu votre adresse, puisque chaque alias lui est propre.\n\nVeilix ajoute son propre filtre devant vos alias : les messages probablement indésirables sont **bloqués par défaut**, ceux dont l’expéditeur est manifestement usurpé, ou que son domaine demande de rejeter (politique DMARC « reject »), sont **refusés**, et chaque message bloqué est compté dans les statistiques de l’alias. Un message dont l’expéditeur ne peut pas être vérifié, sans être manifestement faux, vous parvient avec la mention « [Expéditeur non vérifié] » dans l’objet. Si vous préférez recevoir aussi le spam probable, une option le laisse passer avec la mention « [Spam ?] » dans l’objet.\n\nPour un usage ponctuel, une adresse jetable peut suffire : la page [email jetable ou alias](/email-jetable) compare les deux approches."
     },
     {
       "heading": "Et les SMS indésirables ?",

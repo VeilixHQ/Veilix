@@ -1,6 +1,6 @@
 'use client'
 import { useEffect, useRef, useState, useCallback } from 'react'
-import { clearTabIdentity, forgetIdentity, getDeviceMode, onSessionChange, recordActivity, sharedIdleRemainingMs, sharedSessionHeld } from '@/lib/crypto'
+import { clearTabIdentity, forgetIdentity, getDeviceMode, onSessionChange, recordActivity, recordGesture, sharedIdleRemainingMs, sharedSessionHeld } from '@/lib/crypto'
 import { clearCopiedSecret } from '@/lib/clipboard'
 
 const COUNTDOWN_S = 30
@@ -91,6 +91,7 @@ export function useInactivityTimeout({ shared, onExpire }: Options = {}) {
 
   const share = useCallback((force: boolean) => {
     const now = Date.now()
+    recordGesture()
     if (!force && now - lastSharedActivity.current < ACTIVITY_SHARE_INTERVAL_MS) return
     lastSharedActivity.current = now
     recordActivity()

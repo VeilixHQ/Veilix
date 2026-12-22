@@ -38,4 +38,4 @@ Tu travailles dans le dossier veilix-frontend (Next.js App Router). Tu modifies 
 ## Fin de passage
 Écris dans `.agent-seo/summary.md` (à la racine du dépôt) :
 - première ligne : un titre de commit court en français, sans ponctuation finale, au format « SEO : … » ;
-- puis la liste des changements et la requête ciblée.
+- puis la liste des changements et la requête ciblée, sans mention (@…), sans numéro de ticket (#…), sans balise HTML et sans lien hors des domaines autorisés : sinon le contrôle échoue.

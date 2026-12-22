@@ -9,8 +9,10 @@ import type { Lang } from '@/lib/translations'
 import { Button, Checkbox, Dialog, Notice } from '@/components/ui'
 import { useConfirm } from '@/components/app/Confirm'
 import { RecoveryPhrase } from '@/components/app/RecoveryPhrase'
+import { useIdleConcealed } from '@/hooks/useIdleConcealed'
+import { RotationReview } from './RotationReview'
 
-type Step = 'idle' | 'confirm' | 'checking' | 'recovery' | 'phrase'
+type Step = 'idle' | 'confirm' | 'checking' | 'recovery' | 'phrase' | 'review'
 type Outcome = 'accepted' | 'rejected' | 'unknown'
 
 const RECHECK_DELAYS_MS = [2000, 4000, 8000, 15000, 30000]
@@ -34,6 +36,10 @@ async function outcomeOf(next: string, previous: string | null): Promise<Outcome
   if (created === true) return 'accepted'
   if (created === false && previous && (await existsOrUnknown(previous)) === true) return 'rejected'
   return 'unknown'
+}
+
+function getSharedNotice(unfinished: boolean, text: string) {
+  return unfinished && getDeviceMode() === 'shared' ? <p className="set-desc set-desc--flush">{text}</p> : null
 }
 
 function explicitRefusal(error: unknown) {
@@ -60,6 +66,8 @@ export function KeyRotationPanel({ lang, onToast, onRotated, onRecoveryCreated }
   const pending = useRef<{ next: VeilixIdentity; previous: string | null } | null>(null)
   const [confirm, confirmation] = useConfirm(lang)
   const unfinished = busy || step === 'checking' || step === 'recovery' || step === 'phrase'
+  const [concealed, reveal] = useIdleConcealed(step === 'checking' || step === 'phrase')
+  const sharedNotice = getSharedNotice(unfinished, t.rotateSharedLimit)
 
   useEffect(() => {
     if (!unfinished) return
@@ -158,7 +166,7 @@ export function KeyRotationPanel({ lang, onToast, onRotated, onRecoveryCreated }
   }
 
   function finish() {
-    setStep('idle')
+    setStep('review')
     setIdentity(null)
     setNoted(false)
     onRecoveryCreated()
@@ -254,10 +262,13 @@ export function KeyRotationPanel({ lang, onToast, onRotated, onRecoveryCreated }
             phrase={identity.seedPhrase}
             lang={lang}
             shared={getDeviceMode() === 'shared'}
+            concealed={concealed}
+            onReveal={reveal}
             onCopied={message => onToast(message, 'success')}
             onCopyFailed={message => onToast(message, 'error')}
           />
         )}
+        {sharedNotice}
         {attempt > 0 && <p className="set-desc set-desc--flush" role="status">{t.rotateCheckRetry}</p>}
       </Dialog>
 
@@ -280,10 +291,13 @@ export function KeyRotationPanel({ lang, onToast, onRotated, onRecoveryCreated }
                 phrase={identity.seedPhrase}
                 lang={lang}
                 shared={getDeviceMode() === 'shared'}
+                concealed={concealed}
+                onReveal={reveal}
                 onCopied={message => onToast(message, 'success')}
                 onCopyFailed={message => onToast(message, 'error')}
               />
             )}
+            {sharedNotice}
             <Checkbox checked={noted} onChange={e => setNoted(e.target.checked)}>{t.newPhraseNoted}</Checkbox>
           </div>
         ) : (
@@ -292,9 +306,11 @@ export function KeyRotationPanel({ lang, onToast, onRotated, onRecoveryCreated }
             <Button variant="secondary" size="md" action="download" block onClick={addFile} disabled={busy}>{t.newRecoveryFile}</Button>
             <Button variant="secondary" size="md" action="reveal" block onClick={() => setStep('phrase')} disabled={busy}>{t.newRecoveryPhrase}</Button>
             {!canPasskey && <p className="set-muted">{t.newRecoveryNoPasskey}</p>}
+            {sharedNotice}
           </div>
         )}
       </Dialog>
+      {step === 'review' && <RotationReview lang={lang} onToast={onToast} onClose={() => setStep('idle')} />}
       {confirmation}
     </section>
   )

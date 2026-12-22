@@ -104,12 +104,9 @@ test('l’absence d’e-mail ne vise que la connexion', () => {
   expect(texts).toContain('No login email, no password')
 })
 
-test('la page Transparence liste les plaintes sur les réponses et les alias supprimés', async ({ page, api }) => {
+test('la page Transparence liste les alias supprimés d’un domaine', async ({ page, api }) => {
   void api
   await page.goto('/transparence')
-  const complaints = page.locator('#donnees ~ * tr', { hasText: 'Domaines qui signalent vos réponses' })
-  await expect(complaints).toContainText('Empreinte HMAC du domaine du correspondant')
-  await expect(complaints).toContainText('suppression du compte')
   const deleted = page.locator('#donnees ~ * tr', { hasText: 'Alias supprimés d’un domaine personnalisé' })
   await expect(deleted).toContainText('Empreinte HMAC de l’adresse de l’alias')
   await expect(deleted).toContainText('suppression du domaine ou du compte')
@@ -154,6 +151,17 @@ test('les sauvegardes sont décrites telles qu’elles sont faites : toutes les 
   const backups = page.locator('#donnees + * tr', { hasText: 'Sauvegardes chiffrées' })
   await expect(backups).toContainText('toutes les heures')
   await expect(backups).toContainText('15 jours au plus')
+  expect(read('deploy/backup/backup.sh')).toContain('tant que la nouvelle échoue')
+  await expect(backups).toContainText('sa dernière copie valable, chiffrée, est gardée jusqu’à la reprise des sauvegardes')
+  await page.goto('/en/transparency')
+  await expect(page.getByRole('row', { name: /^Encrypted backups/ })).toContainText('its last valid copy, encrypted, is kept until backups resume')
+  expect(read('README.md')).toContain("sa dernière copie valable, chiffrée, est gardée jusqu'à la reprise des sauvegardes")
+  expect(read('README.en.md')).toContain('its last valid copy, encrypted, is kept until backups resume')
+  for (const prefix of ['6.', '7.']) {
+    const section = (lang: 'fr' | 'en') => PT[lang].confidentialite.sections.find(item => item.title.startsWith(prefix))?.content ?? ''
+    expect(section('fr'), prefix).toContain('gardée jusqu’à la reprise des sauvegardes')
+    expect(section('en'), prefix).toContain('kept until backups resume')
+  }
 
   const retention = (lang: 'fr' | 'en') => PT[lang].confidentialite.sections.find(section => section.title.startsWith('7.'))?.content ?? ''
   const hosting = (lang: 'fr' | 'en') => PT[lang].confidentialite.sections.find(section => section.title.startsWith('6.'))?.content ?? ''
@@ -195,19 +203,19 @@ test('le README décrit quand chaque suite de tests tourne', () => {
   expect(read('README.en.md')).toContain('that change `veilix-frontend/`')
 })
 
-test('la file d’attente et les empreintes gardées après une suppression pour plaintes sont annoncées', async ({ page, api }) => {
+test('la file d’attente et les empreintes gardées après la suppression d’un compte suspendu sont annoncées', async ({ page, api }) => {
   void api
   const text = await mainText(page, '/transparence')
   expect(text).not.toContain('3 jours au plus')
   expect(text).toContain('2 jours au plus')
-  const kept = page.locator('#donnees + * tr', { hasText: 'Destinations d’un compte suspendu pour plaintes' })
+  const kept = page.locator('#donnees + * tr', { hasText: 'Destinations d’un compte suspendu pour abus' })
   await expect(kept).toContainText('Empreinte HMAC')
   await expect(kept).toContainText('suppression de compte')
   await expect(kept).toContainText('Sans limite, effaçable sur demande')
   const retention = (lang: 'fr' | 'en') => PT[lang].confidentialite.sections.find(section => section.title.startsWith('7.'))?.content ?? ''
-  expect(retention('fr')).toContain('suspendu pour plaintes')
+  expect(retention('fr')).toContain('suspendu pour abus')
   expect(retention('fr')).toContain('empreinte HMAC de ses adresses de destination')
-  expect(retention('en')).toContain('suspended for complaints')
+  expect(retention('en')).toContain('suspended for abuse')
   expect(retention('en')).toContain('HMAC fingerprint of its destination addresses')
 })
 
@@ -281,10 +289,11 @@ test('les expéditeurs gardés pour la réponse n’ont aucune date, comme dans 
   expect(upgrade).toContain('op.drop_column("reply_routes", "created_at")')
   expect(upgrade).toContain('op.drop_column("alias_senders", "first_seen_at")')
   for (const model of ['Backend/app/models/reply_route.py', 'Backend/app/models/alias_sender.py']) {
-    expect(read(model), model).not.toMatch(/DateTime|Date\b|_at\s*=/)
+    const dated = read(model).split('\n').filter(line => /DateTime|Date\b|_at\s*=/.test(line) && !/^from |^import |^\s+thread_/.test(line))
+    expect(dated, model).toEqual([])
   }
-  expect(read('README.md')).toContain("seule l'adresse chiffrée de chaque expéditeur authentifié est gardée, sans date")
-  expect(read('README.en.md')).toContain('only the encrypted address of each authenticated sender is kept, with no date')
+  expect(read('README.md')).toContain("l'adresse chiffrée de chaque expéditeur authentifié est gardée, sans date")
+  expect(read('README.en.md')).toContain('the encrypted address of each authenticated sender is kept, with no date')
   const transparence = read('veilix-frontend/lib/content/transparence.tsx')
   expect(transparence).toContain('Adresse chiffrée de chaque expéditeur authentifié, sans date')
   expect(transparence).toContain('Empreinte HMAC du domaine, jamais l’adresse, sans date')
@@ -306,6 +315,37 @@ test('les durées annoncées pour les empreintes et les compteurs suivent le cod
   expect(counters).toHaveLength(3)
   expect(home).toContain('Trois compteurs par alias')
   expect(home).toContain('Three counters per alias')
+})
+
+test('les identifiants gardés pour le fil d’un échange sont annoncés comme dans le code', async ({ page, api }) => {
+  void api
+  const replies = read('Backend/app/services/reply_service.py')
+  expect(replies).toMatch(/^THREAD_DEPTH = 10$/m)
+  expect(replies).toContain('context=REPLY_THREAD')
+  expect(read('README.md')).toContain('ils sont effacés 30 jours après ce message et figurent dans l\'export du compte')
+  expect(read('README.en.md')).toContain('they are erased 30 days after that message and are included in the account export')
+  const texts = PUBLIC_SOURCES.map(read).join('\n')
+  expect(texts).not.toMatch(/aucun historique|sans historique|pas d.historique|no (message |email )?history/i)
+  for (const [path, label] of [['/transparence', 'Message-ID'], ['/en/transparency', 'Message-ID'], ['/confidentialite', 'Message-ID']]) {
+    const text = await mainText(page, path)
+    expect(text, path).toContain(label)
+    expect(text, path).toMatch(/30 (jours|days)/)
+  }
+})
+
+test('les plaintes, le TLS et les refus sont annoncés comme dans le code', () => {
+  const abuse = read('veilix-frontend/lib/content/politique-anti-abus.tsx')
+  expect(abuse).toContain('sont lus à la main')
+  expect(abuse).toContain('are read by hand')
+  const privacy = read('veilix-frontend/lib/translations-pages.ts')
+  expect(privacy).not.toMatch(/TLS de toutes les communications|TLS encryption of all communications|signature vérifiée de chaque message|verified signature on every message/)
+  expect(privacy).toContain('sans pouvoir être imposé')
+  expect(privacy).toContain('cannot be enforced')
+  expect(read('veilix-frontend/content/blog/arreter-le-spam.json')).not.toContain('(échec SPF, DKIM ou DMARC) sont **refusés**')
+  expect(read('veilix-frontend/content/blog-en/stop-spam-emails.json')).not.toContain('(SPF, DKIM or DMARC failure) are **refused**')
+  const access = read('veilix-frontend/app/access/page.tsx')
+  expect(access).not.toMatch(/ne reçoit qu.un bloc chiffré|only receives an encrypted blob|Rien ne quitte votre navigateur/)
+  expect(access).toContain('et une empreinte de votre clé')
 })
 
 test('le code public est annoncé pour le service, pas pour tout le serveur', () => {

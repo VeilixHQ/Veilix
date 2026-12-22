@@ -59,7 +59,7 @@ export const T = {
       unreachable: 'Serveur inaccessible. Réessayez plus tard.',
     },
     access: {
-      badge: 'Sans compte, sans historique d’e-mails',
+      badge: 'Sans compte, sans archive d’e-mails',
       title: 'Accédez à Veilix',
       subtitle: 'Sans e-mail de connexion ni mot de passe\u00a0: une clé générée dans votre navigateur, qui vous appartient.',
       generateBtn: 'Générer ma clé',
@@ -291,7 +291,7 @@ export const T = {
       unreachable: 'Server unreachable. Try again later.',
     },
     access: {
-      badge: 'No account, no email history',
+      badge: 'No account, no email archive',
       title: 'Access Veilix',
       subtitle: 'No login email, no password: a key generated in your browser that belongs to you.',
       generateBtn: 'Generate my key',
