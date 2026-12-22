@@ -91,8 +91,41 @@ commit proprietaire "$allowed_fpr" "signé de nouveau"
 echo local >> "$tmp/serveur/fichier"
 if pull UPDATE_PULL=true "$signed"; then fail "code tiré sur un arbre modifié"; fi
 git -C "$tmp/serveur" checkout -q -- fichier
-pull UPDATE_PULL=true "$signed" || fail "historique avec des commits intermédiaires non signés refusé alors que la tête est signée : $(cat "$tmp/sortie")"
+if pull UPDATE_PULL=true "$signed"; then fail "commits intermédiaires non signés tirés sous une tête signée"; fi
+[ "$(head_of serveur)" = "$before" ] || fail "commits intermédiaires non signés appliqués"
+mapfile -t intermediaires < <(git -C "$tmp/travail" rev-list "$before..HEAD~1")
+[ "${#intermediaires[@]}" = 2 ] || fail "deux commits intermédiaires attendus"
+for commit in "${intermediaires[@]}"; do
+	grep -q "^$commit$" "$tmp/sortie" || fail "commit refusé non nommé : $commit"
+done
+exceptions="$tmp/exceptions"
+printf '%s relu le 1er\n' "${intermediaires[0]}" > "$exceptions"
+chmod 644 "$exceptions"
+if pull UPDATE_PULL=true "$signed" UPDATE_EXCEPTIONS="$exceptions"; then fail "second commit non signé tiré alors qu'il n'est pas dans la liste"; fi
+grep -q "^${intermediaires[0]}$" "$tmp/sortie" && fail "commit de la liste encore refusé"
+printf '%s' "${intermediaires[1]}" >> "$exceptions"
+chmod 666 "$exceptions"
+if pull UPDATE_PULL=true "$signed" UPDATE_EXCEPTIONS="$exceptions"; then fail "liste modifiable par tous acceptée"; fi
+chmod 644 "$exceptions"
+chown "$user" "$exceptions"
+if pull UPDATE_PULL=true "$signed" UPDATE_EXCEPTIONS="$exceptions"; then fail "liste d'un autre utilisateur que root acceptée"; fi
+chown root "$exceptions"
+if pull UPDATE_PULL=true "$signed" UPDATE_EXCEPTIONS="$tmp/absente"; then fail "liste introuvable ignorée"; fi
+cp "$exceptions" "$tmp/serveur/.git/exceptions"
+if pull UPDATE_PULL=true "$signed" UPDATE_EXCEPTIONS="$tmp/serveur/.git/exceptions"; then fail "liste tenue dans le dépôt acceptée"; fi
+echo "${intermediaires[1]:0:12}" > "$tmp/courte"
+if pull UPDATE_PULL=true "$signed" UPDATE_EXCEPTIONS="$tmp/courte"; then fail "empreinte abrégée acceptée"; fi
+[ "$(head_of serveur)" = "$before" ] || fail "code appliqué malgré un refus"
+pull UPDATE_PULL=true "$signed" UPDATE_EXCEPTIONS="$exceptions" || fail "commits relus et listés refusés : $(cat "$tmp/sortie")"
 [ "$(head_of serveur)" = "$(head_of travail)" ] || fail "tête signée non tirée"
+commit proprietaire "$allowed_fpr" "suite"
+pull UPDATE_PULL=true "$signed" || fail "mise à jour suivante refusée sans liste alors que tout est signé : $(cat "$tmp/sortie")"
+
+commit proprietaire - "tête listée"
+git -C "$tmp/travail" rev-parse HEAD > "$tmp/tete"
+if pull UPDATE_PULL=true "$signed" UPDATE_EXCEPTIONS="$tmp/tete"; then fail "tête non signée tirée parce qu'elle est dans la liste"; fi
+git -C "$tmp/travail" reset -q --hard HEAD~1
+git -C "$tmp/travail" push -q -f origin main
 
 git -C "$tmp/travail" reset -q --hard HEAD~1
 echo réécrit >> "$tmp/travail/fichier"
@@ -106,5 +139,37 @@ pull UPDATE_PULL=true UPDATE_ALLOWED_AUTHORS="proprietaire@essai.test" || fail "
 [ "$(head_of serveur)" = "$(head_of travail)" ] || fail "commit de l'auteur attendu non tiré"
 commit intrus - "auteur inattendu"
 if pull UPDATE_PULL=true UPDATE_ALLOWED_AUTHORS="proprietaire@essai.test"; then fail "commit d'un auteur inattendu tiré"; fi
+commit proprietaire - "auteur attendu par-dessus"
+if pull UPDATE_PULL=true UPDATE_ALLOWED_AUTHORS="proprietaire@essai.test"; then fail "commit intermédiaire d'un auteur inattendu tiré"; fi
 
-echo "OK : code tiré seulement si UPDATE_PULL=true, tête signée par une clé approuvée (ou auteur attendu), arbre propre et avance rapide ; git lancé sous le propriétaire du dépôt, sans la configuration de vérification du dépôt"
+git -C "$tmp/serveur" fetch -q origin main
+git -C "$tmp/serveur" reset -q --hard "$(head_of travail)"
+for nom in ssh-autorisee ssh-autre; do
+	ssh-keygen -q -t ed25519 -N '' -C "$nom" -f "$tmp/$nom"
+done
+printf 'proprietaire@essai.test namespaces="git" %s\n' "$(cat "$tmp/ssh-autorisee.pub")" > "$tmp/signataires"
+chmod 644 "$tmp/signataires"
+commit_ssh() {
+	echo "$2" >> "$tmp/travail/fichier"
+	git -C "$tmp/travail" -c user.name=proprietaire -c user.email=proprietaire@essai.test -c gpg.format=ssh -c gpg.ssh.program=ssh-keygen -c user.signingkey="$tmp/$1" commit -q -a -S -m "$2"
+	git -C "$tmp/travail" push -q origin main
+}
+ssh_signed="UPDATE_ALLOWED_SIGNERS=$tmp/signataires"
+commit_ssh ssh-autorisee "ssh signé"
+pull UPDATE_PULL=true "$ssh_signed" || fail "commit signé par une clé SSH approuvée refusé : $(cat "$tmp/sortie")"
+[ "$(head_of serveur)" = "$(head_of travail)" ] || fail "commit signé en SSH non tiré"
+before="$(head_of serveur)"
+commit_ssh ssh-autre "ssh autre clé"
+if pull UPDATE_PULL=true "$ssh_signed"; then fail "commit signé par une clé SSH non approuvée tiré"; fi
+commit proprietaire - "ssh non signé"
+if pull UPDATE_PULL=true "$ssh_signed"; then fail "commit non signé tiré avec des clés SSH"; fi
+printf '[gpg "ssh"]\n\tprogram = /bin/true\n\tallowedSignersFile = /dev/null\n' >> "$tmp/serveur/.git/config"
+if pull UPDATE_PULL=true "$ssh_signed"; then fail "programme SSH de vérification remplacé par la configuration du dépôt"; fi
+commit_ssh ssh-autorisee "ssh signé par-dessus"
+if pull UPDATE_PULL=true "$ssh_signed"; then fail "commits intermédiaires non approuvés tirés sous une tête signée en SSH"; fi
+[ "$(head_of serveur)" = "$before" ] || fail "commit appliqué malgré un refus en SSH"
+git -C "$tmp/travail" rev-list "$before..HEAD~1" > "$exceptions"
+pull UPDATE_PULL=true "$ssh_signed" UPDATE_EXCEPTIONS="$exceptions" || fail "commits listés refusés en SSH : $(cat "$tmp/sortie")"
+[ "$(head_of serveur)" = "$(head_of travail)" ] || fail "tête signée en SSH non tirée"
+
+echo "OK : code tiré seulement si UPDATE_PULL=true, tête et commits intermédiaires signés par une clé approuvée, OpenPGP ou SSH (ou auteur attendu), sauf commits relus d'une liste tenue par root hors du dépôt, arbre propre et avance rapide ; git lancé sous le propriétaire du dépôt, sans la configuration de vérification du dépôt"

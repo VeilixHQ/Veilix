@@ -153,7 +153,9 @@ fi
 [ ! -e "$tmp/requetes" ] || fail "requête envoyée sans fichier de clé"
 cmp -s "$tmp/reference.xml" "$tmp/etat/sitemap.xml" || fail "sitemap de référence remplacé sans fichier de clé"
 
-grep -qx 'User=veilix' "$here/host/veilix-indexnow.service" || fail "service lancé en root"
+grep -qx 'DynamicUser=yes' "$here/host/veilix-indexnow.service" || fail "service lancé sans utilisateur dédié"
+if grep -qE '^(User|Group|SupplementaryGroups)=' "$here/host/veilix-indexnow.service"; then fail "service rattaché à un compte ou à un groupe existant"; fi
+grep -qx 'InaccessiblePaths=-/run/docker.sock' "$here/host/veilix-indexnow.service" || fail "socket Docker visible du service"
 grep -qx 'ExecStart=/opt/veilix/deploy/host/indexnow.sh' "$here/host/veilix-indexnow.service" || fail "script du service"
 grep -qx 'StateDirectory=veilix-indexnow' "$here/host/veilix-indexnow.service" || fail "dossier d'état du service"
 grep -qx 'OnUnitActiveSec=15min' "$here/host/veilix-indexnow.timer" || fail "fréquence du minuteur"

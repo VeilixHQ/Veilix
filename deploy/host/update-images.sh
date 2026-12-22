@@ -56,7 +56,7 @@ stack_compose() {
 }
 
 schema_version() {
-	stack_compose exec -T db psql -U veilix -d veilix -tAc "select version_num from public.alembic_version" 2>/dev/null || true
+	stack_compose exec -T db psql -U veilix_app -d veilix -tAc "select version_num from public.alembic_version" 2>/dev/null || true
 }
 
 target_version() {
