@@ -454,6 +454,12 @@ Ce test lit les fichiers Compose de `deploy/` tels que Docker les interprète et
 Ce test lance `host/update-images.sh` sur une pile jetable (copie de `deploy/`, fausses images d'API et de site) : copie de la base avant une migration, retour aux images précédentes et restauration de la base quand la nouvelle API ne démarre pas, puis migration réussie sans copie laissée sur le disque (section 9).
 
 ```bash
+sudo ./deploy/tests/staging_separe.sh && sudo ./deploy/tests/agents_acces.sh
+```
+
+Le premier test, sans Docker, vérifie sur des dépôts jetables que staging ne peut ni avancer le code de la production ni la reconstruire, et passe en revue chaque refus de la section 9. Le second envoie au compte des agents des ordres permis et des ordres piégés, puis contrôle ses règles `sudo` (compte et fichiers temporaires, retirés à la fin).
+
+```bash
 ./deploy/tests/indexnow.sh
 ```
 
@@ -488,10 +494,46 @@ Pour ouvrir un accès SSH direct, retirez `ListenAddress` de ce fichier, autoris
 Toutes les images de base (PostgreSQL, Caddy, Stalwart, Python, Node) sont épinglées par empreinte `@sha256` dans les fichiers compose et les Dockerfile : une image republiée en amont, même piégée, n'entre jamais en production sans relecture. Dependabot ouvre chaque lundi une demande de fusion par empreinte ou version à monter (images de `deploy/app`, `deploy/edge` et `deploy/mail`, actions GitHub, dépendances Python et npm du site). Après fusion, sur le serveur :
 
 ```bash
-cd /opt/veilix && git pull --ff-only && sudo systemctl start veilix-update.service
+sudo veilix-production deployer <commit de main>
 ```
 
-Le minuteur du dimanche à 4 h 30 UTC fait la même chose sans `git pull` (sauf avec `UPDATE_PULL=true`, voir plus bas) : il tire les empreintes du dépôt et reconstruit l'API et le site, staging en premier ; en cas d'échec, la production n'est pas touchée. Pour une seule pile : `sudo /opt/veilix/deploy/host/update-images.sh staging 8001 3001`.
+Le minuteur du dimanche à 4 h 30 UTC reconstruit staging depuis `/srv/veilix-staging`, puis la production depuis `/opt/veilix`. La production n'est reconstruite que si son code est exactement le dernier commit approuvé (`/var/lib/veilix-update/production-approuvee`) et si son dossier n'a pas été modifié. Sinon elle reste telle quelle, le service échoue et la sonde `HEARTBEAT_URL` alerte. Si staging échoue, la production n'est pas touchée.
+
+**Staging et production séparés.** Chaque pile a son dossier et sa seule commande de déploiement :
+
+- `sudo veilix-production deployer <commit>` : le commit doit être sur `main`, signé par une clé approuvée et prolonger le code en place. Il devient le commit approuvé une fois déployé. `sudo veilix-production etat` affiche le code en place et le commit approuvé.
+- `sudo veilix-staging deployer <commit>` : le commit doit être sur `veilix/staging` et signé. Un commit dont `deploy/` diffère de la version approuvée est refusé, car un fichier Compose peut donner accès à tout le serveur : ajoutez `--deploy-modifie` après l'avoir relu. Il faut au moins 8 Go libres. En cas d'échec, le dossier revient au commit précédent.
+- `sudo veilix-staging reserver [heures]` bloque les déploiements de staging pendant un essai (24 heures par défaut, 72 au plus), `liberer` les rouvre, `etat` affiche la situation.
+
+Un verrou commun empêche deux déploiements en même temps. N'avancez pas `/opt/veilix` avec `git pull` : la production ne serait plus reconstruite le dimanche.
+
+Installation, une fois. Ces copies appartiennent à root : relancez la première commande après chaque modification approuvée de ces scripts.
+
+```bash
+cd /opt/veilix/deploy/host && for s in production staging sante agents; do sudo install -m 755 -o root -g root $s.sh /usr/local/sbin/veilix-$s; done
+```
+
+```bash
+sed 's/^/veilix namespaces="git" /' /opt/veilix/deploy/signature/cle-publique.pub | sudo tee /etc/veilix/signataires > /dev/null
+```
+
+```bash
+sudo install -d -o veilix -g veilix /srv/veilix-staging && sudo -u veilix git clone https://github.com/VeilixHQ/Veilix.git /srv/veilix-staging
+```
+
+**Accès des agents.** Le compte `veilix-agents` n'a ni terminal ni groupe `docker`. Sa clé SSH n'accepte que `signer`, `sante`, `staging etat`, `staging deployer <commit>`, `tester site` et `tester api` (liaison avec staging seulement). `host/agents.sudoers` répète ces limites côté `sudo` : ni la production, ni `--deploy-modifie`, ni la réservation de staging ne lui sont ouverts.
+
+```bash
+sudo useradd --system --create-home --shell /bin/bash veilix-agents && sudo install -m 440 -o root -g root /opt/veilix/deploy/host/agents.sudoers /etc/sudoers.d/veilix-agents && sudo visudo -c
+```
+
+La ligne de sa clé, dans `/home/veilix-agents/.ssh/authorized_keys` (dossier et fichier à root, lisibles par tous) :
+
+```
+restrict,command="/usr/local/sbin/veilix-agents" ssh-ed25519 AAAA… veilix-agents
+```
+
+Pour couper cet accès : `sudo rm /home/veilix-agents/.ssh/authorized_keys`.
 
 Migrations : avant de démarrer une API dont la révision Alembic (`alembic heads` de la nouvelle image) diffère de celle de la base, le script copie la base (`pg_dump`) dans `/var/lib/veilix-update` (dossier `700`) ; sans copie réussie, rien n'est mis à jour. Si la pile ne répond plus, l'API et le site reviennent aux images précédentes et, si la migration a changé le schéma, la base est restaurée depuis cette copie (sous `veilix_app`, comme `backup/restore.sh`) : les écritures faites entre la migration et le retour arrière sont perdues, et la copie reste dans `/var/lib/veilix-update` pour examen, chiffrée pour la clé publique `AGE_RECIPIENT` de `backup/backup.env` (en clair si ce fichier manque). Chaque passage efface les copies de plus de 7 jours. Comme pour les sauvegardes, la table `relay_copies` y est vide. Après une mise à jour réussie, la copie est supprimée. Le journal du service commence par le commit déployé (`Commit déployé : …`). Pour une empreinte de PostgreSQL ou de Caddy, le retour arrière se fait par `git revert` puis le même service. Stalwart n'est pas mis à jour par ce service : lisez les notes de version (le format de configuration change d'une version majeure à l'autre), puis, après une sauvegarde, `cd /opt/veilix/deploy/mail && ./apply.sh`, qui recrée le conteneur avec la nouvelle image. `tests/mise_a_jour.sh` vérifie la copie avant migration, le retour arrière des images et de la base, la copie gardée chiffrée et purgée après 7 jours, et l'absence de copie quand aucune migration n'est prévue. Une URL de battement de cœur (`HEARTBEAT_URL` dans `host/update.env`, droits `600`) alerte si la mise à jour échoue ou ne passe pas :
 
@@ -499,7 +541,7 @@ Migrations : avant de démarrer une API dont la révision Alembic (`alembic head
 sudo install -m 644 /opt/veilix/deploy/host/veilix-update.service /opt/veilix/deploy/host/veilix-update.timer /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now veilix-update.timer
 ```
 
-**Code vérifié avant déploiement.** Par défaut, le service ne touche pas au code : `git pull` reste manuel. Avec `UPDATE_PULL=true` dans `host/update.env`, il commence par `host/pull-code.sh`, qui récupère `main` (ou `UPDATE_BRANCH`) et ne l'applique (avance rapide seulement) que si la tête est signée par une clé que vous avez approuvée. Il refuse un arbre modifié localement, un historique réécrit, une tête non signée ou signée par une autre clé, et tout tirage si aucune vérification n'est configurée : le service échoue alors, sans mise à jour des images, et la sonde `HEARTBEAT_URL` alerte. Git tourne sous le propriétaire du dépôt (`veilix`), jamais en root, et le script impose ses propres réglages de vérification (programme `gpg`, niveau de confiance `fully`, aucun crochet) : ceux de `.git/config` ne comptent pas. Seule la tête compte : elle atteste tout l'historique qui y mène, les commits intermédiaires (Dependabot, demandes de fusion) n'ont pas à être signés. Les fusions faites dans l'interface de GitHub sont signées par GitHub, pas par vous : faites le dernier commit vous-même, signé (`git commit -S`, ou `git config commit.gpgsign true`), avant de pousser.
+**Code vérifié avant déploiement.** Par défaut, le service ne touche pas au code. N'activez pas `UPDATE_PULL` avec le commit approuvé ci-dessus : le code tiré ne serait pas approuvé et la production ne serait plus reconstruite. Avec `UPDATE_PULL=true` dans `host/update.env`, il commence par `host/pull-code.sh`, qui récupère `main` (ou `UPDATE_BRANCH`) et ne l'applique (avance rapide seulement) que si la tête est signée par une clé que vous avez approuvée. Il refuse un arbre modifié localement, un historique réécrit, une tête non signée ou signée par une autre clé, et tout tirage si aucune vérification n'est configurée : le service échoue alors, sans mise à jour des images, et la sonde `HEARTBEAT_URL` alerte. Git tourne sous le propriétaire du dépôt (`veilix`), jamais en root, et le script impose ses propres réglages de vérification (programme `gpg`, niveau de confiance `fully`, aucun crochet) : ceux de `.git/config` ne comptent pas. Seule la tête compte : elle atteste tout l'historique qui y mène, les commits intermédiaires (Dependabot, demandes de fusion) n'ont pas à être signés. Les fusions faites dans l'interface de GitHub sont signées par GitHub, pas par vous : faites le dernier commit vous-même, signé (`git commit -S`, ou `git config commit.gpgsign true`), avant de pousser.
 
 **Signature des commits faits depuis les sessions cloud.** La clé de signature `veilix-signature-serveur` (empreinte `SHA256:VGqd/jKN6RIgaoKGC8rpCHSE+E21MiWS9KIh7nvAahI`) est générée sur le serveur, dans `/root/.veilix-signature/key` (mode 600, root seul), et n'en sort jamais. Sa partie publique, `deploy/signature/cle-publique.pub`, est enregistrée comme clé de signature du compte GitHub VeilixHQ : les commits qu'elle signe y apparaissent « Verified ». Dans une session qui a l'accès SSH (`veilix-ssh`), `./deploy/signature/activer.sh` règle le dépôt : à chaque commit, git transmet le contenu à signer par SSH à `/usr/local/sbin/veilix-sign` (copie de `deploy/signature/veilix-sign`), qui le signe (`ssh-keygen -Y sign -n git`) et renvoie la signature seule. Sans accès au serveur, le commit échoue au lieu de partir sans signature. Pour retirer la clé : la supprimer des clés de signature du compte GitHub, puis `sudo rm -r /root/.veilix-signature`.
 

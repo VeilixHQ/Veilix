@@ -76,6 +76,8 @@ jobs:
       - run: ./deploy/tests/mise_a_jour.sh
       - run: ./deploy/tests/indexnow.sh
       - run: sudo ./deploy/tests/code_verifie.sh
+      - run: sudo ./deploy/tests/staging_separe.sh
+      - run: sudo ./deploy/tests/agents_acces.sh
       - run: ./deploy/tests/copy_db_tls.sh
       - run: ./deploy/tests/apply_mail.sh
       - run: ./deploy/tests/db_roles_search_path.sh
