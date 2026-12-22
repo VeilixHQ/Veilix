@@ -192,6 +192,7 @@ VERP_LEGACY_ACCEPTED_UNTIL   = _env_datetime("VERP_LEGACY_ACCEPTED_UNTIL", "2027
 PASSKEY_LEGACY_ACCEPTED_UNTIL = _env_datetime("PASSKEY_LEGACY_ACCEPTED_UNTIL", "2027-02-01T00:00:00+01:00")
 LAUNCH_NOTIFY_ENABLED        = _env_flag("LAUNCH_NOTIFY_ENABLED", True)
 STRIPE_API_URL               = os.getenv("STRIPE_API_URL", "https://api.stripe.com").rstrip("/")
+STRIPE_API_VERSION           = "2026-12-16.endive"
 STRIPE_SECRET_KEY            = os.getenv("STRIPE_SECRET_KEY", "").strip()
 STRIPE_WEBHOOK_SECRET        = os.getenv("STRIPE_WEBHOOK_SECRET", "").strip()
 STRIPE_PRICE_PRO_MONTHLY     = os.getenv("STRIPE_PRICE_PRO_MONTHLY", "").strip()

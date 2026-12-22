@@ -5,13 +5,15 @@ import logging
 import re
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlencode
 
 import httpx
 from fastapi import HTTPException
+from sqlalchemy import text
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from app import plans
@@ -33,6 +35,9 @@ PLANS = ("pro", "pack")
 FAILED_REFUNDS = ("failed", "canceled")
 SUBSCRIPTION_EVENTS = ("customer.subscription.created", "customer.subscription.updated", "customer.subscription.deleted")
 INVOICE_EVENTS = ("invoice.paid",)
+DISPUTE_EVENTS = ("charge.dispute.funds_withdrawn",)
+FINAL_REFUND_REFUSALS = ("charge_disputed", "charge_already_refunded")
+LOCK_WAIT_MS = 10000
 OFFERS = (("pro-mensuel", "pro", "monthly"), ("pro-annuel", "pro", "yearly"), ("pack", "pack", "yearly"))
 STRIPE_INTERVALS = {"monthly": "month", "yearly": "year"}
 PRICE_CACHE_SECONDS = 600
@@ -47,6 +52,12 @@ LOCALES = ("fr", "en")
 CLOSED = "Le paiement en ligne n'est pas encore ouvert."
 BUSY = "Trop de demandes en même temps. Réessayez dans un instant."
 UNAVAILABLE = "Paiement indisponible pour le moment. Réessayez plus tard."
+
+
+class StripeRefused(HTTPException):
+    def __init__(self, code: str | None):
+        super().__init__(status_code=502, detail=UNAVAILABLE)
+        self.code = code
 
 
 def _now() -> datetime:
@@ -121,18 +132,22 @@ _CLIENT = httpx.Client(
 )
 
 
-def _missing(response: httpx.Response) -> bool:
-    if response.status_code == 404:
-        return True
+def _error_code(response: httpx.Response) -> str | None:
     try:
         error = response.json().get("error") or {}
     except (ValueError, AttributeError):
-        return False
-    return response.status_code < 500 and isinstance(error, dict) and error.get("code") == "resource_missing"
+        return None
+    return error.get("code") if isinstance(error, dict) else None
+
+
+def _missing(response: httpx.Response) -> bool:
+    return response.status_code == 404 or (response.status_code < 500 and _error_code(response) == "resource_missing")
 
 
 def _request(method: str, path: str, data: dict | None = None, idempotency: str | None = None, missing_ok: bool = False) -> dict | None:
-    headers = {"Idempotency-Key": idempotency} if idempotency else None
+    headers = {"Stripe-Version": config.STRIPE_API_VERSION}
+    if idempotency:
+        headers["Idempotency-Key"] = idempotency
     try:
         response = _CLIENT.request(
             method,
@@ -148,7 +163,7 @@ def _request(method: str, path: str, data: dict | None = None, idempotency: str 
         return None
     if response.status_code >= 400:
         logger.error("Stripe a refusé la requête %s (HTTP %d).", path.split("/")[0], response.status_code)
-        raise HTTPException(status_code=502, detail=UNAVAILABLE)
+        raise StripeRefused(_error_code(response))
     return response.json()
 
 
@@ -376,23 +391,25 @@ def _cancel(subscription_id: str) -> None:
     _stop_collection(subscription_id)
 
 
+def _identifier(value) -> str | None:
+    if isinstance(value, dict):
+        value = value.get("id")
+    return value if isinstance(value, str) and value else None
+
+
 def payment_intent_of(invoice: dict) -> str | None:
-    intent = invoice.get("payment_intent")
-    if isinstance(intent, dict):
-        intent = intent.get("id")
+    intent = _identifier(invoice.get("payment_intent"))
     if intent:
         return intent
     for payment in _list("invoice_payments", invoice=invoice["id"], status="paid"):
-        intent = (payment.get("payment") or {}).get("payment_intent")
+        intent = _identifier((payment.get("payment") or {}).get("payment_intent"))
         if intent:
-            return intent.get("id") if isinstance(intent, dict) else intent
+            return intent
     return None
 
 
 def _refund_latest_invoice(subscription: dict) -> bool:
-    invoice_id = subscription.get("latest_invoice")
-    if isinstance(invoice_id, dict):
-        invoice_id = invoice_id.get("id")
+    invoice_id = _identifier(subscription.get("latest_invoice"))
     if not invoice_id:
         return False
     invoice = _request("GET", f"invoices/{invoice_id}", missing_ok=True)
@@ -404,19 +421,26 @@ def _refund_latest_invoice(subscription: dict) -> bool:
         return False
     if _list("refunds", payment_intent=intent):
         return True
-    _request("POST", "refunds", {"payment_intent": intent}, idempotency=f"veilix-refund-{invoice_id}")
+    try:
+        _request("POST", "refunds", {"payment_intent": intent}, idempotency=f"veilix-refund-{invoice_id}")
+    except StripeRefused as exc:
+        if exc.code not in FINAL_REFUND_REFUSALS:
+            raise
+        logger.error("Remboursement refusé définitivement par Stripe : %s.", exc.code)
+        return False
     return True
 
 
-def cancel_and_refund(subscription_id: str) -> None:
+def cancel_and_refund(subscription_id: str) -> bool:
     path = f"subscriptions/{subscription_id}"
     subscription = _request("GET", path, missing_ok=True)
     if subscription is None:
-        return
+        return False
+    refunded = _refund_latest_invoice(subscription)
     if subscription.get("status") not in ENDED_STATUSES:
-        subscription = _request("DELETE", path, missing_ok=True) or subscription
+        _request("DELETE", path, missing_ok=True)
     _stop_collection(subscription_id)
-    _refund_latest_invoice(subscription)
+    return refunded
 
 
 def cancel_subscription(key: Key) -> None:
@@ -455,12 +479,35 @@ def verify_event(payload: bytes, header: str | None, now: float | None = None) -
     return event
 
 
+def _lock(db: Session, key_id: int) -> Key | None:
+    try:
+        db.execute(text("SELECT set_config('lock_timeout', :wait, true)"), {"wait": f"{LOCK_WAIT_MS}ms"})
+        return db.query(Key).filter(Key.id == key_id).populate_existing().with_for_update().first()
+    except OperationalError:
+        db.rollback()
+        logger.warning("Compte déjà en cours de mise à jour : à reprendre.")
+        raise HTTPException(status_code=503, detail=BUSY)
+
+
+def _locked_keys(db: Session, *conditions) -> Iterator[Key]:
+    for key_id in [row.id for row in db.query(Key.id).filter(*conditions).order_by(Key.id).all()]:
+        db.commit()
+        try:
+            locked = _lock(db, key_id)
+        except HTTPException:
+            continue
+        if locked is not None and db.query(Key.id).filter(Key.id == key_id, *conditions).first() is not None:
+            yield locked
+
+
 def _key_for(db: Session, reference, customer: str | None) -> Key | None:
     key = None
     if str(reference or "").isascii() and str(reference or "").isdigit():
         key = db.get(Key, int(reference))
     if key is None and customer:
         key = db.query(Key).filter(Key.stripe_customer_id == customer).first()
+    if key is not None:
+        key = _lock(db, key.id)
     if key is None:
         return None
     if customer and key.stripe_customer_id and key.stripe_customer_id != customer:
@@ -525,24 +572,52 @@ def paid_invoices(subscription_id: str) -> list[dict]:
     return [invoice for invoice in _list("invoices", subscription=subscription_id, status="paid") if int(invoice.get("amount_paid") or 0) > 0]
 
 
-def _invoice_paid(subscription: dict) -> bool:
+def _invoice_subscription(invoice: dict) -> str | None:
+    details = (invoice.get("parent") or {}).get("subscription_details") or {}
+    return _identifier(invoice.get("subscription")) or _identifier(details.get("subscription"))
+
+
+def _charges_pack(invoice: dict) -> bool:
+    for line in (invoice.get("lines") or {}).get("data") or []:
+        details = (line.get("pricing") or {}).get("price_details") or {}
+        price = _identifier(line.get("price")) or _identifier(details.get("price"))
+        if price and price == config.STRIPE_PRICE_PACK_YEARLY and int(line.get("amount") or 0) > 0:
+            return True
+    return False
+
+
+def _latest_invoice(subscription: dict) -> dict | None:
     invoice = subscription.get("latest_invoice")
     if isinstance(invoice, str):
         invoice = _request("GET", f"invoices/{invoice}", missing_ok=True)
-    if not isinstance(invoice, dict):
+    return invoice if isinstance(invoice, dict) else None
+
+
+def _invoice_paid(subscription: dict) -> bool:
+    invoice = _latest_invoice(subscription)
+    if invoice is None:
         return False
     try:
         amount = int(invoice.get("amount_paid") or 0)
     except (TypeError, ValueError):
         return False
-    return invoice.get("status") == "paid" and amount > 0
+    return invoice.get("status") == "paid" and amount > 0 and _charges_pack(invoice)
 
 
-def _apply_pack(db: Session, key: Key, paid: bool) -> bool:
+def _already_refunded(subscription: dict) -> bool:
+    invoice = _latest_invoice(subscription)
+    intent = payment_intent_of(invoice) if invoice else None
+    return bool(intent) and any(item.get("status") not in FAILED_REFUNDS for item in refunds_of(intent))
+
+
+def _apply_pack(db: Session, key: Key, subscription: dict) -> bool:
+    paid = subscription.get("status") == "active" and (key.founder_number is not None or _invoice_paid(subscription))
     if not paid and key.founder_number is None:
         if key.plan == "pack":
             key.plan = "pro"
         return True
+    if key.founder_number is None and _already_refunded(subscription):
+        return False
     try:
         pack_service.grant_pack(db, key)
     except pack_service.PackSoldOut:
@@ -551,15 +626,15 @@ def _apply_pack(db: Session, key: Key, paid: bool) -> bool:
 
 
 def _refuse_sold_out_pack(db: Session, key: Key, subscription_id: str) -> None:
-    logger.error("Pack de lancement payé alors qu'il est épuisé : abonnement résilié et remboursé.")
-    cancel_and_refund(subscription_id)
+    logger.error("Pack de lancement payé alors qu'il est épuisé : résiliation et remboursement.")
+    refunded = cancel_and_refund(subscription_id)
     key.subscription_status = "canceled"
     if key.plan == "pack":
         key.plan = "pro"
     if key.status == "active":
         key.status = "pending_payment"
     db.commit()
-    if not key.contact_email:
+    if not refunded or not key.contact_email:
         return
     try:
         email_service.send_pack_sold_out(contact_of(key), f"{config.FRONTEND_URL}/pricing")
@@ -578,7 +653,7 @@ def apply_subscription(db: Session, key: Key, subscription: dict) -> None:
     if has_access(key) and plan is None:
         logger.error("Abonnement Stripe à un prix inconnu : accès non accordé au compte %d.", key.id)
     if plan is not None:
-        if plan == "pack" and not _apply_pack(db, key, paid=status == "active" and (key.founder_number is not None or _invoice_paid(subscription))):
+        if plan == "pack" and not _apply_pack(db, key, subscription):
             _refuse_sold_out_pack(db, key, key.stripe_subscription_id)
             return
         if plan == "pro":
@@ -593,8 +668,36 @@ def apply_subscription(db: Session, key: Key, subscription: dict) -> None:
     db.commit()
 
 
-def _refresh_subscription(db: Session, key: Key, subscription_id: str) -> None:
-    apply_subscription(db, key, _request("GET", f"subscriptions/{subscription_id}"))
+def _refresh_subscription(db: Session, key: Key, subscription_id: str) -> str:
+    key = _lock(db, key.id)
+    if key is None:
+        return "ignored"
+    found = _request("GET", f"subscriptions/{subscription_id}")
+    if key.stripe_subscription_id not in (None, subscription_id) and found.get("status") in ENDED_STATUSES:
+        return "ignored"
+    apply_subscription(db, key, found)
+    return "updated"
+
+
+def _end_disputed(db: Session, dispute: dict) -> str:
+    intent = _identifier(dispute.get("payment_intent"))
+    if intent is None:
+        return "ignored"
+    result = "ignored"
+    for payment in _list("invoice_payments", **{"payment[type]": "payment_intent", "payment[payment_intent]": intent}):
+        invoice_id = _identifier(payment.get("invoice"))
+        invoice = _request("GET", f"invoices/{invoice_id}", missing_ok=True) if invoice_id else None
+        subscription_id = _invoice_subscription(invoice or {})
+        found = subscription(subscription_id) if subscription_id else None
+        if found is None:
+            continue
+        logger.warning("Paiement repris par la banque : abonnement résilié.")
+        key = _key_for(db, (found.get("metadata") or {}).get("veilix_key"), _identifier(found.get("customer")))
+        _cancel(subscription_id)
+        if key is not None and key.stripe_subscription_id == subscription_id:
+            _refresh_subscription(db, key, subscription_id)
+        result = "canceled"
+    return result
 
 
 def handle_event(db: Session, event: dict) -> str:
@@ -609,29 +712,31 @@ def handle_event(db: Session, event: dict) -> str:
         if key is None or not payload.get("subscription"):
             return "ignored"
         if key.stripe_subscription_id and key.stripe_subscription_id != payload["subscription"] and has_access(key):
+            second = subscription(payload["subscription"])
+            if second is None or second.get("status") in ENDED_STATUSES:
+                return "ignored"
             logger.error("Second abonnement pour le même compte : résilié et remboursé.")
             cancel_and_refund(payload["subscription"])
             return "canceled"
         forget_prepared(key.id)
-        _refresh_subscription(db, key, payload["subscription"])
-        return "updated"
+        return _refresh_subscription(db, key, payload["subscription"])
     if kind in SUBSCRIPTION_EVENTS:
         key = _key_for(db, (payload.get("metadata") or {}).get("veilix_key"), payload.get("customer"))
         if key is None or not payload.get("id"):
             return "ignored"
         if key.stripe_subscription_id and key.stripe_subscription_id != payload["id"] and has_access(key):
             return "ignored"
-        _refresh_subscription(db, key, payload["id"])
-        return "updated"
+        return _refresh_subscription(db, key, payload["id"])
     if kind in INVOICE_EVENTS:
-        subscription_id = payload.get("subscription")
-        key = _key_for(db, None, payload.get("customer"))
-        if key is None or not isinstance(subscription_id, str) or not subscription_id:
+        subscription_id = _invoice_subscription(payload)
+        key = _key_for(db, None, payload.get("customer")) if subscription_id else None
+        if key is None:
             return "ignored"
         if key.stripe_subscription_id and key.stripe_subscription_id != subscription_id:
             return "ignored"
-        _refresh_subscription(db, key, subscription_id)
-        return "updated"
+        return _refresh_subscription(db, key, subscription_id)
+    if kind in DISPUTE_EVENTS:
+        return _end_disputed(db, payload)
     return "ignored"
 
 
@@ -664,28 +769,21 @@ def require_payment_after_launch(db: Session, now: datetime) -> int:
 
 def release_unpaid_pack_seats(db: Session, now: datetime) -> int:
     limit = now - timedelta(days=config.PACK_SEAT_HOLD_DAYS)
-    stale = (
-        db.query(Key)
-        .filter(Key.founder_number.isnot(None), Key.status == "pending_payment", Key.payment_requested_at <= limit)
-        .all()
-    )
     released = 0
-    for key in stale:
-        if has_access(key, now):
-            continue
-        pack_service.release(db, key)
-        released += 1
-    db.commit()
+    for key in _locked_keys(db, Key.founder_number.isnot(None), Key.status == "pending_payment", Key.payment_requested_at <= limit):
+        if not has_access(key, now):
+            pack_service.release(db, key)
+            released += 1
+        db.commit()
     return released
 
 
 def expire_past_due(db: Session, now: datetime) -> int:
-    overdue = db.query(Key).filter(Key.subscription_status == "past_due", Key.status == "active").all()
     expired = 0
-    for key in overdue:
+    for key in _locked_keys(db, Key.subscription_status == "past_due", Key.status == "active"):
         key.past_due_since = key.past_due_since or now
         if not has_access(key, now):
             key.status = "pending_payment"
             expired += 1
-    db.commit()
+        db.commit()
     return expired
