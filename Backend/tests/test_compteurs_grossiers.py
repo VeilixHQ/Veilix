@@ -51,7 +51,7 @@ def test_compteur_purge_des_la_fin_de_sa_fenetre():
 
     assert rate_limit.allow("fwd-alias-hour", "7", 5, 3600)
     assert rate_limit.allow("verify", "203.0.113.5", 3, 60)
-    with rate_limit.engine.begin() as conn:
+    with rate_limit.side_engine.begin() as conn:
         conn.execute(text("UPDATE rate_limits SET expires_at = now() - interval '1 second' WHERE bucket LIKE 'fwd-alias-hour:%'"))
     assert rate_limit.purge_expired() == 1
     assert [ligne["bucket"].split(":")[0] for ligne in _lignes("SELECT bucket FROM rate_limits")] == ["verify"]

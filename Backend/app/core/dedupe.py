@@ -5,7 +5,7 @@ from sqlalchemy import text
 
 from app.core.config import HMAC_SECRET
 from app.core.owners import address_owner
-from app.db.session import engine
+from app.db.session import side_engine
 
 LEASE_SECONDS = 300
 MESSAGE_RETENTION_SECONDS = 3 * 24 * 3600
@@ -42,7 +42,7 @@ def message_key(message_id: str, recipient: str, sender: str, authenticated: boo
 
 
 def claim_message(key: str, owner: str | None = None) -> str:
-    with engine.begin() as conn:
+    with side_engine.begin() as conn:
         conn.execute(_PURGE_MESSAGES, {"age": MESSAGE_RETENTION_SECONDS})
         if conn.execute(_CLAIM_MESSAGE, {"message_hash": key, "lease": LEASE_SECONDS, "owner": address_owner(owner)}).first():
             return CLAIMED
@@ -51,12 +51,12 @@ def claim_message(key: str, owner: str | None = None) -> str:
 
 
 def complete_message(key: str, result: str) -> None:
-    with engine.begin() as conn:
+    with side_engine.begin() as conn:
         conn.execute(_COMPLETE_MESSAGE, {"message_hash": key})
 
 
 def release_message(key: str) -> None:
-    with engine.begin() as conn:
+    with side_engine.begin() as conn:
         conn.execute(_RELEASE_MESSAGE, {"message_hash": key})
 
 
@@ -64,10 +64,10 @@ def forget_messages(owners: list[str]) -> int:
     owners = [owner for owner in owners if owner]
     if not owners:
         return 0
-    with engine.begin() as conn:
+    with side_engine.begin() as conn:
         return conn.execute(_FORGET_MESSAGES, {"owners": owners}).rowcount
 
 
 def purge_messages() -> int:
-    with engine.begin() as conn:
+    with side_engine.begin() as conn:
         return conn.execute(_PURGE_MESSAGES, {"age": MESSAGE_RETENTION_SECONDS}).rowcount

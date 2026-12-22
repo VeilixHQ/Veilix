@@ -10,6 +10,14 @@ from dotenv import load_dotenv
 load_dotenv(encoding="utf-8-sig")
 
 DATABASE_URL        = os.getenv("DATABASE_URL")
+DB_POOL_SIZE        = int(os.getenv("DB_POOL_SIZE", "10"))
+DB_POOL_OVERFLOW    = int(os.getenv("DB_POOL_OVERFLOW", "20"))
+DB_POOL_TIMEOUT_SECONDS = float(os.getenv("DB_POOL_TIMEOUT_SECONDS", "10"))
+DB_SIDE_POOL_SIZE   = int(os.getenv("DB_SIDE_POOL_SIZE", "5"))
+DB_REQUEST_SLOTS    = int(os.getenv("DB_REQUEST_SLOTS", "16"))
+DB_REQUEST_SLOTS_PER_CALLER = int(os.getenv("DB_REQUEST_SLOTS_PER_CALLER", "6"))
+DB_INTERNAL_SLOTS   = int(os.getenv("DB_INTERNAL_SLOTS", "6"))
+DB_SLOT_WAIT_SECONDS = float(os.getenv("DB_SLOT_WAIT_SECONDS", "15"))
 DOMAIN              = os.getenv("DOMAIN", "alias.veilix.fr")
 BRAND_DOMAIN        = os.getenv("BRAND_DOMAIN", "veilix.fr").strip().lower()
 STALWART_SMTP_HOST  = os.getenv("STALWART_SMTP_HOST", "").strip()
@@ -24,6 +32,7 @@ REQUEST_BODY_BUDGET_BYTES = int(os.getenv("REQUEST_BODY_BUDGET_MB", "64")) * 102
 STALWART_INBOUND_MEMORY_MIN_MB = 16
 STALWART_AUTHSERV_ID = os.getenv("STALWART_AUTHSERV_ID", "").strip().lower()
 SHARED_SECRET_MIN_LENGTH = 32
+ROLE_MAILBOX        = os.getenv("ROLE_MAILBOX", "").strip().lower()
 STALWART_INBOUND_SECRET_MIN_LENGTH = SHARED_SECRET_MIN_LENGTH
 BOUNCE_ADDRESS      = os.getenv("BOUNCE_ADDRESS", "").strip().lower()
 REPLY_DOMAIN        = (os.getenv("REPLY_DOMAIN") or DOMAIN).strip().lower()
@@ -74,6 +83,8 @@ CORS_ORIGINS        = [
 
 if APP_ENV not in APP_ENVIRONMENTS:
     raise RuntimeError("APP_ENV doit valoir « development », « test », « staging » ou « production ».")
+if DB_REQUEST_SLOTS + DB_INTERNAL_SLOTS >= DB_POOL_SIZE + DB_POOL_OVERFLOW:
+    raise RuntimeError("DB_REQUEST_SLOTS et DB_INTERNAL_SLOTS doivent laisser des connexions libres dans DB_POOL_SIZE + DB_POOL_OVERFLOW.")
 if not DATABASE_URL:
     raise RuntimeError("DATABASE_URL manquante dans les variables d'environnement (.env).")
 if DATABASE_URL.startswith("postgres://"):
@@ -237,6 +248,7 @@ DIRECT_RECIPIENT_MX_SUFFIXES = tuple(
     for suffix in os.getenv("DIRECT_RECIPIENT_MX_SUFFIXES", "olc.protection.outlook.com").split(",")
     if suffix.strip()
 )
+FORWARD_LIMIT_PER_ALIAS_DAY  = int(os.getenv("FORWARD_LIMIT_PER_ALIAS_DAY", "500"))
 FORWARD_LIMIT_PER_KEY_DAY    = int(os.getenv("FORWARD_LIMIT_PER_KEY_DAY", "1000"))
 FORWARD_LIMIT_PER_SENDER_HOUR = int(os.getenv("FORWARD_LIMIT_PER_SENDER_HOUR", "20"))
 FORWARD_LIMIT_PER_SENDER_DAY = int(os.getenv("FORWARD_LIMIT_PER_SENDER_DAY", "200"))

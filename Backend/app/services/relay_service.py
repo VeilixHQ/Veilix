@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.core import config, envelope
 from app.core.owners import address_owner
-from app.db.session import SessionLocal
+from app.db.session import SideSession
 from app.models.relay_copy import RelayCopy
 
 logger = logging.getLogger("veilix.relay")
@@ -158,7 +158,7 @@ def keep(mime: bytes, recipient: str, origin: str | None = None) -> str | None:
         return None
     lookup = _lookup(message_id, recipient)
     try:
-        with SessionLocal() as db:
+        with SideSession() as db:
             _purge(db)
             payload = envelope.seal_service_bytes(db, _purpose(lookup), mime)
             db.merge(RelayCopy(lookup_hash=lookup, payload=payload, expires_at=_now() + COPY_LIFETIME, origin_hash=address_owner(origin)))
@@ -173,7 +173,7 @@ def discard(lookup: str | None) -> None:
     if not lookup:
         return
     try:
-        with SessionLocal() as db:
+        with SideSession() as db:
             db.query(RelayCopy).filter(RelayCopy.lookup_hash == lookup).delete(synchronize_session=False)
             db.commit()
     except Exception as exc:
@@ -217,7 +217,7 @@ def forget_origins(db: Session, addresses) -> int:
 
 
 def purge_expired() -> int:
-    with SessionLocal() as db:
+    with SideSession() as db:
         removed = _purge(db)
         db.commit()
         return removed

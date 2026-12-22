@@ -18,7 +18,8 @@ def _test_database_url() -> str:
     url = make_url(explicit)
     if not (url.database or "").startswith(TEST_DB_PREFIX):
         raise RuntimeError(f"TEST_DATABASE_URL doit désigner une base dont le nom commence par « {TEST_DB_PREFIX} ».")
-    local = not url.host or url.host in LOCAL_DB_HOSTS
+    hosts = [url.host, *(value for name in ("host", "hostaddr") for value in url.normalized_query.get(name, ()))]
+    local = all(not name or name.startswith("/") or name in LOCAL_DB_HOSTS for host in hosts for name in (host or "").split(","))
     if not local and os.environ.get("TEST_DATABASE_ALLOW_REMOTE") != "1":
         raise RuntimeError("TEST_DATABASE_URL désigne un serveur distant : définir TEST_DATABASE_ALLOW_REMOTE=1 pour l'accepter.")
     return explicit
@@ -89,8 +90,9 @@ def base_de_test():
         conn.execute(text(f'CREATE DATABASE "{url.database}"'))
     command.upgrade(Config(str(BACKEND / "alembic.ini")), "head")
     yield
-    from app.db.session import engine
+    from app.db.session import engine, side_engine
     engine.dispose()
+    side_engine.dispose()
     with admin.connect() as conn:
         conn.execute(text(f'DROP DATABASE IF EXISTS "{url.database}" WITH (FORCE)'))
     admin.dispose()
