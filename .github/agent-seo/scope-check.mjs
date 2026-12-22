@@ -125,6 +125,16 @@ for (const pattern of guard.signatures) {
   const match = addedText.match(new RegExp(pattern, 'iu'))
   if (match) errors.push(`signature interdite ajoutée : « ${match[0]} »`)
 }
+const resume = normaliser(summary)
+for (const lien of new Set(liensDuTexte(summary))) {
+  if (!lienAutorise(lien, guard.liens_autorises)) errors.push(`lien externe non autorisé dans le résumé : ${lien}`)
+}
+for (const regle of [...guard.forbidden, ...guard.resume_interdit]) {
+  if (new RegExp(regle.pattern, 'iu').test(resume)) errors.push(`résumé refusé (${regle.id})`)
+}
+for (const pattern of guard.signatures) {
+  if (new RegExp(pattern, 'iu').test(resume)) errors.push('signature interdite dans le résumé')
+}
 const briefBrut = existsSync('.agent-seo/brief.json') ? lire('.agent-seo/brief.json') : null
 if (briefBrut !== null) {
   let brief = null
