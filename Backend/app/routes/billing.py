@@ -58,6 +58,7 @@ class BillingStatus(BaseModel):
     subscription_status: str | None = None
     period_end: str | None = None
     can_manage: bool = False
+    publishable_key: str | None = None
 
 
 @router.get("/status", response_model=BillingStatus, dependencies=[Depends(ip_limit("billing-status", 60, 60))])
@@ -67,6 +68,7 @@ def status(key: Key = Depends(get_existing_key)):
         subscription_status=key.subscription_status,
         period_end=key.billing_period_end.isoformat() if key.billing_period_end else None,
         can_manage=bool(key.stripe_customer_id) and billing_service.configured(),
+        publishable_key=config.STRIPE_PUBLISHABLE_KEY if billing_service.configured() else None,
     )
 
 

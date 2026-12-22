@@ -4,6 +4,7 @@ import json
 import logging
 import re
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlencode
 
@@ -32,6 +33,7 @@ INVOICE_EVENTS = ("invoice.paid",)
 OFFERS = (("pro-mensuel", "pro", "monthly"), ("pro-annuel", "pro", "yearly"), ("pack", "pack", "yearly"))
 STRIPE_INTERVALS = {"monthly": "month", "yearly": "year"}
 PRICE_CACHE_SECONDS = 600
+EXPIRY_WORKERS = 4
 SESSION_ID = re.compile(r"^cs_[A-Za-z0-9_]{1,250}$")
 SESSION_STATUSES = ("open", "complete", "expired")
 LOCALES = ("fr", "en")
@@ -209,8 +211,9 @@ def checkout_session(db: Session, key: Key, plan: str, interval: str, now: datet
         interval = "yearly"
         if key.founder_number is None and pack_service.availability(db)["remaining"] <= 0:
             raise HTTPException(status_code=409, detail="Le Pack de lancement est épuisé.")
+    returning = bool(key.stripe_customer_id)
     customer = _customer(db, key)
-    expire_open_sessions(customer)
+    previous = open_sessions(customer) if returning else []
     data = {
         "mode": "subscription",
         "customer": customer,
@@ -224,7 +227,11 @@ def checkout_session(db: Session, key: Key, plan: str, interval: str, now: datet
         "return_url": f"{config.FRONTEND_URL}/paiement/retour?session_id={{CHECKOUT_SESSION_ID}}",
         **_trial(db, key, now),
     }
-    session = _request("POST", "checkout/sessions", data)
+    with ThreadPoolExecutor(max_workers=EXPIRY_WORKERS) as pool:
+        closures = [pool.submit(_expire, item["id"]) for item in previous]
+        session = _request("POST", "checkout/sessions", data)
+    for closure in closures:
+        closure.result()
     return {"client_secret": session["client_secret"], "publishable_key": config.STRIPE_PUBLISHABLE_KEY}
 
 
@@ -258,12 +265,16 @@ def open_sessions(customer: str) -> list[dict]:
     return _list("checkout/sessions", customer=customer, status="open")
 
 
+def _expire(session_id: str) -> None:
+    try:
+        _request("POST", f"checkout/sessions/{session_id}/expire", missing_ok=True)
+    except HTTPException:
+        logger.warning("Session de paiement déjà close : expiration inutile.")
+
+
 def expire_open_sessions(customer: str) -> None:
     for session in open_sessions(customer):
-        try:
-            _request("POST", f"checkout/sessions/{session['id']}/expire", missing_ok=True)
-        except HTTPException:
-            logger.warning("Session de paiement déjà close : expiration inutile.")
+        _expire(session["id"])
 
 
 def _cancel(subscription_id: str) -> None:

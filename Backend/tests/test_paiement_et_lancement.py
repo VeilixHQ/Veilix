@@ -51,7 +51,7 @@ def test_parcours_complet_apres_le_lancement(client, db, lance, stripe):
     assert reponse.json()["status"] == "pending_payment" and reponse.json()["plan"] == "pro"
     assert client.get("/key/me", headers=entetes(cle)).status_code == 402
     assert client.post("/alias", headers=entetes(cle), json={"destination_email": "a@example.com"}).status_code == 402
-    assert client.get("/billing/status", headers=entetes(cle)).json() == {"open": True, "subscription_status": None, "period_end": None, "can_manage": False}
+    assert client.get("/billing/status", headers=entetes(cle)).json() == {"open": True, "subscription_status": None, "period_end": None, "can_manage": False, "publishable_key": "pk_test_veilix"}
 
     session = client.post("/billing/checkout", headers=entetes(cle), json={"plan": "pro", "interval": "monthly"})
     assert session.json() == {"client_secret": "cs_1_secret_test", "publishable_key": "pk_test_veilix"}

@@ -11,12 +11,12 @@ import { APP } from '@/lib/translations-app'
 import { ChoixOffre } from './ChoixOffre'
 import { lire, type PrixOffres } from './montants'
 import { LienNouvelOnglet, MentionsPaiement, RecapOffre, ResumeMobile } from './RecapOffre'
-import { useCaisseStripe, type ErreurPaiement } from './useCaisseStripe'
+import { useCaisseStripe, type ErreurPaiement, type SessionCaisse } from './useCaisseStripe'
 
 type CaisseProps = {
   offre: OffreId
   lang: Lang
-  session: { clientSecret: string; publishableKey: string } | null
+  session: SessionCaisse | null
   prix: PrixOffres
   places: PackAvailability | null
   avantages: string[]
@@ -39,19 +39,15 @@ export function Caisse({ offre, lang, session, prix, places, avantages, email, o
     verrou.current = false
     setEnvoi(false)
   })
-  const caisse = useCaisseStripe({
-    clientSecret: session?.clientSecret ?? null,
-    publishableKey: session?.publishableKey ?? null,
-    lang,
-    hoteExpress,
-    hoteCarte,
-  })
-  const cle = session?.clientSecret ?? ''
+  const caisse = useCaisseStripe({ session, lang, hoteExpress, hoteCarte })
+  const cle = session?.cle ?? ''
   const lecture = caisse.resume ? lire(caisse.resume, lang) : null
   const expiree = caisse.resume?.expiree ?? false
   const chargement = session === null || caisse.phase === 'chargement'
   const pret = caisse.phase === 'pret' && lecture !== null && !expiree
-  const express = caisse.express && caisse.phase === 'pret' && lecture !== null && !expiree
+  const express = caisse.express === 'oui' && lecture !== null && !expiree
+  const expressAttendu = !express && caisse.express !== 'non' && !expiree
+  const expressVisible = express || expressAttendu
   const erreur = erreurPaiement && erreurPaiement.cle === cle ? erreurPaiement.valeur : null
 
   function verifierEmail(valeur: string) {
@@ -111,19 +107,30 @@ export function Caisse({ offre, lang, session, prix, places, avantages, email, o
           </Notice>
         ) : (
           <div className="pay-fields" data-loading={chargement || undefined}>
-            <section className="pay-express" data-visible={express || undefined} aria-labelledby="pay-express-titre" aria-hidden={express ? undefined : true}>
+            <section className="pay-express" data-visible={expressVisible || undefined} data-attente={expressAttendu || undefined} aria-labelledby="pay-express-titre" aria-hidden={expressVisible ? undefined : true} aria-busy={expressAttendu || undefined}>
               <h2 id="pay-express-titre" className="pay-section-title">{t.express}</h2>
-              {lecture && (
+              {lecture ? (
                 <p className="pay-express__info">
                   {t.expressInfo(lecture.aujourdhui, `${lecture.parPeriode}${t.startingOn(lecture.date)}`)}
                 </p>
+              ) : (
+                <span className="ui-skeleton pay-express__ligne" aria-hidden />
               )}
               <p className="pay-express__terms">
                 {t.expressTerms}
                 <LienNouvelOnglet href="/conditions-utilisation" lang={lang}>{t.legalTerms}</LienNouvelOnglet>
                 {t.legalAcceptEnd}
               </p>
-              <div ref={hoteExpress} className="pay-express__host" />
+              <div className="pay-express__cadre">
+                <div ref={hoteExpress} className="pay-express__host" />
+                {expressAttendu && (
+                  <div className="pay-express__squelette" aria-hidden>
+                    <span className="ui-skeleton" />
+                    <span className="ui-skeleton" />
+                    <span className="ui-skeleton" />
+                  </div>
+                )}
+              </div>
               {caisse.issueExpress?.type === 'annule' && <p className="pay-express__note" role="status">{t.expressCancelled}</p>}
               {caisse.issueExpress?.type === 'erreur' && (
                 <p className="pay-error" role="alert">
@@ -132,13 +139,13 @@ export function Caisse({ offre, lang, session, prix, places, avantages, email, o
                 </p>
               )}
             </section>
-            {express && (
+            {expressVisible && (
               <p className="pay-divider">
                 <span>{t.or}</span>
               </p>
             )}
             <div className="pay-card">
-              {!express && <h2 className="pay-section-title">{t.card}</h2>}
+              {!expressVisible && <h2 className="pay-section-title">{t.card}</h2>}
               <Input
                 ref={champEmail}
                 type="email"

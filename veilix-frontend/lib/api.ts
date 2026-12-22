@@ -328,7 +328,7 @@ async function adminRequest(path: string, method: 'GET' | 'POST' = 'GET') {
 
 export type BillingPlan = 'pro' | 'pack'
 export type BillingInterval = 'monthly' | 'yearly'
-export type BillingStatus = { open: boolean; subscription_status: string | null; period_end: string | null; can_manage: boolean }
+export type BillingStatus = { open: boolean; subscription_status: string | null; period_end: string | null; can_manage: boolean; publishable_key?: string | null }
 
 async function billingRequest<T>(path: string, method: 'GET' | 'POST', body?: unknown): Promise<T> {
   const res = await fetchWithAuth(`/billing${path}`, { method, body: body === undefined ? undefined : JSON.stringify(body) })

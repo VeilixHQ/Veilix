@@ -10,9 +10,13 @@ export type PhaseCaisse = 'chargement' | 'pret' | 'echec'
 export type ErreurPaiement = { message: string; refus: boolean }
 export type IssueExpress = { type: 'annule' } | { type: 'erreur'; erreur: ErreurPaiement }
 
+export type SessionCaisse = { cle: string; clientSecret: Promise<string>; publishableKey: string }
+type EtatExpress = 'attente' | 'oui' | 'non'
+
+const DELAI_EXPRESS = 8000
+
 type Options = {
-  clientSecret: string | null
-  publishableKey: string | null
+  session: SessionCaisse | null
   lang: Lang
   hoteExpress: RefObject<HTMLDivElement | null>
   hoteCarte: RefObject<HTMLDivElement | null>
@@ -30,20 +34,20 @@ function erreurDe(erreur: { message: string; code: string | null }): ErreurPaiem
   return { message: erreur.message, refus: erreur.code === 'paymentFailed' }
 }
 
-type Etat = { cle: string; phase: PhaseCaisse; resume: ResumeCaisse | null; express: boolean; issueExpress: IssueExpress | null }
+type Etat = { cle: string; phase: PhaseCaisse; resume: ResumeCaisse | null; express: EtatExpress; issueExpress: IssueExpress | null }
 
 function initial(cle: string): Etat {
-  return { cle, phase: 'chargement', resume: null, express: false, issueExpress: null }
+  return { cle, phase: 'chargement', resume: null, express: 'attente', issueExpress: null }
 }
 
-export function useCaisseStripe({ clientSecret, publishableKey, lang, hoteExpress, hoteCarte }: Options) {
+export function useCaisseStripe({ session, lang, hoteExpress, hoteCarte }: Options) {
   const actions = useRef<StripeCheckoutLoadActionsSuccess | null>(null)
   const [tentative, setTentative] = useState(0)
-  const cle = `${clientSecret ?? ''}:${lang}:${tentative}`
+  const cle = `${session?.cle ?? ''}:${lang}:${tentative}`
   const [etat, setEtat] = useState<Etat>(() => initial(cle))
 
   useEffect(() => {
-    if (!clientSecret || !publishableKey) return
+    if (!session) return
     let actif = true
     const nettoyages: (() => void)[] = []
     const prets = new Set<string>()
@@ -56,12 +60,12 @@ export function useCaisseStripe({ clientSecret, publishableKey, lang, hoteExpres
     }
     const echec = () => maj({ phase: 'echec' })
     actions.current = null
-    loadStripe(publishableKey, { locale: lang })
+    loadStripe(session.publishableKey, { locale: lang })
       .then(stripe => {
         if (!actif) return null
         if (!stripe || !hoteCarte.current) throw new Error('stripe')
         const caisse = stripe.initCheckoutElementsSdk({
-          clientSecret,
+          clientSecret: session.clientSecret,
           elementsOptions: { appearance: apparenceStripe() },
           adaptivePricing: { allowed: false },
         })
@@ -79,9 +83,9 @@ export function useCaisseStripe({ clientSecret, publishableKey, lang, hoteExpres
             paymentMethodOrder: ['apple_pay', 'google_pay', 'paypal'],
             paymentMethods: { applePay: 'always', googlePay: 'always', paypal: 'auto', link: 'never', amazonPay: 'never', klarna: 'never' },
           })
-          boutons.on('ready', evenement => maj({ express: moyensDisponibles(evenement.availablePaymentMethods) }))
-          boutons.on('loaderror', () => maj({ express: false }))
-          boutons.on('availablepaymentmethodschange', evenement => maj({ express: Object.values(evenement.paymentMethods ?? {}).some(moyen => moyen?.available) }))
+          boutons.on('ready', evenement => maj({ express: moyensDisponibles(evenement.availablePaymentMethods) ? 'oui' : 'non' }))
+          boutons.on('loaderror', () => maj({ express: 'non' }))
+          boutons.on('availablepaymentmethodschange', evenement => maj({ express: Object.values(evenement.paymentMethods ?? {}).some(moyen => moyen?.available) ? 'oui' : 'non' }))
           boutons.on('cancel', () => maj({ issueExpress: { type: 'annule' } }))
           boutons.on('confirm', (evenement: StripeExpressCheckoutElementConfirmEvent) => {
             const disponibles = actions.current
@@ -95,7 +99,7 @@ export function useCaisseStripe({ clientSecret, publishableKey, lang, hoteExpres
           boutons.mount(hoteExpress.current)
           nettoyages.push(() => boutons.destroy())
         }
-        caisse.on('change', session => maj({ resume: resumer(session) }))
+        caisse.on('change', ouverte => maj({ resume: resumer(ouverte) }))
         return caisse.loadActions()
       })
       .then(resultat => {
@@ -104,6 +108,10 @@ export function useCaisseStripe({ clientSecret, publishableKey, lang, hoteExpres
         actions.current = resultat.actions
         maj({ resume: resumer(resultat.actions.getSession()) })
         pret('actions')
+        const minuterie = window.setTimeout(() => {
+          if (actif) setEtat(precedent => (precedent.cle === cle && precedent.express === 'attente' ? { ...precedent, express: 'non' } : precedent))
+        }, DELAI_EXPRESS)
+        nettoyages.push(() => window.clearTimeout(minuterie))
       })
       .catch(echec)
     return () => {
@@ -111,7 +119,7 @@ export function useCaisseStripe({ clientSecret, publishableKey, lang, hoteExpres
       actions.current = null
       nettoyages.forEach(nettoyer => nettoyer())
     }
-  }, [cle, clientSecret, publishableKey, lang, hoteCarte, hoteExpress])
+  }, [cle, session, lang, hoteCarte, hoteExpress])
 
   const confirmer = useCallback(async (email: string): Promise<ErreurPaiement | null> => {
     const disponibles = actions.current

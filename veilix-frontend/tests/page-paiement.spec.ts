@@ -10,18 +10,22 @@ window.Stripe = function (cle, options) {
   return {
     _registerWrapper: function () {},
     initCheckoutElementsSdk: function (reglages) {
-      window.__caisse = reglages
-      var demande = /_(pro|pack)_(monthly|yearly)_/.exec(reglages.clientSecret) || []
-      var mensuel = demande[2] === 'monthly'
-      var prix = demande[1] === 'pack' ? 4900 : mensuel ? 450 : 3600
-      var essai = window.__sansEssai ? null : { trialEnd: ${FIN_ESSAI}, trialPeriodDays: 14 }
-      var session = {
-        id: 'cs_test_faux',
-        status: { type: 'open' },
-        currency: 'eur',
-        recurring: { interval: mensuel ? 'month' : 'year', intervalCount: 1, trial: essai, dueNext: { total: { minorUnitsAmount: prix } } },
-        total: { total: { minorUnitsAmount: window.__sansEssai ? prix : 0, amount: '' } },
-      }
+      window.__caisse = Object.assign({}, reglages, { clientSecret: null })
+      var session = null
+      var ouverte = Promise.resolve(reglages.clientSecret).then(function (secret) {
+        window.__caisse.clientSecret = secret
+        var demande = /_(pro|pack)_(monthly|yearly)_/.exec(secret) || []
+        var mensuel = demande[2] === 'monthly'
+        var prix = demande[1] === 'pack' ? 4900 : mensuel ? 450 : 3600
+        var essai = window.__sansEssai ? null : { trialEnd: ${FIN_ESSAI}, trialPeriodDays: 14 }
+        session = {
+          id: 'cs_test_faux',
+          status: { type: 'open' },
+          currency: 'eur',
+          recurring: { interval: mensuel ? 'month' : 'year', intervalCount: 1, trial: essai, dueNext: { total: { minorUnitsAmount: prix } } },
+          total: { total: { minorUnitsAmount: window.__sansEssai ? prix : 0, amount: '' } },
+        }
+      })
       var changements = []
       window.__expirer = function () {
         session = Object.assign({}, session, { status: { type: 'expired' } })
@@ -40,10 +44,14 @@ window.Stripe = function (cle, options) {
               champ.textContent = 'Carte de test'
               noeud.appendChild(champ)
               noeuds.push(champ)
-              setTimeout(function () { emettre('ready', { elementType: 'payment' }) }, 0)
+              if (!window.__carteLente) ouverte.then(function () { setTimeout(function () { emettre('ready', { elementType: 'payment' }) }, 0) })
               return
             }
             var moyens = window.__express || []
+            var rangee = document.createElement('div')
+            rangee.style.cssText = 'display:grid;gap:8px;grid-auto-rows:48px;grid-template-columns:repeat(auto-fit,minmax(180px,1fr))'
+            noeud.appendChild(rangee)
+            noeuds.push(rangee)
             moyens.forEach(function (moyen) {
               var bouton = document.createElement('button')
               bouton.type = 'button'
@@ -53,11 +61,10 @@ window.Stripe = function (cle, options) {
                 if (window.__expressAnnule) return emettre('cancel', { elementType: 'expressCheckout' })
                 emettre('confirm', { elementType: 'expressCheckout', expressPaymentType: moyen })
               })
-              noeud.appendChild(bouton)
-              noeuds.push(bouton)
+              rangee.appendChild(bouton)
             })
             var disponibles = moyens.length ? { applePay: moyens.indexOf('apple_pay') >= 0, googlePay: moyens.indexOf('google_pay') >= 0, paypal: moyens.indexOf('paypal') >= 0, link: false, amazonPay: false, klarna: false } : undefined
-            setTimeout(function () { emettre('ready', { elementType: 'expressCheckout', availablePaymentMethods: disponibles }) }, 0)
+            if (!window.__expressMuet) ouverte.then(function () { setTimeout(function () { emettre('ready', { elementType: 'expressCheckout', availablePaymentMethods: disponibles }) }, 0) })
           },
           destroy: function () { noeuds.forEach(function (cible) { cible.remove() }) },
           unmount: function () {},
@@ -74,7 +81,7 @@ window.Stripe = function (cle, options) {
           return element('express', opts)
         },
         loadActions: function () {
-          return Promise.resolve({
+          return ouverte.then(function () { return {
             type: 'success',
             actions: {
               getSession: function () { return session },
@@ -85,7 +92,7 @@ window.Stripe = function (cle, options) {
                 return Promise.resolve({ type: 'error', error: { message: 'Votre carte a été refusée.', code: 'paymentFailed', paymentFailed: { declineCode: 'generic_decline' } } })
               },
             },
-          })
+          } })
         },
       }
     },
@@ -108,13 +115,15 @@ function texte(chaine: string) {
   return new RegExp(`^${echappee}$`)
 }
 
-async function servirStripe(page: Page, reglages: { express?: string[]; sansEssai?: boolean; issue?: 'succes' | 'attente'; expressAnnule?: boolean } = {}) {
+async function servirStripe(page: Page, reglages: { express?: string[]; sansEssai?: boolean; issue?: 'succes' | 'attente'; expressAnnule?: boolean; carteLente?: boolean; expressMuet?: boolean } = {}) {
   await page.addInitScript(valeurs => {
     const fenetre = window as unknown as Record<string, unknown>
     fenetre.__express = valeurs.express ?? []
     fenetre.__sansEssai = valeurs.sansEssai ?? false
     fenetre.__issue = valeurs.issue ?? null
     fenetre.__expressAnnule = valeurs.expressAnnule ?? false
+    fenetre.__carteLente = valeurs.carteLente ?? false
+    fenetre.__expressMuet = valeurs.expressMuet ?? false
   }, reglages)
   await page.route('https://js.stripe.com/**', route => route.fulfill({ status: 200, contentType: 'application/javascript', body: FAUX_STRIPE }))
 }
@@ -682,4 +691,118 @@ test.describe('page de retour', () => {
     await expect(page.getByText('Your subscription is set up.')).toBeVisible()
     await expect(page.locator('html')).toHaveAttribute('lang', 'en')
   })
+})
+
+async function retenirCaisse(page: Page, reponse: { status: number; corps: unknown }) {
+  let liberer = () => {}
+  const attente = new Promise<void>(resoudre => { liberer = resoudre })
+  await page.route(`${API_ORIGIN}/billing/checkout`, async route => {
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS })
+    await attente
+    await route.fulfill({ status: reponse.status, headers: CORS, contentType: 'application/json', body: JSON.stringify(reponse.corps) })
+  })
+  return () => liberer()
+}
+
+test('Stripe démarre pendant que le serveur prépare la session', async ({ page, api, pageErrors }) => {
+  void api
+  await servirStripe(page, { express: ['google_pay', 'paypal'] })
+  const liberer = await retenirCaisse(page, { status: 200, corps: { client_secret: 'cs_test_1_pack_yearly_secret_veilix', publishable_key: 'pk_test_veilix' } })
+  await signIn(page)
+  await page.goto('/paiement?offre=pack')
+  await expect(page.locator('[data-faux-stripe]')).toBeAttached()
+  await expect(bouton(page)).toBeDisabled()
+  await expect(page.locator('.pay-express')).toHaveAttribute('data-attente', /.*/)
+  liberer()
+  await pret(page)
+  await expect(page.locator('.pay-express')).not.toHaveAttribute('data-attente', /.*/)
+  await expect(bouton(page)).toBeEnabled()
+  expect(pageErrors).toEqual([])
+})
+
+test('un refus du serveur après le démarrage de Stripe affiche sa raison, sans autre erreur', async ({ page, api }) => {
+  void api
+  await servirStripe(page)
+  const liberer = await retenirCaisse(page, { status: 409, corps: { detail: 'Le Pack de lancement est épuisé.' } })
+  await page.addInitScript(() => {
+    const fenetre = window as unknown as { __vus: string[] }
+    fenetre.__vus = []
+    window.addEventListener('unhandledrejection', () => fenetre.__vus.push('rejet'))
+    new MutationObserver(() => {
+      if (document.body?.innerText.includes('n’a pas pu se charger')) fenetre.__vus.push('echec')
+    }).observe(document, { childList: true, subtree: true })
+  })
+  await signIn(page)
+  await page.goto('/paiement?offre=pack')
+  await expect(page.locator('[data-faux-stripe]')).toBeAttached()
+  liberer()
+  await expect(page.getByText('Le Pack de lancement est épuisé.')).toBeVisible()
+  await expect(page.locator('[data-faux-stripe]')).toHaveCount(0)
+  expect(await page.evaluate(() => (window as unknown as { __vus: string[] }).__vus)).toEqual([])
+})
+
+test('les boutons express s’affichent sans attendre le formulaire de carte', async ({ page, api }) => {
+  void api
+  await servirStripe(page, { express: ['google_pay', 'paypal'], carteLente: true })
+  await signIn(page)
+  await page.goto('/paiement?offre=pack')
+  await expect(page.locator('.pay-express[data-visible]:not([data-attente])')).toBeVisible()
+  await expect(page.locator('.pay-fields')).toHaveAttribute('data-loading', /.*/)
+  await expect(bouton(page)).toBeDisabled()
+  await page.locator('[data-faux-express="google_pay"]').click()
+  await expect(page).toHaveURL(/\/paiement\/retour\?session_id=cs_test_faux$/)
+})
+
+test('la place des boutons express est réservée dès le chargement, sans saut du formulaire', async ({ page, api }) => {
+  void api
+  await servirStripe(page, { express: ['google_pay', 'paypal'] })
+  const liberer = await retenirCaisse(page, { status: 200, corps: { client_secret: 'cs_test_1_pro_yearly_secret_veilix', publishable_key: 'pk_test_veilix' } })
+  await signIn(page)
+  await page.goto('/paiement?offre=pro-annuel')
+  await expect(page.locator('[data-faux-stripe]')).toBeAttached()
+  await expect(page.getByRole('heading', { name: 'Paiement express' })).toBeVisible()
+  await expect(page.getByText('ou par carte')).toBeVisible()
+  await page.evaluate(() => document.fonts.ready)
+  const carte = page.locator('.pay-card')
+  const avant = (await carte.boundingBox())?.y ?? 0
+  liberer()
+  await pret(page)
+  await expect(page.locator('.pay-express')).not.toHaveAttribute('data-attente', /.*/)
+  const apres = (await carte.boundingBox())?.y ?? 0
+  expect(Math.abs(apres - avant)).toBeLessThanOrEqual(2)
+})
+
+test('si les boutons express ne répondent jamais, leur emplacement disparaît', async ({ page, api }) => {
+  void api
+  await page.clock.install()
+  await servirStripe(page, { express: ['google_pay'], expressMuet: true })
+  await signIn(page)
+  await page.goto('/paiement?offre=pro-annuel')
+  await pret(page)
+  await expect(page.locator('.pay-express')).toHaveAttribute('data-attente', /.*/)
+  await page.clock.runFor(10_000)
+  await expect(page.locator('.pay-express')).toBeHidden()
+  await expect(page.getByRole('heading', { name: 'Carte bancaire' })).toBeVisible()
+  await expect(bouton(page)).toBeEnabled()
+})
+
+test('le script Stripe est demandé avant la réponse de l’état du paiement', async ({ page, api }) => {
+  void api
+  await servirStripe(page)
+  const demandes: string[] = []
+  page.on('request', requete => { if (requete.url().startsWith('https://js.stripe.com/')) demandes.push(requete.url()) })
+  let liberer = () => {}
+  const attente = new Promise<void>(resoudre => { liberer = resoudre })
+  await page.route(`${API_ORIGIN}/billing/status`, async route => {
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS })
+    await attente
+    await route.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify({ open: true, subscription_status: null, period_end: null, can_manage: false, publishable_key: 'pk_test_veilix' }) })
+  })
+  await signIn(page)
+  await page.goto('/paiement?offre=pro-annuel')
+  await expect.poll(() => demandes.length).toBe(1)
+  liberer()
+  await pret(page)
+  expect(new Set(demandes).size).toBe(1)
+  expect(await page.locator('script[src^="https://js.stripe.com/"]').getAttribute('src')).toBe(demandes[0])
 })

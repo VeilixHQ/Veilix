@@ -1,10 +1,11 @@
+import threading
 from datetime import timedelta
 
 import httpx
 import pytest
 
 from app.core import config
-from app.services import beta_service
+from app.services import beta_service, billing_service
 from tests.conftest import entetes
 from tests.outils_paiement import PRIX, abonner, compte_de, envoyer_evenement, inscrire_sans_code
 
@@ -172,3 +173,69 @@ def test_nouvel_abonnement_apres_resiliation_accepte(client, db, lance, stripe):
     reponse = envoyer_evenement(client, "checkout.session.completed", {"client_reference_id": str(identifiant), "customer": client_stripe, "subscription": "sub_nouveau"})
     assert reponse.json() == {"status": "updated"}
     assert compte_de(db, cle).stripe_subscription_id == "sub_nouveau"
+
+
+def recherches_de_sessions(stripe):
+    return [chemin for methode, chemin, _ in stripe.appels if methode == "GET" and chemin.startswith("checkout/sessions?")]
+
+
+def test_premier_paiement_sans_recherche_d_anciennes_sessions(client, lance, stripe):
+    cle = inscrire_sans_code(client)
+    assert client.post("/billing/checkout", headers=entetes(cle), json={"plan": "pro"}).status_code == 200
+    assert recherches_de_sessions(stripe) == []
+    assert client.post("/billing/checkout", headers=entetes(cle), json={"plan": "pro"}).status_code == 200
+    assert len(recherches_de_sessions(stripe)) == 1
+
+
+def test_l_ancienne_session_se_ferme_pendant_la_creation_de_la_nouvelle(client, lance, stripe, monkeypatch):
+    cle = inscrire_sans_code(client)
+    assert client.post("/billing/checkout", headers=entetes(cle), json={"plan": "pro"}).status_code == 200
+    rendez_vous = threading.Barrier(2, timeout=3)
+
+    def ensemble(method, url, **options):
+        if method == "POST" and "checkout/sessions" in url:
+            rendez_vous.wait()
+        return stripe.request(method, url, **options)
+
+    monkeypatch.setattr(billing_service.httpx, "request", ensemble)
+    assert client.post("/billing/checkout", headers=entetes(cle), json={"plan": "pro"}).status_code == 200
+    assert [session["status"] for session in stripe.sessions.values()] == ["expired", "open"]
+
+
+def test_la_reponse_attend_la_fermeture_de_l_ancienne_session(client, lance, stripe, monkeypatch):
+    cle = inscrire_sans_code(client)
+    assert client.post("/billing/checkout", headers=entetes(cle), json={"plan": "pro"}).status_code == 200
+    creee = threading.Event()
+
+    def fermeture_lente(method, url, **options):
+        if url.endswith("/expire"):
+            creee.wait(3)
+        reponse = stripe.request(method, url, **options)
+        if method == "POST" and url.endswith("checkout/sessions"):
+            creee.set()
+        return reponse
+
+    monkeypatch.setattr(billing_service.httpx, "request", fermeture_lente)
+    assert client.post("/billing/checkout", headers=entetes(cle), json={"plan": "pro"}).status_code == 200
+    assert stripe.sessions["cs_1"]["status"] == "expired"
+
+
+def test_creation_refusee_par_stripe_ferme_quand_meme_l_ancienne_session(client, lance, stripe, monkeypatch):
+    cle = inscrire_sans_code(client)
+    assert client.post("/billing/checkout", headers=entetes(cle), json={"plan": "pro"}).status_code == 200
+
+    def creation_en_panne(method, url, **options):
+        if method == "POST" and url.endswith("checkout/sessions"):
+            raise httpx.ConnectError("panne")
+        return stripe.request(method, url, **options)
+
+    monkeypatch.setattr(billing_service.httpx, "request", creation_en_panne)
+    assert client.post("/billing/checkout", headers=entetes(cle), json={"plan": "pro"}).status_code == 502
+    assert stripe.sessions["cs_1"]["status"] == "expired"
+
+
+def test_l_etat_du_paiement_donne_la_cle_publique(client, lance, stripe, monkeypatch):
+    cle = inscrire_sans_code(client)
+    assert client.get("/billing/status", headers=entetes(cle)).json()["publishable_key"] == "pk_test_veilix"
+    monkeypatch.setattr(config, "STRIPE_SECRET_KEY", "")
+    assert client.get("/billing/status", headers=entetes(cle)).json()["publishable_key"] is None

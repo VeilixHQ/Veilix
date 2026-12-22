@@ -1,11 +1,13 @@
 'use client'
 import { Suspense, useEffect, useRef, useState } from 'react'
+import { preload } from 'react-dom'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { Button, ButtonLink } from '@/components/Button'
 import { Notice } from '@/components/ui'
 import { Caisse } from '@/components/paiement/Caisse'
 import { CadrePaiement } from '@/components/paiement/CadrePaiement'
 import { prixDepuis, type PrixOffres } from '@/components/paiement/montants'
+import type { SessionCaisse } from '@/components/paiement/useCaisseStripe'
 import { CLE_EMAIL, CLE_OFFRE, ecrireStockage, lireStockage } from '@/components/paiement/stockage'
 import { ApiError, billing, getOffres, type PackAvailability } from '@/lib/api'
 import { getIdentity } from '@/lib/crypto'
@@ -15,10 +17,11 @@ import { useLang } from '@/hooks/useLang'
 import '@/components/app/app.css'
 import '@/components/paiement/paiement.css'
 
+const SCRIPT_STRIPE = 'https://js.stripe.com/endive/stripe.js'
 const ABONNEMENTS_ACTIFS = ['trialing', 'active', 'past_due']
 
 type Etat =
-  | { type: 'pret'; clientSecret: string; publishableKey: string }
+  | { type: 'pret'; session: SessionCaisse }
   | { type: 'abonne' }
   | { type: 'ferme' }
   | { type: 'refus'; message: string }
@@ -83,14 +86,19 @@ function PaiementContenu() {
         router.replace(lienInscription(offre))
         return
       }
+      preload(SCRIPT_STRIPE, { as: 'script' })
       try {
         const statut = await billing.status()
         if (!courant()) return
         if (actif(statut.subscription_status)) return fixer({ type: 'abonne' })
-        if (!statut.open) return fixer({ type: 'ferme' })
+        if (!statut.open || !statut.publishable_key) return fixer({ type: 'ferme' })
         const { plan, interval } = planEtIntervalle(offre)
-        const caisse = await billing.checkout(plan, interval, lang)
-        fixer({ type: 'pret', clientSecret: caisse.client_secret, publishableKey: caisse.publishable_key })
+        const demande = billing.checkout(plan, interval, lang)
+        const clientSecret = new Promise<string>(resoudre => {
+          demande.then(caisse => resoudre(caisse.client_secret), () => undefined)
+        })
+        fixer({ type: 'pret', session: { cle: String(numero), clientSecret, publishableKey: statut.publishable_key } })
+        await demande
       } catch (error) {
         if (!courant()) return
         if (error instanceof ApiError && error.status === 409) {
@@ -117,7 +125,7 @@ function PaiementContenu() {
   }
 
   const courant = etat && etat.cle === cle ? etat.valeur : null
-  const session = courant?.type === 'pret' ? { clientSecret: courant.clientSecret, publishableKey: courant.publishableKey } : null
+  const session = courant?.type === 'pret' ? courant.session : null
 
   return (
     <CadrePaiement lang={lang} setLang={setLang}>

@@ -37,6 +37,11 @@
 .pay-express__info { font-size: var(--t-sm); color: var(--ink); line-height: 1.55; }
 .pay-express__terms { font-size: var(--t-xs); color: var(--ink-2); line-height: 1.55; }
 .pay-express__host { min-height: 48px; }
+.pay-express__cadre { position: relative; }
+.pay-express[data-attente] .pay-express__host { visibility: hidden; }
+.pay-express__squelette { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-2); }
+.pay-express__squelette .ui-skeleton { height: 48px; border-radius: var(--r-md); }
+.pay-express__ligne { display: block; height: var(--t-sm); margin-bottom: calc(var(--t-sm) * 0.55); max-width: 420px; }
 .pay-express__note { font-size: var(--t-sm); color: var(--ink-2); }
 .pay-divider { display: flex; align-items: center; gap: var(--s-3); font-size: var(--t-sm); color: var(--ink-2); }
 .pay-divider::before, .pay-divider::after { content: ''; flex: 1; height: 1px; background: var(--line); }
@@ -90,7 +95,7 @@
 .pay-summary__name { font-size: var(--t-md); font-weight: 600; color: var(--ink); }
 .pay-summary__amounts { display: flex; flex-wrap: wrap; column-gap: var(--s-3); font-size: var(--t-sm); color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .pay-summary__today { color: var(--ink); font-weight: 500; }
-.pay-summary__placeholder { display: block; width: 160px; height: 14px; margin-top: var(--s-1); }
+.pay-summary__placeholder { display: block; width: 160px; height: var(--t-sm); margin: var(--s-1) 0 calc(var(--t-sm) * 0.55 - var(--s-1)); }
 .pay-summary__toggle { display: inline-grid; place-items: center; width: 40px; height: 40px; flex: none; border-radius: var(--r-pill); color: var(--ink-2); }
 .pay-summary__toggle svg { width: 18px; height: 18px; transition: transform var(--dur-2) var(--ease); }
 .pay-summary[open] .pay-summary__toggle svg { transform: rotate(180deg); }
@@ -103,6 +108,11 @@
 .pay-return__help { font-size: var(--t-sm); color: var(--ink-2); margin-top: var(--s-1); }
 
 @media (max-width: 479px) {
+  .pay-summary__placeholder { margin-bottom: calc(var(--t-sm) * 2.1 - var(--s-1)); }
+  .pay-express[data-attente] .pay-express__host { min-height: 104px; }
+  .pay-express__squelette { grid-template-columns: minmax(0, 1fr); }
+  .pay-express__squelette .ui-skeleton:nth-child(3) { display: none; }
+  .pay-express__ligne { margin-bottom: calc(var(--t-sm) * 2.1); }
   .pay-main { padding-top: calc(var(--nav-h) + var(--s-5)); }
   .pay-choice__options { grid-template-columns: minmax(0, 1fr); }
   .pay-option { min-height: 64px; }
