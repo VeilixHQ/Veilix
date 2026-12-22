@@ -15,6 +15,22 @@
         ".claude/agents/impeccable-"
       ],
       "empreinte": "2a1d12d7484ca62ab3e374bf6a3d2a714b4aebd077e92668777b7d17f25718fc"
+    },
+    "remotion-best-practices": {
+      "source": "remotion-dev/skills",
+      "version": "4.0.549",
+      "chemins": [
+        ".claude/skills/remotion-best-practices/"
+      ],
+      "empreinte": "a03e5ab39e884af542ad0ada4951d0cfb4cfffd184859fc9ddc43f9445da16ee"
+    },
+    "remotion-elements": {
+      "source": "remotion-dev/skills",
+      "version": "4.0.549",
+      "chemins": [
+        ".claude/skills/remotion-elements/"
+      ],
+      "empreinte": "3c8569d28d54705582a7c5e9637362214d18e5fc647e36f323bf1ec2632b2e08"
     }
   },
   "executables": [
@@ -38,6 +54,10 @@
     ".claude/skills/controle-qualite/",
     ".claude/skills/veilix-security-audit/",
     ".claude/skills/impeccable/",
+    ".claude/skills/remotion-",
     ".claude/agents/"
+  ],
+  "commandes_locales": [
+    "remotion"
   ]
 }

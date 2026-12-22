@@ -1,17 +1,5 @@
 {
   "skills": {
-    "remotion-best-practices": {
-      "computedHash": "f4dfae9c1b7d3ae4af86983b706fbbeb539e9b771927d86daf0541d55186135e",
-      "skillPath": "skills/remotion-best-practices/SKILL.md",
-      "source": "remotion-dev/skills",
-      "sourceType": "github"
-    },
-    "remotion-elements": {
-      "computedHash": "eef54a221734993ba73dd409e11e3d75fd331fc734bcb42b31d76c49d62c3578",
-      "skillPath": "skills/remotion-elements/SKILL.md",
-      "source": "remotion-dev/skills",
-      "sourceType": "github"
-    },
     "remotion-license": {
       "computedHash": "f0f0c783fadc60e240cd5dc8ef9c02c1a448e6b84d49831b709d1cb991e14f6f",
       "skillPath": "skills/remotion-license/SKILL.md",

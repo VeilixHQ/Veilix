@@ -178,6 +178,7 @@ def verifier_moteurs(root, config, errors):
 
 def verifier_commandes(root, config, errors):
     prefixes = config.get("commandes_epinglees", [])
+    locales = set(config.get("commandes_locales", []))
     for mode, path in tracked_files(root, ".claude"):
         if not any(path.startswith(p) for p in prefixes):
             continue
@@ -187,7 +188,7 @@ def verifier_commandes(root, config, errors):
             continue
         for numero, ligne in enumerate(texte.splitlines(), 1):
             for options, paquet in NPX.findall(ligne):
-                if "--no-install" in options.split():
+                if "--no-install" in options.split() or paquet in locales:
                     continue
                 if not VERSION_EXACTE.match(paquet):
                     errors.append(f"{path}:{numero} : commande « {paquet} » lancée sans version exacte")
