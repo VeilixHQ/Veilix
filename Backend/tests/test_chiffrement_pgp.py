@@ -118,8 +118,8 @@ def test_migration_chiffre_les_cles_pgp_deja_enregistrees(client, emails, envois
     decrite = client.get("/pgp", headers=entetes(cle)).json()
     assert decrite["fingerprint"] == empreinte
     assert any("alice@example.com" in uid for uid in decrite["user_ids"])
-    assert recevoir(client, alias["alias_email"], **{"body-plain": "Code secret 4242"}).json() == {"status": "forwarded"}
-    assert b"4242" not in envois_mime[0][1]
+    assert recevoir(client, alias["alias_email"], **{"body-plain": SECRET_DU_CORPS}).json() == {"status": "forwarded"}
+    assert SECRET_DU_CORPS.encode() not in envois_mime[0][1]
     dechiffrer(paire[0], envois_mime[0][1])
 
 
