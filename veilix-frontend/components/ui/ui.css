@@ -399,6 +399,10 @@ html:has(.ui-dialog[open]) { overflow: hidden; }
 .site-footer__link:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 .site-footer__base { margin-top: var(--s-10); border-top: 1px solid var(--line); padding: var(--s-5) 0 max(var(--s-6), env(safe-area-inset-bottom, 0px)); display: flex; justify-content: space-between; align-items: center; gap: var(--s-4); flex-wrap: wrap; font-size: var(--t-xs); color: var(--ink-3); }
 .site-footer__base a:not(.vx-star) { color: var(--ink-2); }
+.site-footer__pay { margin-top: var(--s-10); display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3) var(--s-4); }
+.site-footer__pay .pay-brands { flex-direction: row; gap: var(--s-2); }
+.site-footer__pay-more { color: var(--link); }
+.site-footer__pay + .site-footer__base { margin-top: var(--s-6); }
 @media (max-width: 960px) {
   .site-footer__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .site-footer__brand { grid-column: 1 / -1; }

@@ -45,6 +45,15 @@ Certains éléments de l’interface s’inspirent de composants publiés sur Ui
 - Fichiers : `components/app/payment.css`, étape « Choisissez votre offre » de `app/access/page.tsx`
 - Adaptation : aucun champ de carte bancaire ; le paiement reste entièrement sur Stripe Checkout.
 
+## Logos des moyens de paiement
+
+- Cartes (Visa, Mastercard, American Express, Discover, JCB, Diners Club, UnionPay) : https://github.com/aaronfagan/svg-credit-card-payment-icons, style « flat-rounded »
+- Auteur : Aaron Fagan
+- Licence : Apache License 2.0, https://www.apache.org/licenses/LICENSE-2.0
+- Apple Pay et Google Pay : https://simpleicons.org, licence CC0 1.0 (domaine public), posés sur une carte blanche aux mêmes proportions
+- Fichiers : `public/paiement/*.svg`
+- Les marques et logos appartiennent à leurs propriétaires respectifs ; ils indiquent seulement les moyens de paiement acceptés et n’impliquent aucun partenariat.
+
 ## Licence MIT
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:

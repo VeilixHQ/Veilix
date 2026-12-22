@@ -12,6 +12,7 @@ export const LOCALIZED_ROUTES: ReadonlyArray<{ fr: string; en: string }> = [
   { fr: '/kit-media', en: '/en/media-kit' },
   { fr: '/comparatif/meilleurs-alias-email', en: '/en/comparison/best-email-alias' },
   { fr: '/politique-anti-abus', en: '/en/anti-abuse-policy' },
+  { fr: '/moyens-de-paiement', en: '/en/payment-methods' },
   { fr: '/blog', en: '/en/blog' },
 ]
 

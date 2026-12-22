@@ -9,6 +9,7 @@ const PAGES = [
   { fr: '/kit-media', en: '/en/media-kit', title: 'Media kit | Veilix', h1: 'Media kit', crumb: 'Media kit', faq: false },
   { fr: '/comparatif/meilleurs-alias-email', en: '/en/comparison/best-email-alias', title: 'Best email alias services 2026: comparison | Veilix', h1: 'Best email alias services in 2026: Veilix vs SimpleLogin, Proton Pass, addy.io, Firefox Relay and DuckDuckGo', crumb: 'Email alias comparison', faq: true },
   { fr: '/politique-anti-abus', en: '/en/anti-abuse-policy', title: 'Anti-abuse policy | Veilix', h1: 'Anti-abuse policy', crumb: 'Anti-abuse policy', faq: true },
+  { fr: '/moyens-de-paiement', en: '/en/payment-methods', title: 'Accepted payment methods | Veilix', h1: 'Accepted payment methods', crumb: 'Payment methods', faq: true },
 ]
 
 const FRENCH = /[àâçéèêëîïôûùüÿœ«»]|\b(le|la|les|des|une|est|pour|vous|votre|avec|sans|dans|sur|Accueil|Tarifs|Sécurité|Mis à jour)\b|\u00a0[:;?!]/
@@ -102,7 +103,7 @@ for (const p of PAGES) {
 
 test('les tableaux anglais donnent les mêmes chiffres que les tableaux français', async ({ page, api }) => {
   void api
-  for (const p of PAGES.filter(page => page.fr !== '/politique-anti-abus')) {
+  for (const p of PAGES.filter(page => !['/politique-anti-abus', '/moyens-de-paiement'].includes(page.fr))) {
     const fr = await tableNumbers(page, p.fr)
     const en = await tableNumbers(page, p.en)
     expect(fr.length, p.fr).toBeGreaterThan(0)

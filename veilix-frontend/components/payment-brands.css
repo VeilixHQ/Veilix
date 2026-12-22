@@ -1,0 +1,5 @@
+.pay-brands, .content-article ul.pay-brands { list-style: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin: 0; padding: 0; }
+.pay-brands__item, .content-article .pay-brands__item { display: inline-flex; align-items: center; gap: var(--s-2); margin: 0; }
+.pay-brands__logo { display: block; width: 52px; height: auto; aspect-ratio: 780 / 500; border-radius: var(--r-xs); box-shadow: 0 0 0 1px var(--line); }
+.pay-brands--labelled, .content-article ul.pay-brands--labelled { gap: var(--s-3) var(--s-5); margin: var(--s-4) 0 var(--s-5); }
+.pay-brands--labelled .pay-brands__item { font-size: var(--t-sm); color: var(--ink-2); }

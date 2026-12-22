@@ -32,6 +32,7 @@ Faits clés :
 - [Feuille de route](https://veilix.fr/feuille-de-route): fonctionnalités disponibles et en préparation
 - [Kit média](https://veilix.fr/kit-media): logos, couleurs, présentation et faits clés pour la presse
 - [Politique anti-abus](https://veilix.fr/politique-anti-abus): usages interdits, limites et signalement
+- [Moyens de paiement](https://veilix.fr/moyens-de-paiement): cartes Visa, Mastercard, American Express, Discover, JCB, Diners Club et UnionPay, Apple Pay et Google Pay, paiement par Stripe
 - [Politique de confidentialité](https://veilix.fr/confidentialite)
 
 ## Contact
