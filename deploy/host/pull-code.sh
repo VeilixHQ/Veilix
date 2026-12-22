@@ -14,6 +14,10 @@ fail() {
 	exit 1
 }
 
+if [ -e "${VEILIX_ETAT:-/var/lib/veilix-update}/production-approuvee" ]; then
+	fail "la production suit le commit approuvé (production.sh) : retirez UPDATE_PULL de update.env."
+fi
+
 if [ -z "${UPDATE_GNUPGHOME:-}" ] && [ -z "${UPDATE_ALLOWED_SIGNERS:-}" ] && [ -z "${UPDATE_ALLOWED_AUTHORS:-}" ]; then
 	fail "UPDATE_PULL=true demande UPDATE_GNUPGHOME (clés OpenPGP approuvées), UPDATE_ALLOWED_SIGNERS (clés SSH approuvées) ou, à défaut, UPDATE_ALLOWED_AUTHORS."
 fi

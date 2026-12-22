@@ -1,0 +1,1 @@
+veilix-agents ALL=(root) NOPASSWD: /usr/local/sbin/veilix-sign "", /usr/local/sbin/veilix-sante "", /usr/local/sbin/veilix-staging etat, /usr/local/sbin/veilix-staging ^deployer [0-9a-f]{40}$
