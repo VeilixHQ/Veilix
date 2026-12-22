@@ -443,3 +443,19 @@ test('un lien vers un domaine non autorisé dans un fichier texte est refusé', 
   assert.equal(code, 1, sortie)
   assert.match(sortie, /lien externe non autorisé/)
 })
+
+test('une ligne ajoutée qui imite un en-tête de diff ne masque pas la suite du fichier', () => {
+  const { code, sortie } = controler({ 'veilix-frontend/public/llms.txt': 'Veilix\n++ x\n<script>alert(1)</script>\n' })
+  assert.equal(code, 1)
+  assert.match(sortie, /ÉCHEC DU CONTRÔLE DE PÉRIMÈTRE/)
+})
+
+test('un espace dans le chemin ne dispense pas le fichier du contrôle de son contenu', () => {
+  const page = "'use client'\nexport default function Page() {\n  eval(location.hash.slice(1))\n  return null\n}\n"
+  const temoin = controler({ 'veilix-frontend/app/guide/page.tsx': page })
+  const { code, sortie } = controler({ 'veilix-frontend/app/mon guide/page.tsx': page })
+  assert.equal(temoin.code, 1, temoin.sortie)
+  assert.match(temoin.sortie, /code interdit ajouté/)
+  assert.equal(code, 1, sortie)
+  assert.match(sortie, /code interdit ajouté/)
+})

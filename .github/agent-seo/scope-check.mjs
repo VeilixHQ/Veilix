@@ -47,8 +47,11 @@ for (const line of git(...DIFF, '--raw', 'HEAD').split('\n').filter(Boolean)) {
 }
 
 let changed = 0
+const withAddedLines = []
 for (const line of git(...DIFF, '--numstat', 'HEAD').split('\n').filter(Boolean)) {
-  const [added, removed, file] = line.split('\t')
+  const [added, removed, ...name] = line.split('\t')
+  const file = name.join('\t')
+  if (Number(added) > 0) withAddedLines.push(file)
   if ((added === '-' || removed === '-' || hasBinaryContent(file)) && !hasExtension(file, guard.binary_extensions)) errors.push(`contenu binaire interdit : ${file}`)
   changed += (Number(added) || 0) + (Number(removed) || 0)
 }
@@ -56,13 +59,23 @@ if (changed > guard.max_changed_lines) errors.push(`${changed} lignes modifiées
 
 const addedByFile = new Map()
 let currentFile = null
+let inHeader = false
 for (const line of git(...DIFF, '--unified=0', 'HEAD').split('\n')) {
-  if (line.startsWith('+++ ')) {
-    currentFile = line.startsWith('+++ b/') ? line.slice(6) : null
-    if (currentFile) addedByFile.set(currentFile, [])
+  if (line.startsWith('diff --git ')) {
+    currentFile = null
+    inHeader = true
+  } else if (inHeader) {
+    if (line.startsWith('+++ b/')) {
+      currentFile = line.slice(6).replace(/\t$/u, '')
+      addedByFile.set(currentFile, [])
+    }
+    if (line.startsWith('+++ ') || line.startsWith('@@')) inHeader = false
   } else if (currentFile && line.startsWith('+')) {
     addedByFile.get(currentFile).push(line.slice(1))
   }
+}
+for (const file of withAddedLines) {
+  if (!addedByFile.has(file)) errors.push(`contenu ajouté non analysable : ${file}`)
 }
 const added = [...addedByFile.values()].flat().join('\n')
 const addedText = normaliser(added)
