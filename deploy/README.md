@@ -183,7 +183,9 @@ docker compose --env-file prod.env run --rm --no-deps api python -m scripts.chif
 docker compose --env-file prod.env up -d api
 ```
 
-Chaque compte est traité dans une seule transaction : un échec le laisse avec son ancienne clé. Les sauvegardes antérieures restent lisibles avec l'ancienne clé jusqu'à leur purge. Pour changer de clé maîtresse, faites tourner la clé dans Scaleway Key Manager avant `--rotate-dek` ; passer à un autre identifiant de clé (`KEK_SCALEWAY_KEY_ID`) n'est pas pris en charge.
+Chaque compte est traité dans une seule transaction : un échec le laisse avec son ancienne clé. Les sauvegardes antérieures restent lisibles avec l'ancienne clé jusqu'à leur purge. Pour changer de clé maîtresse, faites tourner la clé dans Scaleway Key Manager avant `--rotate-dek` ; la section suivante décrit le passage à une autre clé.
+
+**Changer de clé maîtresse Scaleway.** Dans la pile, mettez l'ancien identifiant dans `KEK_SCALEWAY_PREVIOUS_KEY_ID` et le nouveau dans `KEK_SCALEWAY_KEY_ID` (la clé d'API doit avoir accès aux deux), puis recréez l'API : elle lit avec les deux clés et n'écrit plus qu'avec la nouvelle. Lancez ensuite `--rewrap`, puis `--dry-run`, qui doit afficher `Clés à ré-envelopper : 0`. Videz alors `KEK_SCALEWAY_PREVIOUS_KEY_ID` et recréez l'API. Gardez l'ancienne clé dans Scaleway tant que des sauvegardes d'avant le changement existent (15 jours) : elles ne se lisent qu'avec elle.
 
 Trois comptes PostgreSQL, sans aucun privilège d'administration pour les deux premiers :
 

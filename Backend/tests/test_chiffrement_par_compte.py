@@ -312,3 +312,44 @@ def test_conversion_n_ecrase_pas_une_valeur_modifiee_pendant_la_conversion(clien
     db.commit()
     db.expire_all()
     assert db.get(Alias, alias.id).destination_email == nouvelle
+
+
+def test_changement_de_cle_maitresse_scaleway(client, db, scaleway, monkeypatch):
+    demandes = []
+    poster = scaleway.post
+
+    def suivre(url, **options):
+        demandes.append(url.rsplit("/keys/", 1)[1])
+        return poster(url.replace("/keys/cle-2/", "/keys/cle-1/"), **options)
+
+    monkeypatch.setattr(kek, "_http", lambda: SimpleNamespace(post=suivre))
+    monkeypatch.setattr(config, "KEK_PROVIDER", "scaleway")
+    ancien = inscrire(client)
+    client.post("/alias", headers=entetes(ancien), json={"destination_email": "alice@example.com"})
+    assert kek.KEY_ID_SEPARATOR not in cle_en_base(db, ancien).dek_wrapped
+    assert envelope.needs_rewrap(cle_en_base(db, ancien).dek_wrapped, "scaleway") is False
+
+    monkeypatch.setattr(config, "KEK_SCALEWAY_KEY_ID", "cle-2")
+    monkeypatch.setattr(config, "KEK_SCALEWAY_PREVIOUS_KEY_ID", "cle-1")
+    envelope.forget()
+    demandes.clear()
+    assert client.get("/alias", headers=entetes(ancien)).json()[0]["destination_email"] == "alice@example.com"
+    assert demandes == ["cle-1/decrypt"]
+    db.expire_all()
+    compte = cle_en_base(db, ancien)
+    assert envelope.needs_rewrap(compte.dek_wrapped, "scaleway") is True
+    assert envelope.rewrap(db, compte, "scaleway") is True
+    db.commit()
+    assert compte.dek_wrapped.startswith("scw2:cle-2|") and envelope.rewrap(db, compte, "scaleway") is False
+
+    monkeypatch.setattr(config, "KEK_SCALEWAY_PREVIOUS_KEY_ID", "")
+    envelope.forget()
+    demandes.clear()
+    assert client.get("/alias", headers=entetes(ancien)).json()[0]["destination_email"] == "alice@example.com"
+    assert demandes == ["cle-2/decrypt"]
+
+
+def test_cle_maitresse_scaleway_inconnue_refusee_sans_appel(scaleway, monkeypatch):
+    monkeypatch.setattr(kek, "_http", lambda: pytest.fail("aucun appel attendu"))
+    with pytest.raises(kek.KekError):
+        kek.unwrap("scw2:cle-9|abc", "contexte")

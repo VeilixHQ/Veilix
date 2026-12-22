@@ -255,7 +255,7 @@ def _owner_and_context(key: Key | ServiceKey) -> tuple[int, str]:
 
 
 def needs_rewrap(wrapped: str | None, provider: str) -> bool:
-    return bool(wrapped) and not (kek.provider_of(wrapped) == provider and kek.is_bound(wrapped))
+    return bool(wrapped) and not (kek.provider_of(wrapped) == provider and kek.is_bound(wrapped) and kek.uses_current_key(wrapped))
 
 
 def rewrap(db: Session, key: Key | ServiceKey, provider: str) -> bool:

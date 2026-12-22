@@ -18,6 +18,7 @@ TRANSIT_PREFIX = "transit:"
 TRANSIT_BOUND_PREFIX = "transit2:"
 SCALEWAY_PREFIX = "scw:"
 SCALEWAY_BOUND_PREFIX = "scw2:"
+KEY_ID_SEPARATOR = "|"
 LOCAL_INFO = b"veilix-kek-v1"
 NONCE_BYTES = 12
 TIMEOUT_SECONDS = 5.0
@@ -141,8 +142,8 @@ def _transit_unwrap(body: str, context: str | None) -> bytes:
     return _unb64(_field(data, "data", "plaintext"))
 
 
-def _scaleway_url(operation: str) -> str:
-    return f"{config.KEK_SCALEWAY_API}/key-manager/v1alpha1/regions/{config.KEK_SCALEWAY_REGION}/keys/{config.KEK_SCALEWAY_KEY_ID}/{operation}"
+def _scaleway_url(operation: str, key_id: str) -> str:
+    return f"{config.KEK_SCALEWAY_API}/key-manager/v1alpha1/regions/{config.KEK_SCALEWAY_REGION}/keys/{key_id}/{operation}"
 
 
 def _scaleway_headers() -> dict:
@@ -150,12 +151,24 @@ def _scaleway_headers() -> dict:
 
 
 def _scaleway_wrap(dek: bytes, context: str | None) -> str:
-    data = _post(_scaleway_url("encrypt"), _scaleway_headers(), _with_context({"plaintext": _b64(dek)}, context))
-    return _field(data, "ciphertext")
+    key_id = config.KEK_SCALEWAY_KEY_ID
+    data = _post(_scaleway_url("encrypt", key_id), _scaleway_headers(), _with_context({"plaintext": _b64(dek)}, context))
+    ciphertext = _field(data, "ciphertext")
+    return f"{key_id}{KEY_ID_SEPARATOR}{ciphertext}" if config.KEK_SCALEWAY_PREVIOUS_KEY_ID else ciphertext
+
+
+def _scaleway_parts(body: str) -> tuple[str, str]:
+    key_id, separator, ciphertext = body.rpartition(KEY_ID_SEPARATOR)
+    if separator:
+        return key_id, ciphertext
+    return config.KEK_SCALEWAY_PREVIOUS_KEY_ID or config.KEK_SCALEWAY_KEY_ID, body
 
 
 def _scaleway_unwrap(body: str, context: str | None) -> bytes:
-    data = _post(_scaleway_url("decrypt"), _scaleway_headers(), _with_context({"ciphertext": body}, context))
+    key_id, ciphertext = _scaleway_parts(body)
+    if key_id not in (config.KEK_SCALEWAY_KEY_ID, config.KEK_SCALEWAY_PREVIOUS_KEY_ID):
+        raise KekError("Clé enveloppée par une clé maîtresse Scaleway inconnue.")
+    data = _post(_scaleway_url("decrypt", key_id), _scaleway_headers(), _with_context({"ciphertext": ciphertext}, context))
     return _unb64(_field(data, "plaintext"))
 
 
@@ -184,6 +197,13 @@ def provider_of(wrapped: str) -> str | None:
 def is_bound(wrapped: str | None) -> bool:
     parsed = _parse(wrapped or "")
     return bool(parsed and parsed[1])
+
+
+def uses_current_key(wrapped: str) -> bool:
+    parsed = _parse(wrapped)
+    if parsed is None or parsed[0] != "scaleway":
+        return True
+    return _scaleway_parts(parsed[2])[0] == config.KEK_SCALEWAY_KEY_ID
 
 
 def wrap(dek: bytes, provider: str | None = None, context: str | None = None) -> str:

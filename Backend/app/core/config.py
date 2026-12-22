@@ -57,6 +57,7 @@ KEK_TRANSIT_KEY     = os.getenv("KEK_TRANSIT_KEY", "veilix").strip()
 KEK_SCALEWAY_API    = os.getenv("KEK_SCALEWAY_API", "https://api.scaleway.com").strip().rstrip("/")
 KEK_SCALEWAY_REGION = os.getenv("KEK_SCALEWAY_REGION", "fr-par").strip()
 KEK_SCALEWAY_KEY_ID = os.getenv("KEK_SCALEWAY_KEY_ID", "").strip()
+KEK_SCALEWAY_PREVIOUS_KEY_ID = os.getenv("KEK_SCALEWAY_PREVIOUS_KEY_ID", "").strip()
 KEK_SCALEWAY_SECRET_KEY = os.getenv("KEK_SCALEWAY_SECRET_KEY", "").strip()
 DEK_CACHE_SECONDS   = int(os.getenv("DEK_CACHE_SECONDS", "300"))
 ENCRYPTION_BOUND_ONLY = os.getenv("ENCRYPTION_BOUND_ONLY", "false").strip().lower() in ("1", "true", "yes")
@@ -97,6 +98,8 @@ if KEK_PROVIDER == "transit" and not (KEK_TRANSIT_ADDR and KEK_TRANSIT_TOKEN):
     raise RuntimeError("KEK_PROVIDER=transit nécessite KEK_TRANSIT_ADDR et KEK_TRANSIT_TOKEN.")
 if KEK_PROVIDER == "scaleway" and not (KEK_SCALEWAY_KEY_ID and KEK_SCALEWAY_SECRET_KEY):
     raise RuntimeError("KEK_PROVIDER=scaleway nécessite KEK_SCALEWAY_KEY_ID et KEK_SCALEWAY_SECRET_KEY.")
+if KEK_SCALEWAY_PREVIOUS_KEY_ID and KEK_SCALEWAY_PREVIOUS_KEY_ID == KEK_SCALEWAY_KEY_ID:
+    raise RuntimeError("KEK_SCALEWAY_PREVIOUS_KEY_ID doit désigner l'ancienne clé, différente de KEK_SCALEWAY_KEY_ID.")
 if APP_ENV == "production" and KEK_PROVIDER == "local":
     raise RuntimeError("En production, la clé maîtresse doit rester hors du serveur : KEK_PROVIDER doit valoir « scaleway » ou « transit ».")
 if CUSTOM_DOMAINS_TEST_ZONE and APP_ENV == "production":
