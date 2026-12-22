@@ -116,6 +116,11 @@ case "${1:-}" in
 		[ "$#" -ge 2 ] && [ "$#" -le 3 ] || refuser "usage : staging.sh deployer <commit> [--deploy-modifie]"
 		deployer "$2" "${3:-}"
 		;;
+	deployer-entree)
+		[ "$#" -eq 1 ] || refuser "usage : staging.sh deployer-entree, commit sur l'entrée standard"
+		sha="$(head -c 200)"
+		deployer "$sha"
+		;;
 	reserver)
 		heures="${2:-24}"
 		[[ "$heures" =~ ^[1-9][0-9]?$ ]] && [ "$heures" -le 72 ] || refuser "la durée va de 1 à 72 heures."

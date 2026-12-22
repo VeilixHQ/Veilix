@@ -138,7 +138,7 @@ travail checkout -q -b travaux
 echo 2 > "$tmp/travail/Backend/version"
 nouveau="$(commit approuvee amélioration)"
 travail push -q origin travaux:veilix/staging
-publier deployer "$nouveau" || fail "commit signé refusé sur staging"
+publier deployer-entree <<< "$nouveau" || fail "commit signé refusé sur staging"
 [ "$(tete "$staging")" = "$nouveau" ] || fail "staging n'a pas avancé"
 [ "$(stat -c %U "$staging/Backend/version")" = "$user" ] || fail "git lancé en root au lieu du propriétaire du dossier"
 [ "$(stat -c %a "$staging/Backend/version")" = 644 ] || fail "fichiers de staging illisibles dans les images"
@@ -213,6 +213,11 @@ travail push -q -f origin travaux:veilix/staging
 
 for valeur in "" main "${sha_valide:0:12}" "$sha_valide;id" "--deploy-modifie"; do
 	refuse "commit « $valeur »" "$valeur" "40 caractères"
+done
+
+for entree in "" "$sha_valide --deploy-modifie" "$sha_valide"$'\n--deploy-modifie' "main"; do
+	publier deployer-entree <<< "$entree" && fail "entrée « $entree » acceptée"
+	inchange "entrée « $entree »"
 done
 
 publier reserver 2 || fail "réservation refusée"
