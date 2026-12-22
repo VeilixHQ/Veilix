@@ -123,10 +123,15 @@ export function MentionsPaiement({ lang, resume }: { lang: Lang; resume: ResumeC
   return (
     <div className="pay-legal">
       {lecture && (
-        <p>
-          {t.legalRenewal(lecture.chaque)}
-          {lecture.essai && ` ${t.legalTrial}`}
-        </p>
+        <>
+          <p id="pay-detail" className="pay-legal__price">
+            {t.expressInfo(lecture.aujourdhui, `${lecture.parPeriode}${t.startingOn(lecture.date)}`)}
+          </p>
+          <p>
+            {t.legalRenewal(lecture.chaque)}
+            {lecture.essai && ` ${t.legalTrial}`}
+          </p>
+        </>
       )}
       <p>{t.legalWithdrawal}<LienNouvelOnglet href="/retractation" lang={lang}>{t.legalWithdrawalLink}</LienNouvelOnglet>.</p>
       <p>

@@ -85,8 +85,9 @@ export function Caisse({ offre, lang, session, prix, places, avantages, email, o
       disabled={!pret}
       loading={envoi}
       pendingLabel={t.paying}
+      aria-describedby={lecture ? 'pay-detail' : undefined}
     >
-      {lecture ? t.subscribe(lecture.aujourdhui, lecture.parPeriode) : t.subscribeLabel}
+      {t.subscribeLabel}
     </Button>
   )
 
