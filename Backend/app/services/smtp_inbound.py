@@ -9,9 +9,9 @@ from aiosmtpd.smtp import SMTP, AuthResult, LoginPassword, syntax
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
-from app.core import config, dedupe, delivery_timing
+from app.core import config, dedupe, delivery_timing, rate_limit
 from app.db.session import SessionLocal
-from app.services import delivery_service, inbound_service, mime_service, relay_service, sender_auth, stalwart_service
+from app.services import delivery_service, email_service, inbound_service, mime_service, relay_service, sender_auth, stalwart_service
 from app.services.inbound_service import InboundMessage
 
 logger = logging.getLogger("veilix.smtp")
@@ -26,6 +26,8 @@ RESERVATION_STEP_BYTES = 1024 * 1024
 READ_LIMIT_BYTES = 64 * 1024
 YIELD_EVERY_LINES = 4096
 MAX_CONNECTIONS = 16
+ROLE_MESSAGES_PER_DAY = 50
+DAY_SECONDS = 24 * 3600
 MAX_RECIPIENTS = 100
 IDLE_TIMEOUT_SECONDS = 300
 AUTH_USER = "stalwart"
@@ -179,6 +181,18 @@ def _process_dsn(db: Session, delivery: stalwart_service.Delivery, recipient: st
     return {"status": "dsn"}
 
 
+def _process_role(delivery: stalwart_service.Delivery, recipient: str) -> dict:
+    if not config.ROLE_MAILBOX or not rate_limit.allow("role-mailbox", "all", ROLE_MESSAGES_PER_DAY, DAY_SECONDS):
+        logger.warning("Message adressé à une adresse de service non transféré : boîte absente ou limite atteinte.")
+        return {"status": "ignored"}
+    try:
+        email_service.send_role_message(config.ROLE_MAILBOX, inbound_service.normalize_address(recipient), delivery.raw)
+    except email_service.SendRejected:
+        logger.warning("Message adressé à une adresse de service refusé par le service d'envoi.")
+        return {"status": "ignored"}
+    return {"status": "role"}
+
+
 def _process_recipient(db: Session, delivery: stalwart_service.Delivery, recipient: str) -> dict:
     token = stalwart_service.bounce_token(recipient)
     if token is not None:
@@ -186,6 +200,8 @@ def _process_recipient(db: Session, delivery: stalwart_service.Delivery, recipie
             logger.info("Message adressé à l'adresse de rebond sans jeton : ignoré.")
             return {"status": "ignored"}
         return _process_dsn(db, delivery, recipient, token)
+    if inbound_service.is_role_address(recipient):
+        return _process_role(delivery, recipient)
     if not delivery.envelope_sender and delivery.parsed.message.get_content_type() == "multipart/report":
         logger.info("Avis de non-remise adressé à un alias : ignoré.")
         return {"status": "ignored"}

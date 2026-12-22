@@ -271,6 +271,33 @@ def rewrap(db: Session, key: Key | ServiceKey, provider: str) -> bool:
     return True
 
 
+def replace_dek(db: Session, key: Key | ServiceKey) -> tuple[bytes, bytes]:
+    owner_id, context = _owner_and_context(key)
+    previous = kek.unwrap(key.dek_wrapped, context)
+    fresh = os.urandom(DEK_BYTES)
+    wrapped = kek.wrap(fresh, context=context)
+    if kek.unwrap(wrapped, context) != fresh:
+        raise kek.KekError("Relecture impossible de la nouvelle clé.")
+    key.dek_wrapped = wrapped
+    db.flush()
+    forget(owner_id)
+    return previous, fresh
+
+
+def reseal(value: str, owner_id: int, context: str, previous: bytes, fresh: bytes) -> str:
+    if not value.startswith(V4_PREFIX):
+        raise _unrecognized()
+    aad = _bound_aad(context, owner_id)
+    return _encrypt(V4_PREFIX, fresh, aad, _decrypt(V4_PREFIX, previous, aad, value))
+
+
+def reseal_service(value: str, purpose: str, previous: bytes, fresh: bytes) -> str:
+    if not value.startswith(SERVICE_PREFIX):
+        raise _unrecognized()
+    aad = _service_aad(purpose)
+    return _encrypt(SERVICE_PREFIX, fresh, aad, _decrypt(SERVICE_PREFIX, previous, aad, value))
+
+
 def contact_of(key: Key) -> str | None:
     if not key.contact_email:
         return None

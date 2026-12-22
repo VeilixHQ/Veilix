@@ -63,9 +63,18 @@ SHARED_PROVIDERS = frozenset((
 UNREADABLE_SENDER = "Expéditeur illisible"
 MISSING_VERDICT_HINT = ", vérifier STALWART_AUTHSERV_ID et l'en-tête Authentication-Results ajouté par Stalwart"
 
+ROLE_LOCAL_PARTS = frozenset(("postmaster", "abuse"))
+DAILY_VOLUME_SCOPES = ("fwd-alias-day", "fwd-key-day")
+
 
 class Deferred(Exception):
     pass
+
+
+class LimitReached(Deferred):
+    def __init__(self, scope: str):
+        super().__init__(scope)
+        self.scope = scope
 
 
 class Throttled(Deferred):
@@ -104,6 +113,11 @@ def clean(value: str) -> str:
 
 def is_internal(address: str) -> bool:
     return address.rpartition("@")[2] in INTERNAL_DOMAINS
+
+
+def is_role_address(recipient: str) -> bool:
+    address = normalize_address(recipient)
+    return is_internal(address) and address.rpartition("@")[0] in ROLE_LOCAL_PARTS
 
 
 def sender_of(message: InboundMessage) -> str:
@@ -283,7 +297,7 @@ def _reserve(limits: tuple[tuple[str, str, int, int], ...]) -> list:
         reservation = rate_limit.reserve(scope, identifier, limit, window)
         if reservation is None:
             rate_limit.release(reservations)
-            raise Deferred()
+            raise LimitReached(scope)
         reservations.append(reservation)
     return reservations
 
@@ -309,14 +323,25 @@ def _forward_limits(alias: Alias, sender: str, authenticated: bool) -> tuple[tup
             ("fwd-alias-hour", str(alias.id), config.FORWARD_LIMIT_PER_ALIAS_HOUR, HOUR_SECONDS),
             ("fwd-sender-day", f"{alias.key_id}:{identity}", config.FORWARD_LIMIT_PER_SENDER_DAY, DAY_SECONDS),
             ("fwd-provider-day", f"{alias.key_id}:{origin}", config.FORWARD_LIMIT_PER_SENDER_DAY * SHARED_PROVIDER_FACTOR, DAY_SECONDS),
+            ("fwd-alias-day", str(alias.id), config.FORWARD_LIMIT_PER_ALIAS_DAY, DAY_SECONDS),
             ("fwd-key-day", str(alias.key_id), config.FORWARD_LIMIT_PER_KEY_DAY, DAY_SECONDS),
         )
     return (
         ("fwd-sender-hour", f"{alias.id}:{origin}", config.FORWARD_LIMIT_PER_SENDER_HOUR, HOUR_SECONDS),
         ("fwd-alias-hour", str(alias.id), config.FORWARD_LIMIT_PER_ALIAS_HOUR, HOUR_SECONDS),
         ("fwd-sender-day", f"{alias.key_id}:{origin}", config.FORWARD_LIMIT_PER_SENDER_DAY, DAY_SECONDS),
+        ("fwd-alias-day", str(alias.id), config.FORWARD_LIMIT_PER_ALIAS_DAY, DAY_SECONDS),
         ("fwd-key-day", str(alias.key_id), config.FORWARD_LIMIT_PER_KEY_DAY, DAY_SECONDS),
     )
+
+
+def _warn_daily_limit(alias: Alias, destination: str) -> None:
+    if not rate_limit.allow("forward-limit-notice", str(alias.key_id), 1, DAY_SECONDS):
+        return
+    try:
+        email_service.send_forward_limit_reached(destination, alias.alias_email, f"{config.FRONTEND_URL}/dashboard")
+    except Exception as exc:
+        logger.error("Envoi de l'avis de limite quotidienne impossible : %s", type(exc).__name__)
 
 
 def _drop_untrusted_verdicts(message: InboundMessage) -> None:
@@ -468,7 +493,9 @@ def _forward(db: Session, recipient: str, sender: str, message: InboundMessage) 
     authenticated = trust == sender_auth.AUTHENTICATED
     try:
         reservations = _reserve(_forward_limits(alias, sender, authenticated))
-    except Deferred:
+    except LimitReached as reached:
+        if reached.scope in DAILY_VOLUME_SCOPES:
+            _warn_daily_limit(alias, destination)
         if authenticated:
             raise
         raise Throttled() from None

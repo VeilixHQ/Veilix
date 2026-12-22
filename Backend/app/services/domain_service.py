@@ -20,6 +20,7 @@ from app.models.custom_domain import CustomDomain
 from app.models.key import Key
 from app.plans import get_effective_plan, has_pack_features
 from app.services import dkim_service, email_service
+from app.services.key_service import lock_account
 
 logger = logging.getLogger("veilix.domains")
 
@@ -166,7 +167,7 @@ def add_domain(db: Session, key: Key, raw: str) -> CustomDomain:
     name = normalize_domain(raw)
     if is_internal_domain(name):
         raise HTTPException(status_code=400, detail="INVALID_DOMAIN")
-    db.query(Key.id).filter(Key.id == key.id).with_for_update().one()
+    lock_account(db, key.id)
     if db.query(CustomDomain).filter(CustomDomain.key_id == key.id).count() >= MAX_DOMAINS_PER_KEY:
         raise HTTPException(status_code=403, detail="DOMAIN_LIMIT")
     if _verified_elsewhere(db, name, key.id) or db.query(CustomDomain.id).filter(CustomDomain.key_id == key.id, CustomDomain.domain == name).first():
@@ -319,6 +320,7 @@ def configure_catch_all(db: Session, key: Key, domain_id: int, enabled: bool, de
     known = db.query(Alias.id).filter(Alias.key_id == key.id, Alias.email_hmac == email_hmac).first()
     if not known:
         raise HTTPException(status_code=400, detail="CATCH_ALL_DESTINATION_UNKNOWN")
+    lock_account(db, key.id)
     encrypted, version = seal(db, key.id, clean, CATCH_ALL_DESTINATION)
     domain.catch_all = True
     domain.catch_all_destination = encrypted

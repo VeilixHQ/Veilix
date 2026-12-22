@@ -15,6 +15,7 @@ from app.core.envelope import PGP_FINGERPRINT, PGP_PUBLIC_KEY, seal, unseal
 from app.models.key import Key
 from app.plans import get_effective_plan, has_pack_features
 from app.services import mime_service
+from app.services.key_service import lock_account
 
 logger = logging.getLogger("veilix.pgp")
 
@@ -129,6 +130,7 @@ def describe(key: Key) -> dict:
 def set_public_key(db: Session, key: Key, armored: str) -> Key:
     _require_pack(key)
     cert = _load(armored)
+    key = lock_account(db, key.id)
     key.pgp_public_key = seal(db, key.id, armored.strip(), PGP_PUBLIC_KEY)[0]
     key.pgp_fingerprint = seal(db, key.id, str(cert.fingerprint).lower(), PGP_FINGERPRINT)[0]
     key.pgp_enabled = True

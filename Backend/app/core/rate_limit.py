@@ -10,7 +10,7 @@ from sqlalchemy import text
 from app.core.config import HMAC_SECRET
 from app.core.limiter import rate_bucket
 from app.core.owners import owner_hash
-from app.db.session import engine
+from app.db.session import side_engine
 
 DAILY_LIMIT = 100
 DAILY_WINDOW_SECONDS = 24 * 3600
@@ -22,6 +22,7 @@ ACCOUNT_SCOPES = {
     "fwd-sender-hour": "alias",
     "fwd-provider-hour": "alias",
     "fwd-alias-hour": "alias",
+    "fwd-alias-day": "alias",
     "fwd-sender-day": "key",
     "fwd-provider-day": "key",
     "fwd-key-day": "key",
@@ -30,6 +31,9 @@ ACCOUNT_SCOPES = {
     "forward-failure-notice": "key",
     "reply-failure-notice": "key",
     "dest-pending-removed": "key",
+    "forward-limit-notice": "key",
+    "token-destination": "key",
+    "token-revoke": "key",
     "dest-confirm-key": "key",
     "catch-all-sender-day": "domain",
     "catch-all-domain-day": "domain",
@@ -91,7 +95,7 @@ def owners_of(keys=(), aliases=(), domains=()) -> list[str]:
 def forget_owners(owners: list[str]) -> int:
     if not owners:
         return 0
-    with engine.begin() as conn:
+    with side_engine.begin() as conn:
         return conn.execute(_FORGET, {"owners": list(owners)}).rowcount
 
 
@@ -100,7 +104,7 @@ def _params(scope: str, identifier: str, window_seconds: int) -> dict:
 
 
 def _record(scope: str, identifier: str, window_seconds: int) -> tuple[int, float]:
-    with engine.begin() as conn:
+    with side_engine.begin() as conn:
         hits, remaining = conn.execute(_HIT, _params(scope, identifier, window_seconds)).one()
         if secrets.randbelow(PURGE_ONE_IN) == 0:
             conn.execute(_PURGE, {"age": PURGE_AFTER_SECONDS})
@@ -115,7 +119,7 @@ def reserve(scope: str, identifier: str, limit: int, window_seconds: int) -> tup
     if limit < 1:
         return None
     params = _params(scope, identifier, window_seconds)
-    with engine.begin() as conn:
+    with side_engine.begin() as conn:
         window_start = conn.execute(_RESERVE, {**params, "limit": limit}).scalar()
         if secrets.randbelow(PURGE_ONE_IN) == 0:
             conn.execute(_PURGE, {"age": PURGE_AFTER_SECONDS})
@@ -128,13 +132,13 @@ def release(reservations) -> None:
     taken = [item for item in reservations if item is not None]
     if not taken:
         return
-    with engine.begin() as conn:
+    with side_engine.begin() as conn:
         for bucket, window_start in taken:
             conn.execute(_RELEASE, {"bucket": bucket, "window_start": window_start})
 
 
 def purge_expired() -> int:
-    with engine.begin() as conn:
+    with side_engine.begin() as conn:
         return conn.execute(_PURGE, {"age": PURGE_AFTER_SECONDS}).rowcount
 
 
@@ -143,7 +147,7 @@ def record(scope: str, identifier: str, window_seconds: int) -> int:
 
 
 def count(scope: str, identifier: str, window_seconds: int) -> int:
-    with engine.connect() as conn:
+    with side_engine.connect() as conn:
         hits = conn.execute(_PEEK, {"bucket": _bucket(scope, identifier), "window": window_seconds}).scalar()
     return hits or 0
 
@@ -173,6 +177,10 @@ def enforce_daily_limit(key_id: str) -> None:
         DAILY_WINDOW_SECONDS,
         f"Limite de {DAILY_LIMIT} actions/24h atteinte. Reessayez plus tard.",
     )
+
+
+def enforce_revocation_limit(key_id: str) -> None:
+    hit("token-revoke", key_id, DAILY_LIMIT, DAILY_WINDOW_SECONDS, "Trop de révocations. Réessayez plus tard.")
 
 
 WIDE_IPV6_PREFIX = 48

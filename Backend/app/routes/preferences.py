@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.core.rate_limit import enforce_daily_limit
+from app.core.rate_limit import enforce_daily_limit, enforce_revocation_limit
 from app.core.security import get_current_key, get_current_key_id_str, require_key_header
 from app.db.session import get_db
 from app.models.key import Key
@@ -84,6 +84,6 @@ def create_token(body: CreateTokenRequest, key: Key = Depends(get_current_key), 
 
 @router.delete("/api-tokens/{token_id}", dependencies=[Depends(require_key_header)])
 def revoke_token(token_id: int, key: Key = Depends(get_current_key), key_id_str: str = Depends(get_current_key_id_str), db: Session = Depends(get_db)):
-    enforce_daily_limit(key_id_str)
+    enforce_revocation_limit(key_id_str)
     api_token_service.revoke_token(db, key, token_id)
     return {"status": "deleted"}

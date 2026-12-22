@@ -294,6 +294,30 @@ def send_forward_undelivered(to_email: str, alias_email: str) -> None:
     ))
 
 
+def send_forward_limit_reached(to_email: str, alias_email: str, dashboard_url: str) -> None:
+    _send_text(to_email, "Votre alias Veilix reçoit un volume inhabituel de messages", _bilingual(
+        f"Votre alias {alias_email} a atteint la limite quotidienne de messages transférés. "
+        "Les messages suivants sont mis en attente : leur serveur d'envoi réessaiera plus tard.\n\n"
+        "Si vous n'attendiez pas ce volume, bloquez l'expéditeur ou désactivez cet alias depuis votre tableau de bord :\n"
+        f"{dashboard_url}",
+        f"Your alias {alias_email} has reached the daily limit of forwarded messages. "
+        "Further messages are delayed: their sending server will try again later.\n\n"
+        "If you were not expecting this volume, block the sender or turn off this alias from your dashboard:\n"
+        f"{dashboard_url}",
+    ))
+
+
+def send_role_message(to_email: str, recipient: str, raw: bytes) -> None:
+    send_message({
+        "from":             _noreply(),
+        "to":               to_email,
+        "subject":          f"Message reçu à {recipient}",
+        "text":             f"Un message a été adressé à {recipient}. L'original est en pièce jointe.",
+        "o:tracking":       "no",
+        "h:Auto-Submitted": "auto-generated",
+    }, [("attachment", ("message.eml", raw, "application/octet-stream"))])
+
+
 def send_pgp_paused(to_email: str, pricing_url: str) -> None:
     _send_text(to_email, "Vos messages Veilix ne sont plus chiffrés", _bilingual(
         "Votre offre n'inclut plus le Pack : les messages transférés par vos alias ne sont plus chiffrés avec votre clé OpenPGP "

@@ -327,6 +327,9 @@ def validate_destination(db: Session, email: str) -> str:
 
 
 def set_default(db: Session, key_id: int, email_hmac: str) -> None:
+    from app.services.key_service import lock_account
+
+    lock_account(db, key_id)
     record = _find(db, key_id, email_hmac)
     if not record:
         email = _alias_email(db, key_id, email_hmac)
@@ -344,8 +347,11 @@ def set_default(db: Session, key_id: int, email_hmac: str) -> None:
 
 
 def add_destination(db: Session, key_id: int, email: str, limit: int | None) -> str:
+    from app.services.key_service import lock_account
+
     destination = validate_destination(db, email)
     email_hmac = hash_email(destination)
+    lock_account(db, key_id)
     _serialize(db, key_id, email_hmac)
     known = _entries(db, key_id)
     if limit is not None and email_hmac not in {item["email_hmac"] for item in known} and len(known) >= limit:

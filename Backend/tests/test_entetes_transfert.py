@@ -42,7 +42,7 @@ def test_analyse_des_entetes_de_desabonnement():
 
 
 def test_mails_systeme_repondent_au_support(emails):
-    email_service.send_beta_reactivated("aymanhadra13@gmail.com")
+    email_service.send_beta_reactivated("testeur@example.com")
     envoye = emails[-1]
     assert envoye["h:Reply-To"] == email_service.SUPPORT_ADDRESS
     assert envoye["h:Auto-Submitted"] == "auto-generated"

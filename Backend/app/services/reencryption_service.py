@@ -15,11 +15,17 @@ from app.core.envelope import (
     PGP_FINGERPRINT,
     PGP_PUBLIC_KEY,
     REPLY_SENDER,
+    REPLY_THREAD,
+    SERVICE_OWNER,
     V3_PREFIX,
     V4_VERSION,
     is_bound,
     is_service_sealed,
+    forget,
     needs_rewrap,
+    replace_dek,
+    reseal,
+    reseal_service,
     seal,
     seal_service,
     unseal,
@@ -58,6 +64,21 @@ def _clear_plaintext(stored: str, version: int | None) -> str:
 
 
 SOURCES = ((FIELDS, _legacy_plaintext), (CLEAR_FIELDS, _clear_plaintext))
+
+
+ALIASES_OF_ACCOUNT = "alias_id IN (SELECT id FROM aliases WHERE key_id = :owner)"
+ROTATED_FIELDS = (
+    ("keys", "contact_email", CONTACT_EMAIL, "id = :owner"),
+    ("keys", "pgp_public_key", PGP_PUBLIC_KEY, "id = :owner"),
+    ("keys", "pgp_fingerprint", PGP_FINGERPRINT, "id = :owner"),
+    ("aliases", "destination_email", ALIAS_DESTINATION, "key_id = :owner"),
+    ("blocked_senders", "pattern_encrypted", BLOCKED_PATTERN, ALIASES_OF_ACCOUNT),
+    ("reply_routes", "sender_email", REPLY_SENDER, ALIASES_OF_ACCOUNT),
+    ("reply_routes", "thread", REPLY_THREAD, ALIASES_OF_ACCOUNT),
+    ("custom_domains", "catch_all_destination", CATCH_ALL_DESTINATION, "key_id = :owner"),
+    ("destination_verifications", "email_encrypted", DESTINATION_EMAIL, "key_id = :owner"),
+)
+ROTATED_SERVICE_FIELDS = (*SERVICE_FIELDS, ("custom_domains", "dkim_private_key", "dkim"))
 
 
 class VerificationError(RuntimeError):
@@ -132,3 +153,51 @@ def convert_service(db: Session) -> int:
 
 def remaining_service(db: Session) -> int:
     return sum(len(db.execute(text(_service_pending_query(table, column))).all()) for table, column, _ in SERVICE_FIELDS)
+
+
+def _reseal_column(db: Session, table: str, column: str, condition: str, owner_id: int, convert_value) -> int:
+    rows = db.execute(text(f"SELECT id, {column} FROM {table} WHERE {column} IS NOT NULL AND {column} <> '' AND {condition} FOR UPDATE"), {"owner": owner_id}).all()
+    for row_id, stored in rows:
+        db.execute(text(f"UPDATE {table} SET {column} = :value WHERE id = :id"), {"value": convert_value(stored), "id": row_id})
+    return len(rows)
+
+
+def rotate_account_dek(db: Session, key_id: int) -> int:
+    key = db.query(Key).filter(Key.id == key_id).populate_existing().with_for_update().one()
+    if not key.dek_wrapped:
+        db.rollback()
+        return 0
+    try:
+        previous, fresh = replace_dek(db, key)
+        changed = sum(
+            _reseal_column(db, table, column, condition, key_id, lambda value, context=context: reseal(value, key_id, context, previous, fresh))
+            for table, column, context, condition in ROTATED_FIELDS
+        )
+        db.commit()
+    except BaseException:
+        db.rollback()
+        raise
+    finally:
+        forget(key_id)
+    return changed
+
+
+def rotate_service_dek(db: Session) -> int:
+    key = db.query(ServiceKey).populate_existing().with_for_update().first()
+    if key is None:
+        db.rollback()
+        return 0
+    try:
+        db.execute(text("DELETE FROM relay_copies"))
+        previous, fresh = replace_dek(db, key)
+        changed = sum(
+            _reseal_column(db, table, column, "true", SERVICE_OWNER, lambda value, purpose=purpose: reseal_service(value, purpose, previous, fresh))
+            for table, column, purpose in ROTATED_SERVICE_FIELDS
+        )
+        db.commit()
+    except BaseException:
+        db.rollback()
+        raise
+    finally:
+        forget(SERVICE_OWNER)
+    return changed

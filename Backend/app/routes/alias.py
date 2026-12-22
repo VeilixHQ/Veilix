@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session
 from app.db.session import get_db
 from app.core.encryption import hash_email
 from app.core.security import get_current_key_id, get_current_key_id_str, is_token_request, mask_email, require_key_header
+from app.core import rate_limit
 from app.core.rate_limit import enforce_daily_limit
 from sqlalchemy.orm import object_session
 from app.core.envelope import ALIAS_DESTINATION, unseal
@@ -13,6 +14,18 @@ from app.services.destination_service import default_destination, destination_by
 from app.services import leak_service, sender_block_service
 
 router = APIRouter(tags=["Alias"])
+
+TOKEN_GUESSES_PER_DAY = 5
+
+
+def _check_token_destination(db: Session, key_id: int, destination: str) -> None:
+    exhausted = rate_limit.count("token-destination", str(key_id), rate_limit.DAILY_WINDOW_SECONDS) >= TOKEN_GUESSES_PER_DAY
+    if not exhausted and is_verified(db, key_id, hash_email(destination)):
+        return
+    if not exhausted:
+        rate_limit.record("token-destination", str(key_id), rate_limit.DAILY_WINDOW_SECONDS)
+    raise HTTPException(status_code=403, detail="KEY_REQUIRED")
+
 
 def _destination_of(alias: Alias) -> str:
     return unseal(object_session(alias), alias.key_id, alias.destination_email, alias.key_version, context=ALIAS_DESTINATION)
@@ -56,8 +69,8 @@ def create(body: CreateAliasRequest, key_id: int = Depends(get_current_key_id), 
     had_default = default_destination(db, key_id) is not None
     if body.destination_email:
         destination = str(body.destination_email)
-        if via_token and not is_verified(db, key_id, hash_email(destination)):
-            raise HTTPException(status_code=403, detail="KEY_REQUIRED")
+        if via_token:
+            _check_token_destination(db, key_id, destination)
     elif body.destination_id:
         destination = destination_by_id(db, key_id, body.destination_id)
     else:

@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.models.api_token import ApiToken
 from app.models.key import Key
 from app.plans import get_effective_plan, has_pack_features
-from app.services.key_service import lock_presented_key
+from app.services.key_service import PRESENTED_TOKEN, lock_presented_key
 
 TOKEN_PREFIX = "vlx_"
 MAX_TOKENS_PER_KEY = 10
@@ -71,6 +71,7 @@ def key_for_token(db: Session, token: str) -> Key:
     if key.status != "active":
         raise HTTPException(status_code=403, detail="Clé suspendue")
     _require_pack(key)
+    db.info[PRESENTED_TOKEN] = record.id
     if record.last_used_on != now.date():
         record.last_used_on = now.date()
         db.commit()

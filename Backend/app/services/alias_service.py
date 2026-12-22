@@ -10,7 +10,7 @@ from app.core.config import DOMAIN, INTERNAL_DOMAINS
 from app.core.encryption import hash_email
 from app.core.envelope import ALIAS_DESTINATION, seal
 from app.plans import alias_quota, get_effective_plan, check_alias_allowance, destination_limit, limit_detail
-from app.services.key_service import get_key_by_id
+from app.services.key_service import get_key_by_id, lock_account
 from app.services.destination_service import is_verified
 from app.services import domain_service, trace_service
 
@@ -51,13 +51,7 @@ def _check_destination_limit(db: Session, key_obj: Key, email_hmac: str) -> None
         raise HTTPException(status_code=403, detail="DESTINATION_LIMIT")
 
 def _lock_key(db: Session, key_obj: Key) -> Key:
-    return (
-        db.query(Key)
-        .filter(Key.id == key_obj.id)
-        .with_for_update()
-        .populate_existing()
-        .one()
-    )
+    return lock_account(db, key_obj.id)
 
 def _reserve_slot(db: Session, key_obj: Key) -> None:
     plan = get_effective_plan(key_obj.key_id, key_obj.plan, key_obj.is_admin)

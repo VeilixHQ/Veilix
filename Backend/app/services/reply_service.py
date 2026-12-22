@@ -2,6 +2,7 @@ import hashlib
 import hmac
 import json
 import string
+from datetime import date, datetime, timedelta, timezone
 
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
@@ -104,19 +105,87 @@ def replies_banned(db: Session, address: str) -> bool:
 
 
 THREAD_DEPTH = 10
+THREAD_LIFETIME = timedelta(days=30)
+LAST_DAY = "day"
+_purged_on: date | None = None
 THREAD_SIDES = ("owner", "correspondent")
 
 
-def _thread_of(db: Session, alias: Alias, route: ReplyRoute) -> dict[str, list[str]]:
+def _stored_thread(db: Session, key_id: int, route: ReplyRoute) -> dict:
     if not route.thread:
-        return {side: [] for side in THREAD_SIDES}
+        return {}
     try:
-        stored = json.loads(unseal(db, alias.key_id, route.thread, context=REPLY_THREAD) or "{}")
+        stored = json.loads(unseal(db, key_id, route.thread, context=REPLY_THREAD) or "{}")
     except (ValueError, TypeError):
-        stored = {}
-    if not isinstance(stored, dict):
-        stored = {}
+        return {}
+    return stored if isinstance(stored, dict) else {}
+
+
+def _last_day(stored: dict) -> date | None:
+    try:
+        return date.fromisoformat(stored.get(LAST_DAY) or "")
+    except (ValueError, TypeError):
+        return None
+
+
+def _seal_thread(db: Session, key_id: int, route: ReplyRoute, thread: dict) -> None:
+    dated = {**thread, LAST_DAY: _today().isoformat()}
+    route.thread = seal(db, key_id, json.dumps(dated, separators=(",", ":")), REPLY_THREAD)[0]
+
+
+def _thread_of(db: Session, alias: Alias, route: ReplyRoute) -> dict[str, list[str]]:
+    stored = _stored_thread(db, alias.key_id, route)
     return {side: [value for value in stored.get(side) or [] if isinstance(value, str)][-THREAD_DEPTH:] for side in THREAD_SIDES}
+
+
+def _today() -> date:
+    return datetime.now(timezone.utc).date()
+
+
+def _expire_thread(db: Session, route_id: int) -> bool:
+    row = (
+        db.query(ReplyRoute, Alias.key_id)
+        .join(Alias, Alias.id == ReplyRoute.alias_id)
+        .filter(ReplyRoute.id == route_id, ReplyRoute.thread.isnot(None))
+        .with_for_update(of=ReplyRoute)
+        .first()
+    )
+    if row is None:
+        db.rollback()
+        return False
+    route, key_id = row
+    stored = _stored_thread(db, key_id, route)
+    last = _last_day(stored)
+    expired = last is not None and last < _today() - THREAD_LIFETIME
+    if expired:
+        route.thread = None
+    elif last is None:
+        _seal_thread(db, key_id, route, stored)
+    db.commit()
+    return expired
+
+
+def purge_threads(db: Session) -> int:
+    global _purged_on
+    today = _today()
+    if _purged_on == today:
+        return 0
+    routes = [row[0] for row in db.query(ReplyRoute.id).filter(ReplyRoute.thread.isnot(None)).order_by(ReplyRoute.id)]
+    db.rollback()
+    expired = sum(_expire_thread(db, route_id) for route_id in routes)
+    _purged_on = today
+    return expired
+
+
+def threads(db: Session, alias: Alias) -> list[dict]:
+    routes = db.query(ReplyRoute).filter(ReplyRoute.alias_id == alias.id, ReplyRoute.thread.isnot(None)).order_by(ReplyRoute.id)
+    return [
+        {
+            "correspondent": unseal(db, alias.key_id, route.sender_email, context=REPLY_SENDER),
+            "message_ids": _thread_of(db, alias, route),
+        }
+        for route in routes
+    ]
 
 
 def _exchange(db: Session, alias: Alias, token_hash: str, side: str, owner_id: str | None, correspondent_id: str | None) -> list[str]:
@@ -128,7 +197,7 @@ def _exchange(db: Session, alias: Alias, token_hash: str, side: str, owner_id: s
     for name, value in (("owner", owner_id), ("correspondent", correspondent_id)):
         if value and value not in thread[name]:
             thread[name] = (thread[name] + [value])[-THREAD_DEPTH:]
-    route.thread = seal(db, alias.key_id, json.dumps(thread, separators=(",", ":")), REPLY_THREAD)[0]
+    _seal_thread(db, alias.key_id, route, thread)
     db.commit()
     return known
 

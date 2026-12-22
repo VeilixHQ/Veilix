@@ -20,6 +20,8 @@ from app.services.destination_service import list_destinations
 logger = logging.getLogger("veilix.key")
 
 ROTATIONS_PER_DAY = 3
+PRESENTED_KEY = "presented_key"
+PRESENTED_TOKEN = "presented_token"
 
 def get_key_by_id(db: Session, key_id: str) -> Key | None:
     if not key_id or is_stored_form(key_id):
@@ -41,6 +43,18 @@ def lock_presented_key(db: Session, key: Key) -> Key:
     presented = key.key_id
     locked = db.query(Key).filter(Key.id == key.id, Key.key_id == presented).populate_existing().with_for_update().first()
     if locked is None:
+        db.rollback()
+        raise HTTPException(status_code=401, detail="Clé inconnue")
+    return locked
+
+
+def lock_account(db: Session, key_id: int) -> Key:
+    locked = db.query(Key).filter(Key.id == key_id).populate_existing().with_for_update().one()
+    presented = db.info.get(PRESENTED_KEY)
+    token = db.info.get(PRESENTED_TOKEN)
+    replaced = presented is not None and locked.key_id != presented
+    revoked = token is not None and db.query(ApiToken.id).filter(ApiToken.id == token).first() is None
+    if replaced or revoked:
         db.rollback()
         raise HTTPException(status_code=401, detail="Clé inconnue")
     return locked

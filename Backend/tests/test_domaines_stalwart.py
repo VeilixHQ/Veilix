@@ -129,8 +129,16 @@ def test_crochet_sur_le_domaine_d_alias(client_stalwart, domaines):
     assert demander(client_stalwart, alias["alias_email"].upper()).json() == {"action": "accept"}
     inconnu = demander(client_stalwart, f"personne@{DOMAINE_ALIAS}").json()
     assert inconnu["action"] == "reject" and inconnu["response"]["enhanced_status"] == "5.1.1"
-    for adresse in (f"reply+{'a' * 32}@{reply_service.REPLY_DOMAIN}", f"bounces+abc@{DOMAINE_ALIAS}", f"direct+abc@{DOMAINE_ALIAS}", f"postmaster@{DOMAINE_ALIAS}"):
+    for adresse in (f"reply+{'a' * 32}@{reply_service.REPLY_DOMAIN}", f"bounces+abc@{DOMAINE_ALIAS}", f"direct+abc@{DOMAINE_ALIAS}"):
         assert demander(client_stalwart, adresse).json() == {"action": "accept"}, adresse
+
+
+def test_adresses_de_service_transferees_ou_refusees_clairement(client_stalwart, domaines, monkeypatch):
+    refus = demander(client_stalwart, f"abuse@{DOMAINE_ALIAS}").json()["response"]
+    assert refus["status"] == 550 and "support@veilix.fr" in refus["message"]
+    monkeypatch.setattr(config, "ROLE_MAILBOX", "postmaster@mx.veilix-tests.fr")
+    for local in ("abuse", "postmaster"):
+        assert demander(client_stalwart, f"{local}@{DOMAINE_ALIAS}").json() == {"action": "accept"}
 
 
 def test_crochet_sur_un_domaine_client(client_stalwart, domaines, dns):

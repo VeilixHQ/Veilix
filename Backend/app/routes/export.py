@@ -36,6 +36,7 @@ def export(key: Key = Depends(get_existing_key), db: Session = Depends(get_db)):
             "undelivered": alias.undelivered_count or 0,
             "leak_detected_at": _iso(alias.leak_detected_at),
             "correspondents": reply_service.correspondents(db, alias),
+            "reply_threads": reply_service.threads(db, alias),
             "blocked_senders": [
                 {"sender": sender_block_service.pattern_of(block), "blocked": block.blocked_count or 0, "created_at": _iso(block.created_at)}
                 for block in sender_block_service.list_blocks(db, alias)
