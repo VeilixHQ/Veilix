@@ -101,6 +101,8 @@ sudo systemctl restart systemd-journald docker && sudo apt -y purge rsyslog
 
 N'activez pas `ufw` : Docker le contourne. Le pare-feu se règle dans la console Hetzner : en entrée, seulement 80 et 443 TCP, plus 22 TCP **limité à votre adresse IP** le temps de l'installation. Retirez cette règle 22 une fois la section 9 appliquée (SSH n'écoute alors plus qu'en interne). Le port 25 s'ouvre avec Stalwart (section 10).
 
+`host/daemon.json` limite aussi le cache de construction de Docker (`builder.gc`) : après une construction, Docker supprime le cache en trop au-delà de 8 Go, ou dès qu'il reste moins de 15 Go libres sur le disque, en gardant toujours jusqu'à 2 Go. Les images, les conteneurs et les volumes ne sont pas concernés. Pour appliquer ces seuils tout de suite, sans attendre une construction : `docker builder prune -a -f --reserved-space 2GB --max-used-space 8GB --min-free-space 15GB`.
+
 `host/daemon.json` interdit aussi les vidages mémoire dans les conteneurs (`default-ulimits`, `core` à 0) : la mémoire d'un processus qui plante (messages, clés déchiffrées) n'est jamais écrite sur le disque. Après une modification de ce fichier, `sudo systemctl restart docker` suffit (`live-restore` garde les conteneurs en marche) ; les conteneurs n'en héritent qu'à leur recréation.
 
 Vérifications : `ssh root@<ip>` est refusé, `docker info | grep "Logging Driver"` affiche `journald`, `journalctl --disk-usage` répond et `/var/log/journal` existe (journal conservé 7 jours).

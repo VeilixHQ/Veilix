@@ -12,5 +12,18 @@
       "Hard": 0,
       "Soft": 0
     }
+  },
+  "builder": {
+    "gc": {
+      "enabled": true,
+      "policy": [
+        {
+          "all": true,
+          "reservedSpace": "2GB",
+          "maxUsedSpace": "8GB",
+          "minFreeSpace": "15GB"
+        }
+      ]
+    }
   }
 }
