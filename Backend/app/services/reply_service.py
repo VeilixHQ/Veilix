@@ -156,7 +156,7 @@ def _expire_thread(db: Session, route_id: int) -> bool:
     route, key_id = row
     stored = _stored_thread(db, key_id, route)
     last = _last_day(stored)
-    expired = last is not None and last < _today() - THREAD_LIFETIME
+    expired = last is not None and last <= _today() - THREAD_LIFETIME
     if expired:
         route.thread = None
     elif last is None:
@@ -182,6 +182,7 @@ def threads(db: Session, alias: Alias) -> list[dict]:
     return [
         {
             "correspondent": unseal(db, alias.key_id, route.sender_email, context=REPLY_SENDER),
+            "last_message_on": _stored_thread(db, alias.key_id, route).get(LAST_DAY),
             "message_ids": _thread_of(db, alias, route),
         }
         for route in routes

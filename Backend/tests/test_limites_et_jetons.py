@@ -119,7 +119,10 @@ def test_les_fils_de_reponse_expirent_apres_trente_jours(client_stalwart, stalwa
     assert reply_service.purge_threads(db) == 0
     assert _fil(db).thread is not None
     aujourd_hui = reply_service._today()
-    monkeypatch.setattr(reply_service, "_today", lambda: aujourd_hui + timedelta(days=31))
+    assert echange["last_message_on"] == aujourd_hui.isoformat()
+    monkeypatch.setattr(reply_service, "_today", lambda: aujourd_hui + timedelta(days=29))
+    assert reply_service.purge_threads(db) == 0
+    monkeypatch.setattr(reply_service, "_today", lambda: aujourd_hui + timedelta(days=30))
     assert reply_service.purge_threads(db) == 1
     assert reply_service.purge_threads(db) == 0
     route = _fil(db)
