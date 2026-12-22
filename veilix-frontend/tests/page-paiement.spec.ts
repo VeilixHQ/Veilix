@@ -63,7 +63,7 @@ window.Stripe = function (cle, options) {
               })
               rangee.appendChild(bouton)
             })
-            var disponibles = moyens.length ? { applePay: moyens.indexOf('apple_pay') >= 0, googlePay: moyens.indexOf('google_pay') >= 0, paypal: moyens.indexOf('paypal') >= 0, link: false, amazonPay: false, klarna: false } : undefined
+            var disponibles = moyens.length ? { applePay: moyens.indexOf('apple_pay') >= 0, googlePay: moyens.indexOf('google_pay') >= 0, paypal: false, link: false, amazonPay: false, klarna: false } : undefined
             if (!window.__expressMuet) ouverte.then(function () { setTimeout(function () { emettre('ready', { elementType: 'expressCheckout', availablePaymentMethods: disponibles }) }, 0) })
           },
           destroy: function () { noeuds.forEach(function (cible) { cible.remove() }) },
@@ -248,10 +248,10 @@ test('Stripe reçoit la clé publique, l’apparence Veilix et les boutons expre
   expect(reglages.portefeuilles).toEqual({ applePay: 'never', googlePay: 'never', link: 'never' })
   expect(reglages.champ.padding).toBe('14px')
   expect(reglages.express.buttonHeight).toBe(48)
-  expect(reglages.express.paymentMethodOrder).toEqual(['apple_pay', 'google_pay', 'paypal'])
-  expect(reglages.express.paymentMethods).toEqual({ applePay: 'always', googlePay: 'always', paypal: 'auto', link: 'never', amazonPay: 'never', klarna: 'never' })
+  expect(reglages.express.paymentMethodOrder).toEqual(['apple_pay', 'google_pay'])
+  expect(reglages.express.paymentMethods).toEqual({ applePay: 'always', googlePay: 'always', paypal: 'never', link: 'never', amazonPay: 'never', klarna: 'never' })
   expect(reglages.express.buttonType).toEqual({ applePay: 'plain', googlePay: 'plain' })
-  expect(reglages.express.layout).toEqual({ maxColumns: 3, maxRows: 0, overflow: 'never' })
+  expect(reglages.express.layout).toEqual({ maxColumns: 2, maxRows: 0, overflow: 'never' })
   expect(reglages.variables.colorText).toMatch(/^#0b1630$/i)
   expect(reglages.variables.colorDanger).toMatch(/^#b8232a$/i)
   expect(reglages.variables.fontFamily).not.toMatch(/var\(/)
@@ -274,9 +274,9 @@ test('sans bouton express disponible, ni section express ni séparateur', async 
   expect(espace).toBeLessThan(48)
 })
 
-test('avec PayPal : prix et conditions avant le bouton, paiement puis page de retour', async ({ page, api, pageErrors }) => {
+test('avec Google Pay : prix et conditions avant le bouton, paiement puis page de retour', async ({ page, api, pageErrors }) => {
   void api
-  await servirStripe(page, { express: ['paypal'] })
+  await servirStripe(page, { express: ['google_pay'] })
   await signIn(page)
   await page.goto('/paiement?offre=pro-annuel')
   await pret(page)
@@ -287,11 +287,11 @@ test('avec PayPal : prix et conditions avant le bouton, paiement puis page de re
   await expect(info).toHaveText(texte('0 € aujourd’hui, puis 36 € par an à partir du 4 janvier 2027.'))
   const conditions = section.getByRole('link', { name: /conditions générales/ })
   await expect(conditions).toHaveAttribute('href', '/conditions-utilisation')
-  const paypal = page.locator('[data-faux-express="paypal"]')
-  const [hautInfo, hautConditions, hautBouton] = await Promise.all([info, conditions, paypal].map(async cible => (await cible.boundingBox())?.y ?? 0))
+  const googlePay = page.locator('[data-faux-express="google_pay"]')
+  const [hautInfo, hautConditions, hautBouton] = await Promise.all([info, conditions, googlePay].map(async cible => (await cible.boundingBox())?.y ?? 0))
   expect(hautInfo).toBeLessThan(hautBouton)
   expect(hautConditions).toBeLessThan(hautBouton)
-  await paypal.click()
+  await googlePay.click()
   await expect(page).toHaveURL(/\/paiement\/retour\?session_id=cs_test_faux$/)
   await expect(page.getByText('Votre abonnement est en place.')).toBeVisible()
   await expect(page.getByRole('link', { name: 'Ouvrir mon espace' })).toHaveAttribute('href', '/dashboard')
@@ -300,7 +300,7 @@ test('avec PayPal : prix et conditions avant le bouton, paiement puis page de re
 
 test('fermer la fenêtre express le dit, sans erreur', async ({ page, api }) => {
   void api
-  await servirStripe(page, { express: ['google_pay', 'paypal'], expressAnnule: true })
+  await servirStripe(page, { express: ['google_pay'], expressAnnule: true })
   await signIn(page)
   await page.goto('/paiement?offre=pro-annuel')
   await pret(page)
@@ -522,7 +522,7 @@ test('mise en page : récapitulatif collant à droite, ou résumé repliable en 
 for (const largeur of [360, 390, 430]) {
   test(`aucun débordement horizontal à ${largeur} px`, async ({ page, api }) => {
     void api
-    await servirStripe(page, { express: ['apple_pay', 'google_pay', 'paypal'] })
+    await servirStripe(page, { express: ['apple_pay', 'google_pay'] })
     await signIn(page)
     await page.setViewportSize({ width: largeur, height: 860 })
     for (const offre of ['pro-mensuel', 'pack']) {
@@ -706,7 +706,7 @@ async function retenirCaisse(page: Page, reponse: { status: number; corps: unkno
 
 test('Stripe démarre pendant que le serveur prépare la session', async ({ page, api, pageErrors }) => {
   void api
-  await servirStripe(page, { express: ['google_pay', 'paypal'] })
+  await servirStripe(page, { express: ['google_pay'] })
   const liberer = await retenirCaisse(page, { status: 200, corps: { client_secret: 'cs_test_1_pack_yearly_secret_veilix', publishable_key: 'pk_test_veilix' } })
   await signIn(page)
   await page.goto('/paiement?offre=pack')
@@ -743,7 +743,7 @@ test('un refus du serveur après le démarrage de Stripe affiche sa raison, sans
 
 test('les boutons express s’affichent sans attendre le formulaire de carte', async ({ page, api }) => {
   void api
-  await servirStripe(page, { express: ['google_pay', 'paypal'], carteLente: true })
+  await servirStripe(page, { express: ['google_pay'], carteLente: true })
   await signIn(page)
   await page.goto('/paiement?offre=pack')
   await expect(page.locator('.pay-express[data-visible]:not([data-attente])')).toBeVisible()
@@ -753,9 +753,9 @@ test('les boutons express s’affichent sans attendre le formulaire de carte', a
   await expect(page).toHaveURL(/\/paiement\/retour\?session_id=cs_test_faux$/)
 })
 
-test('la place des boutons express est réservée dès le chargement, sans saut du formulaire', async ({ page, api }) => {
+test('la place des boutons express est réservée dès le chargement, sans saut du formulaire', async ({ page, api, isMobile }) => {
   void api
-  await servirStripe(page, { express: ['google_pay', 'paypal'] })
+  await servirStripe(page, { express: isMobile ? ['google_pay'] : ['apple_pay', 'google_pay'] })
   const liberer = await retenirCaisse(page, { status: 200, corps: { client_secret: 'cs_test_1_pro_yearly_secret_veilix', publishable_key: 'pk_test_veilix' } })
   await signIn(page)
   await page.goto('/paiement?offre=pro-annuel')

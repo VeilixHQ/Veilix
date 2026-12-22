@@ -39,7 +39,7 @@
 .pay-express__host { min-height: 48px; }
 .pay-express__cadre { position: relative; }
 .pay-express[data-attente] .pay-express__host { visibility: hidden; }
-.pay-express__squelette { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-2); }
+.pay-express__squelette { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-2); }
 .pay-express__squelette .ui-skeleton { height: 48px; border-radius: var(--r-md); }
 .pay-express__ligne { display: block; height: var(--t-sm); margin-bottom: calc(var(--t-sm) * 0.55); max-width: 420px; }
 .pay-express__note { font-size: var(--t-sm); color: var(--ink-2); }
@@ -109,9 +109,8 @@
 
 @media (max-width: 479px) {
   .pay-summary__placeholder { margin-bottom: calc(var(--t-sm) * 2.1 - var(--s-1)); }
-  .pay-express[data-attente] .pay-express__host { min-height: 104px; }
   .pay-express__squelette { grid-template-columns: minmax(0, 1fr); }
-  .pay-express__squelette .ui-skeleton:nth-child(3) { display: none; }
+  .pay-express__squelette .ui-skeleton:nth-child(2) { display: none; }
   .pay-express__ligne { margin-bottom: calc(var(--t-sm) * 2.1); }
   .pay-main { padding-top: calc(var(--nav-h) + var(--s-5)); }
   .pay-choice__options { grid-template-columns: minmax(0, 1fr); }
@@ -119,6 +118,12 @@
   .pay-fields[data-loading] .pay-card__frame { min-height: 420px; }
 }
 
+@supports (-webkit-touch-callout: none) {
+  @media (max-width: 479px) {
+    .pay-express[data-attente] .pay-express__host { min-height: 104px; }
+    .pay-express__squelette .ui-skeleton:nth-child(2) { display: block; }
+  }
+}
 @media (min-width: 960px) {
   .pay-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 420px); grid-template-areas: 'col aside'; column-gap: var(--s-12); }
   .pay-summary { display: none; }

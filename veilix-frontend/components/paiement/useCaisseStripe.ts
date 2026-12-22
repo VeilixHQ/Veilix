@@ -79,9 +79,9 @@ export function useCaisseStripe({ session, lang, hoteExpress, hoteCarte }: Optio
             buttonHeight: 48,
             buttonTheme: undefined,
             buttonType: { applePay: 'plain', googlePay: 'plain' },
-            layout: { maxColumns: 3, maxRows: 0, overflow: 'never' },
-            paymentMethodOrder: ['apple_pay', 'google_pay', 'paypal'],
-            paymentMethods: { applePay: 'always', googlePay: 'always', paypal: 'auto', link: 'never', amazonPay: 'never', klarna: 'never' },
+            layout: { maxColumns: 2, maxRows: 0, overflow: 'never' },
+            paymentMethodOrder: ['apple_pay', 'google_pay'],
+            paymentMethods: { applePay: 'always', googlePay: 'always', paypal: 'never', link: 'never', amazonPay: 'never', klarna: 'never' },
           })
           boutons.on('ready', evenement => maj({ express: moyensDisponibles(evenement.availablePaymentMethods) ? 'oui' : 'non' }))
           boutons.on('loaderror', () => maj({ express: 'non' }))

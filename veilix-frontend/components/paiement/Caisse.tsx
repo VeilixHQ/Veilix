@@ -127,7 +127,6 @@ export function Caisse({ offre, lang, session, prix, places, avantages, email, o
                   <div className="pay-express__squelette" aria-hidden>
                     <span className="ui-skeleton" />
                     <span className="ui-skeleton" />
-                    <span className="ui-skeleton" />
                   </div>
                 )}
               </div>
