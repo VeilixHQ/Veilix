@@ -6,6 +6,7 @@ import { SiteFooter } from '@/components/landing/SiteFooter'
 import { T } from '@/lib/translations'
 import { PT } from '@/lib/translations-pages'
 import { useLang } from '@/hooks/useLang'
+import { localizedHref } from '@/lib/i18n-routes'
 
 export default function FAQPage() {
   const [lang, setLang] = useLang()
@@ -34,7 +35,7 @@ export default function FAQPage() {
                   <Accordion items={cat.items} />
                 </section>
               ))}
-              <Notice title={pt.notFound} actions={<ButtonLink href="/contact" size="sm" iconEnd={<ArrowRight />}>{pt.contactUs}</ButtonLink>} />
+              <Notice title={pt.notFound} actions={<ButtonLink href={localizedHref('/contact', lang)} size="sm" iconEnd={<ArrowRight />}>{pt.contactUs}</ButtonLink>} />
             </div>
           </div>
         </Container>

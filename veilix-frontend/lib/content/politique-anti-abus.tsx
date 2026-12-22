@@ -7,7 +7,7 @@ export const ABUSE_PATH = '/politique-anti-abus'
 export const ABUSE_UPDATED = '2026-11-25'
 
 const fr = {
-  meta: { title: 'Politique anti-abus | Veilix', description: "Usages interdits, limites d’envoi, contrôles automatiques et signalement\u00a0: comment Veilix empêche que ses alias email servent au spam, à l’hameçonnage ou au harcèlement." },
+  meta: { title: 'Politique anti-abus | Veilix', description: "Usages interdits, limites d’envoi, contrôles et signalement\u00a0: comment Veilix lutte contre le spam, l’hameçonnage et le harcèlement via ses alias email." },
   articleTitle: 'Politique anti-abus de Veilix',
   breadcrumb: 'Politique anti-abus',
   faq: [

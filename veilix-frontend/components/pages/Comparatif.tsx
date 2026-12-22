@@ -1,5 +1,6 @@
 import { Fragment } from 'react'
 import { ContentShell } from '@/components/content/ContentShell'
+import { RelatedGuides } from '@/components/content/RelatedGuides'
 import { TableScroll } from '@/components/content/TableScroll'
 import { JsonLd } from '@/components/JsonLd'
 import { FaqList } from '@/components/pages/FaqList'
@@ -69,6 +70,8 @@ export function Comparatif({ lang }: { lang: Lang }) {
 
       <h2 id="sources">{c.sources.title}</h2>
       {c.sources.body}
+
+      <RelatedGuides current={COMPARATIF_PATH} lang={lang} />
     </ContentShell>
   )
 }

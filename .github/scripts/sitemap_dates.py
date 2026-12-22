@@ -11,6 +11,10 @@ FRONT = ROOT / "veilix-frontend"
 SITEMAP = FRONT / "app" / "sitemap.ts"
 STATE = ROOT / ".github" / "sitemap-hashes.json"
 PAGES_TEXT = FRONT / "lib" / "translations-pages.ts"
+PAGES_META = FRONT / "lib" / "content" / "site-pages.ts"
+ROUTES = FRONT / "lib" / "i18n-routes.ts"
+POSTS = [FRONT / "content" / "blog", FRONT / "content" / "blog-en"]
+TEXT_IMPORT = re.compile(r"from '@/(lib/content/(?!(?:i18n|site-pages)')[\w-]+|lib/pricing-faq)'")
 
 SECTIONS = {
     "/pricing": "pricing",
@@ -20,12 +24,15 @@ SECTIONS = {
     "/contact": "contact",
     "/faq": "faq",
     "/a-propos": "apropos",
+    "/beta": "beta",
 }
 
 HOME_SOURCES = [
     FRONT / "app" / "page.tsx",
     FRONT / "app" / "layout.tsx",
+    FRONT / "app" / "en" / "page.tsx",
     FRONT / "lib" / "translations.ts",
+    FRONT / "lib" / "translations-home.ts",
     FRONT / "components" / "landing",
 ]
 
@@ -52,15 +59,49 @@ def sections(text, key):
     return "\n".join(out)
 
 
+def english_route(path):
+    match = re.search(rf"\{{ fr: '{re.escape(path)}', en: '([^']+)'", ROUTES.read_text())
+    return match.group(1) if match else None
+
+
+def text_modules(files):
+    found = set()
+    for f in files:
+        if f.suffix not in (".ts", ".tsx"):
+            continue
+        for name in TEXT_IMPORT.findall(f.read_text()):
+            found.update(c for c in (FRONT / f"{name}.tsx", FRONT / f"{name}.ts") if c.is_file())
+    return sorted(found)
+
+
+def page_files(path):
+    if path == "":
+        sources = HOME_SOURCES
+    else:
+        routes = [path, english_route(path)]
+        sources = [FRONT / "app" / route.lstrip("/") for route in routes if route]
+    files = [f for source in sources for f in files_of(source)]
+    if path == "/blog":
+        files = [f for f in files if "[slug]" not in f.parts]
+    return files + [f for f in text_modules(files) if f not in files]
+
+
+def page_meta(path):
+    match = re.search(rf"^  '{re.escape(path)}': \{{\n.*?^  \}},$", PAGES_META.read_text(), re.M | re.S)
+    return match.group(0) if match else ""
+
+
 def page_hash(path):
     digest = hashlib.sha256()
-    sources = HOME_SOURCES if path == "" else [FRONT / "app" / path.lstrip("/")]
-    for source in sources:
-        for f in files_of(source):
-            digest.update(str(f.relative_to(ROOT)).encode())
-            digest.update(f.read_bytes())
+    for f in page_files(path):
+        digest.update(str(f.relative_to(ROOT)).encode())
+        digest.update(f.read_bytes())
     if path in SECTIONS:
         digest.update(sections(PAGES_TEXT.read_text(), SECTIONS[path]).encode())
+    if path == "/blog":
+        for folder in POSTS:
+            digest.update("".join(f.name for f in files_of(folder)).encode())
+    digest.update(page_meta(path).encode())
     return digest.hexdigest()
 
 
@@ -89,4 +130,5 @@ def main():
     print("Pages modifiées : " + (", ".join(changed) if changed else "aucune"))
 
 
-main()
+if __name__ == "__main__":
+    main()

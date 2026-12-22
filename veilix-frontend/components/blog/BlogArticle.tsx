@@ -60,7 +60,7 @@ export function BlogArticle({ post, lang, related, alternateHref, jsonLd }: { po
       ) : (
         <p>To find out whether you are affected: our <Link href={localizedHref('/adresse-mail-piratee', 'en')}>hacked email address</Link> guide lists the checks to run, and the <Link href={localizedHref('/mot-de-passe-compromis', 'en')}>compromised password checker</Link> tests a password without ever sending it.</p>
       )}
-      <Link href="/beta" className="cta">{t.cta}</Link>
+      <Link href={localizedHref('/beta', lang)} className="cta">{t.cta}</Link>
 
       {post.faq.length > 0 && (
         <>

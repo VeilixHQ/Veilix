@@ -54,7 +54,7 @@ export function LangSwitcher({ lang, setLang, label = 'Langue', alternateHref, o
   const choose = (next: Lang) => {
     setLang(next)
     const target = switchTarget(pathname, next, alternateHref ?? declaredAlternate(next))
-    if (target) router.push(`${target}${window.location.hash}`)
+    if (target) router.push(`${target}${window.location.search}${window.location.hash}`)
   }
 
   return (
@@ -192,7 +192,7 @@ export function SiteNav({ t, lang, setLang, mode = 'public', showLang = true, sh
           {access && (
             <>
               <ButtonLink href="/access?mode=restore" variant="nav" size="sm" action="login" className="site-nav__login">{t.nav.login}</ButtonLink>
-              <ButtonLink href={startHref(signupOpen)} size="sm" className="site-nav__cta">{startLabel}</ButtonLink>
+              <ButtonLink href={startHref(signupOpen, lang)} size="sm" className="site-nav__cta">{startLabel}</ButtonLink>
             </>
           )}
           {mode === 'auth' && <BackButton href={localizedHref('/', lang)} size="sm" label={t.nav.back} />}
@@ -227,7 +227,7 @@ export function SiteNav({ t, lang, setLang, mode = 'public', showLang = true, sh
           {access && (
             <div className="site-nav__sheet-actions">
               <ButtonLink href="/access?mode=restore" variant="secondary" action="login" block>{t.nav.login}</ButtonLink>
-              <ButtonLink href={startHref(signupOpen)} block>{startLabel}</ButtonLink>
+              <ButtonLink href={startHref(signupOpen, lang)} block>{startLabel}</ButtonLink>
             </div>
           )}
         </div>

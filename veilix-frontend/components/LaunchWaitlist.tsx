@@ -6,6 +6,7 @@ import { StatusBlock } from '@/components/content/StatusShell'
 import { useLaunchSignup } from '@/components/useLaunchSignup'
 import { T, type Lang } from '@/lib/translations'
 import { PT } from '@/lib/translations-pages'
+import { localizedHref } from '@/lib/i18n-routes'
 
 function subscribeToUrl() {
   return () => {}
@@ -147,7 +148,7 @@ export function LaunchWaitlist({ lang = 'fr' }: { lang?: Lang }) {
             </div>
 
             <Checkbox id="launch-accept" checked={accepted} onChange={e => setAccepted(e.target.checked)}>
-              {w.consentBefore}<a href="/confidentialite" target="_blank" rel="noopener" className="ui-link">{w.consentLink}<span className="sr-only"> ({T[lang].footerNewTab})</span></a>{w.consentAfter}
+              {w.consentBefore}<a href={localizedHref('/confidentialite', lang)} target="_blank" rel="noopener" className="ui-link">{w.consentLink}<span className="sr-only"> ({T[lang].footerNewTab})</span></a>{w.consentAfter}
             </Checkbox>
 
             {error && <p id="launch-error" role="alert" className="wait-error">{error}</p>}

@@ -31,7 +31,21 @@ test('le pied de page renvoie vers la page d’état', async ({ page, api }) => 
   const link = page.locator('.site-footer .status-link')
   await link.scrollIntoViewIfNeeded()
   await expect(link).toHaveAttribute('href', 'https://status.veilix.fr')
-  await expect(link).toContainText('Tous les services fonctionnent')
+  await expect(link).toContainText('Tout fonctionne')
+})
+
+test('le pied de page ne bouge pas quand l’état du service arrive', async ({ page, api }) => {
+  void api
+  for (const path of ['/faq', '/en/faq']) {
+    await page.goto(path)
+    await settle(page)
+    const height = () => page.evaluate(() => document.documentElement.scrollHeight)
+    const before = await height()
+    await expect(page.locator('.status-link')).toHaveAttribute('data-state', 'unknown')
+    await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }))
+    await expect(page.locator('.status-link')).toHaveAttribute('data-state', 'operational')
+    expect(await height()).toBe(before)
+  }
 })
 
 test('l’encart d’état réserve sa place pendant le chargement', async ({ page, api }) => {

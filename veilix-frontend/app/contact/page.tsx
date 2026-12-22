@@ -58,7 +58,7 @@ export default function Contact() {
           <section className="doc-card">
             <h2 className="doc-card__title">{pt.formTitle}</h2>
             <form onSubmit={handleSubmit} className="contact-form">
-              <Input label={pt.subjectLabel} type="text" ref={subject} placeholder={pt.subjectPlaceholder} required />
+              <Input label={pt.subjectLabel} ref={subject} type="text" placeholder={pt.subjectPlaceholder} required />
               <Textarea label={pt.messageLabel} ref={message} placeholder={pt.messagePlaceholder} rows={5} required />
               <Button type="submit" action="send" block size="lg">{pt.send}</Button>
             </form>

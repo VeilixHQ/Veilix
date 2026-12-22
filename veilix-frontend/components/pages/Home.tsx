@@ -25,7 +25,7 @@ export function Home() {
   const [lang, setLang] = useLang()
   const t = T[lang]
   const h = HOME[lang]
-  const href = startHref(signupOpen)
+  const href = startHref(signupOpen, lang)
   const startLabel = signupOpen ? t.cta1 : t.waitlist.cta
 
   useEffect(() => {

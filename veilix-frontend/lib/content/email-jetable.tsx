@@ -216,7 +216,7 @@ const english: GuideContent = {
             <li><strong>An account you will keep</strong> (online shop, newsletter, online service): an alias, so you can cut it off later without losing access.</li>
             <li><strong>Sensitive accounts</strong> (bank, taxes, health): your usual address, protected by a strong password and two-factor authentication.</li>
           </ol>
-          <p>The differences between alias services, including SimpleLogin, Proton Pass and Firefox Relay, are covered in our <Link href={en('/comparatif/meilleurs-alias-email')}>comparison</Link>. Veilix prices are on the <Link href="/pricing">Pricing</Link> page, with a 14-day free trial.</p>
+          <p>The differences between alias services, including SimpleLogin, Proton Pass and Firefox Relay, are covered in our <Link href={en('/comparatif/meilleurs-alias-email')}>comparison</Link>. Veilix prices are on the <Link href={en('/pricing')}>Pricing</Link> page, with a 14-day free trial.</p>
         </>
       ),
     },

@@ -28,7 +28,7 @@ test('le texte saisi avant la fin du chargement de la page de contact est conser
   void api
   let liberer = () => {}
   const attente = new Promise<void>(resoudre => { liberer = resoudre })
-  await page.route('**/_next/static/**/*.js', async route => {
+  await page.route('**/_next/static/**/*.js*', async route => {
     await attente
     await route.continue()
   })

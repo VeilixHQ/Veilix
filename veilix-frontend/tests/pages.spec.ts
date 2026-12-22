@@ -18,6 +18,17 @@ const PUBLIC_PAGES = [
   '/retractation',
   '/confidentialite',
   '/access',
+  '/en',
+  '/en/pricing',
+  '/en/security',
+  '/en/faq',
+  '/en/about',
+  '/en/contact',
+  '/en/beta',
+  '/en/privacy',
+  '/en/terms',
+  '/en/legal-notice',
+  '/en/withdrawal',
 ]
 
 for (const path of PUBLIC_PAGES) {

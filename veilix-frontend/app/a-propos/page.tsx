@@ -41,7 +41,7 @@ export default function APropos() {
           <h2 className="doc-card__title">{pt.ctaTitle}</h2>
           <p className="doc-body">{signupOpen ? pt.ctaSub : t.waitlist.sub}</p>
           <div>
-            <ButtonLink href={startHref(signupOpen)} iconEnd={<ArrowRight />}>{signupOpen ? t.cta1 : t.waitlist.cta}</ButtonLink>
+            <ButtonLink href={startHref(signupOpen, lang)} iconEnd={<ArrowRight />}>{signupOpen ? t.cta1 : t.waitlist.cta}</ButtonLink>
           </div>
         </section>
 

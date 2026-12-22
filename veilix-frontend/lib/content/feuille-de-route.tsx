@@ -7,7 +7,7 @@ export const ROADMAP_PATH = '/feuille-de-route'
 export const ROADMAP_UPDATED = '2026-12-13'
 
 const fr = {
-  meta: { title: 'Feuille de route | Veilix', description: 'Ce qui est disponible sur Veilix, ce qui arrive bientôt et comment proposer une idée\u00a0: domaines personnalisés et catch-all disponibles, bêta publique le 5 janvier et lancement le 1er février 2027.' },
+  meta: { title: 'Feuille de route\u00a0: fonctions à venir | Veilix', description: 'Ce qui est disponible sur Veilix, ce qui arrive et comment proposer une idée. Bêta publique le 5 janvier 2027, lancement officiel le 1er février.' },
   articleTitle: 'Feuille de route de Veilix',
   breadcrumb: 'Feuille de route',
   h1: 'Feuille de route',
@@ -62,7 +62,7 @@ const fr = {
 }
 
 const enContent: typeof fr = {
-  meta: { title: 'Roadmap | Veilix', description: 'What is available on Veilix, what is coming soon and how to suggest an idea: custom domains and catch-all available, public beta on 5 January and launch on 1 February 2027.' },
+  meta: { title: 'Roadmap: upcoming features | Veilix', description: 'What is available on Veilix, what is coming and how to suggest an idea. Public beta on 5 January 2027, official launch on 1 February.' },
   articleTitle: 'Veilix roadmap',
   breadcrumb: 'Roadmap',
   h1: 'Roadmap',

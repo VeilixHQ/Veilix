@@ -29,7 +29,7 @@ export function NotFoundView() {
         actions={
           <>
             <ButtonLink href={localizedHref('/', lang)} size="lg">{text.home}</ButtonLink>
-            <ButtonLink href="/faq" size="lg" variant="ghost" motion="none">{text.faq}</ButtonLink>
+            <ButtonLink href={localizedHref('/faq', lang)} size="lg" variant="ghost" motion="none">{text.faq}</ButtonLink>
           </>
         }
       >

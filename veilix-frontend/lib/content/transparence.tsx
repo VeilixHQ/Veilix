@@ -7,7 +7,7 @@ export const TRANSPARENCE_PATH = '/transparence'
 export const TRANSPARENCE_UPDATED = '2026-12-18'
 
 const fr = {
-  meta: { title: 'Transparence\u00a0: données conservées et No Logs | Veilix', description: "No Logs, sans mot de passe, anonymat\u00a0: ce que Veilix stocke, chiffre et efface, d’après son code open source. Données, chiffrement, prestataires, CLOUD Act et limites." },
+  meta: { title: 'Transparence\u00a0: données conservées et No Logs | Veilix', description: "No Logs, sans mot de passe\u00a0: ce que Veilix stocke, chiffre et efface, d’après son code open source. Chiffrement, prestataires, CLOUD Act et limites." },
   articleTitle: 'Transparence\u00a0: ce que Veilix conserve et ne conserve pas',
   breadcrumb: 'Transparence',
   tableLabel: 'Tableau : ',

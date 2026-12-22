@@ -453,22 +453,6 @@ export const T = {
   },
 } as const
 
-export const PAGE_TITLES: ReadonlyArray<{ fr: string; en: string }> = [
-  { fr: 'Veilix\u00a0: alias email anonymes et sécurisés', en: 'Veilix: anonymous and secure email aliases' },
-  { fr: 'Tarifs\u00a0: alias email dès 3 € par mois, essai 14 jours | Veilix', en: 'Pricing: email aliases from €3 per month, 14-day trial | Veilix' },
-  { fr: 'Sécurité | Veilix', en: 'Security | Veilix' },
-  { fr: 'Questions fréquentes sur les alias email | Veilix', en: 'Frequently asked questions about email aliases | Veilix' },
-  { fr: 'À propos | Veilix', en: 'About | Veilix' },
-  { fr: 'Mentions légales | Veilix', en: 'Legal notice | Veilix' },
-  { fr: 'Conditions d’utilisation | Veilix', en: 'Terms of use | Veilix' },
-  { fr: 'Rétractation | Veilix', en: 'Withdrawal | Veilix' },
-  { fr: "Conditions d’utilisation | Veilix", en: 'Terms of use | Veilix' },
-  { fr: 'Politique de confidentialité | Veilix', en: 'Privacy policy | Veilix' },
-  { fr: 'Liste d’attente\u00a0: bêta publique le 5 janvier 2027 | Veilix', en: 'Waitlist: public beta on 5 January 2027 | Veilix' },
-  { fr: 'Page introuvable | Veilix', en: 'Page not found | Veilix' },
-  { fr: 'Paiement | Veilix', en: 'Payment | Veilix' },
-]
-
 type Widen<V> =
   V extends string ? string :
   V extends number ? number :

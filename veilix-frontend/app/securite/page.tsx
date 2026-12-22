@@ -93,7 +93,7 @@ export default function Securite() {
               <Block id="knows" title={s.knows.title}>
                 <p className="sec-strong">{s.knows.lead}</p>
                 <p className="sec-text">{s.knows.body}</p>
-                <SecLink href="/confidentialite">{s.knows.link}</SecLink>
+                <SecLink href={localizedHref('/confidentialite', lang)}>{s.knows.link}</SecLink>
               </Block>
 
               <Block id="does-not" title={s.doesNot.title}>
@@ -127,7 +127,7 @@ export default function Securite() {
                     </div>
                   ))}
                 </dl>
-                <SecLink href="/confidentialite">{s.infra.link}</SecLink>
+                <SecLink href={localizedHref('/confidentialite', lang)}>{s.infra.link}</SecLink>
               </Block>
 
               <Block id="leaks" title={s.leaks.title}>
