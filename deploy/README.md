@@ -169,6 +169,22 @@ docker compose --env-file prod.env exec api python -m scripts.chiffrement_par_co
 
 En production, l'API ne relit que les clés de compte enveloppées par le fournisseur configuré : une clé restée en local renvoie 503 jusqu'à ce `--rewrap`, seul chemin qui relit encore les autres fournisseurs. La même commande lie chaque clé de compte à son compte et réécrit les données chiffrées au format lié à leur colonne (`v4:`). Après le déploiement de ce format, lancez-la, puis vérifiez que `--dry-run` affiche `Champs à convertir : 0. Clés à ré-envelopper : 0.` ; ensuite seulement, `ENCRYPTION_BOUND_ONLY=true` fait refuser les anciens formats (désactivé par défaut).
 
+Après une compromission possible de la mémoire de l'API, renouvelez aussi la clé de chaque compte et rechiffrez ses données. Faites une sauvegarde, arrêtez l'API, lancez la commande (elle demande confirmation), puis redémarrez :
+
+```bash
+docker compose --env-file prod.env stop api
+```
+
+```bash
+docker compose --env-file prod.env run --rm --no-deps api python -m scripts.chiffrement_par_compte --rotate-dek
+```
+
+```bash
+docker compose --env-file prod.env up -d api
+```
+
+Chaque compte est traité dans une seule transaction : un échec le laisse avec son ancienne clé. Les sauvegardes antérieures restent lisibles avec l'ancienne clé jusqu'à leur purge. Pour changer de clé maîtresse, faites tourner la clé dans Scaleway Key Manager avant `--rotate-dek` ; passer à un autre identifiant de clé (`KEK_SCALEWAY_KEY_ID`) n'est pas pris en charge.
+
 Trois comptes PostgreSQL, sans aucun privilège d'administration pour les deux premiers :
 
 - `veilix_api`, le compte de l'API : lecture et écriture des lignes, rien d'autre. Une faille dans l'API ne permet ni de modifier le schéma (créer, modifier, vider ou supprimer une table, créer une fonction ou un déclencheur), ni d'exécuter des commandes, ni de lire des fichiers du conteneur.
@@ -293,7 +309,7 @@ sudo systemctl start veilix-backup.service && systemctl status veilix-backup.ser
 
 **Réglage de la sonde.** La sauvegarde est horaire : créez la sonde (Better Stack, Healthchecks) avec une **période d'une heure** et une **marge de 30 minutes**. Le départ peut glisser de 5 minutes (`RandomizedDelaySec`) et la copie dure quelques minutes ; au-delà d'1 h 30 sans battement, l'alerte part. Une sonde réglée sur 24 h laisserait passer près d'une journée de sauvegardes manquées sans prévenir.
 
-**Durée de conservation.** Chaque fichier porte la date et l'heure UTC de la sauvegarde (`veilix-prod-db-20261216-14.age` : 16 décembre 2026, 14 h UTC). À la fin de chaque sauvegarde, le script liste le dossier de la Storage Box et supprime tout fichier de plus de 7 jours : une semaine de sauvegardes est disponible, quelle que soit la fréquence, et un fichier ne reste pas plus de 7 jours et une période du minuteur (une heure par défaut). Seule exception : si la sauvegarde d'une source échoue, sa dernière sauvegarde réussie est gardée jusqu'à 8 jours, et le script le dit dans le journal ; l'alerte part à chaque passage tant que l'échec dure. Au-delà de 8 jours elle est supprimée aussi, pour tenir les 15 jours annoncés avec les instantanés de la Storage Box, qui la gardent encore 7 jours. Si une panne dure, relevez ce plafond le temps de la réparer (`BACKUP_RETENTION_MAX_DAYS=30` dans `backup/backup.env`). Les fichiers de l'ancien nommage (`veilix-prod-db-3-14.age`, `veilix-prod-db-3.age`) sont supprimés dès que les sauvegardes au nouveau nom couvrent 7 jours. La sauvegarde échoue (alerte `/fail`) si la liste est illisible, si un fichier ne peut pas être supprimé ou si un fichier `.age` du dossier n'est ni une sauvegarde ni un fichier de l'ancien nommage : ne déposez rien d'autre dans ce dossier.
+**Durée de conservation.** Chaque fichier porte la date et l'heure UTC de la sauvegarde (`veilix-prod-db-20261216-14.age` : 16 décembre 2026, 14 h UTC). À la fin de chaque sauvegarde, le script liste le dossier de la Storage Box et supprime tout fichier de plus de 7 jours : une semaine de sauvegardes est disponible, quelle que soit la fréquence, et un fichier ne reste pas plus de 7 jours et une période du minuteur (une heure par défaut). Seule exception : si la sauvegarde d'une source échoue, sa dernière sauvegarde réussie est gardée, même au-delà de 7 jours, et le script le dit dans le journal ; l'alerte part à chaque passage tant que l'échec dure. Les fichiers de l'ancien nommage (`veilix-prod-db-3-14.age`, `veilix-prod-db-3.age`) sont supprimés dès que les sauvegardes au nouveau nom couvrent 7 jours. La sauvegarde échoue (alerte `/fail`) si la liste est illisible, si un fichier ne peut pas être supprimé ou si un fichier `.age` du dossier n'est ni une sauvegarde ni un fichier de l'ancien nommage : ne déposez rien d'autre dans ce dossier.
 
 **Contenu.** La table `relay_copies` (copies chiffrées des messages confiés au relais, gardées 10 minutes au plus pour pouvoir les renvoyer) est sauvegardée vide : `pg_dump` en garde la structure, pas les lignes. Il en va de même pour la copie faite avant une migration par `update-images.sh`.
 
@@ -397,7 +413,7 @@ Le test crée deux bases jetables, sauvegarde (base et secrets de reprise), vér
 ./deploy/tests/sauvegarde_rotation.sh
 ```
 
-Ce test, sans Docker (faux `docker` et faux `sftp`), vérifie le nommage par date et heure UTC, la purge des fichiers de plus de 7 jours sur la Storage Box et dans un dossier local, le retrait de l'ancien nommage une fois 7 jours couverts, la conservation de la dernière sauvegarde d'une source en échec, jusqu'au plafond de 8 jours, l'échec signalé pour un fichier inconnu ou une purge impossible, l'exclusion des lignes de `relay_copies`, et le chiffrement des secrets pour une clé distincte de celle de la base (repli signalé si elle manque).
+Ce test, sans Docker (faux `docker` et faux `sftp`), vérifie le nommage par date et heure UTC, la purge des fichiers de plus de 7 jours sur la Storage Box et dans un dossier local, le retrait de l'ancien nommage une fois 7 jours couverts, la conservation de la dernière sauvegarde d'une source en échec, l'échec signalé pour un fichier inconnu ou une purge impossible, l'exclusion des lignes de `relay_copies`, et le chiffrement des secrets pour une clé distincte de celle de la base (repli signalé si elle manque).
 
 ```bash
 ./deploy/tests/db_roles_search_path.sh
@@ -636,6 +652,8 @@ cd /opt/veilix/deploy/app && docker compose --env-file prod.env exec -T api pyth
 `False` signifie que le plan en place sur le serveur précède cette ligne (ajoutée le 18 décembre 2026) : relancez `./apply.sh` dans `deploy/mail`, qui redémarre Stalwart. Le test de bout en bout (section 8) contrôle l'annonce sur les deux ports, puis soumet un message avec `NOTIFY=SUCCESS` et vérifie que l'avis revient à l'API et efface la copie.
 
 **Adresse postmaster.** `postmaster@MAIL_HOSTNAME` est une vraie boîte de Stalwart, hors de l'API : c'est l'adresse de confiance de Microsoft SNDS, qui y envoie ses liens d'autorisation et de renouvellement. La route la garde en local et le hook de réception l'ignore ; toute autre adresse de ce domaine est refusée en 550.
+
+**Adresses de service du domaine d'alias.** `abuse@` et `postmaster@` du domaine d'alias sont transmises, message d'origine en pièce jointe, à `ROLE_MAILBOX` (par exemple `ROLE_MAILBOX=postmaster@MAIL_HOSTNAME` dans `app/prod.env`), 50 messages par jour au plus. Sans `ROLE_MAILBOX`, elles sont refusées en 550 avec l'adresse du support.
 
 **Plaintes.** TEM ne transmet aucune plainte de destinataire (pas de boucle de rétroaction) : ses webhooks, en bêta, passent par Topics and Events et ne signalent que remises, rebonds et blocages. Aucune route n'est donc branchée ; les plaintes ne remontent plus une fois Mailgun quitté.
 

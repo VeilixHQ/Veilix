@@ -9,7 +9,6 @@ umask 077
 workdir="${BACKUP_WORKDIR:-/var/lib/veilix-backup}"
 slot="$(date -u +%Y%m%d-%H)"
 retention_days=7
-retention_max_days="${BACKUP_RETENTION_MAX_DAYS:-8}"
 declare -A failed=()
 paused=""
 
@@ -64,10 +63,9 @@ remote_remove() {
 }
 
 purge() {
-	local names name stamp limit hard_limit oldest="" left=()
+	local names name stamp limit oldest="" left=()
 	local -A newest=()
 	limit=$(( $(date -u +%s) - retention_days * 86400 ))
-	hard_limit=$(( $(date -u +%s) - retention_max_days * 86400 ))
 	if ! names="$(remote_list)"; then
 		echo "Échec de la purge : liste des sauvegardes illisible." >&2
 		status=1
@@ -90,11 +88,8 @@ purge() {
 			stamp="$(date -u -d "${BASH_REMATCH[1]} ${BASH_REMATCH[2]}:00" +%s)"
 			[ "$stamp" -lt "$limit" ] || continue
 			if [ -n "${failed[${name%-*-*}]:-}" ] && [ "$stamp" -eq "${newest[${name%-*-*}]}" ]; then
-				if [ "$stamp" -ge "$hard_limit" ]; then
-					echo "Conservé au-delà de $retention_days jours : $name, dernière sauvegarde de ${name%-*-*} tant que la nouvelle échoue." >&2
-					continue
-				fi
-				echo "Supprimé au-delà de $retention_max_days jours : $name, dernière sauvegarde de ${name%-*-*} alors que la nouvelle échoue toujours." >&2
+				echo "Conservé au-delà de $retention_days jours : $name, dernière sauvegarde de ${name%-*-*} tant que la nouvelle échoue." >&2
+				continue
 			fi
 		elif [[ "$name" =~ -[1-7](-([01][0-9]|2[0-3]))?\.age$ ]]; then
 			[ -n "$oldest" ] && [ "$oldest" -le "$limit" ] || continue

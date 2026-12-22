@@ -106,28 +106,14 @@ if run_backup compte@boite:dossier FAUX_RM_ECHEC=1; then
 fi
 grep -q "veilix-t-db-$old.age" "$tmp/sortie" || fail "fichier non purgé non nommé : $(cat "$tmp/sortie")"
 
-garde="$(stamp '180 hours ago')"
-reset_remote "veilix-t-db-$garde.age" "veilix-t-db-$(stamp '9 days ago').age" "secrets-$old.age"
+reset_remote "veilix-t-db-$old.age" "veilix-t-db-$(stamp '9 days ago').age" "secrets-$old.age"
 if run_backup compte@boite:dossier BACKUP_SOURCES="veilix-t:db:veilix:veilix veilix-absente:db:veilix:veilix" FAUX_EXEC_ECHEC=veilix-t-db-1; then
 	fail "échec de la sauvegarde de la base non signalé"
 fi
-[ -e "$tmp/distant/veilix-t-db-$garde.age" ] || fail "dernière sauvegarde de la base purgée alors que la nouvelle a échoué"
+[ -e "$tmp/distant/veilix-t-db-$old.age" ] || fail "dernière sauvegarde de la base purgée alors que la nouvelle a échoué"
 [ ! -e "$tmp/distant/veilix-t-db-$(stamp '9 days ago').age" ] || fail "sauvegarde plus ancienne que la dernière conservée"
 [ ! -e "$tmp/distant/secrets-$old.age" ] || fail "secrets de plus de 7 jours conservés alors que leur sauvegarde a réussi"
-grep -q "Conservé au-delà de 7 jours : veilix-t-db-$garde.age" "$tmp/sortie" || fail "conservation au-delà de 7 jours non signalée : $(cat "$tmp/sortie")"
-
-reste="$(stamp '9 days ago')"
-reset_remote "veilix-t-db-$reste.age" "veilix-t-db-$(stamp '10 days ago').age"
-if run_backup compte@boite:dossier BACKUP_SOURCES="veilix-t:db:veilix:veilix veilix-absente:db:veilix:veilix" FAUX_EXEC_ECHEC=veilix-t-db-1; then
-	fail "échec durable de la sauvegarde non signalé"
-fi
-[ ! -e "$tmp/distant/veilix-t-db-$reste.age" ] || fail "sauvegarde conservée au-delà du plafond de 8 jours"
-grep -q "Supprimé au-delà de 8 jours : veilix-t-db-$reste.age" "$tmp/sortie" || fail "suppression au plafond non signalée : $(cat "$tmp/sortie")"
-reset_remote "veilix-t-db-$reste.age"
-if run_backup compte@boite:dossier BACKUP_RETENTION_MAX_DAYS=30 FAUX_EXEC_ECHEC=veilix-t-db-1; then
-	fail "échec de la sauvegarde non signalé avec un plafond relevé"
-fi
-[ -e "$tmp/distant/veilix-t-db-$reste.age" ] || fail "plafond relevé non pris en compte"
+grep -q "Conservé au-delà de 7 jours : veilix-t-db-$old.age" "$tmp/sortie" || fail "conservation au-delà de 7 jours non signalée : $(cat "$tmp/sortie")"
 
 reset_remote
 run_backup compte@boite:dossier AGE_RECIPIENT_SECRETS= && fail "secrets chiffrés sans AGE_RECIPIENT_SECRETS sans erreur"
@@ -145,5 +131,5 @@ run_backup "$tmp/local" || fail "sauvegarde locale en échec : $(cat "$tmp/sorti
 [ ! -e "$tmp/local/veilix-t-db-$old.age" ] || fail "sauvegarde locale de plus de 7 jours conservée"
 [ -e "$tmp/local/veilix-t-db-$recent.age" ] && [ -s "$tmp/local/veilix-t-db-$now.age" ] || fail "sauvegarde locale récente absente"
 
-echo "OK : sauvegardes nommées par date et heure UTC, purgées au-delà de 7 jours (Storage Box et dossier local), dernière sauvegarde d'une source en échec gardée 8 jours au plus, ancien nommage retiré une fois 7 jours couverts, fichier inconnu ou purge impossible signalés"
+echo "OK : sauvegardes nommées par date et heure UTC, purgées au-delà de 7 jours (Storage Box et dossier local), ancien nommage retiré une fois 7 jours couverts, fichier inconnu ou purge impossible signalés"
 echo "OK : copies de secours des messages exclues, secrets chiffrés pour une clé distincte de celle de la base"
