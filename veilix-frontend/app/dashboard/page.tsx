@@ -44,6 +44,8 @@ const PAYMENT_CONFIRM_DELAY_MS = 2000
 const ACCOUNT_RETRY_ATTEMPTS = 3
 const ACCOUNT_RETRY_DELAY_MS = 3000
 const MAILBOX_POLL_MS = 5000
+const LIVE_REFRESH_MS = 30000
+const LIVE_REFRESH_GAP_MS = 2000
 const TOOLBAR_THRESHOLD = 4
 const LEAVE_MS = 200
 
@@ -248,11 +250,11 @@ export default function Dashboard() {
     return load(0)
   }, [router, showToast, text])
 
-  const fetchAliases = useCallback(() => {
+  const fetchAliases = useCallback((quiet = false) => {
     const generation = ++aliasGeneration.current
     return getAliases()
     .then(data => { if (generation === aliasGeneration.current && Array.isArray(data)) setAliases(data) })
-    .catch(() => showToast(text.loadFailed, 'error'))
+    .catch(() => { if (!quiet) showToast(text.loadFailed, 'error') })
     .finally(() => setLoading(false))
   }, [showToast, text])
 
@@ -276,6 +278,24 @@ export default function Dashboard() {
     window.addEventListener('online', onOnline)
     return () => window.removeEventListener('online', onOnline)
   }, [authLoading, user, refresh])
+
+  useEffect(() => {
+    if (authLoading || !user) return
+    let last = Date.now()
+    const live = () => {
+      if (document.visibilityState !== 'visible' || Date.now() - last < LIVE_REFRESH_GAP_MS) return
+      last = Date.now()
+      fetchAliases(true)
+    }
+    const timer = window.setInterval(live, LIVE_REFRESH_MS)
+    document.addEventListener('visibilitychange', live)
+    window.addEventListener('focus', live)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', live)
+      window.removeEventListener('focus', live)
+    }
+  }, [authLoading, user, fetchAliases])
 
   useEffect(() => {
     if (!account?.custom_domains_available || !['pack', 'premium', 'admin'].includes(account.plan)) return
