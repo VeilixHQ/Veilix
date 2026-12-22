@@ -98,7 +98,7 @@ type Fenetre = {
   __stripe: { cle: string; options: { locale: string } }
   __caisse: { clientSecret: string; adaptivePricing: unknown; elementsOptions: { appearance: { variables: Record<string, string>; rules: Record<string, Record<string, string>> } } }
   __elementCarte: { wallets: unknown; layout: unknown }
-  __elementExpress: { paymentMethods: Record<string, string>; paymentMethodOrder: string[]; buttonHeight: number }
+  __elementExpress: { paymentMethods: Record<string, string>; paymentMethodOrder: string[]; buttonHeight: number; buttonType: Record<string, string>; layout: unknown }
   __confirmations?: { email?: string; expressCheckoutConfirmEvent?: unknown }[]
   __expirer: () => void
 }
@@ -240,7 +240,9 @@ test('Stripe reçoit la clé publique, l’apparence Veilix et les boutons expre
   expect(reglages.champ.padding).toBe('14px')
   expect(reglages.express.buttonHeight).toBe(48)
   expect(reglages.express.paymentMethodOrder).toEqual(['apple_pay', 'google_pay', 'paypal'])
-  expect(reglages.express.paymentMethods).toEqual({ applePay: 'auto', googlePay: 'auto', paypal: 'auto', link: 'never', amazonPay: 'never', klarna: 'never' })
+  expect(reglages.express.paymentMethods).toEqual({ applePay: 'always', googlePay: 'always', paypal: 'auto', link: 'never', amazonPay: 'never', klarna: 'never' })
+  expect(reglages.express.buttonType).toEqual({ applePay: 'plain', googlePay: 'plain' })
+  expect(reglages.express.layout).toEqual({ maxColumns: 3, maxRows: 0, overflow: 'never' })
   expect(reglages.variables.colorText).toMatch(/^#0b1630$/i)
   expect(reglages.variables.colorDanger).toMatch(/^#b8232a$/i)
   expect(reglages.variables.fontFamily).not.toMatch(/var\(/)
@@ -524,6 +526,57 @@ for (const largeur of [360, 390, 430]) {
     }
   })
 }
+
+test('barre de navigation du site, sans connexion ni inscription, et pied de page', async ({ page, api, pageErrors }) => {
+  void api
+  await servirStripe(page)
+  await signIn(page)
+  for (const chemin of ['/paiement?offre=pro-annuel', '/paiement/retour?session_id=cs_test_faux']) {
+    await page.goto(chemin)
+    const nav = page.getByRole('navigation', { name: 'Navigation principale' })
+    await expect(nav).toBeVisible()
+    if ((page.viewportSize()?.width ?? 0) <= 960) await nav.getByRole('button', { name: 'Ouvrir le menu' }).click()
+    const barre = page.locator('.site-nav')
+    for (const [nom, href] of [['Fonctionnement', '/#fonctionnement'], ['Sécurité', '/securite'], ['Tarifs', '/pricing'], ['FAQ', '/faq']]) {
+      await expect(barre.getByRole('link', { name: nom, exact: true }).filter({ visible: true })).toHaveAttribute('href', href)
+    }
+    await expect(barre.locator('a[href^="/access"]')).toHaveCount(0)
+    const pied = page.getByRole('contentinfo')
+    await expect(pied.getByRole('link', { name: 'Contact', exact: true })).toHaveAttribute('href', '/contact')
+    await expect(pied.locator('a[href="/conditions-utilisation"]')).toBeVisible()
+  }
+  expect(pageErrors).toEqual([])
+})
+
+test('le titre et le récapitulatif restent sous la barre de navigation', async ({ page, api }) => {
+  void api
+  await servirStripe(page)
+  await signIn(page)
+  await page.goto('/paiement?offre=pro-annuel')
+  await pret(page)
+  await settle(page)
+  const bas = async () => page.locator('.site-nav__bar').evaluate(noeud => noeud.getBoundingClientRect().bottom)
+  const premier = (page.viewportSize()?.width ?? 0) >= 960 ? '.pay-heading' : '.pay-summary'
+  expect(await page.locator(premier).evaluate(noeud => noeud.getBoundingClientRect().top)).toBeGreaterThanOrEqual(await bas() + 16)
+  if ((page.viewportSize()?.width ?? 0) < 960) return
+  await page.locator('.pay-col').evaluate(noeud => { (noeud as HTMLElement).style.minHeight = '1600px' })
+  await page.evaluate(() => window.scrollTo(0, 400))
+  expect(await page.locator('.pay-aside__sticky').evaluate(noeud => noeud.getBoundingClientRect().top)).toBeGreaterThanOrEqual(await bas())
+})
+
+test('quitter le paiement recharge la page : Stripe ne reste pas ouvert ailleurs', async ({ page, api }) => {
+  void api
+  await servirStripe(page)
+  await signIn(page)
+  await page.goto('/paiement?offre=pro-annuel')
+  await pret(page)
+  if ((page.viewportSize()?.width ?? 0) <= 960) await page.getByRole('button', { name: 'Ouvrir le menu' }).click()
+  await page.locator('.site-nav').getByRole('link', { name: 'Tarifs', exact: true }).filter({ visible: true }).click()
+  await expect(page).toHaveURL(/\/pricing$/)
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  expect(await page.evaluate(() => new URL(performance.getEntriesByType('navigation')[0].name).pathname)).toBe('/pricing')
+  expect(await page.evaluate(() => 'Stripe' in window)).toBe(false)
+})
 
 test('arrivée par navigation interne, la page se recharge pour appliquer sa propre CSP', async ({ page, api }) => {
   void api

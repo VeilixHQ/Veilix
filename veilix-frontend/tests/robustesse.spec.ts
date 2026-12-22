@@ -79,7 +79,7 @@ test('une inscription dont la réponse se perd se termine au second essai sans r
   await page.getByRole('checkbox', { name: /J’ai rangé ce fichier en lieu sûr/ }).check()
   await page.getByRole('button', { name: 'Continuer' }).click()
   await expect.poll(() => registers).toBe(1)
-  await expect.poll(async () => (await storedKeyIds(page)).indexedDb).toMatch(/^[0-9a-f]{64}$/)
+  await expect.poll(async () => (await storedKeyIds(page).catch(() => null))?.indexedDb ?? '').toMatch(/^[0-9a-f]{64}$/)
   await expect(page.getByText('Ce moyen de récupération a été refusé', { exact: false })).toHaveCount(0)
   expect(pageErrors.filter(message => !/ERR_CONNECTION_RESET|Failed to fetch|net::/.test(message))).toEqual([])
 })

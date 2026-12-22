@@ -450,7 +450,6 @@ const fr = {
   paiement: {
     title: 'Paiement',
     heading: 'S’abonner à Veilix',
-    back: 'Retour aux tarifs',
     offer: 'Offre',
     billing: 'Facturation',
     monthly: 'Mensuelle',
@@ -986,7 +985,6 @@ const en: AppText = {
   paiement: {
     title: 'Payment',
     heading: 'Subscribe to Veilix',
-    back: 'Back to pricing',
     offer: 'Plan',
     billing: 'Billing',
     monthly: 'Monthly',

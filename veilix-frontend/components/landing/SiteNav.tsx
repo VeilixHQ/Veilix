@@ -106,11 +106,12 @@ interface SiteNavProps {
   setLang: (l: Lang) => void
   mode?: 'public' | 'auth' | 'app'
   showLang?: boolean
+  showAccess?: boolean
   rightSlot?: React.ReactNode
   alternateHref?: string
 }
 
-export function SiteNav({ t, lang, setLang, mode = 'public', showLang = true, rightSlot, alternateHref }: SiteNavProps) {
+export function SiteNav({ t, lang, setLang, mode = 'public', showLang = true, showAccess = true, rightSlot, alternateHref }: SiteNavProps) {
   const signupOpen = useSignupOpen()
   const pathname = usePathname()
   const headerRef = useRef<HTMLElement>(null)
@@ -167,7 +168,8 @@ export function SiteNav({ t, lang, setLang, mode = 'public', showLang = true, ri
   const links = mode === 'public' ? publicLinks : mode === 'app' ? appLinks : []
   const startLabel = signupOpen ? t.nav.start : t.waitlist.nav
   const isCurrent = (href: string) => !href.includes('#') && pathname === href
-  const hasSheet = links.length > 0 || mode === 'public'
+  const access = mode === 'public' && showAccess
+  const hasSheet = links.length > 0 || access
 
   return (
     <header ref={headerRef} className="site-nav" data-mode={mode} data-menu={menuOpen || undefined}>
@@ -186,7 +188,7 @@ export function SiteNav({ t, lang, setLang, mode = 'public', showLang = true, ri
         </div>
         <div className="site-nav__right">
           {showLang && <LangSwitcher lang={lang} setLang={setLang} label={t.nav.language} alternateHref={alternateHref} onOpen={() => setMenuOpen(false)} />}
-          {mode === 'public' && (
+          {access && (
             <>
               <ButtonLink href="/access?mode=restore" variant="nav" size="sm" action="login" className="site-nav__login">{t.nav.login}</ButtonLink>
               <ButtonLink href={startHref(signupOpen)} size="sm" className="site-nav__cta">{startLabel}</ButtonLink>
@@ -221,7 +223,7 @@ export function SiteNav({ t, lang, setLang, mode = 'public', showLang = true, ri
               </li>
             ))}
           </ul>}
-          {mode === 'public' && (
+          {access && (
             <div className="site-nav__sheet-actions">
               <ButtonLink href="/access?mode=restore" variant="secondary" action="login" block>{t.nav.login}</ButtonLink>
               <ButtonLink href={startHref(signupOpen)} block>{startLabel}</ButtonLink>

@@ -74,10 +74,10 @@ export function useCaisseStripe({ clientSecret, publishableKey, lang, hoteExpres
           const boutons = caisse.createExpressCheckoutElement({
             buttonHeight: 48,
             buttonTheme: undefined,
-            buttonType: undefined,
-            layout: { maxColumns: 3, maxRows: 1, overflow: 'auto' },
+            buttonType: { applePay: 'plain', googlePay: 'plain' },
+            layout: { maxColumns: 3, maxRows: 0, overflow: 'never' },
             paymentMethodOrder: ['apple_pay', 'google_pay', 'paypal'],
-            paymentMethods: { applePay: 'auto', googlePay: 'auto', paypal: 'auto', link: 'never', amazonPay: 'never', klarna: 'never' },
+            paymentMethods: { applePay: 'always', googlePay: 'always', paypal: 'auto', link: 'never', amazonPay: 'never', klarna: 'never' },
           })
           boutons.on('ready', evenement => maj({ express: moyensDisponibles(evenement.availablePaymentMethods) }))
           boutons.on('loaderror', () => maj({ express: false }))

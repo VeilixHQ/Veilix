@@ -4,7 +4,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { Button, ButtonLink } from '@/components/Button'
 import { Notice } from '@/components/ui'
 import { Caisse } from '@/components/paiement/Caisse'
-import { EntetePaiement, PiedPaiement } from '@/components/paiement/EntetePaiement'
+import { CadrePaiement } from '@/components/paiement/CadrePaiement'
 import { prixDepuis, type PrixOffres } from '@/components/paiement/montants'
 import { CLE_EMAIL, CLE_OFFRE, ecrireStockage, lireStockage } from '@/components/paiement/stockage'
 import { ApiError, billing, getOffres, type PackAvailability } from '@/lib/api'
@@ -120,48 +120,44 @@ function PaiementContenu() {
   const session = courant?.type === 'pret' ? { clientSecret: courant.clientSecret, publishableKey: courant.publishableKey } : null
 
   return (
-    <div className="pay-shell">
-      <EntetePaiement lang={lang} setLang={setLang} />
-      <main id="contenu" className="pay-main">
-        {courant === null || courant.type === 'pret' ? (
-          <Caisse
-            offre={offre}
-            lang={lang}
-            session={session}
-            prix={catalogue.prix}
-            places={catalogue.places}
-            avantages={avantages(offre, lang, catalogue.domaines)}
-            email={email}
-            onEmail={changerEmail}
-            onChangerOffre={changerOffre}
-            onRecharger={() => setTentative(valeur => valeur + 1)}
-          />
-        ) : (
-          <div className="pay-state">
-            <h1 className="pay-heading">{t.heading}</h1>
-            {courant.type === 'abonne' && (
-              <Notice tone="info" role="status" title={t.subscribed} actions={<ButtonLink href="/settings?onglet=abonnement" variant="primary" size="sm">{t.manage}</ButtonLink>}>
-                <p>{t.subscribedHelp}</p>
-              </Notice>
-            )}
-            {courant.type === 'ferme' && (
-              <Notice tone="info" role="status" title={t.closed} actions={<ButtonLink href="/pricing" variant="secondary" size="sm">{t.offers}</ButtonLink>}>
-                <p>{t.closedHelp}</p>
-              </Notice>
-            )}
-            {courant.type === 'refus' && (
-              <Notice tone="warn" role="alert" title={t.refused} actions={<ButtonLink href="/pricing" variant="secondary" size="sm">{t.offers}</ButtonLink>}>
-                <p>{courant.message}</p>
-              </Notice>
-            )}
-            {courant.type === 'erreur' && (
-              <Notice tone="err" role="alert" title={t.failed} actions={<Button variant="secondary" size="sm" action="refresh" onClick={() => setTentative(valeur => valeur + 1)}>{t.retry}</Button>} />
-            )}
-          </div>
-        )}
-      </main>
-      <PiedPaiement lang={lang} />
-    </div>
+    <CadrePaiement lang={lang} setLang={setLang}>
+      {courant === null || courant.type === 'pret' ? (
+        <Caisse
+          offre={offre}
+          lang={lang}
+          session={session}
+          prix={catalogue.prix}
+          places={catalogue.places}
+          avantages={avantages(offre, lang, catalogue.domaines)}
+          email={email}
+          onEmail={changerEmail}
+          onChangerOffre={changerOffre}
+          onRecharger={() => setTentative(valeur => valeur + 1)}
+        />
+      ) : (
+        <div className="pay-state">
+          <h1 className="pay-heading">{t.heading}</h1>
+          {courant.type === 'abonne' && (
+            <Notice tone="info" role="status" title={t.subscribed} actions={<ButtonLink href="/settings?onglet=abonnement" variant="primary" size="sm">{t.manage}</ButtonLink>}>
+              <p>{t.subscribedHelp}</p>
+            </Notice>
+          )}
+          {courant.type === 'ferme' && (
+            <Notice tone="info" role="status" title={t.closed} actions={<ButtonLink href="/pricing" variant="secondary" size="sm">{t.offers}</ButtonLink>}>
+              <p>{t.closedHelp}</p>
+            </Notice>
+          )}
+          {courant.type === 'refus' && (
+            <Notice tone="warn" role="alert" title={t.refused} actions={<ButtonLink href="/pricing" variant="secondary" size="sm">{t.offers}</ButtonLink>}>
+              <p>{courant.message}</p>
+            </Notice>
+          )}
+          {courant.type === 'erreur' && (
+            <Notice tone="err" role="alert" title={t.failed} actions={<Button variant="secondary" size="sm" action="refresh" onClick={() => setTentative(valeur => valeur + 1)}>{t.retry}</Button>} />
+          )}
+        </div>
+      )}
+    </CadrePaiement>
   )
 }
 

@@ -3,7 +3,7 @@ import { Suspense, useEffect, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { Button, ButtonLink } from '@/components/Button'
 import { Notice } from '@/components/ui'
-import { EntetePaiement, PiedPaiement } from '@/components/paiement/EntetePaiement'
+import { CadrePaiement } from '@/components/paiement/CadrePaiement'
 import { CLE_OFFRE, lireStockage, viderStockage } from '@/components/paiement/stockage'
 import { billing } from '@/lib/api'
 import { getIdentity } from '@/lib/crypto'
@@ -83,49 +83,45 @@ function RetourContenu() {
   const reverifier = <Button variant="secondary" size="sm" action="refresh" onClick={() => setTentative(valeur => valeur + 1)}>{t.checkAgain}</Button>
 
   return (
-    <div className="pay-shell">
-      <EntetePaiement lang={lang} setLang={setLang} />
-      <main id="contenu" className="pay-main">
-        <div className="pay-state pay-return">
-          <h1 ref={titre} tabIndex={-1} className="pay-heading">{t.title}</h1>
-          {(courant === 'verification' || courant === 'attente') && (
-            <div className="pay-return__wait" role="status">
-              <span className="ui-spinner" aria-hidden />
-              <div>
-                <p className="pay-return__title">{courant === 'verification' ? t.returnChecking : t.returnPending}</p>
-                {courant === 'attente' && <p className="pay-return__help">{t.returnPendingHelp}</p>}
-              </div>
+    <CadrePaiement lang={lang} setLang={setLang}>
+      <div className="pay-state pay-return">
+        <h1 ref={titre} tabIndex={-1} className="pay-heading">{t.title}</h1>
+        {(courant === 'verification' || courant === 'attente') && (
+          <div className="pay-return__wait" role="status">
+            <span className="ui-spinner" aria-hidden />
+            <div>
+              <p className="pay-return__title">{courant === 'verification' ? t.returnChecking : t.returnPending}</p>
+              {courant === 'attente' && <p className="pay-return__help">{t.returnPendingHelp}</p>}
             </div>
-          )}
-          {courant === 'actif' && (
-            <Notice tone="ok" role="status" title={t.returnActive} actions={<ButtonLink href="/dashboard" variant="primary" size="sm">{t.dashboard}</ButtonLink>}>
-              <p>{t.returnActiveHelp}</p>
-            </Notice>
-          )}
-          {courant === 'lent' && (
-            <Notice tone="info" role="status" title={t.returnSlow} actions={reverifier}>
-              <p>{t.returnSlowHelp}</p>
-            </Notice>
-          )}
-          {courant === 'ouvert' && (
-            <Notice tone="warn" role="alert" title={t.returnOpen} actions={reprendre}>
-              <p>{t.returnOpenHelp}</p>
-            </Notice>
-          )}
-          {courant === 'expire' && (
-            <Notice tone="warn" role="alert" title={t.returnExpired} actions={reprendre}>
-              <p>{t.returnExpiredHelp}</p>
-            </Notice>
-          )}
-          {courant === 'echec' && (
-            <Notice tone="err" role="alert" title={t.returnFailed} actions={reverifier}>
-              <p>{t.returnFailedHelp}</p>
-            </Notice>
-          )}
-        </div>
-      </main>
-      <PiedPaiement lang={lang} />
-    </div>
+          </div>
+        )}
+        {courant === 'actif' && (
+          <Notice tone="ok" role="status" title={t.returnActive} actions={<ButtonLink href="/dashboard" variant="primary" size="sm">{t.dashboard}</ButtonLink>}>
+            <p>{t.returnActiveHelp}</p>
+          </Notice>
+        )}
+        {courant === 'lent' && (
+          <Notice tone="info" role="status" title={t.returnSlow} actions={reverifier}>
+            <p>{t.returnSlowHelp}</p>
+          </Notice>
+        )}
+        {courant === 'ouvert' && (
+          <Notice tone="warn" role="alert" title={t.returnOpen} actions={reprendre}>
+            <p>{t.returnOpenHelp}</p>
+          </Notice>
+        )}
+        {courant === 'expire' && (
+          <Notice tone="warn" role="alert" title={t.returnExpired} actions={reprendre}>
+            <p>{t.returnExpiredHelp}</p>
+          </Notice>
+        )}
+        {courant === 'echec' && (
+          <Notice tone="err" role="alert" title={t.returnFailed} actions={reverifier}>
+            <p>{t.returnFailedHelp}</p>
+          </Notice>
+        )}
+      </div>
+    </CadrePaiement>
   )
 }
 
