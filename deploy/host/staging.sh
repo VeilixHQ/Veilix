@@ -6,6 +6,7 @@ prod="${VEILIX_PRODUCTION:-/opt/veilix}"
 staging="${VEILIX_STAGING:-/srv/veilix-staging}"
 etat="${VEILIX_ETAT:-/var/lib/veilix-update}"
 signataires="${VEILIX_SIGNATAIRES:-/etc/veilix/signataires}"
+signataires_agents="${VEILIX_SIGNATAIRES_AGENTS:-/etc/veilix/signataires-agents}"
 commits_relus="${VEILIX_COMMITS_RELUS:-/etc/veilix/commits-relus}"
 branche=veilix/staging
 libre_minimum=$((8 * 1024 * 1024 * 1024))
@@ -31,7 +32,11 @@ depot() {
 signe() {
 	git -c safe.directory='*' -C "$staging" -c gpg.program=gpg -c gpg.x509.program=false -c gpg.ssh.program=ssh-keygen \
 		-c gpg.minTrustLevel=fully \
-		-c gpg.ssh.allowedSignersFile="$signataires" verify-commit "$1" > /dev/null 2>&1
+		-c gpg.ssh.allowedSignersFile="${2:-$signataires}" verify-commit "$1" > /dev/null 2>&1
+}
+
+signe_agents() {
+	[ -s "$signataires_agents" ] && signe "$1" "$signataires_agents"
 }
 
 verifier_commits() {
@@ -42,7 +47,7 @@ verifier_commits() {
 	fi
 	liste="$(depot rev-list "$1..$2")" || refuser "historique de $2 illisible."
 	for commit in $liste; do
-		signe "$commit" || grep -qxF "$commit" <<< "$relus" || refuses+=("$commit")
+		signe "$commit" || signe_agents "$commit" || grep -qxF "$commit" <<< "$relus" || refuses+=("$commit")
 	done
 	[ "${#refuses[@]}" -gt 0 ] || return 0
 	for commit in "${refuses[@]}"; do
@@ -89,7 +94,7 @@ deployer() {
 	depot fetch --quiet origin +refs/heads/main:refs/remotes/origin/main "+refs/heads/$branche:refs/remotes/origin/$branche" \
 		|| refuser "dépôt distant injoignable."
 	depot merge-base --is-ancestor "$sha" "refs/remotes/origin/$branche" 2> /dev/null || refuser "$sha est absent de $branche."
-	signe "$sha" || refuser "$sha n'est pas signé par une clé approuvée."
+	signe "$sha" || signe_agents "$sha" || refuser "$sha n'est pas signé par une clé approuvée."
 	verifier_commits "$approuve" "$sha"
 	for dossier in Backend veilix-frontend deploy; do
 		[ "$(depot cat-file -t "$sha:$dossier" 2> /dev/null)" = tree ] || refuser "$dossier n'est pas un dossier dans $sha."

@@ -45,10 +45,11 @@ EOS
 printf '#!/bin/sh\n' > "$tmp/bin/journalctl"
 chmod +x "$tmp/bin/"*
 
-for nom in approuvee autre; do
+for nom in approuvee agents autre; do
 	ssh-keygen -q -t ed25519 -N '' -C "$nom" -f "$tmp/$nom"
 done
 printf 'veilix namespaces="git" %s\n' "$(cat "$tmp/approuvee.pub")" > "$tmp/signataires"
+printf 'veilix-agents namespaces="git" %s\n' "$(cat "$tmp/agents.pub")" > "$tmp/signataires-agents"
 
 git config --global safe.directory '*'
 git config --global init.defaultBranch main
@@ -91,7 +92,7 @@ echo 'COMPOSE_PROJECT_NAME=veilix-staging' > "$prod/deploy/app/staging.env"
 echo 'AGE_RECIPIENT=' > "$prod/deploy/backup/backup.env"
 chown -R "$user:$group" "$prod" "$staging" "$tmp/origine.git"
 
-export VEILIX_PRODUCTION="$prod" VEILIX_STAGING="$staging" VEILIX_ETAT="$etat" VEILIX_SIGNATAIRES="$tmp/signataires" VEILIX_COMMITS_RELUS="$tmp/relus"
+export VEILIX_PRODUCTION="$prod" VEILIX_STAGING="$staging" VEILIX_ETAT="$etat" VEILIX_SIGNATAIRES="$tmp/signataires" VEILIX_SIGNATAIRES_AGENTS="$tmp/signataires-agents" VEILIX_COMMITS_RELUS="$tmp/relus"
 export VEILIX_DEPLOY="$prod/deploy" VEILIX_DEPLOY_STAGING="$staging/deploy" UPDATE_WORKDIR="$etat" HEARTBEAT_URL=http://battement.test/
 
 lancer() {
@@ -157,6 +158,15 @@ refuse() {
 	grep -q "$3" "$tmp/sortie" || fail "$1 : refus sans la bonne explication"
 	inchange "$1"
 }
+
+echo agents > "$tmp/travail/Backend/version"
+sha_agents="$(commit agents "commit des agents")"
+travail push -q origin travaux:veilix/staging
+publier deployer-entree <<< "$sha_agents" || fail "commit des agents refusé sur staging"
+VEILIX_SIGNATAIRES_AGENTS="$tmp/absent" publier deployer "$sha_agents" && fail "commit des agents accepté sans leur clé"
+travail checkout -q -B travaux "$nouveau"
+travail push -q -f origin travaux:veilix/staging
+publier deployer "$nouveau" || fail "retour après le commit des agents refusé"
 
 echo 3 > "$tmp/travail/Backend/version"
 sha_non_signe="$(commit - "non signé")"
@@ -262,6 +272,10 @@ chez_prod fetch -q origin veilix/staging
 refuse_production "commit de staging absent de main" "$sha_valide" "absent de main"
 refuse_production "nom de branche" main "40 caractères"
 travail checkout -q main
+echo agents > "$tmp/travail/veilix-frontend/version"
+sha_main_agents="$(commit agents "main des agents")"
+travail push -q origin main
+refuse_production "tête signée par les agents" "$sha_main_agents" "signé par les agents"
 sha_main_non_signe="$(commit - "main non signé")"
 travail push -q origin main
 refuse_production "main non signé" "$sha_main_non_signe" "pas signé"

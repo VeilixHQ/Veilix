@@ -5,6 +5,7 @@ umask 077
 prod="${VEILIX_PRODUCTION:-/opt/veilix}"
 etat="${VEILIX_ETAT:-/var/lib/veilix-update}"
 signataires="${VEILIX_SIGNATAIRES:-/etc/veilix/signataires}"
+signataires_agents="${VEILIX_SIGNATAIRES_AGENTS:-/etc/veilix/signataires-agents}"
 commits_relus="${VEILIX_COMMITS_RELUS:-/etc/veilix/commits-relus}"
 
 refuser() {
@@ -25,19 +26,33 @@ depot() (
 signe() {
 	git -c safe.directory='*' -C "$prod" -c gpg.program=gpg -c gpg.x509.program=false -c gpg.ssh.program=ssh-keygen \
 		-c gpg.minTrustLevel=fully \
-		-c gpg.ssh.allowedSignersFile="$signataires" verify-commit "$1" > /dev/null 2>&1
+		-c gpg.ssh.allowedSignersFile="${2:-$signataires}" verify-commit "$1" > /dev/null 2>&1
+}
+
+signe_agents() {
+	[ -s "$signataires_agents" ] && signe "$1" "$signataires_agents"
 }
 
 verifier_commits() {
-	local commit liste relus="" refuses=()
+	local commit liste relus="" refuses=() agents=()
 	if [ -e "$commits_relus" ]; then
 		[ "$(stat -L -c %u "$commits_relus")" = 0 ] && [ -z "$(find -L "$commits_relus" -perm /022)" ] || refuser "$commits_relus doit appartenir à root et n'être modifiable que par lui."
 		relus="$(cut -d ' ' -f 1 "$commits_relus")"
 	fi
 	liste="$(depot rev-list "$1..$2")" || refuser "historique de $2 illisible."
 	for commit in $liste; do
+		if signe_agents "$commit"; then
+			agents+=("$commit")
+			continue
+		fi
 		signe "$commit" || grep -qxF "$commit" <<< "$relus" || refuses+=("$commit")
 	done
+	if [ "${#agents[@]}" -gt 0 ]; then
+		echo "Commits signés par les agents, inclus sous la signature de $2 :"
+		for commit in "${agents[@]}"; do
+			depot --no-pager log -1 --format='%h %an : %s' "$commit"
+		done
+	fi
 	[ "${#refuses[@]}" -gt 0 ] || return 0
 	for commit in "${refuses[@]}"; do
 		depot --no-pager log -1 --format='%H %an : %s' "$commit" >&2
@@ -55,6 +70,7 @@ executer() {
 	depot fetch --quiet origin +refs/heads/main:refs/remotes/origin/main || refuser "dépôt distant injoignable."
 	depot merge-base --is-ancestor "$sha" refs/remotes/origin/main 2> /dev/null || refuser "$sha est absent de main."
 	depot merge-base --is-ancestor HEAD "$sha" || refuser "$sha est plus ancien que le code en place."
+	! signe_agents "$sha" || refuser "$sha est signé par les agents : la production demande un commit signé par votre clé."
 	signe "$sha" || refuser "$sha n'est pas signé par une clé approuvée."
 	avant="$(depot rev-parse HEAD)"
 	verifier_commits "$avant" "$sha"

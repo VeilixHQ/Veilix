@@ -3,5 +3,9 @@ set -eu
 dossier=$(mktemp -d)
 trap 'rm -rf "$dossier"' EXIT
 head -c 10485760 > "$dossier/m"
-ssh-keygen -q -Y sign -n git -f /root/.veilix-signature/key "$dossier/m" > /dev/null 2>&1
+case "$(basename "$0")" in
+  veilix-sign-agents) cle=agents ;;
+  *) cle=key ;;
+esac
+ssh-keygen -q -Y sign -n git -f "${VEILIX_CLES:-/root/.veilix-signature}/$cle" "$dossier/m" > /dev/null 2>&1
 cat "$dossier/m.sig"

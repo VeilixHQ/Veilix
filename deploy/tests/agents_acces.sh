@@ -35,7 +35,7 @@ accepte() {
 	lancer "$1" || fail "ordre refusé : $1"
 	[ "$(cat "$APPELS")" = "$2" ] || fail "« $1 » a lancé « $(cat "$APPELS") » au lieu de « $2 »"
 }
-accepte signer "sudo -n /usr/local/sbin/veilix-sign"
+accepte signer "sudo -n /usr/local/sbin/veilix-sign-agents"
 accepte sante "sudo -n /usr/local/sbin/veilix-sante"
 accepte "staging etat" "sudo -n /usr/local/sbin/veilix-staging etat"
 accepte "staging deployer $sha" "sudo -n /usr/local/sbin/veilix-staging deployer-entree"$'\n'"$sha"
@@ -59,6 +59,22 @@ if (cd "$tmp" && env -u SSH_ORIGINAL_COMMAND "$agents") > /dev/null 2>&1; then
 	fail "session interactive acceptée"
 fi
 
+mkdir "$tmp/cles" "$tmp/signature"
+for nom in key agents; do
+	ssh-keygen -q -t ed25519 -N '' -f "$tmp/cles/$nom"
+done
+for nom in veilix-sign veilix-sign-agents; do
+	install -m 755 "$here/signature/veilix-sign" "$tmp/signature/$nom"
+done
+signature_de() {
+	echo essai | VEILIX_CLES="$tmp/cles" "$tmp/signature/$1" > "$tmp/essai.sig"
+	printf 'cle %s\n' "$(cat "$tmp/cles/$2.pub")" > "$tmp/essai.signataires"
+	echo essai | ssh-keygen -q -Y verify -n git -I cle -f "$tmp/essai.signataires" -s "$tmp/essai.sig" > /dev/null 2>&1
+}
+signature_de veilix-sign key || fail "le propriétaire ne signe pas avec sa clé"
+signature_de veilix-sign-agents agents || fail "les agents ne signent pas avec leur clé"
+signature_de veilix-sign-agents key && fail "les agents signent avec la clé du propriétaire"
+
 [ "$(id -u)" = 0 ] || fail "la suite vérifie les règles sudo : lancez ce test en root (sudo)"
 visudo -cqf "$regles" || fail "règles sudo invalides"
 compte=veilix-agents
@@ -76,7 +92,7 @@ if [ ! -e /etc/sudoers.d/veilix-agents ]; then
 		cree=oui
 	fi
 	install -m 440 -o root -g root "$regles" "$fichier"
-	for binaire in veilix-sign veilix-sante veilix-staging veilix-production; do
+	for binaire in veilix-sign veilix-sign-agents veilix-sante veilix-staging veilix-production; do
 		[ -e "/usr/local/sbin/$binaire" ] || touch "$tmp/absent-$binaire"
 	done
 	permis() {
@@ -84,19 +100,20 @@ if [ ! -e /etc/sudoers.d/veilix-agents ]; then
 	}
 	creer_binaires() {
 		local binaire
-		for binaire in veilix-sign veilix-sante veilix-staging veilix-production; do
+		for binaire in veilix-sign veilix-sign-agents veilix-sante veilix-staging veilix-production; do
 			[ ! -e "$tmp/absent-$binaire" ] || install -m 755 /bin/true "/usr/local/sbin/$binaire"
 		done
 	}
 	supprimer_binaires() {
 		local binaire
-		for binaire in veilix-sign veilix-sante veilix-staging veilix-production; do
+		for binaire in veilix-sign veilix-sign-agents veilix-sante veilix-staging veilix-production; do
 			[ ! -e "$tmp/absent-$binaire" ] || rm -f "/usr/local/sbin/$binaire"
 		done
 	}
 	trap 'supprimer_binaires; nettoyer' EXIT
 	creer_binaires
-	permis /usr/local/sbin/veilix-sign || fail "signature refusée par sudo"
+	permis /usr/local/sbin/veilix-sign-agents || fail "signature refusée par sudo"
+	permis /usr/local/sbin/veilix-sign && fail "signature avec la clé du propriétaire permise aux agents"
 	permis /usr/local/sbin/veilix-sante || fail "état du serveur refusé par sudo"
 	permis /usr/local/sbin/veilix-staging etat || fail "état de staging refusé par sudo"
 	permis /usr/local/sbin/veilix-staging deployer-entree || fail "déploiement de staging refusé par sudo"
@@ -106,7 +123,7 @@ if [ ! -e /etc/sudoers.d/veilix-agents ]; then
 	permis /usr/local/sbin/veilix-staging deployer main && fail "nom de branche permis par sudo"
 	permis /usr/local/sbin/veilix-staging liberer && fail "libération de staging permise par sudo"
 	permis /usr/local/sbin/veilix-production deployer "$sha" && fail "production permise par sudo"
-	permis /usr/local/sbin/veilix-sign autre && fail "argument permis à la signature"
+	permis /usr/local/sbin/veilix-sign-agents autre && fail "argument permis à la signature"
 	permis /bin/sh -c true && fail "terminal root permis par sudo"
 fi
 

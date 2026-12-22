@@ -4,7 +4,7 @@ set -euo pipefail
 ordre="${SSH_ORIGINAL_COMMAND:-}"
 
 case "$ordre" in
-	signer) exec sudo -n /usr/local/sbin/veilix-sign ;;
+	signer) exec sudo -n /usr/local/sbin/veilix-sign-agents ;;
 	sante) exec sudo -n /usr/local/sbin/veilix-sante ;;
 	"staging etat") exec sudo -n /usr/local/sbin/veilix-staging etat ;;
 	"tester site") exec nc -N 127.0.0.1 3001 ;;
