@@ -98,6 +98,9 @@ lancer() {
 	: > "$APPELS"
 	"$@" > "$tmp/sortie" 2>&1
 }
+chez_prod() {
+	setpriv --reuid="$user" --regid="$group" --clear-groups git -c safe.directory='*' -C "$prod" "$@"
+}
 production() {
 	lancer env -u VEILIX_DEPLOY "$here/host/production.sh" "$@"
 }
@@ -236,7 +239,7 @@ refuse_production() {
 	grep -q "prod.env" "$APPELS" && fail "$1 : production reconstruite"
 	return 0
 }
-git -C "$prod" fetch -q origin veilix/staging
+chez_prod fetch -q origin veilix/staging
 refuse_production "commit de staging absent de main" "$sha_valide" "absent de main"
 refuse_production "nom de branche" main "40 caractères"
 travail checkout -q main
@@ -256,22 +259,20 @@ refuse_production "dépôt illisible" "$sha_main" "illisible"
 dimanche && fail "dépôt de production illisible accepté le dimanche"
 grep -q "prod.env" "$APPELS" && fail "dépôt illisible publié le dimanche"
 cp -p "$tmp/index" "$prod/.git/index"
-git -C "$prod" checkout -q -- Backend/version
+chez_prod checkout -q -- Backend/version
 CASSE=1 production executer "$sha_main" && fail "production cassée signalée comme réussie"
 [ "$(tete "$prod")" = "$approuve" ] || fail "code de production avancé malgré l'échec"
 dimanche || fail "passage du dimanche bloqué par un déploiement raté"
 [ "$(cat "$etat/production-approuvee")" = "$approuve" ] || fail "commit cassé enregistré comme approuvé"
 
-git -C "$prod" fetch -q origin
-git -C "$prod" merge -q --ff-only "$sha_main"
-chown -R "$user:$group" "$prod"
+chez_prod fetch -q origin
+chez_prod merge -q --ff-only "$sha_main"
 dimanche && fail "production non approuvée acceptée le dimanche"
 grep -q "staging.env" "$APPELS" || fail "staging non mis à jour le dimanche"
 grep -q "prod.env" "$APPELS" && fail "production reconstruite sans accord"
 grep -q "battement.test" "$APPELS" && fail "battement de cœur envoyé malgré le refus"
 
-git -C "$prod" reset -q --hard "$approuve"
-chown -R "$user:$group" "$prod"
+chez_prod reset -q --hard "$approuve"
 production executer "$sha_main" || fail "commit signé de main refusé en production"
 [ "$(cat "$etat/production-approuvee")" = "$sha_main" ] || fail "nouveau commit approuvé non enregistré"
 production executer "$approuve" && fail "retour en arrière accepté en production"
@@ -279,5 +280,7 @@ production executer "$approuve" && fail "retour en arrière accepté en producti
 dimanche || fail "passage du dimanche refusé après l'accord"
 UPDATE_PULL=true UPDATE_ALLOWED_SIGNERS="$tmp/signataires" VEILIX_REPO="$prod" lancer "$here/host/pull-code.sh" && fail "code tiré automatiquement malgré le commit approuvé"
 grep -q "approuvé" "$tmp/sortie" || fail "tirage automatique refusé sans explication"
+
+[ -z "$(find "$prod" "$staging" ! -user "$user" ! -name '*.env' -print -quit)" ] || fail "fichiers root laissés dans les dépôts : $(find "$prod" "$staging" ! -user "$user" ! -name '*.env' | head -3)"
 
 echo "OK : staging et production séparés, production limitée au commit approuvé, staging limité aux commits signés de sa branche, réservation, verrou et espace libre respectés"
