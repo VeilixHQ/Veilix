@@ -6,7 +6,7 @@ from urllib.parse import quote
 
 from fastapi import BackgroundTasks, HTTPException
 from sqlalchemy import or_, and_, text
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app import plans
@@ -33,7 +33,6 @@ DUE_NOTICE = timedelta(hours=24)
 FIRST_FEEDBACK_DELAY = timedelta(days=7)
 MIN_USAGE_BEFORE_FEEDBACK = timedelta(days=3)
 FEEDBACK_FORM_PATH = "/dashboard?retour=1"
-NEVER_PAID_STATUSES = ("incomplete", "incomplete_expired")
 
 
 def now_utc() -> datetime:
@@ -304,6 +303,7 @@ def delete_account(db: Session, key: Key) -> None:
         billing_service.expire_open_sessions(key.stripe_customer_id)
     billing_service.forget_prepared(key.id)
     billing_service.cancel_subscription(key)
+    billing_service.erase_customer(key)
     access = db.query(AccessCode).filter(AccessCode.key_id == key.id).first()
     phase = access.phase if access else None
     banned = access is not None and key.status == "suspended" and key.suspension_reason == "fraud"
@@ -386,56 +386,48 @@ def expire_unused_codes(db: Session, now: datetime) -> int:
     return len(expired)
 
 
-def release_unpaid(db: Session, now: datetime) -> int:
-    limit = now - timedelta(days=config.BETA_CODE_VALID_DAYS)
-    stale = (
-        _beta_keys(db)
-        .filter(AccessCode.phase == "public", Key.status == "pending_payment", Key.terms_accepted_at <= limit)
-        .filter(or_(Key.subscription_status.is_(None), Key.subscription_status.in_(NEVER_PAID_STATUSES)))
-        .all()
-    )
-    released = 0
-    for key in stale:
-        try:
-            delete_account(db, key)
-        except HTTPException:
-            db.rollback()
-            logger.error("Résiliation Stripe impossible : compte non payé conservé jusqu'au prochain passage.")
-            continue
-        released += 1
-    return released
-
-
-def release_abandoned_signups(db: Session, now: datetime) -> int:
-    limit = now - timedelta(days=config.BETA_CODE_VALID_DAYS)
-    with_code = db.query(AccessCode.key_id).filter(AccessCode.key_id.isnot(None))
-    with_alias = db.query(Alias.key_id)
-    stale = (
-        db.query(Key)
-        .filter(
-            Key.status == "pending_payment",
-            Key.stripe_subscription_id.is_(None),
-            Key.is_admin.is_(False),
-            Key.terms_accepted_at <= limit,
-            Key.id.notin_(with_code),
-            Key.id.notin_(with_alias),
-        )
-        .all()
-    )
+def _release(db: Session, *conditions) -> int:
     from app.services import billing_service
 
     released = 0
-    for key in stale:
+    for key in billing_service.locked_keys(db, Key.status == "pending_payment", Key.is_admin.is_(False), *conditions):
         try:
-            if key.stripe_customer_id and config.STRIPE_SECRET_KEY and billing_service.open_sessions(key.stripe_customer_id):
+            if billing_service.payment_under_way(key):
+                db.commit()
                 continue
             delete_account(db, key)
         except HTTPException:
             db.rollback()
-            logger.error("Stripe injoignable : inscription abandonnée conservée jusqu'au prochain passage.")
+            logger.error("Stripe injoignable : compte non payé conservé jusqu'au prochain passage.")
+            continue
+        except SQLAlchemyError as exc:
+            db.rollback()
+            logger.error("Compte non payé conservé jusqu'au prochain passage : %s", type(exc).__name__)
             continue
         released += 1
     return released
+
+
+def release_unpaid(db: Session, now: datetime) -> int:
+    from app.services.billing_service import NEVER_PAID_STATUSES
+
+    return _release(
+        db,
+        Key.key_id.notin_(plans.ADMIN_KEYS),
+        Key.id.in_(db.query(AccessCode.key_id).filter(AccessCode.phase == "public", AccessCode.key_id.isnot(None))),
+        Key.terms_accepted_at <= now - timedelta(days=config.BETA_CODE_VALID_DAYS),
+        or_(Key.subscription_status.is_(None), Key.subscription_status.in_(NEVER_PAID_STATUSES)),
+    )
+
+
+def release_abandoned_signups(db: Session, now: datetime) -> int:
+    return _release(
+        db,
+        Key.stripe_subscription_id.is_(None),
+        Key.terms_accepted_at <= now - timedelta(days=config.BETA_CODE_VALID_DAYS),
+        Key.id.notin_(db.query(AccessCode.key_id).filter(AccessCode.key_id.isnot(None))),
+        Key.id.notin_(db.query(Alias.key_id)),
+    )
 
 
 def notify_due(db: Session, now: datetime) -> int:

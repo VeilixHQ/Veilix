@@ -8,7 +8,6 @@ from sqlalchemy.orm import Session
 from app.core.dates import paris
 from app.models.key import Key
 from app.services import billing_service, email_service
-from app.services.billing_service import FAILED_REFUNDS
 
 logger = logging.getLogger("veilix.billing")
 
@@ -53,6 +52,7 @@ class Progress:
     refunded: int = 0
     currency: str = "eur"
     failed: list[str] = field(default_factory=list)
+    repeated: bool = False
 
 
 def _easter(year: int) -> date:
@@ -107,14 +107,12 @@ def _contract(subscription_id: str | None) -> Contract | None:
 
 
 def _payment(invoice: dict) -> Payment:
-    intent = billing_service.payment_intent_of(invoice)
-    refunds = billing_service.refunds_of(intent) if intent else []
-    returned = sum(int(refund.get("amount") or 0) for refund in refunds if refund.get("status") not in FAILED_REFUNDS)
+    balance = billing_service.balance_of(invoice)
     return Payment(
         invoice_id=invoice["id"],
-        intent=intent,
-        remaining=max(invoice["amount_paid"] - returned, 0),
-        attempts=len(refunds),
+        intent=balance.intent,
+        remaining=balance.remaining,
+        attempts=balance.attempts,
         currency=invoice.get("currency") or "eur",
     )
 
@@ -169,12 +167,27 @@ def _refund(invoice: dict, progress: Progress) -> None:
         progress.failed.append(invoice["id"])
 
 
-def _end(contract: Contract, key_id: int, progress: Progress) -> None:
+def _refund_all(contract: Contract, customer: str | None, invoices: list[dict], progress: Progress) -> None:
+    try:
+        if billing_service.withdrawn_before(customer, contract.subscription_id):
+            progress.repeated = True
+            progress.failed = [invoice["id"] for invoice in invoices if _payment(invoice).remaining]
+            return
+        billing_service.mark_withdrawn(contract.subscription_id)
+    except HTTPException:
+        progress.failed = [invoice["id"] for invoice in invoices]
+        return
+    for invoice in invoices:
+        _refund(invoice, progress)
+
+
+def _end(contract: Contract, key_id: int, customer: str | None, progress: Progress) -> None:
     billing_service._cancel(contract.subscription_id)
     progress.canceled = True
     billing_service.forget_prepared(key_id)
-    for invoice in billing_service.paid_invoices(contract.subscription_id):
-        _refund(invoice, progress)
+    invoices = billing_service.paid_invoices(contract.subscription_id)
+    if invoices:
+        _refund_all(contract, customer, invoices, progress)
 
 
 def _refresh(db: Session, key: Key, subscription_id: str) -> None:
@@ -210,7 +223,7 @@ def _result(status: str, declaration: Declaration, receipt_sent: bool, refunded:
 def withdraw(db: Session, key: Key, name: str, email: str) -> dict:
     _require_open()
     now = billing_service._now()
-    key_id, subscription_id = key.id, key.stripe_subscription_id
+    key_id, subscription_id, customer = key.id, key.stripe_subscription_id, key.stripe_customer_id
     db.commit()
     declaration = Declaration(name=name, email=email, submitted_at=now)
     progress = Progress()
@@ -221,7 +234,7 @@ def withdraw(db: Session, key: Key, name: str, email: str) -> dict:
         if reason:
             raise HTTPException(status_code=409, detail=EXPIRED if reason == "expired" else NOTHING)
         declaration = Declaration(name=name, email=email, submitted_at=now, offer=contract.offer, subscribed_on=contract.subscribed_on)
-        _end(contract, key_id, progress)
+        _end(contract, key_id, customer, progress)
         complete = not progress.failed
     except HTTPException as exc:
         if exc.status_code == 409:
@@ -243,6 +256,6 @@ def withdraw(db: Session, key: Key, name: str, email: str) -> dict:
 def request_without_key(name: str, email: str, payment_email: str, offer: str, subscribed_on: date) -> dict:
     _require_open()
     declaration = Declaration(name=name, email=email, submitted_at=billing_service._now(), offer=offer, subscribed_on=subscribed_on)
-    if not _alert_support(declaration, f"E-mail utilisé pour le paiement : {payment_email}"):
+    if not _alert_support(declaration, f"E-mail utilisé pour le paiement : {payment_email}\n    Demande envoyée sans clé : identité non vérifiée"):
         raise HTTPException(status_code=502, detail=NOT_SENT)
     return _result("received", declaration, _acknowledge(declaration, None, "eur"))
