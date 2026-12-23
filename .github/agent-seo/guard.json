@@ -73,6 +73,7 @@
     "veilix-frontend/app/beta/",
     "veilix-frontend/app/paiement/",
     "veilix-frontend/app/mentions-legales/",
+    "veilix-frontend/app/conditions-utilisation/",
     "veilix-frontend/components/content/ConsumerMediator.tsx",
     "veilix-frontend/components/settings/",
     "veilix-frontend/lib/recovery.ts",
