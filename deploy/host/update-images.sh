@@ -7,6 +7,7 @@ workdir="${UPDATE_WORKDIR:-/var/lib/veilix-update}"
 recipient="$(sed -n 's/^AGE_RECIPIENT=["'\'']\{0,1\}\([^"'\'']*\).*/\1/p' "$deploy/backup/backup.env" 2>/dev/null || true)"
 libre_construction="${VEILIX_LIBRE_CONSTRUCTION:-$((4 * 1024 * 1024 * 1024))}"
 construction=""
+copie=""
 declare -A previous=()
 
 keep_dump() {
@@ -17,6 +18,12 @@ keep_dump() {
 		echo "Copie de la base gardée en clair (AGE_RECIPIENT absent de $deploy/backup/backup.env) : $1, effacée après 7 jours." >&2
 	fi
 }
+
+chiffrer_copie() {
+	[ -z "$copie" ] || [ ! -f "$copie" ] || keep_dump "$copie"
+	copie=""
+}
+trap chiffrer_copie EXIT
 
 remember() {
 	local container image
@@ -89,7 +96,7 @@ build_images() {
 }
 
 schema_version() {
-	stack_compose exec -T db psql -U veilix_app -d veilix -tAc "select version_num from public.alembic_version" 2>/dev/null || true
+	stack_compose exec -T db psql -v ON_ERROR_STOP=1 -U veilix_app -d veilix -tAc "select version_num from public.alembic_version"
 }
 
 target_version() {
@@ -103,34 +110,42 @@ restore_database() {
 		-c "DROP SCHEMA IF EXISTS public CASCADE" \
 		-c "CREATE SCHEMA public"
 	stack_compose exec -T db pg_restore --clean --if-exists --no-owner --no-privileges --single-transaction -U veilix_app -d veilix < "$1"
+	stack_compose exec -T db psql -U veilix_app -d veilix -q -v ON_ERROR_STOP=1 -c "REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON public.alembic_version FROM veilix_api"
 }
 
 update_stack() {
-	local stack="$1" api="$2" web="$3" before after dump=""
+	local stack="$1" api="$2" web="$3" before after apres dump=""
 	cd "$deploy/app"
 	previous=()
 	remember "$(sed -n 's/^COMPOSE_PROJECT_NAME=//p' "$stack.env")"
 	stack_compose pull -q --policy missing db
 	build_images || exit 1
 	stack_compose up -d --wait --wait-timeout 180 db
-	before="$(schema_version)"
-	after="$(target_version)"
+	if ! before="$(schema_version)"; then
+		restore
+		forget
+		echo "Version de la base de $stack illisible : mise à jour abandonnée, la version en place continue de tourner. À la première installation, lancez d'abord db-roles.sh." >&2
+		exit 1
+	fi
+	after="$(target_version)" || after=""
 	if [ -n "$before" ] && [ "$before" != "$after" ]; then
 		echo "Migration de $stack ($before vers ${after:-inconnue}) : sauvegarde de la base avant la mise à jour."
 		mkdir -p -m 700 "$workdir"
 		dump="$workdir/$stack-avant-migration.dump"
+		copie="$dump"
 		stack_compose exec -T db pg_dump -Fc --exclude-table-data=public.relay_copies -U veilix -d veilix > "$dump"
 	fi
 	if ! stack_compose up -d || ! responds "$api" "$web"; then
 		echo "Échec de la mise à jour de $stack : retour aux images précédentes." >&2
 		restore
-		if [ -n "$dump" ] && [ "$(schema_version)" != "$before" ]; then
+		apres="$(schema_version)" || apres=illisible
+		if [ -n "$dump" ] && [ "$apres" != "$before" ]; then
 			echo "Schéma de $stack modifié par la migration : restauration de la base sauvegardée avant la mise à jour ($dump). Les écritures faites depuis sont perdues." >&2
 			restore_database "$dump"
-			keep_dump "$dump"
+			chiffrer_copie
 		elif [ -n "$dump" ]; then
 			echo "Schéma de $stack inchangé : base conservée." >&2
-			keep_dump "$dump"
+			chiffrer_copie
 		fi
 		stack_compose up -d --wait --wait-timeout 180 db
 		stack_compose up -d
@@ -138,6 +153,7 @@ update_stack() {
 		exit 1
 	fi
 	[ -z "$dump" ] || rm -f "$dump"
+	copie=""
 	forget
 	echo "$stack à jour."
 }
@@ -173,7 +189,7 @@ if [ -z "$approuve" ] || [ "$(prod_git rev-parse HEAD)" != "$approuve" ]; then
 	echo "Production laissée telle quelle : son code n'est pas le dernier commit approuvé (${approuve:-aucun})." >&2
 	exit 1
 fi
-modifications="$(prod_git status --porcelain --untracked-files=no)" || { echo "Production laissée telle quelle : son dépôt est illisible." >&2; exit 1; }
+modifications="$(prod_git status --porcelain --untracked-files=no && prod_git status --porcelain --untracked-files=all -- Backend veilix-frontend deploy)" || { echo "Production laissée telle quelle : son dépôt est illisible." >&2; exit 1; }
 if [ -n "$modifications" ]; then
 	echo "Production laissée telle quelle : son dossier a été modifié localement." >&2
 	exit 1
@@ -186,4 +202,6 @@ docker image prune -f > /dev/null
 
 if [ -n "${HEARTBEAT_URL:-}" ]; then
 	curl -fsS -m 10 --retry 3 -o /dev/null "$HEARTBEAT_URL"
+else
+	echo "Avertissement : HEARTBEAT_URL absent de $deploy/host/update.env, un arrêt des mises à jour ne serait signalé à personne." >&2
 fi

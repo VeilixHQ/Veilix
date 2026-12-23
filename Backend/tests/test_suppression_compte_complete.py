@@ -19,6 +19,13 @@ TABLES_GLOBALES = {"alembic_version", "service_keys", "acquisition_daily"}
 PORTEES_SANS_COMPTE = {"register", "confirm", "delete-account", "verify", "me", "check-code", "recovery-add", "dest-confirm", "direct-send", "direct-first", "direct-burst", "direct-send-box", "direct-first-box", "register-global"}
 
 
+COMPTEURS_COMMUNS = {
+    "beta-signup-day", "beta-signup-global", "launch-signup-day", "launch-signup-global", "register-global",
+    "dest-confirm", "direct-burst", "direct-first", "direct-first-box", "direct-send", "direct-send-box", "direct-service", "direct-signed",
+    "inbound-attempt", "role-client", "role-mailbox", "refund-refused", "stripe-unlinked", "withdraw-all", "withdraw-email",
+}
+
+
 def _tables(conn):
     return [ligne[0] for ligne in conn.execute(text("SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY 1"))]
 
@@ -138,3 +145,30 @@ def test_les_compteurs_d_envoi_direct_partent_avec_l_alias(client_stalwart, stal
     assert any(ligne["bucket"].startswith("direct-first-origin:") for ligne in _contenu()["rate_limits"])
     assert client_stalwart.delete(f"/alias/{alias['id']}", headers=entetes(cle)).status_code == 200
     assert not any(ligne["bucket"].startswith(("direct-first-origin:", "direct-send-origin:")) for ligne in _contenu()["rate_limits"])
+
+
+def test_chaque_compteur_est_rattache_ou_declare():
+    import re
+    from pathlib import Path
+
+    from app.core import rate_limit
+
+    sources = "\n".join(chemin.read_text() for chemin in (Path(__file__).parent.parent / "app").rglob("*.py"))
+    portees = set(re.findall(r"(?:rate_limit\.(?:hit|allow|reserve|record|count|reserve_or_refuse)|ip_limit)\(\s*\"([a-z-]+)\"", sources))
+    portees |= set(re.findall(r"^[A-Z_]*SCOPE = \"([a-z-]+)\"", sources, re.M))
+    rattachees = {*rate_limit.ACCOUNT_SCOPES, *rate_limit.ADDRESS_SCOPES}
+    par_adresse_ip = set(re.findall(r"ip_limit\(\s*\"([a-z-]+)\"", sources))
+    assert portees - rattachees - par_adresse_ip == COMPTEURS_COMMUNS
+
+
+def test_les_compteurs_du_domaine_partent_avec_lui(client_stalwart, domaines, dns, db):
+    from app.core import rate_limit
+    from app.core.owners import domain_label
+
+    cle = inscrire(client_stalwart, plan="pack")
+    domaine = domaine_verifie(client_stalwart, cle, dns, nom=DOMAINE)
+    rate_limit.record("catch-all-domain-day", str(domaine["id"]), 3600)
+    rate_limit.record("direct-signed-domain", domain_label(DOMAINE), 3600)
+    assert client_stalwart.delete(f"/domains/{domaine['id']}", headers=entetes(cle)).status_code == 200
+    portees = {ligne["bucket"].split(":")[0] for ligne in _contenu()["rate_limits"]}
+    assert not portees & {"catch-all-domain-day", "direct-signed-domain"}

@@ -67,6 +67,12 @@ CREATE TABLE public.ajoutee_par_migration (id int);
 UPDATE public.alembic_version SET version_num = '0032';
 SQL
 
+version_protegee() {
+	if docker exec "$db" psql -q -U veilix_api -d veilix -c "UPDATE public.alembic_version SET version_num = 'faux'" >/dev/null 2>&1; then
+		fail "$1 : veilix_api peut changer la version du schéma"
+	fi
+}
+
 check_restored() {
 	[ "$(sql "SELECT string_agg(nom, ',' ORDER BY id) FROM public.comptes")" = "alice,bruno,chloe" ] || fail "$1 : lignes de la sauvegarde non retrouvées"
 	[ "$(sql "SELECT version_num FROM public.alembic_version")" = "0031" ] || fail "$1 : version du schéma non restaurée"
@@ -75,6 +81,7 @@ check_restored() {
 	[ "$(sql "SELECT nextval('public.comptes_id_seq')")" = "4" ] || fail "$1 : séquence non restaurée"
 	[ "$(sql "SELECT rolpassword IS NULL FROM pg_authid WHERE rolname = 'veilix'")" = "t" ] || fail "$1 : mot de passe du superutilisateur rétabli"
 	[ "$(docker exec "$db" psql -tA -U veilix_api -d veilix -c "SELECT count(*) FROM public.comptes" 2>/dev/null)" = "3" ] || fail "$1 : lignes restaurées illisibles par veilix_api"
+	version_protegee "$1"
 	if docker exec "$db" psql -q -U veilix_api -d veilix -c "DROP TABLE public.comptes" >/dev/null 2>&1; then
 		fail "$1 : veilix_api peut supprimer une table restaurée"
 	fi
@@ -84,6 +91,7 @@ compose stop api web >/dev/null 2>&1 || true
 start_db
 db_roles
 "$here/backup/restore.sh" "$backup" "$tmp/key.txt" "$db" || fail "restauration sur place en échec"
+version_protegee "juste après la restauration"
 db_roles
 check_restored "restauration sur place"
 

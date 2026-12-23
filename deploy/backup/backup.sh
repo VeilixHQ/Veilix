@@ -9,6 +9,7 @@ umask 077
 workdir="${BACKUP_WORKDIR:-/var/lib/veilix-backup}"
 slot="$(date -u +%Y%m%d-%H)"
 retention_days=7
+partiel=.partiel
 declare -A failed=()
 paused=""
 
@@ -34,10 +35,11 @@ upload() {
 	local file="$1" name="$2"
 	if [[ "$STORAGEBOX_TARGET" == /* ]]; then
 		mkdir -p "$STORAGEBOX_TARGET"
-		cp "$file" "$STORAGEBOX_TARGET/$name"
+		cp "$file" "$STORAGEBOX_TARGET/$name$partiel"
+		mv -f "$STORAGEBOX_TARGET/$name$partiel" "$STORAGEBOX_TARGET/$name"
 	else
 		local host="${STORAGEBOX_TARGET%%:*}" dir="${STORAGEBOX_TARGET#*:}"
-		printf 'put %s %s/%s\n' "$file" "$dir" "$name" | sftp -q -P 23 -b - "$host"
+		printf 'put %s %s/%s\nrename %s/%s %s/%s\n' "$file" "$dir" "$name$partiel" "$dir" "$name$partiel" "$dir" "$name" | sftp -q -P 23 -b - "$host"
 	fi
 }
 
@@ -83,6 +85,11 @@ purge() {
 		fi
 	done <<<"$names"
 	while IFS= read -r name; do
+		if [[ "$name" == *.age"$partiel" ]]; then
+			echo "Envoi interrompu effacé de la Storage Box : $name" >&2
+			remote_remove "$name" || left+=("$name")
+			continue
+		fi
 		[[ "$name" == *.age ]] || continue
 		if [[ "$name" =~ -([0-9]{8})-([0-9]{2})\.age$ ]]; then
 			stamp="$(date -u -d "${BASH_REMATCH[1]} ${BASH_REMATCH[2]}:00" +%s)"
@@ -161,7 +168,7 @@ if [ -n "${BACKUP_SECRETS:-}" ]; then
 		secrets_recipient="$AGE_RECIPIENT"
 		status=1
 	fi
-	if printf '%s\n' "${secrets[@]}" | grep -qv '^/'; then
+	if grep -qv '^/' <<< "$(printf '%s\n' "${secrets[@]}")"; then
 		fail_entry "secrets (chemins absolus attendus)" "$name"
 	elif tar -C / -cf - -- "${secrets[@]#/}" | age -r "$secrets_recipient" -o "$workdir/$name" && upload "$workdir/$name" "$name"; then
 		rm -f "$workdir/$name"

@@ -1,0 +1,125 @@
+import zlib
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+from app.core import config, rate_limit
+from app.services import api_token_service, pdf_text, privacy, smtp_inbound, stalwart_service
+from tests.conftest import entetes, inscrire
+
+ADRESSE = "camille.titulaire@example.com"
+
+
+def _png(nom, contenu):
+    bloc = lambda type_, donnees: len(donnees).to_bytes(4) + type_ + donnees + zlib.crc32(type_ + donnees).to_bytes(4)
+    entete = (1).to_bytes(4) + (1).to_bytes(4) + bytes((8, 2, 0, 0, 0))
+    return b"\x89PNG\r\n\x1a\n" + bloc(b"IHDR", entete) + bloc(nom, contenu) + bloc(b"IDAT", zlib.compress(b"\x00" * 4)) + bloc(b"IEND", b"")
+
+
+@pytest.mark.parametrize("nom, avant, encodage", [
+    (b"zTXt", b"Author\x00\x00", "latin-1"),
+    (b"iTXt", b"Author\x00\x01\x00fr\x00Auteur\x00", "utf-8"),
+    (b"iCCP", b"profil\x00\x00", "utf-16-be"),
+])
+def test_adresse_dans_les_metadonnees_compressees_d_un_png(nom, avant, encodage):
+    lecteur = privacy.Scrubber({ADRESSE: "alias@alias.veilix-tests.fr"})
+    image = _png(nom, avant + zlib.compress(f"Photo de {ADRESSE}".encode(encodage)))
+    assert lecteur.assess(image) == privacy.REVEALS
+    assert lecteur.assess(_png(nom, avant + zlib.compress(b"Photo de vacances"))) is None
+
+
+def test_metadonnees_d_un_png_bornees():
+    lecteur = privacy.Scrubber({ADRESSE: "alias@alias.veilix-tests.fr"})
+    assert lecteur.assess(_png(b"zTXt", b"a\x00\x00" + zlib.compress(b"\x00" * 200_000_000))) == privacy.UNVERIFIABLE
+
+
+def _pdf(table, codes):
+    flux = lambda contenu: b"<< /Length %d >> stream\n" % len(contenu) + contenu + b"\nendstream\n"
+    return b"%PDF-1.7\n" + flux(table) + flux(b"BT <" + codes.hex().encode() + b"> Tj ET") + b"%%EOF"
+
+
+def test_table_pdf_melant_codes_d_un_et_deux_octets():
+    table = [b"begincmap 2 begincodespacerange <00> <7F> <8000> <FFFF> endcodespacerange beginbfchar"]
+    codes = b""
+    for rang, lettre in enumerate(ADRESSE):
+        code = bytes((rang + 1,)) if rang % 3 else (0x8000 + rang).to_bytes(2)
+        table.append(b"<%s> <%s>" % (code.hex().encode(), lettre.encode("utf-16-be").hex().encode()))
+        codes += code
+    fichier = _pdf(b" ".join([*table, b"endbfchar endcmap"]), codes)
+    lecteur = privacy.Scrubber({ADRESSE: "alias@alias.veilix-tests.fr"})
+    assert lecteur.assess(fichier) == privacy.REVEALS
+    [(un, _), (deux, _), (simples, _)] = pdf_text.parse_cmap(b" ".join(table), [10**9], [10**6])
+    assert (un, deux, simples) == (1, 2, bytes(range(0x80)))
+
+
+def test_codes_pdf_dans_la_plage_des_paires_utf16():
+    table = [b"begincmap 1 begincodespacerange <0000> <FFFF> endcodespacerange beginbfchar"]
+    codes = b""
+    for rang, lettre in enumerate(ADRESSE):
+        code = ((0xDC00 if rang % 2 else 0xD800) + rang).to_bytes(2)
+        table.append(b"<%s> <%s>" % (code.hex().encode(), lettre.encode("utf-16-be").hex().encode()))
+        codes += code
+    fichier = _pdf(b" ".join([*table, b"endbfchar endcmap"]), codes)
+    assert privacy.Scrubber({ADRESSE: "alias@alias.veilix-tests.fr"}).assess(fichier) == privacy.REVEALS
+
+
+def test_cles_d_api_expirees_supprimees_apres_trente_jours(client, db):
+    from app.models.api_token import ApiToken
+
+    cle = inscrire(client, plan="pack")
+    for nom in ("active", "expiree", "ancienne"):
+        assert client.post("/api-tokens", headers=entetes(cle), json={"name": nom}).status_code == 200
+    maintenant = datetime.now(timezone.utc).replace(tzinfo=None)
+    for nom, jours in (("expiree", 5), ("ancienne", 31)):
+        db.query(ApiToken).filter(ApiToken.name == nom).update({ApiToken.expires_at: maintenant - timedelta(days=jours)})
+    db.commit()
+    assert api_token_service.purge_expired() == 1
+    assert {jeton["name"] for jeton in client.get("/api-tokens", headers=entetes(cle)).json()} == {"active", "expiree"}
+
+
+def test_envois_signes_plafonnes_sans_toucher_aux_autres(client, monkeypatch):
+    monkeypatch.setattr(config, "DIRECT_SEND_LIMIT_PER_HOUR", 20)
+    par_domaine = [stalwart_service._signed_reservations("un.fr") is not None for _ in range(6)]
+    assert par_domaine == [True] * 5 + [False]
+    total = 5 + sum(stalwart_service._signed_reservations(f"autre{n}.fr") is not None for n in range(20))
+    assert total == 10
+    assert stalwart_service._direct_reservations("alias@alias.veilix-tests.fr", "boite@exemple.fr") is not None
+    monkeypatch.setattr(config, "DIRECT_SEND_LIMIT_PER_HOUR", 0)
+    assert stalwart_service._signed_reservations("un.fr") is None
+
+
+def test_message_qui_interrompt_l_api_ecarte_apres_trois_essais(client, monkeypatch):
+    class Arret(BaseException):
+        pass
+
+    traites = []
+
+    def interrompre(*_):
+        traites.append(1)
+        raise Arret()
+
+    monkeypatch.setattr(smtp_inbound, "_deliver_once", interrompre)
+    monkeypatch.setattr(smtp_inbound, "_settle", lambda essai: None)
+    for _ in range(3):
+        with pytest.raises(Arret):
+            smtp_inbound.deliver("a@exemple.org", ["b@alias.fr"], b"piege")
+    assert smtp_inbound.deliver("a@exemple.org", ["b@alias.fr"], b"piege") is False
+    assert len(traites) == 3
+    with pytest.raises(Arret):
+        smtp_inbound.deliver("a@exemple.org", ["autre@alias.fr"], b"piege")
+
+
+def test_message_differe_autant_de_fois_que_necessaire(client, monkeypatch):
+    monkeypatch.setattr(smtp_inbound, "_deliver_once", lambda *_: True)
+    assert all(smtp_inbound.deliver("a@exemple.org", ["b@alias.fr"], b"normal") for _ in range(8))
+    assert rate_limit.count(smtp_inbound.ATTEMPT_SCOPE, "", 3600) == 0
+
+
+def test_passerelle_lue_dans_les_routes(tmp_path, monkeypatch):
+    routes = tmp_path / "route"
+    routes.write_text("Iface\tDestination\tGateway\tFlags\neth1\t000013AC\t00000000\t0001\neth0\t00000000\t010012AC\t0003\n")
+    monkeypatch.setattr(config, "ROUTES_FILE", str(routes))
+    assert [str(reseau) for reseau in config.parse_networks("127.0.0.0/8, passerelle")] == ["127.0.0.0/8", "172.18.0.1/32"]
+    routes.write_text("Iface\tDestination\tGateway\tFlags\n")
+    with pytest.raises(RuntimeError):
+        config.parse_networks("passerelle")

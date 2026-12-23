@@ -60,7 +60,7 @@ KEK_SCALEWAY_KEY_ID = os.getenv("KEK_SCALEWAY_KEY_ID", "").strip()
 KEK_SCALEWAY_PREVIOUS_KEY_ID = os.getenv("KEK_SCALEWAY_PREVIOUS_KEY_ID", "").strip()
 KEK_SCALEWAY_SECRET_KEY = os.getenv("KEK_SCALEWAY_SECRET_KEY", "").strip()
 DEK_CACHE_SECONDS   = int(os.getenv("DEK_CACHE_SECONDS", "300"))
-ENCRYPTION_BOUND_ONLY = os.getenv("ENCRYPTION_BOUND_ONLY", "false").strip().lower() in ("1", "true", "yes")
+ENCRYPTION_BOUND_ONLY = os.getenv("ENCRYPTION_BOUND_ONLY", "true").strip().lower() in ("1", "true", "yes")
 APP_ENV             = os.getenv("APP_ENV", "development").strip().lower()
 APP_ENVIRONMENTS    = ("development", "test", "staging", "production")
 IS_PRODUCTION       = APP_ENV in ("staging", "production")
@@ -68,8 +68,22 @@ CLIENT_IP_HEADER    = os.getenv("CLIENT_IP_HEADER", "").strip()
 DEFAULT_TRUSTED_PROXIES = "127.0.0.0/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7"
 
 
+GATEWAY = "passerelle"
+ROUTES_FILE = "/proc/net/route"
+
+
+def default_gateway() -> str:
+    with open(ROUTES_FILE) as routes:
+        for line in routes.readlines()[1:]:
+            fields = line.split()
+            if fields[1] == "00000000" and int(fields[3], 16) & 2:
+                return str(ipaddress.ip_address(int.from_bytes(bytes.fromhex(fields[2]), "little")))
+    raise RuntimeError("TRUSTED_PROXIES=passerelle : aucune passerelle par défaut trouvée.")
+
+
 def parse_networks(raw: str) -> tuple:
-    return tuple(ipaddress.ip_network(item.strip(), strict=False) for item in raw.split(",") if item.strip())
+    names = [item.strip() for item in raw.split(",") if item.strip()]
+    return tuple(ipaddress.ip_network(default_gateway() if name == GATEWAY else name, strict=False) for name in names)
 
 
 try:

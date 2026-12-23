@@ -3,9 +3,11 @@ from datetime import timedelta
 
 import pytest
 
+from app.core.envelope import CONTACT_EMAIL, seal
 from app.models.alias_move import AliasMove, AliasMoveItem
 from app.models.delivery import DestinationHealth
 from app.models.destination import DestinationVerification
+from app.models.key import Key
 from app.services import email_service, move_service, notice_service
 from tests.conftest import entetes, nouvelle_cle
 from tests.test_deplacement_d_alias import ANCIENNE, NOUVELLE, _ajouter, _boites, compte
@@ -169,7 +171,7 @@ def test_un_envoi_impossible_n_annule_pas_le_deplacement(client, compte, monkeyp
         raise RuntimeError()
 
     monkeypatch.setattr(email_service, "send_message", panne)
-    monkeypatch.setattr(notice_service, "RETRY_DELAYS", (0, 0))
+    monkeypatch.setattr(notice_service, "RETRY_DELAYS", ())
     assert _deplacer_tout(client, compte["cle"], ANCIENNE, NOUVELLE).status_code == 200
     assert _boites(client, compte["cle"])[NOUVELLE]["aliases"] == 3
 
@@ -271,6 +273,82 @@ def test_un_avis_en_panne_est_renvoye(monkeypatch):
         if len(essais) < 3:
             raise RuntimeError()
 
-    monkeypatch.setattr(notice_service, "RETRY_DELAYS", (0, 0, 0))
+    class Immediat:
+        def __init__(self, delai, fonction, arguments):
+            self.start = lambda: fonction(*arguments)
+
+    monkeypatch.setattr(notice_service.threading, "Timer", Immediat)
     notice_service._send(["a@example.com", "b@example.com"], envoi)
     assert essais == ["a@example.com", "b@example.com", "a@example.com", "b@example.com"]
+
+
+@pytest.fixture
+def sans_contact(compte, db):
+    db.query(Key).update({Key.contact_email: None, Key.contact_email_hmac: None})
+    db.commit()
+    return compte["cle"]
+
+
+def _renouveler(client, cle):
+    nouvelle = nouvelle_cle()
+    assert client.post("/key/rotate", headers=entetes(cle), json={"key_id": nouvelle}).status_code == 200
+    return nouvelle
+
+
+def test_un_second_vol_sans_contact_reste_annulable(client, sans_contact, emails):
+    for _ in range(3):
+        emails.clear()
+        assert _deplacer_tout(client, sans_contact, ANCIENNE, NOUVELLE).status_code == 200
+        assert _annuler(client, _lien_de(emails, ANCIENNE))["count"] == 3
+    assert "renouvelez d'abord votre clé" in _avis(emails, "Déplacement d'alias annulé")[0]["text"]
+
+
+@pytest.mark.parametrize("contact", [False, True], ids=["sans contact", "contact pirate"])
+def test_apres_renouvellement_de_la_cle_la_boite_piratee_n_annule_plus(client, sans_contact, emails, db, contact):
+    if contact:
+        cle = db.query(Key).one()
+        cle.contact_email = seal(db, cle.id, ANCIENNE, CONTACT_EMAIL)[0]
+        db.commit()
+    _deplacer_tout(client, sans_contact, ANCIENNE, NOUVELLE)
+    assert _annuler(client, _lien_de(emails, ANCIENNE))["count"] == 3
+    cle = _renouveler(client, sans_contact)
+    emails.clear()
+    assert _deplacer_tout(client, cle, ANCIENNE, NOUVELLE).status_code == 200
+    assert _lien_de(emails, ANCIENNE) is None
+    assert _destinations(client, cle) == [NOUVELLE] * 3
+
+
+def test_le_renouvellement_de_la_cle_libere_les_deplacements(client, compte, monkeypatch):
+    monkeypatch.setattr(move_service, "MOVES_PER_HOUR", 1)
+    assert _deplacer_tout(client, compte["cle"], ANCIENNE, NOUVELLE).status_code == 200
+    assert _deplacer_tout(client, compte["cle"], NOUVELLE, ANCIENNE).status_code == 429
+    cle = _renouveler(client, compte["cle"])
+    assert _deplacer_tout(client, cle, NOUVELLE, ANCIENNE).status_code == 200
+
+
+def test_changer_la_boite_du_catch_all_previent_et_s_annule(client, compte, emails, dns, domaines_actifs):
+    cle = compte["cle"]
+    domaine = domaine_verifie(client, cle, dns)
+    regler = lambda boite: client.patch(f"/domains/{domaine['id']}/catch-all", headers=entetes(cle), json={"enabled": True, "destination_email": boite})
+    assert client.post("/alias", headers=entetes(cle), json={"destination_email": NOUVELLE}).status_code == 200
+    emails.clear()
+    assert regler(ANCIENNE).status_code == 200 and regler(ANCIENNE).status_code == 200
+    assert _avis(emails) == []
+    assert client.patch(f"/domains/{domaine['id']}/catch-all", headers=entetes(cle), json={"enabled": False}).status_code == 200
+    assert regler(NOUVELLE).status_code == 200
+    assert "toutes les adresses d'un de vos domaines" in _contact(emails)[0]["text"]
+    assert _annuler(client, _lien_de(emails, ANCIENNE))["count"] == 1
+    assert client.get("/domains", headers=entetes(cle)).json()[0]["catch_all_destination"] == ANCIENNE
+
+
+def test_recreer_un_alias_supprime_previent(client, compte, emails, dns, domaines_actifs):
+    cle = compte["cle"]
+    domaine = domaine_verifie(client, cle, dns)
+    creer = lambda boite: client.post("/alias", headers=entetes(cle), json={"destination_email": boite, "domain_id": domaine["id"], "local_part": "banque"})
+    premier = creer(ANCIENNE)
+    assert premier.status_code == 200
+    emails.clear()
+    assert client.delete(f"/alias/{premier.json()['id']}", headers=entetes(cle)).status_code == 200
+    assert creer(NOUVELLE).status_code == 200
+    sujet = "Un alias supprimé d'un de vos domaines"
+    assert _boites_prevenues(emails, sujet) == [ANCIENNE, NOUVELLE] and len(_contact(emails, sujet)) == 1

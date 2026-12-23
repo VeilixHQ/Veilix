@@ -2,11 +2,12 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field
 from typing import Optional
 from datetime import datetime
 
+from app.schemas.base import RequestModel
 from app.schemas.recovery import RecoveryCreate
 
 KEY_ID_PATTERN = r"^[0-9a-f]{64}$"
 
-class RegisterKeyRequest(BaseModel):
+class RegisterKeyRequest(RequestModel):
     key_id: str = Field(pattern=KEY_ID_PATTERN)
     access_code: Optional[str] = Field(default=None, max_length=40)
     contact_email: Optional[EmailStr] = None
@@ -15,7 +16,7 @@ class RegisterKeyRequest(BaseModel):
     recovery: Optional[RecoveryCreate] = None
     additional_recovery: Optional[RecoveryCreate] = None
 
-class CheckCodeRequest(BaseModel):
+class CheckCodeRequest(RequestModel):
     access_code: str = Field(min_length=1, max_length=40)
 
 class CheckCodeResponse(BaseModel):
@@ -23,10 +24,10 @@ class CheckCodeResponse(BaseModel):
     phase: Optional[str] = None
     needs_contact: bool = False
 
-class VerifyKeyRequest(BaseModel):
+class VerifyKeyRequest(RequestModel):
     key_id: str = Field(pattern=KEY_ID_PATTERN)
 
-class RotateKeyRequest(BaseModel):
+class RotateKeyRequest(RequestModel):
     key_id: str = Field(pattern=KEY_ID_PATTERN)
 
 class RotateKeyResponse(BaseModel):

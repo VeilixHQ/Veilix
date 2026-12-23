@@ -324,6 +324,10 @@ refuse_production "vérification remplacée par la configuration du dépôt" "$s
 chez_prod config --unset gpg.program
 travail checkout -q main
 travail push -q -f origin main
+echo intrus > "$prod/Backend/ajoute.py"
+refuse_production "fichier ajouté" "$sha_main" "modifié localement"
+dimanche && fail "fichier ajouté au dossier de production accepté le dimanche"
+rm "$prod/Backend/ajoute.py"
 echo local >> "$prod/Backend/version"
 refuse_production "dossier modifié" "$sha_main" "modifié localement"
 dimanche && fail "dossier de production modifié accepté le dimanche"

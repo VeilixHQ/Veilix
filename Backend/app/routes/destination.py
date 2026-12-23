@@ -10,6 +10,7 @@ from app.core.security import get_current_key, get_current_key_id_str, require_k
 from app.db.session import get_db
 from app.models.key import Key
 from app.plans import destination_limit, get_effective_plan
+from app.schemas.base import RequestModel
 from app.schemas.destination import ConfirmDestinationRequest, ConfirmDestinationResponse
 from app.services import destination_service, notice_service
 from app.services.destination_service import confirm_destination
@@ -26,11 +27,11 @@ class DestinationResponse(BaseModel):
     created_at: Optional[datetime] = None
 
 
-class AddDestinationRequest(BaseModel):
+class AddDestinationRequest(RequestModel):
     email: EmailStr
 
 
-class MoveAliasesRequest(BaseModel):
+class MoveAliasesRequest(RequestModel):
     to: str = Field(min_length=1, max_length=128)
 
 

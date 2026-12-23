@@ -186,7 +186,7 @@ def create_catch_all_alias(db: Session, domain, recipient: str, sender_origin: s
     if existing is not None:
         db.commit()
         return existing
-    catch_all_count = db.query(Alias.id).filter(Alias.key_id == key_obj.id, Alias.label == CATCH_ALL_LABEL).count()
+    catch_all_count = db.query(Alias.id).filter(Alias.key_id == key_obj.id, Alias.from_catch_all.is_(True)).count()
     if catch_all_count >= config.CATCH_ALL_MAX_ALIASES_PER_KEY:
         db.rollback()
         return None
@@ -208,6 +208,7 @@ def create_catch_all_alias(db: Session, domain, recipient: str, sender_origin: s
         key_version=key_version,
         email_hmac=domain.catch_all_destination_hmac,
         label=CATCH_ALL_LABEL,
+        from_catch_all=True,
         domain_id=domain.id,
         status="active",
     )

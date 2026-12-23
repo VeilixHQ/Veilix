@@ -63,7 +63,13 @@ def _clear_plaintext(stored: str, version: int | None) -> str:
     return stored
 
 
-SOURCES = ((FIELDS, _legacy_plaintext), (CLEAR_FIELDS, _clear_plaintext))
+def _refused_plaintext(stored: str, version: int | None) -> str:
+    raise VerificationError("Une clé PGP enregistrée en clair a été trouvée : la base a été modifiée hors de l'application.")
+
+
+CLEAR_SKIPPED = ((FIELDS, _legacy_plaintext),)
+CLEAR_ACCEPTED = (*CLEAR_SKIPPED, (CLEAR_FIELDS, _clear_plaintext))
+CLEAR_REFUSED = (*CLEAR_SKIPPED, (CLEAR_FIELDS, _refused_plaintext))
 
 
 ALIASES_OF_ACCOUNT = "alias_id IN (SELECT id FROM aliases WHERE key_id = :owner)"
@@ -90,16 +96,16 @@ def _present(db: Session, table: str, column: str) -> bool:
     return inspector.has_table(table) and column in {item["name"] for item in inspector.get_columns(table)}
 
 
-def _pending(db: Session):
-    for fields, plaintext_of in SOURCES:
+def _pending(db: Session, sources: tuple):
+    for fields, plaintext_of in sources:
         for table, column, context, version_column, query in fields:
             if _present(db, table, column):
                 yield table, column, context, version_column, query, plaintext_of
 
 
-def convert(db: Session) -> int:
+def convert(db: Session, sources: tuple = CLEAR_REFUSED) -> int:
     changed = 0
-    for table, column, context, version_column, query, plaintext_of in _pending(db):
+    for table, column, context, version_column, query, plaintext_of in _pending(db, sources):
         changed += _convert_field(db, table, column, context, version_column, query, plaintext_of)
     return changed
 
@@ -122,8 +128,8 @@ def _convert_field(db: Session, table: str, column: str, context: str, version_c
     return changed
 
 
-def remaining(db: Session) -> int:
-    return sum(len(db.execute(text(query)).all()) for _, _, _, _, query, _ in _pending(db))
+def remaining(db: Session, sources: tuple = CLEAR_REFUSED) -> int:
+    return sum(len(db.execute(text(query)).all()) for _, _, _, _, query, _ in _pending(db, sources))
 
 
 def remaining_keys(db: Session) -> int:

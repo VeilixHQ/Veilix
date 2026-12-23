@@ -8,6 +8,8 @@ SHOWN = re.compile(rb"\((?:[^()\\]|\\.|\((?:[^()\\]|\\.)*+\)?)*+\)?|(?<!<)<[0-9A
 SHOWS_TEXT = re.compile(rb"(?:[)>\]]\s*(?:TJ|Tj)|[)>]\s*['\"])(?![A-Za-z])")
 CMAP_MARK = b"begincmap"
 MAX_CODE = 0xFFFF
+SINGLE_OFFSET = 0xF0000
+SINGLES = {code: SINGLE_OFFSET + code for code in range(256)}
 MAX_CMAPS = 512
 PIECE_COST = 32
 PIECE_OPENINGS = (b"(", b"[", b"<")
@@ -84,11 +86,20 @@ def _add_range(table: dict[int, str], first: int, last: int, start: bytes | None
         table[code] = prefix + chr(point)
 
 
-def parse_cmap(value: bytes, budget: list[int], mapped: list[int]) -> tuple[int, dict[int, str]] | None:
+def _single_codes(limits: list[bytes]) -> bytes:
+    codes = set()
+    for first, last in zip(limits[::2], limits[1::2]):
+        if len(first) == len(last) == 1:
+            codes.update(range(first[0], last[0] + 1))
+    return bytes(sorted(codes))
+
+
+def parse_cmap(value: bytes, budget: list[int], mapped: list[int]) -> list[tuple[int | bytes, dict[int, str]]]:
     if CMAP_MARK not in value:
-        return None
-    widths = {len(from_hex(match.group(1))) for block in _blocks(value, b"codespacerange") for match in HEX.finditer(block)}
+        return []
+    limits = [from_hex(match.group(1)) for block in _blocks(value, b"codespacerange") for match in HEX.finditer(block)]
     table: dict[int, str] = {}
+    mixed: dict[int, str] = {}
     sources = set()
     for block in _blocks(value, b"bfchar"):
         pairs = [match.group(1) for match in HEX.finditer(block)]
@@ -99,15 +110,23 @@ def parse_cmap(value: bytes, budget: list[int], mapped: list[int]) -> tuple[int,
             _spend_mapped(budget, mapped, 1, len(text))
             if len(code) <= 2:
                 table[int.from_bytes(code)] = text
+                mixed[int.from_bytes(code) + SINGLE_OFFSET * (len(code) == 1)] = text
     for block in _blocks(value, b"bfrange"):
         for match in RANGE.finditer(block):
             first, last = from_hex(match.group(1)), from_hex(match.group(2))
             sources.add(len(first))
-            _add_range(table, int.from_bytes(first), int.from_bytes(last), match.group(3), match.group(4), budget, mapped)
+            added: dict[int, str] = {}
+            _add_range(added, int.from_bytes(first), int.from_bytes(last), match.group(3), match.group(4), budget, mapped)
+            table.update(added)
+            offset = SINGLE_OFFSET * (len(first) == 1)
+            mixed.update({code + offset: text for code, text in added.items()} if offset else added)
     if not table:
-        return None
-    width = 1 if (widths or sources) == {1} else 2
-    return width, table
+        return []
+    widths = {len(limit) for limit in limits}
+    if (widths | sources) >= {1, 2}:
+        singles = _single_codes(limits)
+        return [(1, table), (2, table), *([(singles, mixed)] if singles else [])]
+    return [(1 if (widths or sources) == {1} else 2, table)]
 
 
 def charge(value: bytes, budget: list[int]) -> None:
@@ -124,36 +143,56 @@ def shown_codes(content: bytes, literal) -> bytes:
     return bytes(pieces)
 
 
-def _decode(codes: bytes, width: int, table: dict[int, str]) -> str:
-    if width == 1:
-        return codes.decode("latin-1").translate(table)
-    even = codes[:len(codes) - len(codes) % 2]
-    return even.decode("utf-16-be", "surrogatepass").translate(table)
+def _pairs(codes: bytes) -> str:
+    even = len(codes) - len(codes) % 2
+    wide = bytearray(even * 2)
+    wide[2::4] = codes[0:even:2]
+    wide[3::4] = codes[1:even:2]
+    return wide.decode("utf-32-be", "surrogatepass")
 
 
-def mark(cmap: tuple[int, dict[int, str]]) -> bytes:
+def _runs(codes: bytes, singles: bytes, budget: list[int]):
+    members = b"[" + b"".join(b"\\x%02x" % code for code in singles) + b"]"
+    for match in re.finditer(b"(" + members + b"{1,60000}+)|(?:(?!" + members + b")[\\x00-\\xff]{2}){1,60000}+", codes):
+        spend(budget, PIECE_COST)
+        run = match.group(0)
+        yield run.decode("latin-1").translate(SINGLES) if match.group(1) else _pairs(run)
+
+
+def mark(cmap: tuple[int | bytes, dict[int, str]]) -> bytes:
     width, table = cmap
-    digest = hashlib.sha256(b"%d" % width)
+    digest = hashlib.sha256(repr(width).encode())
     for code in sorted(table):
         digest.update(b"%d:%s;" % (code, table[code].encode("utf-8", "surrogatepass")))
     return digest.digest()
 
 
-def _passages(codes: bytes, width: int, longest: int):
-    size = max(PASSAGE_CHARACTERS // longest, 2 * PASSAGE_OVERLAP) * width
-    step = size - PASSAGE_OVERLAP * width
-    for start in range(0, max(len(codes) - PASSAGE_OVERLAP * width, 1), step):
-        yield codes[start:start + size]
+def _passages(codes: bytes, width: int | bytes, longest: int, budget: list[int]):
+    size = max(PASSAGE_CHARACTERS // longest, 2 * PASSAGE_OVERLAP)
+    if isinstance(width, bytes):
+        held = ""
+        for run in _runs(codes, width, budget):
+            for start in range(0, len(run), size):
+                held += run[start:start + size]
+                if len(held) >= size:
+                    yield held
+                    held = held[-PASSAGE_OVERLAP:]
+        yield held
+        return
+    step = size - PASSAGE_OVERLAP
+    for start in range(0, max(len(codes) - PASSAGE_OVERLAP * width, 1), step * width):
+        passage = codes[start:start + size * width]
+        yield passage.decode("latin-1") if width == 1 else _pairs(passage)
 
 
-def readable(contents: list[bytes], cmaps: list[tuple[int, dict[int, str]]], budget: list[int]):
+def readable(contents: list[bytes], cmaps: list[tuple[int | bytes, dict[int, str]]], budget: list[int]):
     if len(cmaps) > MAX_CMAPS:
         raise TooMuchText()
     for width, table in cmaps:
         longest = max(map(len, table.values())) or 1
         for codes in contents:
-            for passage in _passages(codes, width, longest):
-                text = _decode(passage, width, table)
+            for passage in _passages(codes, width, longest, budget):
+                text = passage.translate(table)
                 spend(budget, max(len(passage), len(text)))
                 yield text
                 if not text.isascii():

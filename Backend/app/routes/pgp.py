@@ -9,16 +9,17 @@ from app.core.rate_limit import enforce_daily_limit, enforce_protection_limit
 from app.core.security import get_current_key, get_current_key_id_str, is_token_request, require_key_header
 from app.db.session import get_db
 from app.models.key import Key
+from app.schemas.base import RequestModel
 from app.services import pgp_service
 
 router = APIRouter(tags=["PGP"])
 
 
-class PgpKeyRequest(BaseModel):
+class PgpKeyRequest(RequestModel):
     public_key: str = Field(min_length=50, max_length=pgp_service.MAX_PUBLIC_KEY_BYTES)
 
 
-class PgpOptionsRequest(BaseModel):
+class PgpOptionsRequest(RequestModel):
     enabled: Optional[bool] = None
     protect_headers: Optional[bool] = None
 

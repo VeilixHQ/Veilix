@@ -65,7 +65,7 @@ executer() {
 	[[ "$sha" =~ ^[0-9a-f]{40}$ ]] || refuser "donnez l'identifiant complet du commit, 40 caractères."
 	exec 9> "$etat/verrou"
 	flock -n 9 || refuser "un autre déploiement est en cours."
-	modifications="$(depot status --porcelain --untracked-files=no)" || refuser "dépôt $prod illisible."
+	modifications="$(depot status --porcelain --untracked-files=no && depot status --porcelain --untracked-files=all -- Backend veilix-frontend deploy)" || refuser "dépôt $prod illisible."
 	[ -z "$modifications" ] || refuser "$prod a été modifié localement."
 	depot fetch --quiet origin +refs/heads/main:refs/remotes/origin/main || refuser "dépôt distant injoignable."
 	depot merge-base --is-ancestor "$sha" refs/remotes/origin/main 2> /dev/null || refuser "$sha est absent de main."

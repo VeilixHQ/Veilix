@@ -1,3 +1,5 @@
+import os
+
 import pytest
 from fastapi import HTTPException
 
@@ -142,7 +144,7 @@ def test_enveloppe_scaleway_liee_au_compte(client, db, scaleway, monkeypatch):
     assert erreur.value.status_code == 503
 
 
-def test_anciennes_valeurs_et_anciennes_enveloppes_encore_lisibles(client, emails, db):
+def test_anciennes_valeurs_et_anciennes_enveloppes_encore_lisibles(client, emails, db, monkeypatch):
     cle, _ = compte_avec_alias(client, emails)
     proprietaire = cle_en_base(db, cle)
     alias = db.query(Alias).one()
@@ -153,7 +155,7 @@ def test_anciennes_valeurs_et_anciennes_enveloppes_encore_lisibles(client, email
     envelope.forget()
     assert not kek.is_bound(proprietaire.dek_wrapped)
 
-    assert config.ENCRYPTION_BOUND_ONLY is False
+    monkeypatch.setattr(config, "ENCRYPTION_BOUND_ONLY", False)
     assert client.get("/alias", headers=entetes(cle)).json()[0]["destination_email"] == "alice@example.com"
     recevoir(client, alias.alias_email)
     assert [envoi["to"] for envoi in emails] == ["alice@example.com"]
@@ -176,6 +178,7 @@ def test_ancien_format_refuse_quand_le_reglage_est_actif(client, emails, db, mon
 
 
 def test_reecriture_fait_passer_les_anciennes_valeurs_au_nouveau_format(client, emails, db, monkeypatch):
+    monkeypatch.setattr(config, "ENCRYPTION_BOUND_ONLY", False)
     cle, alias_cree = compte_avec_alias(client, emails)
     recevoir(client, alias_cree["alias_email"])
     proprietaire = cle_en_base(db, cle)
@@ -262,3 +265,13 @@ def test_script_de_reecriture_convertit_tout(client, emails, db, monkeypatch, ca
     monkeypatch.setattr(config, "ENCRYPTION_BOUND_ONLY", True)
     envelope.forget()
     assert client.get("/alias", headers=entetes(cle)).json()[0]["destination_email"] == "alice@example.com"
+
+
+def test_anciens_formats_refuses_sans_reglage():
+    import subprocess
+    import sys
+
+    environnement = {**os.environ, "ENCRYPTION_BOUND_ONLY": ""}
+    environnement.pop("ENCRYPTION_BOUND_ONLY")
+    sortie = subprocess.run([sys.executable, "-c", "from app.core import config; print(config.ENCRYPTION_BOUND_ONLY)"], env=environnement, capture_output=True, text=True, check=True)
+    assert sortie.stdout.strip() == "True"

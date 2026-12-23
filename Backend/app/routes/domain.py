@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, BackgroundTasks, Depends
 from sqlalchemy.orm import Session
 
 from app.core.rate_limit import enforce_daily_limit
@@ -8,7 +8,7 @@ from app.models.alias import Alias
 from app.models.custom_domain import CustomDomain
 from app.models.key import Key
 from app.schemas.domain import AddDomainRequest, CatchAllRequest, DomainCheckResponse, DomainResponse
-from app.services import domain_service
+from app.services import domain_service, notice_service
 
 router = APIRouter(tags=["Domains"])
 
@@ -48,9 +48,12 @@ def verify(domain_id: int, key: Key = Depends(get_current_key), key_id_str: str 
 
 
 @router.patch("/domains/{domain_id}/catch-all", response_model=DomainResponse, dependencies=[Depends(require_key_header)])
-def catch_all(domain_id: int, body: CatchAllRequest, key: Key = Depends(get_current_key), key_id_str: str = Depends(get_current_key_id_str), db: Session = Depends(get_db)):
+def catch_all(domain_id: int, body: CatchAllRequest, tasks: BackgroundTasks, key: Key = Depends(get_current_key), key_id_str: str = Depends(get_current_key_id_str), db: Session = Depends(get_db)):
     enforce_daily_limit(key_id_str)
-    domain = domain_service.configure_catch_all(db, key, domain_id, body.enabled, body.destination_email)
+    addresses = notice_service.recipients(db, key)
+    domain, move, previous = domain_service.configure_catch_all(db, key, domain_id, body.enabled, body.destination_email)
+    if move:
+        notice_service.aliases_moved(tasks, db, key, addresses, move, previous, domain_service.catch_all_destination(domain), 1, catch_all=True)
     return _response(db, domain)
 
 

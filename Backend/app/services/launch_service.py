@@ -10,10 +10,10 @@ from sqlalchemy.orm import Session
 
 from app.core import config
 from app.core.encryption import hash_email
-from app.core.envelope import LAUNCH_SIGNUP_EMAIL, seal_service, unseal_service
+from app.core.envelope import LAUNCH_SIGNUP_EMAIL, seal_service
 from app.models.launch import LaunchSignup
 from app.services import email_service
-from app.services.beta_service import now_utc, seat_identity
+from app.services.beta_service import address_of, now_utc, seat_identity
 
 logger = logging.getLogger("veilix.launch")
 
@@ -153,7 +153,7 @@ def confirm(db: Session, token: str, tasks: BackgroundTasks) -> bool:
     record.confirmed_at = now
     record.consent_at = now
     db.commit()
-    address = unseal_service(db, LAUNCH_SIGNUP_EMAIL, record.email)
+    address = address_of(db, record, LAUNCH_SIGNUP_EMAIL)
     tasks.add_task(_send_waitlist_confirmation, address, opens_at(), leave_url(record), one_click_url(record))
     return True
 
@@ -173,7 +173,7 @@ def notify_launch(db: Session, now: datetime) -> int:
     purge_unconfirmed(db, now)
     sent = 0
     for record in db.query(LaunchSignup).filter(LaunchSignup.confirmed_at.isnot(None)).order_by(LaunchSignup.id).limit(BATCH_SIZE).all():
-        address = unseal_service(db, LAUNCH_SIGNUP_EMAIL, record.email)
+        address = address_of(db, record, LAUNCH_SIGNUP_EMAIL)
         try:
             email_service.send_launch_open(address, f"{config.FRONTEND_URL}/pricing", stage(now) == "public_beta")
         except Exception as exc:

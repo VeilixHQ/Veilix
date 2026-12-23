@@ -6,12 +6,13 @@ from sqlalchemy.orm import Session
 
 from app.core.rate_limit import ip_limit
 from app.db.session import get_db
+from app.schemas.base import RequestModel
 from app.services import action_service, move_service, notice_service
 
 router = APIRouter(tags=["Actions depuis l'e-mail"])
 
 
-class ActionRequest(BaseModel):
+class ActionRequest(RequestModel):
     token: str = Field(min_length=10, max_length=600)
 
 

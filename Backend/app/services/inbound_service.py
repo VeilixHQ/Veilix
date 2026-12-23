@@ -7,6 +7,7 @@ from datetime import datetime, timedelta, timezone
 from dataclasses import dataclass, field
 from email.utils import format_datetime, formataddr, make_msgid, parseaddr, parsedate_to_datetime
 
+from sqlalchemy import or_
 from sqlalchemy.orm import Session, object_session
 
 from app.core import config, dedupe, dmarc, rate_limit
@@ -26,7 +27,8 @@ MAX_ATTACHMENTS_BYTES = 14 * 1024 * 1024
 MAX_RECEIVED_HEADERS = 30
 HOUR_SECONDS = 3600
 DAY_SECONDS = 24 * 3600
-WEEK_SECONDS = 7 * DAY_SECONDS
+PGP_PAUSED_NOTICE_DAYS = 7
+PGP_EXPIRY_NOTICE_DAYS = 14
 OVERSIZE_NOTICE = "[Veilix] Pièces jointes non transférées (taille supérieure à 14 Mo)."
 TOO_MANY_NOTICE = "[Veilix] {count} pièce(s) jointe(s) non transférée(s) : un message transféré en contient au plus {limit} / {count} attachment(s) not forwarded: a forwarded message holds at most {limit}."
 DATE_FUTURE_SLACK = timedelta(days=1)
@@ -392,6 +394,25 @@ def process_once(db: Session, message: InboundMessage) -> dict:
     return result
 
 
+def _notice_due(db: Session, key: Key, column, days: int) -> bool:
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    claimed = db.query(Key).filter(Key.id == key.id, or_(column.is_(None), column <= now - timedelta(days=days))).update({column: now}, synchronize_session=False)
+    db.commit()
+    return bool(claimed)
+
+
+def _warn_pgp_expiry(db: Session, key: Key, cert, destination: str) -> None:
+    expiration = cert.expiration
+    if expiration is None or expiration > datetime.now(timezone.utc) + timedelta(days=PGP_EXPIRY_NOTICE_DAYS):
+        return
+    if not _notice_due(db, key, Key.pgp_expiry_notified_at, PGP_EXPIRY_NOTICE_DAYS):
+        return
+    try:
+        email_service.send_pgp_expiry(destination, expiration, f"{config.FRONTEND_URL}/settings")
+    except Exception as exc:
+        logger.error("Envoi de l'avis d'expiration de la clé PGP impossible : %s", type(exc).__name__)
+
+
 def catch_all_domain(db: Session, recipient: str):
     local, _, domain_name = recipient.partition("@")
     if not local or not domain_name or is_internal(recipient):
@@ -402,7 +423,7 @@ def catch_all_domain(db: Session, recipient: str):
     owner = db.get(Key, domain.key_id)
     if owner is None or not domain_service.pack_active(owner):
         return None
-    created = db.query(Alias.id).filter(Alias.key_id == owner.id, Alias.label == alias_service.CATCH_ALL_LABEL).count()
+    created = db.query(Alias.id).filter(Alias.key_id == owner.id, Alias.from_catch_all.is_(True)).count()
     if created >= config.CATCH_ALL_MAX_ALIASES_PER_KEY:
         return None
     return domain
@@ -584,12 +605,13 @@ def _relay(db: Session, alias: Alias, destination: str, sender: str, message: In
     signer = None if reply_address else domain_service.signer_for(db, alias)
     cert = pgp_service.active_cert(owner_key)
     if cert is not None:
+        _warn_pgp_expiry(db, owner_key, cert, destination)
         try:
             email_service.send_mime(destination, pgp_service.encrypted_mime(data, files, cert, owner_key.pgp_protect_headers), signer, data.get("origin") or "")
         except email_service.SendRejected:
             raise Rejected()
         return len(files)
-    if pgp_service.paused_by_plan(owner_key) and rate_limit.allow("pgp-paused-notice", str(owner_key.key_id), 1, WEEK_SECONDS):
+    if pgp_service.paused_by_plan(owner_key) and _notice_due(db, owner_key, Key.pgp_paused_notified_at, PGP_PAUSED_NOTICE_DAYS):
         try:
             email_service.send_pgp_paused(destination, f"{config.FRONTEND_URL}/pricing")
         except Exception as exc:

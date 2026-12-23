@@ -137,3 +137,14 @@ def test_un_en_tete_repetitif_reste_rapide(motif):
     debut = time.monotonic()
     privacy._header_views(motif * 500_000)
     assert time.monotonic() - debut < 3
+
+
+@pytest.mark.parametrize("contenu", [
+    b"Contact : alice.martin=40example.com",
+    b"Contact : =61lice.martin=40example=2Ecom",
+    b"{\\rtf1\\ansi Contact : alice.martin\\'40example.com}",
+    b"{\\rtf1\\ansi Contact : \\'61lice.martin\\'40example\\'2ecom}",
+], ids=["qp arobase", "qp lettres", "rtf arobase", "rtf lettres"])
+def test_adresse_codee_caractere_par_caractere_reconnue(contenu):
+    assert _nettoyeur().reveals(contenu)
+    assert not _nettoyeur().reveals(contenu.replace(b"lice", b"nna"))

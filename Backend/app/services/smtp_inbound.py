@@ -5,12 +5,13 @@ import logging
 import threading
 import time
 import warnings
+from contextlib import contextmanager
 
 from aiosmtpd.smtp import SMTP, AuthResult, LoginPassword, syntax
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
-from app.core import config, dedupe, delivery_timing
+from app.core import config, dedupe, delivery_timing, rate_limit
 from app.db.session import SessionLocal
 from app.services import delivery_service, email_service, inbound_service, mime_service, privacy, relay_service, sender_auth, stalwart_service
 from app.services.inbound_service import InboundMessage
@@ -30,6 +31,9 @@ MAX_CONNECTIONS = 16
 MAX_RECIPIENTS = 100
 IDLE_TIMEOUT_SECONDS = 300
 AUTH_USER = "stalwart"
+ATTEMPT_SCOPE = "inbound-attempt"
+MAX_INTERRUPTED_ATTEMPTS = 3
+ATTEMPT_WINDOW_SECONDS = 2 * 24 * 3600
 GREETING_HOSTNAME = "veilix-api"
 
 ACCEPTED = "250 2.0.0 Message accepte"
@@ -81,6 +85,18 @@ class _Budget:
                 self.waiting -= held
 
 
+    @contextmanager
+    def idle(self, held: int):
+        with self._changed:
+            self.waiting += held
+            self._changed.notify_all()
+        try:
+            yield
+        finally:
+            with self._changed:
+                self.waiting -= held
+
+
 class _Lender:
     def __init__(self, budget: _Budget, held: int) -> None:
         self.budget = budget
@@ -88,6 +104,9 @@ class _Lender:
 
     def borrow(self, size: int, seconds: float) -> bool:
         return self.budget.borrow(self.held, size, seconds)
+
+    def idle(self):
+        return self.budget.idle(self.held)
 
     def give_back(self, size: int) -> None:
         self.budget.release(size)
@@ -252,7 +271,26 @@ def _process_recipient(db: Session, delivery: stalwart_service.Delivery, recipie
     return inbound_service.process_once(db, _delivery_message(delivery, recipient))
 
 
+def _settle(attempt) -> None:
+    try:
+        rate_limit.settle(attempt)
+    except Exception as exc:
+        logger.error("Suivi du message non effacé : %s", type(exc).__name__)
+
+
 def deliver(envelope_sender: str, recipients: list[str], raw: bytes) -> bool:
+    content = hashlib.sha256("\x00".join((envelope_sender or "", *recipients)).encode("utf-8", "surrogateescape") + b"\x00" + raw).hexdigest()
+    attempt = rate_limit.reserve(ATTEMPT_SCOPE, content, MAX_INTERRUPTED_ATTEMPTS, ATTEMPT_WINDOW_SECONDS)
+    if attempt is None:
+        logger.error("Message abandonné : son traitement a interrompu l'API à plusieurs reprises.")
+        return False
+    try:
+        return _deliver_once(envelope_sender, recipients, raw)
+    finally:
+        _settle(attempt)
+
+
+def _deliver_once(envelope_sender: str, recipients: list[str], raw: bytes) -> bool:
     started = time.perf_counter()
     try:
         delivery = stalwart_service.parse_delivery(envelope_sender, recipients, raw)

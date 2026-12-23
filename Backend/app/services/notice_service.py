@@ -1,5 +1,5 @@
 import logging
-import time
+import threading
 from datetime import datetime, timezone
 
 from fastapi import BackgroundTasks
@@ -19,7 +19,7 @@ logger = logging.getLogger("veilix.notice")
 SCOPE = "account-notice"
 DAY_SECONDS = 24 * 3600
 NOTICES_PER_KIND_AND_DAY = 5
-RETRY_DELAYS = (0, 3, 15)
+RETRY_DELAYS = (3, 15)
 
 
 def recipients(db: Session, key: Key) -> list[str]:
@@ -27,15 +27,17 @@ def recipients(db: Session, key: Key) -> list[str]:
 
 
 def _send(addresses: list[str], send, *details) -> None:
-    moment = datetime.now(timezone.utc).replace(tzinfo=None)
-    waiting = addresses
-    for delay in RETRY_DELAYS:
-        if not waiting:
-            return
-        time.sleep(delay)
-        waiting = [address for address in waiting if not _sent(address, send, moment, details)]
-    if waiting:
-        logger.error("Avis de sécurité abandonné après %d essais.", len(RETRY_DELAYS))
+    _attempt(addresses, send, datetime.now(timezone.utc).replace(tzinfo=None), details, RETRY_DELAYS)
+
+
+def _attempt(addresses: list[str], send, moment: datetime, details: tuple, delays: tuple) -> None:
+    waiting = [address for address in addresses if not _sent(address, send, moment, details)]
+    if waiting and delays:
+        retry = threading.Timer(delays[0], _attempt, (waiting, send, moment, details, delays[1:]))
+        retry.daemon = True
+        retry.start()
+    elif waiting:
+        logger.error("Avis de sécurité abandonné après plusieurs essais.")
 
 
 def _sent(address: str, send, moment: datetime, details: tuple) -> bool:
@@ -54,18 +56,19 @@ def _concerned(addresses: list[str], contact: str, hashes: tuple[str, ...]) -> l
     return [address for address in addresses if address.lower() == contact or hash_email(address) in hashes]
 
 
-def aliases_moved(tasks: BackgroundTasks, db: Session, key: Key, addresses: list[str], move: AliasMove, source: str, target: str, count: int) -> None:
+def aliases_moved(tasks: BackgroundTasks, db: Session, key: Key, addresses: list[str], move: AliasMove, source: str, target: str, count: int, catch_all: bool = False) -> None:
     contact = (contact_of(key) or "").strip().lower()
     old, new = source.strip().lower(), target.strip().lower()
-    trusted = move_service.source_may_undo(db, move)
+    trusted = move_service.source_may_undo(db, move, bool(contact) and contact != old)
+    contact_may_undo = contact != new and not (contact == old and move_service.settled(db, move, False))
     details = (mask_email(source), mask_email(target), count)
     for address in _concerned(addresses, contact, (move.source_hmac, move.target_hmac)):
         link = None
-        if address.lower() == contact and contact != new:
+        if address.lower() == contact and contact_may_undo:
             link = move_service.undo_url(move, source, move_service.CONTACT)
-        elif address.lower() == old and trusted:
+        elif address.lower() == old and contact != old and trusted:
             link = move_service.undo_url(move, source)
-        tasks.add_task(_send, [address], email_service.send_aliases_moved, *details, link)
+        tasks.add_task(_send, [address], email_service.send_aliases_moved, *details, link, catch_all)
 
 
 def move_undone(tasks: BackgroundTasks, db: Session, move: AliasMove, destination: str, count: int) -> None:

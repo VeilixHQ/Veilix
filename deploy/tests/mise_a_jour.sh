@@ -146,6 +146,32 @@ grep -q "^Commit déployé : " "$tmp/echec.log" || fail "commit déployé absent
 [ "$(sql "select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and pg_get_userbyid(c.relowner) <> 'veilix_app'")" = 0 ] || fail "objets restaurés hors de veilix_app"
 [ "$(docker inspect -f '{{.Image}}' "$project-api-1")" = "$before_image" ] || fail "image précédente non remise"
 curl -sf -o /dev/null "http://127.0.0.1:$api_port/" || fail "API absente après le retour arrière"
+[ "$(sql "select has_table_privilege('veilix_api', 'public.alembic_version', 'UPDATE') or has_table_privilege('veilix_api', 'public.alembic_version', 'DELETE') or has_table_privilege('veilix_api', 'public.alembic_version', 'INSERT')")" = f ] || fail "veilix_api peut changer la version du schéma après le retour arrière"
+
+release 0032_nouvelle ok
+sql "alter table alembic_version rename to alembic_cachee" > /dev/null
+if update > "$tmp/illisible.log" 2>&1; then
+	fail "mise à jour faite sans connaître la version de la base"
+fi
+grep -q "Version de la base de mtest illisible" "$tmp/illisible.log" || { cat "$tmp/illisible.log" >&2; fail "version illisible non signalée"; }
+[ "$(docker inspect -f '{{.Image}}' "$project-api-1")" = "$before_image" ] || fail "API changée alors que la version de la base est illisible"
+sql "alter table alembic_cachee rename to alembic_version" > /dev/null
+
+find "$tmp/travail" -name '*.dump.age' -delete
+mkdir -p "$tmp/bin"
+cat > "$tmp/bin/docker" <<EOF
+#!/usr/bin/env bash
+case " \$* " in
+	*" pg_dump "*) "$(command -v docker)" "\$@"; kill -TERM \$PPID; exit 1 ;;
+esac
+exec "$(command -v docker)" "\$@"
+EOF
+chmod +x "$tmp/bin/docker"
+if PATH="$tmp/bin:$PATH" update > "$tmp/interrompue.log" 2>&1; then
+	fail "mise à jour interrompue signalée comme réussie"
+fi
+[ -z "$(find "$tmp/travail" -name '*.dump' -type f)" ] || { cat "$tmp/interrompue.log" >&2; fail "copie de la base laissée en clair après une interruption"; }
+[ -n "$(find "$tmp/travail" -name '*.dump.age' -type f)" ] || fail "copie de la base perdue après une interruption"
 
 release 0032_nouvelle ok
 update > "$tmp/succes.log" 2>&1 || { cat "$tmp/succes.log" >&2; fail "mise à jour avec migration"; }

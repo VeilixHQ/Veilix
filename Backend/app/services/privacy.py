@@ -11,7 +11,7 @@ import threading
 import time
 import zipfile
 import zlib
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar
 from email import message_from_bytes, policy as email_policy
 from urllib.parse import quote, unquote
@@ -53,6 +53,7 @@ UNFOLD_WINDOW = 1024 * 1024
 UNFOLD_OVERLAP = 4096
 ZIP_MAGIC = b"PK\x03\x04"
 PDF_MAGIC = b"%PDF"
+PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 COMPRESSED_FORMATS = (
     (b"\x1f\x8b", lambda: zlib.decompressobj(wbits=31), 8),
     (b"BZh", bz2.BZ2Decompressor, 10),
@@ -115,6 +116,8 @@ TAR_MAGIC = b"ustar"
 _FOLDING = re.compile(rb"\r?\n[ \t]")
 _ANY_FOLDING = re.compile(rb"(?:\r\n|\n|\r)[ \t]")
 _SOFT_BREAK = re.compile(rb"=[ \t]*+(?:\r\n|\n|\r)(?:[ \t](?=[^\r\n]))?")
+_QP_CODE = re.compile(rb"=(?:[2-7][0-9A-Fa-f])")
+_RTF_CODE = re.compile(rb"\\'([0-9A-Fa-f]{2})")
 _HEADER_COMMENT = re.compile(r"\([^()]*+\)")
 _HEADER_FILLING = re.compile(r"[\s\"\\]++")
 _BLOCK_END = re.compile(r"(?i)<br\s*+/?>|</(p|div|li|tr|h[1-6]|blockquote)>")
@@ -134,6 +137,7 @@ _PGP_ARMORED_MESSAGE = re.compile(rb"(?im)(?:^|\\n|<br\s*/?>|[\"'])[ \t>]*-----b
 _ENCODED_BREAK = rb"(?:[ \t]*+(?:\r\n|\r|\n|\\r\\n|\\n|\\r|<[bB][rR]\s*+/?>)++[ \t>|]*+)"
 _ENCODED_RUN = re.compile(rb"[A-Za-z0-9+/_-]{16,}+=*+(?:" + _ENCODED_BREAK + rb"[A-Za-z0-9+/_-]++=*+)*+")
 _ENCODED_SEPARATOR = re.compile(_ENCODED_BREAK)
+_PNG_TEXT = re.compile(rb"zTXt|iTXt|iCCP")
 _ENCODED_PADDING = re.compile(rb"=+")
 _URL_SAFE_ALPHABET = bytes.maketrans(b"-_", b"+/")
 
@@ -153,17 +157,39 @@ class _HeavyGate:
     def enter(self, owner) -> None:
         deadline = time.monotonic() + INSPECTION_WAIT_SECONDS
         with self._changed:
-            while not self._free(owner):
-                remaining = deadline - time.monotonic()
-                if remaining <= 0:
-                    raise Busy()
-                self._changed.wait(remaining)
+            if not self._free(owner):
+                with _idle():
+                    self._wait(owner, deadline)
             self._running.append(owner)
+
+    def _wait(self, owner, deadline: float) -> None:
+        while not self._free(owner):
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise Busy()
+            self._changed.wait(remaining)
 
     def leave(self, owner) -> None:
         with self._changed:
             self._running.remove(owner)
             self._changed.notify_all()
+
+
+def _idle():
+    lender = MEMORY.get()
+    return nullcontext() if lender is None else lender.idle()
+
+
+@contextmanager
+def _light_inspection():
+    if not LIGHT_INSPECTIONS.acquire(blocking=False):
+        with _idle():
+            if not LIGHT_INSPECTIONS.acquire(timeout=INSPECTION_WAIT_SECONDS):
+                raise Busy()
+    try:
+        yield
+    finally:
+        LIGHT_INSPECTIONS.release()
 
 
 HEAVY = _HeavyGate()
@@ -380,8 +406,10 @@ def _unfolded(value: bytes):
         text = window.replace(b"\x00", b"") if b"\x00" in window[:4096] else window
         if _ANY_FOLDING.search(text):
             yield _ANY_FOLDING.sub(b"", text)
-        if b"=" in text and _SOFT_BREAK.search(text):
+        if b"=" in text and (_SOFT_BREAK.search(text) or _QP_CODE.search(text)):
             yield binascii.a2b_qp(_ANY_FOLDING.sub(b"", _SOFT_BREAK.sub(b"", text)))
+        if b"\\'" in text and _RTF_CODE.search(text):
+            yield _RTF_CODE.sub(lambda match: bytes([int(match.group(1), 16)]), _ANY_FOLDING.sub(b"", text))
 
 
 def _header_word(match: re.Match) -> str:
@@ -476,7 +504,7 @@ def is_office(filename: str, content: bytes) -> bool:
 
 
 def safe_filename(filename: str, fallback: str) -> str:
-    name = re.split(r"[\/]", filename or "")[-1]
+    name = re.sub(r"^[A-Za-z]:", "", re.split(r"[\\/]", filename or "")[-1])
     name = "".join(ch for ch in name if ch.isprintable()).strip().strip(".")
     return name[:MAX_FILENAME_LENGTH] or fallback
 
@@ -734,6 +762,8 @@ class Scrubber:
         for magic, opener, trailer in COMPRESSED_FORMATS:
             if value.startswith(magic) and self._inspect_compressed(value, magic, opener, trailer, budget, depth):
                 return True
+        if PNG_MAGIC in value and self._inspect_png(value, budget, depth):
+            return True
         if _mime_head(value):
             found = self._inspect_mime(value, budget, depth)
             if found is not None:
@@ -782,6 +812,22 @@ class Scrubber:
         inflated = output[0] if len(output) == 1 else b"".join(output)
         output.clear()
         return bool(inflated) and self._inspect(inflated, budget, depth + 1)
+
+    def _inspect_png(self, value: bytes, budget: list[int], depth: int) -> bool:
+        for match in _PNG_TEXT.finditer(value):
+            size = int.from_bytes(value[max(match.start() - 4, 0):match.start()])
+            name, _, content = value[match.end():match.end() + size].partition(b"\x00")
+            if match.group(0) == b"iTXt":
+                if content[:1] != b"\x01":
+                    continue
+                content = content[2:].partition(b"\x00")[2].partition(b"\x00")[2]
+            else:
+                content = content[1:]
+            budget[0] -= ENCODED_RUN_COST
+            text = _inflated(content, max(budget[0], 0) + 1)
+            if text and self._inspect(text, budget, depth + 1, whole=False):
+                return True
+        return False
 
     def _inspect_encoded(self, value: bytes, budget: list[int], depth: int) -> bool:
         text = value.replace(b"\x00", b"") if b"\x00" in value[:4096] else value
@@ -853,9 +899,10 @@ class Scrubber:
         for candidate in sources + decoded[len(sources) - 1:]:
             pdf_text.charge(candidate, budget)
             available = self._mapped[0]
-            cmap = pdf_text.parse_cmap(candidate, budget, self._mapped)
-            if cmap is not None:
-                if cmaps.setdefault(pdf_text.mark(cmap), cmap) is not cmap:
+            found = pdf_text.parse_cmap(candidate, budget, self._mapped)
+            if found:
+                known = [cmaps.setdefault(pdf_text.mark(cmap), cmap) is not cmap for cmap in found]
+                if all(known):
                     self._mapped[0] = available
                 continue
             codes = pdf_text.shown_codes(candidate, _pdf_literal)
@@ -935,7 +982,7 @@ class Scrubber:
             return None
         local = [LIGHT_INSPECTED_BYTES]
         self._mapped = [LIGHT_MAPPED_CODES]
-        with LIGHT_INSPECTIONS, _memory(LIGHT_MEMORY_BYTES):
+        with _light_inspection(), _memory(LIGHT_MEMORY_BYTES):
             try:
                 verdict = REVEALS if self._inspect(value, local) else None
             except _Opaque:

@@ -13,13 +13,13 @@ depends_on: Union[str, Sequence[str], None] = None
 
 def upgrade() -> None:
     from app.core.envelope import forget
-    from app.services.reencryption_service import convert, remaining
+    from app.services.reencryption_service import CLEAR_ACCEPTED, convert, remaining
 
     op.alter_column("keys", "pgp_fingerprint", type_=sa.Text(), existing_type=sa.String(length=64), existing_nullable=True)
     db = Session(bind=op.get_bind(), join_transaction_mode="create_savepoint")
     try:
-        convert(db)
-        if remaining(db):
+        convert(db, CLEAR_ACCEPTED)
+        if remaining(db, CLEAR_ACCEPTED):
             raise RuntimeError("Des données n'ont pas pu être converties à une clé par compte.")
         db.commit()
     finally:

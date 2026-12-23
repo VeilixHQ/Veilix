@@ -3,12 +3,14 @@ from typing import Optional
 
 from pydantic import BaseModel, EmailStr, Field
 
+from app.schemas.base import RequestModel
 
-class AddDomainRequest(BaseModel):
+
+class AddDomainRequest(RequestModel):
     domain: str = Field(min_length=3, max_length=253)
 
 
-class CatchAllRequest(BaseModel):
+class CatchAllRequest(RequestModel):
     enabled: bool
     destination_email: Optional[EmailStr] = None
 

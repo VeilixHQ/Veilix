@@ -73,7 +73,7 @@ def remember(db: Session, key_id: int, source_hmac: str, target_hmac: str, alias
 
 
 def _enforce_limit(db: Session, key_id: int, now: datetime) -> None:
-    moves = db.query(AliasMove.id).filter(AliasMove.key_id == key_id)
+    moves = db.query(AliasMove.id).filter(AliasMove.key_id == key_id, AliasMove.key_renewed.is_(False))
     for limit, window in ((MOVES_PER_HOUR, timedelta(hours=1)), (MOVES_PER_DAY, timedelta(days=1))):
         if moves.filter(AliasMove.created_at > now - window).count() >= limit:
             db.rollback()
@@ -84,12 +84,18 @@ def _verified_at(db: Session, key_id: int, email_hmac: str) -> datetime | None:
     return db.query(DestinationVerification.verified_at).filter(DestinationVerification.key_id == key_id, DestinationVerification.email_hmac == email_hmac).scalar()
 
 
-def source_may_undo(db: Session, move: AliasMove) -> bool:
+def settled(db: Session, move: AliasMove, arbiter: bool) -> bool:
+    undone = db.query(AliasMove.id).filter(AliasMove.key_id == move.key_id, AliasMove.source_hmac == move.source_hmac, AliasMove.undone_at.is_not(None), AliasMove.expires_at > _now())
+    if not arbiter:
+        undone = undone.filter(AliasMove.key_renewed.is_(True))
+    return undone.first() is not None
+
+
+def source_may_undo(db: Session, move: AliasMove, arbiter: bool) -> bool:
     target = _verified_at(db, move.key_id, move.target_hmac)
     if move.source_verified_at is None or (target is not None and target < move.source_verified_at):
         return False
-    undone = db.query(AliasMove.id).filter(AliasMove.key_id == move.key_id, AliasMove.source_hmac == move.source_hmac, AliasMove.undone_at.is_not(None), AliasMove.expires_at > _now())
-    return undone.first() is None and _source_items(db, move) != ([], [])
+    return not settled(db, move, arbiter) and _source_items(db, move) != ([], [])
 
 
 def _items(db: Session, move: AliasMove) -> tuple[list[int], list[int]]:

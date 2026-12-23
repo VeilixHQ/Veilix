@@ -59,6 +59,12 @@ def test_cle_locale_refusee_en_production_quand_le_fournisseur_est_distant(monke
         kek.unwrap(enveloppee)
 
 
+@pytest.fixture
+def anciens_formats(monkeypatch):
+    monkeypatch.setattr(config, "ENCRYPTION_BOUND_ONLY", False)
+
+
+@pytest.mark.usefixtures("anciens_formats")
 def test_cle_locale_relue_hors_production(monkeypatch):
     dek = os.urandom(32)
     enveloppee = kek.wrap(dek, "local")
@@ -131,6 +137,7 @@ def test_reponse_illisible_du_gestionnaire_renvoie_503(client, db, scaleway, mon
     assert "alice" not in reponse.text
 
 
+@pytest.mark.usefixtures("anciens_formats")
 def test_reponse_valide_toujours_acceptee(scaleway):
     dek = os.urandom(32)
     enveloppee = kek.wrap(dek, "scaleway")
@@ -169,6 +176,7 @@ def test_le_client_du_gestionnaire_de_cles_est_partage_et_garde_la_connexion():
     assert premier._transport._pool._keepalive_expiry == kek.KEEPALIVE_SECONDS
 
 
+@pytest.mark.usefixtures("anciens_formats")
 def test_connexion_fermee_par_le_gestionnaire_retentee_une_fois(monkeypatch, scaleway):
     perimee = ConnexionPerimee(httpx.RemoteProtocolError("Server disconnected without sending a response."))
     monkeypatch.setattr(kek, "_http", lambda: perimee)
@@ -176,6 +184,7 @@ def test_connexion_fermee_par_le_gestionnaire_retentee_une_fois(monkeypatch, sca
     assert perimee.appels == 2
 
 
+@pytest.mark.usefixtures("anciens_formats")
 def test_delai_depasse_chez_le_gestionnaire_non_retente(monkeypatch, scaleway):
     lent = ConnexionPerimee(httpx.ReadTimeout("délai dépassé"))
     monkeypatch.setattr(kek, "_http", lambda: lent)

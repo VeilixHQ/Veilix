@@ -36,10 +36,13 @@ ACCOUNT_SCOPES = {
     "protection": "key",
     "account-notice": "key",
     "dest-confirm-key": "key",
+    "key-rotate-account": "key",
+    "reply-signature-notice": "key",
+    "complaint-notice": "key",
     "catch-all-sender-day": "domain",
     "catch-all-domain-day": "domain",
 }
-ADDRESS_SCOPES = ("direct-send-origin", "direct-first-origin")
+ADDRESS_SCOPES = ("direct-send-origin", "direct-first-origin", "direct-signed-domain")
 
 _START = "CASE WHEN :grain > 0 THEN to_timestamp(floor(extract(epoch FROM now()) / NULLIF(:grain, 0)) * :grain) ELSE now() END"
 _EXPIRED = "rate_limits.window_start <= now() - make_interval(secs => :window)"
@@ -66,6 +69,7 @@ _RELEASE = text(
 )
 _PURGE = text("DELETE FROM rate_limits WHERE expires_at < now() OR window_start < now() - make_interval(secs => :age)")
 _FORGET = text("DELETE FROM rate_limits WHERE owner_hash = ANY(:owners)")
+_SETTLE = text("DELETE FROM rate_limits WHERE bucket = :bucket")
 _PEEK = text(
     "SELECT hits FROM rate_limits WHERE bucket = :bucket AND window_start > now() - make_interval(secs => :window)"
 )
@@ -104,6 +108,8 @@ def forget_owners(owners: list[str]) -> int:
 
 
 def _params(scope: str, identifier: str, window_seconds: int) -> dict:
+    if window_seconds > PURGE_AFTER_SECONDS:
+        raise ValueError(f"Fenêtre plus longue que la conservation des compteurs : {scope}")
     return {"bucket": _bucket(scope, identifier), "window": window_seconds, "grain": _grain(scope, window_seconds), "owner": _owner(scope, identifier)}
 
 
@@ -139,6 +145,11 @@ def release(reservations) -> None:
     with side_engine.begin() as conn:
         for bucket, window_start in taken:
             conn.execute(_RELEASE, {"bucket": bucket, "window_start": window_start})
+
+
+def settle(reservation) -> None:
+    with side_engine.begin() as conn:
+        conn.execute(_SETTLE, {"bucket": reservation[0]})
 
 
 def purge_expired() -> int:

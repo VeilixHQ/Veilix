@@ -221,6 +221,13 @@ def unseal_service(db: Session, purpose: str, value: str) -> str:
     return _decrypt(SERVICE_PREFIX, dek, _service_aad(purpose), value)
 
 
+def unseal_service_for(db: Session, purpose: str, value: str, belongs) -> str:
+    plain = unseal_service(db, purpose, value)
+    if not belongs(plain):
+        raise HTTPException(status_code=500, detail="Erreur de déchiffrement — valeur d'une autre ligne.")
+    return plain
+
+
 def seal_service_bytes(db: Session, purpose: str, data: bytes) -> bytes:
     nonce = os.urandom(NONCE_BYTES)
     return nonce + AESGCM(_service_dek(db, create=True)).encrypt(nonce, data, _service_aad(purpose))

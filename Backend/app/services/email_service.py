@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 
 from app.core import config
 from app.core.config import TRUSTPILOT_REVIEW_URL
@@ -334,6 +334,21 @@ def send_pgp_paused(to_email: str, pricing_url: str) -> None:
     ))
 
 
+def send_pgp_expiry(to_email: str, expiration: datetime, settings_url: str) -> None:
+    expired = expiration <= datetime.now(timezone.utc)
+    expires_at = expiration.astimezone(timezone.utc).replace(tzinfo=None)
+    french = "a expiré" if expired else "expire bientôt"
+    english = "has expired" if expired else "expires soon"
+    _send_text(to_email, f"Votre clé OpenPGP {french} / Your OpenPGP key {english}", _bilingual(
+        f"La clé OpenPGP qui chiffre les messages de vos alias {french} (date d'expiration : {date_fr(expires_at)}). "
+        "Vos messages restent chiffrés avec elle, et votre logiciel de messagerie peut continuer à les ouvrir.\n\n"
+        f"Prolongez cette clé ou créez-en une nouvelle, puis enregistrez-la dans vos paramètres :\n{settings_url}",
+        f"The OpenPGP key that encrypts your aliases' messages {english} (expiry date: {date_en(expires_at)}). "
+        "Your messages are still encrypted with it, and your mail software can still open them.\n\n"
+        f"Extend this key or create a new one, then save it in your settings:\n{settings_url}",
+    ))
+
+
 def send_payment_required(to_email: str, pricing_url: str, free_days: int) -> None:
     _send_text(to_email, "Veilix est lancé : ajoutez votre carte pour garder votre accès", _bilingual(
         "Veilix est officiellement lancé. Comme annoncé à la fin de la bêta privée, votre Pack de lancement continue "
@@ -588,9 +603,12 @@ def send_key_rotated(to_email: str, rotated_at: datetime) -> None:
 ALIASES_MOVED_SUBJECT = "Vos alias Veilix changent de boîte / Your Veilix aliases moved to another inbox"
 
 
-def send_aliases_moved(to_email: str, moved_at: datetime, source: str, target: str, count: int, undo_url: str | None = None) -> None:
+def send_aliases_moved(to_email: str, moved_at: datetime, source: str, target: str, count: int, undo_url: str | None = None, catch_all: bool = False) -> None:
     french = f"{count} alias de votre compte Veilix ont été déplacés" if count > 1 else "Un alias de votre compte Veilix a été déplacé"
     english = f"{count} aliases of your Veilix account were moved" if count > 1 else "One alias of your Veilix account was moved"
+    if catch_all:
+        french = "La réception de toutes les adresses d'un de vos domaines Veilix a été déplacée"
+        english = "The catch-all of one of your Veilix domains was moved"
     undo_fr = f"Pour annuler et tout remettre dans la boîte {source}, ouvrez ce lien, valable 7 jours :\n{undo_url}\n\n" if undo_url else ""
     undo_en = f"To undo this and move everything back to the inbox {source}, open this link, valid for 7 days:\n{undo_url}\n\n" if undo_url else ""
     _send_text(to_email, ALIASES_MOVED_SUBJECT, _bilingual(
@@ -615,8 +633,8 @@ MOVE_UNDONE_SUBJECT = "Déplacement d'alias annulé / Alias move undone"
 
 
 def send_move_undone(to_email: str, undone_at: datetime, destination: str, count: int, final: bool = False) -> None:
-    again_fr = f" Si vous les déplacez de nouveau dans les 7 jours, la boîte {destination} ne pourra plus annuler : seule votre adresse de contact le pourra." if final else ""
-    again_en = f" If you move them again within 7 days, the inbox {destination} can no longer undo it: only your contact address can." if final else ""
+    again_fr = f" Si vous les déplacez de nouveau dans les 7 jours, la boîte {destination} ne pourra plus annuler : seule votre adresse de contact le pourra." if final else f" Pour que la boîte {destination} ne puisse plus annuler, renouvelez d'abord votre clé dans Paramètres, Sécurité et accès, puis déplacez vos alias de nouveau."
+    again_en = f" If you move them again within 7 days, the inbox {destination} can no longer undo it: only your contact address can." if final else f" To prevent the inbox {destination} from undoing it again, first renew your key in Settings, Security and access, then move your aliases again."
     french = f"{count} alias de votre compte Veilix sont revenus" if count > 1 else "Un alias de votre compte Veilix est revenu"
     english = f"{count} aliases of your Veilix account are back" if count > 1 else "One alias of your Veilix account is back"
     _send_text(to_email, MOVE_UNDONE_SUBJECT, _bilingual(
@@ -634,6 +652,7 @@ ACCESS_ADDED = {
     "file": ("Un fichier de récupération a été créé pour votre compte Veilix", "A recovery file was created for your Veilix account"),
     "api": ("Une clé d'API a été créée pour votre compte Veilix", "An API key was created for your Veilix account"),
     "export": ("Les données de votre compte Veilix ont été exportées", "The data of your Veilix account was exported"),
+    "alias": ("Un alias supprimé d'un de vos domaines Veilix a été créé de nouveau", "A deleted alias of one of your Veilix domains was created again"),
 }
 
 

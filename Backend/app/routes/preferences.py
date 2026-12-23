@@ -9,12 +9,13 @@ from app.core.rate_limit import enforce_daily_limit, enforce_protection_limit
 from app.core.security import get_current_key, get_current_key_id_str, require_key_header
 from app.db.session import get_db
 from app.models.key import Key
+from app.schemas.base import RequestModel
 from app.services import api_token_service, digest_service, notice_service
 
 router = APIRouter(tags=["Preferences"])
 
 
-class PreferencesRequest(BaseModel):
+class PreferencesRequest(RequestModel):
     leak_alerts: Optional[bool] = None
     weekly_digest: Optional[bool] = None
     receive_suspected_spam: Optional[bool] = None
@@ -27,7 +28,7 @@ class PreferencesResponse(BaseModel):
     digest_sent_at: Optional[datetime] = None
 
 
-class CreateTokenRequest(BaseModel):
+class CreateTokenRequest(RequestModel):
     name: str = Field(min_length=1, max_length=64)
     expires_in_days: Literal[30, 90, 365] = api_token_service.DEFAULT_LIFETIME_DAYS
 

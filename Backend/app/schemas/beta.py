@@ -3,10 +3,12 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, EmailStr, Field
 
+from app.schemas.base import RequestModel
+
 FEATURES = Literal["creation", "transfert", "reponse", "desactivation", "suppression", "tags", "tableau_de_bord"]
 
 
-class SignupRequest(BaseModel):
+class SignupRequest(RequestModel):
     email: EmailStr
     consent: bool
     invitation: Optional[str] = Field(default=None, max_length=128)
@@ -30,7 +32,7 @@ class BetaPublicStatus(BaseModel):
     signup_open: bool = False
 
 
-class FeedbackRequest(BaseModel):
+class FeedbackRequest(RequestModel):
     features_tried: list[FEATURES] = Field(default_factory=list, max_length=7)
     alias_lifecycle: Literal["oui", "partiel", "non"]
     forwarding_ok: Literal["oui", "partiel", "non", "pas_teste"]

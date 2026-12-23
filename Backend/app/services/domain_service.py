@@ -14,12 +14,13 @@ from sqlalchemy.orm import Session, object_session
 
 from app.core import config
 from app.core.encryption import hash_email
-from app.core.envelope import CATCH_ALL_DESTINATION, contact_of, seal, seal_service, unseal, unseal_service
+from app.core.envelope import CATCH_ALL_DESTINATION, contact_of, seal, seal_service, unseal, unseal_service_for
 from app.models.alias import Alias
+from app.models.alias_move import AliasMove
 from app.models.custom_domain import CustomDomain
 from app.models.key import Key
 from app.plans import get_effective_plan, has_pack_features
-from app.services import dkim_service, email_service
+from app.services import dkim_service, email_service, move_service, trace_service
 from app.services.key_service import lock_account
 
 logger = logging.getLogger("veilix.domains")
@@ -219,7 +220,10 @@ def _release_previous_claims(db: Session, domain: CustomDomain) -> None:
         CustomDomain.key_id != domain.key_id,
         CustomDomain.verified_at.is_(None),
     )
-    released = db.query(Alias).filter(Alias.domain_id.in_(previous.scalar_subquery())).delete(synchronize_session=False)
+    aliases = db.query(Alias.id, Alias.alias_email).filter(Alias.domain_id.in_(previous.scalar_subquery())).all()
+    if aliases:
+        trace_service.forget_aliases(db, aliases)
+    released = db.query(Alias).filter(Alias.id.in_([alias.id for alias in aliases])).delete(synchronize_session=False)
     db.commit()
     if released:
         logger.info("Adresses d'une ancienne réclamation libérées : %d.", released)
@@ -304,13 +308,13 @@ def _purge_stale_claims(db: Session, now: datetime) -> None:
     db.commit()
 
 
-def configure_catch_all(db: Session, key: Key, domain_id: int, enabled: bool, destination: str | None) -> CustomDomain:
+def configure_catch_all(db: Session, key: Key, domain_id: int, enabled: bool, destination: str | None) -> tuple[CustomDomain, AliasMove | None, str | None]:
     _require_pack(key)
     domain = get_domain(db, key, domain_id)
     if not enabled:
         domain.catch_all = False
         db.commit()
-        return domain
+        return domain, None, None
     _require_enabled()
     if domain.verified_at is None:
         raise HTTPException(status_code=409, detail="DOMAIN_NOT_VERIFIED")
@@ -322,6 +326,10 @@ def configure_catch_all(db: Session, key: Key, domain_id: int, enabled: bool, de
     if not known:
         raise HTTPException(status_code=400, detail="CATCH_ALL_DESTINATION_UNKNOWN")
     lock_account(db, key.id)
+    db.refresh(domain)
+    previous, move = catch_all_destination(domain), None
+    if previous and domain.catch_all_destination_hmac != email_hmac:
+        move = move_service.remember(db, key.id, domain.catch_all_destination_hmac, email_hmac, [], [domain.id])
     encrypted, version = seal(db, key.id, clean, CATCH_ALL_DESTINATION)
     domain.catch_all = True
     domain.catch_all_destination = encrypted
@@ -329,7 +337,7 @@ def configure_catch_all(db: Session, key: Key, domain_id: int, enabled: bool, de
     domain.catch_all_key_version = version
     db.commit()
     db.refresh(domain)
-    return domain
+    return domain, move, previous
 
 
 def catch_all_destination(domain: CustomDomain) -> str | None:
@@ -342,6 +350,7 @@ def remove_domain(db: Session, key: Key, domain_id: int) -> None:
     domain = get_domain(db, key, domain_id)
     if db.query(Alias.id).filter(Alias.domain_id == domain.id).first():
         raise HTTPException(status_code=409, detail="DOMAIN_IN_USE")
+    trace_service.forget_domain(domain)
     db.delete(domain)
     db.commit()
 
@@ -380,4 +389,5 @@ def signer_for(db: Session, alias: Alias) -> dkim_service.Signer | None:
     domain = db.get(CustomDomain, alias.domain_id)
     if domain is None or domain.verified_at is None or not domain.dkim_private_key:
         return None
-    return dkim_service.Signer(domain.domain, domain.dkim_selector, unseal_service(db, DKIM_PURPOSE, domain.dkim_private_key))
+    private_key = unseal_service_for(db, DKIM_PURPOSE, domain.dkim_private_key, lambda value: dkim_service.public_value(value) == domain.dkim_public_key)
+    return dkim_service.Signer(domain.domain, domain.dkim_selector, private_key)

@@ -2,7 +2,9 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field, StrictBool
 from typing import Optional
 from datetime import datetime
 
-class CreateAliasRequest(BaseModel):
+from app.schemas.base import RequestModel
+
+class CreateAliasRequest(RequestModel):
     destination_email: Optional[EmailStr] = None
     destination_id: Optional[str] = Field(default=None, max_length=128)
     label: Optional[str] = Field(default=None, max_length=64)
@@ -25,13 +27,13 @@ class AliasResponse(BaseModel):
     leak_detected_at: Optional[datetime] = None
     confirmation_sent: Optional[bool] = None
 
-class UpdateAliasRequest(BaseModel):
+class UpdateAliasRequest(RequestModel):
     label: Optional[str] = Field(default=None, max_length=64)
 
-class MoveAliasRequest(BaseModel):
+class MoveAliasRequest(RequestModel):
     destination_id: str = Field(min_length=1, max_length=128)
 
-class BlockSenderRequest(BaseModel):
+class BlockSenderRequest(RequestModel):
     sender: str = Field(min_length=3, max_length=320)
 
 class BlockedSenderResponse(BaseModel):

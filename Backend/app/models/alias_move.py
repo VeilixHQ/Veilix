@@ -1,4 +1,4 @@
-from sqlalchemy import Column, DateTime, ForeignKey, Integer, String
+from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, String, false
 
 from app.db.base import Base
 
@@ -14,6 +14,7 @@ class AliasMove(Base):
     created_at = Column(DateTime, nullable=False)
     expires_at = Column(DateTime, nullable=False, index=True)
     undone_at = Column(DateTime, nullable=True)
+    key_renewed = Column(Boolean, default=False, server_default=false(), nullable=False)
 
 
 class AliasMoveItem(Base):
