@@ -125,7 +125,8 @@ def test_caddy_recoit_les_corps_en_entier_avant_de_joindre_l_api():
     for bloc in (_bloc_caddy(caddyfile, "(api_routes)"), _bloc_caddy(staging, "handle_path /api/*")):
         proxy = _bloc_caddy(bloc, "reverse_proxy 127.0.0.1:" + ("{args[0]}" if "{args[0]}" in bloc else "8001"))
         assert re.search(r"^\s*request_buffers 512KiB$", proxy, re.M)
-    assert re.search(r"^\s*protocols h1 h2$", _bloc_caddy(caddyfile, "servers"), re.M)
+    assert re.search(r"^\s*protocols \{\$EDGE_PROTOCOLS:h1 h2\}$", caddyfile, re.M)
+    assert re.search(r"^\s*max_header_size 16KB$", caddyfile, re.M)
     tailles = re.findall(r"max_size (\w+)", _bloc_caddy(caddyfile, "(body_limit)"))
     assert tailles == ["256KiB", "512KiB"]
 
@@ -136,7 +137,7 @@ def test_l_api_ne_partage_pas_une_connexion_entre_de_nombreuses_requetes():
     assert re.search(r"^\s*strict_sni_host on$", _bloc_caddy(caddyfile, "servers"), re.M)
     assert "import api 8000" in (DEPLOY / "edge" / "sites" / "prod.caddy").read_text()
     assert not re.search(r"^\s*encode\b", caddyfile, re.M)
-    assert "GOMEMLIMIT=${GOMEMLIMIT_CADDY:-900MiB}" in (DEPLOY / "edge" / "compose.yml").read_text()
+    assert "GOMEMLIMIT=${GOMEMLIMIT_CADDY:-400MiB}" in (DEPLOY / "edge" / "compose.yml").read_text()
 
 
 def test_le_site_borne_les_corps_et_l_api_filtre_l_administration():
@@ -249,14 +250,27 @@ def test_la_mise_a_jour_ne_tire_que_du_code_verifie():
     assert 'rev-list "$current..$target"' in script
 
 
-def test_la_memoire_de_caddy_couvre_les_connexions_admises_par_adresse():
+def test_la_memoire_de_caddy_couvre_les_connexions_http1_admises_par_adresse():
     pare_feu = (DEPLOY / "host" / "firewall.nft").read_text()
     compose = (DEPLOY / "edge" / "compose.yml").read_text()
     limites = {int(valeur) for valeur in re.findall(r"ct count over (\d+)", pare_feu)}
-    memoire = int(re.search(r"mem_limit: \$\{MEM_CADDY:-(\d+)g\}", compose).group(1)) * 1024
+    memoire = int(re.search(r"mem_limit: \$\{MEM_CADDY:-(\d+)m\}", compose).group(1))
     assert len(limites) == 1
-    assert limites.pop() * 250 * 55 / 1024 < memoire
+    assert limites.pop() * (0.15 + 0.5) < memoire
     assert int(re.search(r"GOMEMLIMIT_CADDY:-(\d+)MiB", compose).group(1)) < memoire
+
+
+def test_http2_est_coupe_au_demarrage_quand_le_temoin_existe():
+    compose = (DEPLOY / "edge" / "compose.yml").read_text()
+    demarrage = (DEPLOY / "edge" / "demarrer.sh").read_text()
+    bordure = (DEPLOY / "host" / "bordure.sh").read_text()
+    service = (DEPLOY / "host" / "veilix-bordure.service").read_text()
+    assert 'command: ["sh", "/etc/caddy/demarrer.sh"]' in compose
+    assert "- /var/lib/veilix-bordure:/etc/caddy/bordure:ro\n" in compose
+    assert "- ./demarrer.sh:/etc/caddy/demarrer.sh:ro\n" in compose
+    assert "[ -e /etc/caddy/bordure/http1 ]" in demarrage and "export EDGE_PROTOCOLS=h1\n" in demarrage
+    assert 'etat="${VEILIX_BORDURE_ETAT:-/var/lib/veilix-bordure}"' in bordure and 'temoin="$etat/http1"' in bordure
+    assert "ExecStart=/usr/local/sbin/veilix-bordure surveiller\n" in service and "Restart=always\n" in service
 
 
 def test_une_variable_vide_de_caddy_reprend_sa_valeur_fermee():
