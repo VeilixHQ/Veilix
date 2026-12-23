@@ -4,6 +4,7 @@ import { ApiError, CustomDomain, addDomain, deleteDomain, getAccount, getAliases
 import { FT, errorMessage } from '@/lib/translations-features'
 import type { Lang } from '@/lib/translations'
 import { CopyButton, PackUpsell, isPack } from './shared'
+import { LoadFailed } from './LoadFailed'
 import { Button, DeleteButton, Notice, Status } from '@/components/ui'
 import { useConfirm } from '@/components/app/Confirm'
 import { APP } from '@/lib/translations-app'
@@ -13,6 +14,8 @@ type Notify = (message: string, type: 'success' | 'error' | 'info') => void
 export function DomainsPanel({ lang, plan, onToast }: { lang: Lang; plan: string; onToast: Notify }) {
   const t = FT[lang].settings
   const [domains, setDomains] = useState<CustomDomain[] | null>(null)
+  const [failed, setFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
   const [destinations, setDestinations] = useState<string[]>([])
   const [name, setName] = useState('')
   const [busy, setBusy] = useState<string | null>(null)
@@ -32,15 +35,29 @@ export function DomainsPanel({ lang, plan, onToast }: { lang: Lang; plan: string
       if (!alive) return
       const enabled = Boolean(account.custom_domains_available)
       setAvailable(enabled)
-      if (enabled) getDomains().then(list => { if (alive) setDomains(list) }).catch(() => { if (alive) setDomains([]) })
-    }).catch(() => { if (alive) setAvailable(false) })
+      if (enabled) getDomains().then(list => { if (alive) setDomains(list) }).catch(() => { if (alive) setFailed(true) })
+    }).catch(() => { if (alive) setFailed(true) })
     getAliases().then((list: { destination_email: string }[]) => {
       if (alive && Array.isArray(list)) setDestinations(Array.from(new Set(list.map(a => a.destination_email))))
     }).catch(() => {})
     return () => { alive = false }
-  }, [plan])
+  }, [plan, attempt])
+
+  function retry() {
+    setFailed(false)
+    setAttempt(count => count + 1)
+  }
 
   if (!isPack(plan)) return <PackUpsell lang={lang} title={t.domainsTitle} desc={t.domainsDesc} />
+
+  if (failed) {
+    return (
+      <div className="ui-panel">
+        <h2 className="ui-h3 set-title set-title--spaced">{t.domainsTitle}</h2>
+        <LoadFailed lang={lang} onRetry={retry} />
+      </div>
+    )
+  }
 
   if (available === null) return <p role="status" className="set-muted">{t.loading}</p>
 

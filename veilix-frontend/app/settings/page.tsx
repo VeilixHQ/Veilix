@@ -1,8 +1,9 @@
 'use client'
-import { useState, useEffect, useSyncExternalStore } from 'react'
+import { useRef, useState, useEffect, useSyncExternalStore } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { DeviceMode, getDeviceMode, getIdentity, setDeviceMode } from '@/lib/crypto'
+import { DeviceMode, getDeviceMode, getIdentity, onDeviceModeChange, onIdentityChange, sessionHeld, setDeviceMode } from '@/lib/crypto'
+import { clearCopiedSecretBeforeReload } from '@/lib/clipboard'
 import { isNetworkFailure, retryLater } from '@/lib/retry'
 import { Account, ApiError, BillingStatus, billing, exportAccount, getAccount } from '@/lib/api'
 import { SiteNav } from '@/components/landing/SiteNav'
@@ -29,6 +30,7 @@ import { KeyRotationPanel } from '@/components/settings/KeyRotationPanel'
 import { DomainsPanel } from '@/components/settings/DomainsPanel'
 import { MailboxesPanel } from '@/components/settings/MailboxesPanel'
 import { Container, CopyButton, Spinner } from '@/components/ui'
+import { useConfirm } from '@/components/app/Confirm'
 import '@/components/app/app.css'
 import { DeleteAccount } from '@/components/BetaPanel'
 import { usePageRestored } from '@/hooks/usePageRestored'
@@ -37,6 +39,8 @@ import { parseServerDate } from '@/lib/dates'
 type TabType = 'boites' | 'securite' | 'abonnement' | 'donnees'
 
 const TABS: TabType[] = ['boites', 'securite', 'abonnement', 'donnees']
+
+const HELD_RECHECK_MS = 500
 
 const ACTIVE_STATUSES = ['trialing', 'active', 'past_due']
 
@@ -67,6 +71,7 @@ export default function SettingsPage() {
   const initialTab = useSyncExternalStore(subscribeNothing, readTab, () => 'boites' as TabType)
   const [chosenTab, setChosenTab] = useState<TabType | null>(null)
   const activeTab = chosenTab ?? initialTab
+  const pageLifetime = useRef(new AbortController())
   const [keyId, setKeyId] = useState<string | null>(null)
   const [account, setAccount] = useState<Account | null>(null)
   const [billingStatus, setBillingStatus] = useState<BillingStatus | null>(null)
@@ -75,6 +80,7 @@ export default function SettingsPage() {
   const [exporting, setExporting] = useState(false)
   const [device, setDevice] = useState<DeviceMode>('personal')
   const [showKey, setShowKey] = useState(false)
+  const [confirm, confirmation] = useConfirm(lang)
   const [recoveryVersion, setRecoveryVersion] = useState(0)
   const { showWarning, countdown, stayConnected, sessionExpired, endReason } = useInactivityTimeout({
     shared: device === 'shared',
@@ -108,12 +114,41 @@ export default function SettingsPage() {
     }
   }, [router])
 
+  useEffect(() => {
+    const lifetime = new AbortController()
+    pageLifetime.current = lifetime
+    return () => lifetime.abort()
+  }, [])
+
+  useEffect(() => onDeviceModeChange(() => setDevice(getDeviceMode())), [])
+
+  useEffect(() => {
+    if (!keyId) return
+    let alive = true
+    const stopListening = onIdentityChange(async () => {
+      while (alive && sessionHeld()) await new Promise(resolve => setTimeout(resolve, HELD_RECHECK_MS))
+      const current = await getIdentity()
+      if (!alive || !current || current.keyId === keyId) return
+      setShowKey(false)
+      setKeyId(null)
+      const signal = pageLifetime.current.signal
+      await clearCopiedSecretBeforeReload(signal)
+      if (!signal.aborted) window.location.reload()
+    })
+    return () => {
+      alive = false
+      stopListening()
+    }
+  }, [keyId])
+
   function selectTab(id: TabType) {
     setChosenTab(id)
     window.history.replaceState(null, '', `/settings?onglet=${id}`)
   }
 
   async function handleExport() {
+    const ask = APP[lang].confirm.sharedExport
+    if (getDeviceMode() === 'shared' && !(await confirm({ title: ask.title, description: ask.text, confirmLabel: ask.action, action: 'download' }))) return
     setExporting(true)
     try {
       const data = await exportAccount()
@@ -158,7 +193,13 @@ export default function SettingsPage() {
   }
 
   async function changeDevice(mode: DeviceMode) {
-    await setDeviceMode(mode)
+    try {
+      await setDeviceMode(mode)
+    } catch {
+      setDevice(getDeviceMode())
+      showToast(text.deviceFailed, 'error')
+      return
+    }
     setDevice(mode)
     showToast(mode === 'shared' ? text.deviceShared : text.devicePersonal, 'success')
   }
@@ -211,7 +252,7 @@ export default function SettingsPage() {
           ))}
         </div>
 
-        <div id={`panel-${activeTab}`} role="tabpanel" aria-labelledby={`tab-${activeTab}`} className="settings-body">
+        <div id={`panel-${activeTab}`} role="tabpanel" tabIndex={-1} aria-labelledby={`tab-${activeTab}`} className="settings-body">
           {activeTab === 'boites' && (
             <>
               <MailboxesPanel limit={account?.destination_limit} onToast={showToast} lang={lang} />
@@ -307,6 +348,7 @@ export default function SettingsPage() {
         </Container>
       </main>
       <SiteFooter t={t} compact />
+      {confirmation}
 
       {showKey && (
         <Modal

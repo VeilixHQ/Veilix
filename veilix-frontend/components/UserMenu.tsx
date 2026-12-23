@@ -1,48 +1,93 @@
 'use client'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { CircleHelp, Inbox, LogOut, Settings, UserRound } from 'lucide-react'
-import { forgetIdentity } from '@/lib/crypto'
+import { forgetIdentity, getDeviceMode } from '@/lib/crypto'
 import { clearCopiedSecret } from '@/lib/clipboard'
 import { getRecoveryMethods } from '@/lib/api'
-import { Modal } from '@/components/Modal'
-import { Button, ButtonLink, Popover } from '@/components/ui'
+import { Button, ButtonLink, Dialog, Popover } from '@/components/ui'
 import { APP } from '@/lib/translations-app'
 import type { Lang } from '@/lib/translations'
+
+const RECOVERY_CHECK_MS = 3000
+const ERASE_LIMIT_MS = 3000
+const DOUBLE_CLICK_MS = 500
+
+type LogoutState = 'checking' | 'none' | 'unknown' | 'leaving' | 'failed'
 
 interface Props {
   plan: string
   lang?: Lang
 }
 
+function within<T>(work: Promise<T>, limitMs: number): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('timeout')), limitMs)
+    work.then(resolve, reject).finally(() => clearTimeout(timer))
+  })
+}
+
+function hasRecoveryMethod(): Promise<boolean | null> {
+  return within(getRecoveryMethods(), RECOVERY_CHECK_MS).then(methods => methods.length > 0, () => null)
+}
+
 export function UserMenu({ plan, lang = 'fr' }: Props) {
   const text = APP[lang].userMenu
   const router = useRouter()
-  const [warnRecovery, setWarnRecovery] = useState(false)
-  const [checking, setChecking] = useState(false)
+  const [state, setState] = useState<LogoutState | null>(null)
+  const request = useRef(0)
+  const settlingTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const [settling, setSettling] = useState(false)
+  const status = useRef<HTMLSpanElement>(null)
+  const opened = state !== null
+  const locked = state === 'checking' || state === 'leaving'
+
+  useEffect(() => {
+    if (opened) status.current?.focus()
+  }, [opened])
 
   async function logout() {
-    await clearCopiedSecret()
-    await forgetIdentity()
+    request.current += 1
+    setState('leaving')
+    const clearing = clearCopiedSecret()
+    try {
+      await within(forgetIdentity(), ERASE_LIMIT_MS)
+    } catch {
+      if (getDeviceMode() !== 'shared') {
+        setState('failed')
+        return
+      }
+    }
+    await within(clearing, ERASE_LIMIT_MS).catch(() => {})
     router.push('/')
   }
 
   async function requestLogout() {
-    setChecking(true)
-    try {
-      const methods = await getRecoveryMethods()
-      if (methods.length === 0) {
-        setWarnRecovery(true)
-        return
-      }
-      await logout()
-    } catch {
-      setWarnRecovery(true)
-    } finally {
-      setChecking(false)
-    }
+    const current = ++request.current
+    clearTimeout(settlingTimer.current)
+    setSettling(true)
+    settlingTimer.current = setTimeout(() => setSettling(false), DOUBLE_CLICK_MS)
+    setState('checking')
+    const protectedAccount = await hasRecoveryMethod()
+    if (current !== request.current) return
+    if (protectedAccount) await logout()
+    else setState(protectedAccount === null ? 'unknown' : 'none')
   }
+
+  function cancel() {
+    request.current += 1
+    setState(null)
+  }
+
+  const messages: Record<LogoutState, { title: string; description: string; button: string }> = {
+    checking: { title: text.logout, description: text.checking, button: text.logoutNow },
+    leaving: { title: text.logout, description: text.leaving, button: text.logoutNow },
+    none: { title: text.warnTitle, description: text.warnText, button: text.logoutAnyway },
+    unknown: { title: text.unknownTitle, description: text.unknownText, button: text.logoutNow },
+    failed: { title: text.failedTitle, description: text.failedText, button: APP[lang].common.retry },
+  }
+  const message = state && messages[state]
 
   return (
     <>
@@ -62,26 +107,31 @@ export function UserMenu({ plan, lang = 'fr' }: Props) {
             <Link href="/settings" role="menuitem" className="ui-menu-item" onClick={close}><Settings aria-hidden />{text.settings}</Link>
             <Link href="/faq" role="menuitem" className="ui-menu-item" onClick={close}><CircleHelp aria-hidden />{text.help}</Link>
             <div className="ui-menu-sep" />
-            <button type="button" role="menuitem" className="ui-menu-item ui-menu-item--danger" disabled={checking} onClick={() => { close(); requestLogout() }}>
+            <button type="button" role="menuitem" className="ui-menu-item ui-menu-item--danger" onClick={() => { close(); void requestLogout() }}>
               <LogOut aria-hidden />{text.logout}
             </button>
           </>
         )}
       </Popover>
-      {warnRecovery && (
-        <Modal
-          title={text.warnTitle}
-          tone="danger"
-          onClose={() => setWarnRecovery(false)}
+      {message && (
+        <Dialog
+          open
+          title={message.title}
+          tone={locked ? 'default' : 'danger'}
+          dismissible={!locked && !settling}
+          onClose={cancel}
           closeLabel={APP[lang].common.close}
-          description={text.warnText}
+          description={<span ref={status} role="status" tabIndex={-1}>{message.description}</span>}
           footer={(
             <>
-              <Button variant="danger" action="logout" onClick={logout}>{text.logoutAnyway}</Button>
-              <ButtonLink href="/settings?onglet=securite" action="add">{text.addRecovery}</ButtonLink>
+              {state === 'checking' && <Button variant="secondary" onClick={cancel}>{APP[lang].common.cancel}</Button>}
+              <Button variant="danger" action="logout" loading={state === 'leaving'} onClick={logout}>{message.button}</Button>
+              {state === 'none' && <ButtonLink href="/settings?onglet=securite" action="add">{text.addRecovery}</ButtonLink>}
             </>
           )}
-        />
+        >
+          {state === 'checking' && <p className="modal-text">{text.checkingWarning}</p>}
+        </Dialog>
       )}
     </>
   )

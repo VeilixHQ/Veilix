@@ -114,9 +114,9 @@ export const HOME = {
       play: 'Lancer l’animation',
       steps: [
         { who: 'Expéditeur', where: 'boutique.example', fact: 'Ne connaît que votre alias.', detail: '', checks: [] },
-        { who: 'Réception', where: 'Stalwart, Falkenstein', fact: 'Vérifie l’expéditeur, passe le message au relais, puis l’efface de sa file.', detail: 'Notre propre serveur de messagerie, hébergé chez Hetzner, sans prestataire extérieur. Il refuse les adresses qui n’existent pas et contrôle l’expéditeur (SPF, DKIM, DMARC) et le risque de spam.', checks: [] },
+        { who: 'Réception', where: 'Stalwart, Falkenstein', fact: 'Vérifie l’expéditeur, passe le message au relais, puis l’efface de sa file.', detail: 'Notre propre serveur de messagerie, hébergé chez Hetzner, sans prestataire extérieur. Il refuse les adresses qui n’existent pas et contrôle l’expéditeur (SPF, DKIM, DMARC) et le risque de spam, en interrogeant par DNS des listes de blocage tierces.', checks: [] },
         { who: 'Relais Veilix', where: 'Hetzner, Falkenstein', fact: 'Déchiffre votre adresse le temps de la remise, n’archive pas le contenu.', detail: '', checks: ['Retrouve l’alias et applique vos blocages', 'Applique les contrôles SPF, DKIM, DMARC et anti-spam', 'Chiffre le message en PGP si vous l’avez activé'] },
-        { who: 'Remise', where: 'Scaleway, Paris', fact: 'Remet la plupart des messages et garde un journal d’envoi\u00a0: expéditeur, destinataire, statut.', detail: 'Notre serveur remet lui-même les messages destinés à Outlook.com, Hotmail et Live, et ceux des alias de vos domaines personnalisés.', checks: [] },
+        { who: 'Remise', where: 'Scaleway, Paris', fact: 'Remet la plupart des messages et garde un journal d’envoi\u00a0: expéditeur, destinataire, statut.', detail: 'Notre serveur remet lui-même les messages destinés à Outlook.com, Hotmail et Live, et, pour vos domaines personnalisés, vos réponses et les messages d’expéditeurs non authentifiés.', checks: [] },
         { who: 'Votre boîte', where: 'camille@exemple.fr', fact: 'Votre vraie adresse n’a jamais été donnée au site.', detail: 'Gmail, Outlook, Proton… Le message s’affiche au nom de l’expéditeur, suivi de «\u00a0via Veilix\u00a0».', checks: [] },
       ],
       dropTitle: 'Jamais conservé',
@@ -280,9 +280,9 @@ export const HOME = {
       play: 'Play the animation',
       steps: [
         { who: 'Sender', where: 'shop.example', fact: 'Only knows your alias.', detail: '', checks: [] },
-        { who: 'Reception', where: 'Stalwart, Falkenstein', fact: 'Checks the sender, hands the message to the relay, then clears it from its queue.', detail: 'Our own mail server, hosted by Hetzner, with no outside provider. It refuses addresses that do not exist and checks the sender (SPF, DKIM, DMARC) and the spam risk.', checks: [] },
+        { who: 'Reception', where: 'Stalwart, Falkenstein', fact: 'Checks the sender, hands the message to the relay, then clears it from its queue.', detail: 'Our own mail server, hosted by Hetzner, with no outside provider. It refuses addresses that do not exist and checks the sender (SPF, DKIM, DMARC) and the spam risk, querying third-party blocklists over DNS.', checks: [] },
         { who: 'Veilix relay', where: 'Hetzner, Falkenstein', fact: 'Decrypts your address for delivery only, does not archive the content.', detail: '', checks: ['Finds the alias and applies your blocks', 'Applies the SPF, DKIM, DMARC and spam checks', 'Encrypts the message with PGP if enabled'] },
-        { who: 'Delivery', where: 'Scaleway, Paris', fact: 'Delivers most messages and keeps a sending log: sender, recipient, status.', detail: 'Our server delivers messages for Outlook.com, Hotmail and Live itself, as well as those of aliases on your custom domains.', checks: [] },
+        { who: 'Delivery', where: 'Scaleway, Paris', fact: 'Delivers most messages and keeps a sending log: sender, recipient, status.', detail: 'Our server delivers messages for Outlook.com, Hotmail and Live itself and, for your custom domains, your replies and messages from unauthenticated senders.', checks: [] },
         { who: 'Your inbox', where: 'camille@example.com', fact: 'Your real address was never given to the site.', detail: 'Gmail, Outlook, Proton… The message shows the sender’s name, followed by “via Veilix”.', checks: [] },
       ],
       dropTitle: 'Never kept',

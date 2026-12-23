@@ -40,3 +40,26 @@ test('un lien de confirmation expiré l’explique, en anglais aussi', async ({ 
   await page.getByRole('button', { name: 'Confirm my signup' }).click()
   await expect(page.getByRole('alert').filter({ hasText: 'This link is invalid or has expired.' })).toBeVisible()
 })
+
+for (const forme of ['#', '?']) {
+  test(`le jeton d’inscription est lu puis retiré de l’adresse (forme ${forme})`, async ({ page, api }) => {
+    await listeOuverte(page)
+    await page.goto(`/beta${forme}inscription=12.0123456789abcdef0123456789abcdef`)
+    await settle(page)
+    await expect(page.getByRole('button', { name: 'Confirmer mon inscription' })).toBeVisible()
+    await expect.poll(() => page.url()).not.toContain('0123456789abcdef')
+    expect(new URL(page.url()).pathname).toBe('/beta')
+    await page.getByRole('button', { name: 'Confirmer mon inscription' }).click()
+    await expect(page.getByText('Inscription confirmée')).toBeVisible()
+    expect(api.calls.find(c => c.path === '/launch/confirm')?.body).toEqual({ token: '12.0123456789abcdef0123456789abcdef' })
+  })
+
+  test(`le jeton de retrait est lu puis retiré de l’adresse (forme ${forme})`, async ({ page, api }) => {
+    await listeOuverte(page)
+    await page.goto(`/beta${forme}retrait=34.fedcba9876543210fedcba9876543210`)
+    await settle(page)
+    await expect.poll(() => page.url()).not.toContain('fedcba9876543210')
+    await page.getByRole('button', { name: 'Effacer mon adresse' }).click()
+    await expect.poll(() => api.calls.find(c => c.path === '/launch/leave')?.body).toEqual({ token: '34.fedcba9876543210fedcba9876543210' })
+  })
+}

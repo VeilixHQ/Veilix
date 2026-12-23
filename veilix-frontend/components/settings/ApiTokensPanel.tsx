@@ -4,6 +4,7 @@ import { API_TOKEN_LIFETIMES, ApiError, ApiToken, ApiTokenLifetime, createApiTok
 import { FT, errorMessage } from '@/lib/translations-features'
 import type { Lang } from '@/lib/translations'
 import { CopyButton, PackUpsell, isPack } from './shared'
+import { LoadFailed } from './LoadFailed'
 import { Button, DeleteButton, Notice } from '@/components/ui'
 import { useConfirm } from '@/components/app/Confirm'
 import { APP } from '@/lib/translations-app'
@@ -12,6 +13,8 @@ import { parseServerDate } from '@/lib/dates'
 export function ApiTokensPanel({ lang, plan, apiUrl, onToast }: { lang: Lang; plan: string; apiUrl: string; onToast: (message: string, type: 'success' | 'error' | 'info') => void }) {
   const t = FT[lang].settings
   const [tokens, setTokens] = useState<ApiToken[] | null>(null)
+  const [failed, setFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
   const [name, setName] = useState('')
   const [lifetime, setLifetime] = useState<ApiTokenLifetime>(90)
   const [created, setCreated] = useState<string | null>(null)
@@ -22,9 +25,14 @@ export function ApiTokensPanel({ lang, plan, apiUrl, onToast }: { lang: Lang; pl
   useEffect(() => {
     if (!isPack(plan)) return
     let alive = true
-    getApiTokens().then(list => { if (alive) setTokens(list) }).catch(() => { if (alive) setTokens([]) })
+    getApiTokens().then(list => { if (alive) setTokens(list) }).catch(() => { if (alive) setFailed(true) })
     return () => { alive = false }
-  }, [plan])
+  }, [plan, attempt])
+
+  function retry() {
+    setFailed(false)
+    setAttempt(count => count + 1)
+  }
 
   if (!isPack(plan)) return <PackUpsell lang={lang} title={t.apiTitle} desc={t.apiDesc} />
 
@@ -64,13 +72,13 @@ export function ApiTokensPanel({ lang, plan, apiUrl, onToast }: { lang: Lang; pl
     <div className="ui-panel">
       <h2 className="ui-h3 set-title">{t.apiTitle}</h2>
       <p className="set-desc">{t.apiDesc}</p>
-      <form onSubmit={create} className="set-inline">
+      {!failed && <form onSubmit={create} className="set-inline">
         <input value={name} onChange={e => setName(e.target.value.slice(0, 64))} placeholder={t.apiNamePlaceholder} aria-label={t.apiName} className="ui-input" />
         <select value={lifetime} onChange={e => setLifetime(Number(e.target.value) as ApiTokenLifetime)} aria-label={t.apiLifetime} className="ui-input">
           {API_TOKEN_LIFETIMES.map(days => <option key={days} value={days}>{t.apiLifetimeDays(days)}</option>)}
         </select>
         <Button variant="primary" size="sm" action="key" type="submit" disabled={busy || !name.trim()}>{t.apiCreate}</Button>
-      </form>
+      </form>}
       {created && (
         <div className="set-reveal">
           <Notice tone="warn" role="status">
@@ -83,7 +91,9 @@ export function ApiTokensPanel({ lang, plan, apiUrl, onToast }: { lang: Lang; pl
           </Notice>
         </div>
       )}
-      {tokens === null ? (
+      {failed ? (
+        <div className="set-actions--spaced"><LoadFailed lang={lang} onRetry={retry} /></div>
+      ) : tokens === null ? (
         <p role="status" className="set-muted set-muted--spaced">{t.loading}</p>
       ) : tokens.length === 0 ? (
         <p className="set-muted set-muted--spaced">{t.apiEmpty}</p>
