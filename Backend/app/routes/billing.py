@@ -85,6 +85,10 @@ class CheckoutRequest(BaseModel):
     renew: bool = False
 
 
+class PortalRequest(BaseModel):
+    cancel: bool = False
+
+
 class Offer(BaseModel):
     id: Literal["pro-mensuel", "pro-annuel", "pack"]
     plan: Literal["pro", "pack"]
@@ -179,8 +183,8 @@ def session_state(session_id: str, key: Key = Depends(get_existing_key)):
 
 
 @router.post("/portal", dependencies=[Depends(ip_limit("billing-portal", 20, 3600))])
-def portal(key: Key = Depends(get_existing_key)):
-    return {"url": billing_service.portal_url(key)}
+def portal(body: PortalRequest | None = None, key: Key = Depends(get_existing_key)):
+    return {"url": billing_service.portal_url(key, cancel=body is not None and body.cancel)}
 
 
 @router.get("/changement", response_model=PlanChange, dependencies=[Depends(ip_limit("billing-change-state", 60, 60))])

@@ -14,7 +14,7 @@ from urllib.parse import urlencode
 
 import httpx
 from fastapi import HTTPException
-from sqlalchemy import text
+from sqlalchemy import and_, or_, text
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
@@ -22,6 +22,7 @@ from app import plans
 from app.core import config, rate_limit
 from app.core.envelope import contact_of
 from app.models.access_code import AccessCode
+from app.models.billing_notice import BillingNotice
 from app.models.key import Key
 from app.services import email_service, pack_service
 
@@ -29,6 +30,7 @@ logger = logging.getLogger("veilix.billing")
 
 SIGNATURE_TOLERANCE_SECONDS = 300
 ACCESS_STATUSES = ("trialing", "active", "past_due")
+ENDING_FORMAT = "%Y-%m-%dT%H:%M"
 ENDED_STATUSES = ("canceled", "incomplete_expired")
 SEAT_RELEASE_STATUSES = ("canceled", "unpaid", "incomplete_expired")
 NEVER_PAID_STATUSES = ("incomplete", "incomplete_expired")
@@ -43,6 +45,11 @@ REFUND_EVENTS = ("refund.failed",)
 WITHDRAWAL_MARK = "veilix_retractation"
 HANDED_TO_SUPPORT = "support"
 PACK_UNTIL_MARK = "veilix_pack_until"
+CONTRACT_NOTICE = "contract"
+CANCELLATION_NOTICE = "cancellation"
+RENEWAL_NOTICE = "renewal"
+NO_COPY_YET = ":offert"
+CARD_REQUEST_RETRIES = timedelta(days=7)
 FINAL_STATUSES = (400, 402, 403, 404)
 FINAL_REFUND_REFUSALS = ("charge_disputed", "charge_already_refunded")
 LOCK_WAIT_MS = 10000
@@ -365,13 +372,23 @@ def session_state(key: Key, session_id: str) -> dict:
     return {"status": status, "access": has_access(key), "subscription_status": key.subscription_status}
 
 
-def portal_url(key: Key) -> str:
+def _portal(customer: str, **details: str) -> str:
+    session = _request("POST", "billing_portal/sessions", {"customer": customer, "return_url": f"{config.FRONTEND_URL}/dashboard", **details})
+    return session["url"]
+
+
+def portal_url(key: Key, cancel: bool = False) -> str:
     if not configured():
         raise HTTPException(status_code=503, detail=CLOSED)
     if not key.stripe_customer_id:
         raise HTTPException(status_code=404, detail="Aucun abonnement à gérer.")
-    session = _request("POST", "billing_portal/sessions", {"customer": key.stripe_customer_id, "return_url": f"{config.FRONTEND_URL}/dashboard"})
-    return session["url"]
+    if cancel and key.stripe_subscription_id and key.subscription_status not in ENDED_STATUSES:
+        direct = {"flow_data[type]": "subscription_cancel", "flow_data[subscription_cancel][subscription]": key.stripe_subscription_id}
+        try:
+            return _portal(key.stripe_customer_id, **direct)
+        except StripeRefused:
+            logger.warning("Accès direct à la résiliation refusé par Stripe : ouverture de l'espace habituel.")
+    return _portal(key.stripe_customer_id)
 
 
 def _list(path: str, missing_ok: bool = False, **filters: str) -> list[dict]:
@@ -660,9 +677,13 @@ def _past_due_since(key: Key, subscription: dict, now: datetime) -> datetime | N
     return min(start, now) if start else now
 
 
-def _price_of(subscription: dict) -> str | None:
+def price_of(subscription: dict) -> dict:
     items = (subscription.get("items") or {}).get("data") or [{}]
-    return (items[0].get("price") or {}).get("id")
+    return items[0].get("price") or {}
+
+
+def _price_of(subscription: dict) -> str | None:
+    return price_of(subscription).get("id")
 
 
 def pack_kept_until(subscription: dict) -> datetime | None:
@@ -680,12 +701,14 @@ def _plan_of(key: Key, subscription: dict) -> str | None:
     return plan_of_price(_price_of(subscription))
 
 
-def offer_of(subscription: dict) -> str | None:
-    if pack_kept_until(subscription):
-        return "pack"
+def billed_offer_of(subscription: dict) -> str | None:
     price = _price_of(subscription)
     prices = _prices()
     return next((identifier for identifier, plan, interval in OFFERS if price and prices[(plan, interval)] == price), None)
+
+
+def offer_of(subscription: dict) -> str | None:
+    return "pack" if pack_kept_until(subscription) else billed_offer_of(subscription)
 
 
 def subscription(subscription_id: str) -> dict | None:
@@ -821,6 +844,50 @@ def _refuse_sold_out_pack(db: Session, key: Key, subscription_id: str) -> None:
         logger.error("Envoi de l'avis de Pack épuisé impossible : %s", type(exc).__name__)
 
 
+def ends_at(subscription: dict) -> datetime | None:
+    chosen = subscription.get("cancel_at")
+    if chosen:
+        return datetime.fromtimestamp(int(chosen), timezone.utc).replace(tzinfo=None)
+    return _period_end(subscription) if subscription.get("cancel_at_period_end") else None
+
+
+def contract_reference(key: Key, subscription: dict) -> str:
+    offer = offer_of(subscription)
+    waiting = NO_COPY_YET if offer == "pack" and key.plan != "pack" else ""
+    return f"{subscription['id']}:{offer}{waiting}"
+
+
+def cancellation_reference(subscription: dict) -> str | None:
+    ending = ends_at(subscription)
+    return f"{subscription['id']}:{ending:{ENDING_FORMAT}}" if ending else None
+
+
+def _note_contract(db: Session, key: Key, subscription: dict) -> None:
+    offer = offer_of(subscription)
+    if offer is None or (offer.partition("-")[0] != key.plan and subscription.get("status") != "trialing"):
+        return
+    known = db.query(BillingNotice).filter_by(key_id=key.id, kind=CONTRACT_NOTICE).order_by(BillingNotice.id.desc()).first()
+    reference = contract_reference(key, subscription)
+    if known is None or known.reference != reference:
+        db.add(BillingNotice(key_id=key.id, kind=CONTRACT_NOTICE, reference=reference, created_at=_now()))
+
+
+def _note_cancellation(db: Session, key: Key, subscription: dict) -> None:
+    cancellations = db.query(BillingNotice).filter_by(key_id=key.id, kind=CANCELLATION_NOTICE)
+    reference = cancellation_reference(subscription)
+    if reference is None:
+        cancellations.delete(synchronize_session=False)
+    elif cancellations.filter_by(reference=reference).first() is None:
+        db.add(BillingNotice(key_id=key.id, kind=CANCELLATION_NOTICE, reference=reference, created_at=_now()))
+
+
+def _forget_outdated_reminder(db: Session, key: Key, subscription: dict) -> None:
+    billed = billed_offer_of(subscription)
+    for reminder in db.query(BillingNotice).filter(BillingNotice.key_id == key.id, BillingNotice.kind == RENEWAL_NOTICE, BillingNotice.sent_at.isnot(None)):
+        if reminder.reference.rpartition(":")[2] != billed:
+            db.delete(reminder)
+
+
 def apply_subscription(db: Session, key: Key, subscription: dict) -> None:
     status = str(subscription.get("status") or "")
     key.stripe_subscription_id = subscription.get("id") or key.stripe_subscription_id
@@ -839,11 +906,17 @@ def apply_subscription(db: Session, key: Key, subscription: dict) -> None:
             key.plan = "pro"
         if key.status == "pending_payment":
             key.status = "active"
+        _note_contract(db, key, subscription)
+        _note_cancellation(db, key, subscription)
+        _forget_outdated_reminder(db, key, subscription)
     else:
         if status in SEAT_RELEASE_STATUSES or has_access(key):
             pack_service.release(db, key)
         if key.status == "active":
             key.status = "pending_payment"
+        planned_end = status == "canceled" and ends_at(subscription) is not None
+        if planned_end or status not in (*ENDED_STATUSES, *NEVER_PAID_STATUSES):
+            _note_cancellation(db, key, subscription)
     db.commit()
 
 
@@ -926,27 +999,32 @@ def handle_event(db: Session, event: dict) -> str:
 def require_payment_after_launch(db: Session, now: datetime) -> int:
     if not configured() or not config.LAUNCH_AT or now < config.LAUNCH_AT:
         return 0
+    from app.services.beta_service import _with_contact
+
     testers = (
         db.query(Key)
         .join(AccessCode, AccessCode.key_id == Key.id)
-        .filter(AccessCode.phase == "private", AccessCode.status.in_(TESTER_CODES), Key.status == "active", Key.payment_requested_at.is_(None))
+        .filter(AccessCode.phase == "private", AccessCode.status.in_(TESTER_CODES), Key.payment_requested_at.is_(None))
+        .filter(or_(Key.status == "active", and_(Key.status == "pending_payment", Key.stripe_subscription_id.is_(None))))
         .filter(Key.is_admin.is_(False), Key.key_id.notin_(plans.ADMIN_KEYS))
         .all()
     )
     switched = 0
-    for key in testers:
+    for key, address in _with_contact(db, testers):
         if has_access(key, now):
             continue
+        switched += key.status == "active"
         key.status = "pending_payment"
-        key.payment_requested_at = now
         db.commit()
-        switched += 1
-        if not key.contact_email:
-            continue
         try:
-            email_service.send_payment_required(contact_of(key), f"{config.FRONTEND_URL}/pricing?paiement=requis", config.BETA_TESTER_FREE_DAYS)
+            if address:
+                email_service.send_payment_required(address, f"{config.FRONTEND_URL}/pricing?paiement=requis", config.BETA_TESTER_FREE_DAYS)
         except Exception as exc:
             logger.error("Envoi de la demande de moyen de paiement impossible : %s", type(exc).__name__)
+            if now < config.LAUNCH_AT + CARD_REQUEST_RETRIES:
+                continue
+        key.payment_requested_at = now
+        db.commit()
     return switched
 
 

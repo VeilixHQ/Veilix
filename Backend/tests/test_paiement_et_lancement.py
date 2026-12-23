@@ -427,3 +427,41 @@ def test_paiement_ferme_sans_cle_publiable(client, lance, stripe):
     assert client.post("/key/register", json=corps_d_inscription(cle, code_d_acces())).status_code == 200
     assert client.get("/billing/status", headers=entetes(cle)).json()["open"] is False
     assert client.post("/billing/checkout", headers=entetes(cle), json={"plan": "pro"}).status_code == 503
+
+
+def test_une_demande_de_carte_qui_n_est_pas_partie_est_renvoyee(client, db, stripe, emails, monkeypatch):
+    lancement = beta_service.now_utc() - timedelta(minutes=1)
+    monkeypatch.setattr(config, "LAUNCH_AT", lancement)
+    cle = nouvelle_cle()
+    assert client.post("/key/register", json=corps_d_inscription(cle, code_d_acces("private"))).status_code == 200
+    envoi = billing_service.email_service.send_payment_required
+
+    def panne(*_, **__):
+        raise RuntimeError("messagerie indisponible")
+
+    monkeypatch.setattr(billing_service.email_service, "send_payment_required", panne)
+    assert billing_service.require_payment_after_launch(db, lancement + timedelta(minutes=2)) == 1
+    assert cle_en_base(db, cle).status == "pending_payment"
+    assert cle_en_base(db, cle).payment_requested_at is None
+    monkeypatch.setattr(billing_service.email_service, "send_payment_required", envoi)
+    emails.clear()
+    billing_service.require_payment_after_launch(db, lancement + timedelta(minutes=12))
+    billing_service.require_payment_after_launch(db, lancement + timedelta(minutes=22))
+    assert [e["subject"] for e in emails].count("Veilix est lancé : ajoutez votre carte pour garder votre accès") == 1
+    assert cle_en_base(db, cle).payment_requested_at == lancement + timedelta(minutes=12)
+
+
+def test_la_demande_de_carte_ne_retient_pas_la_place_sans_fin(client, db, stripe, emails, monkeypatch):
+    lancement = beta_service.now_utc() - timedelta(days=60)
+    monkeypatch.setattr(config, "LAUNCH_AT", lancement)
+    cle = nouvelle_cle()
+    assert client.post("/key/register", json=corps_d_inscription(cle, code_d_acces("private"))).status_code == 200
+
+    def panne(*_, **__):
+        raise RuntimeError("adresse refusée")
+
+    monkeypatch.setattr(billing_service.email_service, "send_payment_required", panne)
+    billing_service.require_payment_after_launch(db, lancement + timedelta(minutes=2))
+    assert cle_en_base(db, cle).payment_requested_at is None
+    billing_service.require_payment_after_launch(db, lancement + timedelta(days=8))
+    assert cle_en_base(db, cle).payment_requested_at == lancement + timedelta(days=8)
