@@ -1,0 +1,280 @@
+import gzip
+import io
+import struct
+import time
+import zipfile
+import zlib
+
+import pytest
+
+from app.services import mime_service, pdf_text, privacy
+
+ADRESSE = "camille.titulaire@example.com"
+
+
+def _lecteur():
+    return privacy.Scrubber({ADRESSE: "alias@alias.veilix-tests.fr"})
+
+
+def _archive(*pieces, compression=zipfile.ZIP_DEFLATED):
+    tampon = io.BytesIO()
+    with zipfile.ZipFile(tampon, "w", compression) as contenu:
+        for nom, donnees in pieces:
+            contenu.writestr(nom, donnees)
+    return tampon.getvalue()
+
+
+def _flux(contenu):
+    return b"stream\n" + contenu + b"\nendstream\n"
+
+
+def _pdf(contenus, tables):
+    return b"%PDF-1.7\n" + b"".join(map(_flux, [*tables, *contenus]))
+
+
+def _table(decalage, octets):
+    codes = b"".join(b"<%0*X> <%s>" % (octets * 2, rang + decalage, lettre.encode("utf-16-be").hex().encode()) for rang, lettre in enumerate(ADRESSE))
+    return b"begincmap beginbfchar " + codes + b" endbfchar"
+
+
+def _codes(decalage, octets):
+    return b"".join((rang + decalage).to_bytes(octets) for rang in range(len(ADRESSE)))
+
+
+def _montre(codes):
+    return b"BT <" + codes.hex().encode() + b"> Tj ET"
+
+
+def _annuaire(nombre):
+    entree = privacy.ZIP_ENTRY_MAGIC + bytes(42)
+    fin = privacy.ZIP_END_MAGIC + bytes(4) + struct.pack("<HHLLH", nombre & 0xFFFF, nombre & 0xFFFF, len(entree) * nombre, 30, 0)
+    return privacy.ZIP_MAGIC + bytes(26) + entree * nombre + fin
+
+
+def test_pdf_a_nombreux_contenus_et_nombreuses_tables():
+    tables = [b"begincmap beginbfchar <%04X> <0042> endbfchar" % (rang + 1) for rang in range(512)]
+    piece = _archive(("a", _pdf([b"(a)Tj "] * 19_000, tables)))
+    depart = time.process_time()
+    _lecteur().assess(piece, privacy.message_budget())
+    assert time.process_time() - depart < 4
+
+
+@pytest.mark.parametrize("octets", [1, 2])
+@pytest.mark.parametrize("remplissage", [0, 3000])
+def test_adresse_lue_dans_un_petit_et_un_grand_contenu(octets, remplissage):
+    contenus = [_montre(b"\xc8" * octets)] * 40
+    contenus.insert(20, _montre(b"\xc8" * octets * remplissage + _codes(1, octets) + b"\xc8" * octets))
+    tables = [_table(100, octets), _table(1, octets)]
+    assert _lecteur().assess(_pdf(contenus, tables)) == privacy.REVEALS
+    assert _lecteur().assess(_pdf(contenus, tables[:1])) is None
+
+
+def test_contenus_impairs_sans_decalage_des_suivants():
+    contenus = [_montre(b"\x01")] * 3 + [_montre(_codes(1, 2))]
+    assert _lecteur().assess(_pdf(contenus, [_table(1, 2)])) == privacy.REVEALS
+
+
+@pytest.mark.parametrize("remplissage", [0, 600])
+def test_dernier_code_possible_lu(remplissage):
+    codes = [0xFFFF if lettre == "@" else rang + 1 for rang, lettre in enumerate(ADRESSE)]
+    table = b"begincmap beginbfchar " + b"".join(b"<%04X> <%04X>" % (code, ord(lettre)) for code, lettre in zip(codes, ADRESSE)) + b" endbfchar"
+    contenu = _montre(b"\x00\xc8" * remplissage + b"".join(code.to_bytes(2) for code in codes))
+    assert _lecteur().assess(_pdf([contenu], [table])) == privacy.REVEALS
+
+
+@pytest.mark.parametrize("avant", [0, 100, 300, 400, 511, 700])
+def test_petit_contenu_jamais_coupe(avant):
+    vide = b"<80> < > <81> <" + b"0078" * 256 + b">"
+    table = _table(1, 1).replace(b" endbfchar", vide + b" endbfchar")
+    corps = b"".join(bytes([rang + 1]) + b"\x80" * 34 for rang in range(len(ADRESSE)))
+    assert len(corps) <= pdf_text.SMALL_CONTENT_BYTES
+    assert _lecteur().assess(_pdf([_montre(b"\x82" * avant)] * bool(avant) + [_montre(corps)], [table])) == privacy.REVEALS
+
+
+def test_documents_office_comptes_dans_le_budget_du_message():
+    documents = [_archive(("word/document.xml", b"<" + b"&#%d;" % (rang + 1) * 3_000_000)) for rang in range(9)]
+    lecteur, budget = _lecteur(), privacy.message_budget()
+    depart = time.process_time()
+    verdicts = [lecteur.screen(("a.docx", document, "application/octet-stream"), rang, budget)[1] for rang, document in enumerate(documents)]
+    assert verdicts[0] is None
+    assert set(verdicts[3:]) == {privacy.UNVERIFIABLE}
+    assert time.process_time() - depart < 10
+
+
+def test_document_office_ordinaire_transmis_et_inspection_reservee(monkeypatch):
+    prises = []
+    entrer = privacy.HEAVY.enter
+    monkeypatch.setattr(privacy.HEAVY, "enter", lambda titulaire: (prises.append(titulaire), entrer(titulaire)))
+    corps = b"<w>" + b"<t>Bonjour &amp; merci</t>" * 200_000 + b"</w>"
+    element, verdict = _lecteur().screen(("a.docx", _archive(("word/document.xml", corps)), "application/octet-stream"), 1)
+    assert verdict is None
+    assert zipfile.ZipFile(io.BytesIO(element[1])).read("word/document.xml") == corps
+    assert len(prises) == 2
+    assert privacy.HEAVY._running == []
+
+
+def test_adresse_a_cheval_sur_deux_tranches():
+    codee = "".join(f"&#{ord(lettre)};" for lettre in ADRESSE).encode()
+    for recul in (1, len(codee) // 2, len(codee) - 1):
+        corps = b"<" + b"a" * (privacy.MARKUP_WINDOW - recul - 1) + b" " + codee + b" fin"
+        assert _lecteur().screen(("a.html", corps, "text/html"), 1)[1] == privacy.REVEALS
+
+
+DEBUT, FIN = ADRESSE[:7].encode(), ADRESSE[7:].encode()
+A_CHEVAL = {
+    "commentaire": b"<!--" + b"c" * 70_000 + b"-->",
+    "image": b'<img src="data:image/png;base64,' + b"A" * 200_000 + b'">',
+    "caracteres invisibles": "\u200b".encode() * 40_000,
+    "zeros": b"&#" + b"0" * 70_000 + b"8203;",
+}
+
+
+@pytest.mark.parametrize("cas", A_CHEVAL)
+def test_adresse_coupee_par_un_long_passage_a_cheval(cas):
+    corps = b"<p>" + b"a " * ((privacy.MARKUP_WINDOW - 1000) // 2) + DEBUT + A_CHEVAL[cas] + FIN + b"</p>"
+    assert _lecteur().screen(("a.html", corps, "text/html"), 1)[1] == privacy.REVEALS
+    document = _archive(("word/document.xml", corps))
+    assert _lecteur().screen(("a.docx", document, "application/octet-stream"), 1)[1] == privacy.REVEALS
+
+
+@pytest.mark.parametrize("ouverture", [b"<!--" + b"c" * 2000 + b" <x y=' -->", b'<a title="' + b"c" * 2000 + b" 3 <x y='5\">"])
+def test_tranche_qui_commence_dans_une_balise(ouverture):
+    corps = b"<p>" + b"a " * ((privacy.MARKUP_WINDOW - 1000) // 2) + ouverture + b"b " * 50_000 + DEBUT + b"<b></b>" + FIN + b"</p>"
+    assert _lecteur().screen(("a.html", corps, "text/html"), 1)[1] == privacy.REVEALS
+
+
+@pytest.mark.parametrize("cache", ["\u200b".encode(), b"&#8203;", b"&shy;"])
+def test_caractere_invisible_juste_avant_une_tranche(cache):
+    debut = ADRESSE[:12].encode() + cache + ADRESSE[12:14].encode()
+    remplissage = (b"a " * privacy.MARKUP_WINDOW)[:privacy.MARKUP_WINDOW - len(debut) - 3]
+    corps = b"<p>" + remplissage + debut + ADRESSE[14:].encode() + b" fin</p>"
+    assert _lecteur().screen(("a.html", corps, "text/html"), 1)[1] == privacy.REVEALS
+
+
+@pytest.mark.parametrize("texte", [b"\\'\\'63" + ADRESSE[1:].encode(), b"l\\'\rcontact " + ADRESSE.replace("@", "\\'40").encode()])
+def test_codes_rtf_apres_un_code_incomplet(texte):
+    assert _lecteur().assess(b"{\\rtf1\\ansi " + texte + b"}") == privacy.REVEALS
+
+
+def test_piece_refusee_sans_effet_sur_les_suivantes():
+    lecteur, budget = _lecteur(), privacy.message_budget()
+    assert lecteur.screen(_un_document(b"<a " + b"=" * 45_000_000 + b">"), 1, budget)[1] == privacy.UNVERIFIABLE
+    revele = b"<w>" + b"a " * 25_000_000 + DEBUT + b"<b></b>" + FIN + b"</w>"
+    for rang in (2, 3):
+        assert lecteur.screen(_un_document(revele), rang, budget)[1] == privacy.REVEALS
+    assert lecteur.screen(_un_document(b"<w>" + b"a " * 15_000_000 + b"</w>"), 4, budget)[1] is None
+    assert lecteur.screen(("a.html", b"<p>Bonjour &amp; merci</p>", "text/html"), 5, budget)[1] is None
+
+
+def _un_document(corps):
+    return "a.docx", _archive(("word/document.xml", corps)), "application/octet-stream"
+
+
+def _un_zip(*pieces):
+    return "a.zip", _archive(*pieces), "application/zip"
+
+
+COUTEUX = {
+    "suites d'egalites": lambda: _un_document((b"<a " + b"=" * 1_000_000 + b">") * 45),
+    "balises vides": lambda: _un_document(b"<>" * 24_000_000),
+    "en-tetes": lambda: _un_zip(("a.eml", b"Content-Type: text/plain\n" + b"X: (a)\n" * 4_000_000)),
+    "lignes": lambda: _un_zip(("a.eml", b"Content-Type: text/plain\n\n" + b"a\n" * 30_000_000)),
+    "codes octaux": lambda: ("a.pdf", _pdf([zlib.compress(b"(" + b"\\101" * 15_000_000 + b")Tj", 9)], []), "application/pdf"),
+    "entites rares": lambda: _un_document(b"<" + b"".join(b"&%07d" % rang + b"q" * 25 for rang in range(1_800_000))),
+    "en-tetes de parties": lambda: _un_zip(*[(f"{rang}.eml", b"Content-Type: multipart/mixed; boundary=x\n\n--x\n" + b"X:\n" * 995_000) for rang in range(20)]),
+    "mots encodes": lambda: _un_zip(("a.eml", b"Content-Type: text/plain\nX: " + b"=?u8?q?a?=" * 5_500_000 + b"\n\na")),
+    "membres vides": lambda: _un_zip(*[(str(rang), gzip.compress(b"") * 2000) for rang in range(1500)]),
+}
+
+
+@pytest.mark.parametrize("cas", COUTEUX)
+def test_petites_pieces_demesurees_bornees(cas):
+    piece = COUTEUX[cas]()
+    assert len(piece[1]) < 8_000_000
+    depart = time.process_time()
+    assert _lecteur().screen(piece, 1)[1] == privacy.UNVERIFIABLE
+    assert time.process_time() - depart < 12
+
+
+def test_gros_tableurs_ordinaires_transmis():
+    ligne = b"<row>" + b'<c r="A1" s="1"><v>%d</v></c>' * 12 + b"</row>"
+    lecteur, budget = _lecteur(), privacy.message_budget()
+    for rang in range(3):
+        feuille = b"<sheetData>" + b"".join(ligne % tuple(range(debut, debut + 12)) for debut in range(rang, 750_000, 10)) + b"</sheetData>"
+        assert lecteur.screen(("a.xlsx", _archive(("xl/worksheets/sheet1.xml", feuille)), "application/octet-stream"), rang, budget)[1] is None
+
+
+def test_en_tete_geant_refuse_avant_lecture(monkeypatch):
+    lus = []
+    monkeypatch.setattr(privacy, "message_from_bytes", lambda *arguments, **options: lus.append(1))
+    assert _lecteur().assess(b"Content-Type: text/plain\r\nX: " + b"=?u8?q?a?=" * 200_000 + b"\r\n\r\na") == privacy.UNVERIFIABLE
+    assert lus == []
+
+
+def test_texte_de_courriel_ordinaire_avec_beaucoup_de_lignes():
+    courriel = b"Content-Type: text/plain\r\n\r\n" + b"Bonjour a tous\r\n" * 700_000
+    assert _lecteur().assess(courriel) is None
+
+
+def test_message_recu_aux_en_tetes_demesures_refuse():
+    with pytest.raises(mime_service.Unparseable):
+        mime_service.parse_message(b"Subject: a\r\n" + b"X:\r\n" * 20_000 + b"\r\nBonjour")
+    assert mime_service.parse_message(b"Subject: a\r\n" + b"X: b\r\n" * 5_000 + b"\r\nBonjour").text.strip() == "Bonjour"
+
+
+def test_message_recu_avec_beaucoup_de_destinataires_lu():
+    copies = b",\r\n ".join(b"personne%d@example.org" % rang for rang in range(15_000))
+    assert mime_service.parse_message(b"Subject: a\r\nCc: " + copies + b"\r\n\r\nBonjour").text.strip() == "Bonjour"
+
+
+def test_entite_demesuree_lue_sans_relecture():
+    zeros = b"<p>&#" + b"0" * 60_000_000
+    depart = time.process_time()
+    assert _lecteur()._found_markup_bytes(zeros + b"99;" + ADRESSE[1:].encode())
+    assert not _lecteur()._found_markup_bytes(zeros)
+    assert time.process_time() - depart < 6
+
+
+def test_entree_abimee_retiree_sans_erreur():
+    document = bytearray(_archive(("word/document.xml", b"<w>" + bytes(range(256)) * 12 + b"</w>"), compression=zipfile.ZIP_LZMA))
+    debut = document.find(b"document.xml") + 21
+    document[debut:debut + 400] = b"\xff" * 400
+    assert _lecteur().screen(("a.docx", bytes(document), "application/octet-stream"), 1) == (None, privacy.UNVERIFIABLE)
+
+
+def test_corps_du_message_lu_meme_apres_des_pieces_couteuses():
+    lecteur = _lecteur()
+    lecteur._work = 0
+    assert lecteur.screen(("a.html", b"<p>Bonjour</p>", "text/html"), 1)[1] == privacy.UNVERIFIABLE
+    assert lecteur.screen(("a.txt", b"Bonjour", "text/plain"), 1)[1] is None
+    assert lecteur.html("<p>Bonjour &amp; merci</p>") == ("<p>Bonjour &amp; merci</p>", "")
+
+
+def test_annuaire_annonce_ailleurs_refuse_avant_lecture():
+    annuaire = bytearray(_annuaire(300_000))
+    annuaire[-6:-2] = privacy.ZIP_END_MAGIC
+    assert privacy._directory_entries(bytes(annuaire)) == 300_000
+    assert _lecteur().assess(bytes(annuaire)) == privacy.UNVERIFIABLE
+
+
+def test_annuaire_d_archive_demesure_refuse_avant_lecture(monkeypatch):
+    ouvertes = []
+    ouvrir = zipfile.ZipFile
+    monkeypatch.setattr(privacy.zipfile, "ZipFile", lambda *arguments, **options: (ouvertes.append(1), ouvrir(*arguments, **options))[1])
+    assert _lecteur().assess(_annuaire(300_000)) == privacy.UNVERIFIABLE
+    assert _lecteur().screen(("a.docx", _annuaire(300_000), "application/octet-stream"), 1)[1] == privacy.UNVERIFIABLE
+    assert ouvertes == []
+
+
+def test_archives_imbriquees_sans_compression_non_confondues():
+    document = _archive(*[(f"partie{rang}.xml", b"<a/>") for rang in range(30)])
+    assert _lecteur().assess(_archive(*[(f"{rang}.docx", document) for rang in range(80)], compression=zipfile.ZIP_STORED)) is None
+
+
+def test_decodage_en_echec_compte():
+    budget = [10_000_000]
+    assert privacy._text_decoded(b"ABCDE" * 1000 + b"~~~~~", budget) == []
+    assert budget[0] < 10_000_000
+    budget = [10_000_000]
+    assert privacy._text_decoded("é".encode() * 1000, budget) == []
+    assert budget[0] == 10_000_000
