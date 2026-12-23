@@ -2,6 +2,7 @@ import asyncio
 import hashlib
 import hmac
 import logging
+import threading
 import time
 import warnings
 
@@ -11,7 +12,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.core import config, dedupe, delivery_timing
 from app.db.session import SessionLocal
-from app.services import delivery_service, email_service, inbound_service, mime_service, relay_service, sender_auth, stalwart_service
+from app.services import delivery_service, email_service, inbound_service, mime_service, privacy, relay_service, sender_auth, stalwart_service
 from app.services.inbound_service import InboundMessage
 
 logger = logging.getLogger("veilix.smtp")
@@ -44,22 +45,51 @@ class _Budget:
     def __init__(self) -> None:
         self.used = 0
         self.connections = 0
+        self._changed = threading.Condition()
 
     def reserve(self, size: int) -> bool:
-        if self.used and self.used + size > MEMORY_BUDGET_BYTES:
-            return False
-        self.used += size
-        return True
+        return self.resize(0, size)
 
     def resize(self, reserved: int, cost: int) -> bool:
-        others = max(0, self.used - reserved)
-        if others and others + cost > MEMORY_BUDGET_BYTES:
-            return False
-        self.used = others + cost
-        return True
+        with self._changed:
+            others = max(0, self.used - reserved)
+            if others and others + cost > MEMORY_BUDGET_BYTES:
+                return False
+            self.used = others + cost
+            self._changed.notify_all()
+            return True
 
     def release(self, size: int) -> None:
-        self.used = max(0, self.used - size)
+        with self._changed:
+            self.used = max(0, self.used - size)
+            self._changed.notify_all()
+
+    def borrow(self, held: int, size: int, seconds: float) -> bool:
+        with self._changed:
+            free = self._changed.wait_for(lambda: self.used <= held or self.used + size <= MEMORY_BUDGET_BYTES, seconds)
+            if free:
+                self.used += size
+            return free
+
+
+class _Lender:
+    def __init__(self, budget: _Budget, held: int) -> None:
+        self.budget = budget
+        self.held = held
+
+    def borrow(self, size: int, seconds: float) -> bool:
+        return self.budget.borrow(self.held, size, seconds)
+
+    def give_back(self, size: int) -> None:
+        self.budget.release(size)
+
+
+def _deliver_within(lender: _Lender, envelope_sender: str, recipients: list[str], raw: bytes) -> bool:
+    token = privacy.MEMORY.set(lender)
+    try:
+        return deliver(envelope_sender, recipients, raw)
+    finally:
+        privacy.MEMORY.reset(token)
 
 
 def _cost(size: int, lines: int) -> int:
@@ -290,7 +320,7 @@ class _Handler:
             return OVER_BUDGET
         server.reserved = cost
         try:
-            deferred = await run_in_threadpool(deliver, envelope.mail_from, list(envelope.rcpt_tos), envelope.original_content)
+            deferred = await run_in_threadpool(_deliver_within, _Lender(self.budget, cost), envelope.mail_from, list(envelope.rcpt_tos), envelope.original_content)
         except Exception as exc:
             logger.error("Echec de la lecture du message : %s", type(exc).__name__)
             deferred = True

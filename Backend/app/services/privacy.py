@@ -11,6 +11,8 @@ import threading
 import time
 import zipfile
 import zlib
+from contextlib import contextmanager
+from contextvars import ContextVar
 from email import message_from_bytes, policy as email_policy
 from urllib.parse import quote, unquote
 
@@ -40,6 +42,9 @@ LIGHT_MAPPED_CODES = 50_000
 LIGHT_INSPECTIONS = threading.BoundedSemaphore(8)
 HEAVY_INSPECTIONS = 2
 HEAVY_INSPECTIONS_PER_OWNER = 1
+HEAVY_MEMORY_BYTES = 170 * 1024 * 1024
+LIGHT_MEMORY_BYTES = 45 * 1024 * 1024
+MEMORY: ContextVar = ContextVar("inspection_memory", default=None)
 INSPECTION_WAIT_SECONDS = 45
 CARD_TYPES = ("text/vcard", "text/x-vcard", "text/directory")
 CARD_EXTENSIONS = (".vcf",)
@@ -163,6 +168,20 @@ class _HeavyGate:
 
 
 HEAVY = _HeavyGate()
+
+
+@contextmanager
+def _memory(size: int):
+    lender = MEMORY.get()
+    if lender is None:
+        yield
+        return
+    if not lender.borrow(size, INSPECTION_WAIT_SECONDS):
+        raise Busy()
+    try:
+        yield
+    finally:
+        lender.give_back(size)
 
 
 class _TooLarge(Exception):
@@ -917,7 +936,7 @@ class Scrubber:
             return None
         local = [LIGHT_INSPECTED_BYTES]
         self._mapped = [LIGHT_MAPPED_CODES]
-        with LIGHT_INSPECTIONS:
+        with LIGHT_INSPECTIONS, _memory(LIGHT_MEMORY_BYTES):
             try:
                 verdict = REVEALS if self._inspect(value, local) else None
             except _Opaque:
@@ -940,7 +959,8 @@ class Scrubber:
             HEAVY.enter(self._owner)
             try:
                 self._mapped = [pdf_text.MAX_MAPPED_CODES]
-                return REVEALS if self._inspect(value, local) else None
+                with _memory(HEAVY_MEMORY_BYTES):
+                    return REVEALS if self._inspect(value, local) else None
             finally:
                 HEAVY.leave(self._owner)
         except Busy:
