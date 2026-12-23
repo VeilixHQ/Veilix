@@ -1,3 +1,4 @@
+import ipaddress
 from dataclasses import dataclass
 
 from sqlalchemy.orm import Session
@@ -10,6 +11,8 @@ from app.services.inbound_service import ROLE_LOCAL_PARTS, normalize_address
 
 ROLE_MESSAGES_PER_DAY = 50
 ROLE_MESSAGES_PER_CLIENT_DAY = 10
+ROLE_MESSAGES_PER_NETWORK_DAY = 20
+ROLE_NETWORK_PREFIX = 48
 DAY_SECONDS = 24 * 3600
 
 
@@ -33,14 +36,20 @@ def _known_alias(db: Session, address: str) -> bool:
     return db.query(Alias.id).filter(Alias.alias_email == address).first() is not None
 
 
+def _wide_network(client: str) -> str | None:
+    return str(ipaddress.ip_network(client, strict=False).supernet(new_prefix=ROLE_NETWORK_PREFIX)) if ":" in client else None
+
+
 def _role(address: str, client: str) -> Decision:
     if not config.ROLE_MAILBOX:
         return ROLE_CONTACT
+    network = _wide_network(client)
     own = rate_limit.reserve("role-client", client, ROLE_MESSAGES_PER_CLIENT_DAY, DAY_SECONDS) if client else None
     if client and own is None:
         return ROLE_BUSY
-    if rate_limit.reserve("role-mailbox", address, ROLE_MESSAGES_PER_DAY, DAY_SECONDS) is None:
-        rate_limit.release([own])
+    wide = rate_limit.reserve("role-network", network, ROLE_MESSAGES_PER_NETWORK_DAY, DAY_SECONDS) if network else None
+    if (network and wide is None) or rate_limit.reserve("role-mailbox", address, ROLE_MESSAGES_PER_DAY, DAY_SECONDS) is None:
+        rate_limit.release([own, wide])
         return ROLE_BUSY
     return ACCEPT
 
