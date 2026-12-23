@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { expect, test } from './fixtures'
 
 const PAGES = [
@@ -13,7 +15,18 @@ for (const { path, surPlace, pack, lien, cible } of PAGES) {
     await expect(main).toContainText(surPlace)
     await expect(main).toContainText(pack)
     await expect(main).not.toContainText(/redirigé|redirected/)
+    await expect(main).not.toContainText(/changer d’offre|switch plans/)
     await expect(main.getByRole('link', { name: lien })).toHaveAttribute('href', cible)
     expect(pageErrors).toEqual([])
+  })
+}
+
+const DOSSIER = join(__dirname, '..')
+const TEXTES = ['lib/offres.ts', 'lib/translations.ts', 'lib/translations-app.ts', 'lib/translations-home.ts', 'lib/content/feuille-de-route.tsx', 'lib/content/alias-email-anonyme.tsx', 'public/llms.txt', '../README.md', '../README.en.md']
+
+for (const fichier of TEXTES) {
+  test(`${fichier} ne promet pas un blocage en un clic depuis chaque e-mail`, () => {
+    const texte = readFileSync(join(DOSSIER, fichier), 'utf8')
+    expect(texte).not.toMatch(/bloc(age|k)[^.'"]{0,40}(en un clic|(in|with) one click)|one-click block|en un clic depuis (l|chaque )[’'e]|in one click from (each|every|the) |(un clic|one click) (dans|in) (l|the )[’'e]/i)
   })
 }

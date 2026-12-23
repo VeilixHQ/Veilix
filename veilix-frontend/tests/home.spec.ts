@@ -54,7 +54,7 @@ test('l’accueil montre ce que coûte une adresse donnée partout, en quatre si
   await expect(table.getByRole('columnheader')).toHaveText(['Ce qui arrive', 'Votre adresse personnelle', 'Un alias Veilix par site'])
   await expect(table.getByRole('row', { name: /se fait voler ses données/ })).toContainText('Vous désactivez l’alias de ce site')
   await expect(table.getByRole('row', { name: /Du spam arrive/ })).toContainText('quel site l’a laissé partir')
-  await expect(table.getByRole('row', { name: /après la désinscription/ })).toContainText('bloque cet expéditeur')
+  await expect(table.getByRole('row', { name: /après la désinscription/ })).toContainText('Un lien dans l’e-mail permet de le bloquer')
   await expect(table.getByRole('row', { name: /régies publicitaires/ })).toContainText('rien ne relie vos comptes')
   await expect(table).not.toContainText('vos alias restent')
   await page.evaluate(() => window.localStorage.setItem('veilix_lang', 'en'))

@@ -74,7 +74,7 @@ const fr = {
     title: 'Changer de carte, factures et résiliation',
     body: (
       <>
-        <p>Dans Paramètres, Abonnement, « Gérer mon abonnement » ouvre l’espace sécurisé de Stripe. Vous pouvez y changer de moyen de paiement, télécharger vos factures, changer d’offre ou résilier.</p>
+        <p>Dans Paramètres, Abonnement, « Gérer mon abonnement » ouvre l’espace sécurisé de Stripe. Vous pouvez y changer de moyen de paiement, télécharger vos factures ou résilier.</p>
         <p>Vous pouvez demander un remboursement intégral, sans justification, jusqu’à 14 jours après la fin de l’essai ou, pour le Pack de lancement, après l’abonnement, en ligne depuis la page <Link href="/retractation">Renoncer au contrat</Link>.</p>
       </>
     ),
@@ -137,7 +137,7 @@ const enContent: typeof fr = {
     title: 'Changing card, invoices and cancellation',
     body: (
       <>
-        <p>In Settings, Subscription, “Manage my subscription” opens Stripe’s secure area. There you can change your payment method, download your invoices, switch plans or cancel.</p>
+        <p>In Settings, Subscription, “Manage my subscription” opens Stripe’s secure area. There you can change your payment method, download your invoices or cancel.</p>
         <p>You can ask for a full refund, with no reason needed, up to 14 days after the trial ends or, for the Launch pack, after subscribing, online from the <Link href={en('/retractation')}>Withdraw from the contract</Link> page.</p>
       </>
     ),

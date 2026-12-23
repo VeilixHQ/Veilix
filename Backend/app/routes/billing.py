@@ -22,7 +22,9 @@ logger = logging.getLogger("veilix.billing")
 router = APIRouter(prefix="/billing", tags=["Paiement"])
 
 MAX_WEBHOOK_BYTES = 1024 * 1024
-WITHDRAWAL_FORMS_PER_DAY = 100
+WITHDRAWAL_RECEIPTS_PER_DAY = 100
+WITHDRAWAL_FORMS_PER_ADDRESS = 20
+WITHDRAWAL_FORMS_PER_DAY = 2000
 
 limit_creations = ip_limit("billing-checkout", 20, 3600)
 
@@ -60,7 +62,7 @@ class WithdrawalRequest(WithdrawalStatement):
 
 class WithdrawalState(BaseModel):
     eligible: bool
-    reason: Literal["none", "ended", "expired"] | None = None
+    reason: Literal["none", "ended", "expired", "received"] | None = None
     offer: OfferId | None = None
     subscribed_on: date | None = None
     last_day: date | None = None
@@ -164,11 +166,12 @@ def withdraw(body: WithdrawalStatement, key: Key = Depends(get_existing_key), db
     return withdrawal_service.withdraw(db, key, body.name, str(body.email))
 
 
-@router.post("/retractation/demande", response_model=WithdrawalResult, dependencies=[Depends(ip_limit("withdraw-form", 5, 3600))])
+@router.post("/retractation/demande", response_model=WithdrawalResult, dependencies=[Depends(ip_limit("withdraw-form", 5, 3600)), Depends(ip_limit("withdraw-form-day", WITHDRAWAL_FORMS_PER_ADDRESS, 24 * 3600))])
 def withdraw_without_key(body: WithdrawalRequest):
     rate_limit.hit("withdraw-email", _mailbox(str(body.email)), 3, 24 * 3600, "Une demande a déjà été envoyée pour cette adresse. Écrivez à support@veilix.fr.")
     rate_limit.hit("withdraw-all", "all", WITHDRAWAL_FORMS_PER_DAY, 24 * 3600, "Trop de demandes aujourd'hui. Écrivez à support@veilix.fr : votre demande sera traitée.")
-    return withdrawal_service.request_without_key(body.name, str(body.email), str(body.payment_email), body.offer, body.subscribed_on)
+    acknowledge = rate_limit.record("withdraw-receipts", "all", 24 * 3600) <= WITHDRAWAL_RECEIPTS_PER_DAY
+    return withdrawal_service.request_without_key(body.name, str(body.email), str(body.payment_email), body.offer, body.subscribed_on, acknowledge)
 
 
 @router.post("/webhook")

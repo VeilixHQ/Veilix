@@ -143,6 +143,35 @@ test('un abonnement déjà terminé est annoncé sans proposer d’envoi', async
   await expect(page.getByRole('button', { name: 'Confirmer la rétractation' })).toHaveCount(0)
 })
 
+test('une rétractation confiée à l’équipe est annoncée sans nouvel envoi possible', async ({ page, api, pageErrors }) => {
+  await repondre(page, 'GET', 200, { eligible: false, reason: 'received', offer: null, subscribed_on: null, last_day: null, refundable: 0, currency: null })
+  await signIn(page)
+  await page.goto('/retractation')
+  await expect(page.getByText('Votre rétractation est déjà reçue')).toBeVisible()
+  await expect(page.getByText('au plus tard 14 jours après son envoi')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Confirmer la rétractation' })).toHaveCount(0)
+  expect(envois(api, CHEMIN)).toHaveLength(0)
+  expect(pageErrors).toEqual([])
+})
+
+test('un second envoi déjà reçu est expliqué sans message d’erreur', async ({ page, api }) => {
+  void api
+  await signIn(page)
+  await page.goto('/retractation')
+  await declarer(page)
+  await repondre(page, 'POST', 409, { detail: 'déjà reçue' })
+  await page.evaluate(() => {
+    const vus: string[] = []
+    Object.assign(window, { alertesVues: vus })
+    new MutationObserver(() => document.querySelectorAll('main [role="alert"]').forEach(alerte => vus.push(alerte.textContent ?? ''))).observe(document.body, { childList: true, subtree: true })
+  })
+  await repondre(page, 'GET', 200, { eligible: false, reason: 'received', offer: null, subscribed_on: null, last_day: null, refundable: 0, currency: null })
+  await page.getByRole('button', { name: 'Confirmer la rétractation' }).click()
+  await expect(page.getByText('Votre rétractation est déjà reçue')).toBeVisible()
+  expect(await page.evaluate(() => (window as unknown as { alertesVues: string[] }).alertesVues)).toEqual([])
+  await expect(page.getByRole('button', { name: 'Confirmer la rétractation' })).toHaveCount(0)
+})
+
 test('une réponse perdue n’est pas annoncée comme un échec', async ({ page, api }) => {
   void api
   await signIn(page)

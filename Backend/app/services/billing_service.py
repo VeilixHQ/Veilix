@@ -40,6 +40,8 @@ INVOICE_EVENTS = ("invoice.paid",)
 DISPUTE_EVENTS = ("charge.dispute.funds_withdrawn",)
 REFUND_EVENTS = ("refund.failed",)
 WITHDRAWAL_MARK = "veilix_retractation"
+HANDED_TO_SUPPORT = "support"
+FINAL_STATUSES = (400, 402, 403, 404)
 FINAL_REFUND_REFUSALS = ("charge_disputed", "charge_already_refunded")
 LOCK_WAIT_MS = 10000
 ALERT_WINDOW_SECONDS = 24 * 3600
@@ -60,9 +62,10 @@ UNAVAILABLE = "Paiement indisponible pour le moment. Réessayez plus tard."
 
 
 class StripeRefused(HTTPException):
-    def __init__(self, code: str | None):
+    def __init__(self, code: str | None, status: int):
         super().__init__(status_code=502, detail=UNAVAILABLE)
         self.code = code
+        self.temporary = status not in FINAL_STATUSES
 
 
 @dataclass(frozen=True)
@@ -175,7 +178,7 @@ def _request(method: str, path: str, data: dict | None = None, idempotency: str 
         return None
     if response.status_code >= 400:
         logger.error("Stripe a refusé la requête %s (HTTP %d).", path.split("/")[0], response.status_code)
-        raise StripeRefused(_error_code(response))
+        raise StripeRefused(_error_code(response), response.status_code)
     return response.json()
 
 
@@ -486,16 +489,31 @@ def payment_under_way(key: Key) -> bool:
     return any(item.get("status") not in ENDED_STATUSES + NEVER_PAID_STATUSES for item in listed)
 
 
+def _detach_cards(customer: str) -> None:
+    kept = []
+    for method in _list("payment_methods", missing_ok=True, customer=customer):
+        try:
+            _request("POST", f"payment_methods/{method['id']}/detach", missing_ok=True)
+        except StripeRefused as exc:
+            if exc.temporary:
+                raise
+            kept.append(method["id"])
+    if not kept or rate_limit.count("stripe-kept-cards", customer, ALERT_WINDOW_SECONDS):
+        return
+    try:
+        email_service.send_kept_cards_to_support(customer, kept)
+    except Exception as exc:
+        logger.error("Carte non retirée et non signalée au support : %s", type(exc).__name__)
+        raise HTTPException(status_code=502, detail=UNAVAILABLE)
+    rate_limit.record("stripe-kept-cards", customer, ALERT_WINDOW_SECONDS)
+
+
 def erase_customer(key: Key) -> None:
     if not key.stripe_customer_id or not config.STRIPE_SECRET_KEY:
         return
     customer = key.stripe_customer_id
     if any(int(invoice.get("amount_paid") or 0) > 0 for invoice in _list("invoices", customer=customer, status="paid")):
-        for method in _list("payment_methods", missing_ok=True, customer=customer):
-            try:
-                _request("POST", f"payment_methods/{method['id']}/detach", missing_ok=True)
-            except StripeRefused:
-                logger.error("Carte non retirée d'un compte supprimé : à retirer dans Stripe.")
+        _detach_cards(customer)
         return
     _request("DELETE", f"customers/{customer}", missing_ok=True)
 
@@ -505,8 +523,8 @@ def withdrawn_before(customer: str | None, subscription_id: str) -> bool:
     return any(item["id"] != subscription_id and (item.get("metadata") or {}).get(WITHDRAWAL_MARK) for item in listed)
 
 
-def mark_withdrawn(subscription_id: str) -> None:
-    _request("POST", f"subscriptions/{subscription_id}", {f"metadata[{WITHDRAWAL_MARK}]": "1"})
+def mark_withdrawn(subscription_id: str, value: str = "1") -> None:
+    _request("POST", f"subscriptions/{subscription_id}", {f"metadata[{WITHDRAWAL_MARK}]": value})
 
 
 def cancel_subscription(key: Key) -> None:
@@ -712,12 +730,12 @@ def _refuse_sold_out_pack(db: Session, key: Key, subscription_id: str) -> None:
     if key.status == "active":
         key.status = "pending_payment"
     db.commit()
-    if not refunded or not key.contact_email:
+    if not key.contact_email:
         return
     try:
-        email_service.send_pack_sold_out(contact_of(key), f"{config.FRONTEND_URL}/pricing")
+        email_service.send_pack_sold_out(contact_of(key), f"{config.FRONTEND_URL}/pricing", refunded=refunded)
     except Exception as exc:
-        logger.error("Envoi de l'avis de remboursement impossible : %s", type(exc).__name__)
+        logger.error("Envoi de l'avis de Pack épuisé impossible : %s", type(exc).__name__)
 
 
 def apply_subscription(db: Session, key: Key, subscription: dict) -> None:

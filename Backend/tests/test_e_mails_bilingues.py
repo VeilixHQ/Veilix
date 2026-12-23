@@ -59,6 +59,14 @@ def test_e_mails_de_la_beta_et_du_lancement_en_francais_et_en_anglais(emails, no
 
 
 def test_avis_de_remboursement_du_pack_bilingue(emails):
-    email_service.send_pack_sold_out("acheteur@example.com", LIEN)
+    email_service.send_pack_sold_out("acheteur@example.com", LIEN, refunded=True)
     francais, separateur, anglais = emails[0]["text"].partition("\n\n--\n\n")
     assert separateur and "rembours" in francais and "refunded" in anglais and LIEN in anglais
+
+
+def test_avis_du_pack_epuise_sans_remboursement_abouti_n_annonce_pas_un_remboursement_fait(emails):
+    email_service.send_pack_sold_out("acheteur@example.com", LIEN, refunded=False)
+    francais, separateur, anglais = emails[0]["text"].partition("\n\n--\n\n")
+    assert separateur and "remboursé" not in emails[0]["subject"]
+    assert "vous est remboursé" not in francais and "notre équipe" in francais and "Vous n'avez rien à faire" in francais
+    assert "will be refunded" not in anglais and "our team" in anglais and LIEN in francais and LIEN in anglais
