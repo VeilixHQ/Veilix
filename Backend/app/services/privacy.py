@@ -128,9 +128,8 @@ _BETWEEN_WORDS = re.compile(r"(?<=\?=)[ \t]++(?==\?)")
 _PDF_HEX = re.compile(rb"<([0-9A-Fa-f \t\r\n]++)>")
 _PDF_ARRAY = re.compile(rb"\[([^\[\]]*+)\]")
 _PDF_LITERAL = re.compile(rb"\(((?:[^()\\]|\\.)++)\)?", re.S)
-_PDF_ESCAPE = re.compile(rb"\\([0-7]{1,3}|.)", re.S)
-_OCTAL_DIGITS = tuple(b"%d" % digit for digit in range(8))
-_PDF_ESCAPES = {b"n": b"\n", b"r": b"\r", b"t": b"\t", b"b": b"\b", b"f": b"\f"}
+_PDF_ESCAPE = re.compile(rb"((?:\\[^0-7])++)|((?:\\[0-7]{1,3})++)", re.S)
+_PDF_ESCAPES = bytes.maketrans(b"nrtbf", b"\n\r\t\b\f")
 _PGP_ARMORED_MESSAGE = re.compile(rb"(?im)(?:^|\\n|<br\s*/?>|[\"'])[ \t>]*-----begin pgp message-----[ \t]*(?:\r?$|\\r|\\n|<br)")
 _ENCODED_BREAK = rb"(?:[ \t]*+(?:\r\n|\r|\n|\\r\\n|\\n|\\r|<[bB][rR]\s*+/?>)++[ \t>|]*+)"
 _ENCODED_RUN = re.compile(rb"[A-Za-z0-9+/_-]{16,}+=*+(?:" + _ENCODED_BREAK + rb"[A-Za-z0-9+/_-]++=*+)*+")
@@ -556,10 +555,10 @@ def html_to_text(value: str) -> str:
 
 def _pdf_literal(value: bytes) -> bytes:
     def replace(match: re.Match) -> bytes:
-        escaped = match.group(1)
-        if escaped[:1] in _OCTAL_DIGITS:
-            return bytes((int(escaped, 8) & 0xFF,))
-        return _PDF_ESCAPES.get(escaped, escaped)
+        letters, codes = match.groups()
+        if letters:
+            return letters[1::2].translate(_PDF_ESCAPES)
+        return bytes([int(code, 8) & 0xFF for code in codes[1:].split(b"\\")])
 
     return _PDF_ESCAPE.sub(replace, value)
 

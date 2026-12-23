@@ -101,6 +101,8 @@ PDF_HOSTILES = {
     "tableaux ouverts": b"%PDF-1.4\n" + b"[" * UN_MEGA,
     "parentheses ouvertes": b"%PDF-1.4\n[" + b"(" * UN_MEGA,
     "echappements": b"%PDF-1.4\n[(" + b"\\" * UN_MEGA,
+    "echappements de lettres": b"%PDF-1.4\n[(" + b"\\n" * (UN_MEGA // 2),
+    "echappements octaux": b"%PDF-1.4\n[(" + b"\\1" * (UN_MEGA // 2),
 }
 
 
