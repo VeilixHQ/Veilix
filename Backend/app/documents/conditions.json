@@ -1,0 +1,431 @@
+{
+  "fr": {
+    "kicker": "Légal",
+    "title": "Conditions d’utilisation",
+    "updated": "Mis à jour le 23 décembre 2026",
+    "tabs": {
+      "cgu": "CGU",
+      "cgv": "CGV",
+      "beta": "Bêta",
+      "abus": "Signaler un abus"
+    },
+    "titles": {
+      "cgu": "Conditions générales d’utilisation",
+      "cgv": "Conditions générales de vente",
+      "beta": "Conditions de participation à la bêta",
+      "abus": "Signaler un abus"
+    },
+    "intro": {
+      "abus": "Si vous constatez une utilisation abusive de Veilix (spam, hameçonnage, contenu illégal, harcèlement via un alias Veilix), vous pouvez le signaler."
+    },
+    "sections": {
+      "cgu": [
+        {
+          "title": "1. Objet",
+          "content": "Les présentes conditions encadrent l’utilisation de Veilix, service d’alias e-mail édité par la personne identifiée dans les mentions légales. Utiliser Veilix vaut acceptation de ces conditions."
+        },
+        {
+          "title": "2. Le service",
+          "content": "Veilix permet de créer des adresses e-mail de substitution (alias) qui transfèrent les messages reçus vers une adresse de destination que vous avez confirmée, et de répondre depuis ces alias sans révéler votre adresse e-mail personnelle. Un message transféré contient au plus 10 pièces jointes et 14 Mo au total\u00a0; au-delà de 14 Mo, il arrive sans ses pièces jointes. Les formats que les messageries bloquent pour raison de sécurité, comme les programmes, ne sont pas transmis\u00a0: le message arrive sans eux et vous l’indique. Le service fonctionne sans compte\u00a0: l’accès repose sur une clé générée dans votre navigateur."
+        },
+        {
+          "title": "3. Votre clé",
+          "content": "Vous retrouvez votre clé avec les moyens de récupération que vous avez choisis\u00a0: passkey, fichier de récupération ou phrase de 12 mots. Veilix ne peut pas les remplacer ni retrouver votre clé à votre place\u00a0: si vous les perdez tous, l’accès à vos alias est définitivement perdu. Gardez-les en lieu sûr, ne les communiquez à personne et révoquez sans attendre une passkey ou un fichier perdu."
+        },
+        {
+          "title": "4. Utilisation acceptable",
+          "content": "Il est interdit d’utiliser Veilix pour envoyer du spam, de l’hameçonnage ou des logiciels malveillants, pour harceler, usurper une identité, contourner une interdiction ou diffuser un contenu illégal. Il est également interdit de tenter de perturber le service, de contourner ses limites ou d’accéder aux données d’autrui."
+        },
+        {
+          "title": "5. Limites et suspension",
+          "content": "Des limites d’envoi et de création d’alias protègent le service et sa réputation auprès des fournisseurs de messagerie. En cas de manquement aux présentes conditions, de rebonds ou de plaintes répétés, Veilix peut désactiver un alias ou suspendre une clé, si possible après avertissement."
+        },
+        {
+          "title": "6. Disponibilité",
+          "content": "Veilix s’efforce de rendre le service disponible en continu, sans garantie d’absence d’interruption, notamment pendant les maintenances et pendant la bêta. N’utilisez pas Veilix comme unique moyen de recevoir des messages indispensables."
+        },
+        {
+          "title": "7. Responsabilité",
+          "content": "Veilix transfère des messages qu’il n’écrit pas\u00a0: il ne répond ni de leur contenu, ni du refus, du retard ou du classement en spam décidé par un autre fournisseur de messagerie. Si Veilix manque à ses propres obligations, il répond du préjudice qui en résulte dans les conditions prévues par la loi. Aucune clause de ces conditions ne réduit les droits que la loi accorde aux consommateurs, dont la garantie légale de conformité, décrite dans les CGV."
+        },
+        {
+          "title": "8. Fin du service",
+          "content": "Vous pouvez supprimer à tout moment votre clé, vos alias et vos données depuis le tableau de bord. Dès la suppression, les messages envoyés à vos anciens alias ne sont plus transférés. Vos données disparaissent immédiatement de la base, puis des sauvegardes chiffrées au plus tard 15 jours après, sauf si la sauvegarde de la base échoue durablement\u00a0: sa dernière copie valable est alors gardée jusqu’à la reprise des sauvegardes. Deux exceptions\u00a0: pour un compte suspendu pour abus, Veilix garde une empreinte de ses adresses de destination\u00a0; pour un compte banni pour fraude, son code d’accès révoqué, sans limite de durée, et, jusqu’à la fin de la phase de bêta, une empreinte de son adresse de contact."
+        },
+        {
+          "title": "9. Données personnelles",
+          "content": "Le traitement de vos données est décrit dans la politique de confidentialité."
+        },
+        {
+          "title": "10. Propriété intellectuelle",
+          "content": "L’intégralité du code de Veilix, site et backend, est open source sous licence AGPL-3.0 et publiquement consultable sur github.com/VeilixHQ/Veilix. La marque Veilix et son logo restent la propriété de l’éditeur."
+        },
+        {
+          "title": "11. Modifications",
+          "content": "Toute modification importante des présentes conditions est annoncée sur le site au moins 30 jours avant son entrée en vigueur. Si elle ne vous convient pas, vous pouvez résilier sans frais avant cette date."
+        },
+        {
+          "title": "12. Droit applicable",
+          "content": "Les présentes conditions sont soumises au droit français. En cas de litige, une solution amiable est recherchée en priorité, y compris avec le médiateur de la consommation indiqué dans les CGV\u00a0; à défaut, les tribunaux français sont compétents, sous réserve des règles protectrices du consommateur."
+        }
+      ],
+      "cgv": [
+        {
+          "title": "1. Objet",
+          "content": "Les présentes conditions régissent la vente des abonnements Veilix. Le paiement en ligne ouvre le 5 janvier 2027, avec la bêta publique."
+        },
+        {
+          "title": "2. Offres et prix",
+          "content": "Pro\u00a0: 4,50 € par mois ou 36 € par an, 100 alias actifs inclus, alias désactivés non comptés. Pack de lancement\u00a0: 49 € par an, alias illimités, 100 exemplaires numérotés, dont ceux attribués aux testeurs de la bêta privée. Il n’existe pas de plan gratuit. Les prix sont indiqués TTC. TVA non applicable, article 293 B du CGI."
+        },
+        {
+          "title": "3. Période d’essai",
+          "content": "Le premier abonnement Pro d’une clé commence par un essai de 14 jours. Un nouvel abonnement pris ensuite est payé dès la souscription. Un moyen de paiement est demandé à l’inscription, sans débit pendant l’essai. Sans résiliation avant la fin de l’essai, l’abonnement démarre automatiquement. Le Pack de lancement n’a pas d’essai\u00a0: il est payé dès la souscription, et l’un des 100 exemplaires est attribué à la réception du paiement. La période offerte aux testeurs de la bêta privée reste acquise."
+        },
+        {
+          "title": "4. Paiement et renouvellement",
+          "content": "Les paiements sont traités par Stripe par carte, Google Pay ou Apple Pay. Après la souscription, un e-mail confirme votre contrat, avec ces conditions et le formulaire de rétractation. L’abonnement mensuel est conclu sans limite de durée et payé chaque mois. L’abonnement annuel se renouvelle automatiquement chaque année\u00a0: un e-mail vous rappelle l’échéance entre trois mois et un mois avant, avec la date limite pour ne pas le renouveler. Sans ce rappel, vous pouvez mettre fin au contrat gratuitement à tout moment après le renouvellement, et la part non utilisée vous est remboursée dans les 30 jours. Si un paiement échoue, l’accès est maintenu 14 jours au plus, le temps de mettre votre carte à jour, puis suspendu jusqu’à régularisation. Les articles du Code de la consommation qui encadrent la reconduction et la résiliation sont reproduits ci-dessous.",
+          "box": [
+            "Article L. 215-1\u00a0: Pour les contrats de prestations de services conclus pour une durée déterminée avec une clause de reconduction tacite, le professionnel prestataire de services informe le consommateur par écrit, par lettre nominative ou courrier électronique dédiés, au plus tôt trois mois et au plus tard un mois avant le terme de la période autorisant le rejet de la reconduction, de la possibilité de ne pas reconduire le contrat qu’il a conclu avec une clause de reconduction tacite. Cette information, délivrée dans des termes clairs et compréhensibles, mentionne, dans un encadré apparent, la date limite de non-reconduction.",
+            "Lorsque cette information ne lui a pas été adressée conformément aux dispositions du premier alinéa, le consommateur peut mettre gratuitement un terme au contrat, à tout moment à compter de la date de reconduction.",
+            "Les avances effectuées après la dernière date de reconduction ou, s’agissant des contrats à durée indéterminée, après la date de transformation du contrat initial à durée déterminée, sont dans ce cas remboursées dans un délai de trente jours à compter de la date de résiliation, déduction faite des sommes correspondant, jusqu’à celle-ci, à l’exécution du contrat.",
+            "Les dispositions du présent article s’appliquent sans préjudice de celles qui soumettent légalement certains contrats à des règles particulières en ce qui concerne l’information du consommateur.",
+            "Par exception au premier alinéa du présent article, pour les contrats de fourniture de service de télévision au sens de l’article 2 de la loi n°\u00a086-1067 du 30 septembre 1986 relative à la liberté de communication et pour les contrats de fourniture de services de médias audiovisuels à la demande, le consommateur peut mettre gratuitement un terme au contrat, à tout moment à compter de la première reconduction, dès lors qu’il change de domicile ou que son foyer fiscal évolue.",
+            "Article L. 215-1-1\u00a0: Lorsqu’un contrat a été conclu par voie électronique ou a été conclu par un autre moyen et que le professionnel, au jour de la résiliation par le consommateur, offre au consommateur la possibilité de conclure des contrats par voie électronique, la résiliation est rendue possible selon cette modalité.",
+            "À cet effet, le professionnel met à la disposition du consommateur une fonctionnalité gratuite permettant d’accomplir, par voie électronique, la notification et les démarches nécessaires à la résiliation du contrat.",
+            "Lorsque le consommateur notifie la résiliation du contrat, le professionnel lui confirme la réception de la notification et l’informe, sur un support durable et dans des délais raisonnables, de la date à laquelle le contrat prend fin et des effets de la résiliation.",
+            "Un décret fixe notamment les modalités techniques de nature à garantir une identification du consommateur et un accès facile, direct et permanent à la fonctionnalité mentionnée au deuxième alinéa, telles que ses modalités de présentation et d’utilisation. Il détermine les informations devant être fournies par le consommateur.",
+            "Article L. 215-2\u00a0: Les dispositions du présent chapitre, à l’exception de l’article L. 215-1-1, ne sont pas applicables aux exploitants des services d’eau potable et d’assainissement.",
+            "Article L. 215-3\u00a0: Les dispositions du présent chapitre sont également applicables aux contrats conclus entre des professionnels et des non-professionnels.",
+            "Article L. 241-3\u00a0: Lorsque le professionnel n’a pas procédé au remboursement dans les conditions prévues à l’article L. 215-1, les sommes dues sont productives d’intérêts au taux légal."
+          ]
+        },
+        {
+          "title": "5. Prix garanti du Pack de lancement",
+          "content": "Le prix d’un Pack de lancement payé reste inchangé tant que l’abonnement reste actif. Il est perdu en cas de résiliation, de passage à l’offre Pro ou de paiement non régularisé."
+        },
+        {
+          "title": "6. Droit de rétractation et remboursement",
+          "content": "Vous pouvez renoncer à votre abonnement sans justification dès la souscription et jusqu’à 14 jours après la fin de l’essai, ou après la souscription s’il n’y a pas d’essai. Un délai qui se termine un samedi, un dimanche ou un jour férié est prolongé jusqu’au jour ouvrable suivant. La rétractation se fait en ligne, avec le lien «\u00a0Renoncer au contrat ici\u00a0» en bas de chaque page (veilix.fr/retractation), ou en écrivant à support@veilix.fr, avec le formulaire ci-dessous si vous le souhaitez. Un accusé de réception vous est envoyé par e-mail. L’abonnement prend fin aussitôt et tout montant payé est remboursé sur le moyen de paiement utilisé, dans les 14 jours qui suivent votre déclaration. Après un passage de Pro au Pack de lancement, un nouveau délai de 14 jours commence\u00a0; si celui de l’offre Pro est terminé, le remboursement correspond au prix du Pack, avec la part de l’offre Pro qui avait été déduite.",
+          "box": [
+            "Formulaire de rétractation. Veuillez compléter et renvoyer le présent formulaire uniquement si vous souhaitez vous rétracter du contrat.",
+            "À l’attention de {recipient}, support@veilix.fr\u00a0:",
+            "Je vous notifie par la présente ma rétractation du contrat portant sur la prestation de services ci-dessous\u00a0: abonnement Veilix",
+            "Commandé le\u00a0:",
+            "Nom du consommateur\u00a0:",
+            "Adresse du consommateur\u00a0:",
+            "Signature du consommateur (uniquement en cas de notification du présent formulaire sur papier)\u00a0:",
+            "Date\u00a0:"
+          ]
+        },
+        {
+          "title": "7. Changement d’offre et résiliation",
+          "content": "Passer de Pro au Pack de lancement\u00a0: le changement est immédiat, dans la limite des exemplaires disponibles. Une nouvelle année commence, et la part de l’offre Pro déjà payée et non utilisée est déduite du prix. Un essai gratuit en cours s’arrête, sauf la période offerte aux testeurs. Passer du Pack de lancement à Pro\u00a0: le changement prend effet à la fin de la période déjà payée, au prix annuel de Pro, et s’annule sans frais jusque-là. Les avantages propres au Pack s’arrêtent alors. Votre numéro d’exemplaire vous reste réservé tant que l’abonnement est actif\u00a0; revenir au Pack se fait au prix alors en vigueur. Les abonnements sont sans engagement. Vous pouvez résilier à tout moment avec le lien «\u00a0Résilier votre contrat\u00a0» en bas de chaque page, ou depuis Paramètres, Abonnement\u00a0; la résiliation prend effet à la fin de la période déjà payée, ou à la fin de l’essai, et un e-mail vous confirme la date. Si vous n’avez plus votre clé, écrivez à support@veilix.fr depuis l’adresse utilisée pour le paiement."
+        },
+        {
+          "title": "8. Paiement contesté auprès de votre banque",
+          "content": "Vous restez libre de contester un paiement auprès de votre banque. Si elle reprend la somme versée, l’abonnement prend fin aussitôt, vos alias ne transfèrent plus les messages et, pour un Pack de lancement, l’exemplaire et le prix garanti sont perdus. Vos alias sont conservés et fonctionnent de nouveau si vous reprenez un abonnement. Si la contestation est finalement rejetée et que la somme nous est rendue, la période payée est rétablie ou remboursée, à votre choix. En cas de problème, vous pouvez d’abord écrire à support@veilix.fr\u00a0: aucune démarche préalable n’est exigée."
+        },
+        {
+          "title": "9. Garantie légale de conformité",
+          "content": "{editor} répond de la conformité du service au contrat et des vices cachés. Pour faire jouer ces garanties, écrivez à support@veilix.fr ou utilisez les coordonnées ci-dessus.",
+          "box": [
+            "Le consommateur a droit à la mise en œuvre de la garantie légale de conformité en cas d’apparition d’un défaut de conformité durant un délai égal à la durée de l’abonnement, essai et renouvellements compris, à compter de la fourniture du contenu numérique ou du service numérique. Durant ce délai, le consommateur n’est tenu d’établir que l’existence du défaut de conformité et non la date d’apparition de celui-ci.",
+            "La garantie légale de conformité emporte obligation de fournir toutes les mises à jour nécessaires au maintien de la conformité du contenu numérique ou du service numérique durant toute la durée de l’abonnement, essai et renouvellements compris.",
+            "La garantie légale de conformité donne au consommateur droit à la mise en conformité du contenu numérique ou du service numérique sans retard injustifié suivant sa demande, sans frais et sans inconvénient majeur pour lui.",
+            "Le consommateur peut obtenir une réduction du prix en conservant le contenu numérique ou le service numérique, ou il peut mettre fin au contrat en se faisant rembourser intégralement contre renoncement au contenu numérique ou au service numérique, si\u00a0:",
+            "1° Le professionnel refuse de mettre le contenu numérique ou le service numérique en conformité\u00a0;",
+            "2° La mise en conformité du contenu numérique ou du service numérique est retardée de manière injustifiée\u00a0;",
+            "3° La mise en conformité du contenu numérique ou du service numérique ne peut intervenir sans frais imposés au consommateur\u00a0;",
+            "4° La mise en conformité du contenu numérique ou du service numérique occasionne un inconvénient majeur pour le consommateur\u00a0;",
+            "5° La non-conformité du contenu numérique ou du service numérique persiste en dépit de la tentative de mise en conformité du professionnel restée infructueuse.",
+            "Le consommateur a également droit à une réduction du prix ou à la résolution du contrat lorsque le défaut de conformité est si grave qu’il justifie que la réduction du prix ou la résolution du contrat soit immédiate. Le consommateur n’est alors pas tenu de demander la mise en conformité du contenu numérique ou du service numérique au préalable.",
+            "Dans les cas où le défaut de conformité est mineur, le consommateur n’a droit à l’annulation du contrat que si le contrat ne prévoit pas le paiement d’un prix.",
+            "Toute période d’indisponibilité du contenu numérique ou du service numérique en vue de sa remise en conformité suspend la garantie qui restait à courir jusqu’à la fourniture du contenu numérique ou du service numérique de nouveau conforme.",
+            "Ces droits résultent de l’application des articles L. 224-25-1 à L. 224-25-31 du code de la consommation.",
+            "Le professionnel qui fait obstacle de mauvaise foi à la mise en œuvre de la garantie légale de conformité encourt une amende civile d’un montant maximal de 300\u00a0000 euros, qui peut être porté jusqu’à 10\u00a0% du chiffre d’affaires moyen annuel (article L. 242-18-1 du code de la consommation).",
+            "Le consommateur bénéficie également de la garantie légale des vices cachés en application des articles 1641 à 1649 du code civil, pendant une durée de deux ans à compter de la découverte du défaut. Cette garantie donne droit à une réduction de prix si le contenu numérique ou le service numérique est conservé, ou à un remboursement intégral contre renonciation au contenu numérique ou au service numérique."
+          ]
+        },
+        {
+          "title": "10. Évolution des prix",
+          "content": "Un changement de prix ne s’applique à un abonnement en cours qu’à partir de son renouvellement suivant, après un e-mail envoyé au moins 30 jours avant. Vous pouvez résilier d’ici là sans frais. Il est sans effet sur un Pack de lancement payé et toujours actif."
+        },
+        {
+          "title": "11. Factures",
+          "content": "Les factures sont disponibles dans votre espace de paiement Stripe."
+        },
+        {
+          "title": "12. Médiation de la consommation",
+          "mediator": true
+        }
+      ],
+      "beta": [
+        {
+          "title": "1. Calendrier",
+          "content": "Bêta privée du 1er décembre 2026 au 15 janvier 2027, sur invitation, inscriptions jusqu’au 31 décembre 2026. Bêta publique à partir du 5 janvier 2027\u00a0: inscription ouverte à tous, sans code, avec l’essai gratuit de 14 jours puis l’abonnement choisi. Lancement officiel le 1er février 2027. Ces dates peuvent évoluer\u00a0; tout changement est annoncé par e-mail."
+        },
+        {
+          "title": "2. Code d’accès",
+          "content": "Votre code est personnel et lié à l’adresse avec laquelle vous vous êtes inscrit. Il est valable 7 jours\u00a0: passé ce délai, la place est proposée à la personne suivante de la liste d’attente. Partager, vendre ou publier un code entraîne sa révocation."
+        },
+        {
+          "title": "3. Bêta privée",
+          "content": "Elle est gratuite et vous donne le Pack de lancement pendant la bêta et jusqu’au lancement. Au lancement, vous gardez le Pack avec 90 jours offerts\u00a0: une carte bancaire vous est demandée, sans débit pendant ces 90 jours, puis l’abonnement se poursuit au prix du Pack sauf résiliation. Sans carte enregistrée, l’accès est coupé et vos alias ne transfèrent plus les messages\u00a0; votre exemplaire vous reste réservé 30 jours, puis il est remis en vente. Vous recevez le badge Pionnier."
+        },
+        {
+          "title": "4. Vos retours",
+          "content": "Participer à la bêta privée implique de transmettre vos retours via le formulaire du tableau de bord\u00a0: un premier retour 7 jours après la création de votre clé, puis un retour chaque semaine, et un retour final au plus tard 48 heures avant la clôture. Vous disposez toujours d’au moins 3 jours d’utilisation avant un retour. Aucun retour n’est demandé pendant la bêta publique."
+        },
+        {
+          "title": "5. Rappels et suspension",
+          "content": "Pendant la bêta privée, un e-mail vous prévient 24 heures avant chaque échéance. En cas de retour manquant, un rappel vous est envoyé\u00a0; sans retour 48 heures après ce rappel, votre accès est suspendu. Il est réactivé dès réception de votre retour si la bêta est toujours en cours."
+        },
+        {
+          "title": "6. Données",
+          "content": "Votre adresse de contact est obligatoire pour la bêta privée et facultative pour la bêta publique. Elle est chiffrée et sert uniquement à vous écrire au sujet de votre compte\u00a0: la bêta, le paiement, votre contrat, les alertes sur vos domaines personnalisés, le renouvellement de votre clé et les avis de sécurité. Pendant la bêta, elle apparaît aussi dans la liste des testeurs consultée par l’équipe Veilix. Vos réponses aux formulaires sont chiffrées. Votre inscription est effacée à la fin de la phase de bêta."
+        },
+        {
+          "title": "7. Quitter la bêta",
+          "content": "Vous pouvez quitter la bêta à tout moment en supprimant votre compte depuis le tableau de bord. Pendant la bêta, le service peut connaître des interruptions\u00a0: ne l’utilisez pas pour des messages indispensables."
+        }
+      ],
+      "abus": [
+        {
+          "title": "Comment signaler",
+          "content": "Écrivez à legal@veilix.fr en précisant l’alias concerné si vous le connaissez, une description du problème et, si possible, un exemple du message reçu."
+        },
+        {
+          "title": "Notre traitement",
+          "content": "Chaque signalement est examiné. En cas d’abus confirmé, l’alias concerné est désactivé et la clé peut être suspendue. Veilix ne demande pas l’identité de ses utilisateurs à l’inscription, mais il détient des données qui peuvent permettre de les identifier, comme l’adresse de destination d’un alias. Hors des prestataires nécessaires au service, il ne les communique à un tiers que sur réquisition judiciaire."
+        },
+        {
+          "title": "Signalement légal",
+          "content": "Pour une infraction pénale, vous pouvez aussi contacter les autorités compétentes\u00a0: police, gendarmerie ou plateforme PHAROS (internet-signalement.gouv.fr)."
+        }
+      ]
+    },
+    "seller": "Le vendeur, identifié dans les mentions légales (veilix.fr/mentions-legales),",
+    "mediation": "Conformément aux dispositions du Code de la consommation concernant «\u00a0le processus de médiation des litiges de la consommation\u00a0», après nous avoir sollicités et à défaut de réponse vous satisfaisant, vous avez la possibilité de recourir gratuitement à une procédure de médiation de la consommation auprès de\u00a0:",
+    "recipient": "l’éditeur de Veilix, identifié dans les mentions légales (veilix.fr/mentions-legales)"
+  },
+  "en": {
+    "kicker": "Legal",
+    "title": "Terms of use",
+    "updated": "Updated 23 December 2026",
+    "tabs": {
+      "cgu": "Terms of service",
+      "cgv": "Terms of sale",
+      "beta": "Beta",
+      "abus": "Report abuse"
+    },
+    "titles": {
+      "cgu": "Terms of service",
+      "cgv": "Terms of sale",
+      "beta": "Beta participation terms",
+      "abus": "Report abuse"
+    },
+    "intro": {
+      "abus": "If you notice abusive use of Veilix (spam, phishing, illegal content, harassment through a Veilix alias), you can report it."
+    },
+    "sections": {
+      "cgu": [
+        {
+          "title": "1. Purpose",
+          "content": "These terms govern the use of Veilix, an email alias service published by the person identified in the legal notice. Using Veilix means you accept these terms."
+        },
+        {
+          "title": "2. The service",
+          "content": "Veilix lets you create substitute email addresses (aliases) that forward incoming messages to a destination address you have confirmed, and reply from these aliases without revealing your personal email address. A forwarded message holds at most 10 attachments and 14 MB in total; above 14 MB, it arrives without its attachments. Formats that mail providers block for security reasons, such as programs, are not passed on: the message arrives without them and tells you so. The service works without an account: access relies on a key generated in your browser."
+        },
+        {
+          "title": "3. Your key",
+          "content": "You recover your key with the recovery methods you chose: passkey, recovery file or 12-word phrase. Veilix cannot replace them or recover your key for you: if you lose all of them, access to your aliases is lost for good. Keep them safe, never share them, and revoke a lost passkey or file right away."
+        },
+        {
+          "title": "4. Acceptable use",
+          "content": "You may not use Veilix to send spam, phishing or malware, to harass, impersonate, evade a ban or spread illegal content. You may not try to disrupt the service, bypass its limits or access other people’s data."
+        },
+        {
+          "title": "5. Limits and suspension",
+          "content": "Sending and alias creation limits protect the service and its reputation with email providers. If these terms are breached, or after repeated bounces or complaints, Veilix may disable an alias or suspend a key, with prior warning where possible."
+        },
+        {
+          "title": "6. Availability",
+          "content": "Veilix aims to keep the service available at all times, without guaranteeing it will never be interrupted, especially during maintenance and the beta. Do not rely on Veilix as your only way to receive essential messages."
+        },
+        {
+          "title": "7. Liability",
+          "content": "Veilix forwards messages it does not write: it does not answer for their content, nor for a message refused, delayed or filed as spam by another email provider. If Veilix fails to meet its own obligations, it answers for the resulting loss as provided by law. Nothing in these terms reduces the rights that the law grants to consumers, including the legal guarantee of conformity described in the Terms of sale."
+        },
+        {
+          "title": "8. Ending the service",
+          "content": "You can delete your key, aliases and data at any time from the dashboard. As soon as you delete them, messages sent to your former aliases are no longer forwarded. Your data disappears from the database immediately, then from the encrypted backups at most 15 days later, unless the backup of the database keeps failing: its last valid copy is then kept until backups resume. Two exceptions: for an account suspended for abuse, Veilix keeps a fingerprint of its destination addresses; for an account banned for fraud, its revoked access code, with no time limit, and, until the end of the beta phase, a fingerprint of its contact address."
+        },
+        {
+          "title": "9. Personal data",
+          "content": "How your data is processed is described in the privacy policy."
+        },
+        {
+          "title": "10. Intellectual property",
+          "content": "All of the Veilix code, website and backend, is open source under the AGPL-3.0 licence and publicly available at github.com/VeilixHQ/Veilix. The Veilix brand and logo remain the property of the publisher."
+        },
+        {
+          "title": "11. Changes",
+          "content": "Any significant change to these terms is announced on the site at least 30 days before it takes effect. If you do not agree with it, you can cancel free of charge before that date."
+        },
+        {
+          "title": "12. Governing law",
+          "content": "These terms are governed by French law. Any dispute will first be settled amicably where possible, including with the consumer mediator named in the Terms of sale; otherwise French courts have jurisdiction, subject to consumer protection rules."
+        }
+      ],
+      "cgv": [
+        {
+          "title": "1. Purpose",
+          "content": "These terms govern the sale of Veilix subscriptions. Online payment opens on 5 January 2027, with the public beta."
+        },
+        {
+          "title": "2. Offers and prices",
+          "content": "Pro: €4.50 per month or €36 per year, 100 active aliases included, disabled aliases not counted. Launch pack: €49 per year, unlimited aliases, 100 numbered copies, including those given to private beta testers. There is no free plan. Prices are final. VAT not applicable, article 293 B of the French General Tax Code."
+        },
+        {
+          "title": "3. Trial",
+          "content": "The first Pro subscription of a key starts with a 14-day trial. Any later subscription is paid when you subscribe. A payment method is required at signup, with no charge during the trial. Unless cancelled before the trial ends, the subscription starts automatically. The Launch pack has no trial: it is paid when you subscribe, and one of the 100 copies is assigned once the payment is received. The free period granted to private beta testers still applies."
+        },
+        {
+          "title": "4. Payment and renewal",
+          "content": "Payments are processed by Stripe by card, Google Pay or Apple Pay. After you subscribe, an email confirms your contract, with these terms and the withdrawal form. The monthly subscription has no fixed term and is paid every month. The yearly subscription renews automatically every year: an email reminds you of the renewal between three months and one month before, with the last date to prevent it. Without this reminder, you may end the contract free of charge at any time after the renewal, and the unused part is refunded within 30 days. If a payment fails, access is kept for up to 14 days while you update your card, then suspended until it is settled. The articles of the French Consumer Code on renewal and cancellation are reproduced below, in French as the law requires.",
+          "box": [
+            "Article L. 215-1\u00a0: Pour les contrats de prestations de services conclus pour une durée déterminée avec une clause de reconduction tacite, le professionnel prestataire de services informe le consommateur par écrit, par lettre nominative ou courrier électronique dédiés, au plus tôt trois mois et au plus tard un mois avant le terme de la période autorisant le rejet de la reconduction, de la possibilité de ne pas reconduire le contrat qu’il a conclu avec une clause de reconduction tacite. Cette information, délivrée dans des termes clairs et compréhensibles, mentionne, dans un encadré apparent, la date limite de non-reconduction.",
+            "Lorsque cette information ne lui a pas été adressée conformément aux dispositions du premier alinéa, le consommateur peut mettre gratuitement un terme au contrat, à tout moment à compter de la date de reconduction.",
+            "Les avances effectuées après la dernière date de reconduction ou, s’agissant des contrats à durée indéterminée, après la date de transformation du contrat initial à durée déterminée, sont dans ce cas remboursées dans un délai de trente jours à compter de la date de résiliation, déduction faite des sommes correspondant, jusqu’à celle-ci, à l’exécution du contrat.",
+            "Les dispositions du présent article s’appliquent sans préjudice de celles qui soumettent légalement certains contrats à des règles particulières en ce qui concerne l’information du consommateur.",
+            "Par exception au premier alinéa du présent article, pour les contrats de fourniture de service de télévision au sens de l’article 2 de la loi n°\u00a086-1067 du 30 septembre 1986 relative à la liberté de communication et pour les contrats de fourniture de services de médias audiovisuels à la demande, le consommateur peut mettre gratuitement un terme au contrat, à tout moment à compter de la première reconduction, dès lors qu’il change de domicile ou que son foyer fiscal évolue.",
+            "Article L. 215-1-1\u00a0: Lorsqu’un contrat a été conclu par voie électronique ou a été conclu par un autre moyen et que le professionnel, au jour de la résiliation par le consommateur, offre au consommateur la possibilité de conclure des contrats par voie électronique, la résiliation est rendue possible selon cette modalité.",
+            "À cet effet, le professionnel met à la disposition du consommateur une fonctionnalité gratuite permettant d’accomplir, par voie électronique, la notification et les démarches nécessaires à la résiliation du contrat.",
+            "Lorsque le consommateur notifie la résiliation du contrat, le professionnel lui confirme la réception de la notification et l’informe, sur un support durable et dans des délais raisonnables, de la date à laquelle le contrat prend fin et des effets de la résiliation.",
+            "Un décret fixe notamment les modalités techniques de nature à garantir une identification du consommateur et un accès facile, direct et permanent à la fonctionnalité mentionnée au deuxième alinéa, telles que ses modalités de présentation et d’utilisation. Il détermine les informations devant être fournies par le consommateur.",
+            "Article L. 215-2\u00a0: Les dispositions du présent chapitre, à l’exception de l’article L. 215-1-1, ne sont pas applicables aux exploitants des services d’eau potable et d’assainissement.",
+            "Article L. 215-3\u00a0: Les dispositions du présent chapitre sont également applicables aux contrats conclus entre des professionnels et des non-professionnels.",
+            "Article L. 241-3\u00a0: Lorsque le professionnel n’a pas procédé au remboursement dans les conditions prévues à l’article L. 215-1, les sommes dues sont productives d’intérêts au taux légal."
+          ],
+          "boxLang": "fr"
+        },
+        {
+          "title": "5. Locked Launch pack price",
+          "content": "The price of a paid Launch pack stays the same as long as the subscription remains active. It is lost if you cancel, switch to Pro or leave a payment unsettled."
+        },
+        {
+          "title": "6. Withdrawal and refunds",
+          "content": "You can withdraw from your subscription without giving a reason, from the moment you subscribe until 14 days after the end of the trial, or after subscribing if there is no trial. A period ending on a Saturday, Sunday or French public holiday is extended to the next working day. You can withdraw online, with the “Withdraw from contract here” link at the bottom of every page (veilix.fr/en/withdrawal), or by writing to support@veilix.fr, with the form below if you wish. An acknowledgement is sent to you by email. The subscription ends immediately and any amount paid is refunded to the payment method used, within 14 days of your statement. After switching from Pro to the Launch pack, a new 14-day period starts; if the one for Pro has ended, the refund equals the price of the pack, including the part of Pro that had been deducted.",
+          "box": [
+            "Withdrawal form. Complete and return this form only if you wish to withdraw from the contract.",
+            "To {recipient}, support@veilix.fr:",
+            "I hereby give notice that I withdraw from my contract for the provision of the following service: Veilix subscription",
+            "Ordered on:",
+            "Name of consumer:",
+            "Address of consumer:",
+            "Signature of consumer (only if this form is notified on paper):",
+            "Date:"
+          ]
+        },
+        {
+          "title": "7. Changing plan and cancellation",
+          "content": "Switching from Pro to the Launch pack: the change is immediate, as long as copies are available. A new year starts, and the part of Pro already paid and not used is deducted from the price. A free trial in progress ends, except the free period granted to testers. Switching from the Launch pack to Pro: the change takes effect at the end of the period already paid, at the yearly Pro price, and can be undone free of charge until then. The benefits specific to the pack then stop. Your copy number stays reserved for you as long as the subscription is active; returning to the pack is at the price then in force. Subscriptions have no commitment. You can cancel at any time with the “Cancel your contract” link at the bottom of every page, or from Settings, Subscription; cancellation takes effect at the end of the period already paid, or at the end of the trial, and an email confirms the date. If you no longer have your key, write to support@veilix.fr from the address used for payment."
+        },
+        {
+          "title": "8. Payment disputed with your bank",
+          "content": "You remain free to dispute a payment with your bank. If it takes the amount back, the subscription ends immediately, your aliases stop forwarding messages and, for a Launch pack, the copy and the locked price are lost. Your aliases are kept and work again if you take out a new subscription. If the dispute is finally rejected and the amount is returned to us, the paid period is restored or refunded, as you choose. If something is wrong, you can write to support@veilix.fr first: no prior step is required."
+        },
+        {
+          "title": "9. Legal guarantee of conformity",
+          "content": "{editor} answers for the conformity of the service with the contract and for hidden defects. To use these guarantees, write to support@veilix.fr or use the contact details above. The box below translates the text required by French law; the French version prevails.",
+          "box": [
+            "The consumer is entitled to the legal guarantee of conformity if a lack of conformity appears within a period equal to the length of the subscription, trial and renewals included, from the supply of the digital content or digital service. During this period, the consumer only has to show that the lack of conformity exists, not the date on which it appeared.",
+            "The legal guarantee of conformity includes the obligation to provide all the updates needed to keep the digital content or digital service in conformity for the whole duration of the subscription, trial and renewals included.",
+            "The legal guarantee of conformity entitles the consumer to have the digital content or digital service brought into conformity without undue delay after the request, free of charge and without major inconvenience.",
+            "The consumer may obtain a price reduction while keeping the digital content or digital service, or may end the contract and obtain a full refund in exchange for giving up the digital content or digital service, if:",
+            "1. The trader refuses to bring the digital content or digital service into conformity;",
+            "2. Bringing the digital content or digital service into conformity is unduly delayed;",
+            "3. The digital content or digital service cannot be brought into conformity without costs for the consumer;",
+            "4. Bringing the digital content or digital service into conformity causes the consumer major inconvenience;",
+            "5. The lack of conformity of the digital content or digital service persists despite the trader’s unsuccessful attempt to remedy it.",
+            "The consumer is also entitled to a price reduction or to the termination of the contract when the lack of conformity is so serious that it justifies an immediate price reduction or termination. The consumer then does not have to ask beforehand for the digital content or digital service to be brought into conformity.",
+            "If the lack of conformity is minor, the consumer may cancel the contract only if the contract does not provide for the payment of a price.",
+            "Any period during which the digital content or digital service is unavailable while being brought back into conformity suspends the remaining guarantee until the digital content or digital service is again supplied in conformity.",
+            "These rights result from articles L. 224-25-1 to L. 224-25-31 of the French Consumer Code.",
+            "A trader who obstructs the legal guarantee of conformity in bad faith is liable to a civil fine of up to 300,000 euros, which may be raised to 10% of average annual turnover (article L. 242-18-1 of the French Consumer Code).",
+            "The consumer also benefits from the legal guarantee against hidden defects under articles 1641 to 1649 of the French Civil Code, for two years from the discovery of the defect. This guarantee entitles the consumer to a price reduction if the digital content or digital service is kept, or to a full refund in exchange for giving it up."
+          ]
+        },
+        {
+          "title": "10. Price changes",
+          "content": "A price change applies to a current subscription only from its next renewal, after an email sent at least 30 days before. You can cancel free of charge until then. It has no effect on a paid and still active Launch pack."
+        },
+        {
+          "title": "11. Invoices",
+          "content": "Invoices are available in your Stripe payment portal."
+        },
+        {
+          "title": "12. Consumer mediation",
+          "mediator": true
+        }
+      ],
+      "beta": [
+        {
+          "title": "1. Schedule",
+          "content": "Private beta from 1 December 2026 to 15 January 2027, by invitation, signups until 31 December 2026. Public beta from 5 January 2027: signup open to everyone, without a code, with the 14-day free trial and then the chosen plan. Official launch on 1 February 2027. These dates may change; any change is announced by email."
+        },
+        {
+          "title": "2. Access code",
+          "content": "Your code is personal and tied to the address you signed up with. It is valid for 7 days: after that, the seat goes to the next person on the waiting list. Sharing, selling or publishing a code gets it revoked."
+        },
+        {
+          "title": "3. Private beta",
+          "content": "It is free and gives you the Launch pack during the beta and until launch. At launch, you keep the Launch pack with 90 days free: a card is requested, with no charge during those 90 days, then the subscription continues at the Launch pack price unless you cancel. Without a saved card, access is cut and your aliases stop forwarding messages; your copy stays reserved for 30 days, then goes back on sale. You receive the Pioneer badge."
+        },
+        {
+          "title": "4. Your feedback",
+          "content": "Taking part in the private beta means sending feedback through the dashboard form: a first one 7 days after your key is created, then one every week, and a final one at least 48 hours before the end. You always get at least 3 days of use before feedback is due. No feedback is required during the public beta."
+        },
+        {
+          "title": "5. Reminders and suspension",
+          "content": "During the private beta, an email warns you 24 hours before each deadline. If feedback is missing, a reminder is sent; without feedback 48 hours after that reminder, your access is suspended. It is restored as soon as your feedback is received if the beta is still running."
+        },
+        {
+          "title": "6. Data",
+          "content": "Your contact address is required for the private beta and optional for the public beta. It is encrypted and used only to write to you about your account: the beta, payment, your contract, alerts about your custom domains, the renewal of your key and security notices. During the beta, it also appears in the list of testers viewed by the Veilix team. Your form answers are encrypted. Your signup is erased when the beta phase ends."
+        },
+        {
+          "title": "7. Leaving the beta",
+          "content": "You can leave the beta at any time by deleting your account from the dashboard. The service may be interrupted during the beta: do not use it for essential messages."
+        }
+      ],
+      "abus": [
+        {
+          "title": "How to report",
+          "content": "Write to legal@veilix.fr with the alias involved if you know it, a description of the problem and, if possible, an example of the message received."
+        },
+        {
+          "title": "Our process",
+          "content": "Every report is reviewed. If abuse is confirmed, the alias is disabled and the key may be suspended. Veilix does not ask for the identity of its users at signup, but it holds data that may make it possible to identify them, such as the destination address of an alias. Apart from the providers needed to run the service, it only discloses this data to a third party in response to a request from the judicial authorities."
+        },
+        {
+          "title": "Legal reporting",
+          "content": "For a criminal offence, you can also contact the relevant authorities: police, gendarmerie or the French PHAROS platform (internet-signalement.gouv.fr)."
+        }
+      ]
+    },
+    "seller": "The seller, identified in the legal notice (veilix.fr/en/legal-notice),",
+    "mediation": "In accordance with the provisions of the French Consumer Code on the mediation of consumer disputes, once you have contacted us and if our reply does not satisfy you, you may use a consumer mediation procedure free of charge with:",
+    "recipient": "the publisher of Veilix, identified in the legal notice (veilix.fr/en/legal-notice)"
+  },
+  "mediator": {
+    "name": "CM2C",
+    "street": "49 rue de Ponthieu",
+    "city": "75008 Paris",
+    "phone": "01 89 47 00 14",
+    "site": "https://www.cm2c.net/declarer-un-litige.php",
+    "email": "litiges@cm2c.net"
+  }
+}

@@ -7,6 +7,7 @@ import { APP } from '../lib/translations-app'
 import { ALIAS_EMAIL_ANONYME } from '../lib/content/alias-email-anonyme'
 import { ANTI_ABUSE } from '../lib/content/politique-anti-abus'
 import { TRANSPARENCE } from '../lib/content/transparence'
+import CONDITIONS from '../app/conditions-utilisation/conditions.json'
 
 const ROOT = join(__dirname, '..', '..')
 const read = (path: string) => readFileSync(join(ROOT, path), 'utf8').replace(/\\u00a0|&nbsp;/g, '\u00a0')
@@ -83,11 +84,11 @@ test('la page Transparence liste la clé PGP chiffrée et l’état de délivrab
 test('l’adresse de contact demandée pendant la bêta est annoncée partout', async ({ page, api }) => {
   void api
   test.skip(!read('Backend/app/services/access_service.py').includes("L'adresse de contact est obligatoire"), 'adresse de contact facultative')
-  expect(read('README.md')).toContain('Pendant la bêta, une adresse de contact est demandée')
-  expect(read('README.en.md')).toContain('During the beta, a contact address is requested')
+  expect(read('README.md')).toContain("L'adresse de contact est facultative dès la bêta publique.")
+  expect(read('README.en.md')).toContain('The contact address is optional from the public beta.')
   await page.goto('/')
   const description = await page.locator('meta[name="description"]').getAttribute('content')
-  expect(description).toContain('Adresse de contact demandée en bêta')
+  expect(description).toContain('Adresse de contact facultative dès la bêta publique')
   expect(description).not.toContain('Sans e-mail ni mot de passe')
 })
 
@@ -130,7 +131,7 @@ test('les sauvegardes sont décrites telles qu’elles sont faites : toutes les 
     'README.en.md',
     'veilix-frontend/lib/content/transparence.tsx',
     'veilix-frontend/lib/content/feuille-de-route.tsx',
-    'veilix-frontend/app/conditions-utilisation/page.tsx',
+    'veilix-frontend/app/conditions-utilisation/conditions.json',
     'veilix-frontend/lib/content/faits-verifies.tsx',
     'veilix-frontend/lib/translations-pages.ts',
     'veilix-frontend/public/llms.txt',
@@ -141,7 +142,8 @@ test('les sauvegardes sont décrites telles qu’elles sont faites : toutes les 
   expect(read('README.md')).toContain('15 jours au plus')
   expect(read('README.en.md')).toContain('every hour')
   expect(read('README.en.md')).toContain('15 days at most')
-  expect(sources).not.toMatch(/14 jours au plus|14 days at most|au plus tard 14 jours|at most 14 days/)
+  const kept = sources.replace('l’accès est maintenu 14 jours au plus', '')
+  expect(kept).not.toMatch(/14 jours au plus|14 days at most|au plus tard 14 jours|at most 14 days/)
   expect(read('deploy/backup/backup.sh')).toContain('retention_days=7')
   expect(read('deploy/README.md')).toContain('7 instantanés conservés')
 
@@ -252,7 +254,7 @@ const PUBLIC_SOURCES = [
   'veilix-frontend/lib/content/kit-media.tsx',
   'veilix-frontend/lib/content/comparatif.tsx',
   'veilix-frontend/lib/content/politique-anti-abus.tsx',
-  'veilix-frontend/app/conditions-utilisation/page.tsx',
+  'veilix-frontend/app/conditions-utilisation/conditions.json',
   'veilix-frontend/public/llms.txt',
 ]
 
@@ -297,8 +299,8 @@ test('les expéditeurs gardés pour la réponse n’ont aucune date, comme dans 
     const dated = read(model).split('\n').filter(line => /DateTime|Date\b|_at\s*=/.test(line) && !/^from |^import |^\s+thread_/.test(line))
     expect(dated, model).toEqual([])
   }
-  expect(read('README.md')).toContain("l'adresse chiffrée de chaque expéditeur authentifié est gardée, sans date")
-  expect(read('README.en.md')).toContain('the encrypted address of each authenticated sender is kept, with no date')
+  expect(read('README.md')).toContain("L'adresse chiffrée de chaque expéditeur authentifié est gardée, sans date")
+  expect(read('README.en.md')).toContain('he encrypted address of each authenticated sender is kept, with no date')
   const transparence = read('veilix-frontend/lib/content/transparence.tsx')
   expect(transparence).toContain('Adresse chiffrée de chaque expéditeur authentifié, sans date')
   expect(transparence).toContain('Empreinte HMAC du domaine, jamais l’adresse, sans date')
@@ -367,12 +369,12 @@ test('les usages de l’adresse de contact sont ceux du code', () => {
     .filter(file => /\bcontact_of\(/.test(read(join('Backend/app', file)).split('\n').filter(line => !line.includes('import') && !line.includes('def contact_of')).join('\n')))
     .map(file => file.replaceAll('\\', '/'))
     .sort()
-  expect(users).toEqual(['routes/admin.py', 'routes/export.py', 'services/beta_service.py', 'services/billing_service.py', 'services/domain_service.py', 'services/key_service.py', 'services/notice_service.py'])
+  expect(users).toEqual(['routes/admin.py', 'routes/export.py', 'services/beta_service.py', 'services/billing_service.py', 'services/contract_service.py', 'services/domain_service.py', 'services/key_service.py', 'services/notice_service.py'])
   const access = read('veilix-frontend/app/access/page.tsx')
   expect(access).toContain('pour l’export de vos données et, pendant la bêta, pour la liste des testeurs consultée par l’équipe Veilix')
   expect(access).toContain('for the export of your data and, during the beta, for the list of testers viewed by the Veilix team')
-  expect(read('README.md')).toContain('(bêta, paiement, alertes sur vos domaines, renouvellement de votre clé, avis de sécurité)')
-  expect(read('README.en.md')).toContain('(beta, payment, alerts about your domains, renewal of your key, security notices)')
+  expect(read('README.md')).toContain('(bêta, paiement et contrat, alertes sur vos domaines, renouvellement de votre clé, avis de sécurité)')
+  expect(read('README.en.md')).toContain('(beta, payment and contract, alerts about your domains, renewal of your key, security notices)')
 })
 
 test('la politique cite les cookies du formulaire Stripe, limités à la page de paiement', () => {
@@ -421,19 +423,20 @@ test('les conditions de vente décrivent ce qui arrive après un paiement repris
 
   const main = page.locator('main')
   await page.goto('/conditions-utilisation#cgv')
-  await expect(main.getByRole('heading', { name: '9. Paiement contesté auprès de votre banque' })).toBeVisible()
+  await expect(main.getByRole('heading', { name: '8. Paiement contesté auprès de votre banque' })).toBeVisible()
   await expect(main).toContainText('Vous restez libre de contester un paiement auprès de votre banque')
   await expect(main).toContainText('l’abonnement prend fin aussitôt')
   await expect(main).toContainText('la période payée est rétablie ou remboursée')
 
   await page.goto('/en/terms#cgv')
-  await expect(main.getByRole('heading', { name: '9. Payment disputed with your bank' })).toBeVisible()
+  await expect(main.getByRole('heading', { name: '8. Payment disputed with your bank' })).toBeVisible()
   await expect(main).toContainText('You remain free to dispute a payment with your bank')
   await expect(main).toContainText('the subscription ends immediately')
   await expect(main).toContainText('the paid period is restored or refunded')
   expect(pageErrors).toEqual([])
 })
 
+const condition = (lang: 'fr' | 'en', title: string) => Object.values(CONDITIONS[lang].sections).flat().find(item => item.title === title)?.content ?? ''
 const section = (lang: 'fr' | 'en', prefix: string) => PT[lang].confidentialite.sections.find(item => item.title.startsWith(prefix))?.content ?? ''
 const answer = (lang: 'fr' | 'en', question: string) => PT[lang].faq.categories.flatMap(category => category.items.map(({ q, a }) => ({ q: q as string, a: a as string }))).find(item => item.q.startsWith(question))?.a ?? ''
 
@@ -480,6 +483,7 @@ const CONTACT_USES: Record<string, [string, string] | null> = {
   'routes/export.py': null,
   'services/beta_service.py': ['la bêta', 'the beta'],
   'services/billing_service.py': ['le paiement', 'payment'],
+  'services/contract_service.py': ['votre contrat', 'your contract'],
   'services/domain_service.py': ['les alertes sur vos domaines personnalisés', 'alerts about your custom domains'],
   'services/key_service.py': ['le renouvellement de votre clé', 'the renewal of your key'],
   'services/notice_service.py': ['les avis de sécurité', 'security notices'],
@@ -491,9 +495,8 @@ test('les conditions de la bêta donnent tous les usages de l’adresse de conta
     .filter(file => file.endsWith('.py') && /^(?!.*def ).*\bcontact_of\(/m.test(read(`Backend/app/${file}`)))
     .sort()
   expect(callers).toEqual(Object.keys(CONTACT_USES).sort())
-  const terms = read('veilix-frontend/app/conditions-utilisation/page.tsx').split('\n')
-  const fr = terms.find(line => line.includes("title: '6. Données'")) ?? ''
-  const en = terms.find(line => line.includes("title: '6. Data'")) ?? ''
+  const fr = condition('fr', '6. Données')
+  const en = condition('en', '6. Data')
   for (const use of Object.values(CONTACT_USES)) {
     if (!use) continue
     expect(fr).toContain(use[0])
@@ -519,11 +522,9 @@ test('les exceptions à l’effacement du compte sont annoncées partout où l�
   expect(purge).toContain('db.query(BetaSignup).filter(BetaSignup.phase.in_(finished)).delete(')
   expect(purge).not.toContain('AccessCode')
   expect(beta).toContain('purge_finished_signups(db, now)')
-  const terms = read('veilix-frontend/app/conditions-utilisation/page.tsx')
-  const ending = (title: string) => terms.split('\n').find(line => line.includes(title)) ?? ''
   const texts = {
-    fr: [TRANSPARENCE.fr.faq[4].a, section('fr', '7.'), ending('8. Fin du service')],
-    en: [TRANSPARENCE.en.faq[4].a, section('en', '7.'), ending('8. Ending the service')],
+    fr: [TRANSPARENCE.fr.faq[4].a, section('fr', '7.'), condition('fr', '8. Fin du service')],
+    en: [TRANSPARENCE.en.faq[4].a, section('en', '7.'), condition('en', '8. Ending the service')],
   }
   for (const text of texts.fr) {
     expect(text).toContain('suspendu pour abus')
@@ -549,6 +550,7 @@ const TABLE_ROWS: Record<string, [string, string]> = {
   api_tokens: ['Clés API', 'API keys'],
   beta_signups: ['Inscription à la bêta privée', 'Private beta signup'],
   beta_feedback: ['Retours de bêta', 'Beta feedback'],
+  billing_notices: ['Avis sur votre contrat', 'Notices about your contract'],
   blocked_senders: ['Expéditeurs bloqués', 'Blocked senders'],
   custom_domains: ['Domaines personnalisés', 'Custom domains'],
   deleted_aliases: ['Alias supprimés d’un domaine personnalisé', 'Deleted aliases of a custom domain'],

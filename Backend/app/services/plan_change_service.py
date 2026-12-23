@@ -124,12 +124,13 @@ def _to_pro(subscription: dict, known: Change) -> Change:
 
 def _read(account: Account, subscription: dict | None) -> Change:
     status = subscription.get("status") if subscription else None
+    resumes = subscription is not None and billing_service.ends_at(subscription) is not None
     if subscription is None or status not in billing_service.ACCESS_STATUSES:
-        return Change()
+        return Change(resumes=resumes and status == "unpaid")
     known = Change(
         current=billing_service.offer_of(subscription),
         blocked=None if status in CHANGEABLE_STATUSES else "settle",
-        resumes=bool(subscription.get("cancel_at_period_end") or subscription.get("cancel_at")),
+        resumes=resumes,
         seat=account.seat,
     )
     if known.current is None:

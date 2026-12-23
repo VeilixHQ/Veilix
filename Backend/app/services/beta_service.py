@@ -332,8 +332,9 @@ def submit_feedback(db: Session, key: Key, answers: dict, now: datetime | None =
 
 
 def delete_account(db: Session, key: Key) -> None:
-    from app.services import billing_service, reply_service, trace_service
+    from app.services import billing_service, contract_service, reply_service, trace_service
 
+    confirm_end = contract_service.closing_message(db, key, now_utc())
     if key.stripe_customer_id and config.STRIPE_SECRET_KEY:
         billing_service.expire_open_sessions(key.stripe_customer_id)
     billing_service.forget_prepared(key.id)
@@ -367,6 +368,8 @@ def delete_account(db: Session, key: Key) -> None:
     db.delete(key)
     db.commit()
     forget(owner_id)
+    if confirm_end:
+        confirm_end()
     if phase:
         process_queue(db, phase)
 
@@ -598,7 +601,7 @@ def purge_finished_signups(db: Session, now: datetime) -> int:
 
 
 def _steps(db: Session, now: datetime) -> tuple:
-    from app.services import billing_service, launch_service
+    from app.services import billing_service, contract_service, launch_service
 
     return (
         ("expired", lambda: expire_unused_codes(db, now)),
@@ -614,6 +617,7 @@ def _steps(db: Session, now: datetime) -> tuple:
         ("payment_requested", lambda: billing_service.require_payment_after_launch(db, now)),
         ("past_due_expired", lambda: billing_service.expire_past_due(db, now)),
         ("pack_seats_released", lambda: billing_service.release_unpaid_pack_seats(db, now)),
+        ("renewals_noted", lambda: contract_service.note_renewals(db, now)),
     )
 
 

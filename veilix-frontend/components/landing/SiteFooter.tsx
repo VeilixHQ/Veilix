@@ -71,7 +71,7 @@ export function SiteFooter({ t, compact = false, alternateHref, prefetch }: { t:
             </div>
             <ul className="site-footer__inline">
               {[{ label: HELP[lang], href: '/faq' }, { label: 'Contact', href: '/contact' }, ...t.footerLegal].map(link => (
-                <li key={link.href}><Link href={href(link.href)} prefetch={prefetch} className="site-footer__link">{link.label}</Link></li>
+                <li key={link.href}><Link href={href(link.href)} prefetch={link.href.startsWith('/settings') ? false : prefetch} className="site-footer__link">{link.label}</Link></li>
               ))}
             </ul>
           </div>
@@ -122,7 +122,7 @@ export function SiteFooter({ t, compact = false, alternateHref, prefetch }: { t:
             <nav aria-label={t.footerLegalLabel}>
               <ul className="site-footer__inline">
                 {t.footerLegal.map(link => (
-                  <li key={link.href}><Link href={href(link.href)} prefetch={prefetch} className="site-footer__link">{link.label}</Link></li>
+                  <li key={link.href}><Link href={href(link.href)} prefetch={link.href.startsWith('/settings') ? false : prefetch} className="site-footer__link">{link.label}</Link></li>
                 ))}
               </ul>
             </nav>

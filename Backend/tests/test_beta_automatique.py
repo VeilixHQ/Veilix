@@ -339,7 +339,7 @@ def test_cloture_annonce_la_date_de_lancement(client, beta, emails, db):
     beta_service.tick(db, fin + timedelta(minutes=1))
     texte = envoyes_a(emails, "l@example.com")[-1]["text"]
     assert "le 1er mars 2027" in texte
-    assert "3 mois offerts" in texte
+    assert "90 jours offerts" in texte
 
 
 def test_premier_retour_compte_a_partir_de_la_creation_de_la_cle(client, beta, emails, db):

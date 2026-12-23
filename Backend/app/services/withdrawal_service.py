@@ -41,6 +41,7 @@ class Contract:
     listed: frozenset[str]
     ended: bool
     handed_over: bool
+    upgraded_on: date | None
 
 
 @dataclass(frozen=True)
@@ -95,7 +96,7 @@ def _require_open() -> None:
         raise HTTPException(status_code=503, detail=billing_service.CLOSED)
 
 
-def _contract(subscription_id: str | None, now: datetime) -> Contract | None:
+def contract_of(subscription_id: str | None, now: datetime) -> Contract | None:
     if not subscription_id:
         return None
     subscription = billing_service.subscription(subscription_id)
@@ -122,6 +123,7 @@ def _contract(subscription_id: str | None, now: datetime) -> Contract | None:
         listed=frozenset(invoice["id"] for invoice in invoices),
         ended=subscription.get("status") in billing_service.ENDED_STATUSES,
         handed_over=(subscription.get("metadata") or {}).get(billing_service.WITHDRAWAL_MARK) == billing_service.HANDED_TO_SUPPORT,
+        upgraded_on=_local_day(billing_service.issued_at(upgrade)) if upgrade is not None else None,
     )
 
 
@@ -166,7 +168,7 @@ def state(db: Session, key: Key) -> dict:
     subscription_id = key.stripe_subscription_id
     db.commit()
     now = billing_service._now()
-    contract = _contract(subscription_id, now)
+    contract = contract_of(subscription_id, now)
     reason = _refusal(contract, now)
     if contract is None or reason in ("none", "ended", "received"):
         return {"eligible": False, "reason": reason}
@@ -268,7 +270,7 @@ def withdraw(db: Session, key: Key, name: str, email: str) -> dict:
     progress = Progress()
     complete = False
     try:
-        contract = _contract(subscription_id, now)
+        contract = contract_of(subscription_id, now)
         reason = _refusal(contract, now)
         if reason:
             raise HTTPException(status_code=409, detail=REFUSALS.get(reason, NOTHING))
