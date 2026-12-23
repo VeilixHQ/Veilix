@@ -7,6 +7,7 @@ import io
 import logging
 import re
 import tarfile
+import threading
 import zipfile
 import zlib
 from email import message_from_bytes, policy as email_policy
@@ -33,6 +34,7 @@ PDF_HEADER_WINDOW = 1024
 ZIP_END_MAGIC = b"PK\x05\x06"
 ZIP_END_WINDOW = 65557
 MAX_ARCHIVE_ENTRIES = 2000
+INSPECTIONS = threading.BoundedSemaphore(2)
 ZIP_MAGIC = b"PK\x03\x04"
 PDF_MAGIC = b"%PDF"
 COMPRESSED_FORMATS = (
@@ -844,7 +846,8 @@ class Scrubber:
         local = [allowance]
         self._mapped = [pdf_text.MAX_MAPPED_CODES]
         try:
-            return REVEALS if self._inspect(value, local) else None
+            with INSPECTIONS:
+                return REVEALS if self._inspect(value, local) else None
         except (_TooLarge, pdf_text.TooMuchText):
             local[0] = 0
             return UNVERIFIABLE

@@ -281,3 +281,21 @@ def test_en_tete_geant_d_un_courriel_joint_lu_en_temps_lineaire(motif):
 def test_adresse_encodee_dans_un_en_tete_de_courriel_joint(ecrit):
     attendu = None if b"<x>" in ecrit else REVEALS
     assert _verdict(b"Content-Type: text/plain\nX-Autre: " + ecrit + b"\n\na") == attendu
+
+
+def test_deux_inspections_au_plus_en_meme_temps(monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+
+    en_cours, maximum = [], []
+
+    def inspecter(*_):
+        en_cours.append(1)
+        maximum.append(len(en_cours))
+        time.sleep(0.05)
+        en_cours.pop()
+        raise ValueError()
+
+    monkeypatch.setattr(Scrubber, "_inspect", inspecter)
+    with ThreadPoolExecutor(8) as executeur:
+        assert set(executeur.map(_verdict, [b"a"] * 12)) == {UNVERIFIABLE}
+    assert max(maximum) == 2
