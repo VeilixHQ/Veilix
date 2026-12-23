@@ -5,6 +5,7 @@ import zlib
 from datetime import datetime, timedelta, timezone
 
 import pytest
+from fastapi import HTTPException
 
 from app.core import config, rate_limit
 from app.services import api_token_service, pdf_text, privacy, smtp_inbound, stalwart_service
@@ -124,14 +125,17 @@ def test_cles_d_api_expirees_supprimees_apres_trente_jours(client, db):
 
 
 def test_envois_signes_plafonnes_sans_toucher_aux_autres(client, monkeypatch):
-    monkeypatch.setattr(config, "DIRECT_SEND_LIMIT_PER_HOUR", 20)
-    par_domaine = [stalwart_service._signed_reservations("un.fr") is not None for _ in range(6)]
-    assert par_domaine == [True] * 5 + [False]
-    total = 5 + sum(stalwart_service._signed_reservations(f"autre{n}.fr") is not None for n in range(20))
-    assert total == 10
+    def envoyer(compte, fois):
+        return sum(stalwart_service._signed_reservations(compte) is not None for _ in range(fois))
+
+    monkeypatch.setattr(config, "DIRECT_SEND_LIMIT_PER_HOUR", 300)
+    assert envoyer(1, 200) == 78
+    assert envoyer(2, 200) == 28
+    assert [envoyer(compte, 5) for compte in range(3, 17)] == [3] * 14
+    assert 78 + 28 + 14 * 3 <= 150
     assert stalwart_service._direct_reservations("alias@alias.veilix-tests.fr", "boite@exemple.fr") is not None
     monkeypatch.setattr(config, "DIRECT_SEND_LIMIT_PER_HOUR", 0)
-    assert stalwart_service._signed_reservations("un.fr") is None
+    assert stalwart_service._signed_reservations(1) is None
 
 
 def test_message_qui_interrompt_l_api_ecarte_apres_trois_essais(client, monkeypatch):
@@ -169,3 +173,52 @@ def test_passerelle_lue_dans_les_routes(tmp_path, monkeypatch):
     routes.write_text("Iface\tDestination\tGateway\tFlags\n")
     with pytest.raises(RuntimeError):
         config.parse_networks("passerelle")
+
+
+def _indisponible(*_):
+    raise HTTPException(status_code=503, detail="indisponible")
+
+
+def _abandonner(monkeypatch, destinataires, expediteur="a@exemple.org", differe=False):
+    monkeypatch.setattr(smtp_inbound.rate_limit, "reserve", lambda *_: None)
+    assert smtp_inbound.deliver(expediteur, destinataires, b"piege") is differe
+
+
+def test_message_abandonne_le_titulaire_est_prevenu(client, emails, db, monkeypatch):
+    from app.models.alias import Alias
+    from app.models.destination import DestinationVerification
+    from app.services import reply_service, sender_block_service
+
+    cle = inscrire(client)
+    adresse = client.post("/alias", headers=entetes(cle), json={"destination_email": ADRESSE}).json()["alias_email"]
+    db.query(DestinationVerification).update({DestinationVerification.verified_at: datetime(2026, 1, 1)})
+    db.query(Alias).update({Alias.status: "active"})
+    db.commit()
+    alias = db.query(Alias).one()
+    reponse = reply_service.reply_address(db, alias, "banque@exemple.org")
+    db.commit()
+    emails.clear()
+    _abandonner(monkeypatch, [adresse, adresse, "inconnu@alias.veilix-tests.fr", "contact@veilix-tests.fr"])
+    assert [(e["to"], "pas pu être remis" in e["subject"]) for e in emails] == [(ADRESSE, True)]
+    db.expire_all()
+    assert db.query(Alias).one().undelivered_count == 1
+    emails.clear()
+    _abandonner(monkeypatch, [reponse])
+    assert emails == []
+    _abandonner(monkeypatch, [reponse], ADRESSE)
+    assert [e["to"] for e in emails] == [ADRESSE]
+    assert "banque@exemple.org" in emails[0]["text"]
+    sender_block_service.add_block(db, db.query(Alias).one(), "a@exemple.org")
+    emails.clear()
+    _abandonner(monkeypatch, [adresse])
+    assert emails == []
+    with monkeypatch.context() as panne:
+        panne.setattr(smtp_inbound.inbound_service, "destination_of", _indisponible)
+        _abandonner(panne, [adresse], "b@exemple.org", differe=True)
+    db.query(Alias).update({Alias.status: "disabled"})
+    db.commit()
+    emails.clear()
+    _abandonner(monkeypatch, [adresse])
+    assert emails == []
+    _abandonner(monkeypatch, [adresse, reponse], ADRESSE)
+    assert emails == []

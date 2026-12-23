@@ -24,11 +24,11 @@ def inscrire_liste(client, email, **autres):
 
 
 def lien_de_retrait(email):
-    return re.search(r"https://app\.veilix\.test/beta\?retrait=(\S+)", email["text"]).group(1)
+    return re.search(r"https://app\.veilix\.test/beta#retrait=(\S+)", email["text"]).group(1)
 
 
 def lien_d_inscription(email):
-    return re.search(r"https://app\.veilix\.test/beta\?inscription=(\S+)", email["text"]).group(1)
+    return re.search(r"https://app\.veilix\.test/beta#inscription=(\S+)", email["text"]).group(1)
 
 
 def inscrire_et_confirmer(client, emails, email):
@@ -243,3 +243,29 @@ def test_sans_hote_d_api_pas_d_en_tete_de_desinscription(client, emails, db, lan
     lancement.setattr(config, "API_HOST", "")
     bienvenue = inscrire_et_confirmer(client, emails, "sans@example.com")
     assert "h:List-Unsubscribe" not in bienvenue
+
+
+def test_une_adresse_illisible_ne_bloque_pas_les_autres(client, emails, db, lancement, stripe):
+    for nom in ("un", "deux", "trois"):
+        inscrire_et_confirmer(client, emails, f"{nom}@example.com")
+    premiere, deuxieme, _ = db.query(LaunchSignup).order_by(LaunchSignup.id).all()
+    abimee, premiere.email = premiere.id, deuxieme.email
+    db.commit()
+    lancement.setattr(config, "LAUNCH_NOTIFY_ENABLED", True)
+    emails.clear()
+    assert launch_service.notify_launch(db, config.LAUNCH_AT + timedelta(minutes=1)) == 2
+    assert sorted(e["to"] for e in emails) == ["deux@example.com", "trois@example.com"]
+    assert [ligne.id for ligne in db.query(LaunchSignup)] == [abimee]
+
+
+def test_des_adresses_illisibles_en_tete_ne_retiennent_pas_la_liste(client, emails, db, lancement, stripe):
+    for nom in ("un", "deux", "trois"):
+        inscrire_et_confirmer(client, emails, f"{nom}@example.com")
+    for ligne in db.query(LaunchSignup).order_by(LaunchSignup.id).limit(2):
+        ligne.email = "illisible"
+    db.commit()
+    lancement.setattr(config, "LAUNCH_NOTIFY_ENABLED", True)
+    lancement.setattr(launch_service, "BATCH_SIZE", 1)
+    emails.clear()
+    assert launch_service.notify_launch(db, config.LAUNCH_AT + timedelta(minutes=1)) == 1
+    assert [e["to"] for e in emails] == ["trois@example.com"]

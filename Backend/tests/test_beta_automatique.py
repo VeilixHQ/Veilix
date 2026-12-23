@@ -2,8 +2,9 @@ import re
 from datetime import timedelta
 
 import pytest
+from fastapi import HTTPException
 
-from app.core import config
+from app.core import config, envelope
 from app.core.keys import stored_key_id
 from app.models.access_code import AccessCode
 from app.models.alias import Alias
@@ -411,3 +412,93 @@ def test_inscription_beta_repond_avant_tout_e_mail(beta, monkeypatch):
     corps = {"email": "b@example.com", "consent": True, "invitation": INVITATION}
     codes_envoyes_a_a_et_b = ["e-mail", "e-mail"]
     assert chronologie_d_une_requete(monkeypatch, "/beta/signup", corps) == [202, "réponse envoyée", *codes_envoyes_a_a_et_b]
+
+
+def _abimer(db, email_hmac):
+    ligne = db.query(BetaSignup).filter(BetaSignup.email_hmac == email_hmac).one()
+    ligne.email = "illisible"
+    db.commit()
+    return ligne.id
+
+
+def _empreinte(adresse):
+    return beta_service.hash_email(beta_service.seat_identity(adresse))
+
+
+def test_une_inscription_illisible_ne_bloque_pas_la_file(client, beta, emails, db):
+    beta.setattr(config, "BETA_PRIVATE_SEATS", 0)
+    for nom in ("un", "deux", "trois"):
+        postuler(client, f"{nom}@example.com")
+    abimee = _abimer(db, _empreinte("un@example.com"))
+    beta.setattr(config, "BETA_PRIVATE_SEATS", 2)
+    emails.clear()
+    assert beta_service.process_queue(db, "private", beta_service.now_utc()) == 2
+    assert {e["to"] for e in emails} == {"deux@example.com", "trois@example.com"}
+    assert db.get(BetaSignup, abimee).status == "waiting"
+    assert db.query(AccessCode).filter(AccessCode.signup_id == abimee).count() == 0
+
+
+def test_un_code_expire_illisible_ne_bloque_pas_les_autres(client, beta, emails, db):
+    for nom in ("un", "deux"):
+        postuler(client, f"{nom}@example.com")
+    _abimer(db, _empreinte("un@example.com"))
+    emails.clear()
+    assert beta_service.expire_unused_codes(db, beta_service.now_utc() + timedelta(days=8)) == 2
+    assert [e["to"] for e in emails] == ["deux@example.com"]
+    assert {ligne.status for ligne in db.query(BetaSignup)} == {"expired"}
+
+
+ETAPES = ["notify_due", "send_reminders", "suspend_overdue", "notify_closing"]
+
+
+def _comptes_a_prevenir(client, beta, emails, db, etape, noms):
+    beta.setattr(config, "BETA_PRIVATE_SEATS", len(noms))
+    for nom in noms:
+        postuler(client, f"{nom}@example.com")
+    cles = [activer(client, code_recu(emails, f"{nom}@example.com")) for nom in noms]
+    maintenant = beta_service.now_utc()
+    for cle in cles:
+        compte = cle_en_base(db, cle)
+        compte.feedback_due_at = maintenant + timedelta(hours=1) if etape == "notify_due" else maintenant - timedelta(days=5)
+        compte.feedback_reminded_at = maintenant - timedelta(days=4) if etape == "suspend_overdue" else None
+        db.commit()
+    if etape == "notify_closing":
+        beta.setattr(config, "BETA_PRIVATE_ENDS_AT", maintenant - timedelta(minutes=1))
+    emails.clear()
+    return cles, maintenant
+
+
+@pytest.mark.parametrize("etape", ETAPES)
+@pytest.mark.parametrize("abime", ["adresse", "cle"])
+def test_un_compte_illisible_ne_bloque_pas_les_autres(client, beta, emails, db, etape, abime):
+    cles, maintenant = _comptes_a_prevenir(client, beta, emails, db, etape, ("un", "deux"))
+    compte = cle_en_base(db, cles[0])
+    if abime == "adresse":
+        compte.contact_email = "illisible"
+    else:
+        compte.dek_wrapped = compte.dek_wrapped[:-8] + "AAAAAAAA"
+    db.commit()
+    envelope.forget()
+    getattr(beta_service, etape)(db, maintenant)
+    assert [e["to"] for e in emails] == ["deux@example.com"]
+    if etape == "suspend_overdue":
+        assert [cle_en_base(db, cle).status for cle in cles] == ["suspended" if abime == "adresse" else "active", "suspended"]
+
+
+@pytest.mark.parametrize("etape", ETAPES)
+def test_chiffrement_indisponible_ne_change_aucun_compte(client, beta, emails, db, etape):
+    cles, maintenant = _comptes_a_prevenir(client, beta, emails, db, etape, ("un", "deux", "trois", "quatre"))
+    essais = []
+
+    def indisponible(cle):
+        essais.append(cle)
+        raise HTTPException(status_code=503, detail="indisponible")
+
+    beta.setattr(beta_service, "contact_of", indisponible)
+    with pytest.raises(HTTPException):
+        getattr(beta_service, etape)(db, maintenant)
+    assert len(essais) == beta_service.MAX_UNAVAILABLE_KEYS
+    comptes = [cle_en_base(db, cle) for cle in cles]
+    assert {compte.status for compte in comptes} == {"active"}
+    assert not any(compte.feedback_notified_at or compte.beta_closed_notified_at for compte in comptes)
+    assert emails == []

@@ -13,7 +13,7 @@ from app.core.encryption import hash_email
 from app.core.envelope import LAUNCH_SIGNUP_EMAIL, seal_service
 from app.models.launch import LaunchSignup
 from app.services import email_service
-from app.services.beta_service import address_of, now_utc, seat_identity
+from app.services.beta_service import address_of, now_utc, readable, seat_identity
 
 logger = logging.getLogger("veilix.launch")
 
@@ -68,7 +68,7 @@ def confirm_token(record: LaunchSignup) -> str:
 
 
 def confirm_url(record: LaunchSignup) -> str:
-    return f"{config.FRONTEND_URL}/beta?inscription={confirm_token(record)}"
+    return f"{config.FRONTEND_URL}/beta#inscription={confirm_token(record)}"
 
 
 def _record_for(db: Session, token: str, expected) -> LaunchSignup | None:
@@ -91,7 +91,7 @@ def purge_unconfirmed(db: Session, now: datetime) -> None:
 
 
 def leave_url(record: LaunchSignup) -> str:
-    return f"{config.FRONTEND_URL}/beta?retrait={leave_token(record)}"
+    return f"{config.FRONTEND_URL}/beta#retrait={leave_token(record)}"
 
 
 def one_click_url(record: LaunchSignup) -> str | None:
@@ -172,8 +172,17 @@ def notify_launch(db: Session, now: datetime) -> int:
         return 0
     purge_unconfirmed(db, now)
     sent = 0
-    for record in db.query(LaunchSignup).filter(LaunchSignup.confirmed_at.isnot(None)).order_by(LaunchSignup.id).limit(BATCH_SIZE).all():
-        address = address_of(db, record, LAUNCH_SIGNUP_EMAIL)
+    tried = 0
+    for (number,) in db.query(LaunchSignup.id).filter(LaunchSignup.confirmed_at.isnot(None)).order_by(LaunchSignup.id).all():
+        if tried >= BATCH_SIZE:
+            break
+        record = db.get(LaunchSignup, number)
+        if record is None:
+            continue
+        address = readable(db, record.id, lambda: address_of(db, record, LAUNCH_SIGNUP_EMAIL))
+        if address is None:
+            continue
+        tried += 1
         try:
             email_service.send_launch_open(address, f"{config.FRONTEND_URL}/pricing", stage(now) == "public_beta")
         except Exception as exc:

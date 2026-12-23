@@ -278,12 +278,28 @@ def _settle(attempt) -> None:
         logger.error("Suivi du message non effacé : %s", type(exc).__name__)
 
 
+def _notify_lost(envelope_sender: str, recipients: list[str]) -> bool:
+    told = unavailable = False
+    with SessionLocal() as db:
+        for recipient in dict.fromkeys(recipients):
+            try:
+                lost = inbound_service.lost_message(db, envelope_sender, recipient)
+                if lost is not None:
+                    delivery_service.content_refused(db, *lost)
+                    told = True
+            except Exception as exc:
+                db.rollback()
+                unavailable = unavailable or getattr(exc, "status_code", None) == 503
+                logger.error("Avis de message abandonné impossible : %s", type(exc).__name__)
+    return unavailable and not told
+
+
 def deliver(envelope_sender: str, recipients: list[str], raw: bytes) -> bool:
     content = hashlib.sha256("\x00".join((envelope_sender or "", *recipients)).encode("utf-8", "surrogateescape") + b"\x00" + raw).hexdigest()
     attempt = rate_limit.reserve(ATTEMPT_SCOPE, content, MAX_INTERRUPTED_ATTEMPTS, ATTEMPT_WINDOW_SECONDS)
     if attempt is None:
         logger.error("Message abandonné : son traitement a interrompu l'API à plusieurs reprises.")
-        return False
+        return _notify_lost(envelope_sender, recipients)
     try:
         return _deliver_once(envelope_sender, recipients, raw)
     finally:

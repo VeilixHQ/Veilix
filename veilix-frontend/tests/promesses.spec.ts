@@ -692,7 +692,7 @@ test('le trajet affiché ne dit pas que les alias de domaine personnalisé évit
   expect(delivery('en')).toMatch(/custom domains, your replies and messages from unauthenticated senders/)
 })
 
-const SCOPES_LEFT = ['dest-confirm', 'direct-burst', 'direct-first', 'direct-first-box', 'direct-send', 'direct-send-box', 'direct-service', 'direct-signed', 'inbound-attempt', 'role-client', 'role-mailbox']
+const SCOPES_LEFT = ['dest-confirm', 'direct-burst', 'direct-first', 'direct-first-box', 'direct-send', 'direct-send-box', 'direct-service', 'direct-signed', 'direct-signed-burst', 'direct-signed-first', 'inbound-attempt', 'role-client', 'role-mailbox']
 
 test('la page Transparence suit le code pour les clés API expirées et les compteurs après suppression', async ({ page, api }) => {
   void api
@@ -706,14 +706,14 @@ test('la page Transparence suit le code pour les clés API expirées et les comp
   const limits = read('Backend/app/core/rate_limit.py')
   const days = Number(limits.match(/^PURGE_AFTER_SECONDS = (\d+) \* 24 \* 3600$/m)?.[1])
   const owned = [...limits.slice(limits.indexOf('ACCOUNT_SCOPES = {'), limits.indexOf('_START =')).matchAll(/"([a-z]+(?:-[a-z]+)*)"(?=[:,)])/g)].map(match => match[1])
-  for (const scope of ['key-rotate-account', 'reply-signature-notice', 'complaint-notice', 'direct-signed-domain']) expect(owned).toContain(scope)
+  for (const scope of ['key-rotate-account', 'reply-signature-notice', 'complaint-notice', 'direct-signed-owner', 'signed-first-owner', 'catch-all-domain-day']) expect(owned).toContain(scope)
   const used = (readdirSync(join(ROOT, 'Backend/app/services')) as string[])
     .filter(file => file.endsWith('.py'))
     .flatMap(file => [...read(`Backend/app/services/${file}`).matchAll(/rate_limit\.(?:allow|hit|reserve|reserve_or_refuse)\(\s*"([a-z-]+)"|^\w*SCOPE = "([a-z-]+)"/gm)].map(match => match[1] ?? match[2]))
   expect([...new Set(used)].filter(scope => !owned.includes(scope)).sort(), 'nouveau compteur sans propriétaire\u00a0: revoir ce qui reste après la suppression du compte').toEqual(SCOPES_LEFT)
   const trace = read('Backend/app/services/trace_service.py')
   expect(trace).toContain('rate_limit.owners_of(keys, alias_ids)')
-  expect(trace).toContain('address_owner(domain_label(domain.domain))')
+  expect(trace).toContain('rate_limit.owners_of(domains=(domain.id,))')
   const inbound = read('Backend/app/services/smtp_inbound.py')
   expect(inbound).toContain('ATTEMPT_WINDOW_SECONDS = 2 * 24 * 3600')
   expect(inbound).toMatch(/return _deliver_once\(.*\)\n {4}finally:\n {8}_settle\(attempt\)/)

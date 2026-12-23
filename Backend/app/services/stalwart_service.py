@@ -16,7 +16,6 @@ from email.utils import parseaddr
 import idna
 
 from app.core import config, delivery_timing, rate_limit
-from app.core.owners import domain_label
 from app.services import dkim_service, mime_service, relay_service, sender_auth
 
 logger = logging.getLogger("veilix.stalwart")
@@ -45,8 +44,11 @@ DIRECT_FIRST_ORIGIN_SCOPE = "direct-first-origin"
 DIRECT_FIRST_BOX_SCOPE = "direct-first-box"
 DIRECT_BURST_SCOPE = "direct-burst"
 DIRECT_SERVICE_SCOPE = "direct-service"
-SIGNED_DOMAIN_SCOPE = "direct-signed-domain"
 SIGNED_SCOPE = "direct-signed"
+SIGNED_OWNER_SCOPE = "direct-signed-owner"
+SIGNED_BURST_SCOPE = "direct-signed-burst"
+SIGNED_FIRST_SCOPE = "direct-signed-first"
+SIGNED_FIRST_OWNER_SCOPE = "signed-first-owner"
 DIRECT_FIRST_PER_HUNDRED = 1
 DIRECT_SHARES = 5
 HOUR_SECONDS = 3600
@@ -290,17 +292,28 @@ def _direct_reservations(origin: str, recipient: str) -> list | None:
     return _reserve_all(protected) or _reserve_all(burst)
 
 
-def _signed_reservations(domain: str) -> list | None:
+def _signed_reservations(owner: int) -> list | None:
     limit = config.DIRECT_SEND_LIMIT_PER_HOUR
     if limit < 1:
         return None
-    return _reserve_all([(SIGNED_DOMAIN_SCOPE, domain_label(domain), max(1, limit // 4)), (SIGNED_SCOPE, "all", max(1, limit // 2))])
+    everyone = (SIGNED_SCOPE, "all", max(1, limit // 2))
+    protected = [
+        (SIGNED_FIRST_OWNER_SCOPE, str(owner), max(1, limit * DIRECT_FIRST_PER_HUNDRED // 100)),
+        (SIGNED_FIRST_SCOPE, "all", max(1, limit // 2 - limit // 3)),
+        everyone,
+    ]
+    burst = [
+        (SIGNED_OWNER_SCOPE, str(owner), max(1, limit // 4)),
+        (SIGNED_BURST_SCOPE, "all", max(1, limit // 3)),
+        everyone,
+    ]
+    return _reserve_all(protected) or _reserve_all(burst)
 
 
 def _deliver_direct(origin: str, recipient: str, mime: bytes, account: str = "", signer: dkim_service.Signer | None = None) -> None:
     from app.services import delivery_service
 
-    reservations = _signed_reservations(signer.domain) if signer else _direct_reservations(account or origin, recipient)
+    reservations = _signed_reservations(signer.owner) if signer else _direct_reservations(account or origin, recipient)
     if reservations is None:
         logger.warning("Limite horaire d'envoi direct atteinte : message différé.")
         raise DirectLimit("limite d'envoi direct atteinte")

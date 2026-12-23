@@ -1,7 +1,9 @@
+import base64
 import gzip
 import io
 import struct
 import time
+import tracemalloc
 import zipfile
 import zlib
 
@@ -278,3 +280,181 @@ def test_decodage_en_echec_compte():
     budget = [10_000_000]
     assert privacy._text_decoded("é".encode() * 1000, budget) == []
     assert budget[0] == 10_000_000
+
+
+@pytest.mark.parametrize("longueur", range(28, 38))
+@pytest.mark.parametrize("nom", ["a.html", "a.docx"])
+def test_texte_apres_une_esperluette_en_fin_de_tranche(longueur, nom):
+    reste = ("a=1" + "z" * 40)[: longueur - len(ADRESSE)] + ADRESSE
+    texte = "<p>" + ("x" * (privacy.MARKUP_WINDOW - longueur - 1) + "&" + reste).replace("camille", "cam<b></b>ille") + " fin"
+    contenu = _archive(("word/document.xml", texte)) if nom == "a.docx" else texte.encode()
+    assert _lecteur().screen((nom, contenu, "application/octet-stream"), 1)[1] == privacy.REVEALS
+    assert _lecteur().html(texte)[0] == ""
+
+
+def _hausse_de_memoire(piece):
+    tracemalloc.start()
+    try:
+        _lecteur().assess(piece, privacy.message_budget())
+        return tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+
+
+@pytest.mark.parametrize("motif", [b"=\\nAB", b"=<br  >AB", b"= \nAB"])
+def test_petits_morceaux_encodes_sans_memoire_demesuree(motif):
+    contenu = b"A" * 16 + motif * (10 * 1024 * 1024 // len(motif))
+    assert _hausse_de_memoire(_archive(("a", contenu))) < 8 * len(contenu)
+
+
+@pytest.mark.parametrize("coupure", ["\\n", "\\r\\n", "\r\n", "<br>", "<BR />", "<bR\t/>\n> ", "=\n"])
+def test_adresse_encodee_coupee_par_des_separateurs(coupure):
+    encodee = base64.b64encode(("bonjour " + ADRESSE + " merci").encode()).decode()
+    suite = encodee if "=" in coupure else coupure.join(encodee[rang:rang + 16] for rang in range(0, len(encodee), 16))
+    assert _lecteur().assess(f"debut AAAAAAAAAAAAAAAA{coupure}{suite} fin".encode()) == privacy.REVEALS
+
+
+def test_messages_joints_a_tres_nombreuses_parties_refuses():
+    message = b"Content-Type: multipart/mixed; boundary=z\n\n" + b"--z\n\nx\n" * 1900 + b"--z--\n"
+    depart = time.process_time()
+    assert _lecteur().assess(_archive(*[(str(rang), message) for rang in range(560)]), privacy.message_budget()) == privacy.UNVERIFIABLE
+    assert time.process_time() - depart < 25
+    assert _lecteur().assess(message, privacy.message_budget()) is None
+
+
+@pytest.mark.parametrize("etiquette", ["+", "+x", "%2b" + "x" * 64, "+a+b", "+" + "x" * 64])
+@pytest.mark.parametrize("arobase", privacy.AT_FORMS)
+def test_adresse_etiquetee_trouvee_meme_a_cheval(etiquette, arobase, monkeypatch):
+    texte = "bonjour a" + etiquette + arobase + "ex.fr merci"
+    for tranche in (1, 13, privacy.TAG_WINDOW):
+        monkeypatch.setattr(privacy, "TAG_WINDOW", tranche)
+        assert privacy._TaggedAddress(["a@ex.fr"], False).found(texte)
+        assert privacy._TaggedAddress(["a@ex.fr"], True).found(texte.encode())
+        assert not privacy._TaggedAddress(["c@ex.fr"], False).found(texte)
+
+
+def test_adresse_etiquetee_trop_longue_ou_coupee_ignoree():
+    for texte in ("a+" + "x" * 65 + "@ex.fr", "a+x y@ex.fr", "a+x@ex.f", ""):
+        assert not privacy._TaggedAddress(["a@ex.fr"], False).found(texte)
+
+
+def test_etiquettes_repetees_lues_en_temps_borne():
+    lecteur = privacy.Scrubber({"a@ex.fr": "alias@alias.veilix-tests.fr"})
+    depart = time.process_time()
+    lecteur.assess(_archive(("a", b"a+" * (20 * 1024 * 1024))), privacy.message_budget())
+    assert time.process_time() - depart < 8
+
+
+def _message_imbrique(niveaux, lignes):
+    brut = b"Content-Type: multipart/mixed; boundary=b0\n\n"
+    for rang in range(1, niveaux):
+        brut += b"--b%d\nContent-Type: multipart/mixed; boundary=b%d\n\n" % (rang - 1, rang)
+    return brut + b"--b%d\n\n" % (niveaux - 1) + b"-\n" * lignes
+
+
+PARTIE = b"--z\nContent-Type: text/plain; charset=x\nContent-Transfer-Encoding: base64\nContent-ID: <a@b>\nX:a\n\nYQ==\n"
+
+
+@pytest.mark.parametrize("fabrique", [
+    lambda: _un_zip(*[(f"{rang}.eml", _message_imbrique(300, 22_000)) for rang in range(60)]),
+    lambda: _un_zip(*[(f"{rang}.eml", b"Content-Type: multipart/mixed; boundary=z\n\n" + PARTIE * 280) for rang in range(200)]),
+    lambda: _un_zip(*[(str(lot), _archive(*[(str(rang), b"Content-Type: a\n\nx") for rang in range(2000)])) for lot in range(100)]),
+], ids=["messages imbriques", "parties a en-tetes", "messages minuscules"])
+def test_petits_messages_couteux_refuses_en_temps_borne(fabrique):
+    piece = fabrique()
+    depart = time.process_time()
+    assert _lecteur().screen(piece, 1)[1] == privacy.UNVERIFIABLE
+    assert time.process_time() - depart < 25
+
+
+def _correctif(rang):
+    lignes = b"".join(b"diff --git a/f%d b/f%d\r\n--- a/f%d\r\n+++ b/f%d\r\n--x;\r\n+y;\r\n" % (n, n, n, n) for n in range(150))
+    return b"From: a@b.org\r\nSubject: message %d\r\nContent-Type: text/plain\r\n\r\n" % rang + lignes
+
+
+def _courriel(rang):
+    partie = b"--=_a\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nBonjour %d\r\n\r\n-- \r\nSignature\r\n" % rang
+    return b'From: a@b.org\r\nSubject: m\r\nContent-Type: multipart/mixed; boundary="=_a"\r\n\r\n' + partie * 6 + b"--=_a--\r\n"
+
+
+@pytest.mark.parametrize("message, nombre", [(_correctif, 300), (_courriel, 1000)], ids=["correctifs", "courriels en plusieurs parties"])
+def test_archives_ordinaires_de_messages_acceptees(message, nombre):
+    piece = _un_zip(*[(f"{rang}.eml", message(rang)) for rang in range(nombre)])
+    assert _lecteur().screen(piece, 1)[1] is None
+
+
+@pytest.mark.parametrize("parametre", [b"boundary=", b"boundary*=us-ascii''", b"boundary*0=", b"boundary (c)=", b"boundary\n ="])
+def test_imbrication_reconnue_quelle_que_soit_l_ecriture(parametre):
+    brut = _message_imbrique(300, 100_000).replace(b"boundary=", parametre)
+    depart = time.process_time()
+    with pytest.raises(mime_service.Unparseable):
+        mime_service.parse_message(brut)
+    assert time.process_time() - depart < 1
+
+
+@pytest.mark.parametrize("texte, attendu", [
+    (b"a+" * 5_000_000 + b" fin", b"a+" * 5_000_000 + b" fin"),
+    (b"voir A+tag@Ex.fr et a@ex.fr", b"voir z@z.fr et z@z.fr"),
+    (b"voir a%2Btag%40ex.fr", b"voir z@z.fr"),
+    (b"voir A@EX.FR", b"voir z@z.fr"),
+], ids=["repetitions", "etiquette", "etiquette encodee", "sans etiquette"])
+def test_remplacement_dans_un_fichier_texte(texte, attendu):
+    lecteur = privacy.Scrubber({"a@ex.fr": "z@z.fr"})
+    depart = time.process_time()
+    assert lecteur.content(texte) == attendu
+    assert time.process_time() - depart < 2
+
+
+@pytest.mark.parametrize("entete", [
+    b"multipart/mixed =?us-ascii?q?=3B_bou?= =?us-ascii?q?ndary=3Db%d?=",
+    b"=?us-ascii?q?multipart/mixed?= ; boundary=b%d",
+], ids=["frontiere encodee", "type encode"])
+def test_imbrication_encodee_refusee_en_temps_borne(entete):
+    brut = b"Content-Type: " + entete % 0 + b"\n\n"
+    for rang in range(1, 250):
+        brut += b"--b%d\nContent-Type: " % (rang - 1) + entete % rang + b"\n\n"
+    brut += b"--b249\n\n" + b"-\n" * 100_000
+    depart = time.process_time()
+    with pytest.raises(mime_service.Unparseable):
+        mime_service.parse_message(brut)
+    assert time.process_time() - depart < 1
+
+
+@pytest.mark.parametrize("entete", [b"message/delivery-status", b"=?us-ascii?q?message/delivery-status?="])
+def test_avis_de_remise_demesure_refuse_en_temps_borne(entete):
+    depart = time.process_time()
+    with pytest.raises(mime_service.Unparseable):
+        mime_service.parse_message(b"Content-Type: " + entete + b"\n\n" + b"X:\n\n" * 500_000)
+    assert time.process_time() - depart < 1
+
+
+def test_avis_de_remise_ordinaire_lu():
+    avis = b"Reporting-MTA: dns; mx.example.org\n\n" + b"Final-Recipient: rfc822; a@b.org\nAction: failed\nStatus: 5.1.1\n\n" * 50
+    lu = mime_service.parse_message(b"Content-Type: multipart/report; boundary=z\n\n--z\n\nEchec\n--z\nContent-Type: message/delivery-status\n\n" + avis + b"--z--\n")
+    assert lu.text.strip() == "Echec"
+
+
+def test_nombreuses_pieces_aux_noms_accentues_lues():
+    ligne = b"QUFB" * 19 + b"\n"
+    partie = b'--z\nContent-Type: application/octet-stream; name="=?utf-8?q?r=C3=A9sum=C3=A9?="\nContent-Transfer-Encoding: base64\n\n' + ligne * 30_000
+    lu = mime_service.parse_message(b"Content-Type: multipart/mixed; boundary=z\n\n" + partie * 20 + b"--z--\n")
+    assert len(lu.attachments) == 20
+
+
+@pytest.mark.parametrize("fabrique", [
+    lambda: _un_zip(*[(f"{rang}.eml", b"Content-Type: multipart/mixed; boundary=z\n\n" + (b"--z\nContent-Transfer-Encoding: base64 " + b"; " * 1950 + b"\n\nx\n") * 7) for rang in range(60)]),
+    lambda: _un_zip(*[(f"{rang}.eml", b"Content-Type: multipart/mixed; boundary=z\n\n" + (b"--z\nContent-Type: text/plain" + b"." * 3900 + b"\n\nx\n") * 7) for rang in range(60)]),
+    lambda: _un_zip(*[(f"{rang}.eml", b"Content-Type: message/delivery-status\n\n" + b"X:\n\n" * 900) for rang in range(1000)]),
+], ids=["encodages demesures", "types demesures", "avis de remise"])
+def test_entetes_couteux_refuses_en_temps_borne(fabrique):
+    piece = fabrique()
+    depart = time.process_time()
+    assert _lecteur().screen(piece, 1)[1] == privacy.UNVERIFIABLE
+    assert time.process_time() - depart < 20
+
+
+def test_classeurs_de_longues_references_acceptes():
+    lecteur, budget = _lecteur(), privacy.message_budget()
+    for rang in range(2):
+        lignes = b"".join(b"<si><t>REF-2026-%014d</t></si>" % (rang * 10**8 + numero) for numero in range(1_200_000))
+        assert lecteur.screen((f"{rang}.xlsx", _archive(("xl/sharedStrings.xml", b"<sst>" + lignes + b"</sst>")), "application/octet-stream"), rang + 1, budget)[1] is None

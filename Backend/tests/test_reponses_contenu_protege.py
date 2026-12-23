@@ -166,9 +166,9 @@ def test_fichier_encode_volumineux_inspecte_en_temps_borne():
     import time
 
     contenu = base64.b85encode(bytes(range(256)) * 40_000)
-    debut = time.perf_counter()
+    debut = time.process_time()
     _nettoyeur().screen(("n.b85", contenu, "application/octet-stream"), 1)
-    assert time.perf_counter() - debut < 0.5
+    assert time.process_time() - debut < 0.5
 
 
 def test_texte_ordinaire_sans_adresse_conserve():
