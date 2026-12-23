@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Button, ButtonLink, DeleteButton, Dialog, Notice, Panel, Textarea } from '@/components/ui'
-import { BetaFeedback, BetaKeyStatus, deleteMyAccount, getMyBetaStatus, sendBetaFeedback } from '@/lib/api'
+import { ApiError, BetaFeedback, BetaKeyStatus, deleteMyAccount, getMyBetaStatus, sendBetaFeedback } from '@/lib/api'
 import { TRUSTPILOT_REVIEW_URL, formatDate, isPast } from '@/lib/beta'
 import { clearCopiedSecret } from '@/lib/clipboard'
 import { forgetIdentity, getIdentity } from '@/lib/crypto'
@@ -221,7 +221,7 @@ export function DeleteAccount({ lang = 'fr' }: { lang?: Lang }) {
       await forgetIdentity()
       router.push('/')
     } catch (err) {
-      setError(err instanceof Error ? err.message : text.deleteFailed)
+      setError(err instanceof ApiError && err.status === 502 ? text.deleteLater : err instanceof Error ? err.message : text.deleteFailed)
       setDeleting(false)
     }
   }

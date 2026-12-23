@@ -20,5 +20,5 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Certificats, HSTS et STARTTLS
+      - name: Certificats et HSTS des sites, messagerie si le port 25 est joignable
         run: bash .github/scripts/surveillance.sh

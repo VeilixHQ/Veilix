@@ -147,7 +147,7 @@ export const T = {
     featSub: 'Simple. Rapide. Privé.',
     features: [
       { title: 'Alias en un clic', desc: "Génération immédiate.\nPrêts à l’emploi sans configuration.", tag: 'Instant' },
-      { title: 'Blocage depuis le mail', desc: 'Chaque message transféré contient\nun lien pour bloquer l’expéditeur ou couper l’alias.', tag: '1-Click' },
+      { title: 'Blocage depuis le mail', desc: 'Un lien en bas du message permet\nde bloquer l’expéditeur ou de couper l’alias.', tag: 'Lien direct' },
       { title: 'Réponse anonyme', desc: 'Répondez directement via vos alias\ntout en gardant votre adresse privée.', tag: 'Adresse masquée' },
       { title: 'Pièces jointes incluses', desc: 'Recevez et envoyez vos PDF,\ndocuments et images en toute sécurité.', tag: 'PDF, Docs, Img' },
       { title: 'Adresse personnelle privée', desc: 'Votre adresse e-mail personnelle reste sous clé.\nProtection permanente en arrière-plan.', tag: 'Privacy First' },
@@ -349,7 +349,7 @@ export const T = {
     howSteps: [
       { n: '1', title: 'Generate a key', desc: 'No login email or password required.\nA unique cryptographic key generated locally.' },
       { n: '2', title: 'Create aliases', desc: 'Generate your aliases in one click.\nKeep your personal email address private and send attachments (PDFs, docs...).' },
-      { n: '3', title: 'Block in one click', desc: 'Reply to incoming emails directly from your alias without revealing your real address.\nSpam? Block with one click.' },
+      { n: '3', title: 'Reply and block', desc: 'Reply to incoming emails directly from your alias without revealing your real address.\nSpam? The link at the bottom of the message is enough.' },
     ],
     howVisualTitle: 'Email aliases',
     howVisualBtn: '+ New alias',
@@ -367,7 +367,7 @@ export const T = {
     featSub: 'Simple. Fast. Private.',
     features: [
       { title: 'Aliases in one click', desc: 'Instant generation.\nReady to use with zero configuration.', tag: 'Instant' },
-      { title: 'Block from the email', desc: 'Every forwarded message includes\na link to block the sender or switch the alias off.', tag: '1-Click' },
+      { title: 'Block from the email', desc: 'A link at the bottom of the message lets you\nblock the sender or switch the alias off.', tag: 'Direct link' },
       { title: 'Anonymous reply', desc: 'Reply directly through your aliases\nwhile keeping your personal email address private.', tag: 'Address hidden' },
       { title: 'Attachments supported', desc: 'Receive and send your PDFs,\ndocuments, and images securely.', tag: 'PDF, Docs, Img' },
       { title: 'Private personal address', desc: 'Your personal email address stays locked.\nAlways-on background protection.', tag: 'Privacy First' },

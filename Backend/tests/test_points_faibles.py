@@ -1,3 +1,6 @@
+import io
+import time
+import zipfile
 import zlib
 from datetime import datetime, timedelta, timezone
 
@@ -31,6 +34,49 @@ def test_adresse_dans_les_metadonnees_compressees_d_un_png(nom, avant, encodage)
 def test_metadonnees_d_un_png_bornees():
     lecteur = privacy.Scrubber({ADRESSE: "alias@alias.veilix-tests.fr"})
     assert lecteur.assess(_png(b"zTXt", b"a\x00\x00" + zlib.compress(b"\x00" * 200_000_000))) == privacy.UNVERIFIABLE
+
+
+def _corrompu():
+    flux = zlib.compressobj(9)
+    return flux.compress(b"\x00" * 20_000_000) + flux.flush(zlib.Z_SYNC_FLUSH) + b"\xff" * 8
+
+
+def _png_repete(bloc, taille=2_000_000, fin=b""):
+    return b"\x89PNG\r\n\x1a\n" + bloc * (taille // len(bloc)) + fin
+
+
+def _pdf_repete(contenu, taille=2_000_000):
+    flux = b"<< >> stream\n" + contenu + b"\nendstream\n"
+    return b"%PDF-1.7\n" + flux * (taille // len(flux))
+
+
+@pytest.mark.parametrize("fabrique", [
+    lambda: _png_repete(b"\xff\xff\xff\xffiTXt"),
+    lambda: _png_repete(b"\xff\xff\xff\xffzTXt"),
+    lambda: _png_repete(b"\xff\xff\xff\xffiCCP"),
+    lambda: _png_repete(b"\xff\xff\xff\xffzTXta\x00\x00" + zlib.compress(b"")),
+    lambda: _png_repete(b"\xff\xff\xff\xffzTXta\x00\x00", 1_000_000, b"\x78\x01" + b"\x00\x00\x00\xff\xff" * 200_000),
+    lambda: _png_repete((len(_corrompu()) + 3).to_bytes(4) + b"zTXta\x00\x00" + _corrompu()),
+    lambda: _pdf_repete(_corrompu()),
+], ids=["itxt", "ztxt", "iccp", "flux-vide", "blocs-vides", "png-corrompu", "pdf-corrompu"])
+def test_piece_repetitive_lue_en_temps_borne(fabrique):
+    piece = fabrique()
+    archive = io.BytesIO()
+    with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as contenu:
+        contenu.writestr("a", piece)
+    lecteur = privacy.Scrubber({ADRESSE: "alias@alias.veilix-tests.fr"})
+    depart = time.process_time()
+    assert lecteur.assess(piece) == privacy.UNVERIFIABLE
+    assert lecteur.assess(archive.getvalue()) == privacy.UNVERIFIABLE
+    assert time.process_time() - depart < 3
+
+
+def test_metadonnees_non_compressees_et_tronquees_d_un_png():
+    lecteur = privacy.Scrubber({ADRESSE: "alias@alias.veilix-tests.fr"})
+    assert lecteur.assess(_png(b"iTXt", b"XML:com.adobe.xmp\x00\x00\x00\x00\x00<x:xmpmeta/>")) is None
+    assert lecteur.assess(_png(b"iTXt", b"Author\x00\x01\x00fr")) is None
+    image = _png(b"zTXt", b"Author\x00\x00" + zlib.compress(f"Photo de {ADRESSE}".encode()))
+    assert lecteur.assess(image[:image.index(b"IDAT") - 8]) == privacy.REVEALS
 
 
 def _pdf(table, codes):

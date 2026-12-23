@@ -6,6 +6,19 @@ export function normaliser(texte) {
     .replace(/\s+/gu, ' ')
 }
 
+const ENTITES = {
+  amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', sol: '/', bsol: '\\', colon: ':', period: '.', commat: '@',
+  Tab: '\t', NewLine: '\n', num: '#', quest: '?', lpar: '(', rpar: ')', semi: ';', shy: '\u00ad',
+}
+
+export function decoderEntites(texte) {
+  return texte.replace(/&(?:#x([\da-f]+);?|#(\d+);?|([a-z]+);)/giu, (tout, hexa, decimal, nom) => {
+    if (nom) return ENTITES[nom] ?? tout
+    const code = hexa ? parseInt(hexa, 16) : Number(decimal)
+    return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : tout
+  })
+}
+
 export function lienAutorise(adresse, autorises) {
   let url
   try {
@@ -24,10 +37,29 @@ export function lienAutorise(adresse, autorises) {
   })
 }
 
+export function courrielAutorise(adresse) {
+  const [, destinataires, , suite = ''] = /^mailto:([^?]*)(\?(.*))?$/isu.exec(adresse) ?? []
+  if (destinataires === undefined) return false
+  try {
+    return decodeURIComponent(destinataires).split(',').every(a => !a.trim() || /^[^@\s]+@veilix\.fr$/iu.test(a.trim()))
+      && [...new URLSearchParams(suite).keys()].every(cle => !/^(?:to|cc|bcc)$/iu.test(cle))
+  } catch {
+    return false
+  }
+}
+
 export function liensDuTexte(texte) {
-  return [...texte.matchAll(/(?:\bhttps?:)?\/\/[^\s'"`<>()[\]{}\\]+/giu)]
+  return [...decoderEntites(texte).replaceAll('\\', '/').matchAll(/(?:\bhttps?:\/*|\/\/)[^\s'"`<>()[\]{}/][^\s'"`<>()[\]{}]*/giu)]
     .map(m => m[0])
-    .filter(lien => /^https?:/iu.test(lien) || /^\/\/[\p{L}\p{N}-]+\.[\p{L}\p{N}.-]+/u.test(lien))
+    .filter(lien => /^https?:\//iu.test(lien) || hoteAvecPoint(lien.replace(/^https?:/iu, '//')))
+}
+
+function hoteAvecPoint(lien) {
+  try {
+    return /[^.]\.[^.]/u.test(new URL(`https:${lien}`).hostname)
+  } catch {
+    return false
+  }
 }
 
 const LONGUEUR_EXTRAIT = 40

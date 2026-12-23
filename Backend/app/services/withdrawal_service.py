@@ -12,11 +12,14 @@ from app.services import billing_service, email_service
 logger = logging.getLogger("veilix.billing")
 
 WITHDRAWAL_DAYS = 14
+HANDLING_DAYS = 30
 FIXED_HOLIDAYS = {(1, 1), (5, 1), (5, 8), (7, 14), (8, 15), (11, 1), (11, 11), (12, 25)}
 EASTER_HOLIDAYS = (1, 39, 50)
 NOTHING = "Aucun abonnement en cours à rétracter."
 EXPIRED = "Le délai de rétractation est terminé. Vous pouvez résilier depuis vos paramètres."
+RECEIVED = "Votre rétractation est déjà reçue : notre équipe termine le traitement."
 NOT_SENT = "Votre demande n'a pas pu être transmise. Réessayez ou écrivez à support@veilix.fr."
+REFUSALS = {"expired": EXPIRED, "received": RECEIVED}
 
 
 @dataclass(frozen=True)
@@ -35,6 +38,7 @@ class Contract:
     subscribed_on: date
     last_day: date
     ended: bool
+    handed_over: bool
 
 
 @dataclass(frozen=True)
@@ -103,6 +107,7 @@ def _contract(subscription_id: str | None) -> Contract | None:
         subscribed_on=_local_day(created),
         last_day=last_day(_local_day(start)),
         ended=subscription.get("status") in billing_service.ENDED_STATUSES,
+        handed_over=(subscription.get("metadata") or {}).get(billing_service.WITHDRAWAL_MARK) == billing_service.HANDED_TO_SUPPORT,
     )
 
 
@@ -121,9 +126,20 @@ def _payments(contract: Contract) -> list[Payment]:
     return [_payment(invoice) for invoice in billing_service.paid_invoices(contract.subscription_id)]
 
 
+def _in_hand(contract: Contract, now: datetime) -> bool:
+    if not contract.ended or not contract.handed_over or paris(now).date() > contract.last_day + timedelta(days=HANDLING_DAYS):
+        return False
+    try:
+        return any(payment.remaining for payment in _payments(contract))
+    except HTTPException:
+        return True
+
+
 def _refusal(contract: Contract | None, now: datetime) -> str | None:
     if contract is None:
         return "none"
+    if _in_hand(contract, now):
+        return "received"
     if paris(now).date() > contract.last_day:
         return "none" if contract.ended else "expired"
     if contract.ended and not any(payment.remaining for payment in _payments(contract)):
@@ -137,7 +153,7 @@ def state(db: Session, key: Key) -> dict:
     db.commit()
     contract = _contract(subscription_id)
     reason = _refusal(contract, billing_service._now())
-    if contract is None or reason in ("none", "ended"):
+    if contract is None or reason in ("none", "ended", "received"):
         return {"eligible": False, "reason": reason}
     payments = _payments(contract) if reason is None else []
     return {
@@ -216,6 +232,13 @@ def _alert_support(declaration: Declaration, reference: str, progress: Progress 
     return True
 
 
+def _hand_over(subscription_id: str) -> None:
+    try:
+        billing_service.mark_withdrawn(subscription_id, billing_service.HANDED_TO_SUPPORT)
+    except HTTPException:
+        logger.error("Rétractation transmise au support mais non notée dans Stripe.")
+
+
 def _result(status: str, declaration: Declaration, receipt_sent: bool, refunded: int = 0, currency: str = "eur") -> dict:
     return {"status": status, "submitted_at": f"{declaration.submitted_at.isoformat(timespec='seconds')}Z", "refunded": refunded, "currency": currency, "receipt_sent": receipt_sent}
 
@@ -232,7 +255,7 @@ def withdraw(db: Session, key: Key, name: str, email: str) -> dict:
         contract = _contract(subscription_id)
         reason = _refusal(contract, now)
         if reason:
-            raise HTTPException(status_code=409, detail=EXPIRED if reason == "expired" else NOTHING)
+            raise HTTPException(status_code=409, detail=REFUSALS.get(reason, NOTHING))
         declaration = Declaration(name=name, email=email, submitted_at=now, offer=contract.offer, subscribed_on=contract.subscribed_on)
         _end(contract, key_id, customer, progress)
         complete = not progress.failed
@@ -250,12 +273,17 @@ def withdraw(db: Session, key: Key, name: str, email: str) -> dict:
     logger.error("Rétractation reçue mais non terminée : à traiter à la main.")
     if not _alert_support(declaration, f"Abonnement Stripe : {subscription_id}", progress):
         raise HTTPException(status_code=502, detail=NOT_SENT)
+    if progress.canceled:
+        _hand_over(subscription_id)
     return _result("received", declaration, _acknowledge(declaration, None, "eur"))
 
 
-def request_without_key(name: str, email: str, payment_email: str, offer: str, subscribed_on: date) -> dict:
+def request_without_key(name: str, email: str, payment_email: str, offer: str, subscribed_on: date, acknowledge: bool = True) -> dict:
     _require_open()
     declaration = Declaration(name=name, email=email, submitted_at=billing_service._now(), offer=offer, subscribed_on=subscribed_on)
-    if not _alert_support(declaration, f"E-mail utilisé pour le paiement : {payment_email}\n    Demande envoyée sans clé : identité non vérifiée"):
+    reference = f"E-mail utilisé pour le paiement : {payment_email}\n    Demande envoyée sans clé : identité non vérifiée"
+    if not acknowledge:
+        reference += "\n    Accusé de réception non envoyé : à envoyer au client"
+    if not _alert_support(declaration, reference):
         raise HTTPException(status_code=502, detail=NOT_SENT)
-    return _result("received", declaration, _acknowledge(declaration, None, "eur"))
+    return _result("received", declaration, acknowledge and _acknowledge(declaration, None, "eur"))

@@ -351,6 +351,7 @@ const fr = {
     trustpilot: 'Laisser un avis sur Trustpilot',
     deleteFailed: 'Suppression impossible',
     accountChanged: 'Le compte ouvert dans ce navigateur a changé dans un autre onglet. Rien n’a été supprimé, la page va se recharger.',
+    deleteLater: 'Votre compte n’est pas encore supprimé\u00a0: notre prestataire de paiement ne répond pas. Réessayez dans quelques minutes.',
     leaveTitle: 'Quitter Veilix',
     leaveText: 'Supprime définitivement votre clé, vos alias, vos destinations et vos retours de bêta. Les e-mails envoyés à vos alias ne seront plus transférés.',
     irreversible: 'Cette action est irréversible.',
@@ -390,7 +391,7 @@ const fr = {
     tabs: { boites: 'Boîtes de réception', securite: 'Sécurité et accès', abonnement: 'Abonnement', donnees: 'Données et compte' },
     plans: {
       credits: "Aucun abonnement actif. Vos alias existants continuent de fonctionner\u00a0; choisissez une offre pour en créer d’autres.",
-      pro: '100 alias actifs, 3 boîtes de réception, réponse depuis l’alias et blocage en un clic depuis l’e-mail.',
+      pro: '100 alias actifs, 3 boîtes de réception, réponse depuis l’alias et lien de blocage dans l’e-mail.',
       pack: 'Alias illimités, 10 boîtes de réception, chiffrement PGP, API et signalement des expéditeurs inhabituels, avec un prix garanti tant que l’abonnement reste actif.',
       premium: 'Alias illimités, 10 boîtes de réception, chiffrement PGP, API et signalement des expéditeurs inhabituels.',
       admin: 'Compte administrateur, sans limite.',
@@ -924,6 +925,7 @@ const en: AppText = {
     trustpilot: 'Leave a review on Trustpilot',
     deleteFailed: 'Could not delete',
     accountChanged: 'The account open in this browser was changed in another tab. Nothing was deleted, and the page will reload.',
+    deleteLater: 'Your account has not been deleted yet: our payment provider is not responding. Try again in a few minutes.',
     leaveTitle: 'Leave Veilix',
     leaveText: 'Permanently deletes your key, your aliases, your inboxes and your beta feedback. Emails sent to your aliases will no longer be forwarded.',
     irreversible: 'This cannot be undone.',
@@ -963,7 +965,7 @@ const en: AppText = {
     tabs: { boites: 'Inboxes', securite: 'Security and access', abonnement: 'Subscription', donnees: 'Data and account' },
     plans: {
       credits: 'No active subscription. Your existing aliases keep working; choose a plan to create more.',
-      pro: '100 active aliases, 3 inboxes, replies from the alias and one-click blocking from the email.',
+      pro: '100 active aliases, 3 inboxes, replies from the alias and a blocking link in the email.',
       pack: 'Unlimited aliases, 10 inboxes, PGP encryption, API and alerts for unusual senders, with a price locked as long as the subscription stays active.',
       premium: 'Unlimited aliases, 10 inboxes, PGP encryption, API and alerts for unusual senders.',
       admin: 'Administrator account, no limits.',

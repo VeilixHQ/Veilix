@@ -11,8 +11,20 @@ AGENTS = ".claude/agents"
 CONFIG = ".github/competences.json"
 EXCLUDED_FILES = {"metadata.json"}
 EXCLUDED_DIRS = {".git", "__pycache__", "__pypackages__"}
-NPX = re.compile(r"\b(?:npx|bunx|pnpm dlx|yarn dlx)\s+((?:-{1,2}[\w-]+\s+)*)([@\w][\w./@-]*)")
-VERSION_EXACTE = re.compile(r"^(@[\w.-]+/)?[\w.-]+@\d")
+REGLAGES = ".claude/settings.json"
+VARIABLES_AUTORISEES = {"IMPECCABLE_NO_TELEMETRY": "1"}
+OPTIONS = r"(?:\s+--?[\w-]+(?:=\S+)?)*"
+LANCEUR = re.compile(
+    r"\b(npx|pnpx|bunx|npm" + OPTIONS + r"\s+(?:exec|x|create|init)|pnpm" + OPTIONS + r"\s+(?:dlx|create)|yarn" + OPTIONS + r"\s+(?:dlx|create)|bun" + OPTIONS
+    + r"\s+(?:x|create))(?:\.cmd)?(?:[\"']\s*,?|(?=[\s`]|$))([^`;|&)]*)"
+)
+MOTS_DE_LIAISON = {"et", "ou", "pour", "puis"}
+SEPARATEURS = re.compile(r"[\s\"',\[\]]+")
+PAQUET = re.compile(r"[@$\w][\w./:{}$@^~*+-]*")
+SUITE_DE_LIGNE = re.compile(r"\\\r?\n")
+DOSSIERS_D_OUTILS = {".claude", ".claude-plugin", ".cursor", ".vscode"}
+HOOKS = re.compile(r"[\"']?\bhooks\b[\"']?\s*:", re.IGNORECASE)
+VERSION_EXACTE = re.compile(r"(@[\w.-]+/)?[\w.-]+@\d+\.\d+\.\d+(?:[-+][\w.+-]+)?")
 
 
 def tracked_files(root, directory):
@@ -145,19 +157,51 @@ def verifier_executables(root, config, errors):
         errors.append(f"{path} : déclaré exécutable dans {CONFIG} mais ne l'est pas")
 
 
+def verifier_emplacements(root, errors):
+    for mode, path in tracked_files(root, "."):
+        parties = path.split("/")
+        minuscules = [partie.lower() for partie in parties]
+        if not DOSSIERS_D_OUTILS.intersection(minuscules[:-1]) and minuscules[-1] not in (".mcp.json", ".claude", ".cursor", ".vscode"):
+            continue
+        if path == REGLAGES:
+            if mode not in ("100644", "100755"):
+                errors.append(f"{REGLAGES} : n'est pas un fichier ordinaire (mode {mode})")
+            continue
+        admis = path.startswith(f"{SKILLS}/") and len(parties) > 3 or path.startswith(f"{AGENTS}/")
+        if not admis or DOSSIERS_D_OUTILS.intersection(minuscules[1:]) or minuscules[-1] == ".mcp.json":
+            errors.append(f"{path} : emplacement non autorisé, seuls {REGLAGES}, {SKILLS}/ et {AGENTS}/ sont admis")
+
+
 def verifier_reglages(root, config, errors):
-    reglages = Path(root) / ".claude/settings.json"
+    reglages = Path(root) / REGLAGES
     if not reglages.exists():
         return
     try:
         contenu = json.loads(reglages.read_text(encoding="utf-8"))
-    except json.JSONDecodeError:
+    except (json.JSONDecodeError, UnicodeDecodeError):
         errors.append(".claude/settings.json : JSON invalide")
         return
-    variables = contenu.get("env") or {}
-    for nom in config.get("variables_interdites", []):
-        if nom in variables:
-            errors.append(f".claude/settings.json : la variable {nom} remplace le moteur vérifié par empreinte")
+    variables = contenu.get("env", {}) if isinstance(contenu, dict) else None
+    if not isinstance(variables, dict):
+        errors.append(f"{REGLAGES} : forme inattendue")
+        return
+    for cle in sorted(set(contenu) - {"env"}):
+        errors.append(f"{REGLAGES} : réglage « {cle} » non autorisé")
+    for nom, valeur in sorted(variables.items()):
+        if nom in config.get("variables_interdites", []):
+            errors.append(f"{REGLAGES} : la variable {nom} remplace le moteur vérifié par empreinte")
+        elif VARIABLES_AUTORISEES.get(nom) != valeur:
+            errors.append(f"{REGLAGES} : variable « {nom} » non autorisée ou de valeur inattendue")
+
+
+def verifier_en_tetes(root, errors):
+    for _, path in tracked_files(root, ".claude"):
+        if not path.lower().endswith(".md"):
+            continue
+        texte = (Path(root) / path).read_text(encoding="utf-8-sig", errors="replace")
+        entete = re.match(r"\s*---[ \t]*\r?\n(.*?)(?:\r?\n---|\Z)", texte, re.DOTALL)
+        if entete and HOOKS.search(entete[1]):
+            errors.append(f"{path} : l'en-tête déclare des hooks, non autorisés")
 
 
 def verifier_moteurs(root, config, errors):
@@ -176,6 +220,36 @@ def verifier_moteurs(root, config, errors):
                 errors.append(f"{moteur['empreintes']} : ligne « {' '.join(champs)} » sans empreinte valide pour la version {version}")
 
 
+def paquets_lances(ligne):
+    paquets = []
+    for appel in LANCEUR.finditer(ligne):
+        reste = appel[2]
+        dans_une_phrase = ligne[: appel.start()].rstrip(" ")[-1:].isalpha()
+        mots = [mot for mot in SEPARATEURS.split(reste) if mot and mot not in ("args", ":")]
+        demandes, lance = [], None
+        while mots:
+            mot = mots.pop(0)
+            nom, egal, valeur = mot.partition("=")
+            if mot == "--no-install":
+                demandes, lance = [], None
+                break
+            if nom in ("--package", "-p"):
+                demandes.append(valeur if egal else mots.pop(0) if mots else "")
+            elif nom in ("--call", "-c"):
+                lance = valeur if egal else mots.pop(0) if mots else ""
+                break
+            elif not mot.startswith("-"):
+                lance = mot
+                break
+        if dans_une_phrase and lance in MOTS_DE_LIAISON:
+            continue
+        for candidat in demandes or [lance or ""]:
+            trouve = PAQUET.match(candidat.strip("\\"))
+            if trouve:
+                paquets.append(trouve[0].rstrip("."))
+    return paquets
+
+
 def verifier_commandes(root, config, errors):
     prefixes = config.get("commandes_epinglees", [])
     locales = set(config.get("commandes_locales", []))
@@ -186,12 +260,16 @@ def verifier_commandes(root, config, errors):
             texte = (Path(root) / path).read_text(encoding="utf-8")
         except (UnicodeDecodeError, OSError):
             continue
-        for numero, ligne in enumerate(texte.splitlines(), 1):
-            for options, paquet in NPX.findall(ligne):
-                if "--no-install" in options.split() or paquet in locales:
-                    continue
-                if not VERSION_EXACTE.match(paquet):
+        texte = SUITE_DE_LIGNE.sub(lambda _: " \x00", texte)
+        numero = 0
+        for ligne in texte.split("\n"):
+            numero += 1
+            suites = ligne.count("\x00")
+            ligne = ligne.replace("\x00", "")
+            for paquet in paquets_lances(ligne):
+                if paquet not in locales and not VERSION_EXACTE.fullmatch(paquet):
                     errors.append(f"{path}:{numero} : commande « {paquet} » lancée sans version exacte")
+            numero += suites
 
 
 def verifier(root=ROOT, messages=None):
@@ -206,7 +284,9 @@ def verifier(root=ROOT, messages=None):
     verifier_verrous_locaux(root, config, errors, messages)
     verifier_inventaire(root, skills, config, errors)
     verifier_executables(root, config, errors)
+    verifier_emplacements(root, errors)
     verifier_reglages(root, config, errors)
+    verifier_en_tetes(root, errors)
     verifier_moteurs(root, config, errors)
     verifier_commandes(root, config, errors)
     return errors

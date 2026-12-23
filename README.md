@@ -37,7 +37,7 @@ Calendrier : bêta privée sur invitation depuis le 1er décembre 2026, bêta pu
 | **Boîtes de réception** | Plusieurs adresses de destination confirmées, dont une par défaut |
 | **Relais des e-mails** | Pièces jointes incluses |
 | **Réponse depuis l'alias** | Vous répondez sans dévoiler votre adresse personnelle, aux expéditeurs authentifiés (SPF, DKIM ou DMARC) |
-| **Blocage d'expéditeurs** | Par adresse ou par domaine entier, et en un clic depuis chaque e-mail transféré d'un expéditeur authentifié |
+| **Blocage d'expéditeurs** | Par adresse ou par domaine entier, et par un lien dans les e-mails d'expéditeurs authentifiés |
 | **Coupure depuis l'e-mail** | Un lien en bas de chaque message désactive l'alias, après confirmation |
 | **Statistiques** | Messages transférés et bloqués par alias, signalement d'un expéditeur inhabituel |
 | **Chiffrement PGP** | E-mails relayés chiffrés avec votre clé publique (PGP/MIME), objet et expéditeur compris si vous le souhaitez (RFC 9788) |

@@ -4,6 +4,9 @@ set -uo pipefail
 MARGE_JOURS="${MARGE_JOURS:-14}"
 SITES="${SITES:-veilix.fr api.veilix.fr}"
 MX="${MX:-mx.veilix.fr}"
+PORT_SMTP="${PORT_SMTP:-25}"
+ATTENTE_SMTP="${ATTENTE_SMTP:-30}"
+TEMOINS_SMTP="${TEMOINS_SMTP-gmail-smtp-in.l.google.com:25 mx1.mail.ovh.net:25}"
 echecs=0
 
 echec() {
@@ -30,6 +33,18 @@ verifier_certificat() {
   echo "$nom : certificat valide, $(printf '%s\n' "$pem" | openssl x509 -noout -enddate)"
 }
 
+port_ouvert() {
+  timeout 10 bash -c 'exec 3<>"/dev/tcp/$0/$1"' "$1" "$2" 2>/dev/null
+}
+
+port_sortant_ouvert() {
+  local temoin
+  for temoin in $TEMOINS_SMTP; do
+    port_ouvert "${temoin%:*}" "${temoin##*:}" && return 0
+  done
+  return 1
+}
+
 for site in $SITES; do
   verifier_certificat "https://$site" "$(certificat "$site" 443)"
   entetes="$(curl -sS -o /dev/null -D - --max-time 20 ${CAFILE:+--cacert "$CAFILE"} "https://$site/" 2>&1)" || { echec "https://$site : injoignable"; continue; }
@@ -38,14 +53,24 @@ for site in $SITES; do
   printf '%s\n' "$entetes" | grep -qi '^strict-transport-security: max-age=[0-9]' || echec "https://$site : en-tête HSTS absent"
 done
 
-if timeout 10 bash -c "exec 3<>/dev/tcp/$MX/25" 2>/dev/null; then
-  verifier_certificat "smtp://$MX:25 (STARTTLS)" "$(certificat "$MX" 25 -starttls smtp)"
+smtp_verifie=1
+if ! getent hosts "$MX" >/dev/null; then
+  echec "$MX : nom introuvable"
+elif port_ouvert "$MX" "$PORT_SMTP" || { sleep "$ATTENTE_SMTP"; port_ouvert "$MX" "$PORT_SMTP"; }; then
+  verifier_certificat "smtp://$MX:$PORT_SMTP (STARTTLS)" "$(certificat "$MX" "$PORT_SMTP" -starttls smtp)"
+elif port_sortant_ouvert; then
+  echec "$MX:$PORT_SMTP : injoignable, alors que ce runner joint le port 25 d'un autre serveur de messagerie"
 else
-  echo "::warning::$MX:25 injoignable depuis ce runner (port 25 sortant fermé) : STARTTLS non vérifié"
+  smtp_verifie=0
+  echo "::warning::$MX:$PORT_SMTP : contrôle impossible depuis ce runner, qui ne joint aucun serveur témoin sur le port 25. L'état du serveur de messagerie est inconnu"
 fi
 
 if [ "$echecs" -gt 0 ]; then
   echo "$echecs contrôle(s) en échec"
   exit 1
+fi
+if [ "$smtp_verifie" = 0 ]; then
+  echo "Contrôles des sites passés. Serveur de messagerie NON VÉRIFIÉ : port 25 sortant fermé sur ce runner"
+  exit 0
 fi
 echo "Tous les contrôles sont passés"

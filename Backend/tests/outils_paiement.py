@@ -32,6 +32,7 @@ class FauxStripe:
     cartes: dict[str, str] = field(default_factory=dict)
     pannes: set[str] = field(default_factory=set)
     refus: set[str] = field(default_factory=set)
+    encombres: set[str] = field(default_factory=set)
     motif_refus: str = "charge_disputed"
     statut_remboursement: str = "succeeded"
     prix: dict[str, dict] = field(default_factory=lambda: {
@@ -47,6 +48,8 @@ class FauxStripe:
         filtres = {nom: valeurs[0] for nom, valeurs in parse_qs(requete).items()}
         if f"{method} {chemin.split('/')[0]}" in self.pannes:
             raise httpx.ConnectError("panne simulée")
+        if f"{method} {chemin.split('/')[0]}" in self.encombres:
+            return httpx.Response(429, json={"error": {"code": "rate_limit"}})
         if chemin == "customers":
             self.clients += 1
             self.cles_clients.append((headers or {}).get("Idempotency-Key"))

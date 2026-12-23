@@ -364,15 +364,31 @@ def send_payment_required(to_email: str, pricing_url: str, free_days: int) -> No
     ))
 
 
-def send_pack_sold_out(to_email: str, pricing_url: str) -> None:
-    _send_text(to_email, "Pack de lancement épuisé : votre paiement est remboursé", _bilingual(
-        "Les 100 Packs de lancement ont tous trouvé preneur juste avant la validation de votre paiement. "
-        "Votre abonnement au Pack a donc été résilié et le montant payé vous est remboursé intégralement, "
-        "sur le moyen de paiement utilisé, dans les prochains jours.\n\n"
+def send_pack_sold_out(to_email: str, pricing_url: str, refunded: bool) -> None:
+    if refunded:
+        subject = "Pack de lancement épuisé : votre paiement est remboursé"
+        outcome = (
+            "Votre abonnement au Pack a donc été résilié et le montant payé vous est remboursé intégralement, "
+            "sur le moyen de paiement utilisé, dans les prochains jours."
+        )
+        outcome_en = (
+            "Your Launch pack subscription has therefore been cancelled and the amount paid will be refunded in full "
+            "to the payment method you used within the next few days."
+        )
+    else:
+        subject = "Pack de lancement épuisé : votre abonnement est résilié"
+        outcome = (
+            "Votre abonnement au Pack a donc été résilié. Si un montant a été prélevé, notre équipe termine elle-même le remboursement "
+            "et vous rend tout ce qui vous est dû. Vous n'avez rien à faire. Une question ? Répondez à ce message."
+        )
+        outcome_en = (
+            "Your Launch pack subscription has therefore been cancelled. If you were charged, our team is completing the refund itself "
+            "and will return everything you are owed. You have nothing to do. Any question? Reply to this message."
+        )
+    _send_text(to_email, subject, _bilingual(
+        f"Les 100 Packs de lancement ont tous trouvé preneur juste avant la validation de votre paiement. {outcome}\n\n"
         f"Vous pouvez choisir l'offre Pro pour garder votre compte :\n{pricing_url}",
-        "All 100 Launch packs were taken just before your payment went through. "
-        "Your Launch pack subscription has therefore been cancelled and the amount paid will be refunded in full "
-        "to the payment method you used within the next few days.\n\n"
+        f"All 100 Launch packs were taken just before your payment went through. {outcome_en}\n\n"
         f"You can choose the Pro plan to keep your account:\n{pricing_url}",
     ))
 
@@ -446,6 +462,13 @@ def send_refund_to_support(reference: str, amount: int, currency: str) -> None:
     _send_text(SUPPORT_EMAIL, "Remboursement à vérifier", (
         f"Un remboursement n'a pas abouti :\n\n    Montant : {_amount(amount, currency)[0]}\n    Référence Stripe : {reference}\n\n"
         "À faire dans Stripe : ouvrir ce paiement, vérifier ce qui a déjà été rendu au client, puis lui rembourser le reste."
+    ))
+
+
+def send_kept_cards_to_support(customer: str, methods: list[str]) -> None:
+    _send_text(SUPPORT_EMAIL, "Carte à retirer dans Stripe", (
+        f"Un client a demandé la suppression de son compte, mais Stripe a refusé de retirer sa carte :\n\n    Client Stripe : {customer}\n    Moyens de paiement : {', '.join(methods)}\n\n"
+        "À faire dans Stripe : ouvrir ce client, puis retirer ces moyens de paiement. Les factures doivent rester."
     ))
 
 

@@ -37,7 +37,7 @@ Timeline: invite-only private beta since December 1, 2026, public beta open to e
 | **Inboxes** | Several confirmed destination addresses, one of them by default |
 | **Email forwarding** | Attachments included |
 | **Reply from the alias** | Reply without revealing your personal address, to authenticated senders (SPF, DKIM or DMARC) |
-| **Sender blocking** | By address or whole domain, and in one click from every forwarded email of an authenticated sender |
+| **Sender blocking** | By address or whole domain, and from a link in emails from authenticated senders |
 | **Switch-off from the email** | A link at the bottom of each message disables the alias, after confirmation |
 | **Statistics** | Forwarded and blocked messages per alias, unusual sender flags |
 | **PGP encryption** | Forwarded emails encrypted with your public key (PGP/MIME), subject and sender included if you wish (RFC 9788) |

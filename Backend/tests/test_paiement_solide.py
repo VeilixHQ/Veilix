@@ -225,13 +225,62 @@ def test_supprimer_un_compte_qui_a_paye_garde_la_facture_et_retire_la_carte(clie
     assert stripe.cartes == {"pm_autre": "cus_autre"}
 
 
-def test_une_carte_que_stripe_refuse_de_retirer_ne_bloque_pas_la_suppression(client, db, stripe):
+def test_une_carte_que_stripe_refuse_de_retirer_est_confiee_au_support(client, db, stripe, emails):
     cle = inscrire_sans_code(client)
     _, client_stripe = abonner(client, db, stripe, cle, "sub_1")
     stripe.cartes = {"pm_1": client_stripe, "pm_2": client_stripe}
     stripe.refus.add("pm_1")
+    emails.clear()
     assert client.delete("/key/me", headers=entetes(cle)).status_code == 204
     assert list(stripe.cartes) == ["pm_1"]
+    assert len(support(emails)) == 1
+    assert client_stripe in support(emails)[0]["text"] and "pm_1" in support(emails)[0]["text"] and "pm_2" not in support(emails)[0]["text"]
+
+
+def test_une_suppression_reprise_ne_signale_pas_deux_fois_la_meme_carte(client, stripe, emails):
+    stripe.cartes = {"pm_1": "cus_1"}
+    stripe.refus.add("pm_1")
+    billing_service._detach_cards("cus_1")
+    billing_service._detach_cards("cus_1")
+    assert len(support(emails)) == 1
+
+
+def test_une_carte_non_retiree_et_non_signalee_garde_le_compte(client, db, stripe, monkeypatch):
+    def panne(*_args, **_options):
+        raise email_service.SendError("panne")
+
+    cle = inscrire_sans_code(client)
+    _, client_stripe = abonner(client, db, stripe, cle, "sub_1")
+    stripe.cartes = {"pm_1": client_stripe}
+    stripe.refus.add("pm_1")
+    monkeypatch.setattr(email_service, "send_message", panne)
+    assert client.delete("/key/me", headers=entetes(cle)).status_code == 502
+    assert compte_de(db, cle).stripe_customer_id == client_stripe
+
+
+@pytest.mark.parametrize("incident", ["encombres", "pannes"])
+def test_un_incident_passager_sur_la_carte_garde_le_compte_pour_un_nouvel_essai(client, db, stripe, emails, incident):
+    cle = inscrire_sans_code(client)
+    _, client_stripe = abonner(client, db, stripe, cle, "sub_1")
+    stripe.cartes = {"pm_1": client_stripe}
+    emails.clear()
+    getattr(stripe, incident).add("POST payment_methods")
+    assert client.delete("/key/me", headers=entetes(cle)).status_code == 502
+    assert compte_de(db, cle).stripe_customer_id == client_stripe
+    assert support(emails) == []
+    getattr(stripe, incident).clear()
+    assert client.delete("/key/me", headers=entetes(cle)).status_code == 204
+    assert stripe.cartes == {}
+
+
+@pytest.mark.parametrize("statut, passager", [(400, False), (402, False), (403, False), (404, False), (401, True), (409, True), (429, True), (500, True), (503, True)])
+def test_un_refus_de_stripe_dit_s_il_est_passager(monkeypatch, statut, passager):
+    import httpx
+
+    monkeypatch.setattr(billing_service, "_CLIENT", type("C", (), {"request": lambda *_a, **_o: httpx.Response(statut, json={"error": {}})})())
+    with pytest.raises(billing_service.StripeRefused) as refus:
+        billing_service._request("GET", "prices/x")
+    assert refus.value.temporary is passager
 
 
 def test_un_client_stripe_non_efface_garde_le_compte_pour_un_nouvel_essai(client, db, stripe):
@@ -272,15 +321,55 @@ def test_la_seconde_retractation_remboursable_passe_par_le_support(client, db, s
     assert "in_auto_sub_2" in texte and "déjà été demandée" in texte
     client_final = next(e["text"] for e in emails if e["to"] == DECLARATION["email"])
     assert "au plus tard 14 jours" in client_final
-    assert retracter(client, cle).json()["status"] == "received"
-    assert len(stripe.remboursements) == 1
+    emails.clear()
+    etat = client.get("/billing/retractation", headers=entetes(cle)).json()
+    assert (etat["eligible"], etat["reason"]) == (False, "received")
+    assert retracter(client, cle).status_code == 409
+    assert emails == [] and len(stripe.remboursements) == 1
 
 
-def test_un_remboursement_echoue_se_reprend_sur_le_meme_contrat(client, db, stripe, emails):
+def test_une_retractation_confiee_au_support_reste_annoncee_apres_le_delai(client, db, stripe, emails):
     cle = inscrire_sans_code(client)
     racheter(client, db, stripe, cle, "sub_1")
     stripe.statut_remboursement = "failed"
     assert retracter(client, cle).json()["status"] == "received"
+    dater(stripe, "sub_1", jours=25)
+    assert client.get("/billing/retractation", headers=entetes(cle)).json()["reason"] == "received"
+    dater(stripe, "sub_1", jours=400)
+    assert client.get("/billing/retractation", headers=entetes(cle)).json()["reason"] == "none"
+    dater(stripe, "sub_1", jours=25)
+    stripe.remboursements.append({"id": "re_main", "payment_intent": "pi_auto_sub_1", "amount": 4800, "status": "succeeded"})
+    assert client.get("/billing/retractation", headers=entetes(cle)).json()["reason"] in ("ended", "none")
+
+
+def test_une_premiere_retractation_traitee_a_la_main_compte_pour_la_suivante(client, db, stripe, emails):
+    cle = inscrire_sans_code(client)
+    racheter(client, db, stripe, cle, "sub_1")
+    stripe.encombres.add("GET refunds")
+    assert retracter(client, cle).json()["status"] == "received"
+    assert stripe.abonnements["sub_1"]["metadata"][billing_service.WITHDRAWAL_MARK]
+    emails.clear()
+    assert client.get("/billing/retractation", headers=entetes(cle)).json()["reason"] == "received"
+    assert retracter(client, cle).status_code == 409
+    assert emails == []
+    stripe.encombres.clear()
+    racheter(client, db, stripe, cle, "sub_2")
+    assert retracter(client, cle).json()["status"] == "received"
+    assert stripe.remboursements == []
+
+
+def test_une_retractation_que_le_support_n_a_pas_recue_peut_etre_renvoyee(client, db, stripe, emails, monkeypatch):
+    def panne(*_args, **_options):
+        raise email_service.SendError("panne")
+
+    cle = inscrire_sans_code(client)
+    racheter(client, db, stripe, cle, "sub_1")
+    stripe.statut_remboursement = "failed"
+    envoi = email_service.send_message
+    monkeypatch.setattr(email_service, "send_message", panne)
+    assert retracter(client, cle).status_code == 502
+    assert client.get("/billing/retractation", headers=entetes(cle)).json()["eligible"] is True
+    monkeypatch.setattr(email_service, "send_message", envoi)
     stripe.statut_remboursement = "succeeded"
     assert retracter(client, cle).json()["status"] == "done"
 
@@ -316,14 +405,38 @@ def test_les_variantes_d_une_adresse_partagent_la_meme_limite(client, stripe, em
     assert codes == [200, 200, 200, 429]
 
 
-def test_le_formulaire_a_une_limite_generale_qui_oriente_vers_le_support(client, stripe, emails, monkeypatch):
+def test_au_dela_des_accuses_du_jour_la_demande_arrive_toujours_au_support(client, stripe, emails, monkeypatch):
+    from app.routes import billing
+
+    monkeypatch.setattr(billing, "WITHDRAWAL_RECEIPTS_PER_DAY", 2)
+    reponses = [demander(client, numero, email=f"personne{numero}@example.com") for numero in range(1, 4)]
+    assert [r.status_code for r in reponses] == [200, 200, 200]
+    assert [r.json()["receipt_sent"] for r in reponses] == [True, True, False]
+    assert len(support(emails)) == 3
+    assert "accusé de réception" not in support(emails)[1]["text"].lower().split("identité non vérifiée")[1]
+    assert "Accusé de réception non envoyé" in support(emails)[2]["text"]
+    assert not any(e["to"] == "personne3@example.com" for e in emails)
+
+
+def test_le_formulaire_garde_une_limite_de_securite_qui_oriente_vers_le_support(client, stripe, emails, monkeypatch):
     from app.routes import billing
 
     monkeypatch.setattr(billing, "WITHDRAWAL_FORMS_PER_DAY", 2)
     reponses = [demander(client, numero, email=f"personne{numero}@example.com") for numero in range(1, 4)]
     assert [r.status_code for r in reponses] == [200, 200, 429]
     assert "support@veilix.fr" in reponses[2].json()["detail"]
-    assert len(support(emails)) == 2
+
+
+def test_une_meme_connexion_ne_peut_pas_epuiser_la_limite_generale(client, stripe, emails, monkeypatch):
+    from app.core import rate_limit
+    from app.routes import billing
+
+    monkeypatch.setattr(rate_limit, "rate_bucket", lambda requete: requete.headers["x-forwarded-for"])
+    assert billing.WITHDRAWAL_FORMS_PER_DAY >= 100 * billing.WITHDRAWAL_FORMS_PER_ADDRESS
+    for _ in range(billing.WITHDRAWAL_FORMS_PER_ADDRESS):
+        rate_limit.record("withdraw-form-day", "203.0.113.7", 24 * 3600)
+    assert demander(client, 7).status_code == 429
+    assert demander(client, 8).status_code == 200
 
 
 def test_le_support_sait_qu_une_demande_sans_cle_n_est_pas_verifiee(client, stripe, emails):

@@ -134,7 +134,7 @@ def test_resiliation_reprise_sans_second_remboursement(client, db, lance, stripe
 @pytest.mark.parametrize("motif", ["charge_disputed", "charge_already_refunded"])
 def test_refus_definitif_du_remboursement_termine_quand_meme_l_abonnement(client, db, lance, stripe, monkeypatch, motif):
     avis = []
-    monkeypatch.setattr(billing_service.email_service, "send_pack_sold_out", lambda *args: avis.append(args))
+    monkeypatch.setattr(billing_service.email_service, "send_pack_sold_out", lambda *args, **options: avis.append(options["refunded"]))
     monkeypatch.setattr(pack_service, "PACK_TOTAL", 0)
     _, compte = client_prepare(client, db)
     stripe.abonnement("sub_p", compte.stripe_customer_id, PRIX["pack"], statut="active")
@@ -142,12 +142,12 @@ def test_refus_definitif_du_remboursement_termine_quand_meme_l_abonnement(client
     stripe.motif_refus = motif
     assert envoyer_evenement(client, "checkout.session.completed", session_payee(compte, "sub_p")).status_code == 200
     assert stripe.abonnements["sub_p"]["status"] == "canceled"
-    assert avis == []
+    assert avis == [False]
 
 
 def test_refus_passager_du_remboursement_repris_plus_tard(client, db, lance, stripe, monkeypatch):
     avis = []
-    monkeypatch.setattr(billing_service.email_service, "send_pack_sold_out", lambda *args: avis.append(args))
+    monkeypatch.setattr(billing_service.email_service, "send_pack_sold_out", lambda *args, **options: avis.append(options["refunded"]))
     monkeypatch.setattr(pack_service, "PACK_TOTAL", 0)
     _, compte = client_prepare(client, db)
     stripe.abonnement("sub_p", compte.stripe_customer_id, PRIX["pack"], statut="active")
@@ -159,6 +159,7 @@ def test_refus_passager_du_remboursement_repris_plus_tard(client, db, lance, str
     stripe.refus.clear()
     assert envoyer_evenement(client, "checkout.session.completed", evenement).status_code == 200
     assert (stripe.abonnements["sub_p"]["status"], len(stripe.remboursements), len(avis)) == ("canceled", 1, 1)
+    assert avis == [True]
 
 
 def verrouiller_pendant(identifiant, action, changements):

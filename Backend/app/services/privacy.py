@@ -60,6 +60,7 @@ COMPRESSED_FORMATS = (
 )
 INFLATE_WINDOW = 65536
 INFLATE_STEP = 1024 * 1024
+INFLATE_FIRST_STEP = 4096
 CONTAINER_MAGICS = (ZIP_MAGIC, PDF_MAGIC, *(magic for magic, _, _ in COMPRESSED_FORMATS))
 SHORT_DECODED_BYTES = 256
 ENCODED_RUN_COST = 256
@@ -647,11 +648,33 @@ def _pdf_filtered(raw: bytes) -> list[bytes]:
     return decoded
 
 
-def _inflated(raw: bytes, limit: int) -> bytes | None:
+def _inflated(raw, budget: list[int]) -> bytes | None:
+    view = memoryview(raw)
+    limit = max(budget[0], 0) + 1
+    stream = zlib.decompressobj()
+    output = []
+    produced = position = 0
+    pending = b""
+    full = False
+    step = INFLATE_FIRST_STEP
     try:
-        return zlib.decompressobj().decompress(raw, limit)
+        while not stream.eof and produced < limit:
+            if not pending and not full:
+                if position >= len(view):
+                    break
+                pending = view[position:position + INFLATE_WINDOW]
+                position += INFLATE_WINDOW
+            allowed = min(step, limit - produced)
+            data = stream.decompress(pending, allowed)
+            pending = stream.unconsumed_tail
+            full = len(data) >= allowed
+            produced += len(data)
+            step = min(max(step, produced), INFLATE_STEP)
+            output.append(data)
     except zlib.error:
+        budget[0] -= produced + step if produced else 0
         return None
+    return output[0] if len(output) == 1 else b"".join(output)
 
 
 _CONTENT_ID_REFERENCE = re.compile(r"cid:([^\s\"'<>()]{1,998})", re.IGNORECASE)
@@ -814,17 +837,27 @@ class Scrubber:
         return bool(inflated) and self._inspect(inflated, budget, depth + 1)
 
     def _inspect_png(self, value: bytes, budget: list[int], depth: int) -> bool:
+        view = memoryview(value)
         for match in _PNG_TEXT.finditer(value):
-            size = int.from_bytes(value[max(match.start() - 4, 0):match.start()])
-            name, _, content = value[match.end():match.end() + size].partition(b"\x00")
+            start = match.end()
+            size = int.from_bytes(view[max(match.start() - 4, 0):match.start()])
+            end = min(start + size, len(value))
+            budget[0] -= ENCODED_RUN_COST + end - start
+            if budget[0] < 0:
+                raise _TooLarge()
+            position = value.find(b"\x00", start, end) + 1
+            if not position:
+                continue
             if match.group(0) == b"iTXt":
-                if content[:1] != b"\x01":
+                if value[position:position + 1] != b"\x01":
                     continue
-                content = content[2:].partition(b"\x00")[2].partition(b"\x00")[2]
+                language = value.find(b"\x00", position + 2, end) + 1
+                position = value.find(b"\x00", language, end) + 1 if language else 0
+                if not position:
+                    continue
             else:
-                content = content[1:]
-            budget[0] -= ENCODED_RUN_COST
-            text = _inflated(content, max(budget[0], 0) + 1)
+                position += 1
+            text = _inflated(view[position:end], budget)
             if text and self._inspect(text, budget, depth + 1, whole=False):
                 return True
         return False
@@ -893,7 +926,7 @@ class Scrubber:
         sources = [raw, *_pdf_filtered(raw)]
         decoded = sources[1:]
         for source in sources:
-            inflated = _inflated(source, max(budget[0], 0) + 1)
+            inflated = _inflated(source, budget)
             if inflated:
                 decoded.append(inflated)
         for candidate in sources + decoded[len(sources) - 1:]:
