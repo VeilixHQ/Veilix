@@ -6,8 +6,11 @@ import { build, transform } from 'esbuild'
 const root = import.meta.dirname
 const { version } = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'))
 const test = process.argv.includes('--test')
-const api = test ? process.env.VEILIX_API_URL ?? 'http://127.0.0.1:8791' : 'https://api.veilix.fr'
-const site = test ? process.env.VEILIX_SITE_URL ?? 'http://localhost:8792' : 'https://veilix.fr'
+const staging = process.argv.includes('--staging')
+const prefix = test ? 'test-' : staging ? 'staging-' : ''
+const [api, site] = test
+  ? [process.env.VEILIX_API_URL ?? 'http://127.0.0.1:8791', process.env.VEILIX_SITE_URL ?? 'http://localhost:8792']
+  : staging ? ['https://staging.veilix.fr/api', 'https://staging.veilix.fr'] : ['https://api.veilix.fr', 'https://veilix.fr']
 const pattern = url => `${url.replace(/:\d+$/, '')}/*`
 const sitePattern = path => `${site.replace(/:\d+$/, '')}${path}`
 
@@ -15,7 +18,7 @@ function manifest(target) {
   const suggested = keys => ({ default: keys })
   return {
     manifest_version: 3,
-    name: '__MSG_nom__',
+    name: staging ? 'Veilix (staging)' : '__MSG_nom__',
     short_name: 'Veilix',
     description: '__MSG_description__',
     version,
@@ -29,7 +32,7 @@ function manifest(target) {
     optional_permissions: ['notifications'],
     host_permissions: [pattern(api)],
     content_scripts: [
-      { matches: ['https://*/*', 'http://*/*'], exclude_matches: test ? [sitePattern('/extension*')] : ['https://veilix.fr/*', 'https://api.veilix.fr/*'], js: ['content.js'], run_at: 'document_idle' },
+      { matches: ['https://*/*', 'http://*/*'], exclude_matches: test ? [sitePattern('/extension*')] : [sitePattern('/*'), 'https://veilix.fr/*', 'https://api.veilix.fr/*'].filter((match, rank, all) => all.indexOf(match) === rank), js: ['content.js'], run_at: 'document_idle' },
       { matches: [sitePattern('/extension'), sitePattern('/extension?*'), sitePattern('/extension/connexion*')], js: ['connexion.js'], run_at: 'document_idle' },
     ],
     commands: {
@@ -38,9 +41,9 @@ function manifest(target) {
       'alias-existants': { suggested_key: suggested('Alt+Shift+E'), description: '__MSG_existants__' },
       'copier-alias-recent': { suggested_key: suggested('Alt+Shift+L'), description: '__MSG_copier__' },
     },
-    content_security_policy: { extension_pages: `default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src ${api}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'` },
+    content_security_policy: { extension_pages: `default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src ${new URL(api).origin}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'` },
     ...(target === 'firefox'
-      ? { browser_specific_settings: { gecko: { id: 'extension@veilix.fr', strict_min_version: '140.0', data_collection_permissions: { required: ['authenticationInfo', 'browsingActivity'] } } } }
+      ? { browser_specific_settings: { gecko: { id: staging ? 'extension-staging@veilix.fr' : 'extension@veilix.fr', strict_min_version: '140.0', data_collection_permissions: { required: ['authenticationInfo', 'browsingActivity'] } } } }
       : { minimum_chrome_version: '120', incognito: 'split' }),
   }
 }
@@ -51,7 +54,7 @@ const minify = async css => (await transform(css, { loader: 'css', minify: true 
 const DATE = new Date('2026-01-01T00:00:00Z')
 
 async function assemble(target) {
-  const out = join(root, 'dist', test ? `test-${target}` : target)
+  const out = join(root, 'dist', `${prefix}${target}`)
   await rm(out, { recursive: true, force: true })
   await mkdir(join(out, 'polices'), { recursive: true })
   await build({
@@ -87,7 +90,7 @@ async function assemble(target) {
   await cp(join(root, '..', 'LICENSE'), join(out, 'LICENSE'))
   await writeFile(join(out, 'manifest.json'), `${JSON.stringify(manifest(target), null, 2)}\n`)
   if (!test) {
-    const archive = join(root, 'dist', `veilix-${target}-${version}.zip`)
+    const archive = join(root, 'dist', `veilix-${prefix}${target}-${version}.zip`)
     await rm(archive, { force: true })
     const files = (await readdir(out, { recursive: true, withFileTypes: true })).filter(entry => entry.isFile()).map(entry => relative(out, join(entry.parentPath, entry.name))).sort()
     for (const file of files) {

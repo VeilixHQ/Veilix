@@ -13,6 +13,7 @@
     "test": "node --test 'tests/unite/*.test.ts'",
     "test:navigateur": "node build.mjs --test && playwright test --trace off",
     "verifier": "npm run types && npm test && npm run test:navigateur && npm run build",
+    "staging": "node build.mjs --staging",
     "publier": "npm run build && node publier.mjs",
     "captures": "node build.mjs --test && playwright test --trace off --config captures.config.ts"
   },

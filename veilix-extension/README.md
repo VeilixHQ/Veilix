@@ -39,6 +39,7 @@ Le résultat est dans `dist/test-chrome` et `dist/test-firefox`. Cette version o
 | `npm test` | Tests unitaires |
 | `npm run test:navigateur` | Tests dans un vrai Chromium avec l'extension installée |
 | `npm run verifier` | Tout ce qui précède |
+| `npm run staging` | Paquets reliés à `staging.veilix.fr`, dans `dist/staging-chrome` et `dist/staging-firefox` |
 | `npm run publier` | Copie l'archive Chrome dans le site (`veilix-frontend/public/extension/`) |
 | `npm run captures` | Refait les captures du magasin et l'aperçu du site |
 
