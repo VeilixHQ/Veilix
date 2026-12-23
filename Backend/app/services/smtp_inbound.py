@@ -161,9 +161,13 @@ def _process_dsn(db: Session, delivery: stalwart_service.Delivery, recipient: st
         return {"status": "ignored"}
     events = stalwart_service.dsn_events(delivery.parsed.message, delivery.raw, token, direct)
     refusals = [] if direct else stalwart_service.relay_refusals(delivery.parsed.message, delivery.raw, token)
-    delivered = [] if direct else stalwart_service.relay_deliveries(delivery.parsed.message, delivery.raw, token)
-    if delivered:
-        relay_service.forget_delivered(db, delivered)
+    delivered = stalwart_service.relay_deliveries(delivery.parsed.message, delivery.raw, token)
+    if delivered and not direct:
+        relay_service.forget_delivered(db, [(failed, message_id) for failed, message_id, _ in delivered])
+    for confirmed in (False, True):
+        reached = [address for address, _, final in delivered if (direct or final) is confirmed]
+        if reached:
+            delivery_service.note_deliveries(db, reached, confirmed)
     if not events and not refusals:
         return {"status": "delivered" if delivered else "ignored"}
     key = dedupe.message_key(_identity(delivery), recipient, "dsn", False)

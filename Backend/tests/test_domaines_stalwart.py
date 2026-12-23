@@ -248,7 +248,7 @@ def test_zone_de_test_autorisee_hors_production(monkeypatch):
 
 def test_quota_d_envoi_direct_compte_par_alias(monkeypatch):
     comptes = []
-    monkeypatch.setattr(stalwart_service, "_direct_reservations", lambda origine: comptes.append(origine) or [])
+    monkeypatch.setattr(stalwart_service, "_direct_reservations", lambda origine, boite: comptes.append(origine) or [])
     monkeypatch.setattr(stalwart_service, "_deliver", lambda *args, **kwargs: None)
     monkeypatch.setattr(stalwart_service.relay_service, "prefers_direct", lambda destinataire: True)
     reponse = f"reply+{'a' * 32}@{reply_service.REPLY_DOMAIN}"

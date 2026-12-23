@@ -10,6 +10,7 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
+    op.add_column("destination_health", sa.Column("relayed", sa.Integer(), nullable=False, server_default="0"))
     op.create_table(
         "alias_moves",
         sa.Column("id", sa.Integer(), primary_key=True),
@@ -36,5 +37,6 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    op.drop_column("destination_health", "relayed")
     op.drop_table("alias_move_items")
     op.drop_table("alias_moves")

@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.core import config, rate_limit
 from app.core.encryption import hash_email
+from app.db.session import SideSession
 from app.models.alias import Alias
 from app.models.delivery import DestinationHealth
 from app.models.destination import DestinationVerification
@@ -19,6 +20,7 @@ logger = logging.getLogger("veilix.delivery")
 
 HARD_BOUNCE_REASONS = ("bounce", "suppress-bounce")
 CONTENT_REASON = "content"
+UNCOUNTED_REASONS = (CONTENT_REASON, "other")
 SOFT_FAILURE_THRESHOLD = 5
 SOFT_FAILURE_WINDOW = timedelta(hours=72)
 COMPLAINT_THRESHOLD = 3
@@ -62,9 +64,32 @@ def _delivered(db: Session, email_hmac: str, now: datetime) -> str:
         health.state = "healthy"
         health.reason = None
         health.soft_failures = 0
+        health.relayed = 0
         health.first_soft_failure_at = None
         health.last_event_at = now
     return "delivered"
+
+
+def note_deliveries(db: Session, recipients: list[str], confirmed: bool) -> None:
+    now = _now()
+    for recipient in dict.fromkeys(recipients):
+        email_hmac = hash_email(recipient)
+        if confirmed:
+            _delivered(db, email_hmac, now)
+        else:
+            db.query(DestinationHealth).filter(DestinationHealth.email_hmac == email_hmac, DestinationHealth.state == "degraded").update(
+                {DestinationHealth.relayed: DestinationHealth.relayed + 1}, synchronize_session=False
+            )
+    db.commit()
+
+
+def is_degraded(recipient: str) -> bool:
+    try:
+        with SideSession() as db:
+            return db.query(DestinationHealth.email_hmac).filter(DestinationHealth.email_hmac == hash_email(recipient), DestinationHealth.state == "degraded").first() is not None
+    except Exception as exc:
+        logger.error("Lecture de l'état d'une destination impossible : %s", type(exc).__name__)
+        return False
 
 
 def _soft_failure(db: Session, email_hmac: str, now: datetime) -> str:
@@ -76,9 +101,11 @@ def _soft_failure(db: Session, email_hmac: str, now: datetime) -> str:
     if health.first_soft_failure_at is None or (previous is not None and now - previous > SOFT_FAILURE_WINDOW):
         health.first_soft_failure_at = now
         health.soft_failures = 0
+        health.relayed = 0
     health.soft_failures += 1
     health.state = "degraded"
-    if health.soft_failures >= SOFT_FAILURE_THRESHOLD and now - health.first_soft_failure_at >= SOFT_FAILURE_WINDOW:
+    persistent = health.soft_failures >= SOFT_FAILURE_THRESHOLD and now - health.first_soft_failure_at >= SOFT_FAILURE_WINDOW
+    if persistent and health.soft_failures * 2 > (health.relayed or 0):
         suspend_destination(db, email_hmac, "soft_bounces")
         return "suspended"
     return "degraded"
@@ -124,7 +151,7 @@ def _destination_event(db: Session, name: str, severity: str, reason: str, recip
         return "ignored"
     if severity == "permanent" and reason in HARD_BOUNCE_REASONS:
         return _hard_bounce(db, email_hmac, now)
-    if reason == CONTENT_REASON:
+    if reason in UNCOUNTED_REASONS:
         if severity == "permanent" and alias is not None:
             _forward_undelivered(db, alias, recipient)
         return "content_refused"

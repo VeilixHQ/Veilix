@@ -9,7 +9,7 @@ from sqlalchemy import text
 
 from app.core.config import HMAC_SECRET
 from app.core.limiter import rate_bucket
-from app.core.owners import owner_hash
+from app.core.owners import address_owner, owner_hash
 from app.db.session import side_engine
 
 DAILY_LIMIT = 100
@@ -39,6 +39,7 @@ ACCOUNT_SCOPES = {
     "catch-all-sender-day": "domain",
     "catch-all-domain-day": "domain",
 }
+ADDRESS_SCOPES = ("direct-send-origin", "direct-first-origin")
 
 _START = "CASE WHEN :grain > 0 THEN to_timestamp(floor(extract(epoch FROM now()) / NULLIF(:grain, 0)) * :grain) ELSE now() END"
 _EXPIRED = "rate_limits.window_start <= now() - make_interval(secs => :window)"
@@ -76,12 +77,14 @@ def _bucket(scope: str, identifier: str) -> str:
 
 
 def _grain(scope: str, window_seconds: int) -> int:
-    if scope not in ACCOUNT_SCOPES:
+    if scope not in ACCOUNT_SCOPES and scope not in ADDRESS_SCOPES:
         return 0
     return min(window_seconds, COARSE_GRAIN_SECONDS)
 
 
 def _owner(scope: str, identifier: str) -> str | None:
+    if scope in ADDRESS_SCOPES:
+        return address_owner(identifier)
     kind = ACCOUNT_SCOPES.get(scope)
     if kind is None:
         return None

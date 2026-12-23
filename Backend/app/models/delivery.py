@@ -14,6 +14,7 @@ class DestinationHealth(Base):
     reason = Column(String(16), nullable=True)
     soft_failures = Column(Integer, nullable=False, default=0, server_default="0")
     first_soft_failure_at = Column(DateTime, nullable=True)
+    relayed = Column(Integer, nullable=False, default=0, server_default="0")
     complaints = Column(Integer, nullable=False, default=0, server_default="0")
     first_complaint_at = Column(DateTime, nullable=True)
     last_event_at = Column(DateTime, nullable=True)

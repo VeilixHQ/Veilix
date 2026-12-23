@@ -13,8 +13,9 @@ def _forget(db: Session, aliases, keys=(), domains=()) -> None:
     addresses = [alias.alias_email for alias in aliases]
     tokens = [row[0] for row in db.query(ReplyRoute.token_hash).filter(ReplyRoute.alias_id.in_(alias_ids))] if alias_ids else []
     relay_service.forget_origins(db, addresses)
-    dedupe.forget_messages([address_owner(address) for address in addresses] + [route_owner(token) for token in tokens])
-    rate_limit.forget_owners(rate_limit.owners_of(keys, alias_ids, domains))
+    owners = [address_owner(address) for address in addresses] + [route_owner(token) for token in tokens]
+    dedupe.forget_messages(owners)
+    rate_limit.forget_owners(rate_limit.owners_of(keys, alias_ids, domains) + [owner for owner in owners if owner])
 
 
 def forget_alias(db: Session, alias: Alias) -> None:

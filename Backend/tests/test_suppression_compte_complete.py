@@ -16,7 +16,7 @@ CORRESPONDANT = "Odile Banque <odile.conseillere@exemple.org>"
 ADRESSE_CORRESPONDANT = "odile.conseillere@exemple.org"
 DOMAINE = "camille-boutique.fr"
 TABLES_GLOBALES = {"alembic_version", "service_keys", "acquisition_daily"}
-PORTEES_SANS_COMPTE = {"register", "confirm", "delete-account", "verify", "me", "check-code", "recovery-add", "dest-confirm", "direct-send", "register-global"}
+PORTEES_SANS_COMPTE = {"register", "confirm", "delete-account", "verify", "me", "check-code", "recovery-add", "dest-confirm", "direct-send", "direct-first", "direct-burst", "direct-send-box", "direct-first-box", "register-global"}
 
 
 def _tables(conn):
@@ -102,7 +102,7 @@ def test_suppression_du_compte_ne_laisse_aucune_ligne(client_stalwart, stalwart,
     compteurs = restes.pop("rate_limits", [])
     assert restes == {}, {table: len(lignes) for table, lignes in restes.items()}
     portees = {ligne["bucket"].split(":")[0] for ligne in compteurs}
-    assert not portees & set(rate_limit.ACCOUNT_SCOPES), portees
+    assert not portees & {*rate_limit.ACCOUNT_SCOPES, *rate_limit.ADDRESS_SCOPES}, portees
     assert portees <= PORTEES_SANS_COMPTE, portees
     assert all(ligne["owner_hash"] is None for ligne in compteurs)
 
@@ -128,3 +128,13 @@ def test_suppression_d_un_alias_efface_ses_traces(client_stalwart, stalwart, smt
     assert apres["relay_copies"] == [] and apres["inbound_messages"] == []
     assert not any(ligne["bucket"].startswith(("fwd-alias-hour:", "fwd-sender-hour:")) for ligne in apres["rate_limits"])
     assert address_owner(alias["alias_email"]) not in {ligne["owner_hash"] for ligne in apres["rate_limits"]}
+
+
+def test_les_compteurs_d_envoi_direct_partent_avec_l_alias(client_stalwart, stalwart, smtp):
+    cle = inscrire(client_stalwart, plan="pro")
+    alias = creer_alias(client_stalwart, stalwart, destination="camille@outlook.fr", cle=cle)
+    brut = message_brut(alias["alias_email"], expediteur=CORRESPONDANT)
+    assert livrer(smtp, livraison(alias["alias_email"], brut)).code == ACCEPTE
+    assert any(ligne["bucket"].startswith("direct-first-origin:") for ligne in _contenu()["rate_limits"])
+    assert client_stalwart.delete(f"/alias/{alias['id']}", headers=entetes(cle)).status_code == 200
+    assert not any(ligne["bucket"].startswith(("direct-first-origin:", "direct-send-origin:")) for ligne in _contenu()["rate_limits"])

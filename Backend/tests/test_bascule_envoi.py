@@ -197,7 +197,7 @@ def test_renvoi_direct_d_un_transfert_compte_sur_son_alias(client_stalwart, stal
     stalwart.vider()
     comptes = []
     reserver = stalwart_service._direct_reservations
-    monkeypatch.setattr(stalwart_service, "_direct_reservations", lambda origine: comptes.append(origine) or reserver(origine))
+    monkeypatch.setattr(stalwart_service, "_direct_reservations", lambda origine, boite: comptes.append(origine) or reserver(origine, boite))
     assert livrer(smtp, _refus_du_relais(remise)).code == ACCEPTE
     [renvoi] = stalwart.remises
     assert renvoi.expediteur.startswith("direct+")

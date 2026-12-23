@@ -4,6 +4,7 @@ import pytest
 
 from app.models.alias import Alias
 from app.models.delivery import DestinationHealth
+from tests.conftest import inscrire
 from tests.outils_stalwart import AUTHSERV_ID, RESULTATS_NEUTRES, avis_de_non_remise, creer_alias, livraison, livrer, message_brut
 from tests.test_stalwart import ACCEPTE, DIFFERE, alias, client_stalwart, smtp, stalwart
 
@@ -143,3 +144,105 @@ def test_petits_plafonds_respectes(stalwart, monkeypatch, plafond, attendus):
 
     monkeypatch.setattr(config, "DIRECT_SEND_LIMIT_PER_HOUR", plafond)
     assert [_envoi_direct(f"a{numero}@alias.veilix-tests.fr", f"t{numero}@outlook.fr") for numero in range(len(attendus))] == attendus
+
+
+@pytest.mark.parametrize("comptes_differents", [False, True])
+def test_quatre_alias_ne_saturent_pas_l_envoi_direct_des_autres(client_stalwart, stalwart, smtp, comptes_differents):
+    cle = None if comptes_differents else inscrire(client_stalwart, plan="pro")
+    attaquants = [creer_alias(client_stalwart, stalwart, destination=f"mallory{numero if comptes_differents else ''}@hotmail.com", cle=cle or inscrire(client_stalwart, plan="pro")) for numero in range(4)]
+    victimes = [creer_alias(client_stalwart, stalwart, destination=f"victime{numero}@outlook.fr", cle=inscrire(client_stalwart, plan="pro")) for numero in range(3)]
+    from app.services import stalwart_service
+
+    for alias in attaquants:
+        for numero in range(80):
+            _envoi_direct(alias["alias_email"], alias["destination_email"] if "destination_email" in alias else "mallory@hotmail.com")
+    assert not _envoi_direct(attaquants[0]["alias_email"], "mallory@hotmail.com")
+    assert stalwart_service.config.DIRECT_SEND_LIMIT_PER_HOUR == 300
+    for numero, victime in enumerate(victimes):
+        for tour in range(3):
+            brut = message_brut(victime["alias_email"], message_id=f"<victime-{numero}-{tour}@exemple.org>")
+            assert livrer(smtp, livraison(victime["alias_email"], brut)).code == ACCEPTE
+
+
+def test_un_catch_all_ou_des_reponses_ne_vident_pas_la_part_protegee(stalwart):
+    assert sum(_envoi_direct(f"cree{numero}@alias.veilix-tests.fr", "mallory@hotmail.com") for numero in range(400)) == 60
+    assert sum(_envoi_direct("un@alias.veilix-tests.fr", f"cible{numero}@hotmail.com") for numero in range(400)) == 60
+    assert _envoi_direct("victime@alias.veilix-tests.fr", "victime@outlook.fr")
+
+
+@pytest.mark.parametrize("statut", ["5.0.0", "5.5.4", "5.2.3", "4.7.650", "4.4.7", "5.1.7", "5.1.8", "4.3.2"])
+def test_un_refus_qui_ne_vise_pas_la_boite_ne_degrade_rien(client_stalwart, stalwart, alias, smtp, db, statut):
+    _envoi_direct_refuse(smtp, stalwart, alias, 0, statut)
+    sante = _sante(db)
+    assert sante is None or sante.state == "healthy"
+    assert _statut(db, alias) == "active"
+
+
+@pytest.mark.parametrize("statut, etat, attendu", [
+    ("5.2.1", "degraded", "active"), ("5.2.2", "degraded", "active"), ("4.2.2", "degraded", "active"), ("4.1.1", "degraded", "active"),
+    ("5.1.1", "suspended", "pending"), ("5.1.10", "suspended", "pending"),
+])
+def test_un_refus_qui_vise_la_boite_est_compte(client_stalwart, stalwart, alias, smtp, db, statut, etat, attendu):
+    _envoi_direct_refuse(smtp, stalwart, alias, 0, statut)
+    assert (_sante(db).state, _statut(db, alias)) == (etat, attendu)
+
+
+@pytest.mark.parametrize("action", ["delivered", "relayed"])
+def test_une_remise_directe_remet_le_compteur_a_zero(client_stalwart, stalwart, alias, smtp, db, horloge, action):
+    for numero in range(4):
+        _envoi_direct_refuse(smtp, stalwart, alias, numero, "4.2.2")
+    assert _sante(db).soft_failures == 4
+    brut = message_brut(alias["alias_email"], pieces=[ZIP], message_id="<remis@exemple.org>")
+    assert livrer(smtp, livraison(alias["alias_email"], brut, resultats=RESULTATS_NEUTRES)).code == ACCEPTE
+    remise = stalwart.remises[-1]
+    avis = avis_de_non_remise(remise.expediteur, remise.destinataires[0], remise.message["From"], statut="2.0.0", action=action, mta_rapporteur=AUTHSERV_ID, message_id=remise.message["Message-ID"])
+    assert livrer(smtp, livraison(remise.expediteur, avis, enveloppe="", resultats=RESULTATS_NEUTRES)).code == ACCEPTE
+    sante = _sante(db)
+    assert (sante.state, sante.soft_failures) == ("healthy", 0)
+
+
+def test_l_avis_de_remise_n_est_demande_en_direct_que_pour_une_boite_en_difficulte(client_stalwart, stalwart, alias, smtp, monkeypatch):
+    from app.services import stalwart_service
+
+    demandes = []
+    reel = stalwart_service._deliver
+    monkeypatch.setattr(stalwart_service, "_deliver", lambda *args, notify=False: demandes.append(notify) or reel(*args, notify=notify))
+    _envoi_direct_refuse(smtp, stalwart, alias, 0, "4.2.2")
+    _envoi_direct_refuse(smtp, stalwart, alias, 1, "4.2.2")
+    assert demandes == [False, True]
+
+
+def _transfert(smtp, stalwart, alias, numero, statut, action, rapporteur):
+    assert livrer(smtp, livraison(alias["alias_email"], message_brut(alias["alias_email"], message_id=f"<relais-{numero}@exemple.org>"))).code == ACCEPTE
+    remise = stalwart.remises[-1]
+    assert not remise.expediteur.startswith("direct+")
+    avis = avis_de_non_remise(remise.expediteur, remise.destinataires[0], remise.message["From"], statut=statut, action=action, mta_rapporteur=rapporteur, message_id=remise.message["Message-ID"])
+    assert livrer(smtp, livraison(remise.expediteur, avis, enveloppe="", resultats=RESULTATS_NEUTRES)).code == ACCEPTE
+
+
+def test_une_boite_qui_recoit_l_essentiel_n_est_pas_suspendue(client_stalwart, stalwart, alias, smtp, db, horloge, monkeypatch):
+    from app.core import config
+
+    monkeypatch.setattr(config, "FORWARD_LIMIT_PER_SENDER_HOUR", 60)
+    depart = horloge["maintenant"]
+    for tour in range(6):
+        horloge["maintenant"] = depart + timedelta(hours=18.5 * tour)
+        _transfert(smtp, stalwart, alias, f"{tour}-refus", "4.2.2", "failed", "relais.exemple.net")
+        for numero in range(3):
+            _transfert(smtp, stalwart, alias, f"{tour}-{numero}", "2.0.0", "relayed", AUTHSERV_ID)
+    assert _sante(db).state == "degraded" and _statut(db, alias) == "active"
+
+
+def test_une_boite_pleine_reste_suspendue_malgre_les_prises_en_charge(client_stalwart, stalwart, alias, smtp, db, horloge):
+    depart = horloge["maintenant"]
+    for tour in range(5):
+        horloge["maintenant"] = depart + timedelta(hours=20 * tour)
+        _transfert(smtp, stalwart, alias, f"{tour}-pris", "2.0.0", "relayed", AUTHSERV_ID)
+        _transfert(smtp, stalwart, alias, f"{tour}-refus", "4.2.2", "failed", "relais.exemple.net")
+    assert _sante(db).state == "suspended" and _statut(db, alias) == "pending"
+
+
+def test_une_remise_confirmee_par_le_relais_remet_le_compteur_a_zero(client_stalwart, stalwart, alias, smtp, db):
+    _transfert(smtp, stalwart, alias, "refus", "4.2.2", "failed", "relais.exemple.net")
+    _transfert(smtp, stalwart, alias, "remis", "2.0.0", "delivered", "mx.exemple.net")
+    assert _sante(db).state == "healthy"
