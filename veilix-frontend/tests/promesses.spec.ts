@@ -693,7 +693,7 @@ test('le trajet affiché ne dit pas que les alias de domaine personnalisé évit
   expect(delivery('en')).toMatch(/custom domains, your replies and messages from unauthenticated senders/)
 })
 
-const SCOPES_LEFT = ['dest-confirm', 'direct-burst', 'direct-first', 'direct-first-box', 'direct-send', 'direct-send-box', 'direct-service', 'direct-signed', 'direct-signed-burst', 'direct-signed-first', 'inbound-attempt', 'role-client', 'role-mailbox']
+const SCOPES_LEFT = ['dest-confirm', 'direct-burst', 'direct-first', 'direct-first-box', 'direct-send', 'direct-send-box', 'direct-service', 'direct-signed', 'direct-signed-burst', 'direct-signed-first', 'inbound-attempt', 'role-client', 'role-mailbox', 'role-network']
 
 test('la page Transparence suit le code pour les clés API expirées et les compteurs après suppression', async ({ page, api }) => {
   void api

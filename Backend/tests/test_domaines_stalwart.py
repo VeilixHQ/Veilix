@@ -158,6 +158,15 @@ def test_les_adresses_de_service_refusent_au_lieu_de_remplir_la_file(client_stal
     assert _demander_depuis(client_stalwart, "postmaster", "198.51.100.9") == 250
 
 
+def test_reseau_ipv6_large_ne_fait_pas_taire_les_adresses_de_service(client_stalwart, monkeypatch):
+    monkeypatch.setattr(config, "ROLE_MAILBOX", "postmaster@mx.veilix-tests.fr")
+    codes = [_demander_depuis(client_stalwart, "abuse", f"2001:db8:1:{reseau:x}::{numero}") for reseau in range(6) for numero in range(1, 11)]
+    assert codes == [250] * 20 + [452] * 40
+    assert _demander_depuis(client_stalwart, "abuse", "2001:db8:2::1") == 250
+    acceptes = sum(_demander_depuis(client_stalwart, "abuse", f"203.0.113.{numero}") == 250 for numero in range(60))
+    assert acceptes == 29
+
+
 def test_crochet_sur_un_domaine_client(client_stalwart, domaines, dns):
     cle = inscrire(client_stalwart, plan="pack")
     alias = creer_alias(client_stalwart, domaines, cle=cle)

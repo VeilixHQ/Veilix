@@ -118,6 +118,8 @@ update_stack() {
 	cd "$deploy/app"
 	previous=()
 	remember "$(sed -n 's/^COMPOSE_PROJECT_NAME=//p' "$stack.env")"
+	copie="$workdir/$stack-avant-migration.dump"
+	chiffrer_copie
 	stack_compose pull -q --policy missing db
 	build_images || exit 1
 	stack_compose up -d --wait --wait-timeout 180 db

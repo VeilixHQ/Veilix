@@ -173,12 +173,16 @@ fi
 [ -z "$(find "$tmp/travail" -name '*.dump' -type f)" ] || { cat "$tmp/interrompue.log" >&2; fail "copie de la base laissée en clair après une interruption"; }
 [ -n "$(find "$tmp/travail" -name '*.dump.age' -type f)" ] || fail "copie de la base perdue après une interruption"
 
+find "$tmp/travail" -name '*.dump.age' -delete
+echo PGDMP-oubliee > "$tmp/travail/mtest-avant-migration.dump"
+
 release 0032_nouvelle ok
 update > "$tmp/succes.log" 2>&1 || { cat "$tmp/succes.log" >&2; fail "mise à jour avec migration"; }
 grep -q "sauvegarde de la base" "$tmp/succes.log" || fail "aucune sauvegarde avant la migration réussie"
 [ "$(sql "select version_num from alembic_version")" = 0032_nouvelle ] || fail "migration non appliquée"
 [ "$(sql "select count(*) from comptes")" = 3 ] || fail "données perdues pendant la migration"
 [ -z "$(find "$tmp/travail" -name '*.dump' -type f 2>/dev/null)" ] || fail "copie de la base laissée sur le disque après la réussite"
+[ "$(age -d -i "$tmp/age.key" "$tmp/travail/mtest-avant-migration.dump.age" 2> /dev/null)" = PGDMP-oubliee ] || fail "copie laissée par un arrêt brutal non chiffrée à la mise à jour suivante"
 
 release 0032_nouvelle ok
 update > "$tmp/sans-migration.log" 2>&1 || { cat "$tmp/sans-migration.log" >&2; fail "mise à jour sans migration"; }

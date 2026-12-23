@@ -1,4 +1,5 @@
 import warnings
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -105,3 +106,46 @@ def test_aucun_avis_sans_chiffrement_active(client, emails, envois_mime, paire, 
     db.commit()
     recevoir(client, alias["alias_email"])
     assert len(emails) == 1
+
+
+def _lue(fichier: str):
+    return pysequoia.Cert.from_bytes((CLES / fichier).read_bytes())
+
+
+def test_expiration_suit_la_sous_cle_de_chiffrement():
+    from app.services import pgp_service
+
+    seule = _lue("sousexp.asc")
+    assert seule.expiration is None
+    assert pgp_service.expiration(seule) is not None and pgp_service.expiration(seule) < datetime.now(timezone.utc)
+    assert pgp_service.expiration(_lue("r2048.asc")) == _lue("r2048.asc").expiration
+    assert pgp_service.expiration(_lue("exp.asc")) < _lue("exp.asc").expiration
+
+
+@pytest.mark.parametrize("fins, principale, attendue", [
+    ((1, 3), None, 3), ((1, None), None, None), ((5,), 2, 2), ((2,), 5, 2), ((), 4, 4), ((), None, None),
+])
+def test_expiration_retient_la_derniere_sous_cle_utilisable(monkeypatch, fins, principale, attendue):
+    from app.services import pgp_service
+
+    origine = datetime(2030, 1, 1, tzinfo=timezone.utc)
+    cles = [{"created": origine, "validity": None if fin is None else timedelta(days=fin)} for fin in fins]
+    monkeypatch.setattr(pgp_service, "_encryption_keys", lambda paquets: cles)
+    contenu = bytes(_lue("r2048.asc"))
+    fin = None if principale is None else origine + timedelta(days=principale)
+    cert = type("Cert", (), {"expiration": fin, "__bytes__": lambda self: contenu})()
+    assert pgp_service.expiration(cert) == (None if attendue is None else origine + timedelta(days=attendue))
+
+
+def test_sous_cle_expiree_apres_enregistrement_previent_et_affiche_la_date(client, emails, envois_mime, monkeypatch):
+    from app.services import pgp_service
+
+    cle, alias = alias_pack(client, emails)
+    with monkeypatch.context() as avant:
+        avant.setattr(pgp_service, "_valid_encryption_key", lambda paquets: True)
+        assert client.put("/pgp", headers=entetes(cle), json={"public_key": (CLES / "sousexp.asc").read_text()}).status_code == 200
+    assert client.get("/pgp", headers=entetes(cle)).json()["expires_at"] is not None
+    recevoir(client, alias["alias_email"])
+    recevoir(client, alias["alias_email"])
+    assert len(envois_mime) == 2
+    assert ["a expiré" in envoi["subject"] for envoi in emails] == [True]
