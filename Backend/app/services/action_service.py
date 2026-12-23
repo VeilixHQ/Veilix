@@ -19,6 +19,11 @@ _E = r"(?:é|&eacute;|&#233;|&#xe9;)"
 _LABEL = rf"(?:Bloquer{_SPACE}{{1,8}}cet{_SPACE}{{1,8}}exp{_E}diteur|D{_E}sactiver{_SPACE}{{1,8}}cet{_SPACE}{{1,8}}alias)"
 ACTION_ANCHOR = re.compile(rf"<a\b[^<>]{{0,4000}}>{_SPACE}{{0,8}}{_LABEL}{_SPACE}{{0,8}}</a>", re.I)
 ACTION_TEXT = re.compile(r"(?:Bloquer[ \t]{1,8}cet[ \t]{1,8}expéditeur|Désactiver[ \t]{1,8}cet[ \t]{1,8}alias)[ \t]{0,8}:?[ \t]{0,8}(?:\r?\n[ \t>]{0,20})?<?https?://[^\s<>]{1,4000}>?", re.I)
+RAW_TEXT_ELEMENTS = ("title", "textarea", "style", "script", "xmp", "iframe", "noembed", "noframes", "noscript")
+RAW_TEXT_OPENING = re.compile(rf"<({'|'.join(RAW_TEXT_ELEMENTS)})(?![a-z0-9])", re.I | re.A)
+OPEN_STATE_CLOSER = "<!--'\"]]>-->"
+BODY_CLOSING = re.compile(r"</body(?![a-z0-9])", re.I | re.A)
+DOCUMENT_END = re.compile(r"</body[ \t\r\n]{0,64}>[ \t\r\n]*(?:</html[ \t\r\n]{0,64}>[ \t\r\n]*)?", re.I | re.A)
 ACTION_DOTS = ("·", "&middot;", "&#183;", "&#xb7;")
 ACTION_HTML_FILLERS = (" ", "\t", "\r", "\n", "&nbsp;", "&#160;", *ACTION_DOTS)
 ACTION_TEXT_FILLERS = (" ", "\t", "\r", "\n", ">", "·")
@@ -68,6 +73,17 @@ def _url(token: str) -> str:
     return f"{config.FRONTEND_URL}/action#t={token}"
 
 
+def _append(document: str, footer: str) -> str:
+    opened = {match.lower() for match in RAW_TEXT_OPENING.findall(document)}
+    closing = OPEN_STATE_CLOSER + "".join(f"</{name}>" for name in RAW_TEXT_ELEMENTS if name in opened)
+    end = len(document)
+    for match in BODY_CLOSING.finditer(document):
+        end = match.start()
+    if not DOCUMENT_END.fullmatch(document, end):
+        end = len(document)
+    return f"{document[:end]}{closing}{footer}{document[end:]}"
+
+
 def add_footer(data: dict, alias: Alias, reply_address: str | None) -> None:
     route_token = reply_service.reply_token(reply_address) if reply_address else None
     epoch = alias.action_epoch or 0
@@ -87,8 +103,7 @@ def add_footer(data: dict, alias: Alias, reply_address: str | None) -> None:
             '<p style="margin-top:24px;padding-top:8px;border-top:1px solid #e2e8f0;font-size:12px;color:#64748b">'
             f"Reçu par Veilix via {html.escape(alias.alias_email)} · " + " · ".join(links) + "</p>"
         )
-        closing = data["html"].lower().rfind("</body")
-        data["html"] = f"{data['html'][:closing]}{footer}{data['html'][closing:]}" if closing >= 0 else f"{data['html']}{footer}"
+        data["html"] = _append(data["html"], footer)
 
 
 def _without_actions(value: str) -> str:
