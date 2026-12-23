@@ -1,8 +1,10 @@
 import json
 import os
 import shutil
+import signal
 import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -62,8 +64,42 @@ class Outils(unittest.TestCase):
         for fichier in outils.iterdir():
             self.assertEqual(fichier.stat().st_mode & 0o077, 0, fichier.name)
 
+    def test_historique_supprime_apres_une_interruption(self):
+        outil = self.sortie / "venv/bin/detect-secrets"
+        outil.write_text("#!/bin/sh\nif [ -f historique.patch ]; then sleep 5; fi\necho '{\"results\": {}}'\n")
+        historique = self.sortie / "outils/historique.patch"
+        for envoi in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+            with self.subTest(envoi.name):
+                processus = subprocess.Popen(["bash", str(SCRIPTS / "outils.sh"), str(self.sortie)], cwd=self.depot, env=self.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+                limite = time.monotonic() + 20
+                while not (historique.exists() and historique.stat().st_size) and time.monotonic() < limite:
+                    time.sleep(0.02)
+                self.assertTrue(historique.exists())
+                time.sleep(0.5)
+                os.killpg(processus.pid, envoi)
+                processus.wait(timeout=20)
+                self.assertFalse(historique.exists())
+
 
 class Inventaire(unittest.TestCase):
+    def test_deploiement_et_verrou_ranges_dans_infra_ci(self):
+        tmp = Path(tempfile.mkdtemp(prefix="inventaire-"))
+        try:
+            d = tmp / "depot"
+            d.mkdir()
+            depot(d)
+            (d / "deploy/host").mkdir(parents=True)
+            for chemin in ("deploy/README.md", "deploy/backup.env.example", "deploy/host/sante.sh", "skills-lock.json"):
+                (d / chemin).write_text("x\n")
+            subprocess.run(["git", "add", "-A"], cwd=d, check=True)
+            resultat = subprocess.run(["bash", str(SCRIPTS / "inventaire.sh"), str(tmp / "sortie")], cwd=d, capture_output=True, text=True)
+            self.assertEqual(resultat.returncode, 0, resultat.stdout + resultat.stderr)
+            infra = (tmp / "sortie/domaines/infra-ci.txt").read_text().splitlines()
+            self.assertEqual(sorted(infra), ["deploy/README.md", "deploy/host/sante.sh", "skills-lock.json"])
+            self.assertIn("deploy/backup.env.example", (tmp / "sortie/domaines/dependances-secrets.txt").read_text().splitlines())
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
     def test_nom_de_fichier_avec_retour_a_la_ligne_refuse(self):
         tmp = Path(tempfile.mkdtemp(prefix="inventaire-"))
         try:
