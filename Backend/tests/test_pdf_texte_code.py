@@ -1,5 +1,7 @@
+import base64
 import random
 import time
+import tracemalloc
 import zlib
 
 import pytest
@@ -178,3 +180,104 @@ def test_le_cout_du_decodage_est_partage_par_tout_le_message():
     verdicts = [nettoyeur.assess(piece, budget) for _ in range(20)]
     assert time.perf_counter() - debut < 12
     assert verdicts[0] is None and verdicts[-1] == UNVERIFIABLE
+
+
+def _pic_memoire(piece: bytes):
+    tracemalloc.start()
+    try:
+        return _verdict(piece), tracemalloc.get_traced_memory()[1] / 1_000_000
+    finally:
+        tracemalloc.stop()
+
+
+def _cmap(corps: bytes) -> bytes:
+    return b"begincmap 1 begincodespacerange <0000> <ffff> endcodespacerange " + corps
+
+
+PLAGE = b"beginbfrange <0000> <ffff> <%s> endbfrange"
+MEMOIRE = {
+    "cible longue": [_cmap(PLAGE % (b"0041" * 2_000))],
+    "cible tres longue": [_cmap(PLAGE % (b"0041" * 200_000))],
+    "cible permise": [_cmap(PLAGE % (b"0041" * 250))],
+    "cible en liste": [_cmap(b"beginbfrange <0000> <ffff> [" + (b"<" + b"0041" * 2_000 + b">") * 3_000 + b"] endbfrange")],
+    "cible de caractere": [_cmap(b"beginbfchar " + b"".join(b"<%04x><" % n + b"0041" * 2_000 + b">" for n in range(3_000)) + b" endbfchar")],
+    "nombreuses tables": [_cmap(PLAGE % (b"%04x" % n)) for n in range(65, 465)],
+    "chaines nombreuses": [b"(aaaa) " * 1_700_000 + b" Tj"],
+    "chaines hexadecimales": [b"<00>" * 1_900_000 + b" Tj"],
+    "sortie longue": [_cmap(PLAGE % (b"0041" * 100)), b"BT (" + b"ab" * 5_000_000 + b") Tj ET"],
+    "forme normalisee": [_cmap(b"beginbfrange <0000> <0001> <fdfa> endbfrange beginbfchar <6162> <" + b"fdfa" * 200 + b"> endbfchar"), b"BT (" + b"ab" * 5_000_000 + b") Tj ET"],
+}
+
+
+@pytest.mark.parametrize("cas", MEMOIRE)
+def test_table_hostile_bornee_en_memoire(cas):
+    piece = _pdf(*MEMOIRE[cas])
+    assert len(piece) < 100_000
+    debut = time.perf_counter()
+    verdict, pic = _pic_memoire(piece)
+    assert verdict in (None, UNVERIFIABLE)
+    assert pic < 150, (cas, pic)
+    assert time.perf_counter() - debut < 20
+
+
+def test_adresse_trouvee_a_la_jonction_de_deux_passages():
+    from app.services import pdf_text
+
+    _, table = _table(ADRESSE + "x", 2)
+    largeur, codes = pdf_text.parse_cmap(table, [10**9], [10**6])
+    inverse = {texte: code for code, texte in codes.items()}
+    
+    def coder(texte):
+        return b"".join(inverse[lettre].to_bytes(2) for lettre in texte)
+
+    for avant in range(pdf_text.PASSAGE_CHARACTERS - 60, pdf_text.PASSAGE_CHARACTERS + 10, 7):
+        contenu = coder("x") * avant + coder(ADRESSE) + coder("x") * 3_000
+        assert any(ADRESSE in texte for texte in pdf_text.readable([contenu], [(largeur, codes)], [10**9])), avant
+    unite = coder("x") * 3 + coder(ADRESSE)
+    for longueur in (1, len(ADRESSE) + 3, 5_000):
+        contenu = (unite * (longueur // (len(ADRESSE) + 3) + 1))
+        assert ADRESSE in next(iter(pdf_text.readable([contenu], [(largeur, codes)], [10**9])))
+
+
+def test_la_meme_table_repetee_ne_compte_qu_une_fois():
+    codes, table = _table(ADRESSE, 2)
+    table += b" beginbfrange <1000> <1fff> <4e00> endbfrange"
+    page = b"BT " + _hexa(b"".join(_morceaux(codes, ADRESSE, 2, 100))) + b" Tj ET"
+    assert _verdict(_pdf(*[table] * 200, page)) == REVEALS
+
+
+def test_courriel_joint_aux_parties_innombrables_ecarte_aussitot():
+    entete = b"Content-Type: multipart/mixed; boundary=x\n\n"
+    partie = b"--x\nContent-Type: text/plain\n\n%s\n"
+    debut = time.perf_counter()
+    verdict, pic = _pic_memoire(entete + partie % b"a" * 200_000)
+    assert verdict == UNVERIFIABLE and pic < 60
+    assert _verdict(entete + partie % b"a" * 5_000) == UNVERIFIABLE
+    assert time.perf_counter() - debut < 10
+    assert _verdict(entete + partie % b"a" * 500 + b"--x--") is None
+    assert _verdict(entete + partie % b"a" * 500 + partie % ADRESSE.encode() + b"--x--") == REVEALS
+
+
+def test_courriels_emboites_aux_lignes_innombrables_ecartes_aussitot():
+    emboites = b"".join(b"Content-Type: multipart/mixed; boundary=b%d\n\n--b%d\n" % (n, n) for n in range(300))
+    debut = time.perf_counter()
+    assert _verdict(emboites + b"\nb\n" * 3_000_000) == UNVERIFIABLE
+    assert time.perf_counter() - debut < 5
+
+
+@pytest.mark.parametrize("motif", [b'"a', b"a ", b"a@b.fr, ", b"(", b"=?utf-8?q?a?= ", b"=?", b"=?utf-8?q?", b"\n ", b"?= "])
+def test_en_tete_geant_d_un_courriel_joint_lu_en_temps_lineaire(motif):
+    debut = time.perf_counter()
+    _verdict(b"Content-Type: text/plain\nTo: " + motif * (4_000_000 // len(motif)) + b"\n\na")
+    assert time.perf_counter() - debut < 5
+
+
+@pytest.mark.parametrize("ecrit", [
+    b"=?utf-8?q?prenom=2Enom?= <x>",
+    b"=?UTF-8?B?" + base64.b64encode(ADRESSE.encode()) + b"?=",
+    b"=?utf-8?q?" + ADRESSE.encode()[:6] + b"?=\n =?utf-8*fr?q?" + ADRESSE.encode()[6:].replace(b"@", b"=40") + b"?=",
+    b"=?iso-8859-1?Q?" + ADRESSE.encode().replace(b"@", b"=40") + b"?=",
+])
+def test_adresse_encodee_dans_un_en_tete_de_courriel_joint(ecrit):
+    attendu = None if b"<x>" in ecrit else REVEALS
+    assert _verdict(b"Content-Type: text/plain\nX-Autre: " + ecrit + b"\n\na") == attendu

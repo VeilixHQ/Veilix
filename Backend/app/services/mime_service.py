@@ -304,7 +304,7 @@ def _encrypted_body(message: Message, raw: bytes) -> tuple[str, str | None, str]
     return content_type, "base64" if message.get_content_maintype() == "application" else None, lines
 
 
-def parse_message(raw: bytes) -> ParsedMessage:
+def check_structure(raw: bytes) -> None:
     lines = _unix_lines(raw)
     if lines.count(b"\n--") > MAX_PART_DELIMITERS:
         raise Unparseable("trop de parties MIME")
@@ -312,6 +312,10 @@ def parse_message(raw: bytes) -> ParsedMessage:
         raise Unparseable("imbrication MIME démesurée")
     if oversized_headers(lines):
         raise Unparseable("en-têtes MIME démesurés")
+
+
+def parse_message(raw: bytes) -> ParsedMessage:
+    check_structure(raw)
     try:
         message = message_from_bytes(raw, policy=policy.default)
         text_part = message.get_body(("plain",))
