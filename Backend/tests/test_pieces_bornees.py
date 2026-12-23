@@ -1,7 +1,9 @@
+import base64
 import gzip
 import io
 import struct
 import time
+import tracemalloc
 import zipfile
 import zlib
 
@@ -278,3 +280,66 @@ def test_decodage_en_echec_compte():
     budget = [10_000_000]
     assert privacy._text_decoded("é".encode() * 1000, budget) == []
     assert budget[0] == 10_000_000
+
+
+@pytest.mark.parametrize("longueur", range(28, 38))
+@pytest.mark.parametrize("nom", ["a.html", "a.docx"])
+def test_texte_apres_une_esperluette_en_fin_de_tranche(longueur, nom):
+    reste = ("a=1" + "z" * 40)[: longueur - len(ADRESSE)] + ADRESSE
+    texte = "<p>" + ("x" * (privacy.MARKUP_WINDOW - longueur - 1) + "&" + reste).replace("camille", "cam<b></b>ille") + " fin"
+    contenu = _archive(("word/document.xml", texte)) if nom == "a.docx" else texte.encode()
+    assert _lecteur().screen((nom, contenu, "application/octet-stream"), 1)[1] == privacy.REVEALS
+    assert _lecteur().html(texte)[0] == ""
+
+
+def _hausse_de_memoire(piece):
+    tracemalloc.start()
+    try:
+        _lecteur().assess(piece, privacy.message_budget())
+        return tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+
+
+@pytest.mark.parametrize("motif", [b"=\\nAB", b"=<br  >AB", b"= \nAB"])
+def test_petits_morceaux_encodes_sans_memoire_demesuree(motif):
+    contenu = b"A" * 16 + motif * (10 * 1024 * 1024 // len(motif))
+    assert _hausse_de_memoire(_archive(("a", contenu))) < 8 * len(contenu)
+
+
+@pytest.mark.parametrize("coupure", ["\\n", "\\r\\n", "\r\n", "<br>", "<BR />", "<bR\t/>\n> ", "=\n"])
+def test_adresse_encodee_coupee_par_des_separateurs(coupure):
+    encodee = base64.b64encode(("bonjour " + ADRESSE + " merci").encode()).decode()
+    suite = encodee if "=" in coupure else coupure.join(encodee[rang:rang + 16] for rang in range(0, len(encodee), 16))
+    assert _lecteur().assess(f"debut AAAAAAAAAAAAAAAA{coupure}{suite} fin".encode()) == privacy.REVEALS
+
+
+def test_messages_joints_a_tres_nombreuses_parties_refuses():
+    message = b"Content-Type: multipart/mixed; boundary=z\n\n" + b"--z\n\nx\n" * 1900 + b"--z--\n"
+    depart = time.process_time()
+    assert _lecteur().assess(_archive(*[(str(rang), message) for rang in range(560)]), privacy.message_budget()) == privacy.UNVERIFIABLE
+    assert time.process_time() - depart < 25
+    assert _lecteur().assess(message, privacy.message_budget()) is None
+
+
+@pytest.mark.parametrize("etiquette", ["+", "+x", "%2b" + "x" * 64, "+a+b", "+" + "x" * 64])
+@pytest.mark.parametrize("arobase", privacy.AT_FORMS)
+def test_adresse_etiquetee_trouvee_meme_a_cheval(etiquette, arobase, monkeypatch):
+    texte = "bonjour a" + etiquette + arobase + "ex.fr merci"
+    for tranche in (1, 13, privacy.TAG_WINDOW):
+        monkeypatch.setattr(privacy, "TAG_WINDOW", tranche)
+        assert privacy._TaggedAddress(["a@ex.fr"], False).found(texte)
+        assert privacy._TaggedAddress(["a@ex.fr"], True).found(texte.encode())
+        assert not privacy._TaggedAddress(["c@ex.fr"], False).found(texte)
+
+
+def test_adresse_etiquetee_trop_longue_ou_coupee_ignoree():
+    for texte in ("a+" + "x" * 65 + "@ex.fr", "a+x y@ex.fr", "a+x@ex.f", ""):
+        assert not privacy._TaggedAddress(["a@ex.fr"], False).found(texte)
+
+
+def test_etiquettes_repetees_lues_en_temps_borne():
+    lecteur = privacy.Scrubber({"a@ex.fr": "alias@alias.veilix-tests.fr"})
+    depart = time.process_time()
+    lecteur.assess(_archive(("a", b"a+" * (20 * 1024 * 1024))), privacy.message_budget())
+    assert time.process_time() - depart < 8

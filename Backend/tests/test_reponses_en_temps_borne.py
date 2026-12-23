@@ -57,7 +57,7 @@ def test_recherche_des_suites_encodees_lineaire_sur_un_mega(nom):
 
     def parcourir():
         for correspondance in privacy._ENCODED_RUN.finditer(entree):
-            privacy._ENCODED_SEPARATOR.sub(b"", correspondance.group(0))
+            list(privacy._run_chunks(privacy._joined_run(correspondance.group(0)), 20))
 
     assert _meilleur(parcourir) < PLAFOND_REGEX
 

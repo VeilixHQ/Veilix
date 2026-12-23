@@ -63,7 +63,8 @@ MAX_HEADER_BYTES = 1024 * 1024
 PERCENT_WORK = 4
 HEADER_WORK = 60
 MEMBER_WORK = 70
-ENTRY_WORK = 150
+ENTRY_WORK = 220
+PART_WORK = 1100
 TAR_ENTRY_WORK = 400
 LIGHT_INSPECTED_BYTES = 2 * 1024 * 1024
 LIGHT_MAPPED_CODES = 50_000
@@ -97,7 +98,10 @@ REVEALS = "reveals"
 UNVERIFIABLE = "unverifiable"
 SIGNATURE = "signature"
 AT_FORMS = ("@", "%40", "=40", *HTML_AT_ENTITIES)
-SUBADDRESS_TAG = r"(?:(?:\+|%2[bB])[^\s@%=&<>\"'()\[\],;:]{0,64}+)?"
+SUBADDRESS_LETTER = r"[^\s@%=&<>\"'()\[\],;:]"
+SUBADDRESS_LENGTH = 64
+SUBADDRESS_TAG = rf"(?:(?:\+|%2[bB]){SUBADDRESS_LETTER}{{0,{SUBADDRESS_LENGTH}}}+)?"
+TAG_WINDOW = 4 * 1024 * 1024
 WIDE_ENCODINGS = ("utf-16-le", "utf-16-be", "utf-32-le", "utf-32-be")
 HTML_EXTENSIONS = (".htm", ".html", ".xhtml")
 SNIFF_BYTES = 1024
@@ -163,7 +167,7 @@ _CHARREF_HUGE = re.compile(r"&#(?:[xX][0-9a-fA-F]{9,}+|[0-9]{9,}+);?")
 _INVISIBLE_LETTERS = "\u00ad\u200b\u200c\u200d\u200e\u200f\u2060\ufeff"
 _INVISIBLE = dict.fromkeys(map(ord, _INVISIBLE_LETTERS))
 _INVISIBLES = re.compile(f"[{_INVISIBLE_LETTERS}]++")
-_LONG_CHARREF = re.compile(r"&#?([xX]?)(0*+)([0-9a-fA-F]*+)")
+_LONG_CHARREF = re.compile(r"&#([xX]?)(0*+)([0-9a-fA-F]*+)")
 _HUGE_HEADER = re.compile(rb"(?m)^[!-9;-~]++:[^\r\n]{%d}" % MAX_HEADER_BYTES)
 _FOLDS = re.compile(r"[\r\n]++[ \t]*+")
 _ENCODED_WORD = re.compile(r"=\?([A-Za-z0-9_.:-]{1,40}+)(?:\*[A-Za-z0-9-]{0,40}+)?\?([bBqQ])\?([^?\s]*+)\?=")
@@ -177,11 +181,10 @@ _PDF_ESCAPES = bytes.maketrans(b"nrtbf", b"\n\r\t\b\f")
 _PGP_ARMORED_MESSAGE = re.compile(rb"(?im)(?:^|\\n|<br\s*/?>|[\"'])[ \t>]*-----begin pgp message-----[ \t]*(?:\r?$|\\r|\\n|<br)")
 _ENCODED_BREAK = rb"(?:[ \t]*+(?:\r\n|\r|\n|\\r\\n|\\n|\\r|<[bB][rR]\s*+/?>)++[ \t>|]*+)"
 _ENCODED_RUN = re.compile(rb"[A-Za-z0-9+/_-]{16,}+=*+(?:" + _ENCODED_BREAK + rb"[A-Za-z0-9+/_-]++=*+)*+")
-_ENCODED_SEPARATOR = re.compile(_ENCODED_BREAK)
 _PNG_TEXT = re.compile(rb"zTXt|iTXt|iCCP")
-_ENCODED_PADDING = re.compile(rb"=+")
+_ENCODED_TAGS = tuple(b"<" + name + end for name in (b"br", b"bR", b"Br", b"BR") for end in (b">", b"/>"))
 _URL_SAFE_ALPHABET = bytes.maketrans(b"-_", b"+/")
-_SEPARATOR_BYTES = b"\r\n \t>|"
+_SEPARATOR_BYTES = b"\r\n \t|\f\v"
 
 
 class Busy(Exception):
@@ -381,6 +384,32 @@ def _subaddress(address: str) -> str | None:
         return None
     separators = "|".join(re.escape(form) for form in AT_FORMS)
     return re.escape(base) + SUBADDRESS_TAG + f"(?:{separators})" + re.escape(domain)
+
+
+class _TaggedAddress:
+    def __init__(self, addresses: list[str], as_bytes: bool):
+        def reverse(value: str):
+            return re.escape(value.encode("utf-8")[::-1] if as_bytes else value[::-1])
+
+        def plain(value: str):
+            return value.encode("ascii") if as_bytes else value
+
+        patterns = []
+        self._reach = 0
+        separators = plain("|").join(reverse(form) for form in AT_FORMS)
+        tag = plain(rf"(?:{SUBADDRESS_LETTER}{{0,{SUBADDRESS_LENGTH}}}?(?:\+|b2%))?")
+        for address in addresses:
+            local, at, domain = address.rpartition("@")
+            base = local.split("+", 1)[0]
+            if at and base and domain:
+                patterns.append(reverse(domain) + plain("(?:") + separators + plain(")") + tag + reverse(base))
+                self._reach = max(self._reach, 4 * len(address) + SUBADDRESS_LENGTH + 16)
+        self._pattern = re.compile(plain("|").join(patterns)) if patterns else None
+
+    def found(self, lowered) -> bool:
+        if self._pattern is None:
+            return False
+        return any(self._pattern.search(lowered[start:start + TAG_WINDOW + self._reach][::-1]) for start in range(0, len(lowered), TAG_WINDOW))
 
 
 def _address_forms(address: str) -> list[str]:
@@ -607,6 +636,22 @@ def _decoded_run(chunk) -> bytes:
     return head + _decoded(bytes(chunk[whole:])) if whole < len(chunk) else head
 
 
+def _joined_run(run: bytes) -> bytes:
+    run = run.translate(_URL_SAFE_ALPHABET, _SEPARATOR_BYTES)
+    if b"\\" in run:
+        run = run.replace(b"\\r", b"").replace(b"\\n", b"")
+    if b"<" in run:
+        for tag in _ENCODED_TAGS:
+            run = run.replace(tag, b"")
+    return run.translate(None, b">") if b">" in run else run
+
+
+def _run_chunks(run: bytes, shortest: int):
+    needed = max(1, -(-shortest * 4 // 3))
+    for match in re.finditer(rb"(?<![^=])[^=]{%d,}+" % needed, run):
+        yield match.group(0)
+
+
 class _Characters(dict):
     def __init__(self, spend=None):
         self._spend = spend
@@ -645,7 +690,7 @@ def _without_tags(value: bytes) -> bytes:
 
 
 def _shortened(reference: str) -> str:
-    if len(reference) <= 2 * ENTITY_DIGITS:
+    if len(reference) <= 2 * ENTITY_DIGITS or not reference.startswith("&#"):
         return reference
     base, zeros, digits = _LONG_CHARREF.match(reference).groups()
     return f"&#{base}{zeros[:1]}{digits[:ENTITY_DIGITS]}"
@@ -796,9 +841,8 @@ class Scrubber:
         pattern = "|".join(f"(?P<{name}>{alternatives})" for name, alternatives in groups.items())
         self._text = re.compile(pattern, re.IGNORECASE) if pattern else None
         self._bytes = re.compile(pattern.encode("utf-8"), re.IGNORECASE) if pattern else None
-        tagged = [found for address in self._guarded if (found := _subaddress(address))]
-        self._tagged_text = re.compile("|".join(tagged)) if tagged else None
-        self._tagged_bytes = re.compile("|".join(tagged).encode("utf-8")) if tagged else None
+        self._tagged_text = _TaggedAddress(self._guarded, False)
+        self._tagged_bytes = _TaggedAddress(self._guarded, True)
         self._needles = self._build_needles()
         self._shortest = min((len(needle) for needle in self._needles), default=0)
 
@@ -826,7 +870,7 @@ class Scrubber:
         lowered = (value or "").lower()
         if any(address in lowered for address in self._guarded):
             return True
-        return bool(self._tagged_text and self._tagged_text.search(lowered))
+        return self._tagged_text.found(lowered)
 
     def _spend(self, amount: int) -> None:
         if amount > self._work:
@@ -878,7 +922,7 @@ class Scrubber:
         lowered = value.lower()
         if any(needle in lowered for needle in self._needles):
             return True
-        return bool(self._tagged_bytes and self._tagged_bytes.search(lowered))
+        return self._tagged_bytes.found(lowered)
 
     def _inspect(self, value: bytes, budget: list[int], depth: int = 0, whole: bool = True) -> bool:
         budget[0] -= len(value)
@@ -986,17 +1030,9 @@ class Scrubber:
         text = value.replace(b"\x00", b"") if b"\x00" in value[:4096] else value
         short = []
         for match in _ENCODED_RUN.finditer(text):
-            run = match.group(0)
-            if b"\\" in run or b"<" in run:
-                run = _ENCODED_SEPARATOR.sub(b"", run)
-            run = run.translate(_URL_SAFE_ALPHABET, _SEPARATOR_BYTES)
-            chunks = _ENCODED_PADDING.split(run)
-            del run
-            chunks.reverse()
-            while chunks:
-                chunk = chunks.pop()
-                if len(chunk) * 3 // 4 < self._shortest:
-                    continue
+            run = _joined_run(match.group(0))
+            self._spend(run.count(b"=") * EQUAL_WORK)
+            for chunk in _run_chunks(run, self._shortest):
                 budget[0] -= ENCODED_RUN_COST
                 if budget[0] < 0:
                     raise _TooLarge()
@@ -1123,7 +1159,7 @@ class Scrubber:
         lines = value.count(b"\n") + value.count(b"\r") - value.count(b"\r\n")
         if lines > MAX_MIME_LINES or _HUGE_HEADER.search(value):
             raise _TooLarge()
-        self._spend(lines * LINE_WORK)
+        self._spend(lines * LINE_WORK + (value.count(b"\n--") + value.count(b"\r--")) * PART_WORK)
         try:
             mime_service.check_structure(value)
         except mime_service.Unparseable:
