@@ -483,6 +483,20 @@ if not refuse("jean@example.org", ["quelqu.un@example.net"], message("jean@examp
 envoyer("jean@example.org", [f"postmaster@{hote}"], message("jean@example.org", f"postmaster@{hote}", "Postmaster"))
 if attendre("Postmaster", delai=5):
     echec("message pour postmaster relayé au lieu d'être gardé sur le serveur")
+lourd = message("jean@example.org", f"postmaster@{hote}", "Postmaster lourd", corps=("y" * 76 + "\n") * (6 * 1024 * 1024 // 77))
+if not refuse("jean@example.org", [f"postmaster@{hote}"], lourd, 552):
+    echec("message de 6 Mio accepté pour postmaster")
+codes = []
+for _ in range(3):
+    time.sleep(1)
+    with smtplib.SMTP("stalwart", 25, local_hostname="mta.example.org", timeout=120) as smtp:
+        smtp.ehlo("mta.example.org")
+        for _ in range(4):
+            smtp.mail("jean@example.org")
+            codes.append(smtp.rcpt(f"postmaster@{hote}")[0])
+            smtp.rset()
+if codes[-1] != 452 or codes[0] != 250:
+    echec(f"messages à postmaster non limités par adresse IP : {codes}")
 if not refuse("jean@example.org", [f"inconnu@{hote}"], message("jean@example.org", f"inconnu@{hote}", "Inconnu du serveur"), 550):
     echec("adresse inconnue du nom du serveur acceptée")
 if not refuse("jean@example.org", ["x@domaine-inconnu.test"], message("jean@example.org", "x@domaine-inconnu.test", "Domaine inconnu"), 550):

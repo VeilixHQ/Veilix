@@ -9,6 +9,8 @@ from sqlalchemy.engine import make_url
 BACKEND = Path(__file__).resolve().parent.parent
 TEST_DB_PREFIX = "veilix_test"
 LOCAL_DB_HOSTS = ("localhost", "127.0.0.1", "::1")
+ROUTING_OPTIONS = {"service", "hostaddr", "port", "dbname"}
+ROUTING_VARIABLES = ("PGSERVICE", "PGHOST", "PGHOSTADDR")
 
 
 def _test_database_url() -> str:
@@ -18,10 +20,11 @@ def _test_database_url() -> str:
     url = make_url(explicit)
     if not (url.database or "").startswith(TEST_DB_PREFIX):
         raise RuntimeError(f"TEST_DATABASE_URL doit désigner une base dont le nom commence par « {TEST_DB_PREFIX} ».")
-    if "service" in url.normalized_query or os.environ.get("PGSERVICE"):
-        raise RuntimeError("TEST_DATABASE_URL ne doit pas passer par un service PostgreSQL : son serveur réel serait inconnu.")
-    hosts = [url.host or os.environ.get("PGHOST"), os.environ.get("PGHOSTADDR"), *(value for name in ("host", "hostaddr") for value in url.normalized_query.get(name, ()))]
-    local = all(not name or name.startswith("/") or name in LOCAL_DB_HOSTS for host in hosts for name in (host or "").split(","))
+    if set(url.normalized_query) & ROUTING_OPTIONS:
+        raise RuntimeError("TEST_DATABASE_URL ne doit pas changer de serveur ou de base dans ses options.")
+    if any(os.environ.get(name) for name in ROUTING_VARIABLES):
+        raise RuntimeError(f"Retirer {', '.join(ROUTING_VARIABLES)} : elles peuvent envoyer les tests sur un autre serveur.")
+    local = all(not name or name.startswith("/") or name in LOCAL_DB_HOSTS for host in (url.host or "", *url.normalized_query.get("host", ())) for name in host.split(","))
     if not local and os.environ.get("TEST_DATABASE_ALLOW_REMOTE") != "1":
         raise RuntimeError("TEST_DATABASE_URL désigne un serveur distant : définir TEST_DATABASE_ALLOW_REMOTE=1 pour l'accepter.")
     return explicit

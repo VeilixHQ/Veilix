@@ -7,7 +7,7 @@ from app.services.action_service import strip_links
 from tests.outils_stalwart import ADRESSE_REELLE, RESULTATS_OK, livraison, livrer, message_brut
 from tests.test_stalwart import ACCEPTE, alias, client_stalwart, smtp, stalwart, transferer
 
-ALIAS = "5020da2a53a5@alias.veilix.fr"
+ALIAS = "a1b2c3d4e5f6@alias.veilix-tests.fr"
 
 
 def _liens():

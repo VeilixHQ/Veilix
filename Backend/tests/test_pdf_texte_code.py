@@ -214,10 +214,11 @@ def test_table_hostile_bornee_en_memoire(cas):
     piece = _pdf(*MEMOIRE[cas])
     assert len(piece) < 100_000
     debut = time.perf_counter()
+    assert _verdict(piece) in (None, UNVERIFIABLE)
+    assert time.perf_counter() - debut < 10
     verdict, pic = _pic_memoire(piece)
     assert verdict in (None, UNVERIFIABLE)
     assert pic < 150, (cas, pic)
-    assert time.perf_counter() - debut < 20
 
 
 def test_adresse_trouvee_a_la_jonction_de_deux_passages():
