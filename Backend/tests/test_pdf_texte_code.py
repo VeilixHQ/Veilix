@@ -1,3 +1,4 @@
+import random
 import time
 import zlib
 
@@ -98,7 +99,7 @@ def test_nombreuses_polices_et_long_texte_en_temps_borne(monkeypatch):
     debut = time.perf_counter()
     assert _verdict(_pdf(page, *tables)) is None
     assert time.perf_counter() - debut < 8
-    monkeypatch.setattr(pdf_text, "WORK_LIMIT", 1_000_000)
+    monkeypatch.setattr(privacy, "MAX_INSPECTED_BYTES", 20_000_000)
     assert _verdict(_pdf(page, *tables)) == UNVERIFIABLE
 
 
@@ -107,3 +108,73 @@ def test_parentheses_hostiles_en_temps_borne():
         debut = time.perf_counter()
         pdf_text.shown_codes(motif * 400_000 + b") Tj", privacy._pdf_literal)
         assert time.perf_counter() - debut < 5, motif
+
+
+OUVERTURES = [b"(", b"\\(", b"(a", b"(\\(", b"((a", b"[", b"[(", b"<", b"<<", b"<00", b"begincodespacerange", b"beginbfchar", b"beginbfrange", b"beginbfrange <00> <01>", b"beginbfrange<00><01>[", b"stream\n", b"] ", b"\\"]
+
+
+@pytest.mark.parametrize("motif", OUVERTURES)
+@pytest.mark.parametrize("entoure", [False, True])
+def test_blocs_jamais_fermes_lus_en_temps_lineaire(motif, entoure):
+    corps = b"begincmap " + motif * (2_000_000 // len(motif)) + (b"((" if entoure else b"") + b" Tj"
+    debut = time.perf_counter()
+    for contenu in (_pdf(corps), b"%PDF-1.4\n" + corps):
+        _verdict(contenu)
+    assert time.perf_counter() - debut < 6, motif
+
+
+@pytest.mark.parametrize("motif", [b"(", b"[(", b"<00>", b"[<00>]", b"(a)Tj "])
+def test_petit_pdf_tres_compresse_ecarte_aussitot(motif):
+    piece = _pdf(motif * (60_000_000 // len(motif)) + b" Tj")
+    assert len(piece) < 400_000
+    nettoyeur, budget = Scrubber({ADRESSE: "alias@alias.veilix.fr"}), privacy.message_budget()
+    debut = time.perf_counter()
+    assert [nettoyeur.assess(piece, budget) for _ in range(5)] == [UNVERIFIABLE] * 5
+    assert time.perf_counter() - debut < 4
+
+
+def test_long_document_a_crenage_reste_verifiable():
+    texte = ("Compte rendu de la réunion, page suivante. " * 24_000)[:1_000_000]
+    codes, table = _table(texte + ADRESSE, 2)
+    page = b"BT [" + b" -12 ".join(_hexa(m) for m in _morceaux(codes, texte, 2, 3)) + b"] TJ ET"
+    fin = b"BT " + _hexa(b"".join(_morceaux(codes, ADRESSE, 2, 100))) + b" Tj ET"
+    debut = time.perf_counter()
+    assert _verdict(_pdf(page, table, *[_table("abc" + chr(300 + n), 2)[1] for n in range(9)])) is None
+    assert _verdict(_pdf(page, fin, table)) == REVEALS
+    assert time.perf_counter() - debut < 12
+
+
+@pytest.mark.parametrize("motif", [b"(" + b"a" * 30 + b") ", b"(ab cd ef gh ij kl mn op qr st uv w) ", b"[<0001>-3<0002>] TJ aaaa bbbb cccc "])
+def test_pire_message_accepte_borne_en_temps(motif):
+    piece = _pdf(motif * (24_000_000 // len(motif)) + b" Tj")
+    nettoyeur, budget = Scrubber({ADRESSE: "alias@alias.veilix.fr"}), privacy.message_budget()
+    debut = time.perf_counter()
+    for _ in range(8):
+        nettoyeur.assess(piece, budget)
+    assert time.perf_counter() - debut < 30
+
+
+def test_images_et_octets_quelconques_n_empechent_jamais_l_inspection():
+    hasard = random.Random(8)
+    for taille in (1_000, 100_000, 300_000):
+        for _ in range(12):
+            contenu = b"%PDF-1.4\n1 0 obj <</Subtype/Image/Filter/DCTDecode>> stream\n" + hasard.randbytes(taille) + b"\nendstream endobj\n%%EOF"
+            assert _verdict(contenu) is None
+    assert _verdict(b"%PDF-1.4 (a\\8b\\9c\\18) Tj [(\\8)] TJ") is None
+
+
+def test_une_erreur_imprevue_ecarte_la_piece_sans_bloquer_la_reponse(monkeypatch, caplog):
+    monkeypatch.setattr(Scrubber, "_inspect_pdf", lambda *_: (_ for _ in ()).throw(ValueError("secret")))
+    with caplog.at_level("ERROR"):
+        assert _verdict(b"%PDF-1.4 rien") == UNVERIFIABLE
+    assert "ValueError" in caplog.text and "secret" not in caplog.text
+
+
+def test_le_cout_du_decodage_est_partage_par_tout_le_message():
+    tables = [_table(ADRESSE[rang % 5:] + chr(200 + rang), 2)[1] for rang in range(30)]
+    piece = _pdf(b"BT (" + b"ab" * 500_000 + b") Tj ET", *tables)
+    nettoyeur, budget = Scrubber({ADRESSE: "alias@alias.veilix.fr"}), privacy.message_budget()
+    debut = time.perf_counter()
+    verdicts = [nettoyeur.assess(piece, budget) for _ in range(20)]
+    assert time.perf_counter() - debut < 12
+    assert verdicts[0] is None and verdicts[-1] == UNVERIFIABLE

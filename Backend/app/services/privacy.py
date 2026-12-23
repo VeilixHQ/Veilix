@@ -4,6 +4,7 @@ import bz2
 import hashlib
 import html as html_lib
 import io
+import logging
 import re
 import tarfile
 import zipfile
@@ -14,6 +15,8 @@ from urllib.parse import quote, unquote
 import idna
 
 from app.services import mime_service, pdf_text
+
+logger = logging.getLogger("veilix.privacy")
 
 TEXT_TYPES = ("application/ics", "application/json", "application/xml", "message/rfc822")
 TEXT_EXTENSIONS = (".ics", ".ifb", ".vcf", ".vcs", ".eml", ".txt", ".csv", ".htm", ".html", ".md", ".xml", ".json")
@@ -40,6 +43,7 @@ INFLATE_WINDOW = 65536
 INFLATE_STEP = 1024 * 1024
 CONTAINER_MAGICS = (ZIP_MAGIC, PDF_MAGIC, *(magic for magic, _, _ in COMPRESSED_FORMATS))
 SHORT_DECODED_BYTES = 256
+ENCODED_RUN_COST = 256
 TEXT_ENCODED_BYTES = 1024 * 1024
 REVEALS = "reveals"
 UNVERIFIABLE = "unverifiable"
@@ -98,8 +102,9 @@ _CHARREF_HUGE = re.compile(r"&#(?:[xX][0-9a-fA-F]{9,}+|[0-9]{9,}+);?")
 _INVISIBLE = dict.fromkeys(map(ord, "\u00ad\u200b\u200c\u200d\u200e\u200f\u2060\ufeff"))
 _PDF_HEX = re.compile(rb"<([0-9A-Fa-f \t\r\n]++)>")
 _PDF_ARRAY = re.compile(rb"\[([^\[\]]*+)\]")
-_PDF_LITERAL = re.compile(rb"\(((?:[^()\\]|\\.)*+)\)", re.S)
+_PDF_LITERAL = re.compile(rb"\(((?:[^()\\]|\\.)++)\)?", re.S)
 _PDF_ESCAPE = re.compile(rb"\\([0-7]{1,3}|.)", re.S)
+_OCTAL_DIGITS = tuple(b"%d" % digit for digit in range(8))
 _PDF_ESCAPES = {b"n": b"\n", b"r": b"\r", b"t": b"\t", b"b": b"\b", b"f": b"\f"}
 _PGP_ARMORED_MESSAGE = re.compile(rb"(?im)(?:^|\\n|<br\s*/?>|[\"'])[ \t>]*-----begin pgp message-----[ \t]*(?:\r?$|\\r|\\n|<br)")
 _ENCODED_BREAK = rb"(?:[ \t]*+(?:\r\n|\r|\n|\\r\\n|\\n|\\r|<[bB][rR]\s*+/?>)++[ \t>|]*+)"
@@ -441,7 +446,7 @@ def html_to_text(value: str) -> str:
 def _pdf_literal(value: bytes) -> bytes:
     def replace(match: re.Match) -> bytes:
         escaped = match.group(1)
-        if escaped[:1].isdigit():
+        if escaped[:1] in _OCTAL_DIGITS:
             return bytes((int(escaped, 8) & 0xFF,))
         return _PDF_ESCAPES.get(escaped, escaped)
 
@@ -462,12 +467,17 @@ _UNREADABLE_ENTRY = (RuntimeError, NotImplementedError, zipfile.BadZipFile, zlib
 
 def _pdf_strings(value: bytes) -> bytes:
     found = [_pdf_hex(match.group(1)) for match in _PDF_HEX.finditer(value)]
+    outside = []
+    position = 0
     for array in _PDF_ARRAY.finditer(value):
         content = array.group(1)
+        outside.append(value[position:array.start()])
+        position = array.end()
         pieces = [_pdf_literal(match.group(1)) for match in _PDF_LITERAL.finditer(content)]
         pieces += [_pdf_hex(match.group(1)) for match in _PDF_HEX.finditer(content)]
         found.append(b"".join(pieces))
-    found += [_pdf_literal(match.group(1)) for match in _PDF_LITERAL.finditer(value) if b"\\" in match.group(1)]
+    outside.append(value[position:])
+    found += [_pdf_literal(match.group(1)) for match in _PDF_LITERAL.finditer(b" ".join(outside)) if b"\\" in match.group(1)]
     return b"\x01".join(item for item in found if item)
 
 
@@ -656,6 +666,9 @@ class Scrubber:
             for chunk in _ENCODED_PADDING.split(run):
                 if len(chunk) * 3 // 4 < self._shortest:
                     continue
+                budget[0] -= ENCODED_RUN_COST
+                if budget[0] < 0:
+                    raise _TooLarge()
                 if any(self._found_bytes(_decoded(chunk[shift:])) for shift in (1, 2, 3)):
                     return True
                 data = _decoded(chunk)
@@ -713,6 +726,7 @@ class Scrubber:
             if inflated:
                 decoded.append(inflated)
         for candidate in sources + decoded[len(sources) - 1:]:
+            pdf_text.charge(candidate, budget)
             cmap = pdf_text.parse_cmap(candidate, mapped)
             if cmap is not None:
                 cmaps.append(cmap)
@@ -726,6 +740,7 @@ class Scrubber:
         return False
 
     def _inspect_pdf(self, value: bytes, budget: list[int], depth: int) -> bool:
+        pdf_text.charge(value, budget)
         if self._found_bytes(_pdf_strings(value)):
             return True
         if _PDF_ENCRYPT.search(value):
@@ -738,7 +753,7 @@ class Scrubber:
         while True:
             start = value.find(b"stream", position)
             if start < 0:
-                return self._pdf_text_reveals(shown, cmaps)
+                return self._pdf_text_reveals(shown, cmaps, budget)
             body = start + len(b"stream")
             if value.startswith(b"\r\n", body):
                 body += 2
@@ -749,7 +764,7 @@ class Scrubber:
                 continue
             end = value.find(b"endstream", body)
             if end < 0:
-                return self._pdf_text_reveals(shown, cmaps)
+                return self._pdf_text_reveals(shown, cmaps, budget)
             position = end + len(b"endstream")
             streams += 1
             if streams > MAX_PDF_STREAMS:
@@ -757,8 +772,8 @@ class Scrubber:
             if end > body and self._inspect_pdf_stream(value[body:end], budget, depth, shown, cmaps, mapped):
                 return True
 
-    def _pdf_text_reveals(self, shown: list[bytes], cmaps: list) -> bool:
-        return any(self._found_text(text) for text in pdf_text.readable(shown, cmaps))
+    def _pdf_text_reveals(self, shown: list[bytes], cmaps: list, budget: list[int]) -> bool:
+        return any(self._found_text(text) for text in pdf_text.readable(shown, cmaps, budget))
 
     def _inspect_mime(self, value: bytes, budget: list[int], depth: int) -> bool | None:
         try:
@@ -794,6 +809,9 @@ class Scrubber:
             local[0] = 0
             return UNVERIFIABLE
         except _Opaque:
+            return UNVERIFIABLE
+        except Exception as exc:
+            logger.error("Pièce jointe non inspectée : %s", type(exc).__name__)
             return UNVERIFIABLE
         finally:
             if budget is not None:
