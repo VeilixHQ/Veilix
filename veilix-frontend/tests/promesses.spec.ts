@@ -500,10 +500,10 @@ test('les conditions de la bêta donnent tous les usages de l’adresse de conta
     expect(en).toContain(use[1])
   }
   const notices = [...(read('Backend/app/services/email_service.py').match(/^ACCESS_ADDED = \{\n([\s\S]*?)^\}/m)?.[1] ?? '').matchAll(/^ {4}"(\w+)"/gm)].map(match => match[1])
-  expect(notices, 'avis de sécurité changés\u00a0: revoir la page Transparence').toEqual(['passkey', 'file', 'api', 'export'])
+  expect(notices, 'avis de sécurité changés\u00a0: revoir la page Transparence').toEqual(['passkey', 'file', 'api', 'export', 'alias'])
   const control = read('veilix-frontend/lib/content/transparence.tsx')
-  expect(control).toContain('les avis de sécurité (alias déplacés, moyen de récupération ou clé API ajoutés, données exportées)')
-  expect(control).toContain('security notices (aliases moved, recovery method or API key added, data exported)')
+  expect(control).toContain('les avis de sécurité (alias ou catch-all déplacés, alias supprimé d’un domaine créé de nouveau, moyen de récupération ou clé API ajoutés, données exportées)')
+  expect(control).toContain('security notices (aliases or catch-all moved, deleted alias of a domain created again, recovery method or API key added, data exported)')
   const listed = [section('fr', '3.'), ...TRANSPARENCE.fr.data.rows.map(row => row[1]), read('veilix-frontend/public/llms.txt')]
   expect(listed.filter(text => /renouvellement de (votre|sa) clé, avis de sécurité/.test(text))).toHaveLength(3)
   expect([section('en', '3.'), ...TRANSPARENCE.en.data.rows.map(row => row[1])].filter(text => text.includes('renewal of your key, security notices'))).toHaveLength(2)
@@ -658,7 +658,7 @@ test('les données gardées pour annuler un déplacement d’alias sont annoncé
   expect(service).toContain('db.query(AliasMove).filter(AliasMove.expires_at <= _now()).delete(')
   expect(read('Backend/app/core/scheduler.py')).toContain('move_service.purge_expired)')
   const columns = [...read('Backend/app/models/alias_move.py').matchAll(/^    (\w+) = Column\(/gm)].map(match => match[1])
-  expect(columns, 'colonnes changées\u00a0: revoir la page Transparence et la politique').toEqual(['id', 'key_id', 'source_hmac', 'target_hmac', 'source_verified_at', 'created_at', 'expires_at', 'undone_at', 'id', 'move_id', 'alias_id', 'domain_id'])
+  expect(columns, 'colonnes changées\u00a0: revoir la page Transparence et la politique').toEqual(['id', 'key_id', 'source_hmac', 'target_hmac', 'source_verified_at', 'created_at', 'expires_at', 'undone_at', 'key_renewed', 'id', 'move_id', 'alias_id', 'domain_id'])
   const row = (lang: 'fr' | 'en', name: string) => TRANSPARENCE[lang].data.rows.find(item => item[0] === name) ?? []
   const fr = row('fr', TABLE_ROWS.alias_moves[0])
   const en = row('en', TABLE_ROWS.alias_moves[1])
@@ -667,10 +667,10 @@ test('les données gardées pour annuler un déplacement d’alias sont annoncé
   expect(section('fr', '7.')).toContain(`annuler un déplacement d’alias sont effacées ${days} jours au plus après ce déplacement, ou avec le compte`)
   expect(section('en', '7.')).toContain(`undo a move of aliases is erased ${days} days at most after that move, or with the account`)
   for (const text of [fr[2], section('fr', '3.')]) {
-    for (const words of ['de l’ancienne et de la nouvelle boîte', 'des alias et des catch-all déplacés', 'date de confirmation de l’ancienne boîte', 'dates du déplacement et de son annulation']) expect(text).toContain(words)
+    for (const words of ['de l’ancienne et de la nouvelle boîte', 'des alias et des catch-all déplacés', 'date de confirmation de l’ancienne boîte', 'dates du déplacement et de son annulation', 'renouvellement éventuel de votre clé depuis le déplacement']) expect(text).toContain(words)
   }
   for (const text of [en[2], section('en', '3.')]) {
-    for (const words of ['of the old and the new inbox', 'of the aliases and catch-alls moved', 'date the old inbox was confirmed', 'dates of the move and of its undoing']) expect(text).toContain(words)
+    for (const words of ['of the old and the new inbox', 'of the aliases and catch-alls moved', 'date the old inbox was confirmed', 'dates of the move and of its undoing', 'whether your key was renewed since the move']) expect(text).toContain(words)
   }
 })
 
@@ -691,25 +691,66 @@ test('le trajet affiché ne dit pas que les alias de domaine personnalisé évit
   expect(delivery('en')).toMatch(/custom domains, your replies and messages from unauthenticated senders/)
 })
 
+const SCOPES_LEFT = ['dest-confirm', 'direct-burst', 'direct-first', 'direct-first-box', 'direct-send', 'direct-send-box', 'direct-service', 'direct-signed', 'inbound-attempt', 'role-client', 'role-mailbox']
+
 test('la page Transparence suit le code pour les clés API expirées et les compteurs après suppression', async ({ page, api }) => {
   void api
-  const purged = /ApiToken|api_token/.test(read('Backend/app/core/scheduler.py'))
-  expect(purged, 'le backend purge les clés API expirées\u00a0: mettre à jour la page Transparence et la politique').toBe(false)
+  expect(read('Backend/app/core/scheduler.py')).toContain('api_token_service.purge_expired)')
+  const tokens = read('Backend/app/services/api_token_service.py')
+  expect(tokens).toContain('ApiToken.expires_at <= _now() - timedelta(days=EXPIRED_KEPT_DAYS)).delete(')
+  const kept = Number(tokens.match(/^EXPIRED_KEPT_DAYS = (\d+)$/m)?.[1])
+  expect(kept).toBeGreaterThan(0)
+  expect(section('fr', '7.')).toContain(`une clé API expirée ne donne plus aucun accès et est effacée ${kept} jours après son expiration`)
+  expect(section('en', '7.')).toContain(`an expired API key no longer gives any access and is erased ${kept} days after it expires`)
   const limits = read('Backend/app/core/rate_limit.py')
   const days = Number(limits.match(/^PURGE_AFTER_SECONDS = (\d+) \* 24 \* 3600$/m)?.[1])
-  const scopes = limits.slice(limits.indexOf('ACCOUNT_SCOPES = {'), limits.indexOf('_START ='))
-  expect(scopes, 'le compteur de renouvellement est effacé avec le compte\u00a0: revoir la page Transparence').not.toContain('"key-rotate-account"')
+  const owned = [...limits.slice(limits.indexOf('ACCOUNT_SCOPES = {'), limits.indexOf('_START =')).matchAll(/"([a-z]+(?:-[a-z]+)*)"(?=[:,)])/g)].map(match => match[1])
+  for (const scope of ['key-rotate-account', 'reply-signature-notice', 'complaint-notice', 'direct-signed-domain']) expect(owned).toContain(scope)
+  const used = (readdirSync(join(ROOT, 'Backend/app/services')) as string[])
+    .filter(file => file.endsWith('.py'))
+    .flatMap(file => [...read(`Backend/app/services/${file}`).matchAll(/rate_limit\.(?:allow|hit|reserve|reserve_or_refuse)\(\s*"([a-z-]+)"|^\w*SCOPE = "([a-z-]+)"/gm)].map(match => match[1] ?? match[2]))
+  expect([...new Set(used)].filter(scope => !owned.includes(scope)).sort(), 'nouveau compteur sans propriétaire\u00a0: revoir ce qui reste après la suppression du compte').toEqual(SCOPES_LEFT)
+  const trace = read('Backend/app/services/trace_service.py')
+  expect(trace).toContain('rate_limit.owners_of(keys, alias_ids)')
+  expect(trace).toContain('address_owner(domain_label(domain.domain))')
+  const inbound = read('Backend/app/services/smtp_inbound.py')
+  expect(inbound).toContain('ATTEMPT_WINDOW_SECONDS = 2 * 24 * 3600')
+  expect(inbound).toMatch(/return _deliver_once\(.*\)\n {4}finally:\n {8}_settle\(attempt\)/)
   expect(section('fr', '7.')).toContain(`limiter les abus sont effacées sous ${days * 24} heures`)
   expect(section('en', '7.')).toContain(`limit abuse are erased within ${days * 24} hours`)
   expect(TRANSPARENCE.fr.faq[4].a).toContain(`s’effacent sous ${days} jours`)
   expect(TRANSPARENCE.en.faq[4].a).toContain(`are erased within ${days} days`)
   await page.goto('/transparence')
   await expect(page.getByRole('row', { name: /^Compteurs anti-abus/ })).toContainText(`${days} jours au maximum`)
-  await expect(page.getByRole('row', { name: /^Clés API/ })).toContainText('reste enregistrée jusque-là')
-  await expect(page.locator('#controle ~ ul').first()).toContainText('compteurs anti-abus (adresse IP, compte, alias ou adresse e-mail, réduits à une empreinte), effacés sous ' + days + ' jours')
+  await expect(page.getByRole('row', { name: /^Clés API/ })).toContainText(`elle est effacée ${kept} jours plus tard`)
+  await expect(page.locator('#controle ~ ul').first()).toContainText('compteurs anti-abus (adresse IP ou adresse e-mail, réduites à une empreinte), effacés sous ' + days + ' jours')
   await page.goto('/en/transparency')
-  await expect(page.getByRole('row', { name: /^API keys/ })).toContainText('stays recorded until then')
-  await expect(page.locator('main')).toContainText('anti-abuse counters (IP address, account, alias or email address, reduced to a fingerprint), erased within ' + days + ' days')
+  await expect(page.getByRole('row', { name: /^API keys/ })).toContainText(`it is erased ${kept} days later`)
+  await expect(page.locator('main')).toContainText('anti-abuse counters (IP address or email address, reduced to a fingerprint), erased within ' + days + ' days')
+})
+
+test('les dates des avis PGP et la marque des alias du catch-all sont annoncées', () => {
+  const model = read('Backend/app/models/key.py')
+  expect([...model.matchAll(/^ {4}(pgp_\w+) = Column\(/gm)].map(match => match[1]).filter(name => name.endsWith('_at')), 'dates PGP changées\u00a0: revoir la page Transparence').toEqual(['pgp_paused_notified_at', 'pgp_expiry_notified_at'])
+  expect(read('Backend/app/models/alias.py')).toContain('from_catch_all')
+  const rows = (lang: 'fr' | 'en') => TRANSPARENCE[lang].data.rows
+  expect(rows('fr').map(row => row[0]).join(' ')).toContain('derniers avis sur votre clé PGP')
+  expect(rows('en').map(row => row[0]).join(' ')).toContain('latest notices about your PGP key')
+  for (const [lang, words] of [['fr', 'date des derniers avis'], ['en', 'date of the latest notices']] as const) {
+    expect(section(lang, '3.')).toContain(words)
+    expect(section(lang, '7.')).toContain(words)
+  }
+  expect(rows('fr').find(row => row[0] === 'Alias')?.[2]).toContain('ceux que le catch-all a créés')
+  expect(rows('en').find(row => row[0] === 'Aliases')?.[2]).toContain('those created by the catch-all')
+})
+
+test('les adresses IP bloquées par la messagerie sont annoncées sans durée', () => {
+  const security = read('deploy/mail/plan.ndjson').split('\n').find(line => line.includes('"object":"Security"')) ?? ''
+  for (const period of ['abuseBanPeriod', 'authBanPeriod', 'loiterBanPeriod', 'scanBanPeriod']) expect(security).toContain(`"${period}":`)
+  expect(read('deploy/README.md')).toContain('un bannissement prononcé avant ce réglage n\'a pas de fin')
+  const page = read('veilix-frontend/lib/content/transparence.tsx')
+  for (const text of [page, section('fr', '6.'), ANTI_ABUSE.fr.faq[1].a]) expect(text).toContain('Le serveur de messagerie garde l’adresse IP des machines qu’il a bloquées pour abus.')
+  for (const text of [page, section('en', '6.'), ANTI_ABUSE.en.faq[1].a]) expect(text).toContain('The mail server keeps the IP address of the machines it has blocked for abuse.')
 })
 
 test('les tests des promesses tournent aussi quand le code ou le README changent', () => {
