@@ -1,6 +1,7 @@
 import hashlib
 import re
 import unicodedata
+from itertools import chain
 
 HEX = re.compile(rb"<([0-9A-Fa-f \t\r\n]++)>")
 RANGE = re.compile(rb"<([0-9A-Fa-f \t\r\n]++)>\s*<([0-9A-Fa-f \t\r\n]++)>\s*(?:<([0-9A-Fa-f \t\r\n]++)>|\[([^\[\]]*+)\])")
@@ -18,6 +19,9 @@ MAPPED_COST = 32
 MAX_TARGET_BYTES = 512
 PASSAGE_CHARACTERS = 250_000
 PASSAGE_OVERLAP = 512
+SMALL_CONTENT_BYTES = 1024
+PAIR_COST = 256
+CONTENT_BREAK = "\U0010ffff"
 
 
 class TooMuchText(Exception):
@@ -185,17 +189,36 @@ def _passages(codes: bytes, width: int | bytes, longest: int, budget: list[int])
         yield passage.decode("latin-1") if width == 1 else _pairs(passage)
 
 
+def _joined(contents: list[bytes], width: int | bytes, budget: list[int]) -> str:
+    if isinstance(width, bytes):
+        spend(budget, len(contents) * PAIR_COST)
+        return CONTENT_BREAK.join("".join(_runs(codes, width, budget)) for codes in contents)
+    spend(budget, len(contents) * PIECE_COST)
+    return CONTENT_BREAK.join(codes.decode("latin-1") if width == 1 else _pairs(codes) for codes in contents)
+
+
+def _joined_passages(joined: str, longest: int):
+    size = max(PASSAGE_CHARACTERS // longest, 4 * SMALL_CONTENT_BYTES)
+    for start in range(0, max(len(joined) - SMALL_CONTENT_BYTES, 1), size - SMALL_CONTENT_BYTES):
+        yield joined[start:start + size]
+
+
 def readable(contents: list[bytes], cmaps: list[tuple[int | bytes, dict[int, str]]], budget: list[int]):
     if len(cmaps) > MAX_CMAPS:
         raise TooMuchText()
-    for width, table in cmaps:
+    small = [codes for codes in contents if len(codes) <= SMALL_CONTENT_BYTES]
+    large = [codes for codes in contents if len(codes) > SMALL_CONTENT_BYTES]
+    held = joined = None
+    for width, table in sorted(cmaps, key=lambda cmap: repr(cmap[0])):
+        if joined is None or width != held:
+            held, joined = width, _joined(small, width, budget)
         longest = max(map(len, table.values())) or 1
-        for codes in contents:
-            for passage in _passages(codes, width, longest, budget):
-                text = passage.translate(table)
-                spend(budget, max(len(passage), len(text)))
-                yield text
-                if not text.isascii():
-                    normalized = unicodedata.normalize("NFKC", text)
-                    spend(budget, max(len(normalized) - len(text), 0))
-                    yield normalized
+        spend(budget, PAIR_COST * (1 + len(large)))
+        for passage in chain(_joined_passages(joined, longest) if small else (), *(_passages(codes, width, longest, budget) for codes in large)):
+            text = passage.translate(table).replace(CONTENT_BREAK, "\n")
+            spend(budget, max(len(passage), len(text)))
+            yield text
+            if not text.isascii():
+                normalized = unicodedata.normalize("NFKC", text)
+                spend(budget, max(len(normalized) - len(text), 0))
+                yield normalized

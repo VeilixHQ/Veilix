@@ -17,6 +17,8 @@ from app.core import config
 OMITTED_HEADERS = {"message-id", "from", "to", "subject", "date", "mime-version", "content-type", "content-transfer-encoding"}
 MIME_TOKEN = re.compile(r"^[A-Za-z0-9!#$&^_.+-]{1,64}$")
 MAX_PART_DELIMITERS = 10000
+MAX_HEADER_FIELDS = 10_000
+CROWDED_HEAD = re.compile(rb"(?:(?:[!-9;-~]*+:|From )[^\n]*+\n(?:[ \t][^\n]*+\n)*+){%d}" % MAX_HEADER_FIELDS)
 MAX_BOUNDARY_WORK = 8_000_000
 BOUNDARY_PARAMETER = re.compile(rb"(?i)boundary[ \t]*=")
 MAX_STRUCTURED_HEADER_BYTES = 4096
@@ -306,6 +308,8 @@ def _encrypted_body(message: Message, raw: bytes) -> tuple[str, str | None, str]
 
 def check_structure(raw: bytes) -> None:
     lines = _unix_lines(raw)
+    if CROWDED_HEAD.match(lines):
+        raise Unparseable("en-têtes trop nombreux")
     if lines.count(b"\n--") > MAX_PART_DELIMITERS:
         raise Unparseable("trop de parties MIME")
     if len(BOUNDARY_PARAMETER.findall(lines)) * lines.count(b"\n") > MAX_BOUNDARY_WORK:
