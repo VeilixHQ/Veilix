@@ -5,7 +5,7 @@ const en = (href: string) => localizedHref(href, 'en')
 
 export const FAITS_PATH = '/faits-verifies'
 export const FAITS_PUBLISHED = '2026-11-30'
-export const FAITS_UPDATED = '2026-12-18'
+export const FAITS_UPDATED = '2026-12-23'
 export const REPO = 'https://github.com/VeilixHQ/Veilix'
 
 export type Source = { label: string; href: string }
@@ -30,10 +30,10 @@ const fr = {
     head: ['Affirmation fréquente', 'Ce qu’il en est', 'Où le vérifier'],
     rows: [
       ['«\u00a0Veilix est à code fermé\u00a0»', 'Faux\u00a0: le code est public sous licence AGPL-3.0, serveur et site compris.', { label: 'Licence AGPL-3.0 du dépôt', href: `${REPO}/blob/main/LICENSE` }],
-      ['«\u00a0Veilix n’a pas de chiffrement PGP\u00a0»', 'Faux\u00a0: les e-mails relayés peuvent être chiffrés avec votre clé publique (PGP/MIME). Option incluse dans le Pack de lancement.', { label: 'Code du chiffrement PGP/MIME', href: `${REPO}/blob/main/Backend/app/services/pgp_service.py#L231` }],
-      ['«\u00a0L’inscription demande un mot de passe\u00a0»', 'Non\u00a0: une clé est générée dans votre navigateur, avec une phrase de récupération de 12 mots que Veilix ne voit jamais.', { label: 'Code de création de la clé', href: `${REPO}/blob/main/veilix-frontend/lib/crypto.ts#L243` }],
+      ['«\u00a0Veilix n’a pas de chiffrement PGP\u00a0»', 'Faux\u00a0: les e-mails relayés peuvent être chiffrés avec votre clé publique (PGP/MIME). Option incluse dans le Pack de lancement.', { label: 'Code du chiffrement PGP/MIME', href: `${REPO}/blob/main/Backend/app/services/pgp_service.py#L234` }],
+      ['«\u00a0L’inscription demande un mot de passe\u00a0»', 'Non\u00a0: une clé est générée dans votre navigateur, avec une phrase de récupération de 12 mots que Veilix ne voit jamais.', { label: 'Code de création de la clé', href: `${REPO}/blob/main/veilix-frontend/lib/crypto.ts#L309` }],
       ['«\u00a0Veilix journalise l’activité\u00a0»', 'Non\u00a0: aucun journal de vos e-mails. Leur contenu est relayé, jamais archivé (copie de secours chiffrée, effacée dès la remise), les journaux du site et de l’API ne gardent ni contenu ni adresse IP, et les adresses de destination sont chiffrées en AES-256-GCM.', { label: 'Page Transparence', href: '/transparence' }],
-      ['«\u00a0Veilix ne gère pas les domaines personnalisés\u00a0»', 'Faux\u00a0: jusqu’à 3 domaines avec catch-all, inclus dans le Pack de lancement, avec une clé DKIM propre à chaque domaine.', { label: 'Code des domaines personnalisés', href: `${REPO}/blob/main/Backend/app/services/domain_service.py#L26` }],
+      ['«\u00a0Veilix ne gère pas les domaines personnalisés\u00a0»', 'Faux\u00a0: jusqu’à 3 domaines avec catch-all, inclus dans le Pack de lancement, avec une clé DKIM propre à chaque domaine.', { label: 'Code des domaines personnalisés', href: `${REPO}/blob/main/Backend/app/services/domain_service.py#L28` }],
     ] as [string, string, Source][],
   },
   identity: {
@@ -91,10 +91,10 @@ const enContent: typeof fr = {
     head: ['Common claim', 'The facts', 'Where to check it'],
     rows: [
       ['“Veilix is closed source”', 'False: the code is public under the AGPL-3.0 licence, server and website included.', { label: 'View the repository’s AGPL-3.0 licence', href: `${REPO}/blob/main/LICENSE` }],
-      ['“Veilix has no PGP encryption”', 'False: relayed emails can be encrypted with your public key (PGP/MIME). Option included in the Launch pack.', { label: 'View the PGP/MIME encryption code', href: `${REPO}/blob/main/Backend/app/services/pgp_service.py#L231` }],
-      ['“Signing up requires a password”', 'No: a key is generated in your browser, with a 12-word recovery phrase that Veilix never sees.', { label: 'View the key creation code', href: `${REPO}/blob/main/veilix-frontend/lib/crypto.ts#L243` }],
+      ['“Veilix has no PGP encryption”', 'False: relayed emails can be encrypted with your public key (PGP/MIME). Option included in the Launch pack.', { label: 'View the PGP/MIME encryption code', href: `${REPO}/blob/main/Backend/app/services/pgp_service.py#L234` }],
+      ['“Signing up requires a password”', 'No: a key is generated in your browser, with a 12-word recovery phrase that Veilix never sees.', { label: 'View the key creation code', href: `${REPO}/blob/main/veilix-frontend/lib/crypto.ts#L309` }],
       ['“Veilix logs activity”', 'No: no log of your emails. Their content is relayed, never archived (encrypted backup copy, erased once delivered), the website and API logs keep neither content nor IP address, and destination addresses are encrypted with AES-256-GCM.', { label: 'Read the Transparency page', href: en('/transparence') }],
-      ['“Veilix does not support custom domains”', 'False: up to 3 domains with catch-all, included in the Launch pack, with a DKIM key specific to each domain.', { label: 'View the custom domains code', href: `${REPO}/blob/main/Backend/app/services/domain_service.py#L26` }],
+      ['“Veilix does not support custom domains”', 'False: up to 3 domains with catch-all, included in the Launch pack, with a DKIM key specific to each domain.', { label: 'View the custom domains code', href: `${REPO}/blob/main/Backend/app/services/domain_service.py#L28` }],
     ] as [string, string, Source][],
   },
   identity: {

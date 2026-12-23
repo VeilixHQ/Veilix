@@ -5,6 +5,7 @@ import { Preferences, getPreferences, savePreferences } from '@/lib/api'
 import { FT } from '@/lib/translations-features'
 import type { Lang } from '@/lib/translations'
 import { isPack } from './shared'
+import { LoadFailed } from './LoadFailed'
 import { Switch } from '@/components/ui'
 
 type PreferenceKey = 'leak_alerts' | 'weekly_digest' | 'receive_suspected_spam'
@@ -12,13 +13,20 @@ type PreferenceKey = 'leak_alerts' | 'weekly_digest' | 'receive_suspected_spam'
 export function NotificationsPanel({ lang, plan, onToast }: { lang: Lang; plan: string; onToast: (message: string, type: 'success' | 'error' | 'info') => void }) {
   const t = FT[lang].settings
   const [prefs, setPrefs] = useState<Preferences | null>(null)
+  const [failed, setFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
   const [saving, setSaving] = useState<PreferenceKey | null>(null)
 
   useEffect(() => {
     let alive = true
-    getPreferences().then(value => { if (alive) setPrefs(value) }).catch(() => { if (alive) setPrefs({ leak_alerts: true, weekly_digest: false, receive_suspected_spam: false, digest_sent_at: null }) })
+    getPreferences().then(value => { if (alive) setPrefs(value) }).catch(() => { if (alive) setFailed(true) })
     return () => { alive = false }
-  }, [])
+  }, [attempt])
+
+  function retry() {
+    setFailed(false)
+    setAttempt(count => count + 1)
+  }
 
   async function toggle(key: PreferenceKey, next: boolean) {
     if (!prefs || saving) return
@@ -27,7 +35,8 @@ export function NotificationsPanel({ lang, plan, onToast }: { lang: Lang; plan: 
     setPrefs(updated)
     setSaving(key)
     try {
-      setPrefs(await savePreferences({ leak_alerts: updated.leak_alerts, weekly_digest: updated.weekly_digest, receive_suspected_spam: updated.receive_suspected_spam }))
+      const saved = await savePreferences({ [key]: next })
+      setPrefs({ ...updated, ...saved })
       onToast(t.notifSaved, 'success')
     } catch {
       setPrefs(previous)
@@ -41,7 +50,9 @@ export function NotificationsPanel({ lang, plan, onToast }: { lang: Lang; plan: 
   return (
     <section className="ui-panel" aria-labelledby="notif-title">
       <h2 id="notif-title" className="ui-h3 set-title set-title--spaced">{t.notifTitle}</h2>
-      {prefs === null ? (
+      {failed ? (
+        <LoadFailed lang={lang} onRetry={retry} />
+      ) : prefs === null ? (
         <p role="status" className="set-muted">{t.loading}</p>
       ) : (
         <div className="ui-pref-list">

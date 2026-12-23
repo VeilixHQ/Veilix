@@ -1,11 +1,15 @@
 'use client'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { Button } from '@/components/Button'
 import { adminBeta } from '@/lib/api'
 import { formatDate, isPast } from '@/lib/beta'
+import { getIdentity } from '@/lib/crypto'
 import '@/components/app/admin.css'
 import { LangSwitcher } from '@/components/landing/SiteNav'
+import { InactivityWarning } from '@/components/InactivityWarning'
+import { SessionExpiredModal } from '@/components/SessionExpiredModal'
+import { useInactivityTimeout } from '@/hooks/useInactivityTimeout'
 import { useLang } from '@/hooks/useLang'
 import { localizedHref } from '@/lib/i18n-routes'
 import { APP } from '@/lib/translations-app'
@@ -128,6 +132,17 @@ export default function AdminPage() {
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
   const [copied, setCopied] = useState(false)
+  const [signedIn, setSignedIn] = useState(false)
+  const expired = useRef(false)
+  const { showWarning, countdown, stayConnected, sessionExpired, endReason } = useInactivityTimeout({
+    shared: signedIn ? undefined : false,
+    onExpire: () => {
+      expired.current = true
+      setData(null)
+      setFeedback([])
+      setNotice('')
+    },
+  })
 
   async function copyInvite(url: string) {
     try {
@@ -142,6 +157,7 @@ export default function AdminPage() {
   const load = useCallback(() => {
     return Promise.all([adminBeta.overview(), adminBeta.feedback()])
       .then(([overview, list]) => {
+        if (expired.current) return
         setData(toOverview(overview))
         setFeedback(toFeedback(list))
       })
@@ -150,9 +166,10 @@ export default function AdminPage() {
 
   useEffect(() => {
     let alive = true
+    void getIdentity().then(identity => { if (alive && identity) setSignedIn(true) })
     Promise.all([adminBeta.overview(), adminBeta.feedback()])
       .then(([overview, list]) => {
-        if (!alive) return
+        if (!alive || expired.current) return
         setData(toOverview(overview))
         setFeedback(toFeedback(list))
       })
@@ -171,6 +188,10 @@ export default function AdminPage() {
     } finally {
       setBusy(false)
     }
+  }
+
+  if (sessionExpired) {
+    return <main id="contenu" className="admin admin--center"><SessionExpiredModal reason={endReason} lang={lang} /></main>
   }
 
   if (denied) {
@@ -192,6 +213,7 @@ export default function AdminPage() {
 
   return (
     <main id="contenu" className="admin">
+      {showWarning && <InactivityWarning countdown={countdown} onStay={stayConnected} lang={lang} />}
       <div className="admin__inner">
         <header className="admin__head">
           <div>

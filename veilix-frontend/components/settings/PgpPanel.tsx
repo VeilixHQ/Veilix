@@ -4,6 +4,7 @@ import { ApiError, PgpStatus, deletePgp, getPgp, savePgpKey, setPgpProtectHeader
 import { FT, errorMessage } from '@/lib/translations-features'
 import type { Lang } from '@/lib/translations'
 import { PackUpsell, isPack } from './shared'
+import { LoadFailed } from './LoadFailed'
 import { Button, DeleteButton, Switch } from '@/components/ui'
 import { useConfirm } from '@/components/app/Confirm'
 import { APP } from '@/lib/translations-app'
@@ -12,6 +13,8 @@ import { parseServerDate } from '@/lib/dates'
 export function PgpPanel({ lang, plan, onToast }: { lang: Lang; plan: string; onToast: (message: string, type: 'success' | 'error' | 'info') => void }) {
   const t = FT[lang].settings
   const [status, setStatus] = useState<PgpStatus | null>(null)
+  const [failed, setFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
   const [armored, setArmored] = useState('')
   const [busy, setBusy] = useState(false)
   const [confirm, confirmation] = useConfirm(lang)
@@ -19,9 +22,14 @@ export function PgpPanel({ lang, plan, onToast }: { lang: Lang; plan: string; on
 
   useEffect(() => {
     let alive = true
-    getPgp().then(value => { if (alive) setStatus(value) }).catch(() => { if (alive) setStatus({ configured: false, enabled: false, protect_headers: true, fingerprint: null, user_ids: [], expires_at: null }) })
+    getPgp().then(value => { if (alive) setStatus(value) }).catch(() => { if (alive) setFailed(true) })
     return () => { alive = false }
-  }, [])
+  }, [attempt])
+
+  function retry() {
+    setFailed(false)
+    setAttempt(count => count + 1)
+  }
 
   async function run(action: () => Promise<PgpStatus>, success?: string) {
     setBusy(true)
@@ -45,6 +53,7 @@ export function PgpPanel({ lang, plan, onToast }: { lang: Lang; plan: string; on
     return (
       <div className="set-stack set-stack--sm">
         <PackUpsell lang={lang} title={t.pgpTitle} desc={t.pgpDesc} />
+        {failed && <div className="ui-panel"><LoadFailed lang={lang} onRetry={retry} /></div>}
         {status?.configured && (
           <div className="ui-panel set-split">
             <span className="set-muted">{t.pgpKept}</span>
@@ -60,9 +69,11 @@ export function PgpPanel({ lang, plan, onToast }: { lang: Lang; plan: string; on
     <div className="ui-panel">
       <h2 className="ui-h3 set-title">{t.pgpTitle}</h2>
       <p className="set-desc set-desc--tight">{t.pgpDesc}</p>
-      {!status?.configured && <p className="set-note">{t.pgpProtectHeadersDefault}</p>}
+      {!failed && !status?.configured && <p className="set-note">{t.pgpProtectHeadersDefault}</p>}
 
-      {status === null ? (
+      {failed ? (
+        <LoadFailed lang={lang} onRetry={retry} />
+      ) : status === null ? (
         <p role="status" className="set-muted">{t.loading}</p>
       ) : status.configured ? (
         <div>

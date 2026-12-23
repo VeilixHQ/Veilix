@@ -4,10 +4,18 @@ on:
   push:
     paths:
       - 'veilix-frontend/**'
+      - 'Backend/**'
+      - 'deploy/**'
+      - 'README.md'
+      - 'README.en.md'
       - '.github/workflows/frontend.yml'
   pull_request:
     paths:
       - 'veilix-frontend/**'
+      - 'Backend/**'
+      - 'deploy/**'
+      - 'README.md'
+      - 'README.en.md'
       - '.github/workflows/frontend.yml'
   workflow_dispatch:
     inputs:

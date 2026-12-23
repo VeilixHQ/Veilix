@@ -256,12 +256,13 @@ test('sur un appareil partagé, la recherche du tableau de bord ne reste pas dan
   await expect(page).toHaveURL(/\/dashboard\?statut=disabled$/)
 })
 
-test('sur un appareil personnel, la recherche reste dans l’adresse et disparaît à la déconnexion', async ({ page, context, api }) => {
+test('sur un appareil personnel, la recherche n’est pas écrite dans l’adresse et disparaît à la déconnexion', async ({ page, context, api }) => {
   void api
   await signIn(page)
   await page.goto('/dashboard')
   await page.getByRole('searchbox', { name: /Filtrer/ }).fill('banque')
-  await expect(page).toHaveURL(/q=banque/)
+  await expect(page.locator('.alias-row')).toHaveCount(1)
+  await expect(page).not.toHaveURL(/q=/)
   const other = await context.newPage()
   await other.goto('/dashboard')
   await other.getByRole('button', { name: 'Mon compte' }).click()

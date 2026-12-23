@@ -8,6 +8,7 @@ import { Input } from '@/components/Input'
 import { APP } from '@/lib/translations-app'
 import { useConfirm } from '@/components/app/Confirm'
 import { MoveDialog, moveTargets } from '@/components/app/MoveDialog'
+import { LoadFailed } from './LoadFailed'
 import type { Lang } from '@/lib/translations'
 
 type Toast = (message: string, type: 'success' | 'error' | 'info') => void
@@ -15,6 +16,8 @@ type Toast = (message: string, type: 'success' | 'error' | 'info') => void
 export function MailboxesPanel({ limit, onToast, lang = 'fr' }: { limit: number | null | undefined; onToast: Toast; lang?: Lang }) {
   const text = APP[lang].mailboxes
   const [items, setItems] = useState<Mailbox[] | null>(null)
+  const [failed, setFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
   const [email, setEmail] = useState('')
   const [busy, setBusy] = useState<string | null>(null)
   const [moving, setMoving] = useState<Mailbox | null>(null)
@@ -23,9 +26,14 @@ export function MailboxesPanel({ limit, onToast, lang = 'fr' }: { limit: number 
 
   useEffect(() => {
     let alive = true
-    getMailboxes().then(list => { if (alive) setItems(list) }).catch(() => { if (alive) setItems([]) })
+    getMailboxes().then(list => { if (alive) setItems(list) }).catch(() => { if (alive) setFailed(true) })
     return () => { alive = false }
-  }, [])
+  }, [attempt])
+
+  function retry() {
+    setFailed(false)
+    setAttempt(count => count + 1)
+  }
 
   async function run(id: string, action: () => Promise<Mailbox[] | void>, success: string) {
     setBusy(id)
@@ -63,7 +71,9 @@ export function MailboxesPanel({ limit, onToast, lang = 'fr' }: { limit: number 
         {limit ? text.allows(limit) : ''}
       </p>
 
-      {items === null ? (
+      {failed ? (
+        <LoadFailed lang={lang} onRetry={retry} />
+      ) : items === null ? (
         <p role="status" className="set-muted set-muted--spaced">{APP[lang].common.loading}</p>
       ) : items.length === 0 ? (
         <p className="set-muted set-muted--spaced">{text.none}</p>
@@ -90,7 +100,7 @@ export function MailboxesPanel({ limit, onToast, lang = 'fr' }: { limit: number 
         </ul>
       )}
 
-      {full ? (
+      {failed ? null : full ? (
         <p className="set-muted">{text.full}</p>
       ) : (
         <form onSubmit={add} className="set-inline set-inline--last">

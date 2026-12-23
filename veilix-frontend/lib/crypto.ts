@@ -39,7 +39,16 @@ export function getDeviceMode(): DeviceMode {
   }
 }
 
+export function onDeviceModeChange(listener: () => void): () => void {
+  const handle = (event: StorageEvent) => {
+    if (event.key === DEVICE_KEY) listener()
+  }
+  window.addEventListener('storage', handle)
+  return () => window.removeEventListener('storage', handle)
+}
+
 function writeDeviceMode(mode: DeviceMode): void {
+  if (mode === 'shared') writeTimestamp(ACTIVITY_KEY)
   try {
     window.localStorage.setItem(DEVICE_KEY, mode)
   } catch {
@@ -76,6 +85,10 @@ export function recordGesture(): void {
 
 export function sharedSessionHeld(): boolean {
   return sessionHolds > 0 && Date.now() - lastGestureAt < HELD_IDLE_LIMIT_MS
+}
+
+export function sessionHeld(): boolean {
+  return sessionHolds > 0
 }
 
 export function holdSharedSession(): () => void {
@@ -233,34 +246,43 @@ export function onIdentityChange(listener: (keyId: string | null) => void): () =
   return () => channel.close()
 }
 
-async function idbGet<T>(key: string): Promise<T | null> {
-  const db = await openDb()
-  return new Promise((resolve, reject) => {
+async function withDb<T>(run: (db: IDBDatabase) => Promise<T>): Promise<T> {
+  const opening = openDb()
+  try {
+    return await run(await opening)
+  } catch {
+    if (dbPromise === opening) dbPromise = null
+    opening.then(db => db.close()).catch(() => {})
+    return run(await openDb())
+  }
+}
+
+function idbGet<T>(key: string): Promise<T | null> {
+  return withDb(db => new Promise((resolve, reject) => {
     const tx = db.transaction(STORE_NAME, 'readonly')
     const req = tx.objectStore(STORE_NAME).get(key)
     req.onsuccess = () => resolve(req.result ?? null)
     req.onerror = () => reject(req.error)
-  })
+    tx.onabort = () => reject(tx.error)
+  }))
 }
 
-async function idbSet<T>(key: string, value: T): Promise<void> {
-  const db = await openDb()
-  return new Promise((resolve, reject) => {
+function idbWrite(change: (store: IDBObjectStore) => void): Promise<void> {
+  return withDb(db => new Promise((resolve, reject) => {
     const tx = db.transaction(STORE_NAME, 'readwrite')
-    tx.objectStore(STORE_NAME).put(value, key)
+    change(tx.objectStore(STORE_NAME))
     tx.oncomplete = () => resolve()
     tx.onerror = () => reject(tx.error)
-  })
+    tx.onabort = () => reject(tx.error)
+  }))
 }
 
-async function idbDelete(key: string): Promise<void> {
-  const db = await openDb()
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE_NAME, 'readwrite')
-    tx.objectStore(STORE_NAME).delete(key)
-    tx.oncomplete = () => resolve()
-    tx.onerror = () => reject(tx.error)
-  })
+function idbSet<T>(key: string, value: T): Promise<void> {
+  return idbWrite(store => { store.put(value, key) })
+}
+
+function idbDelete(key: string): Promise<void> {
+  return idbWrite(store => { store.delete(key) })
 }
 
 
@@ -359,12 +381,29 @@ export async function saveIdentity(identity: StoredIdentity, mode?: DeviceMode):
 export async function setDeviceMode(mode: DeviceMode): Promise<void> {
   const current = await getIdentity()
   writeDeviceMode(mode)
-  if (current) await storeIdentity(current, mode)
+  if (!current) return
+  await storeIdentity(current, mode)
+  if (mode === 'personal') announceIdentity(current.keyId)
 }
 
 
+const MODE_SETTLE_STEP_MS = 50
+const MODE_SETTLE_MS = 400
+
+async function sharedModeConfirmed(): Promise<boolean> {
+  const deadline = Date.now() + MODE_SETTLE_MS
+  while (Date.now() < deadline) {
+    if (getDeviceMode() !== 'shared') return false
+    await new Promise(resolve => setTimeout(resolve, MODE_SETTLE_STEP_MS))
+  }
+  return getDeviceMode() === 'shared'
+}
+
 async function getSharedIdentity(): Promise<StoredIdentity | null> {
-  if (await idbGet(RECORD_KEY)) await idbDelete(RECORD_KEY)
+  if (await idbGet(RECORD_KEY)) {
+    if (!(await sharedModeConfirmed())) return readIdentity()
+    await idbDelete(RECORD_KEY)
+  }
   const record = readTabIdentity()
   if (!record) return null
   const signedOutSince = record.savedAt < readTimestamp(SIGNED_OUT_KEY)
@@ -410,6 +449,9 @@ export async function getIdentity(): Promise<StoredIdentity | null> {
 export async function forgetIdentity(): Promise<void> {
   clearTabIdentity()
   writeTimestamp(SIGNED_OUT_KEY)
-  await idbDelete(RECORD_KEY)
-  announceIdentity(null)
+  try {
+    await idbDelete(RECORD_KEY)
+  } finally {
+    announceIdentity(null)
+  }
 }

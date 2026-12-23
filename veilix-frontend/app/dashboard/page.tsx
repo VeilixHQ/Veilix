@@ -5,7 +5,6 @@ import Link from 'next/link'
 import { isNetworkFailure, retryLater } from '@/lib/retry'
 import { getAliases, getAccount, createAlias, disableAlias, enableAlias, deleteAlias, resendConfirmation, dismissLeak, getDomains, getMailboxes, addMailbox, moveAlias, resendMailbox, Account, ApiError, CustomDomain, Mailbox } from '@/lib/api'
 import { reserveCopy } from '@/lib/clipboard'
-import { getDeviceMode } from '@/lib/crypto'
 import { BlockedSendersModal } from '@/components/BlockedSendersModal'
 import { FT, errorMessage } from '@/lib/translations-features'
 import { useAuth } from '@/hooks/useAuth'
@@ -184,7 +183,7 @@ export default function Dashboard() {
   const [sendersFor, setSendersFor] = useState<Alias | null>(null)
   const [moving, setMoving] = useState<Alias | null>(null)
   const [deleting, setDeleting] = useState<Alias | null>(null)
-  const [search, setSearch] = useState(() => (typeof window === 'undefined' ? '' : new URLSearchParams(window.location.search).get('q') ?? ''))
+  const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<StatusFilter>(() => (typeof window === 'undefined' ? 'all' : readParam('statut', STATUS_FILTERS, 'all')))
   const [sortOrder, setSortOrder] = useState<SortOrder>(() => (typeof window === 'undefined' ? 'recent' : readParam('tri', SORT_ORDERS, 'recent')))
   const [copied, setCopied] = useState<number | null>(null)
@@ -219,12 +218,12 @@ export default function Dashboard() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
     const set = (name: string, value: string, fallback: string) => (value && value !== fallback ? params.set(name, value) : params.delete(name))
-    set('q', getDeviceMode() === 'shared' ? '' : search.trim(), '')
+    params.delete('q')
     set('statut', statusFilter, 'all')
     set('tri', sortOrder, 'recent')
     const next = params.toString()
     if (next !== window.location.search.replace(/^\?/, '')) window.history.replaceState(null, '', `${window.location.pathname}${next ? `?${next}` : ''}`)
-  }, [search, statusFilter, sortOrder])
+  }, [statusFilter, sortOrder])
 
   const fetchAccount = useCallback(() => {
     const load = (attempt: number): Promise<void> => getAccount()

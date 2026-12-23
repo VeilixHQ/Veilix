@@ -20,9 +20,10 @@ import {
   saveIdentity,
   type VeilixIdentity,
 } from '@/lib/crypto'
-import { ApiError, BetaPhase, RecoveryPayload, billing, checkAccessCode, getBetaStatus, getPackAvailability, registerKey, verifyKey } from '@/lib/api'
+import { ApiError, BetaPhase, RecoveryPayload, billing, checkAccessCode, getBetaStatus, getPackAvailability, getRecoveryMethods, registerKey, verifyKey } from '@/lib/api'
 import { PasskeyFinishRequired, createPasskey, createRecoveryFile, discardRecovery, passkeyLabel, prepareRecoveryChallenge, recoveryErrorMessage, saveFile, unlockWithFile, unlockWithPasskey } from '@/lib/recovery'
 import { usePasskeyAvailable } from '@/hooks/usePasskeyAvailable'
+import { useIdleConcealed } from '@/hooks/useIdleConcealed'
 import { usePageRestored } from '@/hooks/usePageRestored'
 import { detailsOffre, lienPaiement, offreDepuisInscription, planEtIntervalle, type OffreId } from '@/lib/offres'
 import { useSignupOpen } from '@/hooks/useSignupOpen'
@@ -93,6 +94,7 @@ function AccessContent() {
   const [identity, setIdentity] = useState<VeilixIdentity | null>(null)
   const [revealed, setRevealed] = useState(false)
   const [confirmWords, setConfirmWords] = useState<Record<number, string>>({})
+  const [phraseIdle, showPhraseAgain] = useIdleConcealed(sharedDevice && identity !== null && revealed)
   const [checkIndices, setCheckIndices] = useState<number[]>([])
   const [contactEmail, setContactEmail] = useState('')
   const [accessCode, setAccessCode] = useState('')
@@ -101,6 +103,7 @@ function AccessContent() {
   const [termsAccepted, setTermsAccepted] = useState(false)
   const [checkingCode, setCheckingCode] = useState(false)
   const [restoreWords, setRestoreWords] = useState<string[]>(Array(12).fill(''))
+  const [restoreIdle, resumeRestore] = useIdleConcealed(sharedDevice && step === 'restore')
   const restoreInputRefs = useRef<(HTMLInputElement | null)[]>([])
   const backspaceHandled = useRef(false)
   const boundInputs = useRef(new WeakSet<HTMLInputElement>())
@@ -110,6 +113,7 @@ function AccessContent() {
   const [fileDownloaded, setFileDownloaded] = useState(false)
   const [fileStored, setFileStored] = useState(false)
   const [registered, setRegistered] = useState(false)
+  const recoverySavedRef = useRef<boolean | 'unknown'>(true)
   const recoveryFileRef = useRef<{ keyId: string; payload: RecoveryPayload; file: Blob; filename: string } | null>(null)
   const canPasskey = usePasskeyAvailable()
   const inApp = useInAppBrowser()
@@ -140,6 +144,16 @@ function AccessContent() {
     setSeenMode(mode)
     if (mode === 'restore') setStep('restore')
     if (mode === 'code') setStep('code')
+  }
+
+  if (phraseIdle && step === 'confirm') {
+    setConfirmWords({})
+    setStep('reveal')
+  }
+  const [restoreEmptied, setRestoreEmptied] = useState(false)
+  if (restoreIdle !== restoreEmptied) {
+    setRestoreEmptied(restoreIdle)
+    if (restoreIdle) setRestoreWords(Array(12).fill(''))
   }
 
   async function handleGenerate() {
@@ -257,14 +271,23 @@ function AccessContent() {
     }
   }
 
-  async function registerOnce(keyId: string, recovery: RecoveryPayload | null, additional: RecoveryPayload | null): Promise<boolean | null | undefined> {
+  async function registerOnce(keyId: string, recovery: RecoveryPayload | null, additional: RecoveryPayload | null): Promise<boolean | 'unknown'> {
     try {
       const result = await registerKey(keyId, openSignup ? null : accessCode.trim(), needsContact ? contactEmail.trim() : undefined, recovery, additional)
-      return result.recovery_saved
+      return result.recovery_saved !== false
     } catch (error) {
-      const retryable = !(error instanceof ApiError) || error.status === 422 || error.status >= 500
-      if (retryable && (await keyAlreadyRegistered(keyId))) return undefined
+      const retryable = !(error instanceof ApiError) || error.status === 409 || error.status === 422 || error.status >= 500
+      if (retryable && (await keyAlreadyRegistered(keyId))) return 'unknown'
       throw error
+    }
+  }
+
+  async function recoveryStored(sent: RecoveryPayload[]): Promise<boolean> {
+    try {
+      const kinds = (await getRecoveryMethods()).map(method => method.kind)
+      return sent.every(method => kinds.includes(method.kind))
+    } catch {
+      return false
     }
   }
 
@@ -274,10 +297,9 @@ function AccessContent() {
     const additional = additionalOverride === undefined ? additionalRecovery : additionalOverride
     setLoading(true)
     try {
-      let recoverySaved: boolean | null | undefined
       const registeredNow = !registered
       if (registeredNow) {
-        recoverySaved = await registerOnce(identity.keyId, recovery, additional)
+        recoverySavedRef.current = await registerOnce(identity.keyId, recovery, additional)
         setRegistered(true)
       }
       try {
@@ -286,9 +308,12 @@ function AccessContent() {
         showToast(t.access.keyNotStored, 'error')
         return
       }
-      if (registeredNow) {
-        showToast(lang === 'fr' ? 'Clé créée avec succès' : 'Key created successfully', 'success')
-        if (recovery && recoverySaved === false) {
+      if (registeredNow) showToast(lang === 'fr' ? 'Clé créée avec succès' : 'Key created successfully', 'success')
+      if (recovery && recoverySavedRef.current !== true) {
+        const sent = additional ? [recovery, additional] : [recovery]
+        const stored = recoverySavedRef.current === 'unknown' && (await recoveryStored(sent))
+        recoverySavedRef.current = true
+        if (!stored) {
           showToast(t.access.recoveryNotSaved, 'warning')
           setRevealed(false)
           setConfirmWords({})
@@ -407,6 +432,7 @@ function AccessContent() {
   }
 
   function handleWordChange(index: number, value: string) {
+    resumeRestore()
     if (/\s/.test(value)) {
       const words = value.trim().split(/\s+/).filter(Boolean)
       if (words.length > 1) {
@@ -429,6 +455,7 @@ function AccessContent() {
   }
 
   function fillWords(index: number, words: string[]) {
+    resumeRestore()
     setRestoreWords(prev => {
       const next = [...prev]
       words.slice(0, 12).forEach((w, i) => { if (index + i < 12) next[index + i] = w.toLowerCase() })
@@ -629,6 +656,8 @@ function AccessContent() {
                   </div>
                 </div>
 
+                <DeviceChoice lang={lang} shared={sharedDevice} onChange={setSharedDevice} />
+
                 <Checkbox id="accept-terms" checked={termsAccepted} onChange={e => setTermsAccepted(e.target.checked)}>
                   {lang === 'fr' ? 'J’accepte les ' : 'I accept the '}
                   <a href="/conditions-utilisation#beta" target="_blank" rel="noopener" className="ui-link">{lang === 'fr' ? 'conditions de participation à la bêta' : 'beta participation terms'}</a>
@@ -828,8 +857,8 @@ function AccessContent() {
                   phrase={identity.seedPhrase}
                   lang={lang}
                   shared={sharedDevice}
-                  concealed={!revealed}
-                  onReveal={() => setRevealed(true)}
+                  concealed={!revealed || phraseIdle}
+                  onReveal={() => { setRevealed(true); showPhraseAgain() }}
                   onCopied={message => showToast(message, 'success')}
                   onCopyFailed={message => showToast(message, 'error')}
                   autoFocusCopy
@@ -842,7 +871,7 @@ function AccessContent() {
                 </div>
               )}
 
-              <Button variant="primary" size="lg" action="confirm" block onClick={() => setStep('confirm')} disabled={!revealed}>
+              <Button variant="primary" size="lg" action="confirm" block onClick={() => setStep('confirm')} disabled={!revealed || phraseIdle}>
                 {t.access.notedBtn}
               </Button>
               {!registered && (
@@ -887,8 +916,8 @@ function AccessContent() {
                 </h1>
                 <p className="access-sub pre-line">
                   {lang === 'fr'
-                    ? 'Obligatoire pendant la bêta. Elle sert uniquement à vous écrire au sujet de votre compte\u00a0: bêta, paiement, alertes sur vos domaines, renouvellement de votre clé.'
-                    : 'Required during the beta. It is only used to write to you about your account: beta, payment, alerts about your domains, renewal of your key.'}
+                    ? 'Obligatoire pendant la bêta. Elle sert uniquement à vous écrire au sujet de votre compte\u00a0: bêta, paiement, alertes sur vos domaines, renouvellement de votre clé, avis de sécurité.'
+                    : 'Required during the beta. It is only used to write to you about your account: beta, payment, alerts about your domains, renewal of your key, security notices.'}
                 </p>
               </div>
 
@@ -958,6 +987,7 @@ function AccessContent() {
                       try {
                         const text = await navigator.clipboard.readText()
                         const words = text.trim().split(/\s+/)
+                        resumeRestore()
                         setRestoreWords(prev => {
                           const next = [...prev]
                           words.slice(0, 12).forEach((w, i) => { next[i] = w.toLowerCase() })
