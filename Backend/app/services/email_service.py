@@ -419,9 +419,25 @@ def send_withdrawal_to_support(declaration, reference: str, progress=None) -> No
         done = f"    Déjà résilié : {'oui' if progress.canceled else 'non'}\n    Déjà remboursé : {_amount(progress.refunded, progress.currency)[0]}\n"
         if progress.failed:
             done += f"    Factures à rembourser : {', '.join(progress.failed)}\n"
+        if progress.repeated:
+            done += "    Une rétractation a déjà été demandée sur ce compte : remboursement à valider à la main\n"
     _send_text(SUPPORT_EMAIL, "Rétractation à traiter", (
         f"Une déclaration de rétractation demande un traitement manuel :\n\n{content}\n    {reference}\n{done}\n"
         "À faire dans Stripe : vérifier le contrat, le résilier et rembourser les paiements au plus tard 14 jours après l'envoi."
+    ))
+
+
+def send_refund_to_support(reference: str, amount: int, currency: str) -> None:
+    _send_text(SUPPORT_EMAIL, "Remboursement à vérifier", (
+        f"Un remboursement n'a pas abouti :\n\n    Montant : {_amount(amount, currency)[0]}\n    Référence Stripe : {reference}\n\n"
+        "À faire dans Stripe : ouvrir ce paiement, vérifier ce qui a déjà été rendu au client, puis lui rembourser le reste."
+    ))
+
+
+def send_unlinked_customer_to_support(customer: str, account: int) -> None:
+    _send_text(SUPPORT_EMAIL, "Client Stripe à rattacher", (
+        f"Stripe a envoyé un événement pour un client qui n'est pas celui du compte indiqué :\n\n    Client Stripe : {customer}\n    Compte Veilix : {account}\n\n"
+        "Aucun accès n'a été modifié. À faire : vérifier dans Stripe si ce client a un abonnement en cours, puis le rattacher au bon compte, ou le résilier et le rembourser."
     ))
 
 

@@ -15,12 +15,14 @@ from app.db.session import get_db
 from app.models.key import Key
 from app.routes.beta import get_existing_key
 from app.services import billing_service, pack_service, withdrawal_service
+from app.services.beta_service import seat_identity
 
 logger = logging.getLogger("veilix.billing")
 
 router = APIRouter(prefix="/billing", tags=["Paiement"])
 
 MAX_WEBHOOK_BYTES = 1024 * 1024
+WITHDRAWAL_FORMS_PER_DAY = 100
 
 limit_creations = ip_limit("billing-checkout", 20, 3600)
 
@@ -35,6 +37,11 @@ def _person_name(value: str) -> str:
     if not letters or len(name) > NAME_MAX or any(unicodedata.category(character)[0] not in "LM" for character in letters):
         raise ValueError("Nom invalide")
     return name
+
+
+def _mailbox(address: str) -> str:
+    local, _, domain = seat_identity(address).rpartition("@")
+    return f"{local.split('+', 1)[0]}@{domain}"
 
 
 OfferId = Literal["pro-mensuel", "pro-annuel", "pack"]
@@ -159,7 +166,8 @@ def withdraw(body: WithdrawalStatement, key: Key = Depends(get_existing_key), db
 
 @router.post("/retractation/demande", response_model=WithdrawalResult, dependencies=[Depends(ip_limit("withdraw-form", 5, 3600))])
 def withdraw_without_key(body: WithdrawalRequest):
-    rate_limit.hit("withdraw-email", str(body.email).lower(), 3, 24 * 3600, "Une demande a déjà été envoyée pour cette adresse. Écrivez à support@veilix.fr.")
+    rate_limit.hit("withdraw-email", _mailbox(str(body.email)), 3, 24 * 3600, "Une demande a déjà été envoyée pour cette adresse. Écrivez à support@veilix.fr.")
+    rate_limit.hit("withdraw-all", "all", WITHDRAWAL_FORMS_PER_DAY, 24 * 3600, "Trop de demandes aujourd'hui. Écrivez à support@veilix.fr : votre demande sera traitée.")
     return withdrawal_service.request_without_key(body.name, str(body.email), str(body.payment_email), body.offer, body.subscribed_on)
 
 

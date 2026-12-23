@@ -41,7 +41,9 @@ export function formatDate(secondes: number, lang: Lang) {
 
 export function dateApres(periode: Periode, depuis = Date.now()) {
   const date = new Date(depuis)
-  if (periode === 'month') date.setMonth(date.getMonth() + 1)
-  else date.setFullYear(date.getFullYear() + 1)
+  const jour = date.getDate()
+  date.setMonth(date.getMonth() + (periode === 'month' ? 1 : 12), 1)
+  const dernierJour = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate()
+  date.setDate(Math.min(jour, dernierJour))
   return Math.floor(date.getTime() / 1000)
 }
