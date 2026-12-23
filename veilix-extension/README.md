@@ -8,7 +8,7 @@ Créer, retrouver et insérer un alias Veilix directement dans les champs e-mail
 |---|---|
 | Chrome 120 et plus | Parcours testés automatiquement avec Chromium |
 | Edge, Brave | Même paquet que Chrome, non testés |
-| Firefox 140 et plus | Paquet compilé et contrôlé par `web-ext lint`, parcours non testés |
+| Firefox 140 et plus | Connexion, icône, création et insertion vérifiées à la main dans Firefox 153 ; paquet contrôlé par `web-ext lint` |
 | Safari, mobile | Non pris en charge |
 
 ## Lancer l'extension
@@ -41,7 +41,8 @@ Le résultat est dans `dist/test-chrome` et `dist/test-firefox`. Cette version o
 | `npm run verifier` | Tout ce qui précède |
 | `npm run staging` | Paquets reliés à `staging.veilix.fr`, dans `dist/staging-chrome` et `dist/staging-firefox` |
 | `npm run publier` | Copie l'archive Chrome dans le site (`veilix-frontend/public/extension/`) |
-| `npm run captures` | Refait les captures du magasin et l'aperçu du site |
+| `npm run sources` | Prépare l'archive des sources demandée par Mozilla |
+| `npm run captures` | Refait les images du magasin, l'aperçu du site et la galerie de tous les écrans dans `dist/galerie` |
 
 Si Playwright n'a pas son propre navigateur, indiquer un Chromium avec la variable `CHROMIUM`.
 

@@ -5,7 +5,7 @@ main { max-width: 680px; margin: 0 auto; padding: var(--s-8) var(--s-4) calc(3 *
 .entete .marque { width: 28px; height: 25px; }
 .bloc { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); padding: var(--s-5); }
 .bloc h2 { font-size: var(--t-md); margin-bottom: var(--s-2); }
-.reglage { display: grid; grid-template-columns: 1fr minmax(0, 240px); align-items: center; gap: var(--s-2) var(--s-5); padding: var(--s-3) 0; }
+.reglage { display: grid; grid-template-columns: 1fr minmax(0, 280px); align-items: center; gap: var(--s-2) var(--s-5); padding: var(--s-3) 0; }
 .reglage + .reglage, .reglage + .pile { border-top: 1px solid var(--line); }
 .reglage--bascule { grid-template-columns: 1fr auto; }
 .reglage p { color: var(--ink-3); font-size: var(--t-xs); margin-top: 2px; }
@@ -14,10 +14,14 @@ main { max-width: 680px; margin: 0 auto; padding: var(--s-8) var(--s-4) calc(3 *
 .bascule:checked { background: var(--ink); box-shadow: none; }
 .bascule:checked::before { transform: translateX(18px); background: var(--ink-inverse); }
 .bascule::after { content: ''; position: absolute; inset: -7px 0; }
+.pile--sites { padding-bottom: 0; }
+.pile .sites-muets { display: flex; flex-direction: column; }
+.connexion { display: flex; align-items: center; gap: var(--s-2); }
 .pile { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3) 0; }
 .pile li, .rangee { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); min-height: 40px; }
 .rangee { flex-wrap: wrap; padding-top: var(--s-2); }
-.touches { font-family: var(--font-mono); font-size: var(--t-xs); padding: 2px var(--s-2); border: 1px solid var(--line-strong); border-radius: var(--r-xs); background: var(--surface-sunken); white-space: nowrap; }
+.touches { display: inline-flex; gap: var(--s-1); }
+.touches kbd { font-family: var(--font-mono); font-size: var(--t-xs); padding: 2px var(--s-2); border: 1px solid var(--line-strong); border-radius: var(--r-xs); background: var(--surface-sunken); white-space: nowrap; }
 .liens { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-5); color: var(--ink-3); font-size: var(--t-xs); }
 .liens a { display: inline-flex; align-items: center; min-height: 40px; }
 @media (max-width: 560px) { .reglage:not(.reglage--bascule) { grid-template-columns: 1fr; } }

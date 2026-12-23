@@ -38,7 +38,7 @@ async function send(url: string, init: RequestInit): Promise<Response> {
   const body = init.body ? JSON.parse(String(init.body)) as Json : {}
   let reply: unknown = {}
   const id = Number(/^\/alias\/(\d+)/.exec(path)?.[1])
-  if (path === '/key/me') reply = { plan: 'pro', aliases_used: aliases.length, alias_quota: 100 }
+  if (path === '/key/me') reply = { plan: 'pro', aliases_used: aliases.filter(item => item.status !== 'disabled').length, alias_quota: 100 }
   else if (path === '/domains') reply = []
   else if (path === '/alias' && method === 'GET') reply = aliases
   else if (path === '/alias') {
@@ -48,6 +48,9 @@ async function send(url: string, init: RequestInit): Promise<Response> {
   } else if (method === 'DELETE') aliases = aliases.filter(item => item.id !== id)
   else if (method === 'PUT') {
     aliases = aliases.map(item => (item.id === id ? { ...item, sites: body.sites } : item))
+    reply = aliases.find(item => item.id === id)
+  } else if (method === 'PATCH' && /\/(enable|disable)$/.test(path)) {
+    aliases = aliases.map(item => (item.id === id ? { ...item, status: path.endsWith('/enable') ? 'active' : 'disabled' } : item))
     reply = aliases.find(item => item.id === id)
   }
   if (planned === 'lost') throw new TypeError('network')
@@ -75,6 +78,24 @@ test('un double clic ne crée qu’un alias', async () => {
   assert.equal(count('POST /alias'), 1)
   assert.equal(a.alias.id, b.alias.id)
   assert.equal(a.alias.id, c.alias.id)
+})
+
+test('le nombre d’alias suit chaque création, désactivation et suppression', async () => {
+  aliases = [row(1), row(2, { status: 'disabled' })]
+  const s = service()
+  await s.sync()
+  const used = async () => (await s.known())?.account?.used
+  assert.equal(await used(), 1)
+  const { alias } = await s.create('exemple.fr', true)
+  assert.equal(await used(), 2)
+  await s.setActive(alias.id, false)
+  assert.equal(await used(), 1)
+  await s.setActive(alias.id, true)
+  assert.equal(await used(), 2)
+  await s.remove(alias.id)
+  assert.equal(await used(), 1)
+  await s.remove(2)
+  assert.equal(await used(), 1)
 })
 
 test('un alias actif du site est repris au lieu d’en créer un', async () => {

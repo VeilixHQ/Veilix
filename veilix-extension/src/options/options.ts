@@ -1,5 +1,5 @@
 import { SITE_URL } from '../lib/config.ts'
-import { button, h, mark } from '../lib/dom.ts'
+import { button, chooser, h, mark } from '../lib/dom.ts'
 import { ask } from '../lib/messages.ts'
 import { TEXTS, type Texts } from '../lib/texts.ts'
 import type { Overview, Settings } from '../lib/types.ts'
@@ -9,6 +9,7 @@ const SOURCE = 'https://github.com/VeilixHQ/Veilix'
 const main = document.getElementById('contenu') as HTMLElement
 let data: Overview
 let t: Texts = TEXTS.fr
+const REDRAWN: (keyof Settings)[] = ['lang', 'mutedSites', 'notifications']
 
 async function load(sync = false): Promise<void> {
   const reply = await ask({ type: 'overview', host: null, sync })
@@ -20,12 +21,13 @@ async function load(sync = false): Promise<void> {
 
 async function save(changes: Partial<Settings>): Promise<void> {
   const reply = await ask({ type: 'settings:save', changes })
-  if (!reply.ok) return announce(t.errors[reply.error])
   const focused = document.activeElement?.id
   await load()
-  await render()
-  if (focused) document.getElementById(focused)?.focus()
-  announce(t.options.saved)
+  if (!reply.ok || REDRAWN.some(name => name in changes)) {
+    await render()
+    if (focused) document.getElementById(focused)?.focus()
+  }
+  announce(reply.ok ? t.options.saved : t.errors[reply.error])
 }
 
 type Flag = 'detect' | 'suggest' | 'history'
@@ -42,7 +44,7 @@ function flag(name: Flag, label: string, help: string): HTMLElement {
 function choice(id: string, label: string, value: string, options: [string, string][], change: (value: string) => void): HTMLElement {
   const select = h('select', { id, class: 'saisie', on: { change: () => change(select.value) } }, ...options.map(([key, text]) => h('option', { value: key, text })))
   select.value = value
-  return h('div', { class: 'reglage' }, h('label', { for: id, text: label }), select)
+  return h('div', { class: 'reglage' }, h('label', { for: id, text: label }), chooser(select))
 }
 
 function block(title: string, ...content: (Node | null)[]): HTMLElement {
@@ -73,8 +75,8 @@ async function shortcuts(): Promise<HTMLElement> {
     ? h('p', { class: 'discret', text: t.options.shortcutsManual })
     : button({ label: t.options.shortcutsEdit, act: () => (firefox ? api.openShortcutSettings?.() : chrome.tabs.create({ url: 'chrome://extensions/shortcuts' })) })
   return block(t.options.shortcuts,
-    h('ul', { class: 'pile' }, ...commands.map(command => h('li', {}, h('span', { text: t.commands[command.name ?? ''] ?? command.description ?? '' }), h('span', { class: command.shortcut ? 'touches' : 'discret', text: command.shortcut || t.options.shortcutNone })))),
-    edit)
+    h('ul', { class: 'pile' }, ...commands.map(command => h('li', {}, h('span', { text: t.commands[command.name ?? ''] ?? command.description ?? '' }), command.shortcut ? h('span', { class: 'touches' }, ...command.shortcut.split('+').map(key => h('kbd', { text: key }))) : h('span', { class: 'discret', text: t.options.shortcutNone })))),
+    h('div', { class: 'rangee' }, edit))
 }
 
 function resetBlock(): HTMLElement {
@@ -105,7 +107,7 @@ async function render(): Promise<void> {
   main.replaceChildren(
     h('div', { class: 'entete' }, mark(), h('h1', { text: o.title })),
     block(o.connection,
-      h('p', { class: 'second', text: connected ? o.connectedHelp : o.signedOutHelp }),
+      h('p', { class: 'connexion second' }, h('span', { class: `etat etat--${connected ? 'connected' : 'disabled'}` }), connected ? o.connectedHelp : o.signedOutHelp),
       h('div', { class: 'rangee' },
         connected ? button({ label: o.disconnect, kind: 'danger', act: disconnect }) : button({ label: t.panel.connect, kind: 'primary', act: () => ask({ type: 'connect' }) }),
         externalLink(o.devices, `${SITE_URL}/settings?onglet=securite`, t.popup.newTab))),

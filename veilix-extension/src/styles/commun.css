@@ -2,11 +2,12 @@
 [hidden] { display: none !important; }
 button, input, select { font: inherit; color: inherit; margin: 0; }
 p, h1, h2, h3, ul, dl, dd { margin: 0; padding: 0; }
+::selection { background: var(--veil-5); color: var(--ink); }
 ul { list-style: none; }
 .icone { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .marque { width: 20px; height: 18px; flex: none; fill: var(--logo); }
 
-.btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--s-2); min-height: 40px; padding: 0 var(--s-4); border: 1px solid transparent; border-radius: var(--r-pill); background: transparent; font-size: var(--t-sm); font-weight: 500; line-height: 1.2; text-align: center; text-decoration: none; cursor: pointer; transition: background-color var(--dur-2) var(--ease), border-color var(--dur-2) var(--ease), color var(--dur-2) var(--ease); }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--s-2); min-height: 40px; padding: 0 var(--s-4); border: 1px solid transparent; border-radius: var(--r-pill); background: transparent; font-size: var(--t-sm); font-weight: 500; line-height: 1.2; text-align: center; text-decoration: none; cursor: pointer; transition: background-color var(--dur-2) var(--ease), border-color var(--dur-2) var(--ease), color var(--dur-2) var(--ease), scale var(--dur-1) var(--ease); }
 .btn--primary { background: var(--ink); color: var(--ink-inverse); }
 .btn--primary:hover { background: var(--ink-hover); }
 .btn--secondary { background: var(--surface); color: var(--ink); border-color: var(--line-strong); }
@@ -15,17 +16,39 @@ ul { list-style: none; }
 .btn--ghost:hover { background: var(--hover-wash); color: var(--ink); }
 .btn--danger { color: var(--err); border-color: var(--err-line); }
 .btn--danger:hover { background: var(--err-bg); }
+.btn--final { background: var(--err-solid); color: var(--err-solid-ink); }
+.btn--final:hover { background: var(--err-solid-hover); }
+.btn--fait, .btn--fait:hover { color: var(--ok); }
+.btn--fait .icone { animation: pose var(--dur-2) var(--ease); }
+.btn:active:not(:disabled) { scale: 0.98; }
 .btn--icone { width: 40px; padding: 0; flex: none; }
 .btn--bloc { width: 100%; }
 .btn:disabled { background: var(--surface-sunken); border-color: var(--line); color: var(--ink-3); cursor: not-allowed; }
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 
-.saisie { width: 100%; min-height: 40px; padding: 0 var(--s-3); border: 1px solid var(--line-input); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); font-size: var(--t-sm); }
+.saisie { width: 100%; min-height: 40px; padding: 0 var(--s-3); border: 1px solid var(--line-input); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); caret-color: var(--link); font-size: var(--t-sm); transition: border-color var(--dur-1) var(--ease); }
+.saisie:hover { border-color: var(--ink-3); }
 .saisie::placeholder { color: var(--ink-3); opacity: 1; }
 .saisie:focus-visible { outline: 2px solid var(--ink); outline-offset: 0; box-shadow: 0 0 0 4px var(--focus); }
 .recherche { position: relative; }
 .recherche .icone { position: absolute; left: var(--s-3); top: 12px; color: var(--ink-3); pointer-events: none; }
 .recherche .saisie { padding-left: 36px; }
+
+.choix { position: relative; display: block; min-width: 0; }
+.choix select { appearance: none; padding-right: 36px; cursor: pointer; text-overflow: ellipsis; }
+.choix option { background: var(--surface); color: var(--ink); }
+.choix .icone { position: absolute; right: var(--s-3); top: calc(50% - 8px); color: var(--ink-3); pointer-events: none; }
+.choix--discret select { field-sizing: content; width: auto; max-width: 100%; padding: 0 26px 0 var(--s-2); border-color: transparent; background: transparent; color: var(--ink-2); font-size: var(--t-xs); }
+.choix--discret select:hover { background: var(--hover-wash); border-color: transparent; }
+.choix--discret .icone { right: 6px; }
+
+.vignette { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: var(--r-sm); background: var(--veil-1); color: var(--ink-2); font-size: var(--t-md); font-weight: 600; line-height: 1; }
+.boite { display: flex; align-items: center; gap: var(--s-1); padding: var(--s-1) var(--s-1) var(--s-1) var(--s-3); border-radius: var(--r-sm); background: var(--veil-1); }
+.boite .adresse { flex: 1; min-width: 0; font-size: var(--t-xs); }
+.reussite { display: flex; align-items: center; gap: var(--s-2); font-weight: 600; }
+.reussite__rond { display: grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--ok-bg); color: var(--ok); animation: pose var(--dur-3) var(--ease); }
+.reussite__rond .icone { width: 14px; height: 14px; stroke-width: 2.4; }
+@keyframes pose { from { opacity: 0; scale: 0.6; } }
 
 .attente { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-3) 0; color: var(--ink-2); font-size: var(--t-sm); }
 .rond { width: 16px; height: 16px; flex: none; border: 2px solid var(--line-strong); border-top-color: var(--ink); border-radius: 50%; animation: tour var(--dur-loop) linear infinite; }
@@ -39,6 +62,6 @@ ul { list-style: none; }
 .adresse { font-family: var(--font-mono); font-size: var(--t-sm); color: var(--ink); overflow-wrap: anywhere; user-select: all; }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { transition-duration: 1ms !important; }
-  .rond { animation-duration: 2400ms; }
+  *, *::before, *::after { transition-duration: 1ms !important; animation-duration: 1ms !important; }
+  .rond { animation-duration: 2400ms !important; }
 }

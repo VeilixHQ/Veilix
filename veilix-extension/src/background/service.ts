@@ -23,6 +23,13 @@ function createdNear(alias: Alias, moment: number): boolean {
   return Math.abs(Date.parse(zoned) - moment) < DOUBT_TOLERANCE_MS
 }
 
+const counted = (aliases: Alias[]): number => aliases.filter(alias => alias.status !== 'disabled').length
+
+function withAliases(snapshot: Snapshot, aliases: Alias[]): Snapshot {
+  const { account } = snapshot
+  return { ...snapshot, aliases, account: account && { ...account, used: Math.max(0, account.used + counted(aliases) - counted(snapshot.aliases)) } }
+}
+
 export class Service {
   private readonly store: Store
   private readonly send: Fetcher | undefined
@@ -160,7 +167,7 @@ export class Service {
     if (snapshot) {
       const known = snapshot.aliases.some(item => item.id === alias.id)
       const aliases = known ? snapshot.aliases.map(item => (item.id === alias.id ? alias : item)) : [...snapshot.aliases, alias]
-      await this.store.setSnapshot({ ...snapshot, aliases })
+      await this.store.setSnapshot(withAliases(snapshot, aliases))
     }
     return alias
   }
@@ -313,7 +320,7 @@ export class Service {
     }
     await this.syncing?.catch(() => undefined)
     const snapshot = await this.store.snapshot()
-    if (snapshot) await this.store.setSnapshot({ ...snapshot, aliases: snapshot.aliases.filter(alias => alias.id !== id) })
+    if (snapshot) await this.store.setSnapshot(withAliases(snapshot, snapshot.aliases.filter(alias => alias.id !== id)))
     await this.store.setRecents((await this.store.recents()).filter(recent => recent.id !== id))
   }
 

@@ -1,4 +1,4 @@
-import type { Alias, Created, ErrorCode, Overview, Result, Settings, SiteState } from './types.ts'
+import type { Alias, Created, ErrorCode, Fonts, Overview, Result, Settings, SiteState } from './types.ts'
 
 export type PageRequest =
   | { type: 'site:state' }
@@ -9,6 +9,7 @@ export type PageRequest =
   | { type: 'site:used'; id: number }
   | { type: 'site:undone'; id: number }
   | { type: 'site:mute' }
+  | { type: 'site:fonts' }
   | { type: 'open:connect' }
   | { type: 'open:settings' }
 
@@ -50,6 +51,7 @@ export type Replies = {
   'site:used': Alias
   'site:undone': null
   'site:mute': null
+  'site:fonts': Fonts
   'open:connect': null
   'open:settings': null
   'overview': Overview
@@ -89,6 +91,7 @@ export const PAGE_CHECKS: Record<PageRequest['type'], Check> = {
   'site:used': id,
   'site:undone': id,
   'site:mute': none,
+  'site:fonts': none,
   'open:connect': none,
   'open:settings': none,
 }

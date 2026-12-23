@@ -41,7 +41,7 @@ function manifest(target) {
       'alias-existants': { suggested_key: suggested('Alt+Shift+E'), description: '__MSG_existants__' },
       'copier-alias-recent': { suggested_key: suggested('Alt+Shift+L'), description: '__MSG_copier__' },
     },
-    content_security_policy: { extension_pages: `default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src ${new URL(api).origin}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'` },
+    content_security_policy: { extension_pages: `default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self' ${new URL(api).origin}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'` },
     ...(target === 'firefox'
       ? { browser_specific_settings: { gecko: { id: staging ? 'extension-staging@veilix.fr' : 'extension@veilix.fr', strict_min_version: '140.0', data_collection_permissions: { required: ['authenticationInfo', 'browsingActivity'] } } } }
       : { minimum_chrome_version: '120', incognito: 'split' }),

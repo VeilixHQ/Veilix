@@ -23,6 +23,7 @@ test('popup : rechercher, filtrer, modifier, associer, désactiver puis supprime
   const view = await popup(await visit())
   const rows = view.locator('.section:not(.ici) .alias')
   await expect(rows).toHaveCount(2)
+  await expect(view.getByText('1 alias sur 100')).toBeVisible()
   await view.getByRole('combobox', { name: 'Statut' }).selectOption('disabled')
   await expect(rows).toHaveCount(1)
   await expect(rows).toContainText('Journal')
@@ -51,6 +52,7 @@ test('popup : rechercher, filtrer, modifier, associer, désactiver puis supprime
   await view.getByRole('button', { name: 'Supprimer définitivement' }).click()
   await expect(view.getByText('Alias supprimé')).toBeVisible()
   expect(api.aliases.length).toBe(1)
+  await expect(view.getByText('0 alias sur 100')).toBeVisible()
 })
 
 test('popup : états non connecté, hors ligne et session terminée', async ({ api, connect, visit, popup }) => {
@@ -174,4 +176,14 @@ test('connexion : le jeton ne passe jamais par la page', async ({ api, context, 
     site.closeAllConnections()
     site.close()
   }
+})
+
+test('la fenêtre insère l’alias du site en un clic', async ({ api, connect, visit, popup }) => {
+  await connect()
+  const known = api.add({ sites: ['boutique.test'] })
+  const page = await visit()
+  const view = await popup(page)
+  await view.locator('.ici').getByRole('button', { name: 'Insérer dans la page' }).click()
+  await expect(view.getByText('Alias inséré dans la page')).toBeVisible()
+  await expect(page.locator('#email')).toHaveValue(known.alias_email)
 })

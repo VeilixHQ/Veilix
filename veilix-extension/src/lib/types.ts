@@ -94,6 +94,8 @@ export type Overview = {
 export type SiteState = {
   session: SessionState
   site: string | null
+  known: boolean
+  others: boolean
   matches: Alias[]
   detect: boolean
   suggest: boolean
@@ -103,6 +105,8 @@ export type SiteState = {
   theme: Theme
   lang: 'fr' | 'en'
 }
+
+export type Fonts = { sans: string; mono: string }
 
 export type Created = {
   alias: Alias

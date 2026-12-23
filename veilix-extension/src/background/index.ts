@@ -50,6 +50,8 @@ async function siteState(host: string | null, snapshot: Snapshot | null): Promis
   return {
     session: await service.sessionState(),
     site: host ? displaySite(host, matches.flatMap(alias => alias.sites)) : null,
+    known: snapshot !== null,
+    others: snapshot === null || snapshot.aliases.some(alias => alias.status === 'active' && !matches.includes(alias)),
     matches,
     detect: settings.detect && !muted,
     suggest: settings.suggest && !muted,
@@ -59,6 +61,13 @@ async function siteState(host: string | null, snapshot: Snapshot | null): Promis
     theme: settings.theme,
     lang: resolveLang(settings.lang),
   }
+}
+
+async function font(name: string): Promise<string> {
+  const bytes = new Uint8Array(await (await fetch(chrome.runtime.getURL(`polices/${name}.woff2`))).arrayBuffer())
+  let text = ''
+  for (let start = 0; start < bytes.length; start += 8192) text += String.fromCharCode(...bytes.subarray(start, start + 8192))
+  return btoa(text)
 }
 
 async function fromPage(message: PageRequest, sender: chrome.runtime.MessageSender): Promise<unknown> {
@@ -71,6 +80,7 @@ async function fromPage(message: PageRequest, sender: chrome.runtime.MessageSend
     case 'site:used': return service.used(message.id, siteOrNull(sender))
     case 'site:undone': await service.undone(message.id); return null
     case 'site:mute': await service.mute(siteOf(sender)); return null
+    case 'site:fonts': return { sans: await font('instrument-sans'), mono: await font('plex-mono') }
     case 'open:connect': return openConnection()
     case 'open:settings': await chrome.runtime.openOptionsPage(); return null
   }

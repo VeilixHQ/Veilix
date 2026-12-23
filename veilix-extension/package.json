@@ -15,6 +15,7 @@
     "verifier": "npm run types && npm test && npm run test:navigateur && npm run build",
     "staging": "node build.mjs --staging",
     "publier": "npm run build && node publier.mjs",
+    "sources": "node sources.mjs",
     "captures": "node build.mjs --test && playwright test --trace off --config captures.config.ts"
   },
   "devDependencies": {

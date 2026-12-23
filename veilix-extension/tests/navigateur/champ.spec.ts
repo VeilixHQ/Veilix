@@ -318,3 +318,61 @@ test('la copie de secours ne passe pas par le document de la page', async ({ api
   await page.keyboard.press('Control+V')
   await expect(page.locator('#email')).toHaveValue(alias.alias_email)
 })
+
+test('après l’insertion, Continuer ferme le panneau et rend le champ', async ({ connect, visit }) => {
+  await connect()
+  const page = await visit()
+  await icon(page).click()
+  await expect(panel(page).getByRole('button', { name: 'Créer un alias' })).toBeVisible()
+  await expect(panel(page).getByRole('button', { name: 'Choisir un alias existant' })).toHaveCount(0)
+  await panel(page).getByRole('button', { name: 'Créer un alias' }).click()
+  const done = panel(page).getByRole('button', { name: 'Continuer' })
+  await expect(done).toBeFocused()
+  await done.press('Enter')
+  await expect(panel(page)).toHaveCount(0)
+  await expect(page.locator('#email')).toBeFocused()
+})
+
+test('le panneau s’ouvre avec les alias déjà connus sans attendre le réseau', async ({ api, connect, visit, message }) => {
+  await connect()
+  const known = api.add({ sites: ['boutique.test'] })
+  const page = await visit()
+  await expect(icon(page)).toBeVisible()
+  await message(page, { type: 'overview', host: null, sync: true })
+  await page.bringToFront()
+  api.delay = 4000
+  await icon(page).click()
+  await expect(panel(page).getByRole('button', { name: `Insérer ${known.alias_email}` })).toBeVisible({ timeout: 1500 })
+})
+
+test('le panneau utilise les polices de Veilix même si la page interdit tout chargement', async ({ connect, visit, pages }) => {
+  await connect()
+  pages.set('/', '<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'"><title>Strict</title><input type="email" id="email">')
+  const page = await visit()
+  await icon(page).click()
+  await expect(panel(page)).toBeVisible()
+  await expect.poll(() => page.evaluate(() => document.fonts.check('14px "Veilix Sans"') && Array.from(document.fonts, face => `${face.family}:${face.status}`).join())).toContain('loaded')
+})
+
+test('un second clic sur l’icône referme le panneau', async ({ connect, visit }) => {
+  await connect()
+  const page = await visit()
+  await icon(page).click()
+  await expect(panel(page)).toBeVisible()
+  await icon(page).click()
+  await expect(panel(page)).toHaveCount(0)
+  await icon(page).click()
+  await expect(panel(page)).toBeVisible()
+})
+
+test('quand la limite est atteinte, le panneau propose un alias existant', async ({ api, connect, visit }) => {
+  await connect()
+  api.add({ label: 'Banque', sites: ['banque.test'] })
+  api.faults.push({ method: 'POST', path: /^\/alias$/, kind: 'status', status: 429, times: 1 })
+  const page = await visit()
+  await icon(page).click()
+  await panel(page).getByRole('button', { name: 'Créer un alias' }).click()
+  await expect(panel(page).getByRole('alert')).toContainText('Limite quotidienne')
+  await panel(page).getByRole('button', { name: 'Choisir un alias existant' }).click()
+  await expect(panel(page).locator('.ligne')).toHaveCount(1)
+})

@@ -63,6 +63,10 @@ export class FieldIcon {
     return !this.field.parentElement?.contains(top)
   }
 
+  owns(event: Event): boolean {
+    return event.composedPath().includes(this.surface.host)
+  }
+
   remove(): void {
     this.surface.remove()
   }

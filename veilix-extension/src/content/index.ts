@@ -20,6 +20,7 @@ let state: SiteState | null = null
 let lastField: HTMLInputElement | null = null
 let scanTimer: ReturnType<typeof setTimeout> | undefined
 let frame = 0
+let dismissed: HTMLInputElement | null = null
 
 async function loadState(): Promise<SiteState | null> {
   const reply = await ask({ type: 'site:state' })
@@ -55,7 +56,11 @@ async function scan(): Promise<void> {
   const label = TEXTS[state.lang].open
   for (const field of fields) {
     if (icons.has(field)) continue
-    const icon = new FieldIcon(field, label, target => { void open(target, 'start') })
+    const icon = new FieldIcon(field, label, target => {
+      const again = dismissed === target
+      dismissed = null
+      if (!again) void open(target, 'start', true)
+    })
     icon.dress(resolveTheme(state.theme), label)
     icons.set(field, icon)
     sizes.observe(field)
@@ -77,12 +82,12 @@ const changes = new MutationObserver(records => {
   if (icons.size || panel?.opened) draw()
 })
 
-async function open(field: HTMLInputElement, view: View): Promise<void> {
+async function open(field: HTMLInputElement, view: View, pointer = false): Promise<void> {
   const current = await loadState()
   if (!current) return
   panel ??= new Panel()
   lastField = field
-  await panel.open(field, current, view)
+  await panel.open(field, current, view, pointer)
 }
 
 function target(): HTMLInputElement | null {
@@ -165,6 +170,8 @@ document.addEventListener('focusin', event => {
 }, true)
 
 document.addEventListener('pointerdown', event => {
+  const field = panel?.field
+  dismissed = field && icons.get(field)?.owns(event) ? field : null
   if (panel?.opened && !panel.owns(event) && event.target !== panel.field) panel.close()
 }, true)
 

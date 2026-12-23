@@ -30,6 +30,9 @@ export const ICONS = {
   settings: ['M4 7h9', 'M17 7h3', 'M4 17h3', 'M11 17h9', 'M15 5a2 2 0 1 0 0 4 2 2 0 0 0 0-4z', 'M9 15a2 2 0 1 0 0 4 2 2 0 0 0 0-4z'],
   external: ['M14 4h6v6', 'M20 4l-9 9', 'M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5'],
   plus: ['M12 5v14', 'M5 12h14'],
+  down: ['M7 10l5 5 5-5'],
+  mail: ['M5 6h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1z', 'M4.5 7.5L12 13l7.5-5.5'],
+  insert: ['M4 12h11', 'M11 8l4 4-4 4', 'M20 5v14'],
 } as const
 
 export function icon(name: keyof typeof ICONS): SVGSVGElement {
@@ -65,7 +68,7 @@ export function mark(): SVGSVGElement {
 
 type ButtonOptions = {
   label: string
-  kind?: 'primary' | 'secondary' | 'ghost' | 'danger'
+  kind?: 'primary' | 'secondary' | 'ghost' | 'danger' | 'final'
   symbol?: keyof typeof ICONS
   iconOnly?: boolean
   name?: string
@@ -87,4 +90,44 @@ export function button({ label, kind = 'secondary', symbol, iconOnly, name, disa
 
 export function spinner(label: string): HTMLElement {
   return h('div', { class: 'attente', role: 'status' }, h('span', { 'class': 'rond', 'aria-hidden': 'true' }), h('span', { text: label }))
+}
+
+export function tile(name: string | null): HTMLElement {
+  const letter = name?.match(/[\p{L}\p{N}]/u)?.[0]
+  return h('span', { 'class': 'vignette', 'aria-hidden': 'true' }, letter ? letter.toLocaleUpperCase() : icon('mail'))
+}
+
+const COPIED_MS = 1800
+
+export function copyButton(label: string, done: string, act: () => Promise<boolean>): HTMLButtonElement {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const show = (copied: boolean) => {
+    control.replaceChildren(icon(copied ? 'check' : 'copy'))
+    control.classList.toggle('btn--fait', copied)
+    control.setAttribute('aria-label', copied ? done : label)
+  }
+  const control = button({ label, kind: 'ghost', symbol: 'copy', iconOnly: true, act: async () => {
+    if (!await act()) return
+    clearTimeout(timer)
+    show(true)
+    timer = setTimeout(() => show(false), COPIED_MS)
+  } })
+  return control
+}
+
+export function address(value: string, className: string): HTMLElement {
+  const at = value.lastIndexOf('@')
+  return at < 1 ? h('span', { class: className, text: value }) : h('span', { class: className }, value.slice(0, at), h('wbr'), value.slice(at))
+}
+
+export function addressBox(value: string, control: HTMLElement): HTMLElement {
+  return h('div', { class: 'boite' }, address(value, 'adresse'), control)
+}
+
+export function success(text: string): HTMLElement {
+  return h('p', { class: 'reussite', role: 'status' }, h('span', { 'class': 'reussite__rond', 'aria-hidden': 'true' }, icon('check')), h('span', { text }))
+}
+
+export function chooser(select: HTMLSelectElement, quiet = false): HTMLElement {
+  return h('span', { class: quiet ? 'choix choix--discret' : 'choix' }, select, icon('down'))
 }

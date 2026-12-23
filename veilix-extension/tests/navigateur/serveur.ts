@@ -45,7 +45,7 @@ export class FakeApi {
 
   add(alias: Partial<FakeAlias> = {}): FakeAlias {
     const id = ++this.next
-    const full: FakeAlias = { id, alias_email: `a${id}f3c9d2e7b1@alias.veilix.fr`, destination_email: 'c•••@exemple.fr', label: null, status: 'active', domain_id: null, forwarded_count: 0, blocked_count: 0, undelivered_count: 0, leak_detected_at: null, sites: [], created_at: new Date().toISOString().replace('Z', ''), ...alias }
+    const full: FakeAlias = { id, alias_email: `a${id}f3c9d2e7@alias.veilix.fr`, destination_email: 'c•••@exemple.fr', label: null, status: 'active', domain_id: null, forwarded_count: 0, blocked_count: 0, undelivered_count: 0, leak_detected_at: null, sites: [], created_at: new Date().toISOString().replace('Z', ''), ...alias }
     this.aliases.push(full)
     return full
   }
