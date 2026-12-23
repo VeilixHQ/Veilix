@@ -2,6 +2,11 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, expect } from './fixtures'
 import { PT } from '../lib/translations-pages'
+import { HOME } from '../lib/translations-home'
+import { APP } from '../lib/translations-app'
+import { ALIAS_EMAIL_ANONYME } from '../lib/content/alias-email-anonyme'
+import { ANTI_ABUSE } from '../lib/content/politique-anti-abus'
+import { TRANSPARENCE } from '../lib/content/transparence'
 
 const ROOT = join(__dirname, '..', '..')
 const read = (path: string) => readFileSync(join(ROOT, path), 'utf8').replace(/\\u00a0|&nbsp;/g, '\u00a0')
@@ -399,4 +404,286 @@ test('les conditions de vente décrivent ce qui arrive après un paiement repris
   await expect(main).toContainText('the subscription ends immediately')
   await expect(main).toContainText('the paid period is restored or refunded')
   expect(pageErrors).toEqual([])
+})
+
+const section = (lang: 'fr' | 'en', prefix: string) => PT[lang].confidentialite.sections.find(item => item.title.startsWith(prefix))?.content ?? ''
+const answer = (lang: 'fr' | 'en', question: string) => PT[lang].faq.categories.flatMap(category => category.items.map(({ q, a }) => ({ q: q as string, a: a as string }))).find(item => item.q.startsWith(question))?.a ?? ''
+
+const DECRYPTABLE: Record<string, [string, string]> = {
+  'aliases.destination_email': ['adresse de destination', 'destination address'],
+  'destination_verifications.email_encrypted': ['adresse de destination', 'destination address'],
+  'keys.contact_email': ['adresse de contact', 'contact address'],
+  'reply_routes.sender_email': ['correspondants', 'correspondents'],
+  'blocked_senders.pattern_encrypted': ['expéditeurs bloqués', 'blocked senders'],
+}
+const DECRYPTABLE_ELSEWHERE = ['custom_domains.catch_all_destination', 'keys.pgp_fingerprint', 'keys.pgp_public_key', 'reply_routes.thread']
+
+test('la politique anti-abus dit ce que Veilix peut transmettre sur l’utilisateur d’un alias', async ({ page, api }) => {
+  void api
+  const envelope = read('Backend/app/core/envelope.py')
+  const names = envelope.match(/^CONTEXTS = frozenset\(\{(.+)\}\)$/m)?.[1].split(', ') ?? []
+  const contexts = names.map(name => envelope.match(new RegExp(`^${name} = "(.+)"$`, 'm'))?.[1] ?? name)
+  expect(contexts.sort()).toEqual([...Object.keys(DECRYPTABLE), ...DECRYPTABLE_ELSEWHERE].sort())
+  expect(read('Backend/app/models/key.py')).toContain('stripe_customer_id')
+  const fr = ANTI_ABUSE.fr.faq[1].a
+  const en = ANTI_ABUSE.en.faq[1].a
+  for (const [wordsFr, wordsEn] of Object.values(DECRYPTABLE)) {
+    expect(fr).toContain(wordsFr)
+    expect(en).toContain(wordsEn)
+  }
+  expect(fr).not.toMatch(/^Non/)
+  expect(en).not.toMatch(/^No\b/)
+  for (const words of ['clé maîtresse', 'phrase de 12 mots', 'adresse IP de visiteur en clair']) expect(fr).toContain(words)
+  for (const words of ['master key', '12-word phrase', 'visitor IP address in plain text']) expect(en).toContain(words)
+  for (const path of ['/politique-anti-abus', '/conditions-utilisation#abus']) {
+    await page.goto(path)
+    await expect(page.locator('main'), path).toContainText('Hors des prestataires nécessaires au service')
+    await expect(page.locator('main'), path).not.toContainText(/ne peut donc pas la révéler|ne (les |)transmet/)
+  }
+  for (const path of ['/en/anti-abuse-policy', '/en/terms#abus']) {
+    await page.goto(path)
+    await expect(page.locator('main'), path).toContainText('Apart from the providers needed to run the service')
+    await expect(page.locator('main'), path).not.toContainText(/therefore cannot reveal|only passes on/)
+  }
+})
+
+const CONTACT_USES: Record<string, [string, string] | null> = {
+  'routes/admin.py': ['la liste des testeurs consultée par l’équipe Veilix', 'the list of testers viewed by the Veilix team'],
+  'routes/export.py': null,
+  'services/beta_service.py': ['la bêta', 'the beta'],
+  'services/billing_service.py': ['le paiement', 'payment'],
+  'services/domain_service.py': ['les alertes sur vos domaines personnalisés', 'alerts about your custom domains'],
+  'services/key_service.py': ['le renouvellement de votre clé', 'the renewal of your key'],
+}
+
+test('les conditions de la bêta donnent tous les usages de l’adresse de contact', () => {
+  const callers = (readdirSync(join(ROOT, 'Backend/app'), { recursive: true }) as string[])
+    .map(file => file.replaceAll('\\', '/'))
+    .filter(file => file.endsWith('.py') && /^(?!.*def ).*\bcontact_of\(/m.test(read(`Backend/app/${file}`)))
+    .sort()
+  expect(callers).toEqual(Object.keys(CONTACT_USES).sort())
+  const terms = read('veilix-frontend/app/conditions-utilisation/page.tsx').split('\n')
+  const fr = terms.find(line => line.includes("title: '6. Données'")) ?? ''
+  const en = terms.find(line => line.includes("title: '6. Data'")) ?? ''
+  for (const use of Object.values(CONTACT_USES)) {
+    if (!use) continue
+    expect(fr).toContain(use[0])
+    expect(en).toContain(use[1])
+  }
+  expect(fr).not.toContain('au sujet de la bêta.')
+  expect(en).not.toContain('to you about the beta.')
+})
+
+test('les exceptions à l’effacement du compte sont annoncées partout où l’effacement est promis', () => {
+  const beta = read('Backend/app/services/beta_service.py')
+  expect(beta).toContain('reply_service.ban_replies(')
+  expect(beta).toContain('def _ban_address(')
+  const purge = beta.slice(beta.indexOf('def purge_finished_signups('), beta.indexOf('def tick('))
+  expect(purge).toContain('db.query(BetaSignup).filter(BetaSignup.phase.in_(finished)).delete(')
+  expect(purge).not.toContain('AccessCode')
+  expect(beta).toContain('purge_finished_signups(db, now)')
+  const terms = read('veilix-frontend/app/conditions-utilisation/page.tsx')
+  const ending = (title: string) => terms.split('\n').find(line => line.includes(title)) ?? ''
+  const texts = {
+    fr: [TRANSPARENCE.fr.faq[4].a, section('fr', '7.'), ending('8. Fin du service')],
+    en: [TRANSPARENCE.en.faq[4].a, section('en', '7.'), ending('8. Ending the service')],
+  }
+  for (const text of texts.fr) {
+    expect(text).toContain('suspendu pour abus')
+    expect(text).toMatch(/banni pour fraude[^.]*jusqu’à la fin de la phase de bêta/)
+  }
+  for (const text of texts.en) {
+    expect(text).toContain('suspended for abuse')
+    expect(text).toMatch(/banned for fraud[^.]*until the end of the beta phase/)
+  }
+  expect(section('fr', '7.')).toContain('son code d’accès révoqué, sans limite de durée')
+  expect(section('en', '7.')).toContain('its revoked access code, with no time limit')
+  const control = read('veilix-frontend/lib/content/transparence.tsx')
+  expect(control.match(/banni pour fraude[^.]*jusqu’à la fin de la phase de bêta/g)).toHaveLength(2)
+  expect(control.match(/banned for fraud[^.]*until the end of the beta phase/g)).toHaveLength(2)
+})
+
+const TABLE_ROWS: Record<string, [string, string]> = {
+  access_codes: ['Code d’accès à la bêta', 'Beta access code'],
+  aliases: ['Alias', 'Aliases'],
+  alias_senders: ['Domaines expéditeurs déjà vus', 'Sender domains already seen'],
+  api_tokens: ['Clés API', 'API keys'],
+  beta_signups: ['Inscription à la bêta privée', 'Private beta signup'],
+  beta_feedback: ['Retours de bêta', 'Beta feedback'],
+  blocked_senders: ['Expéditeurs bloqués', 'Blocked senders'],
+  custom_domains: ['Domaines personnalisés', 'Custom domains'],
+  deleted_aliases: ['Alias supprimés d’un domaine personnalisé', 'Deleted aliases of a custom domain'],
+  destination_health: ['État de délivrabilité de vos destinations', 'Deliverability state of your destinations'],
+  destination_verifications: ['Adresses de destination', 'Destination addresses'],
+  keys: ['Abonnement', 'Subscription'],
+  launch_signups: ['Inscription à la liste d’attente du lancement', 'Launch waiting list signup'],
+  recovery_methods: ['Moyens de récupération (passkey, fichier)', 'Recovery methods (passkey, file)'],
+  relay_copies: ['Copie de secours des messages confiés à Scaleway', 'Backup copy of messages handed to Scaleway'],
+  reply_bans: ['Destinations d’un compte suspendu pour abus', 'Destinations of an account suspended for abuse'],
+  reply_complaints: ['Réponses signalées comme indésirables', 'Replies reported as spam'],
+  reply_routes: ['Expéditeurs à qui vous pouvez répondre', 'Senders you can reply to'],
+}
+const TABLES_WITHOUT_ACCOUNT_DATA = ['acquisition_daily', 'service_keys', 'webauthn_challenges']
+
+test('le tableau de la page Transparence cite chaque table de la base', () => {
+  const tables = readdirSync(join(ROOT, 'Backend/app/models'))
+    .filter(file => file.endsWith('.py'))
+    .flatMap(file => [...read(`Backend/app/models/${file}`).matchAll(/__tablename__ = "(\w+)"/g)].map(match => match[1]))
+    .sort()
+  expect(tables).toEqual([...Object.keys(TABLE_ROWS), ...TABLES_WITHOUT_ACCOUNT_DATA].sort())
+  const rows = (lang: 'fr' | 'en') => TRANSPARENCE[lang].data.rows.map(row => row[0])
+  for (const [fr, en] of Object.values(TABLE_ROWS)) {
+    expect(rows('fr')).toContain(fr)
+    expect(rows('en')).toContain(en)
+  }
+  const recovery = (lang: 'fr' | 'en') => TRANSPARENCE[lang].data.rows.find(row => row[0] === TABLE_ROWS.recovery_methods[lang === 'fr' ? 0 : 1])?.join(' ') ?? ''
+  expect(recovery('fr')).toContain('clé publique')
+  expect(recovery('en')).toContain('public key')
+  const sources = ['veilix-frontend/lib/content/transparence.tsx', 'veilix-frontend/lib/translations-pages.ts', 'veilix-frontend/public/llms.txt'].map(read).join('\n').replace(/<\/?strong>/g, '')
+  expect(sources).not.toMatch(/ne garde qu.un bloc chiffré|only keeps an encrypted blob/)
+})
+
+test('la politique de confidentialité et la FAQ citent les données gardées par le service', () => {
+  for (const prefix of ['3.', '7.']) {
+    for (const words of [/expéditeurs? bloqués?|expéditeur\u00a0:/, /clés API/, /domaines? personnalisés?/, /moyens? de récupération/, /signal/]) expect(section('fr', prefix), prefix).toMatch(words)
+    for (const words of [/block(ed)? (a )?senders?/i, /API keys/, /custom domains?/i, /recovery methods?/i, /report/]) expect(section('en', prefix), prefix).toMatch(words)
+  }
+  const fr = answer('fr', 'Que contient la base de données')
+  const en = answer('en', "What does Veilix's database contain")
+  for (const words of ['adresse de contact', 'clé PGP', 'moyens de récupération', 'clés API', 'domaines personnalisés', 'Le détail est sur la page Transparence']) expect(fr).toContain(words)
+  for (const words of ['contact address', 'PGP key', 'recovery methods', 'API keys', 'custom domains', 'Details are on the Transparency page']) expect(en).toContain(words)
+})
+
+test('chaque réponse sur le stockage des e-mails cite la file d’attente de 2 jours', () => {
+  expect(read('deploy/mail/plan.ndjson')).toContain('"expire":172800000')
+  const guide = (lang: 'fr' | 'en', question: string) => ALIAS_EMAIL_ANONYME[lang].faq.find(item => item.q.startsWith(question))?.a ?? ''
+  for (const text of [answer('fr', 'Mes e-mails sont-ils lus'), guide('fr', 'Veilix stocke-t-il'), PT.fr.securite.flow.stored]) {
+    expect(text).toContain('2 jours au plus')
+    expect(text).toContain('sauvegarde chiffrée')
+  }
+  for (const text of [answer('en', 'Are my emails read'), guide('en', 'Does Veilix store'), PT.en.securite.flow.stored]) {
+    expect(text).toContain('2 days at most')
+    expect(text).toContain('encrypted backup')
+  }
+  expect(read('veilix-frontend/public/llms.txt')).toContain('2 jours au plus')
+  expect(section('fr', '6.')).toContain('jusqu’à leur prochaine réécriture')
+  expect(section('en', '6.')).toContain('until they are next rewritten')
+})
+
+test('les listes de blocage interrogées par le filtre anti-spam sont annoncées', async ({ page, api }) => {
+  void api
+  test.skip(!read('deploy/mail/plan.ndjson').includes('"SpamDnsblSettings"'), 'listes de blocage non réglées')
+  expect(section('fr', '6.')).toContain('listes de blocage tierces')
+  expect(section('en', '6.')).toContain('third-party blocklists')
+  expect([section('fr', '6.'), section('en', '6.'), read('veilix-frontend/lib/content/transparence.tsx')].join(' ')).not.toMatch(/au plus par message|at most one email address/)
+  expect(await mainText(page, '/transparence')).toContain('listes de blocage tierces')
+  expect(await mainText(page, '/en/transparency')).toContain('third-party blocklists')
+  expect(await mainText(page, '/securite')).toContain('listes de blocage tierces')
+  expect(await mainText(page, '/en/security')).toContain('third-party blocklists')
+})
+
+test('le lien de blocage n’est promis que pour les expéditeurs authentifiés', () => {
+  expect(read('Backend/app/services/inbound_service.py')).toContain('reply_allowed = bool(sender) and (authenticated or')
+  expect(read('Backend/app/services/action_service.py')).toContain('if route_token else None')
+  const llms = read('veilix-frontend/public/llms.txt')
+  expect(llms).not.toMatch(/bloquer un expéditeur ou couper l'alias depuis chaque e-mail/)
+  expect(llms).toContain("si l'expéditeur est authentifié, lien pour le bloquer")
+  const guide = read('veilix-frontend/lib/content/alias-email-anonyme.tsx')
+  expect(guide).not.toMatch(/blocage en un clic depuis l.e-mail|one-click blocking from the email/)
+  expect(guide).toContain('lien de blocage dans les e-mails d’expéditeurs authentifiés')
+  expect(guide).toContain('a blocking link in emails from authenticated senders')
+})
+
+test('la suppression d’un alias annonce ce que le code efface', () => {
+  const service = read('Backend/app/services/alias_service.py')
+  const removal = service.slice(service.indexOf('def delete_alias('), service.indexOf('def was_deleted('))
+  expect(removal).toContain('insert(DeletedAlias)')
+  expect(removal).toContain('db.delete(alias)')
+  expect(removal).not.toContain('DestinationVerification')
+  expect(read('Backend/app/models/alias.py')).toMatch(/label .*\n(.*\n)*.*undelivered_count/)
+  expect(read('Backend/app/models/reply_route.py')).toContain('ForeignKey("aliases.id", ondelete="CASCADE")')
+  expect(APP.fr.dashboard.deleteText).toContain('avec son libellé, ses compteurs et ses correspondants.')
+  expect(APP.en.dashboard.deleteText).toContain('along with its label, counters and correspondents.')
+  expect(APP.fr.dashboard.deleteText).not.toMatch(/recréé|sans récupération/)
+  expect(APP.en.dashboard.deleteText).not.toMatch(/created again|no way to recover/)
+  const row = (lang: 'fr' | 'en', name: string) => TRANSPARENCE[lang].data.rows.find(item => item[0] === name) ?? []
+  expect(row('fr', 'Adresses de destination')[3]).toContain('Jusqu’au retrait de la boîte de réception')
+  expect(row('en', 'Destination addresses')[3]).toContain('Until the inbox is removed')
+})
+
+test('l’empreinte HMAC des inscriptions est annoncée', () => {
+  expect(read('Backend/app/models/launch.py')).toContain('email_hmac')
+  expect(read('Backend/app/models/beta.py')).toContain('email_hmac')
+  const protection = (lang: 'fr' | 'en', name: string) => TRANSPARENCE[lang].data.rows.find(item => item[0] === name)?.[2]
+  for (const name of ['Inscription à la bêta privée', 'Inscription à la liste d’attente du lancement']) expect(protection('fr', name)).toBe('Adresse chiffrée, avec empreinte HMAC')
+  for (const name of ['Private beta signup', 'Launch waiting list signup']) expect(protection('en', name)).toBe('Encrypted address, with an HMAC fingerprint')
+})
+
+test('le trajet affiché ne dit pas que les alias de domaine personnalisé évitent Scaleway', () => {
+  expect(read('Backend/app/services/inbound_service.py')).toContain('signer = None if reply_address else domain_service.signer_for(db, alias)')
+  const delivery = (lang: 'fr' | 'en') => HOME[lang].journey.steps[3].detail
+  expect(delivery('fr')).not.toContain('ceux des alias de vos domaines personnalisés')
+  expect(delivery('en')).not.toContain('those of aliases on your custom domains')
+  expect(delivery('fr')).toMatch(/domaines personnalisés, vos réponses et les messages d’expéditeurs non authentifiés/)
+  expect(delivery('en')).toMatch(/custom domains, your replies and messages from unauthenticated senders/)
+})
+
+test('la page Transparence suit le code pour les clés API expirées et les compteurs après suppression', async ({ page, api }) => {
+  void api
+  const purged = /ApiToken|api_token/.test(read('Backend/app/core/scheduler.py'))
+  expect(purged, 'le backend purge les clés API expirées\u00a0: mettre à jour la page Transparence et la politique').toBe(false)
+  const limits = read('Backend/app/core/rate_limit.py')
+  const days = Number(limits.match(/^PURGE_AFTER_SECONDS = (\d+) \* 24 \* 3600$/m)?.[1])
+  const scopes = limits.slice(limits.indexOf('ACCOUNT_SCOPES = {'), limits.indexOf('_START ='))
+  expect(scopes, 'le compteur de renouvellement est effacé avec le compte\u00a0: revoir la page Transparence').not.toContain('"key-rotate-account"')
+  expect(section('fr', '7.')).toContain(`limiter les abus sont effacées sous ${days * 24} heures`)
+  expect(section('en', '7.')).toContain(`limit abuse are erased within ${days * 24} hours`)
+  expect(TRANSPARENCE.fr.faq[4].a).toContain(`s’effacent sous ${days} jours`)
+  expect(TRANSPARENCE.en.faq[4].a).toContain(`are erased within ${days} days`)
+  await page.goto('/transparence')
+  await expect(page.getByRole('row', { name: /^Compteurs anti-abus/ })).toContainText(`${days} jours au maximum`)
+  await expect(page.getByRole('row', { name: /^Clés API/ })).toContainText('reste enregistrée jusque-là')
+  await expect(page.locator('#controle ~ ul').first()).toContainText('compteurs anti-abus (adresse IP, compte, alias ou adresse e-mail, réduits à une empreinte), effacés sous ' + days + ' jours')
+  await page.goto('/en/transparency')
+  await expect(page.getByRole('row', { name: /^API keys/ })).toContainText('stays recorded until then')
+  await expect(page.locator('main')).toContainText('anti-abuse counters (IP address, account, alias or email address, reduced to a fingerprint), erased within ' + days + ' days')
+})
+
+test('les tests des promesses tournent aussi quand le code ou le README changent', () => {
+  const workflow = read('.github/workflows/frontend.yml')
+  const triggers = workflow.slice(0, workflow.indexOf('workflow_dispatch'))
+  for (const path of ['Backend/**', 'deploy/**', 'README.md', 'README.en.md']) {
+    expect(triggers.split(`- '${path}'`), path).toHaveLength(3)
+  }
+})
+
+test('les liens de preuve visent la ligne annoncée', () => {
+  const anchors = [...read('veilix-frontend/lib/content/faits-verifies.tsx').matchAll(/\/blob\/main\/([\w./-]+)#L(\d+)/g)]
+  const expected: Record<string, string> = {
+    'Backend/app/services/pgp_service.py': 'def encrypted_mime(',
+    'veilix-frontend/lib/crypto.ts': 'export async function generateIdentity(',
+    'Backend/app/services/domain_service.py': 'MAX_DOMAINS_PER_KEY =',
+  }
+  expect(anchors).toHaveLength(6)
+  for (const [, path, number] of anchors) {
+    const lines = read(path).split('\n')
+    const line = lines.findIndex(item => item.startsWith(expected[path])) + 1
+    expect(Number(number), `${path}, ligne attendue ${line}`).toBe(line)
+  }
+})
+
+test('la politique cite les préférences gardées dans le navigateur et le délai du renouvellement de clé', () => {
+  const crypto = read('veilix-frontend/lib/crypto.ts')
+  const minutes = (name: string) => Number(crypto.match(new RegExp(`${name} = (\\d+) \\* 60 \\* 1000`))?.[1])
+  expect(minutes('SHARED_IDLE_LIMIT_MS')).toBe(15)
+  expect(minutes('SHARED_IDLE_LIMIT_MS') + minutes('HELD_IDLE_LIMIT_MS')).toBe(60)
+  expect(read('veilix-frontend/lib/api.ts')).toContain("'/checkout', 'POST', { plan, interval, lang")
+  expect(section('fr', '9.')).not.toContain('pas envoyés à Veilix')
+  expect(section('en', '9.')).not.toContain('not sent to Veilix')
+  expect(section('fr', '9.')).toContain('la langue du site')
+  expect(section('fr', '9.')).toContain('l’encart de démarrage')
+  expect(section('fr', '9.')).toContain('environ une heure pendant un renouvellement de clé')
+  expect(section('en', '9.')).toContain('the site language')
+  expect(section('en', '9.')).toContain('the getting started panel')
+  expect(section('en', '9.')).toContain('about one hour during a key renewal')
 })

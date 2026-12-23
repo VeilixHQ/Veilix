@@ -108,3 +108,22 @@ test('une notification s’affiche au-dessus d’une fenêtre ouverte et reste c
   expect(onTop).toBe(true)
   void api
 })
+
+test('ouvrir le lien de confirmation d’une adresse ne la confirme pas sans clic', async ({ page, api, pageErrors }) => {
+  void api
+  const tokens: unknown[] = []
+  await serve(page, '/destination/confirm', {})
+  page.on('request', request => {
+    if (request.method() !== 'OPTIONS' && new URL(request.url()).pathname === '/destination/confirm') tokens.push(request.postDataJSON())
+  })
+  await page.goto('/confirm#token=jeton-de-test')
+  await expect(page.getByRole('heading', { name: 'Confirmer cette adresse' })).toBeVisible()
+  await page.waitForLoadState('networkidle')
+  await page.waitForTimeout(500)
+  expect(tokens).toEqual([])
+  await page.getByRole('button', { name: 'Confirmer l’adresse' }).click()
+  await expect(page.getByRole('heading', { name: 'Adresse confirmée' })).toBeVisible()
+  expect(tokens).toEqual([{ token: 'jeton-de-test' }])
+  expect(await page.evaluate(() => window.location.hash)).toBe('')
+  expect(pageErrors).toEqual([])
+})

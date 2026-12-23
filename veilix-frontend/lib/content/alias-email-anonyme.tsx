@@ -113,7 +113,7 @@ const fr: GuideContent = {
             ['Adresses de destination', 'Chiffrées en AES-256-GCM dans la base de données'],
             ['Contenu des e-mails', 'Relayé, jamais archivé, effacé dès la remise'],
             ['Chiffrement des messages', 'PGP/MIME avec votre clé publique (Pack de lancement)'],
-            ['Protection', 'Blocage d’expéditeurs par adresse ou par domaine, signalement des expéditeurs inhabituels, blocage en un clic depuis l’e-mail, contrôles SPF, DKIM et DMARC'],
+            ['Protection', 'Blocage d’expéditeurs par adresse ou par domaine, signalement des expéditeurs inhabituels, lien de blocage dans les e-mails d’expéditeurs authentifiés, contrôles SPF, DKIM et DMARC'],
             ['Automatisation', 'Clés API pour gérer vos alias par programme (Pack de lancement)'],
           ]}
         />
@@ -151,7 +151,7 @@ const fr: GuideContent = {
     { q: 'Un alias Gmail avec le signe + suffit-il\u00a0?', a: 'Il aide à trier vos messages, mais il ne cache pas votre adresse\u00a0: dans votre.nom+site@gmail.com, votre adresse réelle reste lisible, et un site peut retirer la partie après le +. Un alias dédié est une adresse distincte, sans lien visible avec la vôtre.' },
     { q: 'Le site voit-il mon adresse quand je réponds\u00a0?', a: 'Non. Avec Veilix, la réponse part depuis l’alias\u00a0: votre adresse e-mail personnelle est retirée du message avant son envoi, comme les pièces jointes qui la contiennent. Seule limite\u00a0: Veilix ne lit pas le texte d’une image ou d’un document scanné.' },
     { q: 'Que faire si un alias reçoit du spam\u00a0?', a: 'Désactivez-le en un clic\u00a0: les messages ne vous sont plus relayés. Vous pouvez aussi bloquer un expéditeur ou un domaine entier sans désactiver l’alias.' },
-    { q: 'Veilix stocke-t-il mes e-mails\u00a0?', a: 'Non. Les messages sont relayés, jamais archivés\u00a0: leur copie de secours, chiffrée le temps du transit, est effacée dès la remise, au plus tard après 10 minutes. La page Transparence détaille les seules données conservées.' },
+    { q: 'Veilix stocke-t-il mes e-mails\u00a0?', a: 'Non. Les messages sont relayés, jamais archivés\u00a0: leur copie de secours, chiffrée le temps du transit, est effacée dès la remise, au plus tard après 10 minutes. Un message qui ne peut pas être remis tout de suite attend dans la file de notre serveur de messagerie, 2 jours au plus, et peut alors figurer dans une sauvegarde chiffrée. La page Transparence détaille les seules données conservées.' },
     { q: 'Où sont hébergées les données\u00a0?', a: 'L’API, la base de données et l’acheminement des e-mails sont hébergés dans l’Union européenne.' },
     { q: 'Combien coûte Veilix\u00a0?', a: 'L’offre Pro coûte 4,50 € par mois ou 36 € par an, le Pack de lancement 49 € par an. Prix TTC, TVA non applicable (article 293 B du CGI). L’offre Pro commence par un essai gratuit de 14 jours, moyen de paiement requis.' },
   ],
@@ -266,7 +266,7 @@ const english: GuideContent = {
             ['Destination addresses', 'Encrypted with AES-256-GCM in the database'],
             ['Email content', 'Forwarded, never archived, deleted once delivered'],
             ['Message encryption', 'PGP/MIME with your public key (Launch pack)'],
-            ['Protection', 'Sender blocking by address or by domain, flagging of unusual senders, one-click blocking from the email, SPF, DKIM and DMARC checks'],
+            ['Protection', 'Sender blocking by address or by domain, flagging of unusual senders, a blocking link in emails from authenticated senders, SPF, DKIM and DMARC checks'],
             ['Automation', 'API keys to manage your aliases programmatically (Launch pack)'],
           ]}
         />
@@ -304,7 +304,7 @@ const english: GuideContent = {
     { q: 'Is a Gmail alias with the + sign enough?', a: 'It helps you sort your messages, but it does not hide your address: in your.name+site@gmail.com, your real address stays readable, and a site can remove the part after the +. A dedicated alias is a separate address, with no visible link to yours.' },
     { q: 'Does the site see my address when I reply?', a: 'No. With Veilix, the reply is sent from the alias: your personal email address is removed from the message before it is sent, as are attachments that contain it. One limit: Veilix does not read the text in an image or a scanned document.' },
     { q: 'What should I do if an alias receives spam?', a: 'Switch it off in one click: messages are no longer forwarded to you. You can also block a sender or an entire domain without switching the alias off.' },
-    { q: 'Does Veilix store my emails?', a: 'No. Messages are forwarded, never archived: their backup copy, encrypted while in transit, is deleted once delivered, after 10 minutes at most. The Transparency page details the only data that is kept.' },
+    { q: 'Does Veilix store my emails?', a: 'No. Messages are forwarded, never archived: their backup copy, encrypted while in transit, is deleted once delivered, after 10 minutes at most. A message that cannot be delivered right away waits in our mail server’s queue, for 2 days at most, and may then appear in an encrypted backup. The Transparency page details the only data that is kept.' },
     { q: 'Where is the data hosted?', a: 'The API, the database and email routing are hosted in the European Union.' },
     { q: 'How much does Veilix cost?', a: 'The Pro plan costs €4.50 per month or €36 per year, the Launch pack €49 per year. Prices include all taxes, VAT not applicable (article 293 B of the French General Tax Code). The Pro plan starts with a 14-day free trial, payment method required.' },
   ],
