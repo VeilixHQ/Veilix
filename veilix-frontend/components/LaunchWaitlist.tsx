@@ -12,12 +12,28 @@ function subscribeToUrl() {
   return () => {}
 }
 
+const captured: { retrait: string | null; inscription: string | null } = { retrait: null, inscription: null }
+
+function readLinkToken(name: 'retrait' | 'inscription') {
+  const fragment = new URLSearchParams(window.location.hash.replace(/^#/, ''))
+  const query = new URLSearchParams(window.location.search)
+  const fresh = fragment.get(name) ?? query.get(name)
+  if (fresh) {
+    captured[name] = fresh
+    fragment.delete(name)
+    query.delete(name)
+    const rest = `${query.size ? `?${query}` : ''}${fragment.size ? `#${fragment}` : ''}`
+    window.history.replaceState(window.history.state, '', `${window.location.pathname}${rest}`)
+  }
+  return captured[name]
+}
+
 function readLeaveToken() {
-  return new URLSearchParams(window.location.search).get('retrait')
+  return readLinkToken('retrait')
 }
 
 function readConfirmToken() {
-  return new URLSearchParams(window.location.search).get('inscription')
+  return readLinkToken('inscription')
 }
 
 function noTokenOnServer() {
