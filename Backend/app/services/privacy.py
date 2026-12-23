@@ -1,11 +1,13 @@
 import base64
 import binascii
 import bz2
+import codecs
 import hashlib
 import html as html_lib
 import io
 import logging
 import re
+import string
 import tarfile
 import threading
 import time
@@ -37,6 +39,32 @@ PDF_HEADER_WINDOW = 1024
 ZIP_END_MAGIC = b"PK\x05\x06"
 ZIP_END_WINDOW = 65557
 MAX_ARCHIVE_ENTRIES = 2000
+ZIP_ENTRY_MAGIC = b"PK\x01\x02"
+ZIP_END_BYTES = 22
+ZIP64_LOCATOR_MAGIC = b"PK\x06\x07"
+ZIP64_LOCATOR_BYTES = 20
+ZIP64_END_MAGIC = b"PK\x06\x06"
+ZIP64_END_BYTES = 56
+MARKUP_WINDOW = 4 * 1024 * 1024
+MARKUP_OVERLAP = 64 * 1024
+MAX_MIME_LINES = 1_000_000
+MAX_MESSAGE_WORK = 80_000_000
+TAG_WORK = 4
+EQUAL_WORK = 2
+ESCAPE_WORK = 6
+TAGS_AT_ONCE = 200_000
+ENTITY_WORK = 12
+RARE_ENTITY_WORK = 40
+ENTITY_DIGITS = 16
+SOFT_BREAK_WORK = 2
+LINE_WORK = 24
+WORD_WORK = 20
+MAX_HEADER_BYTES = 1024 * 1024
+PERCENT_WORK = 4
+HEADER_WORK = 60
+MEMBER_WORK = 70
+ENTRY_WORK = 150
+TAR_ENTRY_WORK = 400
 LIGHT_INSPECTED_BYTES = 2 * 1024 * 1024
 LIGHT_MAPPED_CODES = 50_000
 LIGHT_INSPECTIONS = threading.BoundedSemaphore(8)
@@ -118,21 +146,33 @@ _FOLDING = re.compile(rb"\r?\n[ \t]")
 _ANY_FOLDING = re.compile(rb"(?:\r\n|\n|\r)[ \t]")
 _SOFT_BREAK = re.compile(rb"=[ \t]*+(?:\r\n|\n|\r)(?:[ \t](?=[^\r\n]))?")
 _QP_CODE = re.compile(rb"=(?:[2-7][0-9A-Fa-f])")
-_RTF_CODE = re.compile(rb"\\'([0-9A-Fa-f]{2})")
+_RTF_CODE = re.compile(rb"\\'(?=[0-9A-Fa-f]{2})")
 _HEADER_COMMENT = re.compile(r"\([^()]*+\)")
 _HEADER_FILLING = re.compile(r"[\s\"\\]++")
 _BLOCK_END = re.compile(r"(?i)<br\s*+/?>|</(p|div|li|tr|h[1-6]|blockquote)>")
-_QUOTED_VALUE = re.compile(r"[ \t\r\n\f]*+[\"']")
+_TAG = (
+    rb"<!--.*?-->"
+    rb"|<(?!!--)(?:[^>=]++|=(?:[ \t\r\n\f]*+(?:\"[^\"]*+\"|'[^']*+')|(?![ \t\r\n\f]*+[\"'])))*+>"
+)
+_TAGS = re.compile(_TAG, re.S)
+_TAGGED = re.compile(rb"(?:[^<]++|%s){1,%d}+" % (_TAG, TAGS_AT_ONCE), re.S)
+_CHARREF = re.compile(r"&(?:#[0-9]+;?|#[xX][0-9a-fA-F]+;?|[^\t\n\f <&#;]{1,32};?)")
+_OPEN_CHARREF = re.compile(r"&(?:#(?:[0-9]*+|[xX][0-9a-fA-F]*+)|[^\t\n\f <&#;]{0,32})")
 _CHARREF_ZEROS = re.compile(r"&#(?:([xX])0++(?=[0-9a-fA-F])|0++(?=[0-9]))")
 _CHARREF_HUGE = re.compile(r"&#(?:[xX][0-9a-fA-F]{9,}+|[0-9]{9,}+);?")
-_INVISIBLE = dict.fromkeys(map(ord, "\u00ad\u200b\u200c\u200d\u200e\u200f\u2060\ufeff"))
+_INVISIBLE_LETTERS = "\u00ad\u200b\u200c\u200d\u200e\u200f\u2060\ufeff"
+_INVISIBLE = dict.fromkeys(map(ord, _INVISIBLE_LETTERS))
+_INVISIBLES = re.compile(f"[{_INVISIBLE_LETTERS}]++")
+_LONG_CHARREF = re.compile(r"&#?([xX]?)(0*+)([0-9a-fA-F]*+)")
+_HUGE_HEADER = re.compile(rb"(?m)^[!-9;-~]++:[^\r\n]{%d}" % MAX_HEADER_BYTES)
 _FOLDS = re.compile(r"[\r\n]++[ \t]*+")
 _ENCODED_WORD = re.compile(r"=\?([A-Za-z0-9_.:-]{1,40}+)(?:\*[A-Za-z0-9-]{0,40}+)?\?([bBqQ])\?([^?\s]*+)\?=")
 _BETWEEN_WORDS = re.compile(r"(?<=\?=)[ \t]++(?==\?)")
 _PDF_HEX = re.compile(rb"<([0-9A-Fa-f \t\r\n]++)>")
 _PDF_ARRAY = re.compile(rb"\[([^\[\]]*+)\]")
 _PDF_LITERAL = re.compile(rb"\(((?:[^()\\]|\\.)++)\)?", re.S)
-_PDF_ESCAPE = re.compile(rb"((?:\\[^0-7])++)|((?:\\[0-7]{1,3})++)", re.S)
+_PDF_ESCAPE = re.compile(rb"((?:\\[^0-7]){1,4096}+)|((?:\\[0-7]{1,3}){1,4096}+)", re.S)
+_PDF_OCTAL = {f"{code:0{digits}o}".encode(): code & 0xFF for digits in (1, 2, 3) for code in range(8 ** digits)}
 _PDF_ESCAPES = bytes.maketrans(b"nrtbf", b"\n\r\t\b\f")
 _PGP_ARMORED_MESSAGE = re.compile(rb"(?im)(?:^|\\n|<br\s*/?>|[\"'])[ \t>]*-----begin pgp message-----[ \t]*(?:\r?$|\\r|\\n|<br)")
 _ENCODED_BREAK = rb"(?:[ \t]*+(?:\r\n|\r|\n|\\r\\n|\\n|\\r|<[bB][rR]\s*+/?>)++[ \t>|]*+)"
@@ -141,6 +181,7 @@ _ENCODED_SEPARATOR = re.compile(_ENCODED_BREAK)
 _PNG_TEXT = re.compile(rb"zTXt|iTXt|iCCP")
 _ENCODED_PADDING = re.compile(rb"=+")
 _URL_SAFE_ALPHABET = bytes.maketrans(b"-_", b"+/")
+_SEPARATOR_BYTES = b"\r\n \t>|"
 
 
 class Busy(Exception):
@@ -410,7 +451,7 @@ def _unfolded(value: bytes):
         if b"=" in text and (_SOFT_BREAK.search(text) or _QP_CODE.search(text)):
             yield binascii.a2b_qp(_ANY_FOLDING.sub(b"", _SOFT_BREAK.sub(b"", text)))
         if b"\\'" in text and _RTF_CODE.search(text):
-            yield _RTF_CODE.sub(lambda match: bytes([int(match.group(1), 16)]), _ANY_FOLDING.sub(b"", text))
+            yield binascii.a2b_qp(_RTF_CODE.sub(b"=", _ANY_FOLDING.sub(b"", text).replace(b"=", b"=3D")))
 
 
 def _header_word(match: re.Match) -> str:
@@ -510,17 +551,46 @@ def safe_filename(filename: str, fallback: str) -> str:
     return name[:MAX_FILENAME_LENGTH] or fallback
 
 
-def _text_decoded(value: bytes) -> list[bytes]:
+_TEXT_DECODERS = (
+    (binascii.unhexlify, string.hexdigits.encode()),
+    (lambda data: base64.b32decode(data, casefold=True), string.ascii_letters.encode() + b"234567="),
+    (base64.b85decode, string.digits.encode() + string.ascii_letters.encode() + b"!#$%&()*+-;<=>?@^_`{|}~"),
+    (lambda data: base64.a85decode(data, adobe=data.startswith(b"<~")), bytes(range(33, 118)) + b"z~"),
+)
+
+
+def _text_decoded(value: bytes, budget: list[int]) -> list[bytes]:
     compact = value.translate(None, b" \t\n\r\x0b\x0c")
     if len(compact) < 16 or len(compact) > TEXT_ENCODED_BYTES:
         return []
     found = []
-    for decoder in (binascii.unhexlify, lambda data: base64.b32decode(data, casefold=True), base64.b85decode, lambda data: base64.a85decode(data, adobe=data.startswith(b"<~"))):
+    for decoder, alphabet in _TEXT_DECODERS:
+        if compact.translate(None, alphabet):
+            continue
+        budget[0] -= len(compact)
+        if budget[0] < 0:
+            raise _TooLarge()
         try:
             found.append(decoder(compact))
         except (ValueError, binascii.Error):
             continue
     return found
+
+
+def _directory_entries(value: bytes) -> int:
+    end = len(value) - ZIP_END_BYTES
+    if end < 0 or not value.startswith(ZIP_END_MAGIC, end) or value[-2:] != b"\x00\x00":
+        end = value.rfind(ZIP_END_MAGIC, max(len(value) - ZIP_END_WINDOW, 0))
+    if end < 0:
+        return 0
+    size = int.from_bytes(value[end + 12:end + 16], "little")
+    if value.startswith(ZIP64_LOCATOR_MAGIC, max(end - ZIP64_LOCATOR_BYTES, 0)):
+        end -= ZIP64_LOCATOR_BYTES + ZIP64_END_BYTES
+        if end >= 0 and value.startswith(ZIP64_END_MAGIC, end):
+            size = int.from_bytes(value[end + 40:end + 48], "little")
+        else:
+            size = len(value)
+    return value.count(ZIP_ENTRY_MAGIC, max(end - size, 0), max(end, 0))
 
 
 def _decoded(chunk: bytes) -> bytes:
@@ -531,50 +601,66 @@ def _decoded(chunk: bytes) -> bytes:
         return b""
 
 
-def _unescape(value: str) -> str:
+def _decoded_run(chunk) -> bytes:
+    whole = len(chunk) - len(chunk) % 4
+    head = binascii.a2b_base64(chunk[:whole])
+    return head + _decoded(bytes(chunk[whole:])) if whole < len(chunk) else head
+
+
+class _Characters(dict):
+    def __init__(self, spend=None):
+        self._spend = spend
+
+    def __missing__(self, reference: str) -> str:
+        if self._spend:
+            self._spend(RARE_ENTITY_WORK)
+        text = html_lib.unescape(reference)
+        if len(self) < 4096:
+            self[reference] = text
+        return text
+
+
+def _unescape(value: str, spend=None) -> str:
+    if "&" not in value:
+        return value
     if "&#" in value:
         value = _CHARREF_ZEROS.sub(lambda match: "&#" + (match.group(1) or ""), value)
         value = _CHARREF_HUGE.sub("\ufffd", value)
-    return html_lib.unescape(value)
-
-
-def _tag_end(value: str, start: int) -> int:
-    if value.startswith("<!--", start):
-        end = value.find("-->", start + 4)
-        return -1 if end < 0 else end + 3
-    index = start + 1
-    close = value.find(">", index)
-    while close >= 0:
-        equal = value.find("=", index, close)
-        if equal < 0:
-            return close + 1
-        quoted = _QUOTED_VALUE.match(value, equal + 1)
-        if quoted is None:
-            index = equal + 1
-            continue
-        end = value.find(value[quoted.end() - 1], quoted.end())
-        if end < 0:
-            return -1
-        index = end + 1
-        if index > close:
-            close = value.find(">", index)
-    return -1
+    known = _Characters(spend)
+    return _CHARREF.sub(lambda match: known[match.group(0)], value)
 
 
 def without_tags(value: str) -> str:
+    return _without_tags(value.encode("utf-8", "surrogatepass")).decode("utf-8", "surrogatepass")
+
+
+def _without_tags(value: bytes) -> bytes:
     parts = []
     position = 0
-    while True:
-        start = value.find("<", position)
-        if start < 0:
-            break
-        end = _tag_end(value, start)
-        if end < 0:
-            break
-        parts.append(value[position:start])
-        position = end
+    while found := _TAGGED.match(value, position):
+        parts.append(_TAGS.sub(b"", found.group(0)))
+        position = found.end()
     parts.append(value[position:])
-    return "".join(parts)
+    return b"".join(parts)
+
+
+def _shortened(reference: str) -> str:
+    if len(reference) <= 2 * ENTITY_DIGITS:
+        return reference
+    base, zeros, digits = _LONG_CHARREF.match(reference).groups()
+    return f"&#{base}{zeros[:1]}{digits[:ENTITY_DIGITS]}"
+
+
+def _unescaped_windows(content: bytes, spend=None):
+    decoder = codecs.getincrementaldecoder("utf-8")("replace")
+    pending = ""
+    for start in range(0, len(content), MARKUP_WINDOW):
+        final = start + MARKUP_WINDOW >= len(content)
+        text = pending + decoder.decode(content[start:start + MARKUP_WINDOW], final)
+        last = -1 if final else text.rfind("&")
+        end = last if last >= 0 and _OPEN_CHARREF.fullmatch(text, last) else len(text)
+        pending = _shortened(text[end:])
+        yield _unescape(text[:end], spend)
 
 
 def html_to_text(value: str) -> str:
@@ -587,7 +673,7 @@ def _pdf_literal(value: bytes) -> bytes:
         letters, codes = match.groups()
         if letters:
             return letters[1::2].translate(_PDF_ESCAPES)
-        return bytes([int(code, 8) & 0xFF for code in codes[1:].split(b"\\")])
+        return bytes(map(_PDF_OCTAL.__getitem__, codes[1:].split(b"\\")))
 
     return _PDF_ESCAPE.sub(replace, value)
 
@@ -695,6 +781,8 @@ class Scrubber:
         guarded = self._replacements if protected is None else [form for address in protected if address for form in _address_forms(address.lower())]
         self._guarded = list(dict.fromkeys(guarded))
         self._mapped = [pdf_text.MAX_MAPPED_CODES]
+        self._read_markup: set[bytes] = set()
+        self._work = MAX_MESSAGE_WORK
         groups = {}
         targets = {}
         for number, (source, target) in enumerate(self._replacements.items()):
@@ -740,11 +828,41 @@ class Scrubber:
             return True
         return bool(self._tagged_text and self._tagged_text.search(lowered))
 
+    def _spend(self, amount: int) -> None:
+        if amount > self._work:
+            raise _TooLarge()
+        self._work -= amount
+
     def _found_markup(self, value: str) -> bool:
-        unescaped = _unescape(value)
-        stripped = _unescape(without_tags(value))
-        views = (unescaped, stripped, unquote(unescaped), unescaped.translate(_INVISIBLE), stripped.translate(_INVISIBLE))
-        return any(self._found_text(view) for view in views)
+        return self._markup_found(value.encode("utf-8", "replace"))
+
+    def _found_markup_bytes(self, content: bytes) -> bool:
+        digest = hashlib.sha256(content).digest()
+        if digest in self._read_markup:
+            return False
+        self._spend(content.count(b"<") * TAG_WORK + content.count(b"=") * EQUAL_WORK + content.count(b"&") * ENTITY_WORK + content.count(b"%") * PERCENT_WORK)
+        if self._markup_found(content, self._spend):
+            return True
+        self._read_markup.add(digest)
+        return False
+
+    def _markup_found(self, content: bytes, spend=None) -> bool:
+        if self._found_windows(content, True, spend):
+            return True
+        stripped = _without_tags(content)
+        return len(stripped) < len(content) and self._found_windows(stripped, False, spend)
+
+    def _found_windows(self, content: bytes, quoted: bool, spend) -> bool:
+        seen = bare = ""
+        for view in _unescaped_windows(content, spend):
+            seen += view
+            bare += _INVISIBLES.sub("", view)
+            if self._found_text(seen) or (bare != seen and self._found_text(bare)):
+                return True
+            if quoted and "%" in seen and self._found_text(unquote(seen)):
+                return True
+            seen, bare = seen[-MARKUP_OVERLAP:], bare[-MARKUP_OVERLAP:]
+        return False
 
     def html(self, value: str) -> tuple[str, str]:
         scrubbed = self.text(value)
@@ -766,6 +884,7 @@ class Scrubber:
         budget[0] -= len(value)
         if budget[0] < 0:
             raise _TooLarge()
+        self._spend((value.count(b"=\n") + value.count(b"=\r")) * SOFT_BREAK_WORK)
         if self._found_bytes(value) or any(self._found_bytes(view) for view in _unfolded(value)):
             return True
         if _opaque(value, whole):
@@ -793,7 +912,7 @@ class Scrubber:
                 return found
         if _prefixed_zip(value) and self._inspect_zip(value, budget, depth):
             return True
-        if any(self._inspect(data, budget, depth + 1, whole=False) for data in _text_decoded(value)):
+        if any(self._inspect(data, budget, depth + 1, whole=False) for data in _text_decoded(value, budget)):
             return True
         return self._inspect_encoded(value, budget, depth)
 
@@ -809,6 +928,7 @@ class Scrubber:
             members += 1
             if members > MAX_ARCHIVE_ENTRIES:
                 raise _TooLarge()
+            self._spend(MEMBER_WORK)
             stream = opener()
             pending = b""
             full = False
@@ -866,23 +986,38 @@ class Scrubber:
         text = value.replace(b"\x00", b"") if b"\x00" in value[:4096] else value
         short = []
         for match in _ENCODED_RUN.finditer(text):
-            run = _ENCODED_SEPARATOR.sub(b"", match.group(0)).translate(_URL_SAFE_ALPHABET)
-            for chunk in _ENCODED_PADDING.split(run):
+            run = match.group(0)
+            if b"\\" in run or b"<" in run:
+                run = _ENCODED_SEPARATOR.sub(b"", run)
+            run = run.translate(_URL_SAFE_ALPHABET, _SEPARATOR_BYTES)
+            chunks = _ENCODED_PADDING.split(run)
+            del run
+            chunks.reverse()
+            while chunks:
+                chunk = chunks.pop()
                 if len(chunk) * 3 // 4 < self._shortest:
                     continue
                 budget[0] -= ENCODED_RUN_COST
                 if budget[0] < 0:
                     raise _TooLarge()
-                if any(self._found_bytes(_decoded(chunk[shift:])) for shift in (1, 2, 3)):
+                if any(self._found_bytes(_decoded_run(memoryview(chunk)[shift:])) for shift in (1, 2, 3)):
                     return True
-                data = _decoded(chunk)
+                data = _decoded_run(chunk)
+                del chunk
                 if len(data) < SHORT_DECODED_BYTES and not data.startswith(CONTAINER_MAGICS):
                     short.append(data)
                 elif self._inspect(data, budget, depth, whole=False):
                     return True
         return bool(short) and self._inspect(b"\x01".join(short), budget, depth, whole=False)
 
+    def _count_entries(self, value: bytes) -> None:
+        entries = _directory_entries(value)
+        if entries > MAX_ARCHIVE_ENTRIES:
+            raise _TooLarge()
+        self._spend(entries * ENTRY_WORK)
+
     def _inspect_zip(self, value: bytes, budget: list[int], depth: int) -> bool:
+        self._count_entries(value)
         try:
             with zipfile.ZipFile(io.BytesIO(value)) as archive:
                 entries = archive.infolist()
@@ -911,6 +1046,7 @@ class Scrubber:
                 for count, member in enumerate(archive, start=1):
                     if count > MAX_ARCHIVE_ENTRIES:
                         raise _TooLarge()
+                    self._spend(TAR_ENTRY_WORK)
                     if not member.isfile():
                         continue
                     if member.size > budget[0]:
@@ -931,6 +1067,7 @@ class Scrubber:
                 decoded.append(inflated)
         for candidate in sources + decoded[len(sources) - 1:]:
             pdf_text.charge(candidate, budget)
+            self._spend(candidate.count(b"\\") * ESCAPE_WORK)
             available = self._mapped[0]
             found = pdf_text.parse_cmap(candidate, budget, self._mapped)
             if found:
@@ -948,6 +1085,7 @@ class Scrubber:
 
     def _inspect_pdf(self, value: bytes, budget: list[int], depth: int) -> bool:
         pdf_text.charge(value, budget)
+        self._spend(value.count(b"\\") * ESCAPE_WORK)
         if self._found_bytes(_pdf_strings(value)):
             return True
         if _PDF_ENCRYPT.search(value):
@@ -982,13 +1120,23 @@ class Scrubber:
         return any(self._found_text(text) for text in pdf_text.readable(shown, list(cmaps.values()), budget))
 
     def _inspect_mime(self, value: bytes, budget: list[int], depth: int) -> bool | None:
+        lines = value.count(b"\n") + value.count(b"\r") - value.count(b"\r\n")
+        if lines > MAX_MIME_LINES or _HUGE_HEADER.search(value):
+            raise _TooLarge()
+        self._spend(lines * LINE_WORK)
         try:
             mime_service.check_structure(value)
         except mime_service.Unparseable:
             raise _TooLarge()
         try:
             parsed = message_from_bytes(value, policy=email_policy.default)
-            headers = [view for _, value in parsed.raw_items() for view in _header_views(value)]
+            fields = [field for _, field in parsed.raw_items()]
+            if any(len(field) > MAX_HEADER_BYTES for field in fields):
+                raise _TooLarge()
+            self._spend(len(fields) * HEADER_WORK + sum(field.count("=?") for field in fields) * WORD_WORK)
+            headers = [view for field in fields for view in _header_views(field)]
+        except _TooLarge:
+            raise
         except Exception:
             return None
         if any(self._found_text(header) for header in headers):
@@ -1059,42 +1207,75 @@ class Scrubber:
     def reveals(self, value: bytes) -> bool:
         return self.assess(value) is not None
 
-    def _rewrite_office(self, content: bytes) -> bytes | None:
+    @contextmanager
+    def _slot(self, size: int):
+        if size <= LIGHT_INSPECTED_BYTES:
+            with _light_inspection(), _memory(LIGHT_MEMORY_BYTES):
+                yield
+            return
+        HEAVY.enter(self._owner)
+        try:
+            with _memory(HEAVY_MEMORY_BYTES):
+                yield
+        finally:
+            HEAVY.leave(self._owner)
+
+    def _rewrite_office(self, content: bytes, budget: list[int]) -> bytes | None:
+        self._count_entries(content)
         try:
             with zipfile.ZipFile(io.BytesIO(content)) as source:
                 entries = source.infolist()
-                if len(entries) > MAX_ARCHIVE_ENTRIES or sum(info.file_size for info in entries) > MAX_INSPECTED_BYTES:
+                size = sum(info.file_size for info in entries)
+                if len(entries) > MAX_ARCHIVE_ENTRIES or size > min(MAX_INSPECTED_BYTES, budget[0]):
                     return None
-                output = io.BytesIO()
-                with zipfile.ZipFile(output, "w") as target:
-                    for info in entries:
-                        data = source.read(info)
-                        if info.filename.lower().endswith(OFFICE_PARTS):
-                            data = self.content(data)
-                            if self._markup_bytes_reveal(data):
-                                raise _Reveals()
-                        target.writestr(info, data)
+                budget[0] -= size
+                refund = size // 2
+                try:
+                    output = io.BytesIO()
+                    with self._slot(size), zipfile.ZipFile(output, "w") as target:
+                        for info in entries:
+                            data = source.read(info)
+                            if info.filename.lower().endswith(OFFICE_PARTS):
+                                data = self.content(data)
+                                if self._markup_bytes_reveal(data):
+                                    raise _Reveals()
+                            target.writestr(info, data)
+                    refund = size
+                finally:
+                    budget[0] += refund
                 return output.getvalue()
-        except (zipfile.BadZipFile, zipfile.LargeZipFile, zlib.error, RuntimeError, NotImplementedError, ValueError, OSError, EOFError):
+        except (zipfile.LargeZipFile, *_UNREADABLE_ENTRY):
             return None
 
     def _markup_bytes_reveal(self, content: bytes) -> bool:
         if not self._guarded or content[:SNIFF_BYTES].lstrip(b"\xef\xbb\xbf \t\r\n")[:1] != b"<":
             return False
-        return self._found_markup(content.decode("utf-8", "replace"))
+        return self._found_markup_bytes(content)
 
     def _markup_reveals(self, filename: str, content: bytes, content_type: str) -> bool:
         if not self._guarded or not (is_html(filename, content_type) or content[:SNIFF_BYTES].lstrip()[:1] == b"<"):
             return False
         if b"&" not in content and b"<" not in content and b"%" not in content:
             return False
-        return self._found_markup(content.decode("utf-8", "replace"))
+        with self._slot(len(content)):
+            return self._found_markup_bytes(content)
 
     def _readable_card(self, content: bytes) -> bytes:
         unfolded = _FOLDING.sub(b"", content)
         return unfolded if len(unfolded) < len(content) and self._found_bytes(unfolded) and not self._found_bytes(content) else content
 
     def screen(self, item: tuple[str, bytes, str], index: int, budget: list[int] | None = None) -> tuple[tuple[str, bytes, str] | None, str | None]:
+        try:
+            return self._screen(item, index, message_budget() if budget is None else budget)
+        except Busy:
+            raise
+        except _TooLarge:
+            return None, UNVERIFIABLE
+        except Exception as exc:
+            logger.error("Pièce jointe non inspectée : %s", type(exc).__name__)
+            return None, UNVERIFIABLE
+
+    def _screen(self, item: tuple[str, bytes, str], index: int, budget: list[int]) -> tuple[tuple[str, bytes, str] | None, str | None]:
         filename, content, content_type = item
         name = safe_filename(self.text(filename), mime_service.fallback_name(index, content_type))
         if is_signature(filename, content, content_type):
@@ -1107,7 +1288,7 @@ class Scrubber:
             content = self.content(content)
         elif is_office(filename, content):
             try:
-                content = self._rewrite_office(content)
+                content = self._rewrite_office(content, budget)
             except _Reveals:
                 return None, REVEALS
         if content is None:
