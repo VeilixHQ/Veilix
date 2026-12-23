@@ -388,10 +388,11 @@ export async function setDeviceMode(mode: DeviceMode): Promise<void> {
 
 
 const MODE_SETTLE_STEP_MS = 50
-const MODE_SETTLE_STEPS = 20
+const MODE_SETTLE_MS = 400
 
 async function sharedModeConfirmed(): Promise<boolean> {
-  for (let step = 0; step < MODE_SETTLE_STEPS; step += 1) {
+  const deadline = Date.now() + MODE_SETTLE_MS
+  while (Date.now() < deadline) {
     if (getDeviceMode() !== 'shared') return false
     await new Promise(resolve => setTimeout(resolve, MODE_SETTLE_STEP_MS))
   }
