@@ -116,6 +116,8 @@ TAR_MAGIC = b"ustar"
 _FOLDING = re.compile(rb"\r?\n[ \t]")
 _ANY_FOLDING = re.compile(rb"(?:\r\n|\n|\r)[ \t]")
 _SOFT_BREAK = re.compile(rb"=[ \t]*+(?:\r\n|\n|\r)(?:[ \t](?=[^\r\n]))?")
+_QP_CODE = re.compile(rb"=(?:[2-7][0-9A-Fa-f])")
+_RTF_CODE = re.compile(rb"\\'([0-9A-Fa-f]{2})")
 _HEADER_COMMENT = re.compile(r"\([^()]*+\)")
 _HEADER_FILLING = re.compile(r"[\s\"\\]++")
 _BLOCK_END = re.compile(r"(?i)<br\s*+/?>|</(p|div|li|tr|h[1-6]|blockquote)>")
@@ -404,8 +406,10 @@ def _unfolded(value: bytes):
         text = window.replace(b"\x00", b"") if b"\x00" in window[:4096] else window
         if _ANY_FOLDING.search(text):
             yield _ANY_FOLDING.sub(b"", text)
-        if b"=" in text and _SOFT_BREAK.search(text):
+        if b"=" in text and (_SOFT_BREAK.search(text) or _QP_CODE.search(text)):
             yield binascii.a2b_qp(_ANY_FOLDING.sub(b"", _SOFT_BREAK.sub(b"", text)))
+        if b"\\'" in text and _RTF_CODE.search(text):
+            yield _RTF_CODE.sub(lambda match: bytes([int(match.group(1), 16)]), _ANY_FOLDING.sub(b"", text))
 
 
 def _header_word(match: re.Match) -> str:
