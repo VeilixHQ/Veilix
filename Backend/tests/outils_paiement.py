@@ -35,6 +35,9 @@ class FauxStripe:
     encombres: set[str] = field(default_factory=set)
     motif_refus: str = "charge_disputed"
     statut_remboursement: str = "succeeded"
+    banque: str = "accepte"
+    avoir: int = 0
+    intentions: dict[str, dict] = field(default_factory=dict)
     prix: dict[str, dict] = field(default_factory=lambda: {
         PRIX["pro_mensuel"]: {"id": PRIX["pro_mensuel"], "unit_amount": 450, "currency": "eur", "recurring": {"interval": "month", "interval_count": 1}, "active": True},
         PRIX["pro_annuel"]: {"id": PRIX["pro_annuel"], "unit_amount": 3600, "currency": "eur", "recurring": {"interval": "year", "interval_count": 1}, "active": True},
@@ -113,6 +116,10 @@ class FauxStripe:
                 if f.get("payment_intent") and f["status"] == "paid" and intention in (None, f["payment_intent"]) and facture in (None, f["id"])
             ]
             return httpx.Response(200, json={"object": "list", "data": trouves, "has_more": False})
+        if chemin == "invoices/create_preview":
+            return httpx.Response(200, json=self.apercu(dict(data or {})))
+        if chemin.startswith("payment_intents/"):
+            return httpx.Response(200, json=self.intentions[chemin.split("/", 1)[1]])
         if chemin.startswith("invoices/"):
             _, identifiant, *action = chemin.split("/")
             facture = self.factures.get(identifiant)
@@ -123,6 +130,8 @@ class FauxStripe:
                 if facture["status"] != depart:
                     return httpx.Response(400, json={"error": {"code": "invoice_not_editable"}})
                 facture["status"] = arrivee
+                if arrivee == "void":
+                    self.abonnements[facture["subscription"]].pop("pending_update", None)
             return httpx.Response(200, json=presenter_facture(facture))
         if chemin == "refunds" and method == "GET":
             trouves = [r for r in self.remboursements if r.get("payment_intent") == filtres.get("payment_intent")]
@@ -130,7 +139,7 @@ class FauxStripe:
         if chemin == "refunds" and method == "POST":
             if dict(data or {}).get("payment_intent") in self.refus:
                 return httpx.Response(400, json={"error": {"code": self.motif_refus}})
-            remboursement = {"id": f"re_{len(self.remboursements) + 1}", "status": self.statut_remboursement, **dict(data or {}), "idempotence": (headers or {}).get("Idempotency-Key")}
+            remboursement = {"id": f"re_{len(self.remboursements) + 1}", "status": self.statut_remboursement, **dict(data or {}), "created": int(time.time()), "idempotence": (headers or {}).get("Idempotency-Key")}
             self.remboursements.append(remboursement)
             return httpx.Response(200, json=remboursement)
         if chemin == "subscriptions":
@@ -143,9 +152,80 @@ class FauxStripe:
             if method == "DELETE":
                 abonnement["status"] = "canceled"
             if method == "POST":
-                abonnement["metadata"] |= {nom[9:-1]: valeur for nom, valeur in (data or {}).items() if nom.startswith("metadata[")}
+                self.modifier(abonnement, dict(data or {}))
             return httpx.Response(200, json=abonnement)
         return httpx.Response(400, json={"error": {"message": "chemin inconnu"}})
+
+    def _solde(self, abonnement, prix, essai_fini):
+        plein = self.prix[prix]["unit_amount"]
+        if abonnement["status"] == "trialing":
+            return (plein, 0) if essai_fini else (0, 0)
+        return plein, self.avoir
+
+    def apercu(self, demande):
+        abonnement = self.abonnements[demande["subscription"]]
+        prix = demande["subscription_details[items][0][price]"]
+        essai_fini = demande.get("subscription_details[trial_end]") == "now"
+        plein, avoir = self._solde(abonnement, prix, essai_fini)
+        if abonnement.get("cancel_at") and demande.get("subscription_details[cancel_at_period_end]") != "false":
+            plein //= 2
+        fin = int(time.time()) + 365 * 86400 if plein else abonnement["items"]["data"][0]["current_period_end"]
+        lignes = [{"amount": plein, "period": {"end": fin}, "pricing": {"price_details": {"price": prix}}}]
+        if avoir:
+            lignes.insert(0, {"amount": -avoir, "period": {"end": fin - 86400}, "pricing": {"price_details": {"price": abonnement["items"]["data"][0]["price"]["id"]}}})
+        return {"amount_due": plein - avoir, "currency": "eur", "lines": {"data": lignes}}
+
+    def modifier(self, abonnement, demande):
+        abonnement["metadata"] |= {nom[9:-1]: valeur for nom, valeur in demande.items() if nom.startswith("metadata[")}
+        prix = demande.get("items[0][price]")
+        if prix is None:
+            return
+        article = abonnement["items"]["data"][0]
+        assert demande["items[0][id]"] == article["id"]
+        if demande["proration_behavior"] == "none":
+            article["price"] = {"id": prix}
+            abonnement |= {"cancel_at_period_end": False, "cancel_at": None}
+            return
+        assert demande["payment_behavior"] == "pending_if_incomplete"
+        plein, avoir = self._solde(abonnement, prix, demande.get("trial_end") == "now")
+        identifiant = self.facture_payee(abonnement["id"], montant=plein - avoir, intention=f"pi_passage_{len(self.factures)}", prix=prix)
+        facture = self.factures[identifiant]
+        lignes = [{"amount": plein, "pricing": {"price_details": {"price": prix}}}]
+        if avoir:
+            origine = max((f for f in self.factures.values() if f["subscription"] == abonnement["id"] and f["id"] != identifiant and f["status"] != "void"), key=lambda f: f.get("created", 0))
+            provenance = {"proration_details": {"credited_items": {"invoice": origine["id"]}}}
+            lignes.insert(0, {"amount": -avoir, "pricing": {"price_details": {"price": article["price"]["id"]}}, "parent": {"type": "subscription_item_details", "subscription_item_details": provenance}})
+        facture |= {"billing_reason": "subscription_update", "created": int(time.time()), "lines": {"data": lignes}}
+        if self.banque != "accepte" and plein:
+            intention = facture["payment_intent"]
+            etat = {"verifie": "requires_action", "refuse": "requires_payment_method"}[self.banque]
+            self.intentions[intention] = {"id": intention, "status": etat}
+            facture |= {"status": "open", "amount_paid": 0, "confirmation_secret": {"type": "payment_intent", "client_secret": f"{intention}_secret_test"}}
+            abonnement["pending_update"] = {"expires_at": int(time.time()) + 82800}
+            abonnement["latest_invoice"] = presenter_facture(facture)
+            return
+        self.appliquer_passage(abonnement["id"])
+
+    def appliquer_passage(self, identifiant):
+        abonnement = self.abonnements[identifiant]
+        facture = self.factures[abonnement["latest_invoice"]["id"] if isinstance(abonnement["latest_invoice"], dict) else abonnement["latest_invoice"]]
+        if facture["status"] == "open":
+            facture |= {"status": "paid", "amount_paid": sum(ligne["amount"] for ligne in facture["lines"]["data"])}
+        article = abonnement["items"]["data"][0]
+        article["price"] = {"id": PRIX["pack"]}
+        abonnement.pop("pending_update", None)
+        abonnement |= {"cancel_at_period_end": False, "cancel_at": None}
+        abonnement["latest_invoice"] = facture["id"]
+        if facture["amount_paid"]:
+            abonnement["status"] = "active"
+            article["current_period_end"] = int(time.time()) + 365 * 86400
+
+    def renouveler(self, identifiant):
+        abonnement = self.abonnements[identifiant]
+        article = abonnement["items"]["data"][0]
+        article["current_period_end"] += 365 * 86400
+        abonnement["status"] = "active"
+        return self.facture_payee(identifiant, montant=self.prix[article["price"]["id"]]["unit_amount"], intention=f"pi_renouvellement_{len(self.factures)}")
 
     def abonnement(self, identifiant, client, prix, statut="trialing", fin=None):
         self.abonnements[identifiant] = {
@@ -153,7 +233,7 @@ class FauxStripe:
             "customer": client,
             "status": statut,
             "metadata": {},
-            "items": {"data": [{"price": {"id": prix}, "current_period_end": fin or int(time.time()) + 14 * 86400}]},
+            "items": {"data": [{"id": f"si_{identifiant}", "price": {"id": prix}, "current_period_end": fin or int(time.time()) + 14 * 86400}]},
         }
         if statut == "active":
             facture = f"in_auto_{identifiant}"

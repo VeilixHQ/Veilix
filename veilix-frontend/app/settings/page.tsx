@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { DeviceMode, getDeviceMode, getIdentity, onDeviceModeChange, onIdentityChange, sessionHeld, setDeviceMode } from '@/lib/crypto'
 import { clearCopiedSecretBeforeReload } from '@/lib/clipboard'
 import { isNetworkFailure, retryLater } from '@/lib/retry'
-import { Account, ApiError, BillingStatus, billing, exportAccount, getAccount } from '@/lib/api'
+import { Account, ApiError, BillingStatus, ChangementOffre, billing, exportAccount, getAccount } from '@/lib/api'
 import { SiteNav } from '@/components/landing/SiteNav'
 import { SiteFooter } from '@/components/landing/SiteFooter'
 import { Button, ButtonLink } from '@/components/Button'
@@ -75,6 +75,7 @@ export default function SettingsPage() {
   const [keyId, setKeyId] = useState<string | null>(null)
   const [account, setAccount] = useState<Account | null>(null)
   const [billingStatus, setBillingStatus] = useState<BillingStatus | null>(null)
+  const [changement, setChangement] = useState<ChangementOffre | null>(null)
   const [openingPortal, setOpeningPortal] = useState(false)
   usePageRestored(() => setOpeningPortal(false))
   const [exporting, setExporting] = useState(false)
@@ -106,7 +107,14 @@ export default function SettingsPage() {
         else if (isNetworkFailure(error) && attempt < 3 && alive) stopRetry = retryLater(() => loadAccount(attempt + 1), 3000 * (attempt + 1))
       })
       loadAccount(0)
-      billing.status().then(setBillingStatus).catch(() => {})
+      billing.status()
+        .then(status => {
+          if (!alive) return null
+          setBillingStatus(status)
+          return status.open && ACTIVE_STATUSES.includes(status.subscription_status ?? '') ? billing.changement() : null
+        })
+        .then(lu => { if (alive && lu) setChangement(lu) })
+        .catch(() => {})
     })
     return () => {
       alive = false
@@ -214,6 +222,12 @@ export default function SettingsPage() {
 
   const plan = account?.plan ?? ''
   const subscribed = ACTIVE_STATUSES.includes(billingStatus?.subscription_status ?? '')
+  const changementTextes = APP[lang].changement
+  const changementLien = changement?.target && !changement.blocked ? (
+    <ButtonLink href="/paiement/offre" external variant={changement.target === 'pack' ? 'primary' : 'secondary'} size="md">
+      {changement.target === 'pack' ? changementTextes.toPack : changement.scheduled ? changementTextes.keepPack : changementTextes.toPro}
+    </ButtonLink>
+  ) : null
   const periodEnd = billingStatus?.period_end ? parseServerDate(billingStatus.period_end).toLocaleDateString(common.locale, { day: 'numeric', month: 'long', year: 'numeric' }) : null
 
   return (
@@ -311,7 +325,11 @@ export default function SettingsPage() {
                   <>
                     <P>{text.portalText}</P>
                     {subscribed && <P>{text.withdrawalText}<Link href="/retractation" className="ui-link">{text.withdrawalLink}</Link>.</P>}
-                    <Button variant="primary" size="md" action="external" progress loading={openingPortal} pendingLabel={text.openingStripe} onClick={handleManageSubscription}>{text.manage}</Button>
+                    {changement?.scheduled && changement.effective_on && <P>{(changement.resumes ? changementTextes.canceled : changementTextes.planned)(parseServerDate(`${changement.effective_on}T12:00:00`).toLocaleDateString(common.locale, { day: 'numeric', month: 'long', year: 'numeric' }))}</P>}
+                    <div className="set-actions">
+                    {changementLien}
+                    <Button variant={changement?.target === 'pack' ? 'secondary' : 'primary'} size="md" action="external" progress loading={openingPortal} pendingLabel={text.openingStripe} onClick={handleManageSubscription}>{text.manage}</Button>
+                    </div>
                   </>
                 ) : billingStatus?.open && !subscribed ? (
                   <ButtonLink href="/pricing" size="md">{text.choosePlan}</ButtonLink>

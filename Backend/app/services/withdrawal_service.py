@@ -37,6 +37,8 @@ class Contract:
     offer: str | None
     subscribed_on: date
     last_day: date
+    dues: tuple[tuple[dict, int], ...]
+    listed: frozenset[str]
     ended: bool
     handed_over: bool
 
@@ -93,7 +95,7 @@ def _require_open() -> None:
         raise HTTPException(status_code=503, detail=billing_service.CLOSED)
 
 
-def _contract(subscription_id: str | None) -> Contract | None:
+def _contract(subscription_id: str | None, now: datetime) -> Contract | None:
     if not subscription_id:
         return None
     subscription = billing_service.subscription(subscription_id)
@@ -101,29 +103,41 @@ def _contract(subscription_id: str | None) -> Contract | None:
         return None
     created = int(subscription.get("start_date") or subscription["created"])
     start = max(created, int(subscription.get("trial_end") or 0))
+    limit = last_day(_local_day(start))
+    invoices = billing_service.paid_invoices(subscription["id"])
+    dues = [(invoice, int(invoice["amount_paid"])) for invoice in invoices]
+    upgrade = billing_service.last_upgrade(invoices)
+    if upgrade is not None and paris(now).date() > limit:
+        created = billing_service.issued_at(upgrade)
+        limit = last_day(_local_day(created))
+        dues = billing_service.upgrade_dues(invoices, upgrade)
+    elif upgrade is not None:
+        limit = max(limit, last_day(_local_day(billing_service.issued_at(upgrade))))
     return Contract(
         subscription_id=subscription["id"],
         offer=billing_service.offer_of(subscription),
         subscribed_on=_local_day(created),
-        last_day=last_day(_local_day(start)),
+        last_day=limit,
+        dues=tuple(dues),
+        listed=frozenset(invoice["id"] for invoice in invoices),
         ended=subscription.get("status") in billing_service.ENDED_STATUSES,
         handed_over=(subscription.get("metadata") or {}).get(billing_service.WITHDRAWAL_MARK) == billing_service.HANDED_TO_SUPPORT,
     )
 
 
-def _payment(invoice: dict) -> Payment:
+def _payment(invoice: dict, due: int) -> Payment:
     balance = billing_service.balance_of(invoice)
     return Payment(
         invoice_id=invoice["id"],
         intent=balance.intent,
-        remaining=balance.remaining,
+        remaining=billing_service.still_due(invoice, due, balance),
         attempts=balance.attempts,
         currency=invoice.get("currency") or "eur",
     )
 
 
 def _payments(contract: Contract) -> list[Payment]:
-    return [_payment(invoice) for invoice in billing_service.paid_invoices(contract.subscription_id)]
+    return [_payment(invoice, due) for invoice, due in contract.dues]
 
 
 def _in_hand(contract: Contract, now: datetime) -> bool:
@@ -151,8 +165,9 @@ def state(db: Session, key: Key) -> dict:
     _require_open()
     subscription_id = key.stripe_subscription_id
     db.commit()
-    contract = _contract(subscription_id)
-    reason = _refusal(contract, billing_service._now())
+    now = billing_service._now()
+    contract = _contract(subscription_id, now)
+    reason = _refusal(contract, now)
     if contract is None or reason in ("none", "ended", "received"):
         return {"eligible": False, "reason": reason}
     payments = _payments(contract) if reason is None else []
@@ -167,9 +182,9 @@ def state(db: Session, key: Key) -> dict:
     }
 
 
-def _refund(invoice: dict, progress: Progress) -> None:
+def _refund(invoice: dict, due: int, progress: Progress) -> None:
     try:
-        payment = _payment(invoice)
+        payment = _payment(invoice, due)
         progress.currency = payment.currency
         if not payment.remaining:
             return
@@ -183,27 +198,28 @@ def _refund(invoice: dict, progress: Progress) -> None:
         progress.failed.append(invoice["id"])
 
 
-def _refund_all(contract: Contract, customer: str | None, invoices: list[dict], progress: Progress) -> None:
+def _refund_all(contract: Contract, customer: str | None, dues: list[tuple[dict, int]], progress: Progress) -> None:
     try:
         if billing_service.withdrawn_before(customer, contract.subscription_id):
             progress.repeated = True
-            progress.failed = [invoice["id"] for invoice in invoices if _payment(invoice).remaining]
+            progress.failed = [invoice["id"] for invoice, due in dues if _payment(invoice, due).remaining]
             return
         billing_service.mark_withdrawn(contract.subscription_id)
     except HTTPException:
-        progress.failed = [invoice["id"] for invoice in invoices]
+        progress.failed = [invoice["id"] for invoice, _ in dues]
         return
-    for invoice in invoices:
-        _refund(invoice, progress)
+    for invoice, due in dues:
+        _refund(invoice, due, progress)
 
 
 def _end(contract: Contract, key_id: int, customer: str | None, progress: Progress) -> None:
     billing_service._cancel(contract.subscription_id)
     progress.canceled = True
     billing_service.forget_prepared(key_id)
-    invoices = billing_service.paid_invoices(contract.subscription_id)
-    if invoices:
-        _refund_all(contract, customer, invoices, progress)
+    late = [(invoice, int(invoice["amount_paid"])) for invoice in billing_service.paid_invoices(contract.subscription_id) if invoice["id"] not in contract.listed]
+    dues = [*contract.dues, *late]
+    if dues:
+        _refund_all(contract, customer, dues, progress)
 
 
 def _refresh(db: Session, key: Key, subscription_id: str) -> None:
@@ -252,7 +268,7 @@ def withdraw(db: Session, key: Key, name: str, email: str) -> dict:
     progress = Progress()
     complete = False
     try:
-        contract = _contract(subscription_id)
+        contract = _contract(subscription_id, now)
         reason = _refusal(contract, now)
         if reason:
             raise HTTPException(status_code=409, detail=REFUSALS.get(reason, NOTHING))

@@ -10,7 +10,7 @@ export const FAQS: Record<'fr' | 'en', { q: string; a: string }[]> = {
     },
     {
       q: 'Quelle différence entre le plan Pro et le Pack de lancement\u00a0?',
-      a: "Le Pro couvre l’usage courant\u00a0: 100 alias actifs, les alias désactivés ne comptent pas, et 3 boîtes de réception. Le Pack ajoute les alias illimités, 10 boîtes de réception, le chiffrement PGP, l’API, le signalement des expéditeurs inhabituels, les domaines personnalisés (jusqu’à 3) et le catch-all.\nLe Pack coûte 49 € par an, et ce prix ne change pas tant que votre abonnement reste actif. Il est limité à 100 exemplaires, ceux offerts aux testeurs de la bêta privée compris\u00a0: ensuite, seul le Pro reste proposé.",
+      a: "Le Pro couvre l’usage courant\u00a0: 100 alias actifs, les alias désactivés ne comptent pas, et 3 boîtes de réception. Le Pack ajoute les alias illimités, 10 boîtes de réception, le chiffrement PGP, l’API, le signalement des expéditeurs inhabituels, les domaines personnalisés (jusqu’à 3) et le catch-all.\nLe Pack coûte 49 € par an, et ce prix ne change pas tant que votre abonnement reste actif. Il est limité à 100 exemplaires, ceux offerts aux testeurs de la bêta privée compris\u00a0: ensuite, seul le Pro reste proposé. Vous pouvez passer de l’un à l’autre depuis vos paramètres.",
     },
     {
       q: 'Pourquoi Veilix est-il payant\u00a0?',
@@ -32,7 +32,7 @@ export const FAQS: Record<'fr' | 'en', { q: string; a: string }[]> = {
     },
     {
       q: 'What is the difference between Pro and the Launch pack?',
-      a: 'Pro covers everyday use: 100 active aliases, disabled aliases do not count, and 3 inboxes. The Launch pack adds unlimited aliases, 10 inboxes, PGP encryption, the API, unusual sender flags, custom domains (up to 3) and catch-all.\nThe Launch pack costs €49 per year, and this price does not change as long as your subscription stays active. It is limited to 100 copies, including those given to private beta testers: after that, only Pro remains available.',
+      a: 'Pro covers everyday use: 100 active aliases, disabled aliases do not count, and 3 inboxes. The Launch pack adds unlimited aliases, 10 inboxes, PGP encryption, the API, unusual sender flags, custom domains (up to 3) and catch-all.\nThe Launch pack costs €49 per year, and this price does not change as long as your subscription stays active. It is limited to 100 copies, including those given to private beta testers: after that, only Pro remains available. You can switch from one to the other from your settings.',
     },
     {
       q: 'Why is Veilix paid?',
