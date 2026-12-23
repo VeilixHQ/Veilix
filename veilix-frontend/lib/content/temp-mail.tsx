@@ -11,12 +11,12 @@ const fr: GuideContent = {
   title: 'Temp mail\u00a0: les services d’email temporaire comparés, et quand préférer un alias',
   description: 'Temp mail, tempmail, 10 minute mail\u00a0: comment fonctionne un email temporaire, les services connus, leurs vraies limites, et la solution pour garder une adresse.',
   published: '2026-11-28',
-  updated: '2026-11-28',
+  updated: '2026-12-23',
   breadcrumb: 'Temp mail',
   schemaBreadcrumb: 'Temp mail',
   heading: <>Temp mail&nbsp;: les services d’email temporaire comparés, et quand préférer un alias</>,
   intro: <p className="lead">Un temp mail (on dit aussi tempmail, temporary mail, email temporaire ou 10 minute mail) est une adresse créée en un clic pour recevoir un message sans donner la vôtre. C’est parfait pour un code ou un lien de confirmation. C’est risqué pour tout compte que vous comptez garder.</p>,
-  updatedLabel: 'Mis à jour le 28 novembre 2026',
+  updatedLabel: 'Mis à jour le 23 décembre 2026',
   sections: [
     {
       id: 'fonctionnement',
@@ -37,9 +37,9 @@ const fr: GuideContent = {
             lang="fr"
             head={['Service', 'Durée de vie', 'Accès à la boîte', 'À savoir']}
             rows={[
-              ['YOPmail', 'Messages conservés 8 jours', 'Sans mot de passe\u00a0: toute personne qui connaît le nom de la boîte peut la lire', 'Service français très utilisé, donc domaine souvent refusé par les sites'],
-              ['10 Minute Mail', 'Adresse valable 10 minutes, prolongeable', 'Depuis la page du service, sans compte', 'Réception seule\u00a0: impossible de répondre'],
-              ['Guerrilla Mail', 'Messages effacés au bout d’une heure', 'Depuis la page du service, sans compte', 'Permet aussi d’envoyer des messages'],
+              ['YOPmail', 'Messages conservés 8 jours, la boîte n’expire pas', 'Sans mot de passe\u00a0: toute personne qui connaît le nom de la boîte peut la lire', 'Réponse possible aux messages reçus. Très connu, donc domaine souvent refusé par les sites'],
+              ['10 Minute Mail', 'Adresse valable 10 minutes, prolongeable', 'Depuis la page du service, sans compte', 'Conçu pour recevoir un message, pas pour échanger'],
+              ['Guerrilla Mail', 'Messages effacés au bout d’une heure, l’adresse n’expire pas', 'Depuis la page du service, sans compte', 'Propose aussi de composer un message'],
             ]}
           />
           <p>Ces services remplissent bien leur rôle&nbsp;: recevoir un message rapidement, sans laisser votre adresse. Leurs conditions évoluent, vérifiez-les sur leur site avant de vous en servir pour quelque chose d’important.</p>
@@ -68,7 +68,7 @@ const fr: GuideContent = {
             <li><strong>Compte impossible à récupérer</strong>&nbsp;: une fois l’adresse expirée, la récupération du compte part dans le vide.</li>
             <li><strong>Messages perdus</strong>&nbsp;: une facture, une confirmation de commande ou une alerte de sécurité arrivée trop tard n’est jamais lue.</li>
             <li><strong>Adresse refusée</strong>&nbsp;: de nombreux sites bloquent les domaines d’email temporaire connus.</li>
-            <li><strong>Pas de réponse possible</strong>&nbsp;: la plupart des services ne permettent pas de répondre, ou seulement depuis une adresse partagée.</li>
+            <li><strong>Réponse limitée</strong>&nbsp;: selon le service, vous ne pouvez pas répondre, ou seulement depuis une adresse que d’autres peuvent utiliser.</li>
           </ul>
           <div className="note">
             <p>Ne recevez jamais sur un temp mail un code de connexion, un document d’identité, une facture ou un message de votre banque.</p>
@@ -88,8 +88,8 @@ const fr: GuideContent = {
             ['Qui lit les messages', 'Parfois toute personne qui connaît l’adresse', 'Vous seul, dans votre propre boîte'],
             ['Votre adresse est cachée', 'Oui', 'Oui'],
             ['Répondre', 'Rarement', 'Oui, depuis l’alias'],
-            ['Récupérer le compte plus tard', 'Impossible après expiration', 'Oui'],
-            ['Couper les messages', 'L’adresse expire seule', 'Désactivation en un clic'],
+            ['Récupérer le compte plus tard', 'Incertain\u00a0: adresse expirée ou lisible par d’autres', 'Oui'],
+            ['Couper les messages', 'Selon le service', 'Désactivation en un clic'],
             ['Prix', 'Gratuit', '4,50 € par mois ou 36 € par an'],
           ]}
         />
@@ -122,10 +122,10 @@ const fr: GuideContent = {
   ],
   sourcesTitle: 'Sources',
   sources: [
-    { href: 'https://www.journaldugeek.com/telecharger/communication-et-mobiles/messagerie-instantanee-webmail/yopmail.html', rel: 'nofollow noopener', label: <>YOPmail&nbsp;: conservation des messages pendant 8 jours</>, by: 'Journal du Geek' },
+    { href: 'https://yopmail.com/fr/faq', rel: 'nofollow noopener', label: <>YOPmail&nbsp;: messages gardés 8 jours, boîte sans expiration, réponse possible</>, by: 'page publiée par le service' },
     { href: 'https://www.clubic.com/telecharger-fiche443916-yopmail.html', rel: 'nofollow noopener', label: <>YOPmail&nbsp;: boîtes consultables sans identifiant ni mot de passe</>, by: 'Clubic' },
-    { href: 'https://10minutemail.com/compare/10minutemail-vs-guerrillamail', rel: 'nofollow noopener', label: <>10 Minute Mail&nbsp;: durée de 10 minutes prolongeable, réception seule</>, by: 'page publiée par le service' },
-    { href: 'https://www.techradar.com/reviews/guerrilla-mail-secure-email', rel: 'nofollow noopener', label: <>Guerrilla Mail&nbsp;: test du service</>, by: 'TechRadar' },
+    { href: 'https://10minutemail.com/compare/10minutemail-vs-guerrillamail', rel: 'nofollow noopener', label: <>10 Minute Mail&nbsp;: durée de 10 minutes prolongeable</>, by: 'page publiée par le service' },
+    { href: 'https://www.guerrillamail.com/about', rel: 'nofollow noopener', label: <>Guerrilla Mail&nbsp;: messages gardés une heure, adresses sans expiration</>, by: 'page publiée par le service, en anglais' },
   ],
 }
 
@@ -135,12 +135,12 @@ const english: GuideContent = {
   title: 'Temp mail: temporary email services compared, and when an alias is the better choice',
   description: 'Temp mail, tempmail, 10 minute mail: how a temporary email works, the best-known services, their real limits, and how to keep an address for good.',
   published: '2026-11-28',
-  updated: '2026-11-28',
+  updated: '2026-12-23',
   breadcrumb: 'Temp mail',
   schemaBreadcrumb: 'Temp mail',
   heading: 'Temp mail: temporary email services compared, and when an alias is the better choice',
   intro: <p className="lead">A temp mail (also called tempmail, temporary mail, temporary email or 10 minute mail) is an address created in one click to receive a message without giving out yours. It is perfect for a code or a confirmation link. It is risky for any account you intend to keep.</p>,
-  updatedLabel: 'Updated 28 November 2026',
+  updatedLabel: 'Updated 23 December 2026',
   sections: [
     {
       id: 'fonctionnement',
@@ -161,9 +161,9 @@ const english: GuideContent = {
             lang="en"
             head={['Service', 'Lifespan', 'Inbox access', 'Good to know']}
             rows={[
-              ['YOPmail', 'Messages kept for 8 days', 'No password: anyone who knows the inbox name can read it', 'A widely used French service, so its domain is often rejected by sites'],
-              ['10 Minute Mail', 'Address valid for 10 minutes, can be extended', 'From the service’s page, no account', 'Receive only: you cannot reply'],
-              ['Guerrilla Mail', 'Messages deleted after one hour', 'From the service’s page, no account', 'Also lets you send messages'],
+              ['YOPmail', 'Messages kept for 8 days, the inbox does not expire', 'No password: anyone who knows the inbox name can read it', 'You can reply to messages received. Very well known, so its domain is often rejected by sites'],
+              ['10 Minute Mail', 'Address valid for 10 minutes, can be extended', 'From the service’s page, no account', 'Made to receive a message, not to hold a conversation'],
+              ['Guerrilla Mail', 'Messages deleted after one hour, the address does not expire', 'From the service’s page, no account', 'Also offers to compose a message'],
             ]}
           />
           <p>These services do their job well: receiving a message quickly, without giving out your address. Their terms change, so check them on their site before using them for anything important.</p>
@@ -192,7 +192,7 @@ const english: GuideContent = {
             <li><strong>An account you cannot recover</strong>: once the address has expired, account recovery goes nowhere.</li>
             <li><strong>Lost messages</strong>: an invoice, an order confirmation or a security alert that arrives too late is never read.</li>
             <li><strong>Rejected address</strong>: many sites block known temporary email domains.</li>
-            <li><strong>No way to reply</strong>: most services do not let you reply, or only from a shared address.</li>
+            <li><strong>Limited replies</strong>: depending on the service, you cannot reply, or only from an address other people can use.</li>
           </ul>
           <div className="note">
             <p>Never receive a login code, an identity document, an invoice or a message from your bank on a temp mail.</p>
@@ -212,8 +212,8 @@ const english: GuideContent = {
             ['Who reads the messages', 'Sometimes anyone who knows the address', 'Only you, in your own inbox'],
             ['Your address is hidden', 'Yes', 'Yes'],
             ['Replying', 'Rarely', 'Yes, from the alias'],
-            ['Recovering the account later', 'Impossible after expiry', 'Yes'],
-            ['Stopping messages', 'The address expires on its own', 'Switched off in one click'],
+            ['Recovering the account later', 'Uncertain: address expired or readable by others', 'Yes'],
+            ['Stopping messages', 'Depends on the service', 'Switched off in one click'],
             ['Price', 'Free', '€4.50 per month or €36 per year'],
           ]}
         />
@@ -246,10 +246,10 @@ const english: GuideContent = {
   ],
   sourcesTitle: 'Sources',
   sources: [
-    { href: 'https://www.journaldugeek.com/telecharger/communication-et-mobiles/messagerie-instantanee-webmail/yopmail.html', rel: 'nofollow noopener', label: 'YOPmail: messages kept for 8 days', by: 'Journal du Geek, in French' },
+    { href: 'https://yopmail.com/fr/faq', rel: 'nofollow noopener', label: 'YOPmail: messages kept for 8 days, inbox with no expiry, replies possible', by: 'page published by the service, in French' },
     { href: 'https://www.clubic.com/telecharger-fiche443916-yopmail.html', rel: 'nofollow noopener', label: 'YOPmail: inboxes readable without a username or password', by: 'Clubic, in French' },
-    { href: 'https://10minutemail.com/compare/10minutemail-vs-guerrillamail', rel: 'nofollow noopener', label: '10 Minute Mail: 10 minutes, can be extended, receive only', by: 'page published by the service' },
-    { href: 'https://www.techradar.com/reviews/guerrilla-mail-secure-email', rel: 'nofollow noopener', label: 'Guerrilla Mail: review of the service', by: 'TechRadar' },
+    { href: 'https://10minutemail.com/compare/10minutemail-vs-guerrillamail', rel: 'nofollow noopener', label: '10 Minute Mail: 10 minutes, can be extended', by: 'page published by the service' },
+    { href: 'https://www.guerrillamail.com/about', rel: 'nofollow noopener', label: 'Guerrilla Mail: messages kept for one hour, addresses with no expiry', by: 'page published by the service' },
   ],
 }
 

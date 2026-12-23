@@ -69,7 +69,7 @@ def _encrypts(flags) -> bool:
     return flags is not None and (flags.transport_encryption or flags.storage_encryption)
 
 
-def _valid_encryption_key(packets: list) -> bool:
+def _encryption_keys(packets: list) -> list[dict]:
     packet = _sequoia().packet
     keys = []
     for item in packets:
@@ -95,11 +95,28 @@ def _valid_encryption_key(packets: list) -> bool:
         created = item.signature_created
         if current["signed"] is None or (created is not None and created >= current["signed"]):
             current["signed"], current["flags"], current["validity"] = created, item.key_flags, item.key_validity_period
+    return [key for key in keys if _encrypts(key["flags"]) and not key["revoked"]]
+
+
+def _end(key: dict) -> datetime | None:
+    return None if key["validity"] is None else key["created"] + key["validity"]
+
+
+def _valid_encryption_key(packets: list) -> bool:
     now = datetime.now(timezone.utc)
-    return any(
-        _encrypts(key["flags"]) and not key["revoked"] and (key["validity"] is None or key["created"] + key["validity"] > now)
-        for key in keys
-    )
+    ends = [_end(key) for key in _encryption_keys(packets)]
+    return any(end is None or end > now for end in ends)
+
+
+def expiration(cert) -> datetime | None:
+    try:
+        ends = [_end(key) for key in _encryption_keys(list(_sequoia().packet.PacketPile.from_bytes(bytes(cert))))]
+    except Exception as exc:
+        logger.error("Lecture des sous-clés PGP impossible : %s", type(exc).__name__)
+        ends = []
+    last = None if not ends or None in ends else max(ends)
+    known = [end for end in (cert.expiration, last) if end is not None]
+    return min(known, default=None)
 
 
 def _stored_public_key(key: Key) -> str:
@@ -114,7 +131,7 @@ def describe(key: Key) -> dict:
         fingerprint = unseal(object_session(key), key.id, key.pgp_fingerprint, context=PGP_FINGERPRINT)
         cert = _sequoia().Cert.from_bytes(_stored_public_key(key).encode())
         user_ids = [str(uid.value) if hasattr(uid, "value") else str(uid) for uid in cert.user_ids]
-        expires_at = cert.expiration
+        expires_at = expiration(cert)
     except Exception as exc:
         logger.error("Lecture de la clé PGP impossible : %s", type(exc).__name__)
     return {

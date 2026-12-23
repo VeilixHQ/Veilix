@@ -23,7 +23,7 @@ async def lifespan(_: FastAPI):
     with SessionLocal() as db:
         revoke_removed_admins(db)
     scheduler.purge_once()
-    task = asyncio.create_task(scheduler.run_forever()) if BETA_SCHEDULER_ENABLED else None
+    tasks = [asyncio.create_task(work()) for work in (scheduler.run_forever, scheduler.contracts_forever)] if BETA_SCHEDULER_ENABLED else []
     receiver = await smtp_inbound.start() if smtp_inbound.enabled() else None
     purger = asyncio.create_task(scheduler.purge_forever())
     yield
@@ -33,7 +33,7 @@ async def lifespan(_: FastAPI):
     if receiver:
         receiver.close()
         await receiver.wait_closed()
-    if task:
+    for task in tasks:
         task.cancel()
         with suppress(asyncio.CancelledError):
             await task

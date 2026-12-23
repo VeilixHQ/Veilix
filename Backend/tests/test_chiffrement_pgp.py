@@ -330,14 +330,12 @@ def test_mise_en_pause_conserve_le_choix_de_l_objet(client, emails, paire):
 def test_avis_d_expiration_de_la_cle_pgp(client, emails, envois_mime, paire, monkeypatch, jours, attendu):
     from datetime import datetime, timedelta, timezone
 
-    from app.services import inbound_service, pgp_service
+    from app.services import pgp_service
 
     cle, alias = alias_pack(client, emails)
     client.put("/pgp", headers=entetes(cle), json={"public_key": paire[1]})
-    vraie = inbound_service._warn_pgp_expiry
     echeance = datetime.now(timezone.utc) + timedelta(days=jours)
-    cert = type("Cert", (), {"expiration": echeance})()
-    monkeypatch.setattr(inbound_service, "_warn_pgp_expiry", lambda db, key, _, destination: vraie(db, key, cert, destination))
+    monkeypatch.setattr(pgp_service, "expiration", lambda cert: echeance)
     recevoir(client, alias["alias_email"])
     recevoir(client, alias["alias_email"])
     sujets = [envoi["subject"] for envoi in emails]

@@ -416,7 +416,7 @@ def _notice_due(db: Session, key: Key, column, days: int) -> bool:
 
 
 def _warn_pgp_expiry(db: Session, key: Key, cert, destination: str) -> None:
-    expiration = cert.expiration
+    expiration = pgp_service.expiration(cert)
     if expiration is None or expiration > datetime.now(timezone.utc) + timedelta(days=PGP_EXPIRY_NOTICE_DAYS):
         return
     if not _notice_due(db, key, Key.pgp_expiry_notified_at, PGP_EXPIRY_NOTICE_DAYS):

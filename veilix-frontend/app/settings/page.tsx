@@ -1,6 +1,6 @@
 'use client'
-import { useRef, useState, useEffect, useSyncExternalStore } from 'react'
-import { useRouter } from 'next/navigation'
+import { Suspense, useCallback, useRef, useState, useEffect, useSyncExternalStore } from 'react'
+import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { DeviceMode, getDeviceMode, getIdentity, onDeviceModeChange, onIdentityChange, sessionHeld, setDeviceMode } from '@/lib/crypto'
 import { clearCopiedSecretBeforeReload } from '@/lib/clipboard'
@@ -44,6 +44,7 @@ const TABS: TabType[] = ['boites', 'securite', 'abonnement', 'donnees']
 const HELD_RECHECK_MS = 500
 
 const ACTIVE_STATUSES = ['trialing', 'active', 'past_due']
+const UNPAID_STATUSES = ['past_due', 'unpaid']
 
 function subscribeNothing() {
   return () => {}
@@ -62,6 +63,12 @@ function readTab(): TabType {
   return TABS.includes(value as TabType) ? (value as TabType) : 'boites'
 }
 
+function TabFollower({ onChange }: { onChange: () => void }) {
+  const requested = useSearchParams().get('onglet')
+  useEffect(onChange, [requested, onChange])
+  return null
+}
+
 export default function SettingsPage() {
   const router = useRouter()
   const { toast, showToast, hideToast } = useToast()
@@ -72,13 +79,15 @@ export default function SettingsPage() {
   const initialTab = useSyncExternalStore(subscribeNothing, readTab, () => 'boites' as TabType)
   const [chosenTab, setChosenTab] = useState<TabType | null>(null)
   const activeTab = chosenTab ?? initialTab
+  const followAddress = useCallback(() => setChosenTab(readTab()), [])
   const pageLifetime = useRef(new AbortController())
   const [keyId, setKeyId] = useState<string | null>(null)
   const [account, setAccount] = useState<Account | null>(null)
   const [billingStatus, setBillingStatus] = useState<BillingStatus | null>(null)
+  const [unpaid, setUnpaid] = useState(false)
   const [changement, setChangement] = useState<ChangementOffre | null>(null)
-  const [openingPortal, setOpeningPortal] = useState(false)
-  usePageRestored(() => setOpeningPortal(false))
+  const [openingPortal, setOpeningPortal] = useState<'manage' | 'cancel' | null>(null)
+  usePageRestored(() => setOpeningPortal(null))
   const [exporting, setExporting] = useState(false)
   const [device, setDevice] = useState<DeviceMode>('personal')
   const [showKey, setShowKey] = useState(false)
@@ -98,21 +107,28 @@ export default function SettingsPage() {
     getIdentity().then(id => {
       if (!alive) return
       if (!id) {
-        router.push('/access?mode=restore')
+        router.push(readTab() === 'abonnement' ? '/access?mode=restore&retour=abonnement' : '/access?mode=restore')
         return
       }
       setKeyId(id.keyId)
       setDevice(getDeviceMode())
+      const statusRequest = billing.status()
+      const keepUnpaid = async () => {
+        const status = await statusRequest.catch(() => null)
+        if (!alive) return
+        if (status?.can_manage && UNPAID_STATUSES.includes(status.subscription_status ?? '')) setUnpaid(true)
+        else router.push('/pricing?paiement=requis')
+      }
       const loadAccount = (attempt: number) => getAccount().then(setAccount).catch(error => {
-        if (error instanceof ApiError && error.status === 402) router.push('/pricing?paiement=requis')
+        if (error instanceof ApiError && error.status === 402) void keepUnpaid()
         else if (isNetworkFailure(error) && attempt < 3 && alive) stopRetry = retryLater(() => loadAccount(attempt + 1), 3000 * (attempt + 1))
       })
       loadAccount(0)
-      billing.status()
+      statusRequest
         .then(status => {
           if (!alive) return null
           setBillingStatus(status)
-          return status.open && ACTIVE_STATUSES.includes(status.subscription_status ?? '') ? billing.changement() : null
+          return status.open && [...ACTIVE_STATUSES, ...UNPAID_STATUSES].includes(status.subscription_status ?? '') ? billing.changement() : null
         })
         .then(lu => { if (alive && lu) setChangement(lu) })
         .catch(() => {})
@@ -178,14 +194,14 @@ export default function SettingsPage() {
     }
   }
 
-  async function handleManageSubscription() {
-    setOpeningPortal(true)
+  async function openPortal(reason: 'manage' | 'cancel') {
+    setOpeningPortal(reason)
     try {
-      const { url } = await billing.portal()
+      const { url } = await billing.portal(reason === 'cancel')
       goToPayment(url)
     } catch (error) {
       showToast(error instanceof ApiError ? error.message : text.portalFailed, 'error')
-      setOpeningPortal(false)
+      setOpeningPortal(null)
     }
   }
 
@@ -213,6 +229,10 @@ export default function SettingsPage() {
     showToast(mode === 'shared' ? text.deviceShared : text.devicePersonal, 'success')
   }
 
+  useEffect(() => {
+    if (unpaid && activeTab !== 'abonnement') router.push('/pricing?paiement=requis')
+  }, [unpaid, activeTab, router])
+
   if (sessionExpired) {
     return <div className="app-shell set-loading"><SessionExpiredModal reason={endReason} lang={lang} /></div>
   }
@@ -223,6 +243,7 @@ export default function SettingsPage() {
 
   const plan = account?.plan ?? ''
   const subscribed = ACTIVE_STATUSES.includes(billingStatus?.subscription_status ?? '')
+  const resilie = (subscribed || unpaid) && changement?.resumes === true
   const changementTextes = APP[lang].changement
   const changementLien = changement?.target && !changement.blocked ? (
     <ButtonLink href="/paiement/offre" external variant={changement.target === 'pack' ? 'primary' : 'secondary'} size="md">
@@ -233,6 +254,7 @@ export default function SettingsPage() {
 
   return (
     <div className="app-shell app-shell--flex">
+      <Suspense fallback={null}><TabFollower onChange={followAddress} /></Suspense>
       {showWarning && <InactivityWarning countdown={countdown} onStay={stayConnected} lang={lang} />}
       {toast && <Toast key={toast.id} message={toast.message} type={toast.type} title={toast.title} onClose={hideToast} lang={lang} />}
       <SiteNav t={t} lang={lang} setLang={setLang} mode="app" rightSlot={<UserMenu plan={planLabel(account?.plan, lang)} lang={lang} />} />
@@ -313,11 +335,11 @@ export default function SettingsPage() {
               <section className="ui-panel" aria-labelledby="plan-title">
                 <div className="set-split set-split--top">
                   <div>
-                    <H2><span id="plan-title">{account ? planLabel(account.plan, lang) : common.loading}</span></H2>
+                    <H2><span id="plan-title">{account ? planLabel(account.plan, lang) : unpaid ? text.unpaidTitle : common.loading}</span></H2>
                     {billingStatus?.subscription_status && (
                       <p className="ui-tag set-plan-tag">
                         {text.subscription[billingStatus.subscription_status] ?? billingStatus.subscription_status}
-                        {periodEnd ? text.nextPayment(periodEnd) : ''}
+                        {periodEnd && !resilie && !unpaid ? text.nextPayment(periodEnd) : ''}
                       </p>
                     )}
                   </div>
@@ -325,12 +347,16 @@ export default function SettingsPage() {
                 {account && <P>{text.plans[account.plan] ?? ''}</P>}
                 {billingStatus?.can_manage ? (
                   <>
+                    {unpaid && <P>{resilie ? text.unpaidCanceled : text.unpaidText}</P>}
                     <P>{text.portalText}</P>
                     {subscribed && <P>{text.withdrawalText}<Link href="/retractation" className="ui-link">{text.withdrawalLink}</Link>.</P>}
-                    {changement?.scheduled && changement.effective_on && <P>{(changement.resumes ? changementTextes.canceled : changementTextes.planned)(parseServerDate(`${changement.effective_on}T12:00:00`).toLocaleDateString(common.locale, { day: 'numeric', month: 'long', year: 'numeric' }))}</P>}
+                    {resilie && periodEnd && <P>{changementTextes.canceled(periodEnd)}</P>}
+                    {subscribed && !resilie && !unpaid && <P>{text.cancelText}</P>}
+                    {!resilie && changement?.scheduled && changement.effective_on && <P>{changementTextes.planned(parseServerDate(`${changement.effective_on}T12:00:00`).toLocaleDateString(common.locale, { day: 'numeric', month: 'long', year: 'numeric' }))}</P>}
                     <div className="set-actions">
                     {changementLien}
-                    <Button variant={changement?.target === 'pack' ? 'secondary' : 'primary'} size="md" action="external" progress loading={openingPortal} pendingLabel={text.openingStripe} onClick={handleManageSubscription}>{text.manage}</Button>
+                    <Button variant={changement?.target === 'pack' ? 'secondary' : 'primary'} size="md" action="external" progress loading={openingPortal === 'manage'} disabled={openingPortal === 'cancel'} pendingLabel={text.openingStripe} onClick={() => openPortal('manage')}>{text.manage}</Button>
+                    {(subscribed || unpaid) && !resilie && <Button variant="secondary" size="md" action="external" progress loading={openingPortal === 'cancel'} disabled={openingPortal === 'manage'} pendingLabel={text.openingStripe} onClick={() => openPortal('cancel')}>{text.cancel}</Button>}
                     </div>
                   </>
                 ) : billingStatus?.open && !subscribed ? (

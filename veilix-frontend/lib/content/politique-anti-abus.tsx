@@ -36,7 +36,7 @@ const fr = {
   prevention: {
     title: 'Ce que Veilix fait pour les prévenir',
     limitsTitle: 'Des limites d’envoi',
-    limits: 'Le nombre de messages relayés est limité par alias et par compte, de même que le nombre de réponses envoyées depuis un alias. La création d’alias est elle aussi limitée. Ces seuils protègent le service et sa réputation auprès des fournisseurs de messagerie, sans gêner un usage normal.',
+    limits: 'Le nombre de messages relayés est limité par alias et par compte, et le nombre de réponses par compte. La création d’alias est elle aussi limitée. Ces seuils protègent le service et sa réputation auprès des fournisseurs de messagerie, sans gêner un usage normal.',
     checksTitle: 'Des contrôles sur chaque message reçu',
     checks: 'Avant d’être relayé, chaque message passe par les contrôles anti-usurpation (SPF, DKIM, DMARC) et anti-spam. Les doublons sont écartés.',
     bouncesTitle: 'Une surveillance des rebonds et des signalements',
@@ -104,7 +104,7 @@ const enContent: typeof fr = {
   prevention: {
     title: 'What Veilix does to prevent them',
     limitsTitle: 'Sending limits',
-    limits: 'The number of messages relayed is limited per alias and per account, as is the number of replies sent from an alias. Alias creation is limited too. These thresholds protect the service and its reputation with email providers, without getting in the way of normal use.',
+    limits: 'The number of messages relayed is limited per alias and per account, and the number of replies per account. Alias creation is limited too. These thresholds protect the service and its reputation with email providers, without getting in the way of normal use.',
     checksTitle: 'Checks on every message received',
     checks: 'Before it is relayed, each message goes through anti-spoofing (SPF, DKIM, DMARC) and anti-spam checks. Duplicates are discarded.',
     bouncesTitle: 'Monitoring of bounces and reports',

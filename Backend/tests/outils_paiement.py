@@ -38,6 +38,7 @@ class FauxStripe:
     banque: str = "accepte"
     avoir: int = 0
     intentions: dict[str, dict] = field(default_factory=dict)
+    adresses: dict[str, str] = field(default_factory=dict)
     prix: dict[str, dict] = field(default_factory=lambda: {
         PRIX["pro_mensuel"]: {"id": PRIX["pro_mensuel"], "unit_amount": 450, "currency": "eur", "recurring": {"interval": "month", "interval_count": 1}, "active": True},
         PRIX["pro_annuel"]: {"id": PRIX["pro_annuel"], "unit_amount": 3600, "currency": "eur", "recurring": {"interval": "year", "interval_count": 1}, "active": True},
@@ -57,6 +58,8 @@ class FauxStripe:
             self.clients += 1
             self.cles_clients.append((headers or {}).get("Idempotency-Key"))
             return httpx.Response(200, json={"id": f"cus_{self.clients}"})
+        if chemin.startswith("customers/") and method == "GET":
+            return httpx.Response(200, json={"id": chemin.split("/")[1], "email": self.adresses.get(chemin.split("/")[1])})
         if chemin.startswith("customers/") and method == "DELETE":
             client = chemin.split("/")[1]
             if client in self.clients_supprimes:
@@ -99,6 +102,9 @@ class FauxStripe:
             session["status"] = "expired"
             return httpx.Response(200, json=session)
         if chemin == "billing_portal/sessions":
+            demande = self.abonnements.get((data or {}).get("flow_data[subscription_cancel][subscription]"))
+            if demande and demande.get("cancel_at_period_end"):
+                return httpx.Response(400, json={"error": {"type": "invalid_request_error"}})
             return httpx.Response(200, json={"url": "https://billing.stripe.test/p/1"})
         if chemin == "invoices":
             trouvees = [
@@ -153,8 +159,12 @@ class FauxStripe:
                 abonnement["status"] = "canceled"
             if method == "POST":
                 self.modifier(abonnement, dict(data or {}))
-            return httpx.Response(200, json=abonnement)
+            return httpx.Response(200, json=self.presenter_abonnement(abonnement))
         return httpx.Response(400, json={"error": {"message": "chemin inconnu"}})
+
+    def presenter_abonnement(self, abonnement):
+        articles = [{**article, "price": {**self.prix.get(article["price"]["id"], {}), **article["price"]}} for article in abonnement["items"]["data"]]
+        return {**abonnement, "items": {"data": articles}}
 
     def _solde(self, abonnement, prix, essai_fini):
         plein = self.prix[prix]["unit_amount"]

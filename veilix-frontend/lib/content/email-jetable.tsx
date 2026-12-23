@@ -11,12 +11,12 @@ const fr: GuideContent = {
   title: 'Email jetable ou alias\u00a0: lequel choisir pour protéger votre adresse\u00a0?',
   description: 'Mail jetable, email temporaire ou alias\u00a0: à quoi sert chaque solution, leurs limites, et quand préférer un alias durable pour protéger votre adresse.',
   published: '2026-11-28',
-  updated: '2026-12-13',
+  updated: '2026-12-23',
   breadcrumb: 'E-mail jetable',
   schemaBreadcrumb: 'Email jetable',
   heading: <>Email jetable ou alias&nbsp;: lequel choisir pour protéger votre adresse&nbsp;?</>,
   intro: <p className="lead">Un email jetable, qu’on appelle aussi adresse mail temporaire, mail éphémère, mail poubelle ou fausse adresse mail, sert à s’inscrire quelque part sans donner sa vraie adresse. C’est pratique pour un usage unique, mais risqué pour tout compte que vous comptez garder. L’alias email répond au même besoin, en durable.</p>,
-  updatedLabel: 'Mis à jour le 13 décembre 2026',
+  updatedLabel: 'Mis à jour le 23 décembre 2026',
   sections: [
     {
       id: 'definition',
@@ -52,7 +52,7 @@ const fr: GuideContent = {
           <li><strong>Compte irrécupérable</strong>&nbsp;: si vous oubliez votre mot de passe, la réinitialisation part vers une adresse qui n’existe plus.</li>
           <li><strong>Boîte souvent publique</strong>&nbsp;: sans mot de passe, quelqu’un d’autre peut lire vos messages et réinitialiser votre compte à votre place.</li>
           <li><strong>Domaines bloqués</strong>&nbsp;: de nombreux sites refusent les adresses des services jetables qu’ils connaissent.</li>
-          <li><strong>Réponse difficile</strong>&nbsp;: la plupart de ces services ne permettent pas de répondre, ou alors depuis une adresse que tout le monde peut utiliser.</li>
+          <li><strong>Réponse difficile</strong>&nbsp;: selon le service, vous ne pouvez pas répondre, ou alors depuis une adresse que tout le monde peut utiliser.</li>
         </ul>
       ),
     },
@@ -84,8 +84,8 @@ const fr: GuideContent = {
               ['Qui peut lire les messages', 'Souvent toute personne qui connaît l’adresse', 'Vous', 'Vous'],
               ['Adresse personnelle cachée', 'Oui', 'Non, elle reste lisible avant le +', 'Oui'],
               ['Répondre', 'Rarement', 'Oui, depuis votre adresse réelle', 'Oui, depuis l’alias'],
-              ['Récupérer un compte', 'Impossible après expiration', 'Oui', 'Oui'],
-              ['Couper les messages', 'Inutile, l’adresse expire', 'Par filtres', 'Désactivation en un clic'],
+              ['Récupérer un compte', 'Incertain\u00a0: adresse expirée ou lisible par d’autres', 'Oui', 'Oui'],
+              ['Couper les messages', 'Selon le service', 'Par filtres', 'Désactivation en un clic'],
               ['Prix', 'Gratuit', 'Gratuit', '4,50 € par mois ou 36 € par an'],
             ]}
           />
@@ -124,12 +124,12 @@ const english: GuideContent = {
   title: 'Disposable email or alias: which should you use to protect your address?',
   description: 'Disposable email, temporary email or alias: what each one is for, their limits, and when a lasting alias is the better way to protect your address.',
   published: '2026-11-28',
-  updated: '2026-12-13',
+  updated: '2026-12-23',
   breadcrumb: 'Disposable email',
   schemaBreadcrumb: 'Disposable email',
   heading: 'Disposable email or alias: which should you use to protect your address?',
   intro: <p className="lead">A disposable email address, also called a temporary email, throwaway email, burner email or fake email address, lets you sign up somewhere without giving your real address. It is handy for one-off use, but risky for any account you intend to keep. An email alias meets the same need, for the long term.</p>,
-  updatedLabel: 'Updated 13 December 2026',
+  updatedLabel: 'Updated 23 December 2026',
   sections: [
     {
       id: 'definition',
@@ -165,7 +165,7 @@ const english: GuideContent = {
           <li><strong>Unrecoverable account</strong>: if you forget your password, the reset link goes to an address that no longer exists.</li>
           <li><strong>Often a public inbox</strong>: with no password, someone else can read your messages and reset your account in your place.</li>
           <li><strong>Blocked domains</strong>: many sites reject addresses from the disposable email services they know.</li>
-          <li><strong>Hard to reply</strong>: most of these services do not let you reply, or only from an address anyone can use.</li>
+          <li><strong>Hard to reply</strong>: depending on the service, you cannot reply, or only from an address anyone can use.</li>
         </ul>
       ),
     },
@@ -197,8 +197,8 @@ const english: GuideContent = {
               ['Who can read the messages', 'Often anyone who knows the address', 'You', 'You'],
               ['Personal address hidden', 'Yes', 'No, it stays readable before the +', 'Yes'],
               ['Replying', 'Rarely', 'Yes, from your real address', 'Yes, from the alias'],
-              ['Recovering an account', 'Impossible after expiry', 'Yes', 'Yes'],
-              ['Stopping messages', 'Not needed, the address expires', 'With filters', 'Switched off in one click'],
+              ['Recovering an account', 'Uncertain: address expired or readable by others', 'Yes', 'Yes'],
+              ['Stopping messages', 'Depends on the service', 'With filters', 'Switched off in one click'],
               ['Price', 'Free', 'Free', '€4.50 per month or €36 per year'],
             ]}
           />

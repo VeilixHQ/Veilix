@@ -163,7 +163,7 @@ const fr = {
     },
     credits: {
       title: 'Aucun abonnement actif',
-      text: 'Choisissez une offre pour créer de nouveaux alias. Vos alias existants continuent de fonctionner.',
+      text: 'Choisissez une offre pour créer et utiliser vos alias. Ceux que vous avez déjà sont conservés, mais ne transfèrent plus de messages sans abonnement.',
       link: 'Choisir une offre',
     },
   },
@@ -390,7 +390,7 @@ const fr = {
   settings: {
     tabs: { boites: 'Boîtes de réception', securite: 'Sécurité et accès', abonnement: 'Abonnement', donnees: 'Données et compte' },
     plans: {
-      credits: "Aucun abonnement actif. Vos alias existants continuent de fonctionner\u00a0; choisissez une offre pour en créer d’autres.",
+      credits: "Aucun abonnement actif. Vos alias sont conservés, mais ne transfèrent plus de messages\u00a0; choisissez une offre pour les réactiver.",
       pro: '100 alias actifs, 3 boîtes de réception, réponse depuis l’alias et lien de blocage dans l’e-mail.',
       pack: 'Alias illimités, 10 boîtes de réception, chiffrement PGP, API et signalement des expéditeurs inhabituels, avec un prix garanti tant que l’abonnement reste actif.',
       premium: 'Alias illimités, 10 boîtes de réception, chiffrement PGP, API et signalement des expéditeurs inhabituels.',
@@ -415,6 +415,11 @@ const fr = {
     showKey: 'Afficher ma clé',
     nextPayment: (date: string) => `, prochaine échéance le ${date}`,
     portalText: 'Moyen de paiement, factures et résiliation se gèrent dans l’espace sécurisé de Stripe, notre prestataire de paiement.',
+    cancelText: 'Vous pouvez résilier à tout moment\u00a0: vous gardez votre accès jusqu’à la fin de la période déjà payée ou de l’essai.',
+    cancel: 'Résilier mon abonnement',
+    unpaidTitle: 'Votre abonnement',
+    unpaidCanceled: 'Votre dernier paiement n’a pas abouti\u00a0: votre accès est suspendu et vos alias ne transfèrent plus les messages.',
+    unpaidText: 'Votre dernier paiement n’a pas abouti\u00a0: votre accès est suspendu et vos alias ne transfèrent plus les messages. Mettez votre carte à jour avec «\u00a0Gérer mon abonnement\u00a0» pour tout retrouver, ou résiliez.',
     withdrawalText: 'Droit de rétractation, jusqu’à 14 jours après l’abonnement ou la fin de l’essai\u00a0: ',
     withdrawalLink: 'Renoncer au contrat ici',
     openingStripe: 'Ouverture de Stripe…',
@@ -881,7 +886,7 @@ const en: AppText = {
     },
     credits: {
       title: 'No active subscription',
-      text: 'Choose a plan to create new aliases. Your existing aliases keep working.',
+      text: 'Choose a plan to create and use your aliases. The ones you already have are kept, but do not forward messages without a subscription.',
       link: 'Choose a plan',
     },
   },
@@ -1108,7 +1113,7 @@ const en: AppText = {
   settings: {
     tabs: { boites: 'Inboxes', securite: 'Security and access', abonnement: 'Subscription', donnees: 'Data and account' },
     plans: {
-      credits: 'No active subscription. Your existing aliases keep working; choose a plan to create more.',
+      credits: 'No active subscription. Your aliases are kept, but no longer forward messages; choose a plan to turn them back on.',
       pro: '100 active aliases, 3 inboxes, replies from the alias and a blocking link in the email.',
       pack: 'Unlimited aliases, 10 inboxes, PGP encryption, API and alerts for unusual senders, with a price locked as long as the subscription stays active.',
       premium: 'Unlimited aliases, 10 inboxes, PGP encryption, API and alerts for unusual senders.',
@@ -1133,6 +1138,11 @@ const en: AppText = {
     showKey: 'Show my key',
     nextPayment: date => `, next payment on ${date}`,
     portalText: 'Payment method, invoices and cancellation are handled in the secure area of Stripe, our payment provider.',
+    cancelText: 'You can cancel at any time: you keep your access until the end of the period already paid or of the trial.',
+    cancel: 'Cancel my subscription',
+    unpaidTitle: 'Your subscription',
+    unpaidCanceled: 'Your last payment did not go through: your access is suspended and your aliases no longer forward messages.',
+    unpaidText: 'Your last payment did not go through: your access is suspended and your aliases no longer forward messages. Update your card with “Manage my subscription” to get everything back, or cancel.',
     withdrawalText: 'Right of withdrawal, up to 14 days after you subscribe or the trial ends: ',
     withdrawalLink: 'Withdraw from contract here',
     openingStripe: 'Opening Stripe…',

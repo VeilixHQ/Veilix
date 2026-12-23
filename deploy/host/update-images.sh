@@ -12,6 +12,7 @@ declare -A previous=()
 
 keep_dump() {
 	if [ -n "$recipient" ] && age -r "$recipient" -o "$1.age" "$1"; then
+		touch -r "$1" "$1.age"
 		rm -f "$1"
 		echo "Copie de la base chiffrée pour la clé des sauvegardes : $1.age, effacée après 7 jours." >&2
 	else
@@ -21,9 +22,18 @@ keep_dump() {
 
 chiffrer_copie() {
 	[ -z "$copie" ] || [ ! -f "$copie" ] || keep_dump "$copie"
+	[ -z "$copie" ] || rm -f "$copie.partiel"
 	copie=""
 }
 trap chiffrer_copie EXIT
+
+chiffrer_copies_oubliees() {
+	local oubliee
+	for oubliee in "$workdir"/*-avant-migration.dump "$workdir"/*-avant-migration.dump.partiel; do
+		copie="${oubliee%.partiel}"
+		chiffrer_copie
+	done
+}
 
 remember() {
 	local container image
@@ -133,7 +143,8 @@ update_stack() {
 		mkdir -p -m 700 "$workdir"
 		dump="$workdir/$stack-avant-migration.dump"
 		copie="$dump"
-		stack_compose exec -T db pg_dump -Fc --exclude-table-data=public.relay_copies -U veilix -d veilix > "$dump"
+		stack_compose exec -T db pg_dump -Fc --exclude-table-data=public.relay_copies -U veilix -d veilix > "$dump.partiel"
+		mv "$dump.partiel" "$dump"
 	fi
 	if ! stack_compose up -d || ! responds "$api" "$web"; then
 		echo "Échec de la mise à jour de $stack : retour aux images précédentes." >&2
@@ -165,6 +176,7 @@ echo "Commit déployé : $(git -c safe.directory='*' -C "$deploy/.." rev-parse H
 
 if [ "$#" -gt 0 ]; then
 	[ "$#" -eq 3 ] || { echo "Usage : update-images.sh [<pile> <port api> <port web>]" >&2; exit 2; }
+	chiffrer_copies_oubliees
 	update_stack "$@"
 	exit 0
 fi
@@ -174,6 +186,7 @@ etat="${VEILIX_ETAT:-/var/lib/veilix-update}"
 mkdir -p -m 700 "$etat"
 exec 9> "$etat/verrou"
 flock -w 1800 9 || { echo "Un autre déploiement est en cours depuis 30 minutes : mise à jour abandonnée." >&2; exit 1; }
+chiffrer_copies_oubliees
 
 prod_git() {
 	git --no-optional-locks -c safe.directory='*' -c core.fsmonitor=false -C "$deploy/.." "$@"

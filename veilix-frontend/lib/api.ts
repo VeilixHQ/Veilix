@@ -395,7 +395,7 @@ export const billing = {
   checkout: (plan: BillingPlan, interval: BillingInterval, lang: 'fr' | 'en' = 'fr', renew = false) => billingRequest<{ client_secret: string; publishable_key: string }>('/checkout', 'POST', { plan, interval, lang, ...(renew ? { renew } : {}) }),
   prepare: (plan: BillingPlan, interval: BillingInterval, lang: 'fr' | 'en') => billingRequest<unknown>('/checkout', 'POST', { plan, interval, lang }, { keepalive: true }).then(() => undefined, () => undefined),
   session: (id: string) => billingRequest<EtatSession>(`/session/${encodeURIComponent(id)}`, 'GET'),
-  portal: () => billingRequest<{ url: string }>('/portal', 'POST'),
+  portal: (cancel = false) => billingRequest<{ url: string }>('/portal', 'POST', cancel ? { cancel } : undefined),
   changement: () => billingRequest<ChangementOffre>('/changement', 'GET'),
   changer: (target: 'pack' | 'pro-annuel', amount: number) => billingRequest<ResultatChangement>('/changement', 'POST', { target, amount }, {}, PLAN_CHANGE_TIMEOUT_MS),
   retractation: () => billingRequest<EtatRetractation>('/retractation', 'GET', undefined, {}, WITHDRAWAL_TIMEOUT_MS),

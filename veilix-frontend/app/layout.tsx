@@ -32,7 +32,7 @@ const mono = localFont({
 })
 
 const SITE_URL = 'https://veilix.fr'
-const DESCRIPTION = "Un alias email par site, votre adresse reste privée. Sans mot de passe ni archive d’e-mails, Open Source, hébergé en Europe. Adresse de contact demandée en bêta."
+const DESCRIPTION = "Un alias email par site, votre adresse reste privée. Sans mot de passe, Open Source, hébergé en Europe. Adresse de contact facultative dès la bêta publique."
 
 export const viewport: Viewport = {
   colorScheme: 'only light',
@@ -83,7 +83,7 @@ const STRUCTURED_COPY: Record<Lang, {
     disambiguating: "Veilix (veilix.fr) est un service d’alias email\u00a0: il génère une adresse e-mail différente pour chaque site et relaie les messages vers l’adresse personnelle de l’utilisateur, qui reste privée.",
     slogan: 'Des alias email anonymes et sécurisés.',
     knowsAbout: ['Alias email', 'Protection de la vie privée', 'Lutte contre le spam', 'Chiffrement PGP'],
-    application: "Créez un alias email différent pour chaque site\u00a0: les messages sont relayés vers votre adresse e-mail personnelle, qui reste privée. Sans mot de passe, et sans e-mail pour se connecter (pendant la bêta, une adresse de contact chiffrée est demandée à l’inscription), adresses chiffrées, code open source sous licence AGPL-3.0, hébergé en Europe.",
+    application: "Créez un alias email différent pour chaque site\u00a0: les messages sont relayés vers votre adresse e-mail personnelle, qui reste privée. Sans mot de passe, et sans e-mail pour se connecter (l’adresse de contact, chiffrée, est facultative dès la bêta publique), adresses chiffrées, code open source sous licence AGPL-3.0, hébergé en Europe.",
     features: [
       'Alias email aléatoires, un par site',
       "Réponse depuis l’alias sans révéler votre adresse",
@@ -103,7 +103,7 @@ const STRUCTURED_COPY: Record<Lang, {
     disambiguating: 'Veilix (veilix.fr) is an email alias service: it creates a different email address for each website and forwards messages to the user’s personal address, which stays private.',
     slogan: 'Anonymous and secure email aliases.',
     knowsAbout: ['Email aliases', 'Privacy protection', 'Spam prevention', 'PGP encryption'],
-    application: 'Create a different email alias for each website: messages are forwarded to your personal email address, which stays private. No password and no login email (during the beta, an encrypted contact address is requested at sign-up), encrypted addresses, open source code under the AGPL-3.0 licence, hosted in Europe.',
+    application: 'Create a different email alias for each website: messages are forwarded to your personal email address, which stays private. No password and no login email (the contact address, encrypted, is optional from the public beta), encrypted addresses, open source code under the AGPL-3.0 licence, hosted in Europe.',
     features: [
       'Random email aliases, one per website',
       'Reply from the alias without revealing your address',

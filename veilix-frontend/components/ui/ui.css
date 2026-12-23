@@ -460,6 +460,9 @@ html:has(.ui-dialog[open]) { overflow: hidden; }
 .doc-body--lg { font-size: var(--t-md); }
 .doc-body > p + p, .doc-body > p + ul, .doc-body > ul + p { margin-top: var(--s-3); }
 .doc-body strong { color: var(--ink); font-weight: 600; }
+.doc-legal-box { max-width: var(--measure); padding: var(--s-5); border: 1px solid var(--ink-3); border-radius: var(--r-md); background: var(--surface); font-size: var(--t-md); line-height: 1.7; color: var(--ink-2); }
+.doc-body + .doc-legal-box { margin-top: var(--s-5); }
+.doc-legal-box > p + p { margin-top: var(--s-3); }
 .doc-strong-link { color: var(--link); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 .doc-strong-link:hover { color: var(--link-hover); text-decoration-thickness: 2px; }
 .doc-card { display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-6); border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); }

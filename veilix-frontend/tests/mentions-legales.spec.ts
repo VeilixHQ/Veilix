@@ -29,7 +29,7 @@ test('une information manquante ou un SIRET invalide laisse le message d’atten
 test('sans informations sur le serveur, la page garde le message d’attente', async ({ page, api, pageErrors }) => {
   void api
   await page.goto('/mentions-legales')
-  await expect(page.getByText('Les informations relatives à l’éditeur seront publiées lors du lancement officiel de Veilix.')).toHaveCount(2)
+  await expect(page.getByText('Les informations relatives à l’éditeur seront publiées au plus tard à l’ouverture du paiement en ligne.')).toHaveCount(2)
   await expect(page.locator('main')).not.toContainText('SIRET')
   expect(pageErrors).toEqual([])
 })

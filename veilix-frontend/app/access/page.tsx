@@ -60,6 +60,7 @@ function AccessContent() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const mode = searchParams.get('mode')
+  const destination = searchParams.get('retour') === 'abonnement' ? '/settings?onglet=abonnement' : '/dashboard'
   const requestedPlan = searchParams.get('plan')
   const requestedOffre = offreDepuisInscription(requestedPlan, searchParams.get('billing'))
   const deviceAlreadyShared = useSyncExternalStore(subscribeDeviceMode, readSharedDevice, serverSharedDevice)
@@ -76,9 +77,9 @@ function AccessContent() {
 
   useEffect(() => {
     if (!authLoading && user) {
-      router.push('/dashboard')
+      router.push(destination)
     }
-  }, [authLoading, user, router])
+  }, [authLoading, user, router, destination])
 
   const { toast, showToast, hideToast } = useToast()
   usePageRestored(() => setLoading(false))
@@ -373,7 +374,7 @@ function AccessContent() {
     }
     await saveIdentity({ keyId, createdAt: Date.now() }, sharedDevice ? 'shared' : 'personal')
     showToast(lang === 'fr' ? 'Accès restauré' : 'Access restored', 'success')
-    router.push('/dashboard')
+    router.push(destination)
   }
 
   async function handlePasskeyRestore() {
@@ -423,7 +424,7 @@ function AccessContent() {
       await saveIdentity(restored, sharedDevice ? 'shared' : 'personal')
       setRestoreWords(Array(12).fill(''))
       showToast(lang === 'fr' ? 'Clé restaurée avec succès' : 'Key restored successfully', 'success')
-      router.push('/dashboard')
+      router.push(destination)
     } catch (error) {
       showToast(recoveryErrorMessage(error, lang), 'error')
     } finally {
@@ -916,8 +917,8 @@ function AccessContent() {
                 </h1>
                 <p className="access-sub pre-line">
                   {lang === 'fr'
-                    ? 'Obligatoire pendant la bêta. Elle sert uniquement à vous écrire au sujet de votre compte\u00a0: bêta, paiement, alertes sur vos domaines, renouvellement de votre clé, avis de sécurité.'
-                    : 'Required during the beta. It is only used to write to you about your account: beta, payment, alerts about your domains, renewal of your key, security notices.'}
+                    ? 'Obligatoire pendant la bêta privée. Elle sert uniquement à vous écrire au sujet de votre compte\u00a0: bêta, paiement et contrat, alertes sur vos domaines, renouvellement de votre clé, avis de sécurité.'
+                    : 'Required during the private beta. It is only used to write to you about your account: beta, payment and contract, alerts about your domains, renewal of your key, security notices.'}
                 </p>
               </div>
 

@@ -10,7 +10,9 @@ from app.db.session import SessionLocal, engine
 logger = logging.getLogger("veilix.scheduler")
 
 LOCK_ID = 7_402_917
+CONTRACTS_LOCK_ID = 7_402_918
 PURGE_INTERVAL_SECONDS = 60
+CONTRACTS_INTERVAL_SECONDS = 60
 
 
 def _purges() -> tuple:
@@ -53,9 +55,9 @@ def _run_tasks(db) -> dict:
     return report
 
 
-def _locked(work) -> dict | None:
+def _locked(work, lock_id: int = LOCK_ID):
     with engine.connect() as conn:
-        acquired = conn.execute(text("SELECT pg_try_advisory_lock(:id)"), {"id": LOCK_ID}).scalar()
+        acquired = conn.execute(text("SELECT pg_try_advisory_lock(:id)"), {"id": lock_id}).scalar()
         if not acquired:
             return None
         try:
@@ -65,7 +67,7 @@ def _locked(work) -> dict | None:
             finally:
                 db.close()
         finally:
-            conn.execute(text("SELECT pg_advisory_unlock(:id)"), {"id": LOCK_ID})
+            conn.execute(text("SELECT pg_advisory_unlock(:id)"), {"id": lock_id})
             conn.commit()
 
 
@@ -87,6 +89,21 @@ def run_beta_tick() -> dict | None:
     from app.services import beta_service
 
     return _locked(beta_service.tick)
+
+
+def contracts_once() -> int | None:
+    from app.services import contract_service
+
+    return _locked(contract_service.send_notices, CONTRACTS_LOCK_ID)
+
+
+async def contracts_forever() -> None:
+    while True:
+        try:
+            await run_in_threadpool(contracts_once)
+        except Exception as exc:
+            logger.error("Échec de l'envoi des avis de contrat : %s", type(exc).__name__)
+        await asyncio.sleep(CONTRACTS_INTERVAL_SECONDS)
 
 
 async def run_forever() -> None:

@@ -1,4 +1,6 @@
-from datetime import datetime, timezone
+from dataclasses import dataclass
+from datetime import date, datetime, timezone
+from html import escape
 
 from app.core import config
 from app.core.config import TRUSTPILOT_REVIEW_URL
@@ -60,7 +62,7 @@ SUPPORT_EMAIL = "support@veilix.fr"
 SUPPORT_ADDRESS = f"Veilix <{SUPPORT_EMAIL}>"
 
 
-def _send_text(to_email: str, subject: str, text: str, headers: dict | None = None) -> None:
+def _send_text(to_email: str, subject: str, text: str, headers: dict | None = None, files: list | None = None) -> None:
     send_message({
         **(headers or {}),
         "from":                       _noreply(),
@@ -71,7 +73,7 @@ def _send_text(to_email: str, subject: str, text: str, headers: dict | None = No
         "h:Reply-To":                 SUPPORT_ADDRESS,
         "h:Auto-Submitted":           "auto-generated",
         "h:X-Auto-Response-Suppress": "All",
-    })
+    }, files)
 
 
 def _bilingual(french: str, english: str) -> str:
@@ -190,15 +192,15 @@ def send_beta_closing(to_email: str, phase: str, launch_at: datetime | None = No
     launch = f"le {day_fr(launch_at)}" if launch_at else "prochainement"
     launch_en = f"on {day_en(launch_at)}" if launch_at else "soon"
     next_step = (
-        f"Votre Pack de lancement reste actif jusqu'au lancement officiel, {launch}. Il continue ensuite avec 3 mois offerts : "
-        "il vous suffira d'enregistrer une carte bancaire, aucun prélèvement n'aura lieu pendant ces 3 mois. "
+        f"Votre Pack de lancement reste actif jusqu'au lancement officiel, {launch}. Il continue ensuite avec {config.BETA_TESTER_FREE_DAYS} jours offerts : "
+        "il vous suffira d'enregistrer une carte bancaire, aucun prélèvement n'aura lieu pendant cette période. "
         "Sans carte enregistrée, l'accès sera coupé."
         if phase == "private" else
         f"Votre abonnement continue normalement. Le lancement officiel de Veilix a lieu {launch}."
     )
     next_step_en = (
-        f"Your Launch pack stays active until the official launch, {launch_en}. It then continues with 3 months free: "
-        "you will only need to register a credit card, and no payment will be taken during those 3 months. "
+        f"Your Launch pack stays active until the official launch, {launch_en}. It then continues with {config.BETA_TESTER_FREE_DAYS} days free: "
+        "you will only need to register a credit card, and no payment will be taken during this period. "
         "Without a registered card, access will be cut off."
         if phase == "private" else
         f"Your subscription continues as usual. The official launch of Veilix takes place {launch_en}."
@@ -353,12 +355,14 @@ def send_payment_required(to_email: str, pricing_url: str, free_days: int) -> No
     _send_text(to_email, "Veilix est lancé : ajoutez votre carte pour garder votre accès", _bilingual(
         "Veilix est officiellement lancé. Comme annoncé à la fin de la bêta privée, votre Pack de lancement continue "
         f"avec {free_days} jours offerts dès que vous enregistrez une carte bancaire. Aucun prélèvement n'a lieu pendant cette période.\n\n"
-        "En attendant, l'accès à votre tableau de bord est suspendu. Vos alias et vos données sont conservés.\n\n"
+        "En attendant, l'accès à votre tableau de bord est suspendu et vos alias ne transfèrent plus les messages. Vos alias et vos données sont conservés. "
+        f"Votre exemplaire du Pack vous est réservé {config.PACK_SEAT_HOLD_DAYS} jours ; sans carte d'ici là, il est remis en vente.\n\n"
         f"Enregistrer votre carte :\n{pricing_url}\n\n"
         "Vous pouvez aussi quitter Veilix et supprimer vos données depuis votre tableau de bord.",
         "Veilix has officially launched. As announced at the end of the private beta, your Launch pack continues "
         f"with {free_days} days free as soon as you register a credit card. No payment is taken during this period.\n\n"
-        "In the meantime, access to your dashboard is suspended. Your aliases and your data are kept.\n\n"
+        "In the meantime, access to your dashboard is suspended and your aliases no longer forward messages. Your aliases and your data are kept. "
+        f"Your copy of the pack is reserved for {config.PACK_SEAT_HOLD_DAYS} days; without a card by then, it goes back on sale.\n\n"
         f"Register your card:\n{pricing_url}\n\n"
         "You can also leave Veilix and delete your data from your dashboard.",
     ))
@@ -402,6 +406,282 @@ def _amount(cents: int, currency: str) -> tuple[str, str]:
     if currency == "eur":
         return f"{value.replace('.', ',')} €", f"€{value}"
     return f"{value.replace('.', ',')} {currency.upper()}", f"{value} {currency.upper()}"
+
+
+@dataclass(frozen=True)
+class Seller:
+    name: str
+    address: str
+    phone: str
+    siret: str
+    rcs: str
+
+
+@dataclass(frozen=True)
+class ContractDetails:
+    offer: str
+    amount: int
+    currency: str
+    monthly: bool
+    aliases: int | None
+    inboxes: int | None
+    seat: int | None
+    subscribed_on: date
+    withdraw_until: date | None
+    trial: bool
+    late: bool
+    suspended: bool
+    switching: bool
+    ends: datetime | None
+    period_end: datetime | None
+    reference: str
+
+
+def _noon(day: date) -> datetime:
+    return datetime(day.year, day.month, day.day, 12)
+
+
+def _price(details: ContractDetails) -> tuple[str, str]:
+    amount, amount_en = _amount(details.amount, details.currency)
+    return f"{amount} par {'mois' if details.monthly else 'an'}", f"{amount_en} per {'month' if details.monthly else 'year'}"
+
+
+def _included(details: ContractDetails) -> tuple[str, str]:
+    aliases, aliases_en = "alias illimités", "unlimited aliases"
+    if details.aliases is not None:
+        aliases, aliases_en = f"{details.aliases} alias actifs", f"{details.aliases} active aliases"
+    content = f"{aliases}, {details.inboxes} boîtes de réception, réponse depuis l'alias, blocage d'expéditeurs"
+    content_en = f"{aliases_en}, {details.inboxes} inboxes, replies from the alias, sender blocking"
+    if details.seat:
+        content += ", chiffrement PGP, API, signalement des expéditeurs inhabituels"
+        content_en += ", PGP encryption, API, unusual sender alerts"
+        if config.CUSTOM_DOMAINS_ENABLED:
+            content += ", domaines personnalisés"
+            content_en += ", custom domains"
+    return content, content_en
+
+
+def _schedule(details: ContractDetails) -> tuple[str, str]:
+    if details.period_end is None or details.ends is not None:
+        return "", ""
+    if details.trial:
+        return (
+            f"    Essai gratuit jusqu'au {date_fr(details.period_end)}\n    Premier paiement : le {day_fr(details.period_end)}, sauf résiliation avant cette date\n",
+            f"    Free trial until {date_en(details.period_end)}\n    First payment: {day_en(details.period_end)}, unless you cancel before\n",
+        )
+    return f"    Prochain renouvellement : le {day_fr(details.period_end)}\n", f"    Next renewal: {day_en(details.period_end)}\n"
+
+
+def _seat(details: ContractDetails) -> tuple[str, str]:
+    if details.offer != "pack":
+        return "", ""
+    if details.seat:
+        return f"    Exemplaire : n° {details.seat} sur 100\n", f"    Copy: no. {details.seat} of 100\n"
+    return (
+        "    Votre exemplaire et les avantages du Pack vous sont attribués au premier paiement, dans la limite des exemplaires disponibles\n",
+        "    Your copy and the benefits of the pack are assigned with the first payment, as long as copies are available\n",
+    )
+
+
+def _future(details: ContractDetails) -> tuple[str, str]:
+    if details.ends is not None:
+        return (
+            f"Vous avez demandé la résiliation de cet abonnement : il prend fin le {date_fr(details.ends)}.",
+            f"You have asked to cancel this subscription: it ends on {date_en(details.ends)}.",
+        )
+    return (
+        f"L'abonnement se renouvelle automatiquement chaque {'mois' if details.monthly else 'année'}, jusqu'à votre résiliation.",
+        f"The subscription renews automatically every {'month' if details.monthly else 'year'}, until you cancel.",
+    )
+
+
+def _seller_lines(seller: Seller | None) -> tuple[str, str]:
+    if seller is None:
+        return (
+            f"Le vendeur est identifié ici : {config.FRONTEND_URL}/mentions-legales\nE-mail : {SUPPORT_EMAIL}",
+            f"The seller is identified here: {config.FRONTEND_URL}/en/legal-notice\nEmail: {SUPPORT_EMAIL}",
+        )
+    return (
+        f"{seller.name} (Veilix)\n{seller.address}\nSIRET {seller.siret}, RCS {seller.rcs}\nTéléphone : {seller.phone}\nE-mail : {SUPPORT_EMAIL}",
+        f"{seller.name} (Veilix)\n{seller.address}\nSIRET {seller.siret}, RCS {seller.rcs}\nPhone: {seller.phone}\nEmail: {SUPPORT_EMAIL}",
+    )
+
+
+def _withdrawal(details: ContractDetails, named: str, subscribed: datetime, language: str) -> tuple[str, str]:
+    if details.withdraw_until is None:
+        return "", ""
+    limit = _noon(details.withdraw_until)
+    if language == "fr":
+        return (
+            "DROIT DE RÉTRACTATION\n\n"
+            f"Vous pouvez renoncer à ce contrat sans donner de motif jusqu'au {day_fr(limit)} inclus, et être remboursé intégralement dans les 14 jours. "
+            f"Le plus simple est de le faire en ligne : {config.FRONTEND_URL}/retractation\n"
+            "Vous pouvez aussi renvoyer le formulaire placé à la fin de ce message.\n\n",
+            "\n\nFORMULAIRE DE RÉTRACTATION\n\n"
+            "(Veuillez compléter et renvoyer le présent formulaire uniquement si vous souhaitez vous rétracter du contrat.)\n\n"
+            f"À l'attention de {named} :\n"
+            "Je vous notifie par la présente ma rétractation du contrat portant sur la prestation de services ci-dessous :\n"
+            f"Abonnement Veilix {OFFER_NAMES[details.offer]}, référence {details.reference}\n"
+            f"Commandé le : {day_fr(subscribed)}\n"
+            "Nom du consommateur :\nAdresse du consommateur :\nSignature du consommateur (uniquement en cas de notification du présent formulaire sur papier) :\nDate :",
+        )
+    return (
+        "RIGHT OF WITHDRAWAL\n\n"
+        f"You can withdraw from this contract without giving a reason until {day_en(limit)} included, and be refunded in full within 14 days. "
+        f"The easiest way is online: {config.FRONTEND_URL}/en/withdrawal\n"
+        "You can also send back the form at the end of this message.\n\n",
+        "\n\nWITHDRAWAL FORM\n\n"
+        "(Complete and return this form only if you wish to withdraw from the contract.)\n\n"
+        f"To {named}:\n"
+        "I hereby give notice that I withdraw from my contract for the provision of the following service:\n"
+        f"Veilix subscription, {OFFER_NAMES_EN[details.offer]}, reference {details.reference}\n"
+        f"Ordered on: {day_en(subscribed)}\n"
+        "Name of consumer:\nAddress of consumer:\nSignature of consumer (only if this form is notified on paper):\nDate:",
+    )
+
+
+def send_contract(to_email: str, details: ContractDetails, seller: Seller | None, mediator: dict, terms: str) -> None:
+    price, price_en = _price(details)
+    included, included_en = _included(details)
+    schedule, schedule_en = _schedule(details)
+    owner, owner_en = _seller_lines(seller)
+    seat, seat_en = _seat(details)
+    future, future_en = _future(details)
+    named = f"{seller.name}, {seller.address}, {SUPPORT_EMAIL}" if seller else f"Veilix, {SUPPORT_EMAIL}"
+    referee = f"{mediator['name']}, {mediator['street']}, {mediator['city']}\n{mediator['site']}\n{mediator['email']}, {mediator['phone']}"
+    subscribed = _noon(details.subscribed_on)
+    right, form = _withdrawal(details, named, subscribed, "fr")
+    right_en, form_en = _withdrawal(details, named, subscribed, "en")
+    french = (
+        "Votre abonnement Veilix est confirmé. Ce message confirme votre contrat : conservez-le, avec les conditions jointes.\n\n"
+        "VOTRE ABONNEMENT\n\n"
+        f"    Offre : {OFFER_NAMES[details.offer]}\n"
+        f"    Prix : {price}, TVA non applicable, article 293 B du CGI\n"
+        f"    Comprend : {included}\n"
+        f"{seat}"
+        f"    Souscrit le : {day_fr(subscribed)}\n"
+        f"{schedule}"
+        f"    Référence : {details.reference}\n\n"
+        "Le service est actif dès maintenant et s'utilise depuis un navigateur à jour. "
+        f"{future}\n\n"
+        "RÉSILIER\n\n"
+        f"Vous pouvez résilier à tout moment, sans frais : {config.FRONTEND_URL}/settings?onglet=abonnement\n"
+        "La résiliation prend effet à la fin de la période en cours.\n\n"
+        f"{right}"
+        "GARANTIES\n\n"
+        "La garantie légale de conformité couvre votre abonnement pendant toute sa durée. Vous bénéficiez aussi de la garantie des vices cachés. Leur contenu figure à l'article 9 des conditions de vente jointes.\n\n"
+        f"VENDEUR\n\n{owner}\n\n"
+        f"MÉDIATEUR DE LA CONSOMMATION\n\nSi notre réponse à une réclamation ne vous convient pas, vous pouvez saisir gratuitement :\n{referee}"
+        f"{form}"
+    )
+    english = (
+        "Your Veilix subscription is confirmed. This message confirms your contract: please keep it, along with the attached terms.\n\n"
+        "YOUR SUBSCRIPTION\n\n"
+        f"    Plan: {OFFER_NAMES_EN[details.offer]}\n"
+        f"    Price: {price_en}, VAT not applicable, article 293 B of the French General Tax Code\n"
+        f"    Includes: {included_en}\n"
+        f"{seat_en}"
+        f"    Taken out on: {day_en(subscribed)}\n"
+        f"{schedule_en}"
+        f"    Reference: {details.reference}\n\n"
+        "The service is active now and works in any up-to-date browser. "
+        f"{future_en}\n\n"
+        "CANCELLING\n\n"
+        f"You can cancel at any time, free of charge: {config.FRONTEND_URL}/settings?onglet=abonnement\n"
+        "Cancellation takes effect at the end of the current period.\n\n"
+        f"{right_en}"
+        "GUARANTEES\n\n"
+        "The legal guarantee of conformity covers your subscription for its whole duration. You also have the guarantee against hidden defects. They are set out in article 9 of the attached terms of sale.\n\n"
+        f"SELLER\n\n{owner_en}\n\n"
+        f"CONSUMER MEDIATOR\n\nIf our reply to a complaint does not satisfy you, you can use this service free of charge:\n{referee}"
+        f"{form_en}"
+    )
+    files = [("attachment", ("conditions-veilix.txt", terms.encode("utf-8-sig"), "text/plain"))]
+    _send_text(to_email, "Confirmation de votre abonnement Veilix", _bilingual(french, english), files=files)
+
+
+def _after_cancellation(details: ContractDetails, over: bool, erased: bool) -> tuple[str, str]:
+    if erased:
+        return (
+            "Votre contrat est terminé. Votre compte et vos alias ont été supprimés, comme vous l'avez demandé. Aucun nouveau paiement ne sera prélevé.\n\n",
+            "Your contract has ended. Your account and your aliases have been deleted, as you requested. No further payment will be taken.\n\n",
+        )
+    pack = details.offer == "pack"
+    if over:
+        seat = " Votre exemplaire du Pack et son prix garanti sont perdus." if pack else ""
+        seat_en = " Your copy of the pack and its locked price are lost." if pack else ""
+        return (
+            f"Votre contrat est terminé. Vos alias ne transfèrent plus les messages. Ils restent conservés et fonctionnent de nouveau si vous reprenez un abonnement.{seat}\n\n"
+            f"Pour reprendre un abonnement :\n{config.FRONTEND_URL}/pricing\n\n",
+            f"Your contract has ended. Your aliases no longer forward messages. They are kept and work again if you take out a new subscription.{seat_en}\n\n"
+            f"To take out a new subscription:\n{config.FRONTEND_URL}/en/pricing\n\n",
+        )
+    seat = " Votre exemplaire du Pack et son prix garanti seront alors perdus." if pack else ""
+    seat_en = " Your copy of the pack and its locked price will then be lost." if pack else ""
+    payment = "L'abonnement ne sera pas renouvelé. Le paiement déjà en attente peut encore être prélevé." if details.late else "Aucun nouveau paiement ne sera prélevé."
+    payment_en = "The subscription will not renew. The payment already pending may still be taken." if details.late else "No further payment will be taken."
+    stop = "Vos alias ne transfèrent plus les messages." if details.suspended else "Ensuite, vos alias ne transféreront plus les messages."
+    stop_en = "Your aliases no longer forward messages." if details.suspended else "After that, your aliases will stop forwarding messages."
+    until = "Votre accès reste suspendu jusqu'à cette date, sauf paiement de la somme due." if details.suspended else "Jusqu'à cette date, rien ne change."
+    until_en = "Your access stays suspended until that date, unless the amount due is paid." if details.suspended else "Until that date, nothing changes."
+    return (
+        f"{until} {payment}\n"
+        f"{stop} Ils restent conservés et fonctionnent de nouveau si vous reprenez un abonnement.{seat}\n\n"
+        f"Si vous changez d'avis avant cette date, reprenez votre abonnement ici :\n{config.FRONTEND_URL}/settings?onglet=abonnement\n\n",
+        f"{until_en} {payment_en}\n"
+        f"{stop_en} They are kept and work again if you take out a new subscription.{seat_en}\n\n"
+        f"If you change your mind before that date, resume your subscription here:\n{config.FRONTEND_URL}/settings?onglet=abonnement\n\n",
+    )
+
+
+def send_cancellation(to_email: str, details: ContractDetails, ending: datetime, over: bool = False, erased: bool = False) -> None:
+    after, after_en = _after_cancellation(details, over, erased)
+    _send_text(to_email, "Votre résiliation est enregistrée", _bilingual(
+        "Nous avons bien reçu la résiliation de votre abonnement Veilix.\n\n"
+        f"    Offre : {OFFER_NAMES[details.offer]}\n"
+        f"    Fin du contrat : le {date_fr(ending)} (heure de Paris)\n"
+        f"    Référence : {details.reference}\n\n"
+        f"{after}"
+        "Si vous n'êtes pas à l'origine de cette demande, répondez-nous.",
+        "We have received the cancellation of your Veilix subscription.\n\n"
+        f"    Plan: {OFFER_NAMES_EN[details.offer]}\n"
+        f"    End of contract: {date_en(ending)}\n"
+        f"    Reference: {details.reference}\n\n"
+        f"{after_en}"
+        "If you did not make this request, reply to us.",
+    ))
+
+
+def _framed(intro: str, deadline: str, outro: str) -> tuple[str, str]:
+    rule = "-" * 60
+    paragraphs = "".join(f"<p>{escape(part)}</p>".replace("\n", "<br>") for part in intro.split("\n\n"))
+    closing = "".join(f"<p>{escape(part)}</p>".replace("\n", "<br>") for part in outro.split("\n\n"))
+    frame = f'<p style="border:2px solid #0b1630;padding:12px 16px"><strong>{escape(deadline)}</strong></p>'
+    return f"{intro}\n\n{rule}\n{deadline}\n{rule}\n\n{outro}", f"{paragraphs}{frame}{closing}"
+
+
+def send_renewal_notice(to_email: str, details: ContractDetails) -> None:
+    price, price_en = _price(details)
+    link = f"{config.FRONTEND_URL}/settings?onglet=abonnement"
+    renewal = f"Votre abonnement Veilix {OFFER_NAMES[details.offer]} se renouvelle automatiquement le {day_fr(details.period_end)}, au prix de {price}."
+    renewal_en = f"Your Veilix subscription, {OFFER_NAMES_EN[details.offer]}, renews automatically on {day_en(details.period_end)}, at {price_en}."
+    if details.switching:
+        renewal = f"Votre abonnement Veilix se renouvelle automatiquement le {day_fr(details.period_end)}. Comme vous l'avez demandé, il passe ce jour-là du Pack de lancement à l'offre {OFFER_NAMES[details.offer]}, au prix de {price}."
+        renewal_en = f"Your Veilix subscription renews automatically on {day_en(details.period_end)}. As you requested, it switches that day from the Launch pack to {OFFER_NAMES_EN[details.offer]}, at {price_en}."
+    french, french_html = _framed(
+        f"Bonjour,\n\n{renewal}\n\n"
+        "Vous pouvez choisir de ne pas le renouveler, sans frais ni justification.",
+        f"Date limite pour ne pas renouveler : le {date_fr(details.period_end)} (heure de Paris)",
+        f"Pour garder votre abonnement, vous n'avez rien à faire.\n\nPour ne pas le renouveler, résiliez ici avant cette date :\n{link}",
+    )
+    english, english_html = _framed(
+        f"Hello,\n\n{renewal_en}\n\n"
+        "You can choose not to renew it, free of charge and without giving a reason.",
+        f"Last date to prevent the renewal: {date_en(details.period_end)}",
+        f"To keep your subscription, you have nothing to do.\n\nTo prevent the renewal, cancel here before that date:\n{link}",
+    )
+    html = f"{french_html}<hr>{english_html}<p>L'équipe Veilix</p>"
+    _send_text(to_email, "Votre abonnement Veilix se renouvelle bientôt", f"{french}{SEPARATOR}{english}", {"html": html})
 
 
 def _declaration(declaration) -> tuple[str, str]:
