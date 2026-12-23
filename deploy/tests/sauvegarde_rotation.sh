@@ -24,9 +24,10 @@ host="${*: -1}"
 [ "$host" = "compte@boite" ] || { echo "hôte inattendu : $host" >&2; exit 1; }
 while IFS= read -r line; do
 	echo "sftp> $line"
-	read -r cmd a b <<<"$line"
+	read -r cmd a b _ <<<"$line"
 	case "$cmd" in
-		put) cp "$a" "$FAUX_DISTANT/${b#dossier/}" || exit 1 ;;
+		put) cp "$a" "$FAUX_DISTANT/${b#dossier/}" || exit 1; [ -z "${FAUX_COUPURE:-}" ] || exit 1 ;;
+		rename) mv "$FAUX_DISTANT/${a#dossier/}" "$FAUX_DISTANT/${b#dossier/}" || exit 1 ;;
 		ls) for f in "$FAUX_DISTANT"/*; do [ -e "$f" ] && echo "$a/${f##*/}"; done ;;
 		rm) [ -z "${FAUX_RM_ECHEC:-}" ] || exit 1; rm "$FAUX_DISTANT/${a#dossier/}" || exit 1 ;;
 		*) exit 1 ;;
@@ -93,6 +94,17 @@ fi
 reset_remote "veilix-t-db-$recent.age" "veilix-t-db-3-14.age"
 run_backup compte@boite:dossier || fail "sauvegarde en échec avec l'ancien nommage : $(cat "$tmp/sortie")"
 [ -e "$tmp/distant/veilix-t-db-3-14.age" ] || fail "ancien nommage supprimé avant 7 jours de nouvelles sauvegardes"
+
+reset_remote "veilix-t-db-$recent.age"
+if run_backup compte@boite:dossier FAUX_COUPURE=1; then
+	fail "envoi interrompu non signalé"
+fi
+[ ! -e "$tmp/distant/veilix-t-db-$now.age" ] || fail "envoi interrompu présenté comme une sauvegarde complète"
+[ -e "$tmp/distant/veilix-t-db-$recent.age" ] || fail "sauvegarde valable perdue après un envoi interrompu"
+echo tronque > "$tmp/distant/veilix-t-db-$recent.age.partiel"
+run_backup compte@boite:dossier || fail "sauvegarde en échec après un envoi interrompu : $(cat "$tmp/sortie")"
+[ -s "$tmp/distant/veilix-t-db-$now.age" ] || fail "sauvegarde absente après un envoi interrompu"
+[ -z "$(find "$tmp/distant" -name '*.partiel')" ] || fail "envoi interrompu laissé sur la Storage Box"
 
 reset_remote "divers.age"
 if run_backup compte@boite:dossier; then

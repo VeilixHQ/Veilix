@@ -29,7 +29,7 @@ for stack in app mail edge; do
 done
 docker compose --project-directory "$here/.." -f "$here/../docker-compose.yml" --env-file "$tmp/racine.env" config --format json 2>"$tmp/racine.err" > "$tmp/racine.json" || fail "docker-compose.yml invalide : $(cat "$tmp/racine.err")"
 
-python3 -I - "$tmp" <<'PY' || fail "durcissement des fichiers Compose"
+cat > "$tmp/controle.py" <<'PY'
 import json
 import sys
 from pathlib import Path
@@ -73,6 +73,22 @@ for stack in ("app", "mail", "edge", "racine"):
             problems.append(f"{stack}/{name} : mémoire non limitée")
         if "no-new-privileges:true" not in (service.get("security_opt") or []):
             problems.append(f"{stack}/{name} : no-new-privileges absent")
+for stack in ("app", "mail", "edge", "racine"):
+    for name, service in json.loads((tmp / f"{stack}.json").read_text())["services"].items():
+        if service.get("privileged"):
+            problems.append(f"{stack}/{name} : conteneur privilégié")
+        for volume in service.get("volumes") or []:
+            source = str(volume.get("source") or "").rstrip("/")
+            if volume.get("type") == "bind" and (source in ("", "/run", "/var/run", "/var", "/etc", "/proc", "/sys", "/dev") or source.endswith("docker.sock") or source.startswith("/var/lib/docker")):
+                problems.append(f"{stack}/{name} : dossier du serveur monté dans le conteneur ({source or '/'})")
+        for setting in ("pid", "ipc", "userns_mode"):
+            if service.get(setting) == "host":
+                problems.append(f"{stack}/{name} : {setting} partagé avec le serveur")
+        if service.get("devices"):
+            problems.append(f"{stack}/{name} : périphérique du serveur ouvert au conteneur")
+        extra = set(service.get("cap_add") or []) - {"CHOWN", "DAC_OVERRIDE", "FOWNER", "SETGID", "SETUID", "NET_BIND_SERVICE"}
+        if extra:
+            problems.append(f"{stack}/{name} : capacités inattendues ({', '.join(sorted(extra))})")
 for stack, name in (("edge", "caddy"), ("app", "api"), ("app", "migrate"), ("app", "web"), ("mail", "stalwart")):
     if not json.loads((tmp / f"{stack}.json").read_text())["services"][name].get("read_only"):
         problems.append(f"{stack}/{name} : système de fichiers modifiable")
@@ -97,6 +113,8 @@ api_env = app["api"].get("environment") or {}
 for var in ("POSTGRES_PASSWORD", "DB_APP_PASSWORD"):
     if api_env.get(var):
         problems.append(f"app/api : {var} transmis à l'API")
+if api_env.get("TRUSTED_PROXIES") != "passerelle":
+    problems.append("app/api : l'adresse du visiteur est crue venant d'un autre conteneur que la passerelle")
 if not str(api_env.get("DATABASE_URL", "")).startswith("postgresql://veilix_api:"):
     problems.append("app/api : l'API ne se connecte pas avec le rôle d'exécution veilix_api")
 migrate = app.get("migrate")
@@ -122,6 +140,29 @@ for problem in sorted(set(problems)):
     print(problem, file=sys.stderr)
 sys.exit(1 if problems else 0)
 PY
+python3 -I "$tmp/controle.py" "$tmp" || fail "durcissement des fichiers Compose"
+
+affaibli() {
+	mkdir -p "$tmp/affaibli"
+	cp "$tmp"/*.json "$tmp/affaibli/"
+	python3 -I - "$tmp/affaibli/app.json" "$1" <<'PY'
+import json
+import sys
+
+config = json.load(open(sys.argv[1]))
+config["services"]["api"].update(json.loads(sys.argv[2]))
+json.dump(config, open(sys.argv[1], "w"))
+PY
+	if python3 -I "$tmp/controle.py" "$tmp/affaibli" 2> "$tmp/affaibli/refus"; then
+		fail "réglage dangereux accepté : $1"
+	fi
+	grep -q "$2" "$tmp/affaibli/refus" || fail "réglage dangereux non nommé : $1"
+}
+affaibli '{"privileged": true}' "conteneur privilégié"
+affaibli '{"volumes": [{"type": "bind", "source": "/var/run/docker.sock", "target": "/var/run/docker.sock"}]}' "docker.sock"
+affaibli '{"volumes": [{"type": "bind", "source": "/", "target": "/hote"}]}' "monté dans le conteneur"
+affaibli '{"pid": "host"}' "pid partagé"
+affaibli '{"cap_add": ["SYS_ADMIN"]}' "SYS_ADMIN"
 
 echo "OK : aucun conteneur limité en mémoire ne peut utiliser le swap"
 echo "OK : aucun port publié hors de 127.0.0.1, sauf le SMTP de Stalwart"
@@ -129,3 +170,4 @@ echo "OK : API sans droits sur le schéma ni mot de passe du superutilisateur"
 echo "OK : capacités, processus et mémoire limités, y compris dans docker-compose.yml"
 echo "OK : no-new-privileges sur chaque service, systèmes de fichiers en lecture seule, base sur un réseau interne que le site n'atteint pas"
 echo "OK : PostgreSQL n'écrit ni les requêtes en erreur ni leurs valeurs dans le journal"
+echo "OK : ni conteneur privilégié, ni accès à Docker ou aux dossiers du serveur, ni capacité inattendue"

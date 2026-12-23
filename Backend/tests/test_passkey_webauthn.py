@@ -53,8 +53,8 @@ class Authentificateur:
             "public_key_alg": self.alg,
         }
 
-    def assertion(self, challenge, origine=ORIGINE, rp_id=RP_ID, drapeaux=UP | UV, compteur=None, sorte="webauthn.get", signataire=None) -> dict:
-        client_data = json.dumps({"type": sorte, "challenge": challenge, "origin": origine, "crossOrigin": False}).encode()
+    def assertion(self, challenge, origine=ORIGINE, rp_id=RP_ID, drapeaux=UP | UV, compteur=None, sorte="webauthn.get", signataire=None, cross_origin=False) -> dict:
+        client_data = json.dumps({"type": sorte, "challenge": challenge, "origin": origine, "crossOrigin": cross_origin}).encode()
         valeur = self.compteur if compteur is None else compteur
         donnees = hashlib.sha256(rp_id.encode()).digest() + bytes([drapeaux]) + valeur.to_bytes(4, "big")
         signature = (signataire or self).signer(donnees + hashlib.sha256(client_data).digest())
@@ -399,3 +399,10 @@ def test_inscription_avec_un_moyen_deja_pris_refusee_sans_creer_le_compte(client
     assert reponse.status_code == 422
     assert reponse.json()["detail"] == "RECOVERY_EXISTS"
     assert not _compte_existe(client, cle)
+
+
+@pytest.mark.parametrize("options", [{"cross_origin": True}, {"origine": "https://app.veilix.test\ud800"}, {"sorte": "\udfff"}], ids=["autre origine", "origine illisible", "type illisible"])
+def test_donnees_client_refusees_sans_erreur_interne(client, options):
+    _, auth = enregistrer(client)[:2]
+    reponse = client.post("/recovery/unlock", json=auth.assertion(challenge(client), **options))
+    assert reponse.status_code == 401, reponse.text

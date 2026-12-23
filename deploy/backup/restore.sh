@@ -36,3 +36,4 @@ if [ "$file" = - ]; then
 else
 	age -d -i "$key" "$file" | docker exec -i "$target" pg_restore --clean --if-exists --no-owner --no-privileges --single-transaction -U veilix_app -d veilix
 fi
+docker exec -e PGOPTIONS="$safe_path" "$target" psql -q -v ON_ERROR_STOP=1 -U veilix_app -d veilix -c "REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON public.alembic_version FROM veilix_api"

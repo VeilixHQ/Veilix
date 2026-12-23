@@ -334,8 +334,9 @@ def send_pgp_paused(to_email: str, pricing_url: str) -> None:
     ))
 
 
-def send_pgp_expiry(to_email: str, expires_at: datetime, settings_url: str) -> None:
-    expired = expires_at <= datetime.now(timezone.utc)
+def send_pgp_expiry(to_email: str, expiration: datetime, settings_url: str) -> None:
+    expired = expiration <= datetime.now(timezone.utc)
+    expires_at = expiration.astimezone(timezone.utc).replace(tzinfo=None)
     french = "a expiré" if expired else "expire bientôt"
     english = "has expired" if expired else "expires soon"
     _send_text(to_email, f"Votre clé OpenPGP {french} / Your OpenPGP key {english}", _bilingual(

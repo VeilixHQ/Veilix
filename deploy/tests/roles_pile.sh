@@ -109,4 +109,23 @@ for _ in $(seq 1 60); do
 done
 curl -sf -o /dev/null "http://127.0.0.1:28103/" || fail "API sans réponse sur son port"
 
+code_pour() {
+	curl -s -o /dev/null -w '%{http_code}' -H "X-Real-IP: $1" http://127.0.0.1:28103/tools/pwned-passwords/zzzzz
+}
+for _ in $(seq 1 30); do code_pour 198.51.100.1 > /dev/null; done
+[ "$(code_pour 198.51.100.1)" = 429 ] || fail "limite par adresse non appliquée derrière Caddy"
+[ "$(code_pour 198.51.100.2)" != 429 ] || fail "adresse du visiteur transmise par Caddy ignorée : tous les visiteurs partagent la même limite"
+voisin="$(docker run --rm --network "${project}_internal" --entrypoint python "$project-api" -c "
+import urllib.error, urllib.request
+code = 0
+for rang in range(1, 32):
+    demande = urllib.request.Request('http://api:8000/tools/pwned-passwords/zzzzz', headers={'X-Real-IP': f'203.0.113.{rang}'})
+    try:
+        code = urllib.request.urlopen(demande).status
+    except urllib.error.HTTPError as erreur:
+        code = erreur.code
+print(code)")"
+[ "$voisin" = 429 ] || fail "un autre conteneur choisit l'adresse sous laquelle il est compté ($voisin)"
+echo "OK : adresse du visiteur crue seulement quand elle arrive par la passerelle, donc par Caddy"
+
 echo "OK : migrations sous veilix_app, API sous veilix_api sans droit sur le schéma ni mot de passe du superutilisateur"

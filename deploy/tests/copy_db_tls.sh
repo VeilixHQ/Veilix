@@ -62,8 +62,9 @@ grep -q "sans TLS" "$work/out" || fail "copie locale sans avertissement"
 [ "$(sort -u "$work/log")" = "run prefer" ] || fail "copie locale : mode inattendu $(sort -u "$work/log" | tr '\n' ' ')"
 
 grep -q "pg_restore" "$work/log.exec" || fail "aucune restauration lancée"
-grep "pg_restore" "$work/log.exec" | grep -q -- "-U veilix_app " || fail "restauration sans connexion directe en veilix_app : $(grep pg_restore "$work/log.exec")"
-if grep "pg_restore" "$work/log.exec" | grep -qE -- "--role|-U veilix "; then
+restaurations="$(grep "pg_restore" "$work/log.exec")"
+grep -q -- "-U veilix_app " <<< "$restaurations" || fail "restauration sans connexion directe en veilix_app : $(grep pg_restore "$work/log.exec")"
+if grep -qE -- "--role|-U veilix " <<< "$restaurations"; then
 	fail "restauration ouverte en superutilisateur : $(grep pg_restore "$work/log.exec")"
 fi
 

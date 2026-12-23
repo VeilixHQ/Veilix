@@ -172,7 +172,7 @@ chiffre() {
 [ "$(chiffre -w '%{http_code} %{http_version}' https://api.essai.test:8443/)" = "200 1.1" ] || fail "API servie autrement qu'en HTTP/1.1 : $(chiffre -w '%{http_code} %{http_version}' https://api.essai.test:8443/)"
 [ "$(chiffre -w '%{http_code} %{http_version}' https://site.essai.test:8443/)" = "200 2" ] || fail "site non servi en HTTP/2"
 [ "$(chiffre -w '%{http_code}' -H 'Host: api.essai.test:8443' https://site.essai.test:8443/)" = "421" ] || fail "API joignable par une connexion HTTP/2 ouverte pour le site"
-if curl -sk -D - -o /dev/null -H 'Accept-Encoding: zstd, gzip' http://127.0.0.1:28084/long | grep -qi '^content-encoding:'; then
+if grep -qi '^content-encoding:' <<< "$(curl -sk -D - -o /dev/null -H 'Accept-Encoding: zstd, gzip' http://127.0.0.1:28084/long)"; then
 	fail "Caddy compresse lui-même les pages du site"
 fi
 
@@ -309,7 +309,7 @@ wait "$attaque"
 docker restart -t 1 "$name-h2" >/dev/null
 sleep 3
 [ "$(servi 5 https://fixe.essai.test:8443/)" = "200 1.1" ] || fail "HTTP/2 revenu seul après une relance de Caddy"
-bordure etat | grep -q '^HTTP/1.1 seul depuis ' || fail "état de la bordure après la coupure"
+grep -q '^HTTP/1.1 seul depuis ' <<< "$(bordure etat)" || fail "état de la bordure après la coupure"
 bordure http2 || fail "retour à HTTP/2 refusé"
 [ "$(servi 5 https://fixe.essai.test:8443/)" = "200 2" ] || fail "HTTP/2 non rétabli par veilix-bordure http2"
 sudo pkill -P "$garde" 2>/dev/null || true
@@ -328,14 +328,14 @@ for attendu in \
 	"X-Content-Type-Options: nosniff" \
 	"X-Frame-Options: DENY" \
 	"Referrer-Policy: no-referrer"; do
-	printf '%s\n' "$repli" | grep -qixF "$attendu" || fail "en-tête de repli absent du site : $attendu"
+	grep -qixF "$attendu" <<< "$repli" || fail "en-tête de repli absent du site : $attendu"
 done
-printf '%s\n' "$repli" | grep -qi '^permissions-policy: .*camera=()' || fail "Permissions-Policy de repli absente du site"
+grep -qi '^permissions-policy: .*camera=()' <<< "$repli" || fail "Permissions-Policy de repli absente du site"
 propres="$(entetes http://127.0.0.1:28084/avec-entetes)"
 [ "$(printf '%s\n' "$propres" | grep -ci '^content-security-policy:')" = "1" ] || fail "CSP du site doublée par le repli"
-printf '%s\n' "$propres" | grep -qixF "Content-Security-Policy: script-src 'nonce-essai'" || fail "CSP du site remplacée par le repli"
-printf '%s\n' "$propres" | grep -qixF "Cross-Origin-Resource-Policy: cross-origin" || fail "CORP du site remplacé par le repli"
-printf '%s\n' "$propres" | grep -qixF "Permissions-Policy: camera=(self)" || fail "Permissions-Policy du site remplacée par le repli"
+grep -qixF "Content-Security-Policy: script-src 'nonce-essai'" <<< "$propres" || fail "CSP du site remplacée par le repli"
+grep -qixF "Cross-Origin-Resource-Policy: cross-origin" <<< "$propres" || fail "CORP du site remplacé par le repli"
+grep -qixF "Permissions-Policy: camera=(self)" <<< "$propres" || fail "Permissions-Policy du site remplacée par le repli"
 
 hsts() {
 	curl -s -D - -o /dev/null -X POST --data-binary 'petit' "$1" | tr -d '\r' | grep -i '^strict-transport-security:' || true
@@ -344,9 +344,36 @@ expected_hsts="Strict-Transport-Security: max-age=31536000; includeSubDomains"
 for url in http://127.0.0.1:28080/email/inbound http://127.0.0.1:28080/email/inbound/stalwart http://127.0.0.1:28084/; do
 	[ "$(hsts "$url")" = "$expected_hsts" ] || fail "HSTS inattendu sur $url : $(hsts "$url" | tr '\n' '|')"
 done
-if hsts http://127.0.0.1:28080/email/inbound | grep -qi preload; then fail "HSTS en preload"; fi
+if grep -qi preload <<< "$(hsts http://127.0.0.1:28080/email/inbound)"; then fail "HSTS en preload"; fi
 [ "$(status -H 'Host: mx.veilix.fr' http://127.0.0.1:28082/)" = "404" ] || fail "site mx.veilix.fr ouvert au-delà du défi ACME"
 [ "$(status -H 'Host: mx.veilix.fr' http://127.0.0.1:28082/.well-known/acme-challenge/jeton)" != "404" ] || fail "défi ACME de mx.veilix.fr non transmis à Stalwart"
+
+for site in prod staging mail; do
+	mkdir -p "$tmp/reels"
+	cp "$here/edge/sites/$site.caddy" "$tmp/reels/"
+done
+[ "$(ls "$here/edge/sites")" = "$(printf 'mail.caddy\nmta-sts.caddy\nprod.caddy\nstaging.caddy')" ] || fail "site ajouté sans être chargé par ce test : $(ls "$here/edge/sites" | tr '\n' ' ')"
+cp "$here/edge/sites/mta-sts.caddy" "$tmp/reels/"
+docker run --rm -v "$here/edge/Caddyfile:/etc/caddy/Caddyfile:ro" -v "$tmp/reels:/etc/caddy/sites-enabled:ro" -v "$tmp/auth:/etc/caddy/auth:ro" "$image" caddy adapt --config /etc/caddy/Caddyfile > "$tmp/reels.json" 2> "$tmp/reels.err" || fail "sites réels refusés par Caddy : $(cat "$tmp/reels.err")"
+python3 -I - "$tmp/reels.json" <<'PY' || fail "sites réels mal configurés"
+import json
+import sys
+
+config = json.load(open(sys.argv[1]))
+routes = [route for serveur in config["apps"]["http"]["servers"].values() for route in serveur["routes"]]
+hotes = {hote: json.dumps(route) for route in routes for regle in route.get("match", []) for hote in regle.get("host", [])}
+attendus = {"veilix.fr": "127.0.0.1:3000", "api.veilix.fr": "127.0.0.1:8000", "staging.veilix.fr": "127.0.0.1:8001"}
+for hote, amont in attendus.items():
+    if amont not in hotes.get(hote, ""):
+        sys.exit(f"{hote} n'est pas servi par {amont}")
+if "http_basic" not in hotes["staging.veilix.fr"]:
+    sys.exit("staging servi sans mot de passe")
+for hote in ("api.veilix.fr", "staging.veilix.fr"):
+    if "/email/inbound/stalwart" not in hotes[hote]:
+        sys.exit(f"{hote} : réception interne ouverte")
+if "127.0.0.1:8000" in hotes["staging.veilix.fr"] or "127.0.0.1:8001" in hotes["veilix.fr"] + hotes["api.veilix.fr"]:
+    sys.exit("staging et production mélangés")
+PY
 
 gateway="$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.Gateway}}{{end}}' "$name")"
 docker run -d --name "$name-staging" -p 127.0.0.1:28093:8083 -e STAGING_ALLOWED_IPS="192.0.2.0/24 $gateway/32" \
@@ -375,7 +402,7 @@ duree=$(( ($(date +%s%N) - debut) / 1000000 ))
 policy() {
 	curl -s -H "Host: $1" "http://127.0.0.1:$2/.well-known/mta-sts.txt" || true
 }
-if policy mta-sts.alias.veilix.fr 28082 | grep -q STSv1; then fail "politique MTA-STS servie sans MTA_STS_SITES"; fi
+if grep -q STSv1 <<< "$(policy mta-sts.alias.veilix.fr 28082)"; then fail "politique MTA-STS servie sans MTA_STS_SITES"; fi
 [ "$(docker run --rm -e ADMIN_ALLOWED_IPS=192.0.2.0/24 -v "$here/edge/Caddyfile:/etc/caddy/Caddyfile:ro" -v "$tmp/sites-enabled:/etc/caddy/sites-enabled:ro" -v "$tmp/auth:/etc/caddy/auth:ro" "$image" caddy adapt --config /etc/caddy/Caddyfile 2>/dev/null | grep -c '192.0.2.0/24')" = 1 ] || fail "ADMIN_ALLOWED_IPS non lue par le Caddyfile"
 docker run -d --name "$name-mta-sts" -p 127.0.0.1:28094:80 -p 127.0.0.1:28095:8080 -e MTA_STS_SITES="http://mta-sts.alias.veilix.test, http://mta-sts.alias.staging.veilix.test" -e ADMIN_ALLOWED_IPS="192.0.2.0/24" \
 	-v "$here/edge/Caddyfile:/etc/caddy/Caddyfile:ro" \
@@ -383,7 +410,7 @@ docker run -d --name "$name-mta-sts" -p 127.0.0.1:28094:80 -p 127.0.0.1:28095:80
 	-v "$tmp/auth:/etc/caddy/auth:ro" \
 	"$image" >/dev/null
 for _ in $(seq 1 30); do
-	policy mta-sts.alias.veilix.test 28094 | grep -q STSv1 && break
+	grep -q STSv1 <<< "$(policy mta-sts.alias.veilix.test 28094)" && break
 	sleep 1
 done
 expected="$(printf 'version: STSv1\nmode: testing\nmx: mx.veilix.fr\nmax_age: 86400')"

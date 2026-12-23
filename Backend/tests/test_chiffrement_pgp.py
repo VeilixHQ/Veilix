@@ -324,3 +324,22 @@ def test_mise_en_pause_conserve_le_choix_de_l_objet(client, emails, paire):
     client.patch("/pgp", headers=entetes(cle), json={"protect_headers": False})
     reponse = client.patch("/pgp", headers=entetes(cle), json={"enabled": False}).json()
     assert reponse["enabled"] is False and reponse["protect_headers"] is False
+
+
+@pytest.mark.parametrize("jours, attendu", [(-3, "a expiré"), (5, "expire bientôt"), (60, None)])
+def test_avis_d_expiration_de_la_cle_pgp(client, emails, envois_mime, paire, monkeypatch, jours, attendu):
+    from datetime import datetime, timedelta, timezone
+
+    from app.services import inbound_service, pgp_service
+
+    cle, alias = alias_pack(client, emails)
+    client.put("/pgp", headers=entetes(cle), json={"public_key": paire[1]})
+    vraie = inbound_service._warn_pgp_expiry
+    echeance = datetime.now(timezone.utc) + timedelta(days=jours)
+    cert = type("Cert", (), {"expiration": echeance})()
+    monkeypatch.setattr(inbound_service, "_warn_pgp_expiry", lambda db, key, _, destination: vraie(db, key, cert, destination))
+    recevoir(client, alias["alias_email"])
+    recevoir(client, alias["alias_email"])
+    sujets = [envoi["subject"] for envoi in emails]
+    assert len(envois_mime) == 2
+    assert len(sujets) == (1 if attendu else 0) and all(attendu in sujet for sujet in sujets)

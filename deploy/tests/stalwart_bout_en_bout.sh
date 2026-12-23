@@ -106,7 +106,7 @@ cli=(docker compose --project-directory "$here/mail" -f "$here/mail/compose.yml"
 files="$("${cli[@]}" query MtaDeliverySchedule 2>/dev/null | awk '$2 == "local" || $2 == "remote" {print $1}')"
 [ "$(printf '%s\n' "$files" | grep -c .)" = 2 ] || fail "files local et remote introuvables dans Stalwart"
 for id in $files; do
-	"${cli[@]}" get MtaDeliverySchedule "$id" 2>/dev/null | grep -q 'Time To Live: 2 d' || fail "file $id de Stalwart non limitée à 2 jours"
+	grep -q 'Time To Live: 2 d' <<< "$("${cli[@]}" get MtaDeliverySchedule "$id" 2>/dev/null)" || fail "file $id de Stalwart non limitée à 2 jours"
 done
 docker network connect "$mail_net" "$prefix-relay" --alias relay
 
@@ -162,10 +162,10 @@ while True:
 PY
 docker run -d --name "$prefix-tem" --network "$mail_net" --network-alias tem -v "$tmp/tem.py:/tem.py:ro" --entrypoint python "$api_image" -u /tem.py >/dev/null
 for _ in $(seq 1 30); do
-	docker logs "$prefix-tem" 2>&1 | grep -q pret && break
+	grep -q pret <<< "$(docker logs "$prefix-tem" 2>&1)" && break
 	sleep 1
 done
-docker logs "$prefix-tem" 2>&1 | grep -q pret || fail "faux relais Scaleway indisponible"
+grep -q pret <<< "$(docker logs "$prefix-tem" 2>&1)" || fail "faux relais Scaleway indisponible"
 
 docker create --name "$prefix-api" --memory 768m --network "$prod_net" --network-alias "$prefix-prod-api" \
 	-e DATABASE_URL=postgresql://veilix:veilix@db:5432/veilix \
@@ -294,16 +294,16 @@ reprise() {
 	debut="$(date +%s)"
 	wait "$envoi" || fail "message de reprise refusé par Stalwart ($2)"
 	if [ "$3" = file ]; then
-		"${cli[@]}" query QueuedMessage --json 2>/dev/null | grep -qF "\"returnPath\":\"$sujet@example.org\"" || fail "message de reprise absent de la file de Stalwart ($2)"
+		grep -qF "\"returnPath\":\"$sujet@example.org\"" <<< "$("${cli[@]}" query QueuedMessage --json 2>/dev/null)" || fail "message de reprise absent de la file de Stalwart ($2)"
 	fi
 	sleep 3
 	docker start "$prefix-api" >/dev/null
 	if [ "$3" = file ]; then
 		for _ in $(seq 1 90); do
-			"${cli[@]}" query QueuedMessage --json 2>/dev/null | grep -qF "\"returnPath\":\"$sujet@example.org\"" || break
+			grep -qF "\"returnPath\":\"$sujet@example.org\"" <<< "$("${cli[@]}" query QueuedMessage --json 2>/dev/null)" || break
 			sleep 1
 		done
-		! "${cli[@]}" query QueuedMessage --json 2>/dev/null | grep -qF "\"returnPath\":\"$sujet@example.org\"" || fail "message encore en attente de l'API après son retour ($2)"
+		! grep -qF "\"returnPath\":\"$sujet@example.org\"" <<< "$("${cli[@]}" query QueuedMessage --json 2>/dev/null)" || fail "message encore en attente de l'API après son retour ($2)"
 	else
 		docker run --rm --network "$mail_net" -v "$tmp/reprise.py:/reprise.py:ro" "$python_image" python -I /reprise.py attente "$adresse" "$sujet" 120 || fail "message non relayé après le retour de l'API ($2)"
 	fi
@@ -597,7 +597,7 @@ if not systeme:
 print("ok")
 PY
 docker run --rm --network "$mail_net" -v "$tmp/scenarios.py:/scenarios.py:ro" "$python_image" python -I /scenarios.py "$alias_email" "$domain" "$hostname" "$staging_domain" "$staging_password" "$system_domain" "$smtp_password" || fail "scénarios SMTP"
-if docker logs "$prefix-api" 2>&1 | grep -q "trop complexe"; then fail "message trop complexe transmis par Stalwart à la réception interne"; fi
+if grep -q "trop complexe" <<< "$(docker logs "$prefix-api" 2>&1)"; then fail "message trop complexe transmis par Stalwart à la réception interne"; fi
 direct=""
 for _ in $(seq 1 60); do
 	direct="$(docker compose --project-directory "$here/mail" -f "$here/mail/compose.yml" --env-file "$tmp/mail.env" --profile outils run --rm -T cli --no-color query QueuedMessage --json 2>/dev/null | grep -c '"returnPath":"direct+' || true)"
@@ -674,7 +674,7 @@ docker cp "$tmp/remise.py" "$prefix-api:/tmp/remise.py"
 delai_remise="$(docker exec -w /app -e PYTHONPATH=/app "$prefix-api" python -W ignore /tmp/remise.py "$alias_email" alice@example.com)" || fail "avis de remise réussie non traité par l'API"
 avis="$(docker compose --project-directory "$here/mail" -f "$here/mail/compose.yml" --env-file "$tmp/mail.env" --profile outils run --rm -T cli --no-color query QueuedMessage --json 2>/dev/null | grep -c '"returnPath":"<>"' || true)"
 [ "$avis" -eq 0 ] || fail "avis de remise resté en file dans Stalwart ($avis)"
-if docker logs "$prefix-api" 2>&1 | grep -q "Avis de remise non reconnu"; then fail "avis de remise refusé par l'API : jeton d'enveloppe invalide"; fi
+if grep -q "Avis de remise non reconnu" <<< "$(docker logs "$prefix-api" 2>&1)"; then fail "avis de remise refusé par l'API : jeton d'enveloppe invalide"; fi
 [ "$(docker inspect -f '{{.State.OOMKilled}} {{.State.Running}}' "$prefix-api")" = "false true" ] || fail "API arrêtée par manque de mémoire"
 
 cat > "$tmp/admin.py" <<'PY'
