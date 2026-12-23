@@ -5,6 +5,7 @@ import logging
 import threading
 import time
 import warnings
+from contextlib import contextmanager
 
 from aiosmtpd.smtp import SMTP, AuthResult, LoginPassword, syntax
 from sqlalchemy.orm import Session
@@ -81,6 +82,18 @@ class _Budget:
                 self.waiting -= held
 
 
+    @contextmanager
+    def idle(self, held: int):
+        with self._changed:
+            self.waiting += held
+            self._changed.notify_all()
+        try:
+            yield
+        finally:
+            with self._changed:
+                self.waiting -= held
+
+
 class _Lender:
     def __init__(self, budget: _Budget, held: int) -> None:
         self.budget = budget
@@ -88,6 +101,9 @@ class _Lender:
 
     def borrow(self, size: int, seconds: float) -> bool:
         return self.budget.borrow(self.held, size, seconds)
+
+    def idle(self):
+        return self.budget.idle(self.held)
 
     def give_back(self, size: int) -> None:
         self.budget.release(size)

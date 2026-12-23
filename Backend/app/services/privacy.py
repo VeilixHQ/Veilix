@@ -11,7 +11,7 @@ import threading
 import time
 import zipfile
 import zlib
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar
 from email import message_from_bytes, policy as email_policy
 from urllib.parse import quote, unquote
@@ -153,17 +153,39 @@ class _HeavyGate:
     def enter(self, owner) -> None:
         deadline = time.monotonic() + INSPECTION_WAIT_SECONDS
         with self._changed:
-            while not self._free(owner):
-                remaining = deadline - time.monotonic()
-                if remaining <= 0:
-                    raise Busy()
-                self._changed.wait(remaining)
+            if not self._free(owner):
+                with _idle():
+                    self._wait(owner, deadline)
             self._running.append(owner)
+
+    def _wait(self, owner, deadline: float) -> None:
+        while not self._free(owner):
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise Busy()
+            self._changed.wait(remaining)
 
     def leave(self, owner) -> None:
         with self._changed:
             self._running.remove(owner)
             self._changed.notify_all()
+
+
+def _idle():
+    lender = MEMORY.get()
+    return nullcontext() if lender is None else lender.idle()
+
+
+@contextmanager
+def _light_inspection():
+    if not LIGHT_INSPECTIONS.acquire(blocking=False):
+        with _idle():
+            if not LIGHT_INSPECTIONS.acquire(timeout=INSPECTION_WAIT_SECONDS):
+                raise Busy()
+    try:
+        yield
+    finally:
+        LIGHT_INSPECTIONS.release()
 
 
 HEAVY = _HeavyGate()
@@ -935,7 +957,7 @@ class Scrubber:
             return None
         local = [LIGHT_INSPECTED_BYTES]
         self._mapped = [LIGHT_MAPPED_CODES]
-        with LIGHT_INSPECTIONS, _memory(LIGHT_MEMORY_BYTES):
+        with _light_inspection(), _memory(LIGHT_MEMORY_BYTES):
             try:
                 verdict = REVEALS if self._inspect(value, local) else None
             except _Opaque:

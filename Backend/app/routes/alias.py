@@ -11,7 +11,7 @@ from app.models.alias import Alias
 from app.models.key import Key
 from app.plans import destination_limit, get_effective_plan
 from app.schemas.alias import AliasResponse, BlockedSenderResponse, BlockSenderRequest, CreateAliasRequest, MoveAliasRequest, UpdateAliasRequest
-from app.services.alias_service import create_alias, get_alias, list_aliases, disable_alias, enable_alias, delete_alias
+from app.services.alias_service import create_alias, get_alias, list_aliases, disable_alias, enable_alias, delete_alias, was_deleted
 from app.services.destination_service import default_destination, destination_by_id, is_verified, move_alias, request_confirmation, resolve_id, set_default
 from app.services import leak_service, notice_service, sender_block_service
 from app.services.key_service import lock_account
@@ -67,7 +67,7 @@ def _send_confirmation_if_pending(db: Session, key_id: int, alias: Alias) -> boo
     return True
 
 @router.post("/alias", response_model=AliasResponse)
-def create(body: CreateAliasRequest, key_id: int = Depends(get_current_key_id), key_id_str: str = Depends(get_current_key_id_str), via_token: bool = Depends(is_token_request), db: Session = Depends(get_db)):
+def create(body: CreateAliasRequest, tasks: BackgroundTasks, key_id: int = Depends(get_current_key_id), key_id_str: str = Depends(get_current_key_id_str), via_token: bool = Depends(is_token_request), db: Session = Depends(get_db)):
     enforce_daily_limit(key_id_str)
     had_default = default_destination(db, key_id) is not None
     if body.destination_email:
@@ -81,6 +81,8 @@ def create(body: CreateAliasRequest, key_id: int = Depends(get_current_key_id), 
         if not destination:
             raise HTTPException(status_code=400, detail="NO_DESTINATION")
     alias = create_alias(db, key_id, destination, body.label, body.domain_id, body.local_part, body.short)
+    if alias.domain_id is not None and was_deleted(db, alias.domain_id, alias.alias_email):
+        notice_service.access_added(tasks, db, db.get(Key, key_id), "alias")
     if via_token:
         return _to_response(alias, masked=True)
     confirmation_sent = _send_confirmation_if_pending(db, key_id, alias)

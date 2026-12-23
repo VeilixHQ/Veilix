@@ -126,3 +126,28 @@ def test_une_reponse_differee_faute_de_place_ne_consomme_pas_le_quota(client_sta
         for _ in range(3):
             assert livrer(smtp, livraison(retour, brut, enveloppe=titulaire, resultats=resultats)).code == DIFFERE
     assert livrer(smtp, livraison(retour, brut, enveloppe=titulaire, resultats=resultats)).code == ACCEPTE
+
+
+def test_deux_reponses_du_meme_compte_ne_se_bloquent_pas(budget, monkeypatch):
+    monkeypatch.setattr(privacy, "INSPECTION_WAIT_SECONDS", 10)
+    resultats = []
+
+    def reponse():
+        assert budget.reserve(200 * MIO)
+        depart.wait()
+        jeton = privacy.MEMORY.set(smtp_inbound._Lender(budget, 200 * MIO))
+        try:
+            resultats.append(privacy.Scrubber({"jean.dupont@exemple.org": "a@b.fr"}, owner="un").assess(b"x" * 3 * MIO))
+        except privacy.Busy:
+            resultats.append("occupe")
+        finally:
+            budget.release(200 * MIO)
+            privacy.MEMORY.reset(jeton)
+
+    depart = threading.Barrier(2)
+    debut = time.monotonic()
+    fils = [threading.Thread(target=reponse) for _ in range(2)]
+    [fil.start() for fil in fils]
+    [fil.join() for fil in fils]
+    assert sorted(resultats, key=str) == [None, "occupe"] and time.monotonic() - debut < 5
+    assert (budget.used, budget.waiting) == (0, 0)

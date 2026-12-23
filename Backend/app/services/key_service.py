@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from fastapi import HTTPException
 from app import plans
 from app.models.alias import Alias
+from app.models.alias_move import AliasMove
 from app.models.api_token import ApiToken
 from app.models.custom_domain import CustomDomain
 from app.models.destination import DestinationVerification
@@ -75,6 +76,7 @@ def rotate_key(db: Session, key: Key, new_key_id: str) -> tuple[int, int, int]:
         removed = db.query(RecoveryMethod).filter(RecoveryMethod.key_id == locked.id).delete(synchronize_session=False)
         revoked = db.query(ApiToken).filter(ApiToken.key_id == locked.id).delete(synchronize_session=False)
         disabled = _evict_previous_holder(db, locked.id)
+        db.query(AliasMove).filter(AliasMove.key_id == locked.id).update({AliasMove.key_renewed: True}, synchronize_session=False)
         locked.key_id = new_stored
         db.commit()
     except IntegrityError:
