@@ -20,7 +20,7 @@ const PROPRIETES = new Set([
   'insertAdjacentHTML', 'srcdoc', 'srcDoc', 'httpEquiv', 'dangerouslySetInnerHTML', 'formAction', 'location',
   'localStorage', 'sessionStorage', 'indexedDB', 'getBuiltinModule', 'mainModule', 'binding', 'fetch', 'eval',
   'process', 'globalThis', 'window', 'document', 'createElement', 'cloneElement', 'fromCharCode', 'fromCodePoint',
-  'execCommand', 'importScripts', 'postMessage',
+  'execCommand', 'importScripts', 'postMessage', 'redirect', 'permanentRedirect',
 ])
 
 const ATTRIBUTS = new Set(['dangerouslySetInnerHTML', 'httpEquiv', 'http-equiv', 'srcDoc', 'srcdoc', 'formAction', 'action', 'ping', 'is'])
@@ -61,6 +61,13 @@ const CROCHETS_A_RAPPEL = new Set([
 const APPELS_GLOBAUX = new Set(['Boolean', 'Number', 'String', 'parseInt', 'parseFloat', 'isNaN', 'encodeURIComponent'])
 
 const CONSTRUCTEURS = new Set(['Date', 'Set', 'Map', 'URL', 'URLSearchParams', 'Intl.NumberFormat', 'Intl.DateTimeFormat'])
+
+const RESERVES = new Set([
+  ...APPELS_GLOBAUX, ...[...CONSTRUCTEURS].map(nom => nom.split('.')[0]), 'Object', 'Array', 'JSON', 'Math', 'Promise',
+  'Symbol', 'Error', 'RegExp', 'undefined', 'NaN', 'Infinity',
+])
+
+const IMPLICITES = new Set(['toString', 'valueOf', 'toJSON', 'then', 'next'])
 
 const CONTENUS = [/javascript:/u, /vbscript:/u, /data:text\/html/u, /<\/?script/u, /http-?equiv/u]
 
@@ -132,6 +139,7 @@ const additionDeNoms = n => ts.isBinaryExpression(n) && n.operatorToken.kind ===
 const estFonction = n => ts.isArrowFunction(n) || ts.isFunctionExpression(n)
 
 function fonctionsConnues(sf) {
+  const locales = new Set()
   const sures = new Set()
   const douteuses = new Set()
   const noms = (cible, sur) => {
@@ -145,13 +153,17 @@ function fonctionsConnues(sf) {
   }
   const visiter = n => {
     if (ts.isImportClause(n) && n.name || ts.isImportSpecifier(n) || ts.isNamespaceImport(n)) sures.add(n.name.text)
-    else if (ts.isFunctionDeclaration(n) && n.name) sures.add(n.name.text)
+    else if (ts.isFunctionDeclaration(n) && n.name) { sures.add(n.name.text); locales.add(n.name.text) }
     else if (ts.isParameter(n) || ts.isCatchClause(n) && n.variableDeclaration) noms((n.variableDeclaration ?? n).name, false)
     else if (ts.isVariableDeclaration(n) && etat(n)) {
       const [valeur, changer] = n.name.elements
       if (!ts.isOmittedExpression(valeur)) noms(valeur.name, false)
       noms(changer.name, ts.isIdentifier(changer.name))
-    } else if (ts.isVariableDeclaration(n)) noms(n.name, Boolean(n.initializer) && estFonction(nu(n.initializer)))
+    } else if (ts.isVariableDeclaration(n)) {
+      const fonction = Boolean(n.initializer) && estFonction(nu(n.initializer))
+      noms(n.name, fonction)
+      if (fonction && ts.isIdentifier(n.name)) locales.add(n.name.text)
+    }
     else if (ts.isBinaryExpression(n) && n.operatorToken.kind >= ts.SyntaxKind.FirstAssignment && n.operatorToken.kind <= ts.SyntaxKind.LastAssignment) {
       const relever = c => { if (ts.isIdentifier(c)) douteuses.add(c.text); else ts.forEachChild(c, relever) }
       if (!ts.isPropertyAccessExpression(nu(n.left))) relever(n.left)
@@ -159,7 +171,7 @@ function fonctionsConnues(sf) {
     ts.forEachChild(n, visiter)
   }
   visiter(sf)
-  return nom => sures.has(nom) && !douteuses.has(nom)
+  return { connue: nom => sures.has(nom) && !douteuses.has(nom), locale: nom => locales.has(nom) }
 }
 
 function importes(sf) {
@@ -188,7 +200,17 @@ export function analyserCode(source, fichier, guard) {
     for (const lien of liensDuTexte(valeur)) if (!lienAutorise(lien, guard.liens_autorises)) noter(`lien:${lien}`)
   }
 
-  const connue = fonctionsConnues(sf)
+  const { connue, locale } = fonctionsConnues(sf)
+  const cleFixe = n => estLitteralTexte(nu(n)) || ts.isNumericLiteral(nu(n))
+  const tableLisible = n => {
+    const objet = nu(n)
+    if (ts.isIdentifier(objet)) return !locale(objet.text)
+    if (objet.kind === ts.SyntaxKind.ThisKeyword) return true
+    if (ts.isPropertyAccessExpression(objet)) return tableLisible(objet.expression)
+    if (ts.isElementAccessExpression(objet)) return cleFixe(objet.argumentExpression) && tableLisible(objet.expression)
+    return false
+  }
+  const declare = nom => { if (nom && ts.isIdentifier(nom) && RESERVES.has(nom.text)) noter(`ombrage:${nom.text}`) }
   const importesDuFichier = importes(sf)
   const rappelSur = n => {
     const valeur = nu(n)
@@ -223,12 +245,16 @@ export function analyserCode(source, fichier, guard) {
     if (ts.isCallExpression(n)) appel(n)
     if (ts.isNewExpression(n) && !CONSTRUCTEURS.has(n.expression.getText(sf))) noter('construction')
     if (ts.isClassLike(n) || ts.isDecorator(n)) noter('classe')
+    if (ts.isVariableDeclaration(n) || ts.isParameter(n) || ts.isBindingElement(n) || ts.isFunctionDeclaration(n) || ts.isFunctionExpression(n)
+      || ts.isClassLike(n) || ts.isImportClause(n) || ts.isImportSpecifier(n) || ts.isNamespaceImport(n) || ts.isImportEqualsDeclaration(n)
+      || ts.isEnumDeclaration(n) || ts.isModuleDeclaration(n)) declare(n.name)
+    if (ts.isElementAccessExpression(n) && !cleFixe(n.argumentExpression) && !tableLisible(n.expression)) noter('acces_calcule')
     if (ts.isSpreadElement(n) && n.parent && ts.isCallExpression(n.parent)) noter('arguments_etales')
     if (ts.isElementAccessExpression(n) && additionDeNoms(nu(n.argumentExpression))) noter('acces_additionne')
     if (ts.isBinaryExpression(n) && n.operatorToken.kind >= ts.SyntaxKind.FirstAssignment && n.operatorToken.kind <= ts.SyntaxKind.LastAssignment
       && (ts.isPropertyAccessExpression(nu(n.left)) || ts.isElementAccessExpression(nu(n.left)))) noter('affectation_de_propriete')
     if ((ts.isPropertyAssignment(n) || ts.isShorthandPropertyAssignment(n) || ts.isMethodDeclaration(n) || ts.isGetAccessorDeclaration(n)) && n.name
-      && (ts.isIdentifier(n.name) || ts.isStringLiteral(n.name)) && METHODES.has(n.name.text)
+      && (ts.isIdentifier(n.name) || ts.isStringLiteral(n.name)) && (METHODES.has(n.name.text) || IMPLICITES.has(n.name.text))
       && !(ts.isPropertyAssignment(n) && valeurInerte(n.initializer))) noter(`methode_redefinie:${n.name.text}`)
     if (ts.isComputedPropertyName(n) && !estLitteralTexte(nu(n.expression)) && !ts.isNumericLiteral(nu(n.expression))) noter('cle_calculee')
 
@@ -270,6 +296,12 @@ export function analyserCode(source, fichier, guard) {
       const balise = n.tagName
       if (ts.isJsxNamespacedName(balise)) noter('balise_espace_de_noms')
       else if (ts.isIdentifier(balise) && /^[a-z]/u.test(balise.text) && !BALISES.has(balise.text)) noter(`balise:${balise.text}`)
+      else if (ts.isIdentifier(balise) && !/^[a-z]/u.test(balise.text) && !connue(balise.text)) noter('balise_calculee')
+      else if (ts.isPropertyAccessExpression(balise)) {
+        let racine = balise
+        while (ts.isPropertyAccessExpression(racine)) racine = racine.expression
+        if (!ts.isIdentifier(racine) || !importesDuFichier.has(racine.text) || !connue(racine.text)) noter('balise_calculee')
+      }
       const intrinseque = ts.isIdentifier(balise) && /^[a-z]/u.test(balise.text)
       for (const attribut of n.attributes.properties) {
         if (ts.isJsxSpreadAttribute(attribut)) {
