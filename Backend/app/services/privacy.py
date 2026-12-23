@@ -100,6 +100,9 @@ _QUOTED_VALUE = re.compile(r"[ \t\r\n\f]*+[\"']")
 _CHARREF_ZEROS = re.compile(r"&#(?:([xX])0++(?=[0-9a-fA-F])|0++(?=[0-9]))")
 _CHARREF_HUGE = re.compile(r"&#(?:[xX][0-9a-fA-F]{9,}+|[0-9]{9,}+);?")
 _INVISIBLE = dict.fromkeys(map(ord, "\u00ad\u200b\u200c\u200d\u200e\u200f\u2060\ufeff"))
+_FOLDS = re.compile(r"[\r\n]++[ \t]*+")
+_ENCODED_WORD = re.compile(r"=\?([A-Za-z0-9_.:-]{1,40}+)(?:\*[A-Za-z0-9-]{0,40}+)?\?([bBqQ])\?([^?\s]*+)\?=")
+_BETWEEN_WORDS = re.compile(r"(?<=\?=)[ \t]++(?==\?)")
 _PDF_HEX = re.compile(rb"<([0-9A-Fa-f \t\r\n]++)>")
 _PDF_ARRAY = re.compile(rb"\[([^\[\]]*+)\]")
 _PDF_LITERAL = re.compile(rb"\(((?:[^()\\]|\\.)++)\)?", re.S)
@@ -288,6 +291,21 @@ def _container(value: bytes) -> bool:
     return _mime_head(value) or _prefixed_zip(value)
 
 
+def _plain_header(value: str) -> str:
+    unfolded = _FOLDS.sub(" ", str(value))
+    joined = _BETWEEN_WORDS.sub("", unfolded)
+    return _ENCODED_WORD.sub(_header_word, joined)
+
+
+def _header_word(match: re.Match) -> str:
+    charset, kind, content = match.group(1), match.group(2).lower(), match.group(3)
+    try:
+        raw = _decoded(content.encode("ascii")) if kind == "b" else binascii.a2b_qp(content.encode("ascii"), header=True)
+        return raw.decode(charset, "replace")
+    except (LookupError, ValueError):
+        return match.group(0)
+
+
 def _mime_head(value: bytes) -> bool:
     head = value[:65536].lower()
     return b"\ncontent-type:" in head or head.startswith(b"content-type:")
@@ -372,7 +390,7 @@ def safe_filename(filename: str, fallback: str) -> str:
 
 
 def _text_decoded(value: bytes) -> list[bytes]:
-    compact = b"".join(value.split())
+    compact = value.translate(None, b" \t\n\r\x0b\x0c")
     if len(compact) < 16 or len(compact) > TEXT_ENCODED_BYTES:
         return []
     found = []
@@ -454,7 +472,7 @@ def _pdf_literal(value: bytes) -> bytes:
 
 
 def _pdf_hex(value: bytes) -> bytes:
-    digits = b"".join(value.split())
+    digits = value.translate(None, b" \t\n\r\x0b\x0c")
     try:
         return bytes.fromhex((digits + b"0" * (len(digits) % 2)).decode("ascii"))
     except ValueError:
@@ -466,19 +484,32 @@ _UNREADABLE_ENTRY = (RuntimeError, NotImplementedError, zipfile.BadZipFile, zlib
 
 
 def _pdf_strings(value: bytes) -> bytes:
-    found = [_pdf_hex(match.group(1)) for match in _PDF_HEX.finditer(value)]
-    outside = []
+    found = bytearray()
+
+    def keep(piece: bytes) -> None:
+        if piece:
+            found.extend(piece)
+            found.append(1)
+
+    for match in _PDF_HEX.finditer(value):
+        keep(_pdf_hex(match.group(1)))
+    outside = bytearray()
     position = 0
     for array in _PDF_ARRAY.finditer(value):
         content = array.group(1)
-        outside.append(value[position:array.start()])
+        outside += value[position:array.start()] + b" "
         position = array.end()
-        pieces = [_pdf_literal(match.group(1)) for match in _PDF_LITERAL.finditer(content)]
-        pieces += [_pdf_hex(match.group(1)) for match in _PDF_HEX.finditer(content)]
-        found.append(b"".join(pieces))
-    outside.append(value[position:])
-    found += [_pdf_literal(match.group(1)) for match in _PDF_LITERAL.finditer(b" ".join(outside)) if b"\\" in match.group(1)]
-    return b"\x01".join(item for item in found if item)
+        joined = bytearray()
+        for match in _PDF_LITERAL.finditer(content):
+            joined += _pdf_literal(match.group(1))
+        for match in _PDF_HEX.finditer(content):
+            joined += _pdf_hex(match.group(1))
+        keep(joined)
+    outside += value[position:]
+    for match in _PDF_LITERAL.finditer(outside):
+        if b"\\" in match.group(1):
+            keep(_pdf_literal(match.group(1)))
+    return bytes(found[:-1])
 
 
 def _pdf_filtered(raw: bytes) -> list[bytes]:
@@ -519,6 +550,7 @@ class Scrubber:
         self._replacements = {form: target for source, target in replacements.items() if source for form in _address_forms(source.lower())}
         guarded = self._replacements if protected is None else [form for address in protected if address for form in _address_forms(address.lower())]
         self._guarded = list(dict.fromkeys(guarded))
+        self._mapped = [pdf_text.MAX_MAPPED_CODES]
         groups = {}
         targets = {}
         for number, (source, target) in enumerate(self._replacements.items()):
@@ -718,7 +750,7 @@ class Scrubber:
             return None
         return False
 
-    def _inspect_pdf_stream(self, raw: bytes, budget: list[int], depth: int, shown: list[bytes], cmaps: list, mapped: list[int]) -> bool:
+    def _inspect_pdf_stream(self, raw: bytes, budget: list[int], depth: int, shown: list[bytes], cmaps: dict) -> bool:
         sources = [raw, *_pdf_filtered(raw)]
         decoded = sources[1:]
         for source in sources:
@@ -727,9 +759,11 @@ class Scrubber:
                 decoded.append(inflated)
         for candidate in sources + decoded[len(sources) - 1:]:
             pdf_text.charge(candidate, budget)
-            cmap = pdf_text.parse_cmap(candidate, mapped)
+            available = self._mapped[0]
+            cmap = pdf_text.parse_cmap(candidate, budget, self._mapped)
             if cmap is not None:
-                cmaps.append(cmap)
+                if cmaps.setdefault(pdf_text.mark(cmap), cmap) is not cmap:
+                    self._mapped[0] = available
                 continue
             codes = pdf_text.shown_codes(candidate, _pdf_literal)
             if codes:
@@ -748,8 +782,7 @@ class Scrubber:
         position = 0
         streams = 0
         shown: list[bytes] = []
-        cmaps: list = []
-        mapped = [pdf_text.MAX_MAPPED_CODES]
+        cmaps: dict = {}
         while True:
             start = value.find(b"stream", position)
             if start < 0:
@@ -769,22 +802,28 @@ class Scrubber:
             streams += 1
             if streams > MAX_PDF_STREAMS:
                 raise _TooLarge()
-            if end > body and self._inspect_pdf_stream(value[body:end], budget, depth, shown, cmaps, mapped):
+            if end > body and self._inspect_pdf_stream(value[body:end], budget, depth, shown, cmaps):
                 return True
 
-    def _pdf_text_reveals(self, shown: list[bytes], cmaps: list, budget: list[int]) -> bool:
-        return any(self._found_text(text) for text in pdf_text.readable(shown, cmaps, budget))
+    def _pdf_text_reveals(self, shown: list[bytes], cmaps: dict, budget: list[int]) -> bool:
+        return any(self._found_text(text) for text in pdf_text.readable(shown, list(cmaps.values()), budget))
 
     def _inspect_mime(self, value: bytes, budget: list[int], depth: int) -> bool | None:
         try:
+            mime_service.check_structure(value)
+        except mime_service.Unparseable:
+            raise _TooLarge()
+        try:
             parsed = message_from_bytes(value, policy=email_policy.default)
-            headers = [str(header) for _, header in parsed.items()]
+            headers = [_plain_header(value) for _, value in parsed.raw_items()]
         except Exception:
             return None
         if any(self._found_text(header) for header in headers):
             return True
         delegated = None
-        for part in parsed.walk():
+        for count, part in enumerate(parsed.walk(), start=1):
+            if count > MAX_ARCHIVE_ENTRIES:
+                raise _TooLarge()
             if part.is_multipart():
                 continue
             try:
@@ -803,6 +842,7 @@ class Scrubber:
             return None
         allowance = MAX_INSPECTED_BYTES if budget is None else min(MAX_INSPECTED_BYTES, max(budget[0], 0))
         local = [allowance]
+        self._mapped = [pdf_text.MAX_MAPPED_CODES]
         try:
             return REVEALS if self._inspect(value, local) else None
         except (_TooLarge, pdf_text.TooMuchText):
