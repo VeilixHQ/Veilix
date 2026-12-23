@@ -5,7 +5,7 @@ from datetime import date
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import AfterValidator, BaseModel, EmailStr
+from pydantic import AfterValidator, BaseModel, EmailStr, Field
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
@@ -14,7 +14,7 @@ from app.core.rate_limit import ip_limit
 from app.db.session import get_db
 from app.models.key import Key
 from app.routes.beta import get_existing_key
-from app.services import billing_service, pack_service, withdrawal_service
+from app.services import billing_service, pack_service, plan_change_service, withdrawal_service
 from app.services.beta_service import seat_identity
 
 logger = logging.getLogger("veilix.billing")
@@ -120,6 +120,33 @@ class BillingStatus(BaseModel):
     publishable_key: str | None = None
 
 
+class PlanChange(BaseModel):
+    current: OfferId | None = None
+    target: Literal["pack", "pro-annuel"] | None = None
+    scheduled: bool = False
+    blocked: Literal["settle", "sold_out"] | None = None
+    price: int = 0
+    credit: int = 0
+    due: int = 0
+    currency: str = "eur"
+    effective_on: date | None = None
+    next_charge_on: date | None = None
+    ends_trial: bool = False
+    resumes: bool = False
+    seat: int | None = None
+
+
+class PlanChangeRequest(BaseModel):
+    target: Literal["pack", "pro-annuel"]
+    amount: Annotated[int, Field(ge=0, le=1_000_000)] = 0
+
+
+class PlanChangeResult(BaseModel):
+    status: Literal["done", "action", "pending", "refused", "sold_out"]
+    client_secret: str | None = None
+    publishable_key: str | None = None
+
+
 @router.get("/status", response_model=BillingStatus, dependencies=[Depends(ip_limit("billing-status", 60, 60))])
 def status(key: Key = Depends(get_existing_key)):
     return BillingStatus(
@@ -154,6 +181,16 @@ def session_state(session_id: str, key: Key = Depends(get_existing_key)):
 @router.post("/portal", dependencies=[Depends(ip_limit("billing-portal", 20, 3600))])
 def portal(key: Key = Depends(get_existing_key)):
     return {"url": billing_service.portal_url(key)}
+
+
+@router.get("/changement", response_model=PlanChange, dependencies=[Depends(ip_limit("billing-change-state", 60, 60))])
+def plan_change_state(key: Key = Depends(get_existing_key), db: Session = Depends(get_db)):
+    return plan_change_service.state(db, key)
+
+
+@router.post("/changement", response_model=PlanChangeResult, dependencies=[Depends(ip_limit("billing-change", 20, 3600))])
+def change_plan(body: PlanChangeRequest, key: Key = Depends(get_existing_key), db: Session = Depends(get_db)):
+    return plan_change_service.change(db, key, body.target, body.amount)
 
 
 @router.get("/retractation", response_model=WithdrawalState, dependencies=[Depends(ip_limit("withdraw-state", 30, 60))])

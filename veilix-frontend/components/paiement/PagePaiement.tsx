@@ -6,6 +6,7 @@ import { Notice } from '@/components/ui'
 import { Caisse } from './Caisse'
 import { CadrePaiement } from './CadrePaiement'
 import { prixDepuis, type PrixOffres } from './montants'
+import { chargeeAilleurs } from './navigation'
 import type { SessionCaisse } from './useCaisseStripe'
 import { CLE_EMAIL, CLE_OFFRE, ecrireStockage, lireStockage } from './stockage'
 import { ApiError, billing, getOffres, type PackAvailability } from '@/lib/api'
@@ -26,11 +27,6 @@ type Etat =
   | { type: 'erreur' }
 
 type Catalogue = { prix: PrixOffres; places: PackAvailability | null; domaines: boolean }
-
-function chargeeAilleurs() {
-  const entree = performance.getEntriesByType('navigation')[0]
-  return entree !== undefined && !/^\/(en\/)?paiement\/?$/.test(new URL(entree.name).pathname)
-}
 
 function actif(statut: string | null) {
   return statut !== null && ABONNEMENTS_ACTIFS.includes(statut)
@@ -143,7 +139,7 @@ export function PagePaiement() {
         <div className="pay-state">
           <h1 className="pay-heading">{t.heading}</h1>
           {courant.type === 'abonne' && (
-            <Notice tone="info" role="status" title={t.subscribed} actions={<ButtonLink href="/settings?onglet=abonnement" variant="primary" size="sm">{t.manage}</ButtonLink>}>
+            <Notice tone="info" role="status" title={t.subscribed} actions={<><ButtonLink href="/settings?onglet=abonnement" variant="primary" size="sm">{t.manage}</ButtonLink><ButtonLink href="/paiement/offre" external variant="secondary" size="sm">{APP[lang].changement.title}</ButtonLink></>}>
               <p>{t.subscribedHelp}</p>
             </Notice>
           )}

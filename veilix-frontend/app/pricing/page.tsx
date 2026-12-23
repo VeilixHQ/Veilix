@@ -7,13 +7,14 @@ import { Accordion, Button, ButtonLink, Container, Meter, Notice, Segmented } fr
 import '@/components/pricing/pricing.css'
 import { T } from '@/lib/translations'
 import { PT } from '@/lib/translations-pages'
-import { ApiError, PackAvailability, billing, checkAuth, getPackAvailability } from '@/lib/api'
+import { ApiError, ChangementOffre, PackAvailability, billing, checkAuth, getPackAvailability } from '@/lib/api'
 import { startHref } from '@/lib/launch'
 import { useSignupOpen } from '@/hooks/useSignupOpen'
 import { FAQS } from '@/lib/pricing-faq'
 import { useLang } from '@/hooks/useLang'
 import { goToPayment } from '@/lib/payment'
 import { PLANS, PlanData, lienPaiement, offreDe } from '@/lib/offres'
+import { APP } from '@/lib/translations-app'
 import { usePageRestored } from '@/hooks/usePageRestored'
 
 const PACK_REFRESH_MS = 60_000
@@ -94,6 +95,7 @@ export default function Pricing() {
   const [canPay, setCanPay] = useState(false)
   const [paymentRequired, setPaymentRequired] = useState(false)
   const [subscribed, setSubscribed] = useState(false)
+  const [changement, setChangement] = useState<ChangementOffre | null>(null)
   const [openingPortal, setOpeningPortal] = useState(false)
   usePageRestored(() => setOpeningPortal(false))
   const [payError, setPayError] = useState('')
@@ -105,7 +107,9 @@ export default function Pricing() {
       .then(status => {
         if (!active || !status) return
         setCanPay(status.open)
-        setSubscribed(['trialing', 'active', 'past_due'].includes(status.subscription_status ?? ''))
+        const abonne = ['trialing', 'active', 'past_due'].includes(status.subscription_status ?? '')
+        setSubscribed(abonne)
+        if (abonne && status.open) billing.changement().then(lu => { if (active) setChangement(lu) }).catch(() => {})
         setPaymentRequired(new URLSearchParams(window.location.search).get('paiement') === 'requis')
       })
       .catch(() => {})
@@ -229,6 +233,11 @@ export default function Pricing() {
                           ? <p className="plan__reassure"><strong>{isPack ? tx.packRefund : tx.today}</strong>, {isPack ? tx.packTerms : cur.then}</p>
                           : <p className="plan__reassure">{isPack ? tx.packOpening : tx.opening}</p>)}
                       </>)}
+                      {subscribed && changement?.target === (isPack ? 'pack' : 'pro-annuel') && !changement.blocked && !changement.scheduled && (
+                        <ButtonLink href="/paiement/offre" external variant={highlight ? 'primary' : 'secondary'} size="lg" block>
+                          {isPack ? APP[lang].changement.toPack : APP[lang].changement.toPro}
+                        </ButtonLink>
+                      )}
                     </div>
                     <div className="plan__features">
                       <p className="plan__lead">{plan.lead}</p>

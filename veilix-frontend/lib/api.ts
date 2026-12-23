@@ -20,6 +20,7 @@ async function authHeaders(): Promise<Record<string, string>> {
 const REQUEST_TIMEOUT_MS = 20_000
 
 const WITHDRAWAL_TIMEOUT_MS = 90_000
+const PLAN_CHANGE_TIMEOUT_MS = 60000
 
 export function requestSignal(signal?: AbortSignal | null, timeoutMs = REQUEST_TIMEOUT_MS): AbortSignal | undefined {
   if (typeof AbortSignal === 'undefined' || typeof AbortSignal.timeout !== 'function') return signal ?? undefined
@@ -350,6 +351,23 @@ export type OffreStripe = { id: 'pro-mensuel' | 'pro-annuel' | 'pack'; plan: Bil
 export type OffresStripe = { open: boolean; custom_domains: boolean; pack: PackAvailability; offers: OffreStripe[] }
 export type EtatSession = { status: 'open' | 'complete' | 'expired'; access: boolean; subscription_status: string | null }
 
+export type ChangementOffre = {
+  current: OffreStripe['id'] | null
+  target: 'pack' | 'pro-annuel' | null
+  scheduled: boolean
+  blocked: 'settle' | 'sold_out' | null
+  price: number
+  credit: number
+  due: number
+  currency: string
+  effective_on: string | null
+  next_charge_on: string | null
+  ends_trial: boolean
+  resumes: boolean
+  seat: number | null
+}
+export type ResultatChangement = { status: 'done' | 'action' | 'pending' | 'refused' | 'sold_out'; client_secret: string | null; publishable_key: string | null }
+
 export type EtatRetractation = { eligible: boolean; reason: 'none' | 'ended' | 'expired' | 'received' | null; offer: OffreStripe['id'] | null; subscribed_on: string | null; last_day: string | null; refundable: number; currency: string | null }
 export type DeclarationRetractation = { name: string; email: string }
 export type DemandeRetractation = DeclarationRetractation & { payment_email: string; offer: OffreStripe['id']; subscribed_on: string }
@@ -378,6 +396,8 @@ export const billing = {
   prepare: (plan: BillingPlan, interval: BillingInterval, lang: 'fr' | 'en') => billingRequest<unknown>('/checkout', 'POST', { plan, interval, lang }, { keepalive: true }).then(() => undefined, () => undefined),
   session: (id: string) => billingRequest<EtatSession>(`/session/${encodeURIComponent(id)}`, 'GET'),
   portal: () => billingRequest<{ url: string }>('/portal', 'POST'),
+  changement: () => billingRequest<ChangementOffre>('/changement', 'GET'),
+  changer: (target: 'pack' | 'pro-annuel', amount: number) => billingRequest<ResultatChangement>('/changement', 'POST', { target, amount }, {}, PLAN_CHANGE_TIMEOUT_MS),
   retractation: () => billingRequest<EtatRetractation>('/retractation', 'GET', undefined, {}, WITHDRAWAL_TIMEOUT_MS),
   seRetracter: (declaration: DeclarationRetractation) => billingRequest<ResultatRetractation>('/retractation', 'POST', declaration, {}, WITHDRAWAL_TIMEOUT_MS),
   demanderRetractation,

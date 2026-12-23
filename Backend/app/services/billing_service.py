@@ -7,6 +7,7 @@ import threading
 import time
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlencode
@@ -41,6 +42,7 @@ DISPUTE_EVENTS = ("charge.dispute.funds_withdrawn",)
 REFUND_EVENTS = ("refund.failed",)
 WITHDRAWAL_MARK = "veilix_retractation"
 HANDED_TO_SUPPORT = "support"
+PACK_UNTIL_MARK = "veilix_pack_until"
 FINAL_STATUSES = (400, 402, 403, 404)
 FINAL_REFUND_REFUSALS = ("charge_disputed", "charge_already_refunded")
 LOCK_WAIT_MS = 10000
@@ -266,16 +268,8 @@ def _remember(key_id: int, signature: tuple, secret: str) -> None:
     _PREPARED[key_id] = (moment, signature, secret)
 
 
-def checkout_session(
-    db: Session,
-    key: Key,
-    plan: str,
-    interval: str,
-    now: datetime | None = None,
-    lang: str = "fr",
-    renew: bool = False,
-    before_creation: Callable[[], None] | None = None,
-) -> dict[str, str]:
+@contextmanager
+def exclusive(db: Session, key: Key) -> Iterator[Key]:
     key_id = key.id
     slot = key_id % CHECKOUT_LOCKS
     lock, queue = _CHECKOUT_LOCKS[slot], _CHECKOUT_QUEUES[slot]
@@ -289,11 +283,25 @@ def checkout_session(
             current = db.get(Key, key_id, populate_existing=True)
             if current is None:
                 raise HTTPException(status_code=401, detail="Clé inconnue")
-            return _checkout_session(db, current, plan, interval, now or _now(), lang if lang in LOCALES else "fr", renew, before_creation)
+            yield current
         finally:
             lock.release()
     finally:
         queue.release()
+
+
+def checkout_session(
+    db: Session,
+    key: Key,
+    plan: str,
+    interval: str,
+    now: datetime | None = None,
+    lang: str = "fr",
+    renew: bool = False,
+    before_creation: Callable[[], None] | None = None,
+) -> dict[str, str]:
+    with exclusive(db, key) as current:
+        return _checkout_session(db, current, plan, interval, now or _now(), lang if lang in LOCALES else "fr", renew, before_creation)
 
 
 def _checkout_session(db: Session, key: Key, plan: str, interval: str, now: datetime, lang: str, renew: bool, before_creation: Callable[[], None] | None) -> dict[str, str]:
@@ -431,6 +439,11 @@ def balance_of(invoice: dict) -> Balance:
     return Balance(intent=intent, remaining=max(int(invoice.get("amount_paid") or 0) - returned, 0), attempts=len(refunds))
 
 
+def still_due(invoice: dict, amount: int, balance: Balance) -> int:
+    returned = int(invoice.get("amount_paid") or 0) - balance.remaining
+    return max(amount - returned, 0)
+
+
 def _alert_refund(reference: str, amount: int, currency: str | None) -> bool:
     try:
         email_service.send_refund_to_support(reference, amount, currency or "eur")
@@ -440,32 +453,39 @@ def _alert_refund(reference: str, amount: int, currency: str | None) -> bool:
     return True
 
 
-def _refund_latest_invoice(subscription: dict) -> bool:
-    invoice_id = _identifier(subscription.get("latest_invoice"))
-    if not invoice_id:
-        return False
-    invoice = _request("GET", f"invoices/{invoice_id}", missing_ok=True)
-    if not invoice or not invoice.get("amount_paid"):
-        return False
+def _refund_invoice(invoice: dict, amount: int) -> bool:
+    invoice_id = invoice["id"]
     balance = balance_of(invoice)
-    if not balance.remaining:
+    due = still_due(invoice, amount, balance)
+    if not due:
         return True
     done = False
     if balance.intent:
         reference = f"veilix-refund-{invoice_id}" + (f"-{balance.attempts}" if balance.attempts else "")
         try:
-            done = refund(balance.intent, balance.remaining, idempotency=reference)
+            done = refund(balance.intent, due, idempotency=reference)
         except StripeRefused as exc:
             if exc.code not in FINAL_REFUND_REFUSALS:
                 if rate_limit.record("refund-refused", invoice_id, ALERT_WINDOW_SECONDS) == 1:
-                    _alert_refund(f"facture {invoice_id}", balance.remaining, invoice.get("currency"))
+                    _alert_refund(f"facture {invoice_id}", due, invoice.get("currency"))
                 raise
             logger.error("Remboursement refusé définitivement par Stripe : %s.", exc.code)
     if not done:
         logger.error("Remboursement non abouti : à terminer à la main.")
-        if not _alert_refund(f"facture {invoice_id}", balance.remaining, invoice.get("currency")):
+        if not _alert_refund(f"facture {invoice_id}", due, invoice.get("currency")):
             raise HTTPException(status_code=502, detail=UNAVAILABLE)
     return done
+
+
+def _refund_latest_invoice(subscription: dict) -> bool:
+    invoice_id = _identifier(subscription.get("latest_invoice"))
+    invoice = _request("GET", f"invoices/{invoice_id}", missing_ok=True) if invoice_id else None
+    if not invoice or not invoice.get("amount_paid"):
+        return False
+    dues = [(invoice, int(invoice["amount_paid"]))]
+    if _is_upgrade(invoice):
+        dues = upgrade_dues(paid_invoices(subscription["id"]), invoice)
+    return all([_refund_invoice(item, amount) for item, amount in dues])
 
 
 def cancel_and_refund(subscription_id: str) -> bool:
@@ -645,7 +665,24 @@ def _price_of(subscription: dict) -> str | None:
     return (items[0].get("price") or {}).get("id")
 
 
+def pack_kept_until(subscription: dict) -> datetime | None:
+    mark = str((subscription.get("metadata") or {}).get(PACK_UNTIL_MARK) or "")
+    end = _period_end(subscription)
+    if not (mark.isascii() and mark.isdigit()) or end is None or plan_of_price(_price_of(subscription)) != "pro":
+        return None
+    until = datetime.fromtimestamp(int(mark), timezone.utc).replace(tzinfo=None)
+    return until if end <= until else None
+
+
+def _plan_of(key: Key, subscription: dict) -> str | None:
+    if key.founder_number is not None and pack_kept_until(subscription):
+        return "pack"
+    return plan_of_price(_price_of(subscription))
+
+
 def offer_of(subscription: dict) -> str | None:
+    if pack_kept_until(subscription):
+        return "pack"
     price = _price_of(subscription)
     prices = _prices()
     return next((identifier for identifier, plan, interval in OFFERS if price and prices[(plan, interval)] == price), None)
@@ -680,6 +717,52 @@ def _charges_pack(invoice: dict) -> bool:
         if price and price == config.STRIPE_PRICE_PACK_YEARLY and int(line.get("amount") or 0) > 0:
             return True
     return False
+
+
+def _is_upgrade(invoice: dict) -> bool:
+    return invoice.get("billing_reason") == "subscription_update" and _charges_pack(invoice)
+
+
+def issued_at(invoice: dict) -> int:
+    return int((invoice.get("status_transitions") or {}).get("paid_at") or invoice.get("created") or 0)
+
+
+def last_upgrade(invoices: list[dict]) -> dict | None:
+    return max((invoice for invoice in invoices if _is_upgrade(invoice)), key=issued_at, default=None)
+
+
+def _credited(upgrade: dict) -> dict[str | None, int]:
+    credits: dict[str | None, int] = {}
+    for line in (upgrade.get("lines") or {}).get("data") or []:
+        amount = int(line.get("amount") or 0)
+        if amount < 0:
+            details = ((line.get("parent") or {}).get("subscription_item_details") or {}).get("proration_details") or {}
+            origin = _identifier((details.get("credited_items") or {}).get("invoice"))
+            credits[origin] = credits.get(origin, 0) - amount
+    return credits
+
+
+def _returned_before(invoice: dict, moment: int) -> int:
+    intent = payment_intent_of(invoice)
+    refunds = refunds_of(intent) if intent else []
+    return sum(int(item.get("amount") or 0) for item in refunds if item.get("status") not in FAILED_REFUNDS and int(item.get("created") or moment) < moment)
+
+
+def upgrade_dues(invoices: list[dict], upgrade: dict) -> list[tuple[dict, int]]:
+    moment = issued_at(upgrade)
+    credits = _credited(upgrade)
+    dues = [(upgrade, int(upgrade["amount_paid"]))]
+    for invoice in sorted((invoice for invoice in invoices if invoice["id"] != upgrade["id"]), key=issued_at, reverse=True):
+        paid = int(invoice["amount_paid"])
+        origin = invoice["id"] if invoice["id"] in credits else None
+        if issued_at(invoice) >= moment:
+            dues.append((invoice, paid))
+        elif credits.get(origin):
+            returned = _returned_before(invoice, moment)
+            share = min(credits[origin], paid - returned)
+            credits[origin] -= share
+            dues.append((invoice, share + returned))
+    return dues
 
 
 def _latest_invoice(subscription: dict) -> dict | None:
@@ -745,7 +828,7 @@ def apply_subscription(db: Session, key: Key, subscription: dict) -> None:
     key.subscription_status = status
     key.billing_period_end = _period_end(subscription)
     key.past_due_since = _past_due_since(key, subscription, _now())
-    plan = plan_of_price(_price_of(subscription)) if has_access(key) else None
+    plan = _plan_of(key, subscription) if has_access(key) else None
     if has_access(key) and plan is None:
         logger.error("Abonnement Stripe à un prix inconnu : accès non accordé au compte %d.", key.id)
     if plan is not None:
