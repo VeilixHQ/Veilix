@@ -373,11 +373,39 @@ test('les usages de l’adresse de contact sont ceux du code', () => {
 test('la politique cite les cookies du formulaire Stripe, limités à la page de paiement', () => {
   const fr = PT.fr.confidentialite.sections.find(section => section.title.startsWith('9.'))?.content ?? ''
   const en = PT.en.confidentialite.sections.find(section => section.title.startsWith('9.'))?.content ?? ''
-  expect(fr).toContain('Sur la page de paiement uniquement, le formulaire de Stripe dépose des cookies nécessaires à la lutte contre la fraude\u00a0; Veilix n’y a pas accès.')
+  expect(fr).toContain('Sur la page de paiement uniquement, le formulaire de Stripe dépose des cookies nécessaires à la lutte contre la fraude.')
+  expect(fr).toContain('__stripe_mid (un an) et __stripe_sid (30 minutes)')
+  expect(fr).toContain('Veilix ne les lit pas et n’en conserve rien.')
+  expect(fr).not.toContain('n’y a pas accès')
   expect(fr).not.toMatch(/Veilix n’utilise aucun cookie,/)
   expect(fr).toContain('ni publicitaire ni de mesure d’audience')
-  expect(en).toContain('On the payment page only, the Stripe form sets cookies needed to prevent fraud; Veilix cannot read them.')
+  expect(en).toContain('On the payment page only, the Stripe form sets cookies needed to prevent fraud.')
+  expect(en).toContain('__stripe_mid (one year) and __stripe_sid (30 minutes)')
+  expect(en).toContain('Veilix does not read them and keeps nothing from them.')
+  expect(en).not.toContain('cannot read them')
   expect(en).not.toMatch(/Veilix uses no cookies,/)
+})
+
+test('Veilix ne lit aucun cookie dans son code', () => {
+  const lecture = /document\.cookie|next\/headers'.*cookies|cookies\(\)|\.cookies\b/
+  const fichiers = ['app', 'lib', 'components', 'hooks'].flatMap(dossier =>
+    readdirSync(join(ROOT, 'veilix-frontend', dossier), { recursive: true, encoding: 'utf8' })
+      .filter(nom => /\.tsx?$/.test(nom))
+      .map(nom => `veilix-frontend/${dossier}/${nom}`),
+  )
+  expect(fichiers.length).toBeGreaterThan(100)
+  expect([...fichiers, 'veilix-frontend/proxy.ts'].filter(nom => lecture.test(read(nom)))).toEqual([])
+})
+
+test('la politique dit ce que Stripe garde après la suppression du compte', () => {
+  const comptes = read('Backend/app/services/beta_service.py')
+  expect(comptes).toContain('billing_service.erase_customer(key)')
+  const fr = PT.fr.confidentialite.sections.find(section => section.title.startsWith('7.'))?.content ?? ''
+  const en = PT.en.confidentialite.sections.find(section => section.title.startsWith('7.'))?.content ?? ''
+  expect(fr).toContain('Chez Stripe, si vous supprimez votre compte sans avoir rien payé, votre fiche client est supprimée en même temps')
+  expect(fr).toContain('est gardée pendant les 10 ans où la loi nous impose de conserver nos pièces comptables')
+  expect(en).toContain('At Stripe, if you delete your account without having paid anything, your customer record is deleted at the same time')
+  expect(en).toContain('for the 10 years during which the law requires us to keep our accounting records')
 })
 
 test('les conditions de vente décrivent ce qui arrive après un paiement repris par la banque', async ({ page, api, pageErrors }) => {
