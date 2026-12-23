@@ -79,6 +79,7 @@ jobs:
       - run: sudo ./deploy/tests/code_verifie.sh
       - run: ./deploy/tests/signature.sh
       - run: sudo ./deploy/tests/staging_separe.sh
+      - run: sudo ./deploy/tests/disque.sh
       - run: sudo ./deploy/tests/agents_acces.sh
       - run: ./deploy/tests/copy_db_tls.sh
       - run: ./deploy/tests/apply_mail.sh

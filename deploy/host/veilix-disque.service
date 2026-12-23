@@ -1,0 +1,28 @@
+[Unit]
+Description=Arrêt de staging quand le disque est presque plein
+After=docker.service
+Requires=docker.service
+
+[Service]
+ExecStart=/usr/local/sbin/veilix-disque surveiller
+Restart=always
+RestartSec=30
+StateDirectory=veilix-disque
+StateDirectoryMode=0700
+ProtectSystem=strict
+ProtectHome=yes
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+LockPersonality=yes
+UnsetEnvironment=BASH_ENV ENV VEILIX_DISQUE_PROJET VEILIX_DISQUE_ETAT VEILIX_DISQUE_PLANCHER VEILIX_DISQUE_RETOUR
+
+[Install]
+WantedBy=multi-user.target

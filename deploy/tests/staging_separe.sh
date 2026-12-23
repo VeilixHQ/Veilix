@@ -26,7 +26,14 @@ cat > "$tmp/bin/docker" <<'EOS'
 echo "$PWD docker $*" >> "$APPELS"
 case "$*" in
 	*"up -d") [ -z "${CASSE:-}" ] || exit 1 ;;
-	*"build -q") [ -z "${BLOQUE:-}" ] || sleep 30 ;;
+	*"build -q")
+		if [ -n "${REMPLIT:-}" ]; then
+			echo 1000 > "$REMPLIT"
+			sleep 61
+			echo "construction terminée" >> "$APPELS"
+		fi
+		[ -z "${BLOQUE:-}" ] || sleep 30
+		;;
 esac
 exit 0
 EOS
@@ -36,7 +43,7 @@ echo "$PWD curl $*" >> "$APPELS"
 EOS
 cat > "$tmp/bin/df" <<'EOS'
 #!/bin/sh
-printf 'Avail\n%s\n' "$LIBRE"
+printf 'Avail\n%s\n' "$(cat "${REMPLIT:-/dev/null}" 2> /dev/null | grep . || echo "$LIBRE")"
 EOS
 cat > "$tmp/bin/systemd-run" <<'EOS'
 #!/bin/sh
@@ -253,6 +260,16 @@ CASSE=1 publier deployer "$sha_valide" && fail "déploiement cassé signalé com
 BLOQUE=1 VEILIX_DELAI=1 publier deployer "$sha_valide" && fail "construction bloquée signalée comme réussie"
 [ "$(tete "$staging")" = "$nouveau" ] || fail "staging reste sur un commit bloqué"
 flock -n "$etat/verrou" true || fail "verrou gardé après une construction bloquée"
+
+debut="$(date +%s)"
+REMPLIT="$tmp/rempli" publier deployer "$sha_valide" && fail "construction qui remplit le disque signalée comme réussie"
+[ $(($(date +%s) - debut)) -lt 20 ] || fail "construction qui remplit le disque arrêtée trop tard"
+grep -q "le disque se remplissait" "$tmp/sortie" || fail "arrêt de la construction sans explication"
+grep -q "up -d" "$APPELS" && ! grep -q "up -d --wait" "$APPELS" && fail "pile relancée après une construction arrêtée"
+grep -q "builder prune -af" "$APPELS" || fail "cache de construction gardé alors que le disque est plein"
+pgrep -f "^sleep 61$" > /dev/null && fail "construction encore en cours après son arrêt"
+[ "$(tete "$staging")" = "$nouveau" ] || fail "staging reste sur un commit qui remplit le disque"
+rm -f "$tmp/rempli"
 
 publier deployer "$sha_valide" || fail "réservation expirée encore bloquante"
 [ "$(tete "$staging")" = "$sha_valide" ] || fail "commit valide non déployé"

@@ -5,6 +5,8 @@ umask 077
 deploy="${VEILIX_DEPLOY:-/opt/veilix/deploy}"
 workdir="${UPDATE_WORKDIR:-/var/lib/veilix-update}"
 recipient="$(sed -n 's/^AGE_RECIPIENT=["'\'']\{0,1\}\([^"'\'']*\).*/\1/p' "$deploy/backup/backup.env" 2>/dev/null || true)"
+libre_construction="${VEILIX_LIBRE_CONSTRUCTION:-$((4 * 1024 * 1024 * 1024))}"
+construction=""
 declare -A previous=()
 
 keep_dump() {
@@ -55,6 +57,37 @@ stack_compose() {
 	docker compose --env-file "$stack.env" "$@"
 }
 
+espace_libre() {
+	df --output=avail -B1 "$deploy" | tail -1 | tr -d ' '
+}
+
+arreter_construction() {
+	[ -z "$construction" ] || kill -TERM -- "-$construction" 2> /dev/null || true
+}
+
+build_images() {
+	local plein="" code=0
+	setsid docker compose --env-file "$stack.env" build -q &
+	construction=$!
+	trap 'arreter_construction; exit 143' TERM INT
+	while kill -0 "$construction" 2> /dev/null; do
+		if [ -z "$plein" ] && [ "$(espace_libre)" -lt "$libre_construction" ]; then
+			plein=oui
+			arreter_construction
+		fi
+		sleep 1
+	done
+	wait "$construction" || code=$?
+	construction=""
+	trap - TERM INT
+	[ -z "$plein" ] || docker builder prune -af > /dev/null 2>&1 || true
+	[ -z "$plein" ] && [ "$code" = 0 ] && return 0
+	restore
+	forget
+	echo "Images de $stack non construites${plein:+ : le disque se remplissait, construction arrêtée}. La version en place continue de tourner." >&2
+	return 1
+}
+
 schema_version() {
 	stack_compose exec -T db psql -U veilix_app -d veilix -tAc "select version_num from public.alembic_version" 2>/dev/null || true
 }
@@ -78,7 +111,7 @@ update_stack() {
 	previous=()
 	remember "$(sed -n 's/^COMPOSE_PROJECT_NAME=//p' "$stack.env")"
 	stack_compose pull -q --policy missing db
-	stack_compose build -q
+	build_images || exit 1
 	stack_compose up -d --wait --wait-timeout 180 db
 	before="$(schema_version)"
 	after="$(target_version)"
