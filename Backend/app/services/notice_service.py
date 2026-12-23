@@ -60,7 +60,8 @@ def aliases_moved(tasks: BackgroundTasks, db: Session, key: Key, addresses: list
     contact = (contact_of(key) or "").strip().lower()
     old, new = source.strip().lower(), target.strip().lower()
     trusted = move_service.source_may_undo(db, move, bool(contact) and contact != old)
-    contact_may_undo = contact != new and not (contact == old and move_service.settled(db, move, False))
+    settled = contact in ("", old) and move_service.settled(db, move, False)
+    contact_may_undo = contact != new and not settled
     details = (mask_email(source), mask_email(target), count)
     for address in _concerned(addresses, contact, (move.source_hmac, move.target_hmac)):
         link = None
@@ -68,7 +69,7 @@ def aliases_moved(tasks: BackgroundTasks, db: Session, key: Key, addresses: list
             link = move_service.undo_url(move, source, move_service.CONTACT)
         elif address.lower() == old and contact != old and trusted:
             link = move_service.undo_url(move, source)
-        tasks.add_task(_send, [address], email_service.send_aliases_moved, *details, link, catch_all)
+        tasks.add_task(_send, [address], email_service.send_aliases_moved, *details, link, catch_all, settled and address.lower() == old)
 
 
 def move_undone(tasks: BackgroundTasks, db: Session, move: AliasMove, destination: str, count: int) -> None:

@@ -24,6 +24,7 @@ class Signer:
     domain: str
     selector: str
     private_key: str
+    owner: int = 0
 
 
 def generate_key() -> tuple[str, str]:

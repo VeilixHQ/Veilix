@@ -29,6 +29,7 @@ PHASES = ("private",)
 FEEDBACK_PERIOD = {"private": timedelta(days=7), "public": timedelta(days=14)}
 REMINDER_GRACE = timedelta(hours=48)
 FINAL_FEEDBACK_NOTICE = timedelta(hours=48)
+MAX_UNAVAILABLE_KEYS = 3
 DUE_NOTICE = timedelta(hours=24)
 FIRST_FEEDBACK_DELAY = timedelta(days=7)
 MIN_USAGE_BEFORE_FEEDBACK = timedelta(days=3)
@@ -65,6 +66,17 @@ def address_of(db: Session, record, purpose: str = BETA_SIGNUP_EMAIL) -> str:
         return record.email_hmac in (hash_email(seat_identity(address)), hash_email(address))
 
     return unseal_service_for(db, purpose, record.email, belongs)
+
+
+def readable(db: Session, number: int, read) -> str | None:
+    try:
+        return read()
+    except HTTPException as exc:
+        db.rollback()
+        if exc.status_code == 503:
+            raise
+        logger.error("Adresse illisible, ligne %s laissée de côté.", number)
+        return None
 
 
 def answers_of(db: Session, record: BetaFeedback) -> dict:
@@ -146,6 +158,7 @@ def process_queue(db: Session, phase: str, now: datetime | None = None) -> int:
     if seats is None:
         return 0
     invited = 0
+    unreadable: set[int] = set()
     while True:
         _lock_phase(db, phase)
         if seats_taken(db, phase, now) >= seats:
@@ -153,18 +166,22 @@ def process_queue(db: Session, phase: str, now: datetime | None = None) -> int:
             break
         signup = (
             db.query(BetaSignup)
-            .filter(BetaSignup.phase == phase, BetaSignup.status == "waiting")
+            .filter(BetaSignup.phase == phase, BetaSignup.status == "waiting", BetaSignup.id.notin_(unreadable))
             .order_by(BetaSignup.queued_at, BetaSignup.id)
             .first()
         )
         if not signup:
             db.rollback()
             break
-        code = create_code(db, phase, config.BETA_CODE_VALID_DAYS, signup_id=signup.id)
+        number = signup.id
+        email = readable(db, number, lambda: address_of(db, signup))
+        if email is None:
+            unreadable.add(number)
+            continue
+        code = create_code(db, phase, config.BETA_CODE_VALID_DAYS, signup_id=number)
         signup.status = "invited"
         signup.invited_at = now
         expires_at = now + timedelta(days=config.BETA_CODE_VALID_DAYS)
-        email = address_of(db, signup)
         db.commit()
         try:
             email_service.send_beta_code(email, phase, code, _frontend("/access?mode=code"), expires_at)
@@ -385,6 +402,21 @@ def _contact(key: Key) -> str | None:
     return contact_of(key) if key.contact_email else None
 
 
+def _with_contact(db: Session, keys: list[Key]):
+    failures = 0
+    for key in keys:
+        try:
+            address = readable(db, key.id, lambda: _contact(key))
+        except HTTPException:
+            failures += 1
+            if failures >= MAX_UNAVAILABLE_KEYS:
+                raise
+            logger.error("Clé de chiffrement inutilisable pour le compte %s, remis au prochain passage.", key.id)
+            continue
+        failures = 0
+        yield key, address
+
+
 def expire_unused_codes(db: Session, now: datetime) -> int:
     expired = (
         db.query(AccessCode, BetaSignup)
@@ -392,16 +424,20 @@ def expire_unused_codes(db: Session, now: datetime) -> int:
         .filter(AccessCode.status == "unused", AccessCode.expires_at <= now, BetaSignup.status == "invited")
         .all()
     )
+    released = 0
     for access, record in expired:
+        address = readable(db, record.id, lambda: address_of(db, record))
         access.status = "released"
         record.status = "expired"
-        address = address_of(db, record)
         db.commit()
+        released += 1
+        if address is None:
+            continue
         try:
             email_service.send_beta_code_expired(address, signup_url(record.phase))
         except Exception as exc:
             logger.error("Envoi de l'expiration impossible : %s", type(exc).__name__)
-    return len(expired)
+    return released
 
 
 def _release(db: Session, *conditions) -> int:
@@ -462,8 +498,7 @@ def notify_due(db: Session, now: datetime) -> int:
         .all()
     )
     sent = 0
-    for key in upcoming:
-        address = _contact(key)
+    for key, address in _with_contact(db, upcoming):
         if not address:
             continue
         phase = phase_of_key(db, key)
@@ -492,8 +527,7 @@ def send_reminders(db: Session, now: datetime) -> int:
         .all()
     )
     sent = 0
-    for key in due:
-        address = _contact(key)
+    for key, address in _with_contact(db, due):
         if not address:
             continue
         try:
@@ -518,17 +552,18 @@ def suspend_overdue(db: Session, now: datetime) -> int:
         )
         .all()
     )
-    for key in overdue:
+    suspended = 0
+    for key, address in _with_contact(db, overdue):
         key.status = "suspended"
         key.suspension_reason = "feedback"
         db.commit()
-        address = _contact(key)
+        suspended += 1
         if address:
             try:
                 email_service.send_beta_suspended(address, _frontend(FEEDBACK_FORM_PATH))
             except Exception as exc:
                 logger.error("Envoi de la suspension impossible : %s", type(exc).__name__)
-    return len(overdue)
+    return suspended
 
 
 def notify_closing(db: Session, now: datetime) -> int:
@@ -541,10 +576,9 @@ def notify_closing(db: Session, now: datetime) -> int:
             .filter(AccessCode.phase == phase, Key.beta_closed_notified_at.is_(None), Key.status != "pending_payment")
             .all()
         )
-        for key in keys:
+        for key, address in _with_contact(db, keys):
             key.beta_closed_notified_at = now
             db.commit()
-            address = _contact(key)
             if address:
                 try:
                     email_service.send_beta_closing(address, phase, config.LAUNCH_AT)

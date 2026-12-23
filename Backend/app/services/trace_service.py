@@ -1,7 +1,7 @@
 from sqlalchemy.orm import Session
 
 from app.core import dedupe, rate_limit
-from app.core.owners import address_owner, domain_label, route_owner
+from app.core.owners import address_owner, route_owner
 from app.models.alias import Alias
 from app.models.custom_domain import CustomDomain
 from app.models.reply_route import ReplyRoute
@@ -34,4 +34,4 @@ def forget_account(db: Session, key_id: int) -> None:
 
 
 def forget_domain(domain: CustomDomain) -> None:
-    rate_limit.forget_owners([*rate_limit.owners_of(domains=(domain.id,)), address_owner(domain_label(domain.domain))])
+    rate_limit.forget_owners(rate_limit.owners_of(domains=(domain.id,)))

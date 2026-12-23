@@ -20,7 +20,8 @@ MAX_PART_DELIMITERS = 10000
 MAX_HEADER_FIELDS = 10_000
 CROWDED_HEAD = re.compile(rb"(?:(?:[!-9;-~]*+:|From )[^\n]*+\n(?:[ \t][^\n]*+\n)*+){%d}" % MAX_HEADER_FIELDS)
 MAX_BOUNDARY_WORK = 8_000_000
-BOUNDARY_PARAMETER = re.compile(rb"(?i)boundary[ \t]*=")
+MAX_STATUS_LINES = 20_000
+PARSED_FIELD = re.compile(rb"(?im)^content-(?:type|transfer-encoding)[ \t]*+:[^\n]*+(?:\n[ \t][^\n]*+)*+")
 MAX_STRUCTURED_HEADER_BYTES = 4096
 MAX_STRUCTURED_HEADERS_BYTES = 32 * 1024
 STRUCTURED_HEADER = re.compile(rb"(?im)^(?:content-type|content-disposition|content-transfer-encoding|content-id|message-id|from|subject)[ \t]*+:")
@@ -306,16 +307,41 @@ def _encrypted_body(message: Message, raw: bytes) -> tuple[str, str | None, str]
     return content_type, "base64" if message.get_content_maintype() == "application" else None, lines
 
 
+def parsed_fields(raw: bytes) -> list[bytes]:
+    return [field.lower() for field in PARSED_FIELD.findall(_unix_lines(raw))]
+
+
+def _declares(field: bytes, kind: str) -> bool:
+    if kind.encode() in field:
+        return True
+    if b"=?" not in field or not field.startswith(b"content-type"):
+        return False
+    return message_from_bytes(field + b"\n\n", policy=policy.default).get_content_type().find(kind) >= 0
+
+
+def boundaries(fields: list[bytes]) -> int:
+    return sum(b"boundary" in field or _declares(field, "multipart") for field in fields)
+
+
+def status_lines(raw: bytes, fields: list[bytes]) -> int:
+    if not any(_declares(field, "delivery-status") for field in fields):
+        return 0
+    return 2 * _unix_lines(raw).count(b"\n\n")
+
+
 def check_structure(raw: bytes) -> None:
     lines = _unix_lines(raw)
     if CROWDED_HEAD.match(lines):
         raise Unparseable("en-têtes trop nombreux")
     if lines.count(b"\n--") > MAX_PART_DELIMITERS:
         raise Unparseable("trop de parties MIME")
-    if len(BOUNDARY_PARAMETER.findall(lines)) * lines.count(b"\n") > MAX_BOUNDARY_WORK:
-        raise Unparseable("imbrication MIME démesurée")
     if oversized_headers(lines):
         raise Unparseable("en-têtes MIME démesurés")
+    fields = parsed_fields(lines)
+    if status_lines(lines, fields) > MAX_STATUS_LINES:
+        raise Unparseable("avis de remise démesuré")
+    if boundaries(fields) * lines.count(b"\n") > MAX_BOUNDARY_WORK:
+        raise Unparseable("imbrication MIME démesurée")
 
 
 def parse_message(raw: bytes) -> ParsedMessage:

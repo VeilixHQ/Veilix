@@ -390,4 +390,4 @@ def signer_for(db: Session, alias: Alias) -> dkim_service.Signer | None:
     if domain is None or domain.verified_at is None or not domain.dkim_private_key:
         return None
     private_key = unseal_service_for(db, DKIM_PURPOSE, domain.dkim_private_key, lambda value: dkim_service.public_value(value) == domain.dkim_public_key)
-    return dkim_service.Signer(domain.domain, domain.dkim_selector, private_key)
+    return dkim_service.Signer(domain.domain, domain.dkim_selector, private_key, domain.key_id)
