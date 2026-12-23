@@ -1,6 +1,6 @@
 'use client'
-import { useEffect, useRef, useState, useCallback } from 'react'
-import { clearTabIdentity, forgetIdentity, getDeviceMode, onSessionChange, recordActivity, recordGesture, sharedIdleRemainingMs, sharedSessionHeld } from '@/lib/crypto'
+import { useEffect, useRef, useState, useCallback, useSyncExternalStore } from 'react'
+import { clearTabIdentity, forgetIdentity, getDeviceMode, onDeviceModeChange, onSessionChange, recordActivity, recordGesture, sharedIdleRemainingMs, sharedSessionHeld } from '@/lib/crypto'
 import { clearCopiedSecret } from '@/lib/clipboard'
 
 const COUNTDOWN_S = 30
@@ -9,6 +9,9 @@ const ACTIVITY_SHARE_INTERVAL_MS = 10 * 1000
 const HELD_RECHECK_MS = 60 * 1000
 
 let activeWatchers = 0
+
+const readSharedMode = () => getDeviceMode() === 'shared'
+const serverSharedMode = () => false
 
 export function inactivityWatched(): boolean {
   return activeWatchers > 0
@@ -22,6 +25,8 @@ type Options = {
 }
 
 export function useInactivityTimeout({ shared, onExpire }: Options = {}) {
+  const deviceShared = useSyncExternalStore(onDeviceModeChange, readSharedMode, serverSharedMode)
+  const active = shared ?? deviceShared
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const lastSharedActivity = useRef(0)
   const warningRef = useRef(false)
@@ -55,9 +60,9 @@ export function useInactivityTimeout({ shared, onExpire }: Options = {}) {
     setEndReason(current => current ?? reason)
   }, [stopTimers, showWarningState])
 
-  const expireSession = useCallback(async () => {
+  const expireSession = useCallback(() => {
     stopTimers()
-    await forgetIdentity()
+    void forgetIdentity().catch(() => {})
     endSession('idle')
   }, [endSession, stopTimers])
 
@@ -71,7 +76,7 @@ export function useInactivityTimeout({ shared, onExpire }: Options = {}) {
     }
     const remaining = sharedIdleRemainingMs()
     if (remaining <= -COUNTDOWN_MS) {
-      void expireSession()
+      expireSession()
       return
     }
     if (remaining <= 0) {
@@ -108,7 +113,7 @@ export function useInactivityTimeout({ shared, onExpire }: Options = {}) {
 
   const stayConnected = useCallback(() => {
     if (sharedIdleRemainingMs() <= -COUNTDOWN_MS && !sharedSessionHeld()) {
-      void expireSession()
+      expireSession()
       return
     }
     share(true)
@@ -125,7 +130,6 @@ export function useInactivityTimeout({ shared, onExpire }: Options = {}) {
   }, [sessionExpired, endSession])
 
   useEffect(() => {
-    const active = shared ?? getDeviceMode() === 'shared'
     if (sessionExpired || !active) return
     activeWatchers += 1
     const events = ['mousemove', 'keydown', 'click', 'scroll', 'touchstart']
@@ -149,7 +153,7 @@ export function useInactivityTimeout({ shared, onExpire }: Options = {}) {
       stopListening()
       stopTimers()
     }
-  }, [shared, handleActivity, evaluate, stopTimers, sessionExpired])
+  }, [active, handleActivity, evaluate, stopTimers, sessionExpired])
 
   return { showWarning, countdown, stayConnected, sessionExpired, endReason }
 }

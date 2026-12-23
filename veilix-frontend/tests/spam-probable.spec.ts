@@ -8,7 +8,7 @@ test('le spam probable reste bloqué tant que le titulaire ne demande pas à le 
   await expect(page.locator('#pref-suspected-spam-hint')).toContainText(/bloqués|blocked/)
   await expect(page.getByRole('button', { name: /Enregistrer les préférences|Save preferences/ })).toHaveCount(0)
   await option.check({ force: true })
-  await expect.poll(() => api.calls.find(call => call.method === 'PATCH' && call.path.startsWith('/preferences'))?.body).toEqual({ leak_alerts: true, weekly_digest: false, receive_suspected_spam: true })
+  await expect.poll(() => api.calls.find(call => call.method === 'PATCH' && call.path.startsWith('/preferences'))?.body).toEqual({ receive_suspected_spam: true })
   await expect(option).toBeChecked()
   await expect(page.getByText('Préférence enregistrée')).toBeVisible()
   expect(api.calls.filter(call => call.method === 'PATCH' && call.path.startsWith('/preferences'))).toHaveLength(1)

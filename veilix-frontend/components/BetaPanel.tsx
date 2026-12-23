@@ -1,12 +1,15 @@
 'use client'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Button, ButtonLink, DeleteButton, Dialog, Notice, Panel, Textarea } from '@/components/ui'
 import { BetaFeedback, BetaKeyStatus, deleteMyAccount, getMyBetaStatus, sendBetaFeedback } from '@/lib/api'
 import { TRUSTPILOT_REVIEW_URL, formatDate, isPast } from '@/lib/beta'
-import { forgetIdentity } from '@/lib/crypto'
+import { clearCopiedSecret } from '@/lib/clipboard'
+import { forgetIdentity, getIdentity } from '@/lib/crypto'
 import { APP } from '@/lib/translations-app'
 import type { Lang } from '@/lib/translations'
+
+const RELOAD_DELAY_MS = 3000
 
 const FEATURES = ['creation', 'transfert', 'reponse', 'desactivation', 'suppression', 'tags', 'tableau_de_bord']
 
@@ -196,11 +199,24 @@ export function DeleteAccount({ lang = 'fr' }: { lang?: Lang }) {
   const [confirming, setConfirming] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [error, setError] = useState('')
+  const shown = useRef<ReturnType<typeof getIdentity> | null>(null)
+  const reload = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+
+  useEffect(() => {
+    shown.current = getIdentity()
+    return () => clearTimeout(reload.current)
+  }, [])
 
   async function remove() {
     setDeleting(true)
     setError('')
     try {
+      const [opened, current] = await Promise.all([shown.current, getIdentity()])
+      if (!opened || opened.keyId !== current?.keyId) {
+        setError(text.accountChanged)
+        reload.current = setTimeout(() => { void clearCopiedSecret().finally(() => window.location.reload()) }, RELOAD_DELAY_MS)
+        return
+      }
       await deleteMyAccount()
       await forgetIdentity()
       router.push('/')

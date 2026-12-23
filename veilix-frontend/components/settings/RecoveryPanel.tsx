@@ -6,6 +6,7 @@ import { PasskeyFinishRequired, RecoveryError, createPasskey, createRecoveryFile
 import type { RecoveryPayload } from '@/lib/api'
 import { usePasskeyAvailable } from '@/hooks/usePasskeyAvailable'
 import type { Lang } from '@/lib/translations'
+import { LoadFailed } from './LoadFailed'
 import { Button, DeleteButton } from '@/components/ui'
 import { formatDate } from '@/lib/beta'
 import { useConfirm } from '@/components/app/Confirm'
@@ -67,6 +68,8 @@ export function RecoveryPanel({ lang, onToast }: { lang: Lang; onToast: (message
   const t = TEXT[lang]
   const locale = lang === 'fr' ? 'fr-FR' : 'en-GB'
   const [methods, setMethods] = useState<RecoveryMethod[] | null>(null)
+  const [failed, setFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
   const [busy, setBusy] = useState(false)
   const canPasskey = usePasskeyAvailable()
   const [finishing, setFinishing] = useState<(() => Promise<RecoveryPayload>) | null>(null)
@@ -75,9 +78,14 @@ export function RecoveryPanel({ lang, onToast }: { lang: Lang; onToast: (message
 
   useEffect(() => {
     let alive = true
-    getRecoveryMethods().then(list => { if (alive) setMethods(list) }).catch(() => { if (alive) setMethods([]) })
+    getRecoveryMethods().then(list => { if (alive) setMethods(list) }).catch(() => { if (alive) setFailed(true) })
     return () => { alive = false }
-  }, [])
+  }, [attempt])
+
+  function retry() {
+    setFailed(false)
+    setAttempt(count => count + 1)
+  }
 
   function label() {
     return passkeyLabel(locale)
@@ -153,12 +161,14 @@ export function RecoveryPanel({ lang, onToast }: { lang: Lang; onToast: (message
     <div className="ui-panel">
       <h2 className="ui-h3 set-title">{t.title}</h2>
       <p className="set-desc">{t.desc}</p>
-      <div className="set-actions set-actions--spaced">
+      {!failed && <div className="set-actions set-actions--spaced">
         <Button variant="primary" size="sm" action="key" type="button" onClick={addPasskey} disabled={busy || !canPasskey}>{finishing ? t.finishPasskey : t.addPasskey}</Button>
         <Button variant="secondary" size="sm" action="download" type="button" onClick={addFile} disabled={busy}>{t.addFile}</Button>
-      </div>
+      </div>}
       {!canPasskey && <p className="set-muted set-muted--spaced">{t.noPasskey}</p>}
-      {methods === null ? (
+      {failed ? (
+        <div className="set-actions--spaced"><LoadFailed lang={lang} onRetry={retry} /></div>
+      ) : methods === null ? (
         <p role="status" className="set-muted set-muted--spaced">{t.loading}</p>
       ) : methods.length === 0 ? (
         <p role="status" className="set-warn">{t.empty}</p>

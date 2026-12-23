@@ -14,6 +14,18 @@ function forget(): void {
   timer = null
 }
 
+function fieldSelected(field: HTMLInputElement | HTMLTextAreaElement): boolean {
+  return field.selectionStart !== null && field.selectionStart !== field.selectionEnd
+}
+
+function forgetIfReplaced(event: ClipboardEvent): void {
+  const active = document.activeElement
+  if (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) {
+    if (fieldSelected(active) && (event.type === 'copy' || !active.readOnly)) return forget()
+  }
+  if (event.type === 'copy' && String(document.getSelection() ?? '') !== '') forget()
+}
+
 function retryClear(): void {
   if (overdue) void clearCopiedSecret()
 }
@@ -21,8 +33,8 @@ function retryClear(): void {
 function watchOtherCopies(): void {
   if (watching) return
   watching = true
-  document.addEventListener('copy', forget)
-  document.addEventListener('cut', forget)
+  document.addEventListener('copy', forgetIfReplaced)
+  document.addEventListener('cut', forgetIfReplaced)
   window.addEventListener('focus', retryClear)
   window.addEventListener('pointerup', retryClear)
   window.addEventListener('keyup', retryClear)
@@ -44,6 +56,31 @@ export async function clearCopiedSecret(): Promise<void> {
     if (copied === target) forget()
   } catch {
     if (copied === target) overdue = true
+  }
+}
+
+function nextEvent(names: string[], signal: AbortSignal): Promise<void> {
+  return new Promise(resolve => {
+    const done = () => {
+      names.forEach(name => window.removeEventListener(name, done))
+      signal.removeEventListener('abort', done)
+      resolve()
+    }
+    if (signal.aborted) return resolve()
+    names.forEach(name => window.addEventListener(name, done))
+    signal.addEventListener('abort', done)
+  })
+}
+
+export async function clearCopiedSecretBeforeReload(signal: AbortSignal): Promise<void> {
+  await clearCopiedSecret()
+  if (copied !== null && !document.hasFocus()) {
+    await nextEvent(['focus'], signal)
+    await clearCopiedSecret()
+  }
+  if (copied !== null) {
+    await nextEvent(['pointerup', 'keyup'], signal)
+    await clearCopiedSecret()
   }
 }
 
