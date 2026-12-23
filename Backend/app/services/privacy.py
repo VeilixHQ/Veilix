@@ -63,6 +63,8 @@ MAX_HEADER_BYTES = 1024 * 1024
 PERCENT_WORK = 4
 HEADER_WORK = 60
 MEMBER_WORK = 70
+PNG_TEXT_WORK = 250
+SUBADDRESS_WORK = 10
 ENTRY_WORK = 220
 PART_WORK = 500
 MESSAGE_WORK = 700
@@ -864,6 +866,7 @@ class Scrubber:
         self._plain_bytes = re.compile(plain.encode("utf-8"), re.IGNORECASE) if plain else None
         self._tagged_text = _TaggedAddress(self._guarded, False)
         self._tagged_bytes = _TaggedAddress(self._guarded, True)
+        self._tag_starts = {address.rpartition("@")[0].split("+", 1)[0].encode("utf-8") + plus for address in self._guarded if "@" in address for plus in (b"+", b"%2b")}
         self._needles = self._build_needles()
         self._shortest = min((len(needle) for needle in self._needles), default=0)
 
@@ -885,7 +888,12 @@ class Scrubber:
     def content(self, value: bytes) -> bytes:
         if not value or not self._bytes:
             return value
-        pattern = self._bytes if self._tagged_bytes.found(value.lower()) else self._plain_bytes
+        lowered = value.lower()
+        pattern = self._plain_bytes
+        if self._tagged_bytes.found(lowered):
+            self._spend(sum(lowered.count(start) for start in self._tag_starts) * SUBADDRESS_WORK)
+            pattern = self._bytes
+        del lowered
         return pattern.sub(lambda match: self._targets[match.lastgroup].encode("utf-8"), value)
 
     def _found_text(self, value: str) -> bool:
@@ -1031,6 +1039,7 @@ class Scrubber:
             budget[0] -= ENCODED_RUN_COST + end - start
             if budget[0] < 0:
                 raise _TooLarge()
+            self._spend(PNG_TEXT_WORK)
             position = value.find(b"\x00", start, end) + 1
             if not position:
                 continue

@@ -458,3 +458,36 @@ def test_classeurs_de_longues_references_acceptes():
     for rang in range(2):
         lignes = b"".join(b"<si><t>REF-2026-%014d</t></si>" % (rang * 10**8 + numero) for numero in range(1_200_000))
         assert lecteur.screen((f"{rang}.xlsx", _archive(("xl/sharedStrings.xml", b"<sst>" + lignes + b"</sst>")), "application/octet-stream"), rang + 1, budget)[1] is None
+
+
+def test_suite_de_sous_adresses_devant_une_vraie_adresse_bornee():
+    lecteur = privacy.Scrubber({"a@ex.fr": "alias@alias.veilix-tests.fr"})
+    piege = _archive(("word/document.xml", b"&lt;" + b"a+" * (30 * 1024 * 1024) + b"b+@ex.fr"))
+    debut = time.process_time()
+    assert lecteur.screen(("piege.docx", piege, "application/octet-stream"), 1)[1] == privacy.UNVERIFIABLE
+    assert time.process_time() - debut < 6
+
+
+@pytest.mark.parametrize("ecriture", [b"camille.titulaire+boutique@example.com", b"CAMILLE.TITULAIRE%2Bboutique%40example.com"])
+def test_document_rempli_de_sous_adresses_remplace(ecriture):
+    corps = b"<w:t>" + (b"contact : " + ecriture + b" ") * 50_000 + b"</w:t>"
+    piece, verdict = _lecteur().screen(("liste.docx", _archive(("word/document.xml", corps)), "application/octet-stream"), 1)
+    assert verdict is None
+    with zipfile.ZipFile(io.BytesIO(piece[1])) as contenu:
+        ecrit = contenu.read("word/document.xml")
+    assert ecrit.count(b"alias@alias.veilix-tests.fr") == 50_000 and b"example.com" not in ecrit
+
+
+def _image(textes):
+    def bloc(genre, donnees):
+        return struct.pack(">I", len(donnees)) + genre + donnees + struct.pack(">I", zlib.crc32(genre + donnees))
+
+    entete = bloc(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 0, 0, 0, 0))
+    return b"\x89PNG\r\n\x1a\n" + entete + bloc(b"zTXt", b"k\x00\x00" + zlib.compress(b"legende")) * textes + bloc(b"IDAT", zlib.compress(b"\x00\x00")) + bloc(b"IEND", b"")
+
+
+def test_image_aux_textes_innombrables_bornee():
+    assert _lecteur().screen(("photo.png", _image(2_000), "image/png"), 1)[1] is None
+    debut = time.process_time()
+    assert _lecteur().screen(("piege.png", _image(600_000), "image/png"), 1)[1] == privacy.UNVERIFIABLE
+    assert time.process_time() - debut < 12
