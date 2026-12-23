@@ -9,6 +9,7 @@ const PAGE_TITLES: ReadonlyArray<Record<Lang, string>> = [
   { fr: 'Veilix\u00a0: alias email anonymes et sécurisés', en: 'Veilix: anonymous and secure email aliases' },
   { fr: 'Page introuvable | Veilix', en: 'Page not found | Veilix' },
   { fr: 'Paiement | Veilix', en: 'Payment | Veilix' },
+  { fr: 'Extension navigateur | Veilix', en: 'Browser extension | Veilix' },
   ...SITE_PAGE_TITLES,
 ]
 

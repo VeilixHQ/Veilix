@@ -10,10 +10,10 @@ from app.core.envelope import ALIAS_DESTINATION, unseal
 from app.models.alias import Alias
 from app.models.key import Key
 from app.plans import destination_limit, get_effective_plan
-from app.schemas.alias import AliasResponse, BlockedSenderResponse, BlockSenderRequest, CreateAliasRequest, MoveAliasRequest, UpdateAliasRequest
+from app.schemas.alias import AliasResponse, AliasSitesRequest, BlockedSenderResponse, BlockSenderRequest, CreateAliasRequest, MoveAliasRequest, UpdateAliasRequest
 from app.services.alias_service import create_alias, get_alias, list_aliases, disable_alias, enable_alias, delete_alias, was_deleted
 from app.services.destination_service import default_destination, destination_by_id, is_verified, move_alias, request_confirmation, resolve_id, set_default
-from app.services import leak_service, notice_service, sender_block_service
+from app.services import leak_service, notice_service, sender_block_service, site_service
 from app.services.key_service import lock_account
 
 router = APIRouter(tags=["Alias"])
@@ -47,6 +47,8 @@ def _to_response(alias: Alias, confirmation_sent: bool | None = None, masked: bo
         undelivered_count=alias.undelivered_count or 0,
         leak_detected_at=alias.leak_detected_at,
         confirmation_sent=confirmation_sent,
+        sites=site_service.sites_of(object_session(alias), alias),
+        created_at=alias.created_at,
     )
 
 def _block_response(block) -> BlockedSenderResponse:
@@ -80,7 +82,7 @@ def create(body: CreateAliasRequest, tasks: BackgroundTasks, key_id: int = Depen
         destination = default_destination(db, key_id)
         if not destination:
             raise HTTPException(status_code=400, detail="NO_DESTINATION")
-    alias = create_alias(db, key_id, destination, body.label, body.domain_id, body.local_part, body.short)
+    alias = create_alias(db, key_id, destination, body.label, body.domain_id, body.local_part, body.short, site_service.normalize(body.site))
     if alias.domain_id is not None and was_deleted(db, alias.domain_id, alias.alias_email):
         notice_service.access_added(tasks, db, db.get(Key, key_id), "alias")
     if via_token:
@@ -128,6 +130,13 @@ def update(alias_id: int, body: UpdateAliasRequest, key_id: int = Depends(get_cu
     alias.label = (body.label or "").strip() or None
     db.commit()
     db.refresh(alias)
+    return _to_response(alias, masked=via_token)
+
+@router.put("/alias/{alias_id}/sites", response_model=AliasResponse)
+def set_sites(alias_id: int, body: AliasSitesRequest, key_id: int = Depends(get_current_key_id), key_id_str: str = Depends(get_current_key_id_str), via_token: bool = Depends(is_token_request), db: Session = Depends(get_db)):
+    enforce_daily_limit(key_id_str)
+    lock_account(db, key_id)
+    alias = site_service.replace(db, get_alias(db, key_id, alias_id), body.sites)
     return _to_response(alias, masked=via_token)
 
 @router.patch("/alias/{alias_id}/destination", response_model=AliasResponse, dependencies=[Depends(require_key_header)])

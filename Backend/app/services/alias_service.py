@@ -12,7 +12,7 @@ from app.core.envelope import ALIAS_DESTINATION, seal
 from app.plans import alias_quota, get_effective_plan, check_alias_allowance, destination_limit, limit_detail
 from app.services.key_service import get_key_by_id, lock_account
 from app.services.destination_service import is_verified
-from app.services import domain_service, trace_service
+from app.services import domain_service, site_service, trace_service
 
 ALIAS_LOCAL_PART_BYTES = 6
 SHORT_ALIAS_LOCAL_PART_BYTES = 4
@@ -83,7 +83,7 @@ def _alias_address(db: Session, key_obj: Key, domain_id: int | None, local_part:
         raise HTTPException(status_code=409, detail="ALIAS_TAKEN")
     return address, domain.id
 
-def create_alias(db: Session, key_arg, destination_email: str, label: str | None = None, domain_id: int | None = None, local_part: str | None = None, short: bool = False) -> Alias:
+def create_alias(db: Session, key_arg, destination_email: str, label: str | None = None, domain_id: int | None = None, local_part: str | None = None, short: bool = False, site: str | None = None) -> Alias:
     key_obj = _resolve_key(db, key_arg)
     destination = destination_email.strip()
     destination_domain = destination.rpartition("@")[2].lower()
@@ -105,6 +105,7 @@ def create_alias(db: Session, key_arg, destination_email: str, label: str | None
         key_version=key_version,
         email_hmac=email_hmac,
         label=label,
+        sites=site_service.sealed(db, key_obj.id, [site] if site else []),
         status="active" if is_verified(db, key_obj.id, email_hmac) else "pending"
     )
     db.add(alias)

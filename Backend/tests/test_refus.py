@@ -19,6 +19,7 @@ __all__ = ["client_stalwart", "dns", "domaines", "stalwart"]
 
 CONTROLES = {"get_current_key", "get_existing_key", "require_admin", "require_stats_token"}
 ROUTES_PUBLIQUES = {
+    ("DELETE", "/extension/session"),
     ("GET", "/"),
     ("GET", "/beta/status"),
     ("GET", "/billing/offres"),

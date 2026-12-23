@@ -33,6 +33,7 @@ const ROW_TEXT = {
     to: (email: string) => `vers ${email}`,
     resend: 'Renvoyer le lien',
     toggle: (active: boolean, alias: string) => `${active ? 'Désactiver' : 'Activer'} ${alias}`,
+    sites: (sites: readonly string[]) => `Utilisé sur ${sites.join(', ')}`,
     colon: '\u00a0: ',
   },
   en: {
@@ -54,6 +55,7 @@ const ROW_TEXT = {
     to: (email: string) => `to ${email}`,
     resend: 'Resend link',
     toggle: (active: boolean, alias: string) => `${active ? 'Disable' : 'Enable'} ${alias}`,
+    sites: (sites: readonly string[]) => `Used on ${sites.join(', ')}`,
     colon: ': ',
   },
 } as const
@@ -187,6 +189,7 @@ export function AliasRow({ alias, copied, highlighted, leaving, busy, showDestin
         </div>
         <NoteField alias={alias} onToast={onToast} onSaved={onNoteSaved} lang={lang} saveNote={saveNote} />
         <div className="alias-row__meta">
+          {alias.sites && alias.sites.length > 0 && <span className="alias-row__sites">{text.sites(alias.sites)}</span>}
           <span className="ui-num">{ft.dashboard.stats(alias.forwarded_count ?? 0, alias.blocked_count ?? 0)}</span>
           {(alias.undelivered_count ?? 0) > 0 && <span className="alias-row__undelivered ui-num">{ft.dashboard.undelivered(alias.undelivered_count ?? 0)}</span>}
           {showDestination && <span>{text.to(alias.destination_email)}</span>}

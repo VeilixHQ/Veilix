@@ -42,6 +42,7 @@ Timeline: invite-only private beta since December 1, 2026, public beta open to e
 | **Statistics** | Forwarded and blocked messages per alias, unusual sender flags |
 | **PGP encryption** | Forwarded emails encrypted with your public key (PGP/MIME), subject and sender included if you wish (RFC 9788) |
 | **API keys** | `vlx_…` tokens to manage your aliases programmatically, valid for 30, 90 or 365 days |
+| **Browser extension** | Create, find and insert an alias in email fields, on 3 devices with Pro and 10 with the Launch pack (prototype, not yet published in the stores) |
 | **Weekly report and export** | Activity summary and full export of your data as JSON |
 | **Custom domains** | Up to 3 domains: aliases with the name you choose, catch-all, replies DKIM-signed by your domain, daily DNS check |
 
@@ -118,6 +119,7 @@ Veilix/
 │   ├── components/         components and design system
 │   ├── lib/                API client, cryptography, FR and EN translations
 │   └── tests/              Playwright tests
+├── veilix-extension/       browser extension (Manifest V3, TypeScript)
 ├── deploy/                 production server: Docker stacks, Caddy, Stalwart mail server, backups, hardening
 ├── docker-compose.yml      local environment
 └── LICENSE                 GNU AGPL-3.0
@@ -171,13 +173,19 @@ For the website:
 cd veilix-frontend && npx tsc --noEmit && npm run lint && npm run build && npm test
 ```
 
+For the browser extension (details in French in [`veilix-extension/README.md`](veilix-extension/README.md)):
+
+```bash
+cd veilix-extension && npm ci && npm run verifier
+```
+
 For email, with Docker: this test starts a real Stalwart, the API, a throwaway database and a fake relay, without sending anything outside. It checks forwarding, DKIM signing, rejection of unknown addresses, open relay and spoofing, the size limit and bounce handling.
 
 ```bash
 ./deploy/tests/stalwart_bout_en_bout.sh
 ```
 
-On GitHub Actions, the API and email tests run on every push to `main` and every pull request; the website tests, on every push and every pull request that change `veilix-frontend/`.
+On GitHub Actions, the API and email tests run on every push to `main` and every pull request; the website tests, on every push and every pull request that change `veilix-frontend/`; the extension tests, on every push and every pull request that change `veilix-extension/`.
 
 ## Configuration
 

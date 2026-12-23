@@ -28,6 +28,14 @@ DESTINATION_LIMITS = {
     "admin": None,
 }
 
+EXTENSION_DEVICE_LIMITS = {
+    "credits": 3,
+    "pro": 3,
+    "pack": 10,
+    "premium": 10,
+    "admin": None,
+}
+
 PACK_PLANS = {"pack", "premium", "admin"}
 
 LIMIT_DETAILS = {
@@ -65,6 +73,10 @@ def check_alias_allowance(plan: str, current_count: int, credits: int) -> AliasA
 
 def destination_limit(plan: str) -> int | None:
     return DESTINATION_LIMITS.get(plan, 3)
+
+
+def extension_device_limit(plan: str) -> int | None:
+    return EXTENSION_DEVICE_LIMITS.get(plan, 3)
 
 
 def has_pack_features(plan: str) -> bool:

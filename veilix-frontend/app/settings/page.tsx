@@ -23,6 +23,7 @@ import { goToPayment } from '@/lib/payment'
 import { APP } from '@/lib/translations-app'
 import { localizedHref } from '@/lib/i18n-routes'
 import { PgpPanel } from '@/components/settings/PgpPanel'
+import { AppareilsExtension } from '@/components/extension/AppareilsExtension'
 import { ApiTokensPanel } from '@/components/settings/ApiTokensPanel'
 import { NotificationsPanel } from '@/components/settings/NotificationsPanel'
 import { RecoveryPanel } from '@/components/settings/RecoveryPanel'
@@ -291,6 +292,7 @@ export default function SettingsPage() {
                 </div>
               </section>
               <RecoveryPanel key={recoveryVersion} lang={lang} onToast={showToast} />
+              {account && <AppareilsExtension lang={lang} onToast={showToast} />}
               {account && <ApiTokensPanel lang={lang} plan={plan} apiUrl={process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:8000'} onToast={showToast} />}
               <section className="ui-panel" aria-labelledby="key-title">
                 <H2><span id="key-title">{text.keyTitle}</span></H2>

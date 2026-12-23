@@ -523,6 +523,21 @@ export async function revokeApiToken(id: number): Promise<void> {
   await jsonOrThrow(await fetchWithAuth(`/api-tokens/${id}`, { method: 'DELETE' }), 'Révocation impossible')
 }
 
+export type ExtensionDevice = { id: number; name: string; created_at: string; last_used_on: string | null }
+export type ExtensionDevices = { limit: number | null; devices: ExtensionDevice[] }
+
+export async function getExtensionDevices(): Promise<ExtensionDevices> {
+  return jsonOrThrow(await fetchWithAuth('/extension/devices'), 'Appareils indisponibles')
+}
+
+export async function connectExtension(tokenHash: string, name: string): Promise<void> {
+  await jsonOrThrow(await fetchWithAuth('/extension/devices', { method: 'POST', body: JSON.stringify({ token_hash: tokenHash, name }) }), 'Connexion impossible')
+}
+
+export async function disconnectExtension(id: number): Promise<void> {
+  await jsonOrThrow(await fetchWithAuth(`/extension/devices/${id}`, { method: 'DELETE' }), 'Déconnexion impossible')
+}
+
 export type PackAvailability = { total: number; taken: number; remaining: number }
 
 export async function getPackAvailability(): Promise<PackAvailability> {

@@ -71,6 +71,8 @@ services:
       context: ./veilix-frontend
       args:
         NEXT_PUBLIC_API_URL: ${API_URL:-http://localhost:8000}
+        NEXT_PUBLIC_EXTENSION_CHROME_URL: ${EXTENSION_CHROME_URL:-}
+        NEXT_PUBLIC_EXTENSION_FIREFOX_URL: ${EXTENSION_FIREFOX_URL:-}
     restart: unless-stopped
     depends_on:
       - api

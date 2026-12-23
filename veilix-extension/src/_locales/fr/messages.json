@@ -1,0 +1,8 @@
+{
+  "nom": { "message": "Veilix, alias e-mail" },
+  "description": { "message": "Créez, retrouvez et insérez vos alias Veilix dans les champs e-mail, sans donner votre adresse." },
+  "ouvrir": { "message": "Ouvrir l’extension" },
+  "nouvel": { "message": "Proposer un nouvel alias dans le champ" },
+  "existants": { "message": "Afficher les alias existants" },
+  "copier": { "message": "Copier le dernier alias utilisé" }
+}

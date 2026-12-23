@@ -9,6 +9,7 @@ export type Alias = {
   blocked_count?: number
   undelivered_count?: number
   leak_detected_at?: string | null
+  sites?: string[]
 }
 
 export type StatusFilter = 'all' | 'active' | 'disabled' | 'pending'
@@ -24,7 +25,7 @@ export function normalize(value: string) {
 export function aliasMatches(alias: Alias, query: string) {
   const q = normalize(query)
   if (!q) return true
-  return [alias.alias_email, alias.label ?? '', alias.destination_email].some(field => normalize(field).includes(q))
+  return [alias.alias_email, alias.label ?? '', alias.destination_email, ...(alias.sites ?? [])].some(field => normalize(field).includes(q))
 }
 
 export function sortAliases(list: Alias[], order: SortOrder) {

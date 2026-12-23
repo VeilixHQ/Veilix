@@ -262,6 +262,7 @@ OUVERTES_AUX_JETONS = {
     ("DELETE", "/alias/{alias_id}"),
     ("PATCH", "/alias/{alias_id}/disable"),
     ("PATCH", "/alias/{alias_id}/enable"),
+    ("PUT", "/alias/{alias_id}/sites"),
     ("GET", "/alias/{alias_id}/blocked-senders"),
     ("POST", "/alias/{alias_id}/blocked-senders"),
     ("DELETE", "/alias/{alias_id}/blocked-senders/{block_id}"),
@@ -316,7 +317,7 @@ def test_un_alias_d_un_autre_compte_reste_introuvable(client_stalwart, alias, db
     voisin = inscrire(client_stalwart, plan="pack")
     jeton = client_stalwart.post("/api-tokens", headers=entetes(voisin), json={"name": "x"}).json()["token"]
     adresse = chemin.format(alias_id=alias["id"], block_id=1)
-    corps = {"sender": "a@example.org"} if chemin.endswith("blocked-senders") else {"label": "x"}
+    corps = {"sender": "a@example.org"} if chemin.endswith("blocked-senders") else {"sites": ["example.org"]} if chemin.endswith("sites") else {"label": "x"}
     for acces in (entetes(voisin), {"Authorization": f"Bearer {jeton}"}):
         reponse = client_stalwart.request(methode, adresse, headers=acces, json=None if methode in ("GET", "DELETE") else corps)
         assert reponse.status_code == 404, (methode, chemin)

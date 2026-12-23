@@ -42,6 +42,7 @@ Calendrier : bêta privée sur invitation depuis le 1er décembre 2026, bêta pu
 | **Statistiques** | Messages transférés et bloqués par alias, signalement d'un expéditeur inhabituel |
 | **Chiffrement PGP** | E-mails relayés chiffrés avec votre clé publique (PGP/MIME), objet et expéditeur compris si vous le souhaitez (RFC 9788) |
 | **Clés API** | Jetons `vlx_…` pour gérer vos alias par programme, valables 30, 90 ou 365 jours |
+| **Extension navigateur** | Créer, retrouver et insérer un alias dans les champs e-mail, sur 3 appareils avec le Pro et 10 avec le Pack de lancement (prototype, pas encore publié sur les magasins) |
 | **Rapport hebdomadaire et export** | Résumé de l'activité et export complet de vos données en JSON |
 | **Domaines personnalisés** | Jusqu'à 3 domaines : alias au nom de votre choix, catch-all, réponses signées DKIM par votre domaine, contrôle DNS quotidien |
 
@@ -118,6 +119,7 @@ Veilix/
 │   ├── components/         composants et design system
 │   ├── lib/                client API, cryptographie, traductions FR et EN
 │   └── tests/              tests Playwright
+├── veilix-extension/       extension navigateur (Manifest V3, TypeScript)
 ├── deploy/                 serveur de production : piles Docker, Caddy, messagerie Stalwart, sauvegardes, durcissement
 ├── docker-compose.yml      environnement local
 └── LICENSE                 GNU AGPL-3.0
@@ -171,13 +173,19 @@ Pour le site :
 cd veilix-frontend && npx tsc --noEmit && npm run lint && npm run build && npm test
 ```
 
+Pour l'extension navigateur (détails dans [`veilix-extension/README.md`](veilix-extension/README.md)) :
+
+```bash
+cd veilix-extension && npm ci && npm run verifier
+```
+
 Pour la messagerie, avec Docker : ce test monte un vrai Stalwart, l'API, une base jetable et un faux relais, sans rien envoyer à l'extérieur. Il vérifie le relais, la signature DKIM, le refus des adresses inconnues, du relais ouvert et de l'usurpation, la limite de taille et le traitement des avis de non-remise.
 
 ```bash
 ./deploy/tests/stalwart_bout_en_bout.sh
 ```
 
-Sur GitHub Actions, les tests de l'API et de la messagerie tournent à chaque push sur `main` et à chaque pull request ; ceux du site, à chaque push et à chaque pull request qui modifient `veilix-frontend/`.
+Sur GitHub Actions, les tests de l'API et de la messagerie tournent à chaque push sur `main` et à chaque pull request ; ceux du site, à chaque push et à chaque pull request qui modifient `veilix-frontend/` ; ceux de l'extension, à chaque push et à chaque pull request qui modifient `veilix-extension/`.
 
 ## Configuration
 

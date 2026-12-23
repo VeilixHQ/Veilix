@@ -1,0 +1,8 @@
+{
+  "nom": { "message": "Veilix, email aliases" },
+  "description": { "message": "Create, find and insert your Veilix aliases in email fields, without giving your address." },
+  "ouvrir": { "message": "Open the extension" },
+  "nouvel": { "message": "Offer a new alias in the field" },
+  "existants": { "message": "Show existing aliases" },
+  "copier": { "message": "Copy the last alias used" }
+}

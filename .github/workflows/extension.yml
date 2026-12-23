@@ -1,0 +1,59 @@
+name: Extension
+
+on:
+  push:
+    paths:
+      - 'veilix-extension/**'
+      - 'veilix-frontend/public/extension/**'
+      - '.github/workflows/extension.yml'
+  pull_request:
+    paths:
+      - 'veilix-extension/**'
+      - 'veilix-frontend/public/extension/**'
+      - '.github/workflows/extension.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: extension-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verification:
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container:
+      image: mcr.microsoft.com/playwright:v1.66.0-noble@sha256:34fd38488e4367bb217f88795119f8f07eb2822ee8684d7f24d3430945319bbe
+      options: --ipc=host
+    defaults:
+      run:
+        working-directory: veilix-extension
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '26'
+          cache: npm
+          cache-dependency-path: veilix-extension/package-lock.json
+
+      - name: Outil d'archive
+        run: apt-get update -qq && apt-get install -y -qq zip unzip
+
+      - name: Dépendances
+        run: npm ci --no-audit --no-fund
+
+      - name: Types, tests et compilation
+        run: npm run verifier
+        env:
+          HOME: /root
+
+      - name: Archive du site identique au code
+        run: |
+          mkdir /tmp/publiee
+          unzip -q ../veilix-frontend/public/extension/veilix-chrome.zip -d /tmp/publiee
+          diff -r /tmp/publiee dist/chrome

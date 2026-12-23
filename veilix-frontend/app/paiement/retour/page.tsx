@@ -13,6 +13,7 @@ import { useLang } from '@/hooks/useLang'
 import '@/components/app/app.css'
 import '@/components/paiement/paiement.css'
 
+const APRES_PAIEMENT = '/extension?abonnement=actif'
 const INTERVALLE = 2000
 const ESSAIS = 20
 
@@ -40,7 +41,9 @@ export default function RetourPaiement() {
         if (!actuel) return
         if (reponse.status === 'complete' && reponse.access) {
           viderStockage()
-          return fixer('actif')
+          fixer('actif')
+          window.location.replace(APRES_PAIEMENT)
+          return
         }
         if (reponse.status === 'complete') {
           if (essai >= ESSAIS) return fixer('lent')
@@ -96,7 +99,7 @@ export default function RetourPaiement() {
           </div>
         )}
         {courant === 'actif' && (
-          <Notice tone="ok" role="status" title={t.returnActive} actions={<ButtonLink href="/dashboard" variant="primary" size="sm">{t.dashboard}</ButtonLink>}>
+          <Notice tone="ok" role="status" title={t.returnActive} actions={<ButtonLink href={APRES_PAIEMENT} variant="primary" size="sm">{t.returnContinue}</ButtonLink>}>
             <p>{t.returnActiveHelp}</p>
           </Notice>
         )}

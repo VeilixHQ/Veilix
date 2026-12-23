@@ -1,0 +1,55 @@
+# Sécurité de l'extension
+
+## Permissions
+
+| Permission | Raison |
+|---|---|
+| `storage` | Garder le jeton de l'appareil et les réglages |
+| `activeTab` | Connaître le site de l'onglet et y insérer un alias quand vous ouvrez l'extension |
+| `notifications` (facultative) | Signaler une session terminée ou une fuite, demandée seulement si vous l'activez |
+| `https://api.veilix.fr/*` | Seul serveur contacté |
+| Scripts sur `http://*/*` et `https://*/*` | Afficher l'icône dans les champs e-mail, quel que soit le site |
+| Script sur `https://veilix.fr/extension` | Connecter l'extension à votre espace |
+
+L'accès à toutes les pages est la permission la plus forte. Elle est nécessaire à l'icône dans les champs. Le script ne lit que les attributs et les libellés des champs, et la valeur du seul champ où vous agissez, pour y insérer l'alias ou l'en retirer. Pas d'accès à l'historique, aux cookies, aux onglets ni au presse-papiers en lecture.
+
+## Connexion
+
+1. L'extension tire un jeton de 256 bits et n'en donne que l'empreinte SHA-256 à la page `veilix.fr/extension/connexion`.
+2. Vous confirmez sur cette page. Le site enregistre l'empreinte avec votre clé.
+3. L'extension vérifie son jeton auprès de l'API avant de s'en servir.
+
+La clé de votre compte n'est jamais transmise à l'extension, et le jeton n'est jamais transmis à la page. Rien ne passe par l'adresse de la page. Un avis est envoyé par e-mail à chaque nouvel appareil.
+
+Le jeton expire après 90 jours sans usage. Il ne donne accès qu'aux alias, à la liste des domaines et à l'état de l'offre. Il ne permet pas de lire la clé, de changer de boîte de réception, d'exporter le compte ni de le supprimer. Il est révoqué par la déconnexion depuis l'extension ou les paramètres du site, par le renouvellement de la clé et par la suppression du compte.
+
+## Stockage local
+
+| Donnée | Où | Durée |
+|---|---|---|
+| Jeton de l'appareil | `storage.local`, fermé aux scripts des pages | Jusqu'à la déconnexion |
+| Demande de connexion en cours | `storage.local` | 30 minutes |
+| Réglages, sites où l'icône est masquée | `storage.local` | Jusqu'au rétablissement ou à la désinstallation |
+| Derniers alias : numéro, date, « créé » ou « utilisé » | `storage.local` | Jusqu'à l'effacement ou la déconnexion ; désactivable |
+| Liste des alias, sites associés, opérations en cours | `storage.session`, en mémoire | Fermeture du navigateur |
+
+Le navigateur ne chiffre pas `storage.local` : une personne ou un logiciel qui lit votre profil peut y prendre le jeton. C'est pourquoi il est limité et révocable.
+
+## Modèle de menace
+
+| Menace | Réponse |
+|---|---|
+| Une page lit les alias ou commande l'extension | Shadow DOM fermé, clics réels exigés, messages acceptés seulement depuis les scripts de l'extension et contrôlés champ par champ |
+| Une page cache le panneau pour détourner des clics | Les clics sont ignorés si le panneau est transparent ou masqué. Un calque opaque posé par-dessus n'est pas détecté : au pire, la page obtient une adresse d'alias, jamais le jeton |
+| Une page imite le panneau | Possible, mais l'imitation n'obtient aucune donnée |
+| Un site devine que vous avez déjà un alias chez lui | Il peut voir le panneau s'ouvrir tout seul à l'entrée dans le champ. Cette proposition automatique se désactive dans les réglages |
+| Suppression d'un alias utile par « Changer d'adresse » | Réservé aux alias créés par l'extension depuis moins de 30 minutes, sans message reçu et sans autre site, vérifiés auprès de l'API juste avant |
+| Injection de code par une réponse de l'API | Réponses validées, aucun HTML interprété, politique de sécurité sans code distant |
+| Création en double | Une création à la fois par site, vérification de la liste après une réponse perdue |
+| Alias proposé au mauvais site | Comparaison de domaines entiers ; le domaine principal est calculé par l'API avec la liste des suffixes publics |
+| Vol du jeton | Portée réduite, liste des appareils, révocation à distance, expiration |
+| Appareils connectés sans limite | Limite appliquée par l'API |
+
+Hors de portée : un navigateur ou un ordinateur compromis, une autre extension ayant accès aux mêmes pages, et un site qui lit l'alias une fois inséré, ce qui est son but.
+
+Signaler une faille : voir la section « Signaler une faille » du [README](../../README.md).

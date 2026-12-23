@@ -674,6 +674,7 @@ ACCESS_ADDED = {
     "passkey": ("Une passkey a été ajoutée à votre compte Veilix", "A passkey was added to your Veilix account"),
     "file": ("Un fichier de récupération a été créé pour votre compte Veilix", "A recovery file was created for your Veilix account"),
     "api": ("Une clé d'API a été créée pour votre compte Veilix", "An API key was created for your Veilix account"),
+    "extension": ("L'extension Veilix a été connectée à votre compte sur un navigateur", "The Veilix extension was connected to your account on a browser"),
     "export": ("Les données de votre compte Veilix ont été exportées", "The data of your Veilix account was exported"),
     "alias": ("Un alias supprimé d'un de vos domaines Veilix a été créé de nouveau", "A deleted alias of one of your Veilix domains was created again"),
 }
@@ -685,11 +686,11 @@ def send_access_added(to_email: str, added_at: datetime, kind: str) -> None:
         f"{french} le {date_fr(added_at)}.\n\n"
         "Si c'est bien vous, vous n'avez rien à faire.\n\n"
         "Si ce n'est pas vous, une autre personne connaît votre clé. Connectez-vous et renouvelez-la dans Paramètres, Sécurité et accès : "
-        "les passkeys, les fichiers de récupération et les clés d'API seront supprimés en même temps.\n\n"
+        "les passkeys, les fichiers de récupération, les clés d'API et les extensions connectées seront supprimés en même temps.\n\n"
         "Si votre clé ne fonctionne plus, écrivez sans attendre à support@veilix.fr depuis cette adresse.",
         f"{english} on {date_en(added_at)}.\n\n"
         "If this was you, there is nothing to do.\n\n"
         "If this was not you, someone else knows your key. Log in and renew it in Settings, Security and access: "
-        "passkeys, recovery files and API keys will be deleted at the same time.\n\n"
+        "passkeys, recovery files, API keys and connected extensions will be deleted at the same time.\n\n"
         "If your key no longer works, write to support@veilix.fr from this address right away.",
     ))

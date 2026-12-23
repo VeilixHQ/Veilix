@@ -5,6 +5,7 @@ from app.core import config
 from app.core.encryption import decrypt
 from app.core.envelope import (
     ALIAS_DESTINATION,
+    ALIAS_SITES,
     BETA_FEEDBACK_ANSWERS,
     BETA_SIGNUP_EMAIL,
     BLOCKED_PATTERN,
@@ -78,6 +79,7 @@ ROTATED_FIELDS = (
     ("keys", "pgp_public_key", PGP_PUBLIC_KEY, "id = :owner"),
     ("keys", "pgp_fingerprint", PGP_FINGERPRINT, "id = :owner"),
     ("aliases", "destination_email", ALIAS_DESTINATION, "key_id = :owner"),
+    ("aliases", "sites", ALIAS_SITES, "key_id = :owner"),
     ("blocked_senders", "pattern_encrypted", BLOCKED_PATTERN, ALIASES_OF_ACCOUNT),
     ("reply_routes", "sender_email", REPLY_SENDER, ALIASES_OF_ACCOUNT),
     ("reply_routes", "thread", REPLY_THREAD, ALIASES_OF_ACCOUNT),

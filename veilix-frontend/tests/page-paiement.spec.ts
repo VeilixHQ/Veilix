@@ -300,7 +300,7 @@ test('avec Google Pay : prix et conditions avant le bouton, paiement puis page d
   expect(hautInfo).toBeLessThan(hautBouton)
   expect(hautConditions).toBeLessThan(hautBouton)
   await googlePay.click()
-  await expect(page).toHaveURL(/\/paiement\/retour\?session_id=cs_test_faux$/)
+  await expect(page).toHaveURL('/extension?abonnement=actif')
   await expect(page.getByText('Votre abonnement est en place.')).toBeVisible()
   await expect(page.getByRole('link', { name: 'Ouvrir mon espace' })).toHaveAttribute('href', '/dashboard')
   expect(pageErrors).toEqual([])
@@ -649,7 +649,8 @@ test.describe('page de retour', () => {
     })
     await page.goto('/paiement/retour?session_id=cs_test_faux')
     await expect(page.getByText('Paiement reçu, activation en cours.')).toBeVisible()
-    await expect(page.getByText('Votre abonnement est en place.')).toBeVisible({ timeout: 8000 })
+    await expect(page).toHaveURL('/extension?abonnement=actif', { timeout: 8000 })
+    await expect(page.getByText('Votre abonnement est en place.')).toBeVisible()
     expect(await page.evaluate(() => [sessionStorage.getItem('veilix_paiement_email'), sessionStorage.getItem('veilix_paiement_offre')])).toEqual([null, null])
   })
 

@@ -8,7 +8,7 @@ from app.models.beta import BetaFeedback
 from app.models.key import Key
 from app.plans import get_effective_plan
 from app.routes.beta import get_existing_key
-from app.services import api_token_service, beta_service, destination_service, domain_service, notice_service, pgp_service, recovery_service, reply_service, sender_block_service
+from app.services import api_token_service, beta_service, destination_service, domain_service, extension_service, notice_service, pgp_service, recovery_service, reply_service, sender_block_service, site_service
 from app.services.alias_service import list_aliases
 from app.services.inbound_service import destination_of
 
@@ -28,6 +28,7 @@ def export(tasks: BackgroundTasks, key: Key = Depends(get_existing_key), db: Ses
             "alias": alias.alias_email,
             "destination": destination_of(alias),
             "note": alias.label,
+            "sites": site_service.sites_of(db, alias),
             "status": alias.status,
             "created_at": _iso(alias.created_at),
             "forwarded": alias.forwarded_count or 0,
@@ -65,6 +66,10 @@ def export(tasks: BackgroundTasks, key: Key = Depends(get_existing_key), db: Ses
         "api_tokens": [
             {"name": token.name, "prefix": token.prefix, "created_at": _iso(token.created_at), "expires_at": _iso(token.expires_at), "last_used_on": _iso(token.last_used_on)}
             for token in api_token_service.list_tokens(db, key)
+        ],
+        "extension_devices": [
+            {"name": device.name, "created_at": _iso(device.created_at), "expires_at": _iso(device.expires_at), "last_used_on": _iso(device.last_used_on)}
+            for device in extension_service.list_devices(db, key)
         ],
         "pgp": pgp_service.describe(key),
         "aliases": aliases,

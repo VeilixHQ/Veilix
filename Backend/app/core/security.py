@@ -1,4 +1,4 @@
-from fastapi import HTTPException, Header, Depends
+from fastapi import HTTPException, Header, Depends, Request
 from sqlalchemy.orm import Session
 from app.db.session import get_db
 from app.models.key import Key
@@ -8,12 +8,13 @@ KEY_ID_HEADER = "X-Veilix-Key-Id"
 KEY_ID_LENGTH = 64
 BEARER = "bearer "
 
-def _bearer(authorization: str | None) -> str | None:
+def bearer_token(authorization: str | None) -> str | None:
     if authorization and authorization[:len(BEARER)].lower() == BEARER:
         return authorization[len(BEARER):].strip()
     return None
 
 def get_current_key(
+    request: Request,
     x_veilix_key_id: str | None = Header(None, alias=KEY_ID_HEADER),
     authorization: str | None = Header(None),
     db: Session = Depends(get_db),
@@ -24,11 +25,11 @@ def get_current_key(
         key = require_active_key(db, x_veilix_key_id)
         db.info[PRESENTED_KEY] = key.key_id
         return key
-    token = _bearer(authorization)
+    token = bearer_token(authorization)
     if token:
         from app.services.api_token_service import key_for_token
 
-        return key_for_token(db, token)
+        return key_for_token(db, token, request.method, request.url.path)
     raise HTTPException(status_code=422, detail="Identifiants manquants")
 
 def get_current_key_id(key: Key = Depends(get_current_key)) -> int:

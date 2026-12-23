@@ -13,6 +13,7 @@ export type Alias = {
   undelivered_count?: number
   created_at?: string
   last_forwarded_at?: string | null
+  sites?: string[]
 }
 
 export const SAMPLE_ALIASES: Alias[] = [
@@ -33,7 +34,10 @@ export const SAMPLE_STATUS = {
   ],
 }
 
+export type Device = { id: number; name: string; created_at: string; last_used_on: string | null }
+
 export type ApiState = {
+  devices: Device[]
   aliases: Alias[]
   plan: string
   calls: ApiCall[]
@@ -90,6 +94,17 @@ function respond(state: ApiState, method: string, path: string, body: unknown): 
   }
   if (path.startsWith('/domains')) return []
   if (path.startsWith('/pgp')) return { configured: false, enabled: false, fingerprint: null, user_ids: [], expires_at: null }
+  if (path === '/extension/devices' && method === 'GET') return { limit: 3, devices: state.devices }
+  if (path === '/extension/devices') {
+    const device = { id: 90 + state.devices.length, name: (body as { name: string }).name, created_at: '2026-12-23T09:00:00Z', last_used_on: null }
+    state.devices = [...state.devices, device]
+    return device
+  }
+  const device = path.match(/^\/extension\/devices\/(\d+)$/)
+  if (device) {
+    state.devices = state.devices.filter(item => item.id !== Number(device[1]))
+    return { ok: true }
+  }
   if (path.startsWith('/recovery')) return []
   if (path.startsWith('/tokens')) return []
   return {}
@@ -169,7 +184,7 @@ type Fixtures = { api: ApiState; pageErrors: string[] }
 
 export const test = base.extend<Fixtures>({
   api: async ({ context }, provide) => {
-    const state: ApiState = { aliases: structuredClone(SAMPLE_ALIASES), plan: 'pro', calls: [], failures: new Map() }
+    const state: ApiState = { aliases: structuredClone(SAMPLE_ALIASES), plan: 'pro', devices: [], calls: [], failures: new Map() }
     await installApi(context, state)
     await provide(state)
   },

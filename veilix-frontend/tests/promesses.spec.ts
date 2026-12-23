@@ -443,6 +443,7 @@ const DECRYPTABLE: Record<string, [string, string]> = {
   'keys.contact_email': ['adresse de contact', 'contact address'],
   'reply_routes.sender_email': ['correspondants', 'correspondents'],
   'blocked_senders.pattern_encrypted': ['expéditeurs bloqués', 'blocked senders'],
+  'aliases.sites': ['sites associés à ses alias', 'sites linked to its aliases'],
 }
 const DECRYPTABLE_ELSEWHERE = ['custom_domains.catch_all_destination', 'keys.pgp_fingerprint', 'keys.pgp_public_key', 'reply_routes.thread']
 
@@ -500,10 +501,10 @@ test('les conditions de la bêta donnent tous les usages de l’adresse de conta
     expect(en).toContain(use[1])
   }
   const notices = [...(read('Backend/app/services/email_service.py').match(/^ACCESS_ADDED = \{\n([\s\S]*?)^\}/m)?.[1] ?? '').matchAll(/^ {4}"(\w+)"/gm)].map(match => match[1])
-  expect(notices, 'avis de sécurité changés\u00a0: revoir la page Transparence').toEqual(['passkey', 'file', 'api', 'export', 'alias'])
+  expect(notices, 'avis de sécurité changés\u00a0: revoir la page Transparence').toEqual(['passkey', 'file', 'api', 'extension', 'export', 'alias'])
   const control = read('veilix-frontend/lib/content/transparence.tsx')
-  expect(control).toContain('les avis de sécurité (alias ou catch-all déplacés, alias supprimé d’un domaine créé de nouveau, moyen de récupération ou clé API ajoutés, données exportées)')
-  expect(control).toContain('security notices (aliases or catch-all moved, deleted alias of a domain created again, recovery method or API key added, data exported)')
+  expect(control).toContain('les avis de sécurité (alias ou catch-all déplacés, alias supprimé d’un domaine créé de nouveau, moyen de récupération ou clé API ajoutés, extension connectée, données exportées)')
+  expect(control).toContain('security notices (aliases or catch-all moved, deleted alias of a domain created again, recovery method or API key added, extension connected, data exported)')
   const listed = [section('fr', '3.'), ...TRANSPARENCE.fr.data.rows.map(row => row[1]), read('veilix-frontend/public/llms.txt')]
   expect(listed.filter(text => /renouvellement de (votre|sa) clé, avis de sécurité/.test(text))).toHaveLength(3)
   expect([section('en', '3.'), ...TRANSPARENCE.en.data.rows.map(row => row[1])].filter(text => text.includes('renewal of your key, security notices'))).toHaveLength(2)
