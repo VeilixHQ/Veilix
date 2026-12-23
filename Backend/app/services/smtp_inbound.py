@@ -185,9 +185,11 @@ def _process_dsn(db: Session, delivery: stalwart_service.Delivery, recipient: st
 
 
 def _process_role(delivery: stalwart_service.Delivery, recipient: str) -> dict:
-    if not config.ROLE_MAILBOX or not rate_limit.allow("role-mailbox", "all", ROLE_MESSAGES_PER_DAY, DAY_SECONDS):
-        logger.warning("Message adressé à une adresse de service non transféré : boîte absente ou limite atteinte.")
+    if not config.ROLE_MAILBOX:
+        logger.warning("Message adressé à une adresse de service non transféré : boîte absente.")
         return {"status": "ignored"}
+    if not rate_limit.allow("role-mailbox", "all", ROLE_MESSAGES_PER_DAY, DAY_SECONDS):
+        raise inbound_service.Deferred()
     try:
         email_service.send_role_message(config.ROLE_MAILBOX, inbound_service.normalize_address(recipient), delivery.raw)
     except email_service.SendRejected:

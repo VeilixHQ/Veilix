@@ -4,7 +4,7 @@ from app.db.session import get_db
 from app.core.encryption import hash_email
 from app.core.security import get_current_key, get_current_key_id, get_current_key_id_str, is_token_request, mask_email, require_key_header
 from app.core import rate_limit
-from app.core.rate_limit import enforce_daily_limit
+from app.core.rate_limit import enforce_daily_limit, enforce_protection_limit
 from sqlalchemy.orm import object_session
 from app.core.envelope import ALIAS_DESTINATION, unseal
 from app.models.alias import Alias
@@ -14,6 +14,7 @@ from app.schemas.alias import AliasResponse, BlockedSenderResponse, BlockSenderR
 from app.services.alias_service import create_alias, get_alias, list_aliases, disable_alias, enable_alias, delete_alias
 from app.services.destination_service import default_destination, destination_by_id, is_verified, move_alias, request_confirmation, resolve_id, set_default
 from app.services import leak_service, sender_block_service
+from app.services.key_service import lock_account
 
 router = APIRouter(tags=["Alias"])
 
@@ -93,7 +94,10 @@ def list_all(key_id: int = Depends(get_current_key_id), via_token: bool = Depend
 
 @router.patch("/alias/{alias_id}/disable", response_model=AliasResponse)
 def disable(alias_id: int, key_id: int = Depends(get_current_key_id), key_id_str: str = Depends(get_current_key_id_str), via_token: bool = Depends(is_token_request), db: Session = Depends(get_db)):
-    enforce_daily_limit(key_id_str)
+    if via_token:
+        enforce_daily_limit(key_id_str)
+    else:
+        enforce_protection_limit(key_id_str)
     return _to_response(disable_alias(db, key_id, alias_id), masked=via_token)
 
 @router.patch("/alias/{alias_id}/enable", response_model=AliasResponse)
@@ -117,6 +121,7 @@ def resend_confirmation(alias_id: int, key_id: int = Depends(get_current_key_id)
 @router.patch("/alias/{alias_id}", response_model=AliasResponse)
 def update(alias_id: int, body: UpdateAliasRequest, key_id: int = Depends(get_current_key_id), key_id_str: str = Depends(get_current_key_id_str), via_token: bool = Depends(is_token_request), db: Session = Depends(get_db)):
     enforce_daily_limit(key_id_str)
+    lock_account(db, key_id)
     alias = get_alias(db, key_id, alias_id)
     alias.label = (body.label or "").strip() or None
     db.commit()
@@ -130,8 +135,11 @@ def move(alias_id: int, body: MoveAliasRequest, key: Key = Depends(get_current_k
     return _to_response(move_alias(db, key.id, alias_id, resolve_id(db, key.id, body.destination_id), limit))
 
 @router.delete("/alias/{alias_id}")
-def remove(alias_id: int, key_id: int = Depends(get_current_key_id), key_id_str: str = Depends(get_current_key_id_str), db: Session = Depends(get_db)):
-    enforce_daily_limit(key_id_str)
+def remove(alias_id: int, key_id: int = Depends(get_current_key_id), key_id_str: str = Depends(get_current_key_id_str), via_token: bool = Depends(is_token_request), db: Session = Depends(get_db)):
+    if via_token:
+        enforce_daily_limit(key_id_str)
+    else:
+        enforce_protection_limit(key_id_str)
     delete_alias(db, key_id, alias_id)
     return {"status": "deleted"}
 

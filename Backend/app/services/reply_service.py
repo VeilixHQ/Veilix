@@ -1,6 +1,7 @@
 import hashlib
 import hmac
 import json
+import logging
 import string
 from datetime import date, datetime, timedelta, timezone
 
@@ -10,10 +11,13 @@ from sqlalchemy.orm import Session
 from app.core.config import HMAC_SECRET, REPLY_DOMAIN
 from app.core.encryption import hash_email
 from app.core.envelope import REPLY_SENDER, REPLY_THREAD, seal, unseal
+from app.db.session import SessionLocal
 from app.models.alias import Alias
 from app.models.reply_ban import ReplyBan
 from app.models.reply_route import ReplyRoute
 from app.services.beta_service import seat_identity
+
+logger = logging.getLogger("veilix.reply")
 
 REPLY_PREFIX = "reply+"
 TOKEN_LENGTH = 32
@@ -165,14 +169,29 @@ def _expire_thread(db: Session, route_id: int) -> bool:
     return expired
 
 
-def purge_threads(db: Session) -> int:
+def purge_threads() -> int:
+    with SessionLocal() as db:
+        return _purge_threads(db)
+
+
+def _purge_threads(db: Session) -> int:
     global _purged_on
     today = _today()
     if _purged_on == today:
         return 0
     routes = [row[0] for row in db.query(ReplyRoute.id).filter(ReplyRoute.thread.isnot(None)).order_by(ReplyRoute.id)]
     db.rollback()
-    expired = sum(_expire_thread(db, route_id) for route_id in routes)
+    expired = 0
+    unreadable = 0
+    for route_id in routes:
+        try:
+            expired += _expire_thread(db, route_id)
+        except Exception as exc:
+            db.rollback()
+            unreadable += 1
+            failure = type(exc).__name__
+    if unreadable:
+        logger.error("Fils de réponse illisibles, non purgés : %d (%s).", unreadable, failure)
     _purged_on = today
     return expired
 

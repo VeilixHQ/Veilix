@@ -9,7 +9,8 @@ import pytest
 import uvicorn
 from fastapi import HTTPException
 
-from app.core import rate_limit
+from app.core import config, rate_limit
+from app.db import slots
 from app.db.slots import Slots
 from tests.conftest import entetes, inscrire
 
@@ -47,12 +48,22 @@ def test_un_compte_ne_bloque_pas_l_api_par_des_requetes_simultanees(client, serv
         durees.append(time.monotonic() - debut)
         return code
 
-    with ThreadPoolExecutor(130) as executeur:
-        charge = executeur.map(requete, range(120))
+    with ThreadPoolExecutor(310) as executeur:
+        charge = executeur.map(requete, range(300))
         autres = executeur.map(voisinage, range(5))
-        assert set(charge) == {404}
+        codes = list(charge)
         assert set(autres) == {200}
-    assert max(durees) < 8
+    assert set(codes) == {404, 503}
+    assert codes.count(404) >= config.DB_REQUEST_SLOTS_PER_CALLER + slots.MAX_WAITING_PER_CALLER
+    assert max(durees) < 5
+
+
+def test_quarante_requetes_simultanees_d_un_compte_sont_toutes_servies(client, serveur, monkeypatch):
+    monkeypatch.setattr(rate_limit, "DAILY_LIMIT", 1000)
+    cle = inscrire(client)
+    with ThreadPoolExecutor(40) as executeur:
+        codes = executeur.map(lambda _: httpx.patch(f"{serveur}/alias/999999/disable", headers=entetes(cle), timeout=40).status_code, range(40))
+        assert set(codes) == {404}
 
 
 def test_places_limitees_par_appelant_puis_au_total():
@@ -73,6 +84,25 @@ def test_places_limitees_par_appelant_puis_au_total():
             pass
         assert places._lane().callers == {}
         assert places._lane().total.value == 3
+
+    asyncio.run(essai())
+
+
+def test_un_appelant_ne_remplit_pas_la_file_d_attente():
+    async def essai():
+        places = Slots(total=2, per_caller=1, wait_seconds=5)
+        async with places.held(["a"]):
+            attentes = [asyncio.create_task(places.held(["a"]).__aenter__()) for _ in range(slots.MAX_WAITING_PER_CALLER)]
+            await asyncio.sleep(0.05)
+            with pytest.raises(HTTPException) as refus:
+                await places.held(["a"]).__aenter__()
+            assert refus.value.status_code == 503
+            async with places.held(["b"]):
+                pass
+            for attente in attentes:
+                attente.cancel()
+            await asyncio.gather(*attentes, return_exceptions=True)
+        assert places._lane().callers == {}
 
     asyncio.run(essai())
 

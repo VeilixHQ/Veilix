@@ -195,6 +195,7 @@ def verify_domain(db: Session, key: Key, domain_id: int) -> tuple[CustomDomain, 
     domain = get_domain(db, key, domain_id)
     ensure_dkim(db, domain)
     status = dns_status(_detached(db, domain))
+    lock_account(db, key.id)
     domain = get_domain(db, key, domain_id)
     if domain.verified_at is None and _complete(status) and _verified_elsewhere(db, domain.domain, key.id):
         raise HTTPException(status_code=409, detail="DOMAIN_TAKEN")

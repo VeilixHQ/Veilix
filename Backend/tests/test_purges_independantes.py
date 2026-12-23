@@ -32,7 +32,7 @@ def test_purge_de_toutes_les_donnees_expirees():
 
     _inserer_lignes_expirees()
     rapport = scheduler.purge_once()
-    assert rapport == {"relay_copies_purged": 1, "inbound_messages_purged": 1, "rate_limits_purged": 1}
+    assert rapport == {"relay_copies_purged": 1, "reply_threads_purged": 0, "inbound_messages_purged": 1, "rate_limits_purged": 1}
     assert _restes() == ATTENDU
 
 

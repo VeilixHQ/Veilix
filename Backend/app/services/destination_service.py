@@ -91,6 +91,9 @@ def _suspension(db: Session, email_hmac: str) -> str | None:
 
 
 def request_confirmation(db: Session, key_id: int, destination_email: str, email_hmac: str) -> None:
+    from app.services.key_service import lock_account
+
+    lock_account(db, key_id)
     _serialize(db, key_id, email_hmac)
     suspension = _suspension(db, email_hmac)
     if suspension is not None and suspension not in BOUNCE_SUSPENSIONS:

@@ -14,23 +14,23 @@ PURGE_INTERVAL_SECONDS = 60
 
 
 def _purges() -> tuple:
-    from app.services import relay_service
+    from app.services import relay_service, reply_service
 
     return (
         ("relay_copies_purged", "de la purge des copies de secours", relay_service.purge_expired),
+        ("reply_threads_purged", "de la purge des fils de réponse", reply_service.purge_threads),
         ("inbound_messages_purged", "de la purge des empreintes de messages", dedupe.purge_messages),
         ("rate_limits_purged", "de la purge des compteurs de limitation", rate_limit.purge_expired),
     )
 
 
 def _tasks(db) -> tuple:
-    from app.services import beta_service, digest_service, domain_service, reply_service
+    from app.services import beta_service, digest_service, domain_service
 
     return (
         (None, "des tâches bêta", lambda: beta_service.tick(db)),
         ("digests", "des rapports hebdomadaires", lambda: digest_service.send_due(db)),
         ("domains", "de la revérification des domaines", lambda: domain_service.reverify_domains(db)),
-        ("reply_threads", "de la purge des fils de réponse", lambda: reply_service.purge_threads(db)),
         *_purges(),
     )
 

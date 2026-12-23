@@ -252,7 +252,7 @@ DIRECT_RECIPIENT_MX_SUFFIXES = tuple(
     for suffix in os.getenv("DIRECT_RECIPIENT_MX_SUFFIXES", "olc.protection.outlook.com").split(",")
     if suffix.strip()
 )
-FORWARD_LIMIT_PER_ALIAS_DAY  = int(os.getenv("FORWARD_LIMIT_PER_ALIAS_DAY", "500"))
+FORWARD_LIMIT_PER_ALIAS_DAY  = int(os.getenv("FORWARD_LIMIT_PER_ALIAS_DAY", "300"))
 FORWARD_LIMIT_PER_KEY_DAY    = int(os.getenv("FORWARD_LIMIT_PER_KEY_DAY", "1000"))
 FORWARD_LIMIT_PER_SENDER_HOUR = int(os.getenv("FORWARD_LIMIT_PER_SENDER_HOUR", "20"))
 FORWARD_LIMIT_PER_SENDER_DAY = int(os.getenv("FORWARD_LIMIT_PER_SENDER_DAY", "200"))

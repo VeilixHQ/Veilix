@@ -1,4 +1,5 @@
 import re
+import time
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -38,6 +39,21 @@ def test_la_revocation_d_un_jeton_reste_possible_apres_epuisement(client, monkey
         pass
     assert client.delete(f"/api-tokens/{vole['id']}", headers=entetes(cle)).status_code == 200
     assert client.get("/alias", headers=porteur).status_code == 401
+
+
+def test_les_gestes_de_protection_restent_possibles_apres_epuisement(client, emails, monkeypatch):
+    cle = inscrire(client, plan="pack")
+    h = entetes(cle)
+    premier, second = (client.post("/alias", headers=h, json={"destination_email": "alice@example.com"}).json()["id"] for _ in range(2))
+    porteur = {"Authorization": f"Bearer {client.post('/api-tokens', headers=h, json={'name': 'volé'}).json()['token']}"}
+    monkeypatch.setattr(rate_limit, "DAILY_LIMIT", 6)
+    while client.patch("/alias/999999/disable", headers=porteur).status_code != 429:
+        pass
+    assert client.post("/alias", headers=h, json={"destination_email": "alice@example.com"}).status_code == 429
+    assert client.patch(f"/alias/{premier}/disable", headers=h).status_code == 200
+    assert client.delete(f"/alias/{second}", headers=h).status_code == 200
+    assert client.delete("/pgp", headers=h).status_code == 200
+    assert client.delete(f"/alias/{premier}", headers=porteur).status_code == 429
 
 
 def test_un_jeton_ne_peut_pas_deviner_la_boite(client, emails):
@@ -80,6 +96,9 @@ def test_une_requete_partie_avant_la_rotation_n_aboutit_pas(requete_en_vol, db, 
         lambda: destination_service.set_default(db, numero, "0" * 64),
         lambda: pgp_service.set_public_key(db, db.get(Key, numero), "clé"),
         lambda: domain_service.add_domain(db, db.get(Key, numero), "intrus.example"),
+        lambda: destination_service.request_confirmation(db, numero, "intrus@example.net", "0" * 64),
+        lambda: pgp_service.set_options(db, db.get(Key, numero), enabled=False),
+        lambda: pgp_service.remove_public_key(db, db.get(Key, numero)),
     ):
         with pytest.raises(HTTPException) as refus:
             action()
@@ -116,15 +135,15 @@ def test_les_fils_de_reponse_expirent_apres_trente_jours(client_stalwart, stalwa
     export = client_stalwart.get("/account/export", headers=entetes(alias["cle"])).json()
     [echange] = export["aliases"][0]["reply_threads"]
     assert len(echange["message_ids"]["owner"]) == 1 and echange["correspondent"] == export["aliases"][0]["correspondents"][0]
-    assert reply_service.purge_threads(db) == 0
+    assert reply_service.purge_threads() == 0
     assert _fil(db).thread is not None
     aujourd_hui = reply_service._today()
     assert echange["last_message_on"] == aujourd_hui.isoformat()
     monkeypatch.setattr(reply_service, "_today", lambda: aujourd_hui + timedelta(days=29))
-    assert reply_service.purge_threads(db) == 0
+    assert reply_service.purge_threads() == 0
     monkeypatch.setattr(reply_service, "_today", lambda: aujourd_hui + timedelta(days=30))
-    assert reply_service.purge_threads(db) == 1
-    assert reply_service.purge_threads(db) == 0
+    assert reply_service.purge_threads() == 1
+    assert reply_service.purge_threads() == 0
     route = _fil(db)
     assert route.thread is None and route.sender_email
     assert client_stalwart.get("/account/export", headers=entetes(alias["cle"])).json()["aliases"][0]["reply_threads"] == []
@@ -139,9 +158,47 @@ def test_un_ancien_fil_sans_echeance_en_recoit_une(client_stalwart, alias, smtp,
     proprietaire = db.get(Alias, route.alias_id).key_id
     route.thread = seal(db, proprietaire, '{"owner":["<a@b>"],"correspondent":[]}', REPLY_THREAD)[0]
     db.commit()
-    assert reply_service.purge_threads(db) == 0
+    assert reply_service.purge_threads() == 0
     stocke = reply_service._stored_thread(db, proprietaire, _fil(db))
     assert stocke == {"owner": ["<a@b>"], "correspondent": [], "day": date.isoformat(reply_service._today())}
+
+
+def test_un_fil_illisible_n_arrete_pas_la_purge(client_stalwart, stalwart, alias, smtp, db, monkeypatch, caplog):
+    transferer(smtp, alias)
+    livrer(smtp, livraison(alias["alias_email"], message_brut(alias["alias_email"], expediteur="autre@exemple.org")))
+    db.expire_all()
+    premier, second = db.query(ReplyRoute).order_by(ReplyRoute.id)
+    premier.thread = "v4:abime"
+    db.commit()
+    numero = second.id
+    db.rollback()
+    aujourd_hui = reply_service._today()
+    monkeypatch.setattr(reply_service, "_today", lambda: aujourd_hui + timedelta(days=30))
+    with caplog.at_level("ERROR"):
+        assert reply_service.purge_threads() == 1
+    assert "illisibles" in caplog.text
+    db.expire_all()
+    assert db.get(ReplyRoute, numero).thread is None
+
+
+def test_creer_un_alias_et_ajouter_une_boite_en_meme_temps(client, emails, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+
+    from app.services import destination_service
+
+    cle = inscrire(client, plan="pack")
+    envoi = destination_service._send_confirmation
+    monkeypatch.setattr(destination_service, "_send_confirmation", lambda *a: (time.sleep(0.15), envoi(*a)))
+
+    def alias_(n):
+        return client.post("/alias", headers=entetes(cle), json={"destination_email": f"a{n}@example.com"}).status_code
+
+    def boite(n):
+        return client.post("/destinations", headers=entetes(cle), json={"email": f"b{n}@example.com"}).status_code
+
+    with ThreadPoolExecutor(4) as executeur:
+        codes = [f.result() for f in [executeur.submit(action, n) for n in range(2) for action in (alias_, boite)]]
+    assert codes == [200] * 4
 
 
 def test_message_a_une_adresse_de_service_transmis_a_l_exploitation(client_stalwart, stalwart, smtp, monkeypatch):
@@ -153,7 +210,7 @@ def test_message_a_une_adresse_de_service_transmis_a_l_exploitation(client_stalw
     [piece] = list(remise.message.iter_attachments())
     assert piece.get_filename() == "message.eml" and b"Signalement" in piece.get_payload(decode=True)
     monkeypatch.setattr("app.services.smtp_inbound.ROLE_MESSAGES_PER_DAY", 1)
-    assert livrer(smtp, livraison(recu)).code == ACCEPTE
+    assert livrer(smtp, livraison(recu)).code == 451
     assert len(stalwart.envoyes_a(boite)) == 1
 
 

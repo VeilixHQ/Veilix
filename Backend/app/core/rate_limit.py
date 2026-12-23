@@ -33,7 +33,7 @@ ACCOUNT_SCOPES = {
     "dest-pending-removed": "key",
     "forward-limit-notice": "key",
     "token-destination": "key",
-    "token-revoke": "key",
+    "protection": "key",
     "dest-confirm-key": "key",
     "catch-all-sender-day": "domain",
     "catch-all-domain-day": "domain",
@@ -179,8 +179,8 @@ def enforce_daily_limit(key_id: str) -> None:
     )
 
 
-def enforce_revocation_limit(key_id: str) -> None:
-    hit("token-revoke", key_id, DAILY_LIMIT, DAILY_WINDOW_SECONDS, "Trop de révocations. Réessayez plus tard.")
+def enforce_protection_limit(key_id: str) -> None:
+    hit("protection", key_id, DAILY_LIMIT, DAILY_WINDOW_SECONDS, f"Limite de {DAILY_LIMIT} actions/24h atteinte. Reessayez plus tard.")
 
 
 WIDE_IPV6_PREFIX = 48

@@ -6,6 +6,7 @@ import anyio
 from fastapi import HTTPException
 
 RETRY_AFTER_SECONDS = 10
+MAX_WAITING_PER_CALLER = 40
 
 
 def _busy() -> HTTPException:
@@ -31,6 +32,8 @@ class Slots:
     @asynccontextmanager
     async def _caller(self, lane: _Lane, name: str):
         entry = lane.callers.setdefault(name, [anyio.Semaphore(self._per_caller), 0])
+        if entry[1] >= self._per_caller + MAX_WAITING_PER_CALLER:
+            raise _busy()
         entry[1] += 1
         try:
             async with entry[0]:

@@ -140,6 +140,7 @@ def set_public_key(db: Session, key: Key, armored: str) -> Key:
 
 
 def set_options(db: Session, key: Key, enabled: bool | None = None, protect_headers: bool | None = None) -> Key:
+    key = lock_account(db, key.id)
     _require_pack(key)
     if enabled and not key.pgp_public_key:
         raise HTTPException(status_code=409, detail="PGP_KEY_MISSING")
@@ -153,6 +154,7 @@ def set_options(db: Session, key: Key, enabled: bool | None = None, protect_head
 
 
 def remove_public_key(db: Session, key: Key) -> Key:
+    key = lock_account(db, key.id)
     key.pgp_public_key = None
     key.pgp_fingerprint = None
     key.pgp_enabled = False

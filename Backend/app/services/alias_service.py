@@ -157,6 +157,7 @@ def delete_alias(db: Session, key_arg, alias_id: int):
     alias = db.query(Alias).filter(Alias.id == alias_id, Alias.key_id == key_obj.id).first()
     if not alias:
         raise HTTPException(status_code=404, detail="Alias introuvable")
+    _lock_key(db, key_obj)
     if alias.domain_id is not None:
         db.execute(
             insert(DeletedAlias)
