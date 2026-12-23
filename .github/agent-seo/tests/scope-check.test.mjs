@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { appendFileSync, mkdtempSync, mkdirSync, symlinkSync, writeFileSync, rmSync } from 'node:fs'
+import { appendFileSync, mkdtempSync, mkdirSync, readFileSync, symlinkSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -28,12 +28,12 @@ function ecrire(racine, chemin, contenu) {
   writeFileSync(join(racine, chemin), contenu)
 }
 
-function controler(fichiers, preparer = () => {}, env = process.env) {
+function controler(fichiers, preparer = () => {}, env = process.env, args = []) {
   const racine = depotDeTest()
   try {
     for (const [chemin, contenu] of Object.entries(fichiers)) ecrire(racine, chemin, contenu)
     preparer(racine)
-    const resultat = spawnSync('node', [scopeCheck], { cwd: racine, encoding: 'utf8', env })
+    const resultat = spawnSync('node', [scopeCheck, ...args], { cwd: racine, encoding: 'utf8', env })
     return { code: resultat.status, sortie: resultat.stdout + resultat.stderr }
   } finally {
     rmSync(racine, { recursive: true, force: true })
@@ -428,43 +428,6 @@ test('un extrait du brief recopié dans le site est refusé', () => {
   assert.doesNotMatch(sortie, /412/)
 })
 
-test('un extrait du brief recopié dans le résumé de la demande de fusion est refusé', () => {
-  const extrait = 'Stratégie interne : viser les requêtes des concurrents avant leur campagne de janvier'
-  const { code, sortie } = controler({ 'veilix-frontend/public/llms.txt': 'Nouvelle page\n' }, racine => {
-    ecrire(racine, '.agent-seo/brief.json', JSON.stringify({ notes: extrait }))
-    ecrire(racine, '.agent-seo/summary.md', `SEO : nouvelle page\n- ${extrait}\n`)
-  })
-  assert.equal(code, 1, sortie)
-  assert.match(sortie, /extrait du brief/)
-})
-
-const PAGE_SIMPLE = 'export default function Page() {\n  return <h1>Guide</h1>\n}\n'
-
-for (const [nom, resume] of [
-  ['lien non autorisé', 'SEO : guide\n- voir https://exemple.invalid/offre'],
-  ['lien sans protocole', 'SEO : guide\n- voir www.exemple.invalid'],
-  ['mention', 'SEO : guide\n- relecture par @quelquun'],
-  ['fermeture de ticket', 'SEO : guide\n- Closes #12'],
-  ['ticket d’un autre dépôt', 'SEO : guide\n- voir exemple/depot#3'],
-  ['saut des contrôles', 'SEO : guide [skip ci]\n- page'],
-  ['saut des contrôles en pied', 'SEO : guide\n- page\n\nskip-checks: true'],
-  ['affirmation interdite', 'SEO : guide\n- service zéro connaissance'],
-  ['signature', 'SEO : guide\n- Generated with un outil'],
-  ['balise HTML', 'SEO : guide\n<details>caché</details>'],
-]) {
-  test(`un résumé avec ${nom} est refusé`, () => {
-    const { code, sortie } = controler({ 'veilix-frontend/app/guide/page.tsx': PAGE_SIMPLE, '.agent-seo/summary.md': `${resume}\n` })
-    assert.equal(code, 1, sortie)
-    assert.match(sortie, /résumé/)
-  })
-}
-
-test('un résumé ordinaire est accepté', () => {
-  const resume = 'SEO : guide des alias e-mail\n- ajout de la page /guide, requête « alias email gratuit »\n- lien vers https://www.cnil.fr/fr et contact@veilix.fr\n'
-  const { code, sortie } = controler({ 'veilix-frontend/app/guide/page.tsx': PAGE_SIMPLE, '.agent-seo/summary.md': resume })
-  assert.equal(code, 0, sortie)
-})
-
 test('un mot-clé court du brief reste utilisable dans une page', () => {
   const { code, sortie } = controler({ 'veilix-frontend/public/llms.txt': 'Guide : meilleur alias email gratuit\n' }, racine => {
     ecrire(racine, '.agent-seo/brief.json', JSON.stringify({ mots_cles: ['meilleur alias email gratuit'] }))
@@ -492,4 +455,90 @@ test('un espace dans le chemin ne dispense pas le fichier du contrôle de son co
   assert.match(temoin.sortie, /code interdit ajouté/)
   assert.equal(code, 1, sortie)
   assert.match(sortie, /code interdit ajouté/)
+})
+
+const ECRITURES = ['https:&#47;&#47;exemple.invalid', 'http:/exemple.invalid', 'http:exemple.invalid', '/\\exemple.invalid', '&#x2F;&sol;exemple.invalid', 'https:\\\\exemple.invalid', '//ex%65mple.invalid']
+
+for (const adresse of ECRITURES) {
+  test(`un lien écrit ${adresse} est refusé dans une page`, () => {
+    const { code, sortie } = controler({ 'veilix-frontend/app/guide/page.tsx': PAGE(`      <a href="${adresse}">Offre</a>`) })
+    assert.equal(code, 1, sortie)
+    assert.match(sortie, /lien externe non autorisé/)
+  })
+  test(`un lien écrit ${adresse} est refusé dans un texte public`, () => {
+    const { code, sortie } = controler({ 'veilix-frontend/public/llms.txt': `- [Offre](${adresse})\n` })
+    assert.equal(code, 1, sortie)
+    assert.match(sortie, /lien externe non autorisé/)
+  })
+}
+
+for (const [nom, fichiers] of [
+  ['lien refusé dans une page', { 'veilix-frontend/app/guide/page.tsx': PAGE('      <a href="https://x.example/organique-412">x</a>') }],
+  ['lien refusé dans un texte', { 'veilix-frontend/public/llms.txt': 'https://x.example/organique-412\n' }],
+  ['nom de fichier refusé', { 'veilix-frontend/public/organique-412.html': 'x\n' }],
+  ['nom de fichier accepté', { 'veilix-frontend/public/organique-412.txt': 'x\n' }],
+  ['nom de module', { 'veilix-frontend/app/guide/page.tsx': "import x from 'organique-412'\nexport default function Page() {\n  return x\n}\n" }],
+  ['nom de fonction', { 'veilix-frontend/app/guide/page.tsx': 'const o = {}\nexport default function Page() {\n  return o.organique412()\n}\n' }],
+  ['affirmation interdite', { 'veilix-frontend/public/llms.txt': 'domaines personnalisés organique-412 déjà disponibles\n' }],
+]) {
+  test(`la sortie publique ne reprend aucun texte de l’agent : ${nom}`, () => {
+    const { sortie } = controler(fichiers)
+    assert.doesNotMatch(sortie, /412/)
+    assert.match(sortie, /Fichiers modifiés : 1/)
+  })
+}
+
+test('le détail réservé à l’agent garde le lien et le nom du fichier', () => {
+  const dossier = mkdtempSync(join(tmpdir(), 'detail-'))
+  try {
+    const { code, sortie } = controler({ 'veilix-frontend/public/guide.txt': 'https://x.example/organique-412\n' }, () => {}, process.env, ['--detail', join(dossier, 'detail.log')])
+    assert.equal(code, 1, sortie)
+    assert.doesNotMatch(sortie, /412|guide\.txt/)
+    assert.match(readFileSync(join(dossier, 'detail.log'), 'utf8'), /ERREUR lien externe non autorisé : https:\/\/x\.example\/organique-412.*guide\.txt/)
+  } finally {
+    rmSync(dossier, { recursive: true, force: true })
+  }
+})
+
+for (const chemin of [
+  'veilix-frontend/app/guide/[x]/page.tsx',
+  'veilix-frontend/app/guide/[...x]/page.tsx',
+  'veilix-frontend/app/blog/@volet/page.tsx',
+  'veilix-frontend/app/(.)pricing/page.tsx',
+]) {
+  test(`la création de ${chemin} est refusée`, () => {
+    const { code, sortie } = controler({ [chemin]: 'export default function Page() {\n  return <h1>Guide</h1>\n}\n' })
+    assert.equal(code, 1, sortie)
+    assert.match(sortie, /dossier dynamique interdit/)
+  })
+}
+
+test('le détail explique le refus d’un dossier dynamique', () => {
+  const dossier = mkdtempSync(join(tmpdir(), 'detail-'))
+  try {
+    controler({ 'veilix-frontend/app/guide/[x]/page.tsx': 'export default function Page() {\n  return <h1>Guide</h1>\n}\n' }, () => {}, process.env, ['--detail', join(dossier, 'detail.log')])
+    assert.match(readFileSync(join(dossier, 'detail.log'), 'utf8'), /dossier dynamique interdit, crée une page par adresse/)
+  } finally {
+    rmSync(dossier, { recursive: true, force: true })
+  }
+})
+
+test('le détail donne la ligne et une explication', () => {
+  const dossier = mkdtempSync(join(tmpdir(), 'detail-'))
+  try {
+    const page = "const a = 'x'\nconst b = 'y'\nexport default function Page() {\n  return <a href={a + b}>x</a>\n}\n"
+    const { code, sortie } = controler({ 'veilix-frontend/app/guide/page.tsx': page }, () => {}, process.env, ['--detail', join(dossier, 'detail.log')])
+    assert.equal(code, 1, sortie)
+    assert.doesNotMatch(sortie, /a \+ b/)
+    const detail = readFileSync(join(dossier, 'detail.log'), 'utf8')
+    assert.match(detail, /adresse_calculee a \+ b.*guide\/page\.tsx, ligne 4/)
+    assert.match(detail, /écris l’adresse en entier/)
+  } finally {
+    rmSync(dossier, { recursive: true, force: true })
+  }
+})
+
+test('un résumé laissé par l’agent ne fait pas échouer le contrôle', () => {
+  const { code, sortie } = controler({ 'veilix-frontend/public/llms.txt': 'Veilix\n', '.agent-seo/summary.md': 'Closes #12 https://exemple.invalid\n' })
+  assert.equal(code, 0, sortie)
 })

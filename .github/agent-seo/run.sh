@@ -13,6 +13,7 @@ AGENT_REPO="$AGENT_HOME/repo"
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 MAX_ATTEMPTS=${AGENT_MAX_ATTEMPTS:-3}
 PORT=3123
+DETAIL="$WORK/detail.log"
 mkdir -p "$WORK"
 cd "$ROOT" || exit 1
 
@@ -88,11 +89,6 @@ collect_agent() {
     "$AGENT_REPO/veilix-frontend/" "$ROOT/veilix-frontend/"
   sudo chown -R "$(id -u):$(id -g)" "$ROOT/veilix-frontend"
   retirer_fichiers_ignores
-  rm -f "$WORK/summary.md"
-  local summary="$AGENT_REPO/.agent-seo/summary.md"
-  if sudo test -f "$summary" && ! sudo test -L "$summary"; then
-    sudo cat -- "$summary" | head -c 8000 > "$WORK/summary.md"
-  fi
 }
 
 start_site() {
@@ -115,7 +111,11 @@ build_site() {
 }
 
 scope_check() {
-  node "$TRUSTED/scope-check.mjs"
+  conclure "^(AUCUN CHANGEMENT|PÉRIMÈTRE CONFORME|ÉCHEC DU CONTRÔLE)" node "$TRUSTED/scope-check.mjs" --detail "$DETAIL" 2>> "$DETAIL"
+}
+
+lister_routes() {
+  sudo -u "$BUILDER" cat -- "$SITE/.next/app-path-routes-manifest.json" > "$WORK/routes.json"
 }
 
 verify() {
@@ -123,14 +123,15 @@ verify() {
   scope_check || return 1
   sync_site
   echo "== Lint"
-  as_builder npm run lint || return 1
+  discret as_builder npm run lint || return 1
   echo "== Types"
-  as_builder npx tsc --noEmit || return 1
+  discret as_builder npx tsc --noEmit || return 1
   echo "== Compilation"
-  build_site || return 1
+  discret build_site || return 1
   echo "== Contrôle SEO"
-  start_site || { echo "Le site ne démarre pas"; tail -n 40 "$WORK/next.log" | sed 's/^/| /'; return 1; }
-  node "$TRUSTED/seo-check.mjs" "http://127.0.0.1:$PORT" https://veilix.fr --baseline "$TRUSTED/baseline.json"
+  lister_routes || { echo "Liste des pages compilées illisible"; return 1; }
+  start_site || { echo "Le site ne démarre pas"; tail -n 40 "$WORK/next.log" >> "$DETAIL"; return 1; }
+  conclure "^(SUCCÈS|ÉCHEC) :" node "$TRUSTED/seo-check.mjs" "http://127.0.0.1:$PORT" https://veilix.fr --baseline "$TRUSTED/baseline.json" --routes "$WORK/routes.json" --detail "$DETAIL" 2>> "$DETAIL"
   local rc=$?
   stop_site
   return $rc
@@ -145,8 +146,9 @@ sync_site
 as_builder npm ci --no-audit --no-fund > "$WORK/npm.log" 2>&1 || { tail -n 40 "$WORK/npm.log" | sed 's/^/| /'; exit 1; }
 isolate_builder_network || { echo "Impossible de couper le réseau du compte de compilation"; exit 1; }
 build_site || exit 1
+lister_routes || exit 1
 start_site || exit 1
-node "$TRUSTED/seo-check.mjs" "http://127.0.0.1:$PORT" https://veilix.fr --write-baseline "$WORK/baseline.json" > "$WORK/audit.txt"
+node "$TRUSTED/seo-check.mjs" "http://127.0.0.1:$PORT" https://veilix.fr --write-baseline "$WORK/baseline.json" --routes "$WORK/routes.json" > "$WORK/audit.txt"
 stop_site
 sudo install -m 644 "$WORK/baseline.json" "$TRUSTED/baseline.json"
 afficher_journal "$WORK/audit.txt"
@@ -169,7 +171,7 @@ $FEEDBACK"
   prepare_agent
   run_agent -p "$PROMPT" "${MODEL_ARGS[@]}" \
     --permission-mode acceptEdits \
-    --allowedTools "Read(./veilix-frontend/**)" "Read(./.agent-seo/**)" "Edit(./veilix-frontend/**)" "Write(./veilix-frontend/**)" "Write(./.agent-seo/summary.md)" "Glob" "Grep" \
+    --allowedTools "Read(./veilix-frontend/**)" "Read(./.agent-seo/**)" "Edit(./veilix-frontend/**)" "Write(./veilix-frontend/**)" "Glob" "Grep" \
     --disallowedTools "Bash" "WebFetch" "WebSearch" "NotebookEdit" "Task" \
     --max-turns "${AGENT_MAX_TURNS:-80}" > "$WORK/agent-$attempt.log" 2>&1
   echo "Réponse de l'agent : $(wc -l < "$WORK/agent-$attempt.log") lignes, non affichées"
@@ -182,6 +184,7 @@ $FEEDBACK"
     exit 0
   fi
 
+  : > "$DETAIL"
   if verify > "$WORK/verify-$attempt.log" 2>&1; then
     afficher_journal "$WORK/verify-$attempt.log"
     PASSED=1
@@ -189,7 +192,7 @@ $FEEDBACK"
   fi
   stop_site
   afficher_journal "$WORK/verify-$attempt.log"
-  FEEDBACK="$(retour_pour_agent "$WORK/verify-$attempt.log")"
+  FEEDBACK="$(retour_pour_agent "$DETAIL")"
 done
 
 if [ "$PASSED" != 1 ] || ! scope_check > "$WORK/scope-final.log" 2>&1; then
@@ -199,17 +202,8 @@ if [ "$PASSED" != 1 ] || ! scope_check > "$WORK/scope-final.log" 2>&1; then
   exit 1
 fi
 
-TITLE="$(head -n 1 "$WORK/summary.md" 2>/dev/null | tr -d '\r' | cut -c1-90)"
-[ -z "$TITLE" ] && TITLE="SEO : améliorations du référencement"
-BODY="$(tail -n +2 "$WORK/summary.md" 2>/dev/null | head -n 40)"
-if grep -qiE 'claude|anthropic|co-authored-by|généré par' <<< "$TITLE
-$BODY"; then
-  TITLE="SEO : améliorations du référencement"
-  BODY=""
-fi
-printf '%s' "$TITLE" > "$WORK/title"
-printf '%s' "$BODY" > "$WORK/body"
 git "${GIT_SAFE[@]}" add -A -- veilix-frontend
-git "${GIT_SAFE[@]}" -c user.name="VeilixHQ" -c user.email="${VEILIX_GIT_EMAIL}" commit -q -m "$TITLE" -m "$BODY"
+composer_demande "$WORK"
+git "${GIT_SAFE[@]}" -c user.name="VeilixHQ" -c user.email="${VEILIX_GIT_EMAIL}" commit -q -m "$(cat "$WORK/title")" -m "$(cat "$WORK/body")"
 echo "committed" > "$WORK/result"
 git "${GIT_SAFE[@]}" log -1 --format='%H %an | %s'

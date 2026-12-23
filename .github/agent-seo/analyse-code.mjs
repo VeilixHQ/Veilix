@@ -1,6 +1,6 @@
 import ts from 'typescript'
 import { posix } from 'node:path'
-import { liensDuTexte, lienAutorise } from './commun.mjs'
+import { courrielAutorise, decoderEntites, liensDuTexte, lienAutorise } from './commun.mjs'
 
 const IDENTIFIANTS = new Set([
   'fetch', 'sendBeacon', 'importScripts', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'RTCPeerConnection',
@@ -11,7 +11,7 @@ const IDENTIFIANTS = new Set([
   'indexedDB', 'caches', 'cookieStore', 'postMessage', 'redirect', 'permanentRedirect', 'useRouter', 'RedirectType',
   'createElement', 'cloneElement', 'createPortal', 'constructor', 'prototype', '__proto__', 'getPrototypeOf',
   'setPrototypeOf', 'defineProperty', 'getBuiltinModule', 'atob', 'fromCharCode', 'fromCodePoint', 'unescape',
-  'decodeURIComponent',
+  'decodeURIComponent', 'searchParams', 'useSearchParams', 'useParams', 'use',
 ])
 
 const PROPRIETES = new Set([
@@ -21,6 +21,7 @@ const PROPRIETES = new Set([
   'localStorage', 'sessionStorage', 'indexedDB', 'getBuiltinModule', 'mainModule', 'binding', 'fetch', 'eval',
   'process', 'globalThis', 'window', 'document', 'createElement', 'cloneElement', 'fromCharCode', 'fromCodePoint',
   'execCommand', 'importScripts', 'postMessage', 'redirect', 'permanentRedirect',
+  'useRouter', 'RedirectType', 'searchParams', 'useSearchParams', 'useParams',
 ])
 
 const ATTRIBUTS = new Set(['dangerouslySetInnerHTML', 'httpEquiv', 'http-equiv', 'srcDoc', 'srcdoc', 'formAction', 'action', 'ping', 'is'])
@@ -136,6 +137,186 @@ function valeurInerte(n) {
 
 const additionDeNoms = n => ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.PlusToken && !ts.isNumericLiteral(nu(n.left)) && !ts.isNumericLiteral(nu(n.right))
 
+const NOM_D_ADRESSE = /(?:href|url|src)$/iu
+const DEFINITION_D_ADRESSE = /(?:href|url|src)$|^(?:canonical|path)$/iu
+const NOM_DE_COURRIEL = /^email$/iu
+const ATTRIBUTS_D_ADRESSE = new Set(['to', 'as', 'poster', 'background'])
+const PROPRIETES_D_IMAGE = /^(?:--|background|mask|list|border|cursor|content|filter|clip)/u
+const IMAGE = /\.(?:png|jpe?g|webp|avif)$/iu
+const sansCoupure = texte => decoderEntites(texte).replace(/[\t\r\n]+/gu, '').replaceAll('\\', '/').replace(/^[\u0000-\u0020]+/u, '').trim()
+
+function litteralSur(valeur, guard) {
+  const adresse = sansCoupure(valeur)
+  if (adresse.startsWith('//') || /^https?:/iu.test(adresse)) return lienAutorise(adresse, guard.liens_autorises)
+  if (/^mailto:/iu.test(adresse)) return courrielAutorise(adresse)
+  return /^tel:[+\d\s.-]+$/iu.test(adresse) || !/^[^/?#]*:/u.test(adresse) || /^[a-z\d-]+\.[a-z]+\s*:\s/iu.test(adresse)
+}
+
+function nomDe(n) {
+  const nom = n && ts.isComputedPropertyName(n) ? nu(n.expression) : n
+  return nom && (ts.isIdentifier(nom) || estLitteralTexte(nom)) ? nom.text : null
+}
+
+function adressesDuFichier(sf, fichier, guard) {
+  const variables = new Map()
+  const ranger = (nom, valeur) => variables.set(nom, [...(variables.get(nom) ?? []), valeur])
+  const relever = n => {
+    if (ts.isImportDeclaration(n) && n.importClause) {
+      const { name, namedBindings } = n.importClause
+      const module = n.moduleSpecifier.text
+      if (name) ranger(name.text, { module, origine: 'default' })
+      if (namedBindings && ts.isNamespaceImport(namedBindings)) ranger(namedBindings.name.text, { module, origine: '*' })
+      else if (namedBindings) for (const e of namedBindings.elements) ranger(e.name.text, { module, origine: (e.propertyName ?? e.name).text })
+    } else if ((ts.isVariableDeclaration(n) || ts.isParameter(n) || ts.isBindingElement(n)) && ts.isIdentifier(n.name)) ranger(n.name.text, { noeud: n })
+    else if ((ts.isFunctionDeclaration(n) || ts.isClassLike(n) || ts.isEnumDeclaration(n)) && n.name) ranger(n.name.text, { declaration: n })
+    ts.forEachChild(n, relever)
+  }
+  relever(sf)
+
+  const protege = module => {
+    const chemin = module.startsWith('@/') ? `veilix-frontend/${module.slice(2)}` : posix.normalize(posix.join(posix.dirname(fichier), module))
+    return /^(?:@\/|\.{1,2}\/)/u.test(module) && moduleAutorise(module, fichier, guard.imports_autorises) && !guard.allowed_paths.some(p => chemin.startsWith(p) || p.startsWith(`${chemin}.`))
+  }
+  const importeProtege = (nom, attendu) => {
+    const trouves = variables.get(nom) ?? []
+    return trouves.length === 1 && Boolean(trouves[0].module) && protege(trouves[0].module) && (!attendu || trouves[0].origine === attendu.nom && trouves[0].module === attendu.module)
+  }
+  const constante = nom => {
+    const trouves = variables.get(nom) ?? []
+    const [declaration] = trouves
+    const n = declaration?.noeud
+    return trouves.length === 1 && n && ts.isVariableDeclaration(n) && n.parent.flags & ts.NodeFlags.Const && n.initializer ? nu(n.initializer) : null
+  }
+  const tableSure = (n, vus) => {
+    const cible = nu(n)
+    if (ts.isIdentifier(cible) && importeProtege(cible.text)) return true
+    const table = ts.isIdentifier(cible) ? constante(cible.text) : cible
+    return Boolean(table) && (ts.isObjectLiteralExpression(table) || ts.isArrayLiteralExpression(table)) && feuillesSures(table, vus)
+  }
+  const feuillesSures = (n, vus) => {
+    const valeur = nu(n)
+    if (ts.isArrayLiteralExpression(valeur)) return valeur.elements.every(e => feuillesSures(e, vus))
+    if (ts.isObjectLiteralExpression(valeur)) return valeur.properties.every(e => ts.isPropertyAssignment(e) && feuillesSures(e.initializer, vus))
+    return sure(valeur, vus)
+  }
+  const proprieteSure = (n, nom) => NOM_D_ADRESSE.test(nom) && !/\b(?:params|searchParams)\b/u.test(n.expression.getText(sf))
+  const variableSure = (nom, vus) => {
+    if (vus.has(nom)) return false
+    const suite = new Set([...vus, nom])
+    const trouves = variables.get(nom) ?? []
+    return trouves.length > 0 && trouves.every(({ module, origine, noeud }) => {
+      if (module) return origine !== '*' && (protege(module) || IMAGE.test(module) || origine !== 'default' && NOM_D_ADRESSE.test(origine) && module !== 'next/navigation')
+      if (!noeud) return false
+      if (ts.isBindingElement(noeud)) {
+        return ts.isObjectBindingPattern(noeud.parent) && !noeud.dotDotDotToken && NOM_D_ADRESSE.test(nomDe(noeud.propertyName ?? noeud.name) ?? '')
+          && (!noeud.initializer || sure(noeud.initializer, suite))
+      }
+      const valeur = constante(nom)
+      return valeur !== null && sure(valeur, suite)
+    })
+  }
+  const gabaritSur = n => {
+    const tete = sansCoupure(n.head.text)
+    if (/^(?:\/[^/]|#)/u.test(tete)) return true
+    if (tete) return false
+    const premier = nu(n.templateSpans[0].expression)
+    if (!/^[/?#]/u.test(n.templateSpans[0].literal.text)) return false
+    return ts.isIdentifier(premier) && importeProtege(premier.text, guard.adresse_du_site)
+  }
+  const sure = (n, vus = new Set()) => {
+    const valeur = nu(n)
+    if (estLitteralTexte(valeur)) return litteralSur(valeur.text, guard)
+    if (valeur.kind === ts.SyntaxKind.NullKeyword || ts.isIdentifier(valeur) && valeur.text === 'undefined') return true
+    if (ts.isTemplateExpression(valeur)) return gabaritSur(valeur)
+    if (ts.isConditionalExpression(valeur)) return sure(valeur.whenTrue, vus) && sure(valeur.whenFalse, vus)
+    if (ts.isBinaryExpression(valeur)) {
+      const k = valeur.operatorToken.kind
+      if (k === ts.SyntaxKind.AmpersandAmpersandToken) return sure(valeur.right, vus)
+      return (k === ts.SyntaxKind.BarBarToken || k === ts.SyntaxKind.QuestionQuestionToken) && sure(valeur.left, vus) && sure(valeur.right, vus)
+    }
+    if (ts.isIdentifier(valeur)) return variableSure(valeur.text, vus)
+    if (ts.isPropertyAccessExpression(valeur)) return proprieteSure(valeur, valeur.name.text)
+    if (ts.isElementAccessExpression(valeur)) {
+      if (estLitteralTexte(nu(valeur.argumentExpression))) return proprieteSure(valeur, nu(valeur.argumentExpression).text)
+      return tableSure(valeur.expression, vus)
+    }
+    if (ts.isCallExpression(valeur) && ts.isIdentifier(valeur.expression)) {
+      const module = guard.fonctions_d_adresse[valeur.expression.text]
+      return Boolean(module) && importeProtege(valeur.expression.text, { nom: valeur.expression.text, module }) && valeur.arguments.length > 0 && sure(valeur.arguments[0], vus)
+    }
+    return false
+  }
+
+  const adressesDe = n => {
+    if (ts.isJsxAttribute(n)) {
+      const nom = n.name.getText(sf)
+      if (!DEFINITION_D_ADRESSE.test(nom) && !ATTRIBUTS_D_ADRESSE.has(nom) || !n.initializer) return []
+      return [ts.isJsxExpression(n.initializer) ? n.initializer.expression : n.initializer]
+    }
+    if (ts.isPropertyAssignment(n) || ts.isEnumMember(n)) return DEFINITION_D_ADRESSE.test(nomDe(n.name) ?? '') ? [n.initializer] : []
+    if (ts.isShorthandPropertyAssignment(n)) return DEFINITION_D_ADRESSE.test(n.name.text) ? [n.name] : []
+    if (ts.isGetAccessorDeclaration(n)) return DEFINITION_D_ADRESSE.test(nomDe(n.name) ?? '') ? [n] : []
+    if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name)) return NOM_D_ADRESSE.test(n.name.text) && n.initializer && !estFonction(nu(n.initializer)) ? [n.initializer] : []
+    if (ts.isBindingElement(n) && ts.isIdentifier(n.name) && NOM_D_ADRESSE.test(n.name.text)) return [n.name]
+    if (ts.isExportSpecifier(n) && n.propertyName && NOM_D_ADRESSE.test(n.name.text)) return [n.propertyName]
+    if (ts.isNewExpression(n) && n.expression.getText(sf) === 'URL') return [...(n.arguments ?? [])]
+    if (ts.isBinaryExpression(n) && ts.isIdentifier(nu(n.left)) && NOM_D_ADRESSE.test(nu(n.left).text)
+      && n.operatorToken.kind >= ts.SyntaxKind.FirstAssignment && n.operatorToken.kind <= ts.SyntaxKind.LastAssignment) {
+      return [n.operatorToken.kind === ts.SyntaxKind.EqualsToken ? n.right : n]
+    }
+    return []
+  }
+  const courrielSur = (n, vus = new Set()) => {
+    const valeur = nu(n)
+    if (estLitteralTexte(valeur)) {
+      return [...sansCoupure(valeur.text).replace(/%40/gu, '@').matchAll(/@([^\s@?,;&<>"')]*)/gu)].every(([, hote]) => /^(?:[a-z\d-]+\.)*veilix\.fr\.?$/iu.test(hote))
+    }
+    if (ts.isConditionalExpression(valeur)) return courrielSur(valeur.whenTrue, vus) && courrielSur(valeur.whenFalse, vus)
+    if (ts.isPropertyAccessExpression(valeur)) return NOM_DE_COURRIEL.test(valeur.name.text) && !/\b(?:params|searchParams)\b/u.test(valeur.getText(sf))
+    if (!ts.isIdentifier(valeur) || vus.has(valeur.text)) return false
+    const source = constante(valeur.text)
+    return source !== null && courrielSur(source, new Set([...vus, valeur.text]))
+  }
+  const courrielsDe = n => {
+    if (ts.isJsxAttribute(n)) return NOM_DE_COURRIEL.test(n.name.getText(sf)) && n.initializer ? [ts.isJsxExpression(n.initializer) ? n.initializer.expression : n.initializer] : []
+    if (ts.isPropertyAssignment(n) || ts.isEnumMember(n)) return NOM_DE_COURRIEL.test(nomDe(n.name) ?? '') ? [n.initializer] : []
+    if (ts.isShorthandPropertyAssignment(n)) return NOM_DE_COURRIEL.test(n.name.text) ? [n.name] : []
+    return ts.isGetAccessorDeclaration(n) && NOM_DE_COURRIEL.test(nomDe(n.name) ?? '') ? [n] : []
+  }
+  const imageAssemblee = n => ts.isTemplateExpression(n) && [n.head, ...n.templateSpans.slice(0, -1).map(s => s.literal)].some(p => /url\(\s*["']?[^)]*$/iu.test(p.text))
+  const enClair = n => n.getText(sf).replace(/\s+/gu, ' ')
+  const sourcesDe = e => {
+    const noms = new Set()
+    const relire = n => {
+      if (ts.isIdentifier(n)) noms.add(n.text)
+      ts.forEachChild(n, relire)
+    }
+    relire(e)
+    return [...noms].flatMap(nom => (variables.get(nom) ?? []).flatMap(({ module, origine, noeud, declaration }) => {
+      if (module) return [`${nom} importé de ${module} (${origine})`]
+      if (declaration) return [enClair(declaration)]
+      return noeud && ts.isVariableDeclaration(noeud) && noeud.initializer && estFonction(nu(noeud.initializer)) ? [enClair(noeud)] : []
+    }))
+  }
+  return n => [
+    ...adressesDe(n).filter(e => e && !sure(e)).flatMap(e => [enClair(e), ...sourcesDe(e)]).map(texte => `adresse_calculee:${texte}`),
+    ...courrielsDe(n).filter(e => e && !courrielSur(e)).flatMap(e => [enClair(e), ...sourcesDe(e)]).map(texte => `courriel_calcule:${texte}`),
+    ...(imageAssemblee(n) ? [`adresse_calculee:${enClair(n)}`] : []),
+    ...(ts.isPropertyAssignment(n) && PROPRIETES_D_IMAGE.test(nomDe(n.name) ?? '') && additionDeNoms(nu(n.initializer)) ? [`adresse_calculee:${enClair(n)}`] : []),
+  ]
+}
+
+export const EXPLICATIONS = {
+  adresse_calculee: 'écris l’adresse en entier, ou un gabarit qui commence par un chemin interne comme `/blog/${slug}`, par une ancre `#${id}` ou par `${SITE_URL}/` ; dans une liste, nomme la propriété href',
+  courriel_calcule: 'une propriété email contient un texte écrit en entier, et toute adresse y finit par @veilix.fr',
+  attente: 'une page de contenu est statique : pas de await ni de lecture des paramètres de la requête',
+  lien: 'seuls les domaines de liens_autorises sont admis',
+  navigation_entiere: 'importe par leur nom les fonctions utiles de next/navigation',
+  appel: 'appelle seulement une fonction importée ou déclarée dans ce fichier',
+  methode: 'cette méthode n’est pas dans la liste admise',
+  concatenation: 'écris le texte d’un seul tenant',
+}
+
 const estFonction = n => ts.isArrowFunction(n) || ts.isFunctionExpression(n)
 
 function fonctionsConnues(sf) {
@@ -185,9 +366,14 @@ function importes(sf) {
   return noms
 }
 
-export function analyserCode(source, fichier, guard) {
+export function analyserCode(source, fichier, guard, lignes = new Map()) {
   const constats = new Map()
-  const noter = cle => constats.set(cle, (constats.get(cle) ?? 0) + 1)
+  let courant = null
+  const noter = cle => {
+    constats.set(cle, (constats.get(cle) ?? 0) + 1)
+    const ligne = courant ? sf.getLineAndCharacterOfPosition(courant.getStart(sf)).line + 1 : 1
+    lignes.set(cle, new Set([...(lignes.get(cle) ?? []), ligne]))
+  }
   const tsx = /\.[cm]?[jt]sx$/u.test(fichier)
   const sf = ts.createSourceFile(fichier, source, ts.ScriptTarget.Latest, true, tsx ? ts.ScriptKind.TSX : ts.ScriptKind.TS)
   if ((sf.parseDiagnostics ?? []).length > 0) noter('syntaxe')
@@ -195,11 +381,12 @@ export function analyserCode(source, fichier, guard) {
   const imports = guard.imports_autorises
 
   const texte = valeur => {
-    const brut = valeur.toLowerCase().replace(/[\s\p{Cc}\p{Cf}]+/gu, '')
+    const brut = decoderEntites(valeur).toLowerCase().replace(/[\s\p{Cc}\p{Cf}]+/gu, '')
     for (const motif of CONTENUS) if (motif.test(brut)) noter(`contenu:${motif.source}`)
     for (const lien of liensDuTexte(valeur)) if (!lienAutorise(lien, guard.liens_autorises)) noter(`lien:${lien}`)
   }
 
+  const adresses = adressesDuFichier(sf, fichier, guard)
   const { connue, locale } = fonctionsConnues(sf)
   const cleFixe = n => estLitteralTexte(nu(n)) || ts.isNumericLiteral(nu(n))
   const tableLisible = n => {
@@ -242,6 +429,9 @@ export function analyserCode(source, fichier, guard) {
   }
 
   const visiter = n => {
+    courant = n
+    adresses(n).forEach(noter)
+    if (ts.isAwaitExpression(n) || ts.isForOfStatement(n) && n.awaitModifier) noter('attente')
     if (ts.isCallExpression(n)) appel(n)
     if (ts.isNewExpression(n) && !CONSTRUCTEURS.has(n.expression.getText(sf))) noter('construction')
     if (ts.isClassLike(n) || ts.isDecorator(n)) noter('classe')
@@ -289,6 +479,8 @@ export function analyserCode(source, fichier, guard) {
     if (ts.isWithStatement(n) || n.kind === ts.SyntaxKind.DebuggerStatement) noter('instruction_interdite')
     if ((ts.isImportDeclaration(n) || ts.isExportDeclaration(n)) && n.moduleSpecifier && ts.isStringLiteral(n.moduleSpecifier)) {
       if (!moduleAutorise(n.moduleSpecifier.text, fichier, imports)) noter(`module:${n.moduleSpecifier.text}`)
+      const entier = ts.isImportDeclaration(n) ? n.importClause?.namedBindings && ts.isNamespaceImport(n.importClause.namedBindings) : !n.exportClause || ts.isNamespaceExport(n.exportClause)
+      if (entier && n.moduleSpecifier.text === 'next/navigation') noter('navigation_entiere')
     }
     if (ts.isImportTypeNode(n)) noter('import_type')
 
@@ -319,9 +511,9 @@ export function analyserCode(source, fichier, guard) {
   return constats
 }
 
-export function nouveauxConstats(avant, apres, fichier, guard) {
+export function nouveauxConstats(avant, apres, fichier, guard, lignes) {
   const base = avant === null ? new Map() : analyserCode(avant, fichier, guard)
-  const nouveau = analyserCode(apres, fichier, guard)
+  const nouveau = analyserCode(apres, fichier, guard, lignes)
   const sortie = []
   for (const [cle, nombre] of nouveau) if (nombre > (base.get(cle) ?? 0)) sortie.push(cle)
   return sortie

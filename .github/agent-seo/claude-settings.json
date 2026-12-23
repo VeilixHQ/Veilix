@@ -10,8 +10,6 @@
       "Read(./.agent-seo/**)",
       "Edit(./veilix-frontend/**)",
       "Write(./veilix-frontend/**)",
-      "Write(./.agent-seo/summary.md)",
-      "Edit(./.agent-seo/summary.md)",
       "Glob",
       "Grep"
     ],

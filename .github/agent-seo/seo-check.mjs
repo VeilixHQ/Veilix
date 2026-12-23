@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
-import { normaliser } from './commun.mjs'
+import { courrielAutorise, decoderEntites, lienAutorise, normaliser } from './commun.mjs'
 
-import { existsSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, writeFileSync } from 'node:fs'
 
 const args = process.argv.slice(2)
 const option = name => {
@@ -10,13 +10,21 @@ const option = name => {
 }
 const baselinePath = option('--baseline')
 const writeBaseline = option('--write-baseline')
+const routesPath = option('--routes')
+const detail = option('--detail')
 const base = (args[0] || 'http://127.0.0.1:3000').replace(/\/$/, '')
 const canonicalHost = args[1] || 'https://veilix.fr'
 const guard = JSON.parse(readFileSync(new URL('./guard.json', import.meta.url), 'utf8'))
 const errors = []
 const warnings = []
 
-const fail = (url, message) => errors.push(`${url} : ${message}`)
+const publics = new Map()
+const fail = (url, message, precision = message) => {
+  const erreur = `${url} : ${precision}`
+  if (publics.has(erreur)) return
+  publics.set(erreur, message)
+  errors.push(erreur)
+}
 const warn = (url, message) => warnings.push(`${url} : ${message}`)
 
 function attr(tag, name) {
@@ -36,7 +44,7 @@ async function fetchText(url) {
   for (let attempt = 1; attempt <= 3; attempt++) {
     try {
       const response = await fetch(url, { redirect: 'manual', headers: { 'User-Agent': 'VeilixSeoCheck/1.0' }, signal: AbortSignal.timeout(30000) })
-      return { status: response.status, text: response.status === 200 ? await response.text() : '' }
+      return { status: response.status, text: response.status === 200 ? await response.text() : '', location: response.headers.get('location') }
     } catch (error) {
       if (attempt === 3) return { status: 0, text: '', error: String(error.cause?.code || error.message) }
       await new Promise(resolve => setTimeout(resolve, attempt * 2000))
@@ -59,6 +67,51 @@ function toLocal(url) {
   return `${base}${pathname}${search}`
 }
 
+const PROTOCOLES_LOCAUX = /^(tel:|data:image\/)/iu
+
+function verifierAdresse(adresse, page) {
+  const brute = decoderEntites(adresse).trim()
+  if (!brute || brute.startsWith('#') || PROTOCOLES_LOCAUX.test(brute)) return null
+  let absolue
+  try {
+    absolue = new URL(brute, page)
+  } catch {
+    fail(brute, 'adresse externe non autorisée')
+    return null
+  }
+  if (absolue.origin === canonicalOrigin) return absolue.href.split('#')[0]
+  const permise = absolue.protocol === 'mailto:'
+    ? courrielAutorise(absolue.href)
+    : lienAutorise(absolue.href, guard.liens_autorises)
+  if (!permise) fail(absolue.href, 'adresse externe non autorisée')
+  return null
+}
+
+function verifierAdresses(html, page) {
+  const liens = new Set()
+  const balises = html.replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, '<$1>').matchAll(/<([a-z][\w:-]*)((?:"[^"]*"|'[^']*'|[^'">])*)>/gi)
+  for (const [, nom, attributs] of balises) {
+    const balise = nom.toLowerCase()
+    if (balise === 'link') continue
+    for (const [, cle, double, simple, nue] of attributs.matchAll(/([^\s=/"']+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g)) {
+      const valeur = double ?? simple ?? nue ?? ''
+      const attribut = cle.toLowerCase()
+      if (balise === 'meta') {
+        const saut = attribut === 'content' && /http-equiv\s*=\s*["']?refresh/i.test(attributs) && decoderEntites(valeur).match(/url\s*=\s*['"]?([^'"]*)/i)
+        if (saut) verifierAdresse(saut[1], page)
+      } else if (['href', 'xlink:href', 'src', 'action', 'formaction', 'poster', 'data'].includes(attribut)) {
+        const lien = verifierAdresse(valeur, page)
+        if (lien && balise === 'a') liens.add(lien)
+      } else if (attribut === 'srcset') {
+        for (const [, source] of decoderEntites(valeur).matchAll(/(?:^|,)\s*([^\s,][^\s]*)/gu)) verifierAdresse(source, page)
+      } else if (attribut === 'style') {
+        for (const [, source] of decoderEntites(valeur).matchAll(/url\(\s*["']?([^"')]*)/giu)) verifierAdresse(source, page)
+      }
+    }
+  }
+  return liens
+}
+
 async function checkPage(url) {
   const { status, text: html } = await fetchText(toLocal(url))
   if (status !== 200) return fail(url, `statut HTTP ${status}`)
@@ -76,7 +129,7 @@ async function checkPage(url) {
   if (!description) fail(url, 'meta description absente')
   else if (description.length < 70 || description.length > 165) warn(url, `description de ${description.length} caractères`)
   if (!canonical) fail(url, 'canonical absent')
-  else if (new URL(canonical, canonicalHost).href.replace(/\/$/, '') !== url.replace(/\/$/, '')) fail(url, `canonical ${canonical} différent de l'URL`)
+  else if (new URL(canonical, canonicalHost).href.replace(/\/$/, '') !== url.replace(/\/$/, '')) fail(url, "canonical différent de l'URL", `canonical ${canonical} différent de l'URL`)
   if (h1 === 0) fail(url, 'aucun h1')
   if (h1 > 1) warn(url, `${h1} balises h1`)
   if (robots.includes('noindex')) fail(url, 'page du sitemap en noindex')
@@ -100,14 +153,7 @@ async function checkPage(url) {
     if (new RegExp(pattern, 'iu').test(text)) fail(url, `signature interdite (${pattern})`)
   }
 
-  const links = new Set()
-  for (const a of html.matchAll(/<a\b[^>]*href=("([^"]*)"|'([^']*)')/gi)) {
-    const href = a[2] ?? a[3] ?? ''
-    if (!href || href.startsWith('#') || href.startsWith('mailto:') || href.startsWith('tel:')) continue
-    const absolute = new URL(href, url)
-    if (absolute.origin === canonicalOrigin) links.add(absolute.href.split('#')[0])
-  }
-  return links
+  return verifierAdresses(html, url)
 }
 
 const sitemapResponse = await fetchText(`${base}/sitemap.xml`)
@@ -140,13 +186,30 @@ for (const link of internal) {
   if (status >= 400) fail(link, `lien interne cassé (${status})`)
 }
 
+if (routesPath) {
+  for (const [cle, chemin] of Object.entries(JSON.parse(readFileSync(routesPath, 'utf8')))) {
+    const url = `${canonicalOrigin}${chemin}`
+    if (!cle.endsWith('/page') || chemin.includes('[') || known.has(url.replace(/\/$/, ''))) continue
+    const { status, text, location } = await fetchText(toLocal(url))
+    if (location) verifierAdresse(location.startsWith(`${base}/`) ? location.slice(base.length) : location, url)
+    if (status === 200) verifierAdresses(text, url)
+    else if (status === 0) fail(url, 'page injoignable')
+  }
+}
+
 if (writeBaseline) writeFileSync(writeBaseline, JSON.stringify(errors, null, 2))
 const known_errors = baselinePath && existsSync(baselinePath) ? new Set(JSON.parse(readFileSync(baselinePath, 'utf8'))) : new Set()
 const blocking = errors.filter(e => !known_errors.has(e))
 const inherited = errors.filter(e => known_errors.has(e))
-console.log(`Pages vérifiées : ${urls.length}`)
-for (const w of warnings) console.log(`AVERTISSEMENT ${w}`)
-for (const e of inherited) console.log(`EXISTANT ${e}`)
-for (const e of blocking) console.log(`ERREUR ${e}`)
-console.log(blocking.length ? `ÉCHEC : ${blocking.length} erreur(s) bloquante(s) introduite(s)` : 'SUCCÈS : aucune nouvelle erreur bloquante')
+const publier = (texte, precision = texte) => {
+  console.log(detail ? texte : precision)
+  if (detail) appendFileSync(detail, `${precision}\n`)
+}
+publier(`Pages vérifiées : ${urls.length}`)
+if (detail) console.log(`Avertissements : ${warnings.length}, erreurs déjà présentes : ${inherited.length}`)
+const reserver = ligne => detail ? appendFileSync(detail, `${ligne}\n`) : console.log(ligne)
+for (const w of warnings) reserver(`AVERTISSEMENT ${w}`)
+for (const e of inherited) reserver(`EXISTANT ${e}`)
+for (const e of blocking) publier(`ERREUR ${publics.get(e)}`, `ERREUR ${e}`)
+publier(blocking.length ? `ÉCHEC : ${blocking.length} erreur(s) bloquante(s) introduite(s)` : 'SUCCÈS : aucune nouvelle erreur bloquante')
 process.exit(blocking.length ? 1 : 0)
