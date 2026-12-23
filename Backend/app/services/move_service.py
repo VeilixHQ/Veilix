@@ -206,6 +206,7 @@ def undo(db: Session, token: str) -> tuple[dict, AliasMove | None]:
     db.flush()
     count = redirect_aliases(db, move.key_id, aliases, source, move.source_hmac) + redirect_catch_alls(db, move.key_id, domains, source, move.source_hmac)
     move.undone_at = _now()
+    move.key_renewed = False
     db.commit()
     return _response(source, count, True), move
 

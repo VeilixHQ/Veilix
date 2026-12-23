@@ -39,10 +39,12 @@ ACCOUNT_SCOPES = {
     "key-rotate-account": "key",
     "reply-signature-notice": "key",
     "complaint-notice": "key",
+    "direct-signed-owner": "key",
+    "signed-first-owner": "key",
     "catch-all-sender-day": "domain",
     "catch-all-domain-day": "domain",
 }
-ADDRESS_SCOPES = ("direct-send-origin", "direct-first-origin", "direct-signed-domain")
+ADDRESS_SCOPES = ("direct-send-origin", "direct-first-origin")
 
 _START = "CASE WHEN :grain > 0 THEN to_timestamp(floor(extract(epoch FROM now()) / NULLIF(:grain, 0)) * :grain) ELSE now() END"
 _EXPIRED = "rate_limits.window_start <= now() - make_interval(secs => :window)"

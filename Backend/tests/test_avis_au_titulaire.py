@@ -315,7 +315,26 @@ def test_apres_renouvellement_de_la_cle_la_boite_piratee_n_annule_plus(client, s
     emails.clear()
     assert _deplacer_tout(client, cle, ANCIENNE, NOUVELLE).status_code == 200
     assert _lien_de(emails, ANCIENNE) is None
+    [avis] = [e for e in _avis(emails) if e["to"] == ANCIENNE]
+    assert "ne contient donc plus de lien" in avis["text"]
+    assert not any("ne contient donc plus" in e["text"] for e in _avis(emails) if e["to"] == NOUVELLE)
     assert _destinations(client, cle) == [NOUVELLE] * 3
+
+
+@pytest.mark.parametrize("contact", [False, True], ids=["sans contact", "contact"])
+def test_un_voleur_qui_renouvelle_la_cle_avant_l_annulation_ne_supprime_pas_le_lien(client, sans_contact, emails, db, contact):
+    if contact:
+        compte = db.query(Key).one()
+        compte.contact_email = seal(db, compte.id, ANCIENNE, CONTACT_EMAIL)[0]
+        db.commit()
+    _deplacer_tout(client, sans_contact, ANCIENNE, NOUVELLE)
+    cle = _renouveler(client, sans_contact)
+    for _ in range(3):
+        assert _annuler(client, _lien_de(emails, ANCIENNE))["count"] == 3
+        emails.clear()
+        assert _deplacer_tout(client, cle, ANCIENNE, NOUVELLE).status_code == 200
+    assert _annuler(client, _lien_de(emails, ANCIENNE))["count"] == 3
+    assert _destinations(client, cle) == [ANCIENNE] * 3
 
 
 def test_le_renouvellement_de_la_cle_libere_les_deplacements(client, compte, monkeypatch):

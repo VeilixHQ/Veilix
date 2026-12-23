@@ -18,10 +18,6 @@ def route_owner(token_hash: str) -> str | None:
     return owner_hash("route", token_hash)
 
 
-def domain_label(domain: str) -> str:
-    return f"domaine@{domain.strip().lower()}"
-
-
 def address_owner(address: str | None) -> str | None:
     address = (address or "").strip().lower()
     local, at, domain = address.rpartition("@")

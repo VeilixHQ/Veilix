@@ -35,6 +35,7 @@ ENVOIS = {
     "paiement": (lambda a: email_service.send_payment_required(a, LIEN, 90), ["90 jours", "90 days"]),
     "alias_deplaces": (lambda a: email_service.send_aliases_moved(a, MOMENT, "a•••@example.com", "b•••@example.net", 4, LIEN), ["4 alias", "4 aliases", "a•••@example.com", "b•••@example.net", "support@veilix.fr"]),
     "un_alias_deplace": (lambda a: email_service.send_aliases_moved(a, MOMENT, "a•••@example.com", "b•••@example.net", 1), ["Un alias", "One alias"]),
+    "alias_deplaces_sans_lien": (lambda a: email_service.send_aliases_moved(a, MOMENT, "a•••@example.com", "b•••@example.net", 4, settled=True), ["ne contient donc plus de lien", "no longer contains an undo link"]),
     "deplacement_annule": (lambda a: email_service.send_move_undone(a, MOMENT, "a•••@example.com", 3), ["3 alias", "3 aliases", "a•••@example.com"]),
     "passkey_ajoutee": (lambda a: email_service.send_access_added(a, MOMENT, "passkey"), ["1er juillet 2027 à 12:00", "passkey"]),
     "fichier_ajoute": (lambda a: email_service.send_access_added(a, MOMENT, "file"), ["fichier de récupération", "recovery file"]),

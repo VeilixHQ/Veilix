@@ -21,7 +21,7 @@ PORTEES_SANS_COMPTE = {"register", "confirm", "delete-account", "verify", "me", 
 
 COMPTEURS_COMMUNS = {
     "beta-signup-day", "beta-signup-global", "launch-signup-day", "launch-signup-global", "register-global",
-    "dest-confirm", "direct-burst", "direct-first", "direct-first-box", "direct-send", "direct-send-box", "direct-service", "direct-signed",
+    "dest-confirm", "direct-burst", "direct-first", "direct-first-box", "direct-send", "direct-send-box", "direct-service", "direct-signed", "direct-signed-burst", "direct-signed-first",
     "inbound-attempt", "role-client", "role-mailbox", "refund-refused", "stripe-kept-cards", "stripe-unlinked", "withdraw-all", "withdraw-email", "withdraw-receipts",
 }
 
@@ -159,16 +159,15 @@ def test_chaque_compteur_est_rattache_ou_declare():
     rattachees = {*rate_limit.ACCOUNT_SCOPES, *rate_limit.ADDRESS_SCOPES}
     par_adresse_ip = set(re.findall(r"ip_limit\(\s*\"([a-z-]+)\"", sources))
     assert portees - rattachees - par_adresse_ip == COMPTEURS_COMMUNS
+    assert all(len(rate_limit._bucket(portee, "x")) <= 64 for portee in portees)
 
 
 def test_les_compteurs_du_domaine_partent_avec_lui(client_stalwart, domaines, dns, db):
     from app.core import rate_limit
-    from app.core.owners import domain_label
 
     cle = inscrire(client_stalwart, plan="pack")
     domaine = domaine_verifie(client_stalwart, cle, dns, nom=DOMAINE)
     rate_limit.record("catch-all-domain-day", str(domaine["id"]), 3600)
-    rate_limit.record("direct-signed-domain", domain_label(DOMAINE), 3600)
     assert client_stalwart.delete(f"/domains/{domaine['id']}", headers=entetes(cle)).status_code == 200
     portees = {ligne["bucket"].split(":")[0] for ligne in _contenu()["rate_limits"]}
-    assert not portees & {"catch-all-domain-day", "direct-signed-domain"}
+    assert "catch-all-domain-day" not in portees
