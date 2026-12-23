@@ -18,7 +18,7 @@ const fr = {
     items: [
       ['Alias en un clic', 'Une adresse aléatoire par site, vers votre boîte par défaut, avec une note pour savoir qui l’utilise.'],
       ['Boîtes de réception', 'Vos adresses de réception confirmées une fois, avec une boîte par défaut.'],
-      ['Relais des e-mails', 'Pièces jointes incluses, vers une ou plusieurs boîtes de destination.'],
+      ['Relais des e-mails', 'Pièces jointes incluses, vers la boîte de votre choix.'],
       ["Réponse depuis l’alias", 'Vous répondez sans dévoiler votre adresse personnelle.'],
       ["Blocage d’expéditeurs", 'Par adresse ou par domaine entier, sous-domaines inclus, et par un lien dans les e-mails d’expéditeurs authentifiés.'],
       ["Désactivation depuis l’e-mail", 'Un lien en bas de chaque message transféré coupe l’alias, après confirmation.'],
@@ -39,11 +39,11 @@ const fr = {
     title: 'En préparation',
     label: 'En préparation',
     items: [
-      ['Paiement en ligne', 'Abonnements par carte via Stripe, avec 14 jours d’essai et résiliation en ligne, à l’ouverture de la bêta publique.'],
+      ['Paiement en ligne', 'Abonnements par carte, Apple Pay ou Google Pay via Stripe, avec 14 jours d’essai et résiliation en ligne, à l’ouverture de la bêta publique.'],
       ['Bêta publique le 5 janvier 2027', 'Inscriptions ouvertes à tous, sans code, avec un essai gratuit de 14 jours.'],
       ['Lancement officiel le 1er février 2027', 'Fin de la bêta publique\u00a0: les abonnements continuent normalement.'],
     ],
-    note: <p>Nous n’annonçons pas de date tant qu’une fonctionnalité n’est pas prête&nbsp;: elle arrive quand elle est fiable. Les membres du Pack de lancement y ont accès en avant-première.</p>,
+    note: <p>Nous n’annonçons pas de date tant qu’une fonctionnalité n’est pas prête&nbsp;: elle arrive quand elle est fiable.</p>,
   },
   principles: {
     title: 'Ce qui ne changera pas',
@@ -73,7 +73,7 @@ const enContent: typeof fr = {
     items: [
       ['One-click aliases', 'A random address for each website, delivered to your default inbox, with a note so you know who uses it.'],
       ['Inboxes', 'Your receiving addresses, confirmed once, with a default inbox.'],
-      ['Email relaying', 'Attachments included, to one or more destination inboxes.'],
+      ['Email relaying', 'Attachments included, to the inbox of your choice.'],
       ['Reply from the alias', 'You reply without revealing your personal address.'],
       ['Sender blocking', 'By address or by entire domain, subdomains included, and from a link in emails from authenticated senders.'],
       ['Deactivation from the email', 'A link at the bottom of each forwarded message switches the alias off, after confirmation.'],
@@ -94,11 +94,11 @@ const enContent: typeof fr = {
     title: 'In the works',
     label: 'In the works',
     items: [
-      ['Online payment', 'Card subscriptions via Stripe, with a 14-day trial and online cancellation, when the public beta opens.'],
+      ['Online payment', 'Subscriptions by card, Apple Pay or Google Pay via Stripe, with a 14-day trial and online cancellation, when the public beta opens.'],
       ['Public beta on 5 January 2027', 'Sign-ups open to everyone, with no code, with a 14-day free trial.'],
       ['Official launch on 1 February 2027', 'End of the public beta: subscriptions continue as normal.'],
     ],
-    note: <p>We do not announce a date until a feature is ready: it arrives when it is reliable. Launch pack members get early access.</p>,
+    note: <p>We do not announce a date until a feature is ready: it arrives when it is reliable.</p>,
   },
   principles: {
     title: 'What will not change',

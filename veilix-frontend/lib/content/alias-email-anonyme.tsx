@@ -11,7 +11,7 @@ const fr: GuideContent = {
   title: 'Alias email\u00a0: protégez votre adresse avec un alias mail par site',
   description: 'Un alias email relaie vos messages sans révéler votre adresse. Créez un alias mail par site avec Veilix\u00a0: sans mot de passe, Open Source, hébergé en Europe.',
   published: '2026-11-24',
-  updated: '2026-11-28',
+  updated: '2026-12-23',
   breadcrumb: 'Alias email',
   schemaBreadcrumb: 'Alias email',
   heading: <>Alias email&nbsp;: protégez votre adresse avec un alias mail par site</>,
@@ -21,7 +21,7 @@ const fr: GuideContent = {
       <p>Veilix vous donne un alias différent pour chaque site, sans mot de passe pour vous inscrire. Le service est Open Source et hébergé en Europe.</p>
     </>
   ),
-  updatedLabel: 'Mis à jour le 28 novembre 2026',
+  updatedLabel: 'Mis à jour le 23 décembre 2026',
   sections: [
     {
       id: 'definition',
@@ -95,7 +95,7 @@ const fr: GuideContent = {
       body: (
         <>
           <p>Veilix ne vous demande ni identifiant ni mot de passe. Votre navigateur génère une clé cryptographique, que vous seul possédez. Pour retrouver votre accès sur un autre appareil, vous utilisez une passkey (Face ID, empreinte, Windows Hello), un fichier de récupération ou une phrase de 12 mots (norme BIP39), au choix.</p>
-          <p>Pendant la bêta, une adresse de contact est demandée&nbsp;: elle sert uniquement à vous écrire au sujet de votre compte, est chiffrée et ne sert jamais à vous connecter. Il n’existe pas de récupération par e-mail&nbsp;: si vous perdez tous vos moyens de récupération, Veilix ne peut pas restaurer votre accès. Le détail figure sur la page <Link href="/transparence">Transparence</Link>.</p>
+          <p>Une adresse de contact est demandée pendant la bêta privée et facultative ensuite&nbsp;: elle sert uniquement à vous écrire au sujet de votre compte, est chiffrée et ne sert jamais à vous connecter. Il n’existe pas de récupération par e-mail&nbsp;: si vous perdez tous vos moyens de récupération, Veilix ne peut pas restaurer votre accès. Le détail figure sur la page <Link href="/transparence">Transparence</Link>.</p>
         </>
       ),
     },
@@ -164,7 +164,7 @@ const english: GuideContent = {
   title: 'Anonymous email alias: protect your address with one alias per site',
   description: 'An email alias forwards your messages without revealing your address. Create one alias per site with Veilix: no password, Open Source, hosted in Europe.',
   published: '2026-11-24',
-  updated: '2026-11-28',
+  updated: '2026-12-23',
   breadcrumb: 'Anonymous email alias',
   schemaBreadcrumb: 'Anonymous email alias',
   heading: 'Anonymous email alias: protect your address with one alias per site',
@@ -174,7 +174,7 @@ const english: GuideContent = {
       <p>Veilix gives you a different alias for each site, with no password to sign up. The service is Open Source and hosted in Europe.</p>
     </>
   ),
-  updatedLabel: 'Updated 28 November 2026',
+  updatedLabel: 'Updated 23 December 2026',
   sections: [
     {
       id: 'definition',
@@ -248,7 +248,7 @@ const english: GuideContent = {
       body: (
         <>
           <p>Veilix asks for neither a username nor a password. Your browser generates a cryptographic key that only you hold. To get your access back on another device, you use a passkey (Face ID, fingerprint, Windows Hello), a recovery file or a 12-word phrase (BIP39 standard), as you prefer.</p>
-          <p>During the beta, a contact address is requested: it is only used to write to you about your account, is encrypted and is never used to sign in. There is no recovery by email: if you lose all your recovery methods, Veilix cannot restore your access. The details are on the <Link href={en('/transparence')}>Transparency</Link> page.</p>
+          <p>A contact address is requested during the private beta and optional afterwards: it is only used to write to you about your account, is encrypted and is never used to sign in. There is no recovery by email: if you lose all your recovery methods, Veilix cannot restore your access. The details are on the <Link href={en('/transparence')}>Transparency</Link> page.</p>
         </>
       ),
     },

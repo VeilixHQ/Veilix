@@ -18,7 +18,7 @@ export const FAQS: Record<'fr' | 'en', { q: string; a: string }[]> = {
     },
     {
       q: 'Puis-je résilier ou être remboursé\u00a0?',
-      a: "Oui. Vous résiliez à tout moment depuis Paramètres, Abonnement, puis «\u00a0Gérer mon abonnement\u00a0». Pendant l’essai du plan Pro, rien n’est débité.\nVous pouvez demander un remboursement intégral jusqu’à 14 jours après la fin de l’essai ou, pour le Pack de lancement, après l’abonnement, sans justification, en ligne, avec le lien «\u00a0Renoncer au contrat ici\u00a0» en bas de chaque page.",
+      a: "Oui. Vous résiliez à tout moment depuis Paramètres, Abonnement, puis «\u00a0Résilier mon abonnement\u00a0», ou avec le lien «\u00a0Résilier votre contrat\u00a0» en bas de chaque page. Pendant l’essai du plan Pro, rien n’est débité.\nVous pouvez demander un remboursement intégral jusqu’à 14 jours après la fin de l’essai ou, pour le Pack de lancement, après l’abonnement, sans justification, en ligne, avec le lien «\u00a0Renoncer au contrat ici\u00a0» en bas de chaque page.",
     },
   ],
   en: [
@@ -40,7 +40,7 @@ export const FAQS: Record<'fr' | 'en', { q: string; a: string }[]> = {
     },
     {
       q: 'Can I cancel or get a refund?',
-      a: 'Yes. You can cancel at any time from Settings, Subscription, then "Manage my subscription". Nothing is charged during the Pro trial.\nYou can ask for a full refund up to 14 days after the trial ends or, for the Launch pack, after you subscribe, without giving a reason, online, with the “Withdraw from contract here” link at the bottom of every page.',
+      a: 'Yes. You can cancel at any time from Settings, Subscription, then “Cancel my subscription”, or with the “Cancel your contract” link at the bottom of every page. Nothing is charged during the Pro trial.\nYou can ask for a full refund up to 14 days after the trial ends or, for the Launch pack, after you subscribe, without giving a reason, online, with the “Withdraw from contract here” link at the bottom of every page.',
     },
   ],
 }

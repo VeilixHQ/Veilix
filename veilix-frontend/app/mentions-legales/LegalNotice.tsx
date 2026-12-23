@@ -8,8 +8,8 @@ export function LegalNotice({ editor }: { editor: Editor | null }) {
   const [lang, setLang] = useLang()
   const isFr = lang === 'fr'
   const pending = isFr
-    ? "Les informations relatives à l’éditeur seront publiées lors du lancement officiel de Veilix."
-    : 'Information about the publisher will be published at the official launch of Veilix.'
+    ? "Les informations relatives à l’éditeur seront publiées au plus tard à l’ouverture du paiement en ligne."
+    : 'Information about the publisher will be published no later than the opening of online payment.'
 
   return (
     <ContentShell breadcrumb={isFr ? 'Mentions légales' : 'Legal notice'} lang={lang} setLang={setLang} article={false}>
@@ -18,7 +18,7 @@ export function LegalNotice({ editor }: { editor: Editor | null }) {
             {isFr ? 'Mentions légales' : 'Legal notice'}
           </h1>
           <p className="doc-meta">
-            {isFr ? 'Mis à jour le 22 décembre 2026' : 'Updated 22 December 2026'}
+            {isFr ? 'Mis à jour le 23 décembre 2026' : 'Updated 23 December 2026'}
           </p>
         </div>
 
@@ -73,6 +73,7 @@ export function LegalNotice({ editor }: { editor: Editor | null }) {
               <p>
                 <strong>{isFr ? 'Hébergement du site, de l’API et des données\u00a0:' : 'Website, API and data hosting:'}</strong><br />
                 Hetzner Online GmbH, Industriestr. 25, 91710 Gunzenhausen, {isFr ? 'Allemagne' : 'Germany'}<br />
+                {isFr ? 'Téléphone\u00a0:' : 'Phone:'} <a href="tel:+4998315050" className="ui-link">+49 (0)9831 505-0</a><br />
                 {isFr ? 'Serveur situé à Falkenstein, Allemagne (Union européenne)' : 'Server located in Falkenstein, Germany (European Union)'}<br />
                 <a href="https://www.hetzner.com" target="_blank" rel="noopener noreferrer" className="ui-link">hetzner.com</a>
               </p>
@@ -85,7 +86,8 @@ export function LegalNotice({ editor }: { editor: Editor | null }) {
                 <strong>{isFr ? 'Acheminement des e-mails\u00a0:' : 'Email routing:'}</strong><br />
                 {isFr ? 'Serveur de messagerie Veilix (Stalwart), hébergé chez Hetzner à Falkenstein, Allemagne' : 'Veilix mail server (Stalwart), hosted by Hetzner in Falkenstein, Germany'}<br />
                 {isFr ? 'Remise des e-mails\u00a0: Scaleway SAS (Transactional Email), région de Paris, France' : 'Email delivery: Scaleway SAS (Transactional Email), Paris region, France'}<br />
-                <a href="https://www.scaleway.com" target="_blank" rel="noopener noreferrer" className="ui-link">scaleway.com</a>
+                {isFr ? 'Boîtes contact, support, legal, security et partnership\u00a0: OVH SAS, 2 rue Kellermann, 59100 Roubaix, France' : 'Contact, support, legal, security and partnership inboxes: OVH SAS, 2 rue Kellermann, 59100 Roubaix, France'}<br />
+                <a href="https://www.scaleway.com" target="_blank" rel="noopener noreferrer" className="ui-link">scaleway.com</a>, <a href="https://www.ovhcloud.com" target="_blank" rel="noopener noreferrer" className="ui-link">ovhcloud.com</a>
               </p>
             </div>
           </div>
