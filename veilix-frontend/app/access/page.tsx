@@ -916,8 +916,8 @@ function AccessContent() {
                 </h1>
                 <p className="access-sub pre-line">
                   {lang === 'fr'
-                    ? 'Obligatoire pendant la bêta. Elle sert uniquement à vous écrire au sujet de votre compte\u00a0: bêta, paiement, alertes sur vos domaines, renouvellement de votre clé.'
-                    : 'Required during the beta. It is only used to write to you about your account: beta, payment, alerts about your domains, renewal of your key.'}
+                    ? 'Obligatoire pendant la bêta. Elle sert uniquement à vous écrire au sujet de votre compte\u00a0: bêta, paiement, alertes sur vos domaines, renouvellement de votre clé, avis de sécurité.'
+                    : 'Required during the beta. It is only used to write to you about your account: beta, payment, alerts about your domains, renewal of your key, security notices.'}
                 </p>
               </div>
 

@@ -454,6 +454,7 @@ const CONTACT_USES: Record<string, [string, string] | null> = {
   'services/billing_service.py': ['le paiement', 'payment'],
   'services/domain_service.py': ['les alertes sur vos domaines personnalisés', 'alerts about your custom domains'],
   'services/key_service.py': ['le renouvellement de votre clé', 'the renewal of your key'],
+  'services/notice_service.py': ['les avis de sécurité', 'security notices'],
 }
 
 test('les conditions de la bêta donnent tous les usages de l’adresse de contact', () => {
@@ -470,6 +471,14 @@ test('les conditions de la bêta donnent tous les usages de l’adresse de conta
     expect(fr).toContain(use[0])
     expect(en).toContain(use[1])
   }
+  const notices = [...(read('Backend/app/services/email_service.py').match(/^ACCESS_ADDED = \{\n([\s\S]*?)^\}/m)?.[1] ?? '').matchAll(/^ {4}"(\w+)"/gm)].map(match => match[1])
+  expect(notices, 'avis de sécurité changés\u00a0: revoir la page Transparence').toEqual(['passkey', 'file', 'api', 'export'])
+  const control = read('veilix-frontend/lib/content/transparence.tsx')
+  expect(control).toContain('les avis de sécurité (alias déplacés, moyen de récupération ou clé API ajoutés, données exportées)')
+  expect(control).toContain('security notices (aliases moved, recovery method or API key added, data exported)')
+  const listed = [section('fr', '3.'), ...TRANSPARENCE.fr.data.rows.map(row => row[1]), read('veilix-frontend/public/llms.txt')]
+  expect(listed.filter(text => /renouvellement de (votre|sa) clé, avis de sécurité/.test(text))).toHaveLength(3)
+  expect([section('en', '3.'), ...TRANSPARENCE.en.data.rows.map(row => row[1])].filter(text => text.includes('renewal of your key, security notices'))).toHaveLength(2)
   expect(fr).not.toContain('au sujet de la bêta.')
   expect(en).not.toContain('to you about the beta.')
 })
@@ -506,6 +515,8 @@ test('les exceptions à l’effacement du compte sont annoncées partout où l�
 const TABLE_ROWS: Record<string, [string, string]> = {
   access_codes: ['Code d’accès à la bêta', 'Beta access code'],
   aliases: ['Alias', 'Aliases'],
+  alias_move_items: ['Déplacements d’alias vers une autre boîte', 'Alias moves to another inbox'],
+  alias_moves: ['Déplacements d’alias vers une autre boîte', 'Alias moves to another inbox'],
   alias_senders: ['Domaines expéditeurs déjà vus', 'Sender domains already seen'],
   api_tokens: ['Clés API', 'API keys'],
   beta_signups: ['Inscription à la bêta privée', 'Private beta signup'],
@@ -577,8 +588,8 @@ test('les listes de blocage interrogées par le filtre anti-spam sont annoncées
   expect(section('en', '6.')).toContain('third-party blocklists')
   expect([section('fr', '6.'), section('en', '6.'), read('veilix-frontend/lib/content/transparence.tsx')].join(' ')).not.toMatch(/au plus par message|at most one email address/)
   expect(await mainText(page, '/transparence')).toContain('listes de blocage tierces')
-  expect(await mainText(page, '/en/transparency')).toContain('third-party blocklists')
   expect(await mainText(page, '/securite')).toContain('listes de blocage tierces')
+  expect(await mainText(page, '/en/transparency')).toContain('third-party blocklists')
   expect(await mainText(page, '/en/security')).toContain('third-party blocklists')
 })
 
@@ -609,6 +620,30 @@ test('la suppression d’un alias annonce ce que le code efface', () => {
   const row = (lang: 'fr' | 'en', name: string) => TRANSPARENCE[lang].data.rows.find(item => item[0] === name) ?? []
   expect(row('fr', 'Adresses de destination')[3]).toContain('Jusqu’au retrait de la boîte de réception')
   expect(row('en', 'Destination addresses')[3]).toContain('Until the inbox is removed')
+})
+
+test('les données gardées pour annuler un déplacement d’alias sont annoncées avec leur durée', () => {
+  const service = read('Backend/app/services/move_service.py')
+  const days = Number(service.match(/^LIFETIME = timedelta\(days=(\d+)\)$/m)?.[1])
+  expect(days).toBeGreaterThan(0)
+  expect(service).toContain('expires_at=now + LIFETIME')
+  expect(service).toContain('db.query(AliasMove).filter(AliasMove.expires_at <= _now()).delete(')
+  expect(read('Backend/app/core/scheduler.py')).toContain('move_service.purge_expired)')
+  const columns = [...read('Backend/app/models/alias_move.py').matchAll(/^    (\w+) = Column\(/gm)].map(match => match[1])
+  expect(columns, 'colonnes changées\u00a0: revoir la page Transparence et la politique').toEqual(['id', 'key_id', 'source_hmac', 'target_hmac', 'source_verified_at', 'created_at', 'expires_at', 'undone_at', 'id', 'move_id', 'alias_id', 'domain_id'])
+  const row = (lang: 'fr' | 'en', name: string) => TRANSPARENCE[lang].data.rows.find(item => item[0] === name) ?? []
+  const fr = row('fr', TABLE_ROWS.alias_moves[0])
+  const en = row('en', TABLE_ROWS.alias_moves[1])
+  expect(fr[3]).toContain(`${days} jours au plus après le déplacement`)
+  expect(en[3]).toContain(`${days} days at most after the move`)
+  expect(section('fr', '7.')).toContain(`annuler un déplacement d’alias sont effacées ${days} jours au plus après ce déplacement, ou avec le compte`)
+  expect(section('en', '7.')).toContain(`undo a move of aliases is erased ${days} days at most after that move, or with the account`)
+  for (const text of [fr[2], section('fr', '3.')]) {
+    for (const words of ['de l’ancienne et de la nouvelle boîte', 'des alias et des catch-all déplacés', 'date de confirmation de l’ancienne boîte', 'dates du déplacement et de son annulation']) expect(text).toContain(words)
+  }
+  for (const text of [en[2], section('en', '3.')]) {
+    for (const words of ['of the old and the new inbox', 'of the aliases and catch-alls moved', 'date the old inbox was confirmed', 'dates of the move and of its undoing']) expect(text).toContain(words)
+  }
 })
 
 test('l’empreinte HMAC des inscriptions est annoncée', () => {
