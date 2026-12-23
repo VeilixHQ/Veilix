@@ -7,10 +7,13 @@ import { ApiError, billing, checkAuth, type EtatRetractation, type ResultatRetra
 import { RETRACTATION, type OffreId, type TextesRetractation } from '@/lib/retractation'
 import '@/components/retractation/retractation.css'
 
-type Vue = 'chargement' | 'contrat' | 'expire' | 'termine' | 'aucun' | 'indisponible' | 'sans-cle'
+type Vue = 'chargement' | 'contrat' | 'expire' | 'termine' | 'recue' | 'aucun' | 'indisponible' | 'sans-cle'
 type Erreur = keyof TextesRetractation['errors']
+type Refus = NonNullable<EtatRetractation['reason']>
 type Accuse = { resultat: ResultatRetractation; nom: string; email: string; offre: OffreId | null; souscrit: string | null }
 
+const VUES: Record<Refus, Vue> = { none: 'aucun', ended: 'termine', expired: 'expire', received: 'recue' }
+const SANS_FORMULAIRE: Vue[] = ['expire', 'termine', 'recue']
 const OFFRES: OffreId[] = ['pro-mensuel', 'pro-annuel', 'pack']
 
 function jour(iso: string, t: TextesRetractation) {
@@ -88,8 +91,7 @@ export default function Retractation() {
     if (!(await checkAuth())) return ['sans-cle', null]
     try {
       const recuEtat = await billing.retractation()
-      if (recuEtat.eligible) return ['contrat', recuEtat]
-      return [recuEtat.reason === 'expired' ? 'expire' : recuEtat.reason === 'ended' ? 'termine' : 'aucun', recuEtat]
+      return [recuEtat.eligible ? 'contrat' : VUES[recuEtat.reason ?? 'none'], recuEtat]
     } catch (cause) {
       return [cause instanceof ApiError && cause.status === 503 ? 'aucun' : 'indisponible', null]
     }
@@ -126,12 +128,11 @@ export default function Retractation() {
       }
     } catch (cause) {
       const nature = erreurDe(cause)
-      setErreur(nature)
-      if (nature === 'expired') {
-        const [suivante, suivant] = await charger()
-        setEtat(suivant)
-        setVue(suivante)
-      }
+      if (nature !== 'expired') return setErreur(nature)
+      const [suivante, suivant] = await charger()
+      setEtat(suivant)
+      setVue(suivante)
+      setErreur(suivante === 'recue' ? null : nature)
     } finally {
       setEnvoi(false)
     }
@@ -174,11 +175,12 @@ export default function Retractation() {
           )}
           {vue === 'expire' && <Notice tone="info" title={t.expiredTitle} actions={<ButtonLink href="/settings" variant="secondary" size="sm">{t.settings}</ButtonLink>}>{etat?.last_day ? t.expired(jour(etat.last_day, t)) : null}</Notice>}
           {vue === 'termine' && <Notice tone="info" title={t.endedTitle}>{t.ended}</Notice>}
+          {vue === 'recue' && <Notice tone="info" role="status" title={t.alreadyTitle}>{t.already}</Notice>}
           {vue === 'aucun' && <Notice tone="info" title={t.noneTitle}>{t.none}</Notice>}
           {vue === 'indisponible' && <Notice tone="warn" title={t.unavailableTitle}>{t.unavailable}</Notice>}
           {vue === 'contrat' && <Notice tone="warn" title={t.consequencesTitle}>{t.consequences}</Notice>}
           {erreur && <Notice tone="err" role="alert">{t.errors[erreur]}</Notice>}
-          {vue !== 'expire' && vue !== 'termine' && (
+          {!SANS_FORMULAIRE.includes(vue) && (
             <section className="doc-card">
               <h2 className="doc-card__title">{t.statementTitle}</h2>
               <p className="doc-body">{t.statement}</p>

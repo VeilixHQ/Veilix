@@ -69,7 +69,7 @@ export const HOME = {
       rows: [
         ['Un site où vous avez un compte se fait voler ses données', 'Votre adresse fait partie du fichier volé, et elle y reste.', 'Vous désactivez l’alias de ce site. La fuite ne mène plus jusqu’à vous.'],
         ['Du spam arrive sans que vous sachiez d’où', 'Impossible de savoir qui a donné votre adresse.', 'L’alias qui le reçoit vous montre quel site l’a laissé partir.'],
-        ['Une marque écrit encore après la désinscription', 'Filtres et réclamations, un expéditeur après l’autre.', 'Un clic dans l’e-mail bloque cet expéditeur.'],
+        ['Une marque écrit encore après la désinscription', 'Filtres et réclamations, un expéditeur après l’autre.', 'Un lien dans l’e-mail permet de le bloquer.'],
         ['Les régies publicitaires suivent votre adresse', 'La même adresse relie tous vos comptes à un seul profil.', 'Chaque site voit une adresse différente\u00a0: rien ne relie vos comptes.'],
       ],
     },
@@ -235,7 +235,7 @@ export const HOME = {
       rows: [
         ['A site where you have an account gets breached', 'Your address is in the stolen file, and it stays there.', 'You switch off that site’s alias. The leak no longer leads to you.'],
         ['Spam arrives out of nowhere', 'No way to know who gave your address away.', 'The alias receiving it shows which site let it go.'],
-        ['A brand keeps writing after you unsubscribe', 'Filters and complaints, one sender after another.', 'One click in the email blocks that sender.'],
+        ['A brand keeps writing after you unsubscribe', 'Filters and complaints, one sender after another.', 'A link in the email lets you block it.'],
         ['Ad networks track your address', 'One address ties all your accounts to a single profile.', 'Each site sees a different address: nothing links your accounts.'],
       ],
     },

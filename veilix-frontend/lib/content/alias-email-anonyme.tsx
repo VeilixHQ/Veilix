@@ -113,7 +113,7 @@ const fr: GuideContent = {
             ['Adresses de destination', 'Chiffrées en AES-256-GCM dans la base de données'],
             ['Contenu des e-mails', 'Relayé, jamais archivé, effacé dès la remise'],
             ['Chiffrement des messages', 'PGP/MIME avec votre clé publique (Pack de lancement)'],
-            ['Protection', 'Blocage d’expéditeurs par adresse ou par domaine, signalement des expéditeurs inhabituels, blocage en un clic depuis l’e-mail, contrôles SPF, DKIM et DMARC'],
+            ['Protection', 'Blocage d’expéditeurs par adresse ou par domaine, signalement des expéditeurs inhabituels, lien de blocage dans les e-mails d’expéditeurs authentifiés, contrôles SPF, DKIM et DMARC'],
             ['Automatisation', 'Clés API pour gérer vos alias par programme (Pack de lancement)'],
           ]}
         />
@@ -266,7 +266,7 @@ const english: GuideContent = {
             ['Destination addresses', 'Encrypted with AES-256-GCM in the database'],
             ['Email content', 'Forwarded, never archived, deleted once delivered'],
             ['Message encryption', 'PGP/MIME with your public key (Launch pack)'],
-            ['Protection', 'Sender blocking by address or by domain, flagging of unusual senders, one-click blocking from the email, SPF, DKIM and DMARC checks'],
+            ['Protection', 'Sender blocking by address or by domain, flagging of unusual senders, a blocking link in emails from authenticated senders, SPF, DKIM and DMARC checks'],
             ['Automation', 'API keys to manage your aliases programmatically (Launch pack)'],
           ]}
         />

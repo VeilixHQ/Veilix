@@ -350,7 +350,7 @@ export type OffreStripe = { id: 'pro-mensuel' | 'pro-annuel' | 'pack'; plan: Bil
 export type OffresStripe = { open: boolean; custom_domains: boolean; pack: PackAvailability; offers: OffreStripe[] }
 export type EtatSession = { status: 'open' | 'complete' | 'expired'; access: boolean; subscription_status: string | null }
 
-export type EtatRetractation = { eligible: boolean; reason: 'none' | 'ended' | 'expired' | null; offer: OffreStripe['id'] | null; subscribed_on: string | null; last_day: string | null; refundable: number; currency: string | null }
+export type EtatRetractation = { eligible: boolean; reason: 'none' | 'ended' | 'expired' | 'received' | null; offer: OffreStripe['id'] | null; subscribed_on: string | null; last_day: string | null; refundable: number; currency: string | null }
 export type DeclarationRetractation = { name: string; email: string }
 export type DemandeRetractation = DeclarationRetractation & { payment_email: string; offer: OffreStripe['id']; subscribed_on: string }
 export type ResultatRetractation = { status: 'done' | 'received'; submitted_at: string; refunded: number; currency: string; receipt_sent: boolean }
