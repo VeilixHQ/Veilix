@@ -624,10 +624,13 @@ def _reply(db: Session, token: str, sender: str, message: InboundMessage) -> dic
     if is_internal(correspondent) and reply_service.reply_token(correspondent) is not None:
         logger.warning("Réponse refusée : correspondant interne.")
         return dict(IGNORED)
-    _throttle((
-        ("reply-key-hour", str(alias.key_id), config.REPLY_LIMIT_PER_KEY_HOUR, HOUR_SECONDS),
-        ("reply-key-day", str(alias.key_id), config.REPLY_LIMIT_PER_KEY_DAY, DAY_SECONDS),
-    ))
+    try:
+        counted = _reserve((
+            ("reply-key-hour", str(alias.key_id), config.REPLY_LIMIT_PER_KEY_HOUR, HOUR_SECONDS),
+            ("reply-key-day", str(alias.key_id), config.REPLY_LIMIT_PER_KEY_DAY, DAY_SECONDS),
+        ))
+    except LimitReached:
+        raise Deferred()
 
     reply_address = normalize_address(message.recipient)
     scrubber = privacy.Scrubber({owner: alias.alias_email, reply_address: correspondent}, protected=(owner,), owner=alias.key_id)
@@ -647,6 +650,8 @@ def _reply(db: Session, token: str, sender: str, message: InboundMessage) -> dic
             cleaned, verdict = scrubber.screen(item, index, budget)
         except privacy.Busy:
             logger.info("Réponse différée : inspections de pièces jointes en cours.")
+            if index == 1:
+                rate_limit.release(counted)
             raise Deferred()
         if cleaned is not None:
             attachments.append(cleaned)

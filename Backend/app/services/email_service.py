@@ -598,16 +598,18 @@ def send_aliases_moved(to_email: str, moved_at: datetime, source: str, target: s
 MOVE_UNDONE_SUBJECT = "Déplacement d'alias annulé / Alias move undone"
 
 
-def send_move_undone(to_email: str, undone_at: datetime, destination: str, count: int) -> None:
+def send_move_undone(to_email: str, undone_at: datetime, destination: str, count: int, final: bool = False) -> None:
+    again_fr = f" Si vous les déplacez de nouveau dans les 7 jours, la boîte {destination} ne pourra plus annuler : seule votre adresse de contact le pourra." if final else ""
+    again_en = f" If you move them again within 7 days, the inbox {destination} can no longer undo it: only your contact address can." if final else ""
     french = f"{count} alias de votre compte Veilix sont revenus" if count > 1 else "Un alias de votre compte Veilix est revenu"
     english = f"{count} aliases of your Veilix account are back" if count > 1 else "One alias of your Veilix account is back"
     _send_text(to_email, MOVE_UNDONE_SUBJECT, _bilingual(
         f"{french} dans la boîte {destination} le {date_fr(undone_at)} : leur déplacement a été annulé depuis le lien reçu par e-mail.\n\n"
         "Si vous aviez déplacé ces alias vous-même et que vous n'avez rien annulé, une autre personne lit la boîte qui a reçu ce lien : "
-        "sécurisez-la, puis écrivez à support@veilix.fr.",
+        f"sécurisez-la, puis écrivez à support@veilix.fr.{again_fr}",
         f"{english} in the inbox {destination} since {date_en(undone_at)}: their move was undone from the link received by email.\n\n"
         "If you had moved these aliases yourself and did not undo anything, someone else reads the inbox that received this link: "
-        "secure it, then write to support@veilix.fr.",
+        f"secure it, then write to support@veilix.fr.{again_en}",
     ))
 
 

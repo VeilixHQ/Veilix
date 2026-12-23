@@ -92,7 +92,7 @@ def test_plafond_d_envoi_direct_d_un_alias_ne_bloque_pas_les_autres(client_stalw
     attaquant = creer_alias(client_stalwart, stalwart, destination="mallory@hotmail.com")
     victime = creer_alias(client_stalwart, stalwart, destination="victime@outlook.fr")
     codes = [livrer(smtp, livraison(attaquant["alias_email"], message_brut(attaquant["alias_email"], message_id=f"<epuise-{numero}@exemple.org>"))).code for numero in range(8)]
-    assert codes == [ACCEPTE] * 6 + [DIFFERE] * 2
+    assert codes == [ACCEPTE] * 3 + [DIFFERE] * 5
     assert all(remise.expediteur.startswith("direct+") for remise in stalwart.remises)
     brut = message_brut(victime["alias_email"], message_id="<pour-la-victime@exemple.org>")
     assert livrer(smtp, livraison(victime["alias_email"], brut)).code == ACCEPTE
@@ -166,7 +166,7 @@ def test_quatre_alias_ne_saturent_pas_l_envoi_direct_des_autres(client_stalwart,
 
 def test_un_catch_all_ou_des_reponses_ne_vident_pas_la_part_protegee(stalwart):
     assert sum(_envoi_direct(f"cree{numero}@alias.veilix-tests.fr", "mallory@hotmail.com") for numero in range(400)) == 60
-    assert sum(_envoi_direct("un@alias.veilix-tests.fr", f"cible{numero}@hotmail.com") for numero in range(400)) == 60
+    assert sum(_envoi_direct("un@alias.veilix-tests.fr", f"cible{numero}@hotmail.com") for numero in range(400)) == 31
     assert _envoi_direct("victime@alias.veilix-tests.fr", "victime@outlook.fr")
 
 
@@ -246,3 +246,20 @@ def test_une_remise_confirmee_par_le_relais_remet_le_compteur_a_zero(client_stal
     _transfert(smtp, stalwart, alias, "refus", "4.2.2", "failed", "relais.exemple.net")
     _transfert(smtp, stalwart, alias, "remis", "2.0.0", "delivered", "mx.exemple.net")
     assert _sante(db).state == "healthy"
+
+
+def test_les_courriels_du_service_ne_prennent_que_leur_part_puis_passent_par_le_relais(stalwart):
+    from datetime import datetime
+
+    from app.services import email_service
+
+    for numero in range(70):
+        email_service.send_access_added(f"b{numero}@outlook.fr", datetime(2026, 12, 23), "export")
+    directs = [remise.expediteur.startswith("direct+") for remise in stalwart.remises]
+    assert directs == [True] * 60 + [False] * 10
+    assert all(_envoi_direct(f"a{numero}@alias.veilix-tests.fr", f"t{numero}@outlook.fr") for numero in range(240))
+
+
+def test_un_alias_inonde_laisse_passer_les_autres_alias_de_la_meme_boite(stalwart):
+    assert [_envoi_direct("inonde@alias.veilix-tests.fr", "titulaire@outlook.fr") for _ in range(80)].count(True) == 31
+    assert all(_envoi_direct("autre@alias.veilix-tests.fr", "titulaire@outlook.fr") for _ in range(20))

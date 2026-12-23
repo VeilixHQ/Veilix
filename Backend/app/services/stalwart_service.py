@@ -43,6 +43,7 @@ DIRECT_FIRST_SCOPE = "direct-first"
 DIRECT_FIRST_ORIGIN_SCOPE = "direct-first-origin"
 DIRECT_FIRST_BOX_SCOPE = "direct-first-box"
 DIRECT_BURST_SCOPE = "direct-burst"
+DIRECT_SERVICE_SCOPE = "direct-service"
 DIRECT_FIRST_PER_HUNDRED = 1
 DIRECT_SHARES = 5
 HOUR_SECONDS = 3600
@@ -69,6 +70,10 @@ class SendError(Exception):
 
 
 class SendRejected(SendError):
+    pass
+
+
+class DirectLimit(SendError):
     pass
 
 
@@ -263,7 +268,7 @@ def _direct_reservations(origin: str, recipient: str) -> list | None:
     limit = config.DIRECT_SEND_LIMIT_PER_HOUR
     everyone = (DIRECT_SCOPE, "all", limit)
     if _service_origin(origin):
-        return _reserve_all([everyone])
+        return _reserve_all([(DIRECT_SERVICE_SCOPE, "all", max(1, limit // 5)), everyone])
     alias, box = _normalize(origin), _normalize(recipient)
     first = max(1, limit * DIRECT_FIRST_PER_HUNDRED // 100)
     share = max(1, limit // DIRECT_SHARES - first)
@@ -274,7 +279,7 @@ def _direct_reservations(origin: str, recipient: str) -> list | None:
         everyone,
     ]
     burst = [
-        (DIRECT_ORIGIN_SCOPE, alias, share),
+        (DIRECT_ORIGIN_SCOPE, alias, max(1, share // 2)),
         (DIRECT_BOX_SCOPE, box, share),
         (DIRECT_BURST_SCOPE, "all", max(1, limit // 2)),
         everyone,
@@ -288,7 +293,7 @@ def _deliver_direct(origin: str, recipient: str, mime: bytes, account: str = "")
     reservations = _direct_reservations(account or origin, recipient)
     if reservations is None:
         logger.warning("Limite horaire d'envoi direct atteinte : message différé.")
-        raise SendError("limite d'envoi direct atteinte")
+        raise DirectLimit("limite d'envoi direct atteinte")
     try:
         _deliver(direct_sender(origin, recipient), recipient, mime, notify=delivery_service.is_degraded(recipient))
     except SendError:
@@ -299,8 +304,13 @@ def _deliver_direct(origin: str, recipient: str, mime: bytes, account: str = "")
 def _relay_or_direct(origin: str, recipient: str, mime: bytes, account: str = "") -> None:
     if relay_service.prefers_direct(recipient):
         logger.info("Destinataire servi en direct : message confié à l'envoi direct.")
-        _deliver_direct(origin, recipient, mime, account)
-        return
+        try:
+            _deliver_direct(origin, recipient, mime, account)
+            return
+        except DirectLimit:
+            if not _service_origin(origin):
+                raise
+            logger.warning("Part de l'envoi direct réservée au service épuisée : courriel confié au relais.")
     if _service_origin(origin):
         _deliver(bounce_sender(origin, recipient), recipient, mime)
         return

@@ -88,3 +88,41 @@ def test_la_reponse_recue_partage_le_budget_de_la_reception(client_stalwart, sta
     monkeypatch.setattr(smtp_inbound._Budget, "borrow", lambda self, held, size, seconds: False)
     autre = message_brut(retour, expediteur=titulaire, message_id="<autre@exemple.org>", pieces=[("note.txt", b"bonjour", "text/plain")])
     assert livrer(smtp, livraison(retour, autre, enveloppe=titulaire, resultats=resultats)).code == DIFFERE
+
+
+def test_deux_reponses_qui_s_attendent_ne_se_bloquent_pas(budget):
+    recus = []
+
+    def reponse():
+        assert budget.reserve(200 * MIO)
+        depart.wait()
+        preteur = smtp_inbound._Lender(budget, 200 * MIO)
+        obtenu = preteur.borrow(170 * MIO, 10)
+        recus.append(obtenu)
+        if obtenu:
+            preteur.give_back(170 * MIO)
+        budget.release(200 * MIO)
+
+    depart = threading.Barrier(2)
+    debut = time.monotonic()
+    fils = [threading.Thread(target=reponse) for _ in range(2)]
+    [fil.start() for fil in fils]
+    [fil.join() for fil in fils]
+    assert sorted(recus) == [False, True] and time.monotonic() - debut < 2
+    assert (budget.used, budget.waiting) == (0, 0)
+
+
+def test_une_reponse_differee_faute_de_place_ne_consomme_pas_le_quota(client_stalwart, stalwart, alias, smtp, monkeypatch):
+    from app.core import config
+
+    monkeypatch.setattr(config, "REPLY_LIMIT_PER_KEY_HOUR", 1)
+    assert livrer(smtp, livraison(alias["alias_email"], message_brut(alias["alias_email"]))).code == ACCEPTE
+    retour = str(stalwart.remises[-1].message["Reply-To"].addresses[0].addr_spec)
+    titulaire = alias["destination_email"]
+    resultats = RESULTATS_OK.replace("jean.dupont@exemple.org", titulaire).replace("exemple.org", titulaire.partition("@")[2])
+    brut = message_brut(retour, expediteur=titulaire, pieces=[("note.txt", b"bonjour", "text/plain")])
+    with monkeypatch.context() as plein:
+        plein.setattr(smtp_inbound._Budget, "borrow", lambda self, held, size, seconds: False)
+        for _ in range(3):
+            assert livrer(smtp, livraison(retour, brut, enveloppe=titulaire, resultats=resultats)).code == DIFFERE
+    assert livrer(smtp, livraison(retour, brut, enveloppe=titulaire, resultats=resultats)).code == ACCEPTE

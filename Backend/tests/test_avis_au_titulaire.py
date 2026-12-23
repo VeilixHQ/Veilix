@@ -6,7 +6,7 @@ import pytest
 from app.models.alias_move import AliasMove, AliasMoveItem
 from app.models.delivery import DestinationHealth
 from app.models.destination import DestinationVerification
-from app.services import email_service, move_service
+from app.services import email_service, move_service, notice_service
 from tests.conftest import entetes, nouvelle_cle
 from tests.test_deplacement_d_alias import ANCIENNE, NOUVELLE, _ajouter, _boites, compte
 from tests.test_domaines_personnalises import dns, domaine_verifie, domaines_actifs
@@ -57,7 +57,7 @@ def vol(client, compte, emails):
     return cle
 
 
-def test_chaque_boite_et_le_contact_apprennent_le_deplacement(client, compte, emails):
+def test_les_deux_boites_et_le_contact_apprennent_le_deplacement(client, compte, emails):
     assert _deplacer_tout(client, compte["cle"], ANCIENNE, NOUVELLE).status_code == 200
     assert _boites_prevenues(emails) == [ANCIENNE, NOUVELLE] and len(_contact(emails)) == 1
     texte = _avis(emails)[0]["text"]
@@ -82,14 +82,14 @@ def test_l_ancienne_boite_annule_le_deplacement(client, vol, emails):
     emails.clear()
     assert client.post("/action/apply", json={"token": jeton}).json()["count"] == 3
     assert _destinations(client, vol) == [ANCIENNE] * 3
-    assert _boites_prevenues(emails, "Déplacement d'alias annulé") == sorted([ANCIENNE, NOUVELLE, VOLEUR])
+    assert _boites_prevenues(emails, "Déplacement d'alias annulé") == sorted([ANCIENNE, VOLEUR])
     assert client.post("/action/preview", json={"token": jeton}).json()["done"] is True
     emails.clear()
     assert client.post("/action/apply", json={"token": jeton}).json()["done"] is True and emails == []
 
 
 def test_seuls_l_ancienne_boite_et_le_contact_recoivent_le_lien(vol, emails):
-    assert _lien_de(emails, VOLEUR) is None and _lien_de(emails, NOUVELLE) is None
+    assert _lien_de(emails, VOLEUR) is None and NOUVELLE not in _boites_prevenues(emails)
     assert _lien_de(emails, ANCIENNE) and _lien(_contact(emails)[0])
 
 
@@ -169,6 +169,7 @@ def test_un_envoi_impossible_n_annule_pas_le_deplacement(client, compte, monkeyp
         raise RuntimeError()
 
     monkeypatch.setattr(email_service, "send_message", panne)
+    monkeypatch.setattr(notice_service, "RETRY_DELAYS", (0, 0))
     assert _deplacer_tout(client, compte["cle"], ANCIENNE, NOUVELLE).status_code == 200
     assert _boites(client, compte["cle"])[NOUVELLE]["aliases"] == 3
 
@@ -204,3 +205,72 @@ def test_les_renouvellements_reussis_restent_limites(client, compte):
         codes.append(reponse.status_code)
         cle = nouvelle if reponse.status_code == 200 else cle
     assert codes == [200, 200, 200, 429]
+
+
+def _annuler(client, jeton):
+    return client.post("/action/apply", json={"token": jeton}).json()
+
+
+def test_une_ancienne_boite_piratee_n_annule_qu_une_fois(client, compte, emails):
+    cle = compte["cle"]
+    _deplacer_tout(client, cle, ANCIENNE, NOUVELLE)
+    assert _annuler(client, _lien_de(emails, ANCIENNE))["count"] == 3
+    assert "ne pourra plus annuler" in _contact(emails, "Déplacement d'alias annulé")[0]["text"]
+    emails.clear()
+    assert _deplacer_tout(client, cle, ANCIENNE, NOUVELLE).status_code == 200
+    assert _lien_de(emails, ANCIENNE) is None
+    assert _annuler(client, _lien(_contact(emails)[0]))["count"] == 3
+
+
+def test_un_alias_leurre_ne_supprime_pas_le_lien(client, compte, emails):
+    cle = compte["cle"]
+    _ajouter(client, cle, emails, VOLEUR)
+    leurre = client.post("/alias", headers=entetes(cle), json={"destination_email": VOLEUR, "label": "x"}).json()
+    assert client.patch(f"/alias/{leurre['id']}/destination", headers=entetes(cle), json={"destination_id": _boites(client, cle)[ANCIENNE]["id"]}).status_code == 200
+    emails.clear()
+    assert _deplacer_tout(client, cle, ANCIENNE, VOLEUR).status_code == 200
+    assert _annuler(client, _lien_de(emails, ANCIENNE))["count"] == 4
+
+
+def test_la_boite_du_voleur_ne_reprend_que_ses_propres_alias(client, vol, emails):
+    cle = vol
+    leurre = client.post("/alias", headers=entetes(cle), json={"destination_email": VOLEUR, "label": "x"}).json()
+    _ajouter(client, cle, emails, "sure@example.com")
+    boites = _boites(client, cle)
+    emails.clear()
+    vole = client.get("/alias", headers=entetes(cle)).json()
+    victime = next(a for a in vole if a["id"] != leurre["id"])
+    assert client.patch(f"/alias/{victime['id']}/destination", headers=entetes(cle), json={"destination_id": boites["sure@example.com"]["id"]}).status_code == 200
+    assert _lien_de(emails, VOLEUR) is None
+    emails.clear()
+    assert _deplacer_tout(client, cle, VOLEUR, "sure@example.com").status_code == 200
+    jeton = _lien_de(emails, VOLEUR)
+    assert client.post("/action/preview", json={"token": jeton}).json()["count"] == 1
+    assert _annuler(client, jeton)["count"] == 1
+    assert sorted(_destinations(client, cle)) == ["sure@example.com"] * 3 + [VOLEUR]
+
+
+def test_les_deplacements_vers_des_boites_differentes_sont_bornes(client, compte, emails, monkeypatch):
+    cle, numero = compte["cle"], compte["alias"][0]["id"]
+    monkeypatch.setattr(move_service, "MOVES_PER_HOUR", 1)
+    boites = _boites(client, cle)
+    deplacer = lambda cible: client.patch(f"/alias/{numero}/destination", headers=entetes(cle), json={"destination_id": boites[cible]["id"]})
+    assert deplacer(NOUVELLE).status_code == 200
+    refus = deplacer(ANCIENNE)
+    assert (refus.status_code, refus.json()["detail"]) == (429, "MOVE_LIMIT")
+    assert _destinations(client, cle).count(NOUVELLE) == 1
+    assert _deplacer_tout(client, cle, ANCIENNE, NOUVELLE).status_code == 200
+    assert _annuler(client, _lien_de(emails, ANCIENNE))["count"] == 3
+
+
+def test_un_avis_en_panne_est_renvoye(monkeypatch):
+    essais = []
+
+    def envoi(adresse, moment):
+        essais.append(adresse)
+        if len(essais) < 3:
+            raise RuntimeError()
+
+    monkeypatch.setattr(notice_service, "RETRY_DELAYS", (0, 0, 0))
+    notice_service._send(["a@example.com", "b@example.com"], envoi)
+    assert essais == ["a@example.com", "b@example.com", "a@example.com", "b@example.com"]

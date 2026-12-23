@@ -44,6 +44,7 @@ TOO_MANY_CONNECTIONS = b"421 4.3.2 Trop de connexions, nouvel essai plus tard\r\
 class _Budget:
     def __init__(self) -> None:
         self.used = 0
+        self.waiting = 0
         self.connections = 0
         self._changed = threading.Condition()
 
@@ -66,10 +67,18 @@ class _Budget:
 
     def borrow(self, held: int, size: int, seconds: float) -> bool:
         with self._changed:
-            free = self._changed.wait_for(lambda: self.used <= held or self.used + size <= MEMORY_BUDGET_BYTES, seconds)
-            if free:
-                self.used += size
-            return free
+            def free() -> bool:
+                return self.used <= held or self.used + size <= MEMORY_BUDGET_BYTES
+
+            self.waiting += held
+            try:
+                self._changed.wait_for(lambda: free() or self.waiting >= self.used, seconds)
+                granted = free()
+                if granted:
+                    self.used += size
+                return granted
+            finally:
+                self.waiting -= held
 
 
 class _Lender:
