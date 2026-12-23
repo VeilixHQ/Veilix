@@ -64,7 +64,15 @@ PERCENT_WORK = 4
 HEADER_WORK = 60
 MEMBER_WORK = 70
 ENTRY_WORK = 220
-PART_WORK = 1100
+PART_WORK = 500
+MESSAGE_WORK = 700
+FIELD_WORK = 40
+LONG_FIELD_WORK = 60
+LONG_FIELD_BYTES = 120
+SPECIAL_WORK = 560
+ORDINARY_SPECIALS = 4
+RUN_WORK = 8
+SHORT_RUN_WORK = 2
 TAR_ENTRY_WORK = 400
 LIGHT_INSPECTED_BYTES = 2 * 1024 * 1024
 LIGHT_MAPPED_CODES = 50_000
@@ -181,6 +189,8 @@ _PDF_ESCAPES = bytes.maketrans(b"nrtbf", b"\n\r\t\b\f")
 _PGP_ARMORED_MESSAGE = re.compile(rb"(?im)(?:^|\\n|<br\s*/?>|[\"'])[ \t>]*-----begin pgp message-----[ \t]*(?:\r?$|\\r|\\n|<br)")
 _ENCODED_BREAK = rb"(?:[ \t]*+(?:\r\n|\r|\n|\\r\\n|\\n|\\r|<[bB][rR]\s*+/?>)++[ \t>|]*+)"
 _ENCODED_RUN = re.compile(rb"[A-Za-z0-9+/_-]{16,}+=*+(?:" + _ENCODED_BREAK + rb"[A-Za-z0-9+/_-]++=*+)*+")
+_QUOTED_VALUE = re.compile(rb'"[^"\\]*+"')
+_FIELD_SPECIAL = re.compile(rb"[().;,<>@\[\]\\]")
 _PNG_TEXT = re.compile(rb"zTXt|iTXt|iCCP")
 _ENCODED_TAGS = tuple(b"<" + name + end for name in (b"br", b"bR", b"Br", b"BR") for end in (b">", b"/>"))
 _URL_SAFE_ALPHABET = bytes.maketrans(b"-_", b"+/")
@@ -636,6 +646,15 @@ def _decoded_run(chunk) -> bytes:
     return head + _decoded(bytes(chunk[whole:])) if whole < len(chunk) else head
 
 
+def _field_work(field: bytes) -> int:
+    specials = len(_FIELD_SPECIAL.findall(_QUOTED_VALUE.sub(b"", field)))
+    return len(field) * FIELD_WORK + max(0, len(field) - LONG_FIELD_BYTES) * LONG_FIELD_WORK + max(0, specials - ORDINARY_SPECIALS) * SPECIAL_WORK
+
+
+def _shortest_run(shortest: int) -> int:
+    return max(1, -(-shortest * 4 // 3))
+
+
 def _joined_run(run: bytes) -> bytes:
     run = run.translate(_URL_SAFE_ALPHABET, _SEPARATOR_BYTES)
     if b"\\" in run:
@@ -647,8 +666,7 @@ def _joined_run(run: bytes) -> bytes:
 
 
 def _run_chunks(run: bytes, shortest: int):
-    needed = max(1, -(-shortest * 4 // 3))
-    for match in re.finditer(rb"(?<![^=])[^=]{%d,}+" % needed, run):
+    for match in re.finditer(rb"(?<![^=])[^=]{%d,}+" % _shortest_run(shortest), run):
         yield match.group(0)
 
 
@@ -829,18 +847,21 @@ class Scrubber:
         self._read_markup: set[bytes] = set()
         self._work = MAX_MESSAGE_WORK
         groups = {}
+        untagged = {}
         targets = {}
         for number, (source, target) in enumerate(self._replacements.items()):
             alternatives = [re.escape(variant) for variant in _variants(source)]
+            untagged[f"r{number}"] = "|".join(alternatives)
             tagged = _subaddress(source) if source in self._guarded else None
             if tagged:
                 alternatives.append(tagged)
             groups[f"r{number}"] = "|".join(alternatives)
             targets[f"r{number}"] = target
         self._targets = targets
-        pattern = "|".join(f"(?P<{name}>{alternatives})" for name, alternatives in groups.items())
+        pattern, plain = ("|".join(f"(?P<{name}>{alternatives})" for name, alternatives in forms.items()) for forms in (groups, untagged))
         self._text = re.compile(pattern, re.IGNORECASE) if pattern else None
         self._bytes = re.compile(pattern.encode("utf-8"), re.IGNORECASE) if pattern else None
+        self._plain_bytes = re.compile(plain.encode("utf-8"), re.IGNORECASE) if plain else None
         self._tagged_text = _TaggedAddress(self._guarded, False)
         self._tagged_bytes = _TaggedAddress(self._guarded, True)
         self._needles = self._build_needles()
@@ -864,7 +885,8 @@ class Scrubber:
     def content(self, value: bytes) -> bytes:
         if not value or not self._bytes:
             return value
-        return self._bytes.sub(lambda match: self._targets[match.lastgroup].encode("utf-8"), value)
+        pattern = self._bytes if self._tagged_bytes.found(value.lower()) else self._plain_bytes
+        return pattern.sub(lambda match: self._targets[match.lastgroup].encode("utf-8"), value)
 
     def _found_text(self, value: str) -> bool:
         lowered = (value or "").lower()
@@ -1029,9 +1051,13 @@ class Scrubber:
     def _inspect_encoded(self, value: bytes, budget: list[int], depth: int) -> bool:
         text = value.replace(b"\x00", b"") if b"\x00" in value[:4096] else value
         short = []
+        needed = _shortest_run(self._shortest)
         for match in _ENCODED_RUN.finditer(text):
+            if match.end() - match.start() < needed:
+                self._spend(SHORT_RUN_WORK)
+                continue
             run = _joined_run(match.group(0))
-            self._spend(run.count(b"=") * EQUAL_WORK)
+            self._spend(RUN_WORK + run.count(b"=") * EQUAL_WORK)
             for chunk in _run_chunks(run, self._shortest):
                 budget[0] -= ENCODED_RUN_COST
                 if budget[0] < 0:
@@ -1159,11 +1185,16 @@ class Scrubber:
         lines = value.count(b"\n") + value.count(b"\r") - value.count(b"\r\n")
         if lines > MAX_MIME_LINES or _HUGE_HEADER.search(value):
             raise _TooLarge()
-        self._spend(lines * LINE_WORK + (value.count(b"\n--") + value.count(b"\r--")) * PART_WORK)
+        self._spend(MESSAGE_WORK + lines * LINE_WORK)
         try:
             mime_service.check_structure(value)
         except mime_service.Unparseable:
             raise _TooLarge()
+        fields = mime_service.parsed_fields(value)
+        boundaries = mime_service.boundaries(fields)
+        self._spend(sum(map(_field_work, fields)) + lines * boundaries // 2 + mime_service.status_lines(value, fields) * PART_WORK)
+        if boundaries:
+            self._spend((value.count(b"\n--") + value.count(b"\r--")) * PART_WORK)
         try:
             parsed = message_from_bytes(value, policy=email_policy.default)
             fields = [field for _, field in parsed.raw_items()]
