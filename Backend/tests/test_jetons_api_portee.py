@@ -17,6 +17,8 @@ def compte(client, emails):
     assert client.post("/destination/confirm", json={"token": jeton_de(lien_de_confirmation(emails[-1]))}).status_code == 200
     emails.clear()
     jeton = client.post("/api-tokens", headers=entetes(cle), json={"name": "script"}).json()["token"]
+    assert {avis["to"] for avis in emails} >= {"vraie.adresse@example.com"}
+    emails.clear()
     return {"cle": cle, "jeton": jeton}
 
 
@@ -56,6 +58,7 @@ def test_jeton_cree_un_alias_vers_une_boite_deja_confirmee(client, compte, email
 def test_jeton_ne_fixe_pas_la_boite_par_defaut_d_un_compte_sans_boite(client, emails):
     cle = inscrire(client, plan="pack")
     h = porteur(client.post("/api-tokens", headers=entetes(cle), json={"name": "script"}).json()["token"])
+    emails.clear()
     assert client.post("/alias", headers=h, json={"destination_email": "intrus@example.net"}).status_code == 403
     assert client.post("/alias", headers=h, json={"label": "x"}).json()["detail"] == "NO_DESTINATION"
     assert emails == []
