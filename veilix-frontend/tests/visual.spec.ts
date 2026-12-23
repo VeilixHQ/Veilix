@@ -69,6 +69,9 @@ test.describe('espace connecté', () => {
   test('paramètres', async ({ page }) => {
     await page.goto('/settings')
     await expect(page.getByRole('tab', { name: 'Boîtes de réception' })).toHaveAttribute('aria-selected', 'true')
+    await page.getByRole('contentinfo').scrollIntoViewIfNeeded()
+    await expect(page.getByRole('contentinfo').getByText('Tout fonctionne')).toBeVisible()
+    await page.evaluate(() => window.scrollTo(0, 0))
     await settle(page)
     await expect(page).toHaveScreenshot('parametres.png', { fullPage: true })
   })
