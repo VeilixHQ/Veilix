@@ -8,8 +8,8 @@ name=veilix-caddy-test
 tmp="$(mktemp -d)"
 
 cleanup() {
-	docker rm -f "$name" "$name-amont" "$name-staging" "$name-mta-sts" >/dev/null 2>&1 || true
-	rm -rf "$tmp"
+	docker rm -f "$name" "$name-amont" "$name-staging" "$name-mta-sts" "$name-h2" "$name-h2-amont" >/dev/null 2>&1 || true
+	sudo rm -rf "$tmp"
 }
 trap cleanup EXIT
 
@@ -45,6 +45,11 @@ https://api.essai.test:8443 {
 https://site.essai.test:8443 {
 	tls internal
 	import site 18999
+}
+
+https://fixe.essai.test:8443 {
+	tls internal
+	respond "ok" 200
 }
 CADDY
 cp "$here/edge/sites/mail.caddy" "$tmp/sites-enabled/"
@@ -91,6 +96,7 @@ class Amont(BaseHTTPRequestHandler):
         pass
 
 
+ThreadingHTTPServer.request_queue_size = 1024
 ThreadingHTTPServer(("127.0.0.1", 18999), Amont).serve_forever()
 PY
 
@@ -191,6 +197,125 @@ PY
 [ "$(recues)" = "$avant" ] || fail "corps inachevé transmis à l'API"
 [ "$(docker inspect -f '{{.State.Running}} {{.State.OOMKilled}} {{.RestartCount}}' "$name")" = "true false 0" ] || fail "Caddy tué par 250 corps inachevés d'un même client"
 [ "$(status http://127.0.0.1:58080/)" = "200" ] || fail "Caddy ne répond plus après 250 corps inachevés"
+
+cat > "$tmp/flux.py" <<'PY'
+import socket
+import ssl
+import struct
+import sys
+import threading
+import time
+
+port, connexions, duree = int(sys.argv[1]), int(sys.argv[2]), float(sys.argv[3])
+contexte = ssl.create_default_context()
+contexte.check_hostname = False
+contexte.verify_mode = ssl.CERT_NONE
+contexte.set_alpn_protocols(["h2"])
+fin = time.monotonic() + duree
+ouvertes = []
+
+
+def chaine(valeur):
+    taille = len(valeur)
+    if taille < 127:
+        return bytes([taille]) + valeur
+    taille -= 127
+    octets = bytearray([127])
+    while taille >= 128:
+        octets.append(taille % 128 + 128)
+        taille //= 128
+    octets.append(taille)
+    return bytes(octets) + valeur
+
+
+def trame(genre, drapeaux, flux, corps):
+    return struct.pack(">I", len(corps))[1:] + bytes([genre, drapeaux]) + struct.pack(">I", flux) + corps
+
+
+entete = b"\x82\x87\x04" + chaine(b"/long") + b"\x01" + chaine(b"site.essai.test:8443") + b"\x00" + chaine(b"x-poids") + chaine(b"a" * 3000)
+charge = b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n" + trame(4, 0, 0, struct.pack(">HI", 4, 0))
+charge += b"".join(trame(1, 5, 2 * rang + 1, entete) for rang in range(250))
+
+
+def client():
+    while time.monotonic() < fin:
+        try:
+            with contexte.wrap_socket(socket.create_connection(("127.0.0.1", port), 10), server_hostname="site.essai.test") as prise:
+                if prise.selected_alpn_protocol() != "h2":
+                    return
+                prise.sendall(charge)
+                ouvertes.append(1)
+                prise.settimeout(1)
+                while time.monotonic() < fin:
+                    try:
+                        if not prise.recv(65536):
+                            break
+                    except TimeoutError:
+                        pass
+        except OSError:
+            time.sleep(0.2)
+
+
+fils = [threading.Thread(target=client) for _ in range(connexions)]
+for fil in fils:
+    fil.start()
+for fil in fils:
+    fil.join()
+print(len(ouvertes))
+PY
+memoire="$(sed -n 's/.*mem_limit: ${MEM_CADDY:-\([0-9a-z]*\)}.*/\1/p' "$here/edge/compose.yml")"
+tas="$(sed -n 's/.*GOMEMLIMIT_CADDY:-\([0-9A-Za-z]*\)}.*/\1/p' "$here/edge/compose.yml")"
+[ -n "$memoire" ] && [ -n "$tas" ] || fail "limites de Caddy introuvables"
+servi() {
+	curl -sk --noproxy '*' -m "$1" -o /dev/null -w '%{http_code} %{http_version}' --http2 --connect-to "::127.0.0.1:58086" "$2" || true
+}
+bordure() {
+	sudo env VEILIX_CADDY="$name-h2" VEILIX_BORDURE_ETAT="$tmp/bordure" "$here/host/bordure.sh" "$@"
+}
+mkdir -p "$tmp/bordure"
+docker run -d --name "$name-h2" --restart unless-stopped -p 127.0.0.1:58086:8443 -m "$memoire" --memory-swap "$memoire" -e GOMEMLIMIT="$tas" \
+	-v "$here/edge/Caddyfile:/etc/caddy/Caddyfile:ro" -v "$tmp/sites-enabled:/etc/caddy/sites-enabled:ro" -v "$tmp/auth:/etc/caddy/auth:ro" \
+	-v "$here/edge/demarrer.sh:/etc/caddy/demarrer.sh:ro" -v "$tmp/bordure:/etc/caddy/bordure:ro" \
+	"$image" sh /etc/caddy/demarrer.sh >/dev/null
+docker run -d --name "$name-h2-amont" --network "container:$name-h2" -v "$tmp/amont.py:/amont.py:ro" "$python_image" python /amont.py >/dev/null
+for _ in $(seq 1 30); do
+	[ "$(servi 2 https://fixe.essai.test:8443/)" = "200 2" ] && break
+	sleep 1
+done
+[ "$(bordure etat)" = "HTTP/2 actif" ] || fail "état initial de la bordure"
+bordure surveiller > "$tmp/bordure.txt" 2>&1 &
+garde=$!
+sleep 1
+python3 -I "$tmp/flux.py" 58086 200 45 > "$tmp/flux.txt" &
+attaque=$!
+debut="$(date +%s)"
+for _ in $(seq 1 60); do
+	grep -q "HTTP/2 coupé" "$tmp/bordure.txt" && break
+	sleep 0.5
+done
+grep -q "HTTP/2 coupé" "$tmp/bordure.txt" || fail "HTTP/2 non coupé après l’arrêt de Caddy faute de mémoire"
+for _ in $(seq 1 40); do
+	[ "$(servi 2 https://fixe.essai.test:8443/)" = "200 1.1" ] && break
+	sleep 0.5
+done
+echo "Attaque HTTP/2 : service rendu en HTTP/1.1 au bout de $(( $(date +%s) - debut )) s"
+relances="$(docker inspect -f '{{.RestartCount}}' "$name-h2")"
+sleep 5
+for _ in 1 2 3 4 5; do
+	[ "$(servi 5 https://fixe.essai.test:8443/)" = "200 1.1" ] || fail "service non rendu pendant la suite de l’attaque"
+done
+wait "$attaque"
+[ "$(docker inspect -f '{{.State.Running}} {{.RestartCount}}' "$name-h2")" = "true $relances" ] || fail "Caddy encore tué après la coupure de HTTP/2"
+docker restart -t 1 "$name-h2" >/dev/null
+sleep 3
+[ "$(servi 5 https://fixe.essai.test:8443/)" = "200 1.1" ] || fail "HTTP/2 revenu seul après une relance de Caddy"
+bordure etat | grep -q '^HTTP/1.1 seul depuis ' || fail "état de la bordure après la coupure"
+bordure http2 || fail "retour à HTTP/2 refusé"
+[ "$(servi 5 https://fixe.essai.test:8443/)" = "200 2" ] || fail "HTTP/2 non rétabli par veilix-bordure http2"
+sudo pkill -P "$garde" 2>/dev/null || true
+sudo kill "$garde" 2>/dev/null || true
+wait "$garde" 2>/dev/null || true
+docker rm -f "$name-h2-amont" "$name-h2" >/dev/null
 
 entetes() {
 	curl -s -D - -o /dev/null "$1" | tr -d '\r'

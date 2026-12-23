@@ -207,7 +207,8 @@ def test_limite_quotidienne_partagee_entre_cles_api_et_identifiant(client, monke
     assert client.patch("/alias/999999/disable", headers=premier).status_code == 404
     assert client.patch("/alias/999999/disable", headers=second).status_code == 404
     assert client.patch("/alias/999999/disable", headers=premier).status_code == 429
-    assert client.patch("/alias/999999/disable", headers=entetes(cle)).status_code == 429
+    assert client.patch("/alias/999999/enable", headers=entetes(cle)).status_code == 429
+    assert client.patch("/alias/999999/disable", headers=entetes(cle)).status_code == 404
 
 
 @pytest.mark.parametrize("methode, chemin", [

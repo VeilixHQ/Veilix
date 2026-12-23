@@ -5,13 +5,14 @@ services:
     image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
     restart: unless-stopped
     network_mode: host
+    command: ["sh", "/etc/caddy/demarrer.sh"]
     environment:
       - STAGING_ALLOWED_IPS=${STAGING_ALLOWED_IPS:-127.0.0.1/8 ::1}
       - MTA_STS_SITES=${MTA_STS_SITES:-http://mta-sts.invalid}
       - ADMIN_ALLOWED_IPS=${ADMIN_ALLOWED_IPS:-127.0.0.1/8 ::1}
-      - GOMEMLIMIT=${GOMEMLIMIT_CADDY:-900MiB}
-    mem_limit: ${MEM_CADDY:-1g}
-    memswap_limit: ${MEM_CADDY:-1g}
+      - GOMEMLIMIT=${GOMEMLIMIT_CADDY:-400MiB}
+    mem_limit: ${MEM_CADDY:-512m}
+    memswap_limit: ${MEM_CADDY:-512m}
     pids_limit: 256
     read_only: true
     tmpfs:
@@ -24,6 +25,8 @@ services:
       - no-new-privileges:true
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./demarrer.sh:/etc/caddy/demarrer.sh:ro
+      - /var/lib/veilix-bordure:/etc/caddy/bordure:ro
       - ./sites-enabled:/etc/caddy/sites-enabled:ro
       - ./auth:/etc/caddy/auth:ro
       - caddy-data:/data

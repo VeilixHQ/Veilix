@@ -20,8 +20,8 @@ table inet veilix {
 		ct state established,related accept
 		ct state invalid drop
 		meta l4proto { icmp, ipv6-icmp } accept
-		tcp dport { 80, 443 } ct state new add @web_v4 { ip saddr ct count over 64 } reject with tcp reset
-		tcp dport { 80, 443 } ct state new add @web_v6 { ip6 saddr and ffff:ffff:ffff:ffff:: ct count over 64 } reject with tcp reset
+		tcp dport { 80, 443 } ct state new add @web_v4 { ip saddr ct count over 256 } reject with tcp reset
+		tcp dport { 80, 443 } ct state new add @web_v6 { ip6 saddr and ffff:ffff:ffff:ffff:: ct count over 256 } reject with tcp reset
 		tcp dport { 25, 80, 443 } accept
 		udp sport 67 udp dport 68 accept
 		udp sport 547 udp dport 546 accept

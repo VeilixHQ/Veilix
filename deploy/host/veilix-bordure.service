@@ -1,0 +1,28 @@
+[Unit]
+Description=Coupure automatique de HTTP/2 quand Caddy manque de mémoire
+After=docker.service
+Requires=docker.service
+
+[Service]
+ExecStart=/usr/local/sbin/veilix-bordure surveiller
+Restart=always
+RestartSec=2
+StateDirectory=veilix-bordure
+StateDirectoryMode=0700
+ProtectSystem=strict
+ProtectHome=yes
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+LockPersonality=yes
+UnsetEnvironment=BASH_ENV ENV VEILIX_CADDY VEILIX_BORDURE_ETAT
+
+[Install]
+WantedBy=multi-user.target
