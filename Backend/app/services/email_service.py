@@ -8,6 +8,8 @@ from app.services.stalwart_service import SendError, SendRejected
 
 __all__ = ["SendError", "SendRejected"]
 
+ROLE_COPY_BYTES = 1024 * 1024
+
 
 def _noreply() -> str:
     return f"Veilix <noreply@{config.SYSTEM_DOMAIN}>"
@@ -308,14 +310,15 @@ def send_forward_limit_reached(to_email: str, alias_email: str, dashboard_url: s
 
 
 def send_role_message(to_email: str, recipient: str, raw: bytes) -> None:
+    cut = " Il est coupé après 1 Mio." if len(raw) > ROLE_COPY_BYTES else ""
     send_message({
         "from":             _noreply(),
         "to":               to_email,
         "subject":          f"Message reçu à {recipient}",
-        "text":             f"Un message a été adressé à {recipient}. L'original est en pièce jointe.",
+        "text":             f"Un message a été adressé à {recipient}. L'original est en pièce jointe.{cut}",
         "o:tracking":       "no",
         "h:Auto-Submitted": "auto-generated",
-    }, [("attachment", ("message.eml", raw, "application/octet-stream"))])
+    }, [("attachment", ("message.eml", raw[:ROLE_COPY_BYTES], "application/octet-stream"))])
 
 
 def send_pgp_paused(to_email: str, pricing_url: str) -> None:

@@ -1,6 +1,7 @@
 import base64
 import binascii
 import hmac
+import ipaddress
 import json
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -41,6 +42,19 @@ def _recipient(payload) -> str:
     return address if isinstance(address, str) else ""
 
 
+def _client(payload) -> str:
+    context = payload.get("context") if isinstance(payload, dict) else None
+    client = context.get("client") if isinstance(context, dict) else None
+    value = client.get("ip") if isinstance(client, dict) else None
+    try:
+        ip = ipaddress.ip_address(value if isinstance(value, str) else "")
+    except ValueError:
+        return ""
+    if isinstance(ip, ipaddress.IPv6Address):
+        return str(ip.ipv4_mapped or ipaddress.ip_network(f"{ip}/64", strict=False))
+    return str(ip)
+
+
 @router.post("/email/inbound/stalwart/rcpt")
 async def rcpt(request: Request, db: Session = Depends(get_db)):
     if not _authorized(request.headers.get("authorization", "")):
@@ -52,7 +66,7 @@ async def rcpt(request: Request, db: Session = Depends(get_db)):
         payload = json.loads(body)
     except ValueError:
         raise HTTPException(status_code=400)
-    decision = await run_in_threadpool(recipient_service.decide, db, _recipient(payload))
+    decision = await run_in_threadpool(recipient_service.decide, db, _recipient(payload), _client(payload))
     if decision.accept:
         return {"action": "accept"}
     return {"action": "reject", "response": {"status": decision.status, "enhanced_status": decision.enhanced, "message": decision.message}}

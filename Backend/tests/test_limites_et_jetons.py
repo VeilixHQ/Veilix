@@ -209,9 +209,10 @@ def test_message_a_une_adresse_de_service_transmis_a_l_exploitation(client_stalw
     [remise] = stalwart.envoyes_a(boite)
     [piece] = list(remise.message.iter_attachments())
     assert piece.get_filename() == "message.eml" and b"Signalement" in piece.get_payload(decode=True)
-    monkeypatch.setattr("app.services.smtp_inbound.ROLE_MESSAGES_PER_DAY", 1)
-    assert livrer(smtp, livraison(recu)).code == 451
-    assert len(stalwart.envoyes_a(boite)) == 1
+    lourd = message_brut(recu, texte="x" * 70 + "\n" + ("y" * 70 + "\n") * 40000)
+    assert livrer(smtp, livraison(recu, lourd)).code == ACCEPTE
+    [piece] = list(stalwart.envoyes_a(boite)[-1].message.iter_attachments())
+    assert len(piece.get_payload(decode=True)) == 1024 * 1024
 
 
 def test_renouvellement_des_cles_de_compte(client_stalwart, stalwart, alias, smtp, db):

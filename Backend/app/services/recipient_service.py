@@ -2,12 +2,15 @@ from dataclasses import dataclass
 
 from sqlalchemy.orm import Session
 
-from app.core import config
+from app.core import config, rate_limit
 from app.models.alias import Alias
 from app.services import domain_service, inbound_service, reply_service, stalwart_service
 from app.services.email_service import SUPPORT_EMAIL
 from app.services.inbound_service import ROLE_LOCAL_PARTS, normalize_address
 
+ROLE_MESSAGES_PER_DAY = 50
+ROLE_MESSAGES_PER_CLIENT_DAY = 10
+DAY_SECONDS = 24 * 3600
 
 
 @dataclass(frozen=True)
@@ -22,6 +25,7 @@ ACCEPT = Decision(True)
 UNKNOWN = Decision(False, 550, "5.1.1", "Recipient address unknown")
 RELAY_DENIED = Decision(False, 550, "5.7.1", "Relay access denied")
 ROLE_CONTACT = Decision(False, 550, "5.1.1", f"Please write to {SUPPORT_EMAIL}")
+ROLE_BUSY = Decision(False, 452, "4.2.1", f"Too many messages today, please write to {SUPPORT_EMAIL}")
 INVALID = Decision(False, 550, "5.1.3", "Invalid recipient address")
 
 
@@ -29,9 +33,21 @@ def _known_alias(db: Session, address: str) -> bool:
     return db.query(Alias.id).filter(Alias.alias_email == address).first() is not None
 
 
-def _own_domain(db: Session, local: str, address: str) -> Decision:
+def _role(address: str, client: str) -> Decision:
+    if not config.ROLE_MAILBOX:
+        return ROLE_CONTACT
+    own = rate_limit.reserve("role-client", client, ROLE_MESSAGES_PER_CLIENT_DAY, DAY_SECONDS) if client else None
+    if client and own is None:
+        return ROLE_BUSY
+    if rate_limit.reserve("role-mailbox", address, ROLE_MESSAGES_PER_DAY, DAY_SECONDS) is None:
+        rate_limit.release([own])
+        return ROLE_BUSY
+    return ACCEPT
+
+
+def _own_domain(db: Session, local: str, address: str, client: str) -> Decision:
     if local in ROLE_LOCAL_PARTS:
-        return ACCEPT if config.ROLE_MAILBOX else ROLE_CONTACT
+        return _role(address, client)
     if stalwart_service.bounce_token(address) is not None or reply_service.reply_token(address) is not None:
         return ACCEPT
     return ACCEPT if _known_alias(db, address) else UNKNOWN
@@ -46,13 +62,13 @@ def _customer_domain(db: Session, local: str, address: str, name: str) -> Decisi
     return ACCEPT if inbound_service.catch_all_domain(db, address) is not None else UNKNOWN
 
 
-def decide(db: Session, raw: str) -> Decision:
+def decide(db: Session, raw: str, client: str = "") -> Decision:
     address = normalize_address(raw)
     local, at, name = address.rpartition("@")
     if not at or not local or not name:
         return INVALID
     if name in config.INTERNAL_DOMAINS:
-        return _own_domain(db, local, address)
+        return _own_domain(db, local, address, client)
     if not config.CUSTOM_DOMAINS_ENABLED:
         return RELAY_DENIED
     return _customer_domain(db, local, address, name)

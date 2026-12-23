@@ -141,6 +141,23 @@ def test_adresses_de_service_transferees_ou_refusees_clairement(client_stalwart,
         assert demander(client_stalwart, f"{local}@{DOMAINE_ALIAS}").json() == {"action": "accept"}
 
 
+def _demander_depuis(client, local, ip):
+    corps = {"context": {"stage": "rcpt", "client": {"ip": ip, "port": 4242}}, "envelope": {"to": [{"address": f"{local}@{DOMAINE_ALIAS}"}]}}
+    reponse = client.post(CROCHET, headers=authentification(), json=corps).json()
+    return 250 if reponse["action"] == "accept" else reponse["response"]["status"]
+
+
+def test_les_adresses_de_service_refusent_au_lieu_de_remplir_la_file(client_stalwart, monkeypatch):
+    monkeypatch.setattr(config, "ROLE_MAILBOX", "postmaster@mx.veilix-tests.fr")
+    assert [_demander_depuis(client_stalwart, "abuse", "198.51.100.1") for _ in range(12)] == [250] * 10 + [452] * 2
+    assert _demander_depuis(client_stalwart, "abuse", "::ffff:198.51.100.1") == 452
+    assert _demander_depuis(client_stalwart, "abuse", "198.51.100.2") == 250
+    assert [_demander_depuis(client_stalwart, "abuse", f"2001:db8::{numero}") for numero in range(1, 12)] == [250] * 10 + [452]
+    acceptes = sum(_demander_depuis(client_stalwart, "abuse", f"203.0.113.{numero}") == 250 for numero in range(60))
+    assert acceptes == 50 - 21
+    assert _demander_depuis(client_stalwart, "postmaster", "198.51.100.9") == 250
+
+
 def test_crochet_sur_un_domaine_client(client_stalwart, domaines, dns):
     cle = inscrire(client_stalwart, plan="pack")
     alias = creer_alias(client_stalwart, domaines, cle=cle)

@@ -9,7 +9,7 @@ from aiosmtpd.smtp import SMTP, AuthResult, LoginPassword, syntax
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
-from app.core import config, dedupe, delivery_timing, rate_limit
+from app.core import config, dedupe, delivery_timing
 from app.db.session import SessionLocal
 from app.services import delivery_service, email_service, inbound_service, mime_service, relay_service, sender_auth, stalwart_service
 from app.services.inbound_service import InboundMessage
@@ -26,8 +26,6 @@ RESERVATION_STEP_BYTES = 1024 * 1024
 READ_LIMIT_BYTES = 64 * 1024
 YIELD_EVERY_LINES = 4096
 MAX_CONNECTIONS = 16
-ROLE_MESSAGES_PER_DAY = 50
-DAY_SECONDS = 24 * 3600
 MAX_RECIPIENTS = 100
 IDLE_TIMEOUT_SECONDS = 300
 AUTH_USER = "stalwart"
@@ -192,8 +190,6 @@ def _process_role(delivery: stalwart_service.Delivery, recipient: str) -> dict:
     if not config.ROLE_MAILBOX:
         logger.warning("Message adressé à une adresse de service non transféré : boîte absente.")
         return {"status": "ignored"}
-    if not rate_limit.allow("role-mailbox", "all", ROLE_MESSAGES_PER_DAY, DAY_SECONDS):
-        raise inbound_service.Deferred()
     try:
         email_service.send_role_message(config.ROLE_MAILBOX, inbound_service.normalize_address(recipient), delivery.raw)
     except email_service.SendRejected:
