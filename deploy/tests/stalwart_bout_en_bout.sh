@@ -108,6 +108,10 @@ files="$("${cli[@]}" query MtaDeliverySchedule 2>/dev/null | awk '$2 == "local" 
 for id in $files; do
 	grep -q 'Time To Live: 2 d' <<< "$("${cli[@]}" get MtaDeliverySchedule "$id" 2>/dev/null)" || fail "file $id de Stalwart non limitée à 2 jours"
 done
+securite="$("${cli[@]}" get Security singleton --json 2>/dev/null)"
+for duree in abuseBanPeriod authBanPeriod loiterBanPeriod scanBanPeriod; do
+	grep -qE "\"$duree\": ?2592000000" <<< "$securite" || fail "adresses IP bannies gardées plus de 30 jours ($duree) : $(grep -oE "\"$duree\": ?[^,}]*" <<< "$securite")"
+done
 docker network connect "$mail_net" "$prefix-relay" --alias relay
 
 cat > "$tmp/tem.py" <<'PY'
