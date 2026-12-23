@@ -59,8 +59,8 @@ docker run -d --name "$prefix-relay" --network "$ext_net" --network-alias relay 
 
 cat > "$tmp/mail.env" <<ENV
 COMPOSE_PROJECT_NAME=$project
-SMTP_PUBLISH=127.0.0.1:55025
-ADMIN_PORT=58025
+SMTP_PUBLISH=127.0.0.1:25025
+ADMIN_PORT=28025
 MEM_STALWART=512m
 PROD_MAIL_NETWORK=$prod_net
 STAGING_MAIL_NETWORK=$staging_net
@@ -702,7 +702,7 @@ PY
 for net in "$prod_net" "$staging_net"; do
 	docker run --rm --network "$net" -v "$tmp/admin.py:/admin.py:ro" "$python_image" python -I /admin.py http://stalwart:8080 || fail "administration de Stalwart joignable depuis $net"
 done
-docker run --rm --network host -v "$tmp/admin.py:/admin.py:ro" "$python_image" python -I /admin.py http://127.0.0.1:58025 || fail "administration de Stalwart joignable par le port publié"
+docker run --rm --network host -v "$tmp/admin.py:/admin.py:ro" "$python_image" python -I /admin.py http://127.0.0.1:28025 || fail "administration de Stalwart joignable par le port publié"
 
 cat > "$tmp/reception.py" <<'PY'
 import smtplib

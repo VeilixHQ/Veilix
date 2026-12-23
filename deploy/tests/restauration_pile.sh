@@ -31,7 +31,7 @@ secret() {
 }
 
 sed -E 's/^([A-Z_][A-Z0-9_]*)=$/\1=essai/' "$here/app/env.example" \
-	| sed -E "s/^COMPOSE_PROJECT_NAME=.*/COMPOSE_PROJECT_NAME=$project/; s#^STACK_ENV_FILE=.*#STACK_ENV_FILE=$stack#; s/^API_PORT=.*/API_PORT=58095/; s/^WEB_PORT=.*/WEB_PORT=58096/; s/^MEM_DB=.*/MEM_DB=256m/" \
+	| sed -E "s/^COMPOSE_PROJECT_NAME=.*/COMPOSE_PROJECT_NAME=$project/; s#^STACK_ENV_FILE=.*#STACK_ENV_FILE=$stack#; s/^API_PORT=.*/API_PORT=28095/; s/^WEB_PORT=.*/WEB_PORT=28096/; s/^MEM_DB=.*/MEM_DB=256m/" \
 	| grep -vE '^(POSTGRES_PASSWORD|DB_[A-Z]+_PASSWORD)=' > "$stack"
 for name in $(sed -n -E 's/^(POSTGRES_PASSWORD|DB_[A-Z]+_PASSWORD)=.*/\1/p' "$here/app/env.example"); do
 	printf '%s=%s\n' "$name" "$(secret)" >> "$stack"

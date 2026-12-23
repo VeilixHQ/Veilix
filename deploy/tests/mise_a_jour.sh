@@ -5,8 +5,8 @@ here="$(cd "$(dirname "$0")/.." && pwd)"
 tmp="$(mktemp -d)"
 root="$tmp/v"
 project=veilix-mtest
-api_port=58101
-web_port=58102
+api_port=28101
+web_port=28102
 
 compose() {
 	docker compose --project-directory "$root/deploy/app" -f "$root/deploy/app/compose.yml" --env-file "$root/deploy/app/mtest.env" "$@"

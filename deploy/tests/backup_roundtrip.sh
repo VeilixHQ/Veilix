@@ -70,12 +70,12 @@ class Battement(BaseHTTPRequestHandler):
         self.end_headers()
     def log_message(self, *args):
         pass
-HTTPServer(("127.0.0.1", 58097), Battement).serve_forever()
+HTTPServer(("127.0.0.1", 28097), Battement).serve_forever()
 ' "$tmp/battements" &
 pids+=($!)
-heartbeat=http://127.0.0.1:58097/battement
+heartbeat=http://127.0.0.1:28097/battement
 for _ in $(seq 1 30); do
-	curl -fs -o /dev/null http://127.0.0.1:58097/pret && break
+	curl -fs -o /dev/null http://127.0.0.1:28097/pret && break
 	sleep 0.2
 done
 mkdir -p "$tmp/remote" "$tmp/work" "$tmp/conf/app" "$tmp/conf/mail"

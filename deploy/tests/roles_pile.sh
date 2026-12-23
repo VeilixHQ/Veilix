@@ -44,8 +44,8 @@ docker tag "$project-api" "$project-migrate"
 sed -E \
 	-e "s/^COMPOSE_PROJECT_NAME=.*/COMPOSE_PROJECT_NAME=$project/" \
 	-e "s#^STACK_ENV_FILE=.*#STACK_ENV_FILE=$stack#" \
-	-e 's/^API_PORT=.*/API_PORT=58103/' \
-	-e 's/^WEB_PORT=.*/WEB_PORT=58104/' \
+	-e 's/^API_PORT=.*/API_PORT=28103/' \
+	-e 's/^WEB_PORT=.*/WEB_PORT=28104/' \
 	-e 's/^MEM_DB=.*/MEM_DB=256m/' \
 	-e "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$(password)/" \
 	-e "s/^DB_APP_PASSWORD=.*/DB_APP_PASSWORD=$(password)/" \
@@ -104,9 +104,9 @@ journal="$(docker logs "$db" 2>&1)"
 [[ "$journal" != *"$temoin"* && "$journal" != *STATEMENT* && "$journal" != *DETAIL* ]] || fail "le journal de la base contient la requête en erreur ou sa valeur"
 
 for _ in $(seq 1 60); do
-	curl -sf -o /dev/null "http://127.0.0.1:58103/" && break
+	curl -sf -o /dev/null "http://127.0.0.1:28103/" && break
 	sleep 1
 done
-curl -sf -o /dev/null "http://127.0.0.1:58103/" || fail "API sans réponse sur son port"
+curl -sf -o /dev/null "http://127.0.0.1:28103/" || fail "API sans réponse sur son port"
 
 echo "OK : migrations sous veilix_app, API sous veilix_api sans droit sur le schéma ni mot de passe du superutilisateur"
