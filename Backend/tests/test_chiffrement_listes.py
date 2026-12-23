@@ -49,7 +49,7 @@ def test_listes_et_retours_chiffres_par_la_cle_de_service(client, emails, db, be
     envelope.forget()
     assert envelope.unseal_service(db, envelope.BETA_SIGNUP_EMAIL, stockees[envelope.BETA_SIGNUP_EMAIL]) == "testeur@example.com"
     assert envelope.unseal_service(db, envelope.LAUNCH_SIGNUP_EMAIL, stockees[envelope.LAUNCH_SIGNUP_EMAIL]) == "lea@example.com"
-    assert json.loads(envelope.unseal_service(db, envelope.BETA_FEEDBACK_ANSWERS, stockees[envelope.BETA_FEEDBACK_ANSWERS])) == RETOUR
+    assert json.loads(envelope.unseal_service(db, envelope.BETA_FEEDBACK_ANSWERS, stockees[envelope.BETA_FEEDBACK_ANSWERS])) == {**RETOUR, "_compte": db.query(BetaFeedback.key_id).scalar()}
 
 
 def test_valeur_d_une_liste_illisible_sous_un_autre_usage(client, emails, db, beta, lancement):
@@ -85,4 +85,26 @@ def test_migration_convertit_les_listes_chiffrees_avec_la_cle_globale(client, em
     assert all(valeur.startswith(envelope.SERVICE_PREFIX) for valeur in stockees.values())
     assert envelope.unseal_service(db, envelope.LAUNCH_SIGNUP_EMAIL, stockees[envelope.LAUNCH_SIGNUP_EMAIL]) == "ancien@example.com"
     assert envelope.unseal_service(db, envelope.BETA_SIGNUP_EMAIL, stockees[envelope.BETA_SIGNUP_EMAIL]) == "testeur@example.com"
-    assert json.loads(envelope.unseal_service(db, envelope.BETA_FEEDBACK_ANSWERS, stockees[envelope.BETA_FEEDBACK_ANSWERS])) == RETOUR
+    assert json.loads(envelope.unseal_service(db, envelope.BETA_FEEDBACK_ANSWERS, stockees[envelope.BETA_FEEDBACK_ANSWERS])) == {**RETOUR, "_compte": db.query(BetaFeedback.key_id).scalar()}
+
+
+def test_valeurs_echangees_entre_deux_lignes_refusees(client, emails, db, beta, lancement):
+    from app.models.launch import LaunchSignup
+    from app.services import beta_service
+
+    inscriptions_et_retour(client, emails)
+    autre = envelope.seal_service(db, envelope.LAUNCH_SIGNUP_EMAIL, "pirate@example.com")
+    inscrit = db.query(LaunchSignup).one()
+    assert beta_service.address_of(db, inscrit, envelope.LAUNCH_SIGNUP_EMAIL) == "lea@example.com"
+    inscrit.email = autre
+    with pytest.raises(HTTPException) as erreur:
+        beta_service.address_of(db, inscrit, envelope.LAUNCH_SIGNUP_EMAIL)
+    assert erreur.value.status_code == 500 and "pirate" not in erreur.value.detail
+
+    retour = db.query(BetaFeedback).one()
+    assert beta_service.answers_of(db, retour) == RETOUR
+    retour.answers = envelope.seal_service(db, envelope.BETA_FEEDBACK_ANSWERS, json.dumps({**RETOUR, "_compte": retour.key_id + 1}))
+    with pytest.raises(HTTPException):
+        beta_service.answers_of(db, retour)
+    retour.answers = envelope.seal_service(db, envelope.BETA_FEEDBACK_ANSWERS, json.dumps(RETOUR))
+    assert beta_service.answers_of(db, retour) == RETOUR

@@ -225,7 +225,7 @@ def test_adresse_trouvee_a_la_jonction_de_deux_passages():
     from app.services import pdf_text
 
     _, table = _table(ADRESSE + "x", 2)
-    largeur, codes = pdf_text.parse_cmap(table, [10**9], [10**6])
+    [(largeur, codes)] = pdf_text.parse_cmap(table, [10**9], [10**6])
     inverse = {texte: code for code, texte in codes.items()}
     
     def coder(texte):

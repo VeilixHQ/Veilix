@@ -14,11 +14,12 @@ PURGE_INTERVAL_SECONDS = 60
 
 
 def _purges() -> tuple:
-    from app.services import move_service, relay_service, reply_service
+    from app.services import api_token_service, move_service, relay_service, reply_service
 
     return (
         ("relay_copies_purged", "de la purge des copies de secours", relay_service.purge_expired),
         ("reply_threads_purged", "de la purge des fils de réponse", reply_service.purge_threads),
+        ("api_tokens_purged", "de la purge des clés d'API expirées", api_token_service.purge_expired),
         ("alias_moves_purged", "de la purge des déplacements annulables", move_service.purge_expired),
         ("inbound_messages_purged", "de la purge des empreintes de messages", dedupe.purge_messages),
         ("rate_limits_purged", "de la purge des compteurs de limitation", rate_limit.purge_expired),

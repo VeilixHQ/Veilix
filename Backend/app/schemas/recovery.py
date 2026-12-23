@@ -3,12 +3,14 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, model_validator
 
+from app.schemas.base import RequestModel
+
 LOOKUP_PATTERN = r"^[A-Za-z0-9_-]{16,512}$"
 SEALED_PATTERN = r"^vrk1:[A-Za-z0-9_-]{40,1024}$"
 B64URL_PATTERN = r"^[A-Za-z0-9_-]+$"
 
 
-class RecoveryCreate(BaseModel):
+class RecoveryCreate(RequestModel):
     kind: Literal["passkey", "file"]
     lookup_id: str = Field(pattern=LOOKUP_PATTERN)
     sealed_secret: str = Field(pattern=SEALED_PATTERN)
@@ -38,7 +40,7 @@ class ChallengeResponse(BaseModel):
     expires_in: int
 
 
-class UnlockRequest(BaseModel):
+class UnlockRequest(RequestModel):
     lookup_id: str = Field(pattern=LOOKUP_PATTERN)
     client_data_json: Optional[str] = Field(default=None, pattern=B64URL_PATTERN, max_length=4096)
     authenticator_data: Optional[str] = Field(default=None, pattern=B64URL_PATTERN, max_length=4096)

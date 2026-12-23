@@ -130,9 +130,9 @@ def _complaint(db: Session, email_hmac: str, recipient: str, alias: Alias | None
         alias.status = "disabled"
     if repeated:
         suspend_destination(db, email_hmac, "complaint")
-    alias_email = alias.alias_email if alias else None
+    alias_email, account = (alias.alias_email, alias.key_id) if alias else (None, None)
     db.commit()
-    if alias_email and not repeated and rate_limit.allow("complaint-notice", email_hmac, 1, DAY_SECONDS):
+    if alias_email and not repeated and rate_limit.allow("complaint-notice", f"{account}:{email_hmac}", 1, DAY_SECONDS):
         try:
             email_service.send_alias_disabled_after_complaint(recipient, alias_email, f"{config.FRONTEND_URL}/dashboard")
         except Exception as exc:

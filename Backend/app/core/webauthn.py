@@ -70,6 +70,10 @@ def parse_client_data(raw: bytes) -> ClientData:
     challenge, origin, kind = data.get("challenge"), data.get("origin"), data.get("type")
     if not all(isinstance(value, str) for value in (challenge, origin, kind)):
         raise WebauthnError("PASSKEY_CLIENT_DATA")
+    try:
+        "".join((challenge, origin, kind)).encode("utf-8")
+    except UnicodeEncodeError:
+        raise WebauthnError("PASSKEY_CLIENT_DATA")
     return ClientData(challenge=challenge, origin=origin, type=kind, cross_origin=data.get("crossOrigin") is True)
 
 

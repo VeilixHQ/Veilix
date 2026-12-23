@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, ForeignKey, DateTime
+from sqlalchemy import Boolean, Column, Integer, String, ForeignKey, DateTime, false
 from datetime import datetime, timezone
 from app.db.base import Base
 from app.models.custom_domain import CustomDomain
@@ -25,4 +25,5 @@ class Alias(Base):
     action_epoch      = Column(Integer, nullable=False, default=0, server_default="0")
     leak_detected_at  = Column(DateTime, nullable=True)
     domain_id         = Column(Integer, ForeignKey("custom_domains.id", ondelete="CASCADE"), nullable=True, index=True)
+    from_catch_all    = Column(Boolean, nullable=False, default=False, server_default=false())
     created_at        = Column(DateTime, default=lambda: datetime.now(timezone.utc))

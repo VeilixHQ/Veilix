@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
+from app.db.session import SessionLocal
 from app.models.api_token import ApiToken
 from app.models.key import Key
 from app.plans import get_effective_plan, has_pack_features
@@ -14,6 +15,7 @@ TOKEN_PREFIX = "vlx_"
 MAX_TOKENS_PER_KEY = 10
 LIFETIME_DAYS = (30, 90, 365)
 DEFAULT_LIFETIME_DAYS = 90
+EXPIRED_KEPT_DAYS = 30
 
 
 def _now() -> datetime:
@@ -46,6 +48,13 @@ def create_token(db: Session, key: Key, name: str, lifetime_days: int = DEFAULT_
     db.commit()
     db.refresh(record)
     return record, token
+
+
+def purge_expired() -> int:
+    with SessionLocal() as db:
+        removed = db.query(ApiToken).filter(ApiToken.expires_at <= _now() - timedelta(days=EXPIRED_KEPT_DAYS)).delete(synchronize_session=False)
+        db.commit()
+    return removed
 
 
 def revoke_token(db: Session, key: Key, token_id: int) -> None:

@@ -42,6 +42,8 @@ class Key(Base):
     pgp_fingerprint = Column(Text, nullable=True)
     pgp_enabled = Column(Boolean, default=False, server_default=false(), nullable=False)
     pgp_protect_headers = Column(Boolean, default=True, server_default=true(), nullable=False)
+    pgp_paused_notified_at = Column(DateTime, nullable=True)
+    pgp_expiry_notified_at = Column(DateTime, nullable=True)
     leak_alerts = Column(Boolean, default=True, server_default=true(), nullable=False)
     weekly_digest = Column(Boolean, default=False, server_default=false(), nullable=False)
     receive_suspected_spam = Column(Boolean, default=False, server_default=false(), nullable=False)

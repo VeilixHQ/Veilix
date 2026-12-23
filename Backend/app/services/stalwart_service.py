@@ -16,6 +16,7 @@ from email.utils import parseaddr
 import idna
 
 from app.core import config, delivery_timing, rate_limit
+from app.core.owners import domain_label
 from app.services import dkim_service, mime_service, relay_service, sender_auth
 
 logger = logging.getLogger("veilix.stalwart")
@@ -44,6 +45,8 @@ DIRECT_FIRST_ORIGIN_SCOPE = "direct-first-origin"
 DIRECT_FIRST_BOX_SCOPE = "direct-first-box"
 DIRECT_BURST_SCOPE = "direct-burst"
 DIRECT_SERVICE_SCOPE = "direct-service"
+SIGNED_DOMAIN_SCOPE = "direct-signed-domain"
+SIGNED_SCOPE = "direct-signed"
 DIRECT_FIRST_PER_HUNDRED = 1
 DIRECT_SHARES = 5
 HOUR_SECONDS = 3600
@@ -287,10 +290,17 @@ def _direct_reservations(origin: str, recipient: str) -> list | None:
     return _reserve_all(protected) or _reserve_all(burst)
 
 
-def _deliver_direct(origin: str, recipient: str, mime: bytes, account: str = "") -> None:
+def _signed_reservations(domain: str) -> list | None:
+    limit = config.DIRECT_SEND_LIMIT_PER_HOUR
+    if limit < 1:
+        return None
+    return _reserve_all([(SIGNED_DOMAIN_SCOPE, domain_label(domain), max(1, limit // 4)), (SIGNED_SCOPE, "all", max(1, limit // 2))])
+
+
+def _deliver_direct(origin: str, recipient: str, mime: bytes, account: str = "", signer: dkim_service.Signer | None = None) -> None:
     from app.services import delivery_service
 
-    reservations = _direct_reservations(account or origin, recipient)
+    reservations = _signed_reservations(signer.domain) if signer else _direct_reservations(account or origin, recipient)
     if reservations is None:
         logger.warning("Limite horaire d'envoi direct atteinte : message différé.")
         raise DirectLimit("limite d'envoi direct atteinte")
@@ -326,13 +336,17 @@ def _relay_or_direct(origin: str, recipient: str, mime: bytes, account: str = ""
         raise
 
 
+def _readable_status(status: str) -> str:
+    return status if STATUS_CODE.fullmatch(status) else "statut illisible"
+
+
 def _submit(origin: str, recipient: str, mime: bytes, signer: dkim_service.Signer | None, account: str = "") -> None:
     if signer is None:
         _relay_or_direct(origin, recipient, mime, account)
         return
     if _normalize(origin).rpartition("@")[2] != signer.domain:
         raise SendRejected("domaine d'expéditeur différent du domaine signé")
-    _deliver(direct_sender(origin, recipient), recipient, dkim_service.sign(mime, signer))
+    _deliver_direct(origin, recipient, dkim_service.sign(mime, signer), account, signer)
 
 
 def resend_direct(recipient: str, mime: bytes, account: str = "") -> None:
@@ -682,7 +696,7 @@ def dsn_events(message: Message, raw: bytes, token: str, direct: bool = False) -
         if own_report and status.startswith("5.") and not address_status:
             continue
         if own_report and not address_status:
-            logger.warning("Échec d'envoi signalé par notre serveur (%s) : vérifier le relais sortant.", status)
+            logger.warning("Échec d'envoi signalé par notre serveur (%s) : vérifier le relais sortant.", _readable_status(status))
             continue
         if status.startswith("5."):
             severity, reason = "permanent", _failure_reason(status)
@@ -690,7 +704,7 @@ def dsn_events(message: Message, raw: bytes, token: str, direct: bool = False) -
             severity, reason = "temporary", _failure_reason(status)
         else:
             continue
-        logger.warning("Avis de non-remise reçu (%s, %s) : %s", status if STATUS_CODE.fullmatch(status) else "statut illisible", "envoi direct" if direct else "relais", _diagnostic(block))
+        logger.warning("Avis de non-remise reçu (%s, %s) : %s", _readable_status(status), "envoi direct" if direct else "relais", _diagnostic(block))
         events.append({
             "event": "failed",
             "severity": severity,

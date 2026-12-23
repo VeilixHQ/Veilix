@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 
 from app.core import config
 from app.core.config import TRUSTPILOT_REVIEW_URL
@@ -331,6 +331,20 @@ def send_pgp_paused(to_email: str, pricing_url: str) -> None:
         "and now reach you in clear text. Your key is still saved and encryption will resume as soon as you return to the Pack.\n\n"
         f"Return to the Pack:\n{pricing_url}\n\n"
         "If you no longer want to receive messages in clear text, turn off your aliases from your dashboard.",
+    ))
+
+
+def send_pgp_expiry(to_email: str, expires_at: datetime, settings_url: str) -> None:
+    expired = expires_at <= datetime.now(timezone.utc)
+    french = "a expiré" if expired else "expire bientôt"
+    english = "has expired" if expired else "expires soon"
+    _send_text(to_email, f"Votre clé OpenPGP {french} / Your OpenPGP key {english}", _bilingual(
+        f"La clé OpenPGP qui chiffre les messages de vos alias {french} (date d'expiration : {date_fr(expires_at)}). "
+        "Vos messages restent chiffrés avec elle, et votre logiciel de messagerie peut continuer à les ouvrir.\n\n"
+        f"Prolongez cette clé ou créez-en une nouvelle, puis enregistrez-la dans vos paramètres :\n{settings_url}",
+        f"The OpenPGP key that encrypts your aliases' messages {english} (expiry date: {date_en(expires_at)}). "
+        "Your messages are still encrypted with it, and your mail software can still open them.\n\n"
+        f"Extend this key or create a new one, then save it in your settings:\n{settings_url}",
     ))
 
 

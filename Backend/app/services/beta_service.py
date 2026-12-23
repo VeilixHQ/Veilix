@@ -13,7 +13,7 @@ from app import plans
 from app.core import config
 from app.core.dates import date_fr as _date_fr, day_fr as _day_fr
 from app.core.encryption import hash_email
-from app.core.envelope import BETA_FEEDBACK_ANSWERS, BETA_SIGNUP_EMAIL, contact_of, forget, seal_service, unseal_service
+from app.core.envelope import BETA_FEEDBACK_ANSWERS, BETA_SIGNUP_EMAIL, contact_of, forget, seal_service, unseal_service, unseal_service_for
 from app.db.session import SessionLocal
 from app.models.access_code import AccessCode
 from app.models.alias import Alias
@@ -47,6 +47,9 @@ DOTLESS_DOMAINS = ("gmail.com",)
 DOMAIN_SYNONYMS = {"googlemail.com": "gmail.com", "protonmail.com": "proton.me", "pm.me": "proton.me", "me.com": "icloud.com"}
 
 
+ANSWERS_OWNER = "_compte"
+
+
 def seat_identity(address: str) -> str:
     local, _, domain = address.strip().lower().rpartition("@")
     if domain in PLUS_ADDRESSING_DOMAINS:
@@ -55,6 +58,21 @@ def seat_identity(address: str) -> str:
     if domain in DOTLESS_DOMAINS:
         local = local.replace(".", "")
     return f"{local}@{domain}"
+
+
+def address_of(db: Session, record, purpose: str = BETA_SIGNUP_EMAIL) -> str:
+    def belongs(address: str) -> bool:
+        return record.email_hmac in (hash_email(seat_identity(address)), hash_email(address))
+
+    return unseal_service_for(db, purpose, record.email, belongs)
+
+
+def answers_of(db: Session, record: BetaFeedback) -> dict:
+    stored = json.loads(unseal_service(db, BETA_FEEDBACK_ANSWERS, record.answers))
+    owner = stored.pop(ANSWERS_OWNER, record.key_id)
+    if owner != record.key_id:
+        raise HTTPException(status_code=500, detail="Erreur de déchiffrement — valeur d'une autre ligne.")
+    return stored
 
 
 def _frontend(path: str) -> str:
@@ -146,7 +164,7 @@ def process_queue(db: Session, phase: str, now: datetime | None = None) -> int:
         signup.status = "invited"
         signup.invited_at = now
         expires_at = now + timedelta(days=config.BETA_CODE_VALID_DAYS)
-        email = unseal_service(db, BETA_SIGNUP_EMAIL, signup.email)
+        email = address_of(db, signup)
         db.commit()
         try:
             email_service.send_beta_code(email, phase, code, _frontend("/access?mode=code"), expires_at)
@@ -272,7 +290,7 @@ def submit_feedback(db: Session, key: Key, answers: dict, now: datetime | None =
     if not phase:
         raise HTTPException(status_code=404, detail="Cette clé ne participe pas à la bêta.")
     is_final = in_final_window(phase, now, key.created_at)
-    db.add(BetaFeedback(key_id=key.id, submitted_at=now, is_final=is_final, answers=seal_service(db, BETA_FEEDBACK_ANSWERS, json.dumps(answers, ensure_ascii=False))))
+    db.add(BetaFeedback(key_id=key.id, submitted_at=now, is_final=is_final, answers=seal_service(db, BETA_FEEDBACK_ANSWERS, json.dumps({**answers, ANSWERS_OWNER: key.id}, ensure_ascii=False))))
     if is_final:
         key.final_feedback_at = now
         key.feedback_due_at = None
@@ -377,7 +395,7 @@ def expire_unused_codes(db: Session, now: datetime) -> int:
     for access, record in expired:
         access.status = "released"
         record.status = "expired"
-        address = unseal_service(db, BETA_SIGNUP_EMAIL, record.email)
+        address = address_of(db, record)
         db.commit()
         try:
             email_service.send_beta_code_expired(address, signup_url(record.phase))
@@ -545,25 +563,32 @@ def purge_finished_signups(db: Session, now: datetime) -> int:
     return purged
 
 
+def _steps(db: Session, now: datetime) -> tuple:
+    from app.services import billing_service, launch_service
+
+    return (
+        ("expired", lambda: expire_unused_codes(db, now)),
+        ("released_unpaid", lambda: release_unpaid(db, now)),
+        ("abandoned_signups", lambda: release_abandoned_signups(db, now)),
+        ("due_notices", lambda: notify_due(db, now)),
+        ("reminders", lambda: send_reminders(db, now)),
+        ("suspended", lambda: suspend_overdue(db, now)),
+        ("closing", lambda: notify_closing(db, now)),
+        ("purged_signups", lambda: purge_finished_signups(db, now)),
+        ("invited", lambda: sum(process_queue(db, phase, now) for phase in PHASES)),
+        ("launch_notified", lambda: launch_service.notify_launch(db, now)),
+        ("payment_requested", lambda: billing_service.require_payment_after_launch(db, now)),
+        ("past_due_expired", lambda: billing_service.expire_past_due(db, now)),
+        ("pack_seats_released", lambda: billing_service.release_unpaid_pack_seats(db, now)),
+    )
+
+
 def tick(db: Session, now: datetime | None = None) -> dict:
-    now = now or now_utc()
-    report = {
-        "expired": expire_unused_codes(db, now),
-        "released_unpaid": release_unpaid(db, now),
-        "abandoned_signups": release_abandoned_signups(db, now),
-        "due_notices": notify_due(db, now),
-        "reminders": send_reminders(db, now),
-        "suspended": suspend_overdue(db, now),
-        "closing": notify_closing(db, now),
-    }
-    report["purged_signups"] = purge_finished_signups(db, now)
-    report["invited"] = sum(process_queue(db, phase, now) for phase in PHASES)
-    from app.services import launch_service
-
-    from app.services import billing_service
-
-    report["launch_notified"] = launch_service.notify_launch(db, now)
-    report["payment_requested"] = billing_service.require_payment_after_launch(db, now)
-    report["past_due_expired"] = billing_service.expire_past_due(db, now)
-    report["pack_seats_released"] = billing_service.release_unpaid_pack_seats(db, now)
+    report = {}
+    for name, step in _steps(db, now or now_utc()):
+        try:
+            report[name] = step()
+        except Exception as exc:
+            db.rollback()
+            logger.error("Échec de l'étape planifiée %s : %s", name, type(exc).__name__)
     return report

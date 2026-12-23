@@ -1,16 +1,14 @@
-import json
-
 from fastapi import APIRouter, BackgroundTasks, Depends
 from sqlalchemy.orm import Session
 
-from app.core.envelope import BETA_FEEDBACK_ANSWERS, contact_of, unseal_service
+from app.core.envelope import contact_of
 from app.core.rate_limit import ip_limit
 from app.db.session import get_db
 from app.models.beta import BetaFeedback
 from app.models.key import Key
 from app.plans import get_effective_plan
 from app.routes.beta import get_existing_key
-from app.services import api_token_service, destination_service, domain_service, notice_service, pgp_service, recovery_service, reply_service, sender_block_service
+from app.services import api_token_service, beta_service, destination_service, domain_service, notice_service, pgp_service, recovery_service, reply_service, sender_block_service
 from app.services.alias_service import list_aliases
 from app.services.inbound_service import destination_of
 
@@ -82,7 +80,7 @@ def export(tasks: BackgroundTasks, key: Key = Depends(get_existing_key), db: Ses
         ],
         "billing": {"customer_id": key.stripe_customer_id},
         "beta_feedback": [
-            {"submitted_at": _iso(item.submitted_at), "final": bool(item.is_final), "answers": json.loads(unseal_service(db, BETA_FEEDBACK_ANSWERS, item.answers))}
+            {"submitted_at": _iso(item.submitted_at), "final": bool(item.is_final), "answers": beta_service.answers_of(db, item)}
             for item in db.query(BetaFeedback).filter(BetaFeedback.key_id == key.id).order_by(BetaFeedback.id)
         ],
     }

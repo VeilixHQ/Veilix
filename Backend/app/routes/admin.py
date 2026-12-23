@@ -1,10 +1,8 @@
-import json
-
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
 from app.core import config, scheduler
-from app.core.envelope import BETA_FEEDBACK_ANSWERS, BETA_SIGNUP_EMAIL, contact_of, unseal_service
+from app.core.envelope import contact_of
 from app.core.limiter import client_ip
 from app.core.rate_limit import ip_limit
 from app.db.session import get_db
@@ -85,7 +83,7 @@ def overview(admin: Key = Depends(require_admin), db: Session = Depends(get_db))
         if key and key.contact_email:
             contact = contact_of(key)
         elif signup:
-            contact = unseal_service(db, BETA_SIGNUP_EMAIL, signup.email)
+            contact = beta_service.address_of(db, signup)
         testers.append({
             "code_id": access.id,
             "phase": access.phase,
@@ -123,7 +121,7 @@ def feedback(admin: Key = Depends(require_admin), db: Session = Depends(get_db))
             "key_id": row.key_id,
             "submitted_at": _iso(row.submitted_at),
             "is_final": row.is_final,
-            "answers": json.loads(unseal_service(db, BETA_FEEDBACK_ANSWERS, row.answers)),
+            "answers": beta_service.answers_of(db, row),
         }
         for row in rows
     ]

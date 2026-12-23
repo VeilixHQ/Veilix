@@ -1,26 +1,27 @@
 from typing import Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Path, Request
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import EmailStr, Field
 from sqlalchemy.orm import Session
 
 from app.core import config, rate_limit
 from app.core.limiter import rate_bucket
 from app.core.rate_limit import ip_limit
 from app.db.session import get_db
+from app.schemas.base import RequestModel
 from app.services import acquisition_service, launch_service
 
 router = APIRouter(tags=["Lancement"])
 
 
-class LaunchSignupRequest(BaseModel):
+class LaunchSignupRequest(RequestModel):
     email: EmailStr
     consent: bool
     website: Optional[str] = Field(default=None, max_length=200)
     channel: Optional[str] = Field(default=None, max_length=40)
 
 
-class LaunchLeaveRequest(BaseModel):
+class LaunchLeaveRequest(RequestModel):
     token: str = Field(min_length=3, max_length=100)
 
 
