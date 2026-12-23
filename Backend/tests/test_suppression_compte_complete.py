@@ -22,7 +22,7 @@ PORTEES_SANS_COMPTE = {"register", "confirm", "delete-account", "verify", "me", 
 COMPTEURS_COMMUNS = {
     "beta-signup-day", "beta-signup-global", "launch-signup-day", "launch-signup-global", "register-global",
     "dest-confirm", "direct-burst", "direct-first", "direct-first-box", "direct-send", "direct-send-box", "direct-service", "direct-signed",
-    "inbound-attempt", "role-client", "role-mailbox", "refund-refused", "stripe-unlinked", "withdraw-all", "withdraw-email",
+    "inbound-attempt", "role-client", "role-mailbox", "refund-refused", "stripe-kept-cards", "stripe-unlinked", "withdraw-all", "withdraw-email", "withdraw-receipts",
 }
 
 
