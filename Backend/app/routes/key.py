@@ -24,7 +24,7 @@ from app.services.access_service import badges_for, check_code, ensure_admin_key
 from app.services.beta_service import now_utc
 from app.services.alias_service import count_aliases, destinations_in_use
 from app.routes.beta import get_existing_key
-from app.services.key_service import get_key_by_id, limit_rotations, rotate_key, rotation_notice_recipients, send_rotation_notice
+from app.services.key_service import get_key_by_id, reserve_rotation, rotate_key, rotation_notice_recipients, send_rotation_notice
 
 router = APIRouter(tags=["Key"])
 
@@ -93,9 +93,13 @@ def me(key: Key = Depends(get_current_key), db: Session = Depends(get_db)):
 
 @router.post("/key/rotate", response_model=RotateKeyResponse, dependencies=[Depends(require_key_header), Depends(ip_limit("key-rotate", 5, 3600))])
 def rotate(body: RotateKeyRequest, tasks: BackgroundTasks, key: Key = Depends(get_existing_key), db: Session = Depends(get_db)):
-    limit_rotations(key)
-    recipients = rotation_notice_recipients(db, key)
-    removed, revoked, disabled = rotate_key(db, key, body.key_id)
+    reservation = reserve_rotation(key)
+    try:
+        recipients = rotation_notice_recipients(db, key)
+        removed, revoked, disabled = rotate_key(db, key, body.key_id)
+    except BaseException:
+        rate_limit.release([reservation])
+        raise
     if recipients:
         tasks.add_task(send_rotation_notice, recipients)
     return RotateKeyResponse(recovery_methods_removed=removed, api_tokens_revoked=revoked, catch_alls_disabled=disabled)

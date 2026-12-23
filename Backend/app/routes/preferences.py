@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from typing import Literal, Optional
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, BackgroundTasks, Depends
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -9,7 +9,7 @@ from app.core.rate_limit import enforce_daily_limit, enforce_protection_limit
 from app.core.security import get_current_key, get_current_key_id_str, require_key_header
 from app.db.session import get_db
 from app.models.key import Key
-from app.services import api_token_service, digest_service
+from app.services import api_token_service, digest_service, notice_service
 
 router = APIRouter(tags=["Preferences"])
 
@@ -76,9 +76,10 @@ def list_tokens(key: Key = Depends(get_current_key), db: Session = Depends(get_d
 
 
 @router.post("/api-tokens", response_model=CreatedTokenResponse, dependencies=[Depends(require_key_header)])
-def create_token(body: CreateTokenRequest, key: Key = Depends(get_current_key), key_id_str: str = Depends(get_current_key_id_str), db: Session = Depends(get_db)):
+def create_token(body: CreateTokenRequest, tasks: BackgroundTasks, key: Key = Depends(get_current_key), key_id_str: str = Depends(get_current_key_id_str), db: Session = Depends(get_db)):
     enforce_daily_limit(key_id_str)
     record, token = api_token_service.create_token(db, key, body.name, body.expires_in_days)
+    notice_service.access_added(tasks, db, key, "api")
     return CreatedTokenResponse(id=record.id, name=record.name, prefix=record.prefix, created_at=record.created_at, expires_at=record.expires_at, last_used_on=record.last_used_on, token=token)
 
 

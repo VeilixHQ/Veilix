@@ -1,6 +1,6 @@
 import json
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, BackgroundTasks, Depends
 from sqlalchemy.orm import Session
 
 from app.core.envelope import BETA_FEEDBACK_ANSWERS, contact_of, unseal_service
@@ -10,7 +10,7 @@ from app.models.beta import BetaFeedback
 from app.models.key import Key
 from app.plans import get_effective_plan
 from app.routes.beta import get_existing_key
-from app.services import api_token_service, destination_service, domain_service, pgp_service, recovery_service, reply_service, sender_block_service
+from app.services import api_token_service, destination_service, domain_service, notice_service, pgp_service, recovery_service, reply_service, sender_block_service
 from app.services.alias_service import list_aliases
 from app.services.inbound_service import destination_of
 
@@ -22,7 +22,8 @@ def _iso(value):
 
 
 @router.get("/account/export", dependencies=[Depends(ip_limit("export", 10, 3600))])
-def export(key: Key = Depends(get_existing_key), db: Session = Depends(get_db)):
+def export(tasks: BackgroundTasks, key: Key = Depends(get_existing_key), db: Session = Depends(get_db)):
+    notice_service.access_added(tasks, db, key, "export")
     aliases = []
     for alias in list_aliases(db, key):
         aliases.append({

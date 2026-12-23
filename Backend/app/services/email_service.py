@@ -564,3 +564,69 @@ def send_key_rotated(to_email: str, rotated_at: datetime) -> None:
         "If you renewed the key yourself, check your inboxes in the settings, then turn the catch-all back on if you used it.\n\n"
         "If this was not you, someone who knew your key has replaced it: write to support@veilix.fr from this address right away.",
     ))
+
+
+ALIASES_MOVED_SUBJECT = "Vos alias Veilix changent de boîte / Your Veilix aliases moved to another inbox"
+
+
+def send_aliases_moved(to_email: str, moved_at: datetime, source: str, target: str, count: int, undo_url: str | None = None) -> None:
+    french = f"{count} alias de votre compte Veilix ont été déplacés" if count > 1 else "Un alias de votre compte Veilix a été déplacé"
+    english = f"{count} aliases of your Veilix account were moved" if count > 1 else "One alias of your Veilix account was moved"
+    undo_fr = f"Pour annuler et tout remettre dans la boîte {source}, ouvrez ce lien, valable 7 jours :\n{undo_url}\n\n" if undo_url else ""
+    undo_en = f"To undo this and move everything back to the inbox {source}, open this link, valid for 7 days:\n{undo_url}\n\n" if undo_url else ""
+    _send_text(to_email, ALIASES_MOVED_SUBJECT, _bilingual(
+        f"{french} le {date_fr(moved_at)}, de la boîte {source} vers la boîte {target}. Leurs prochains e-mails arriveront dans cette dernière.\n\n"
+        "D'autres alias déplacés entre ces deux boîtes dans les 24 heures ne donneront pas de nouvel avis.\n\n"
+        "Si c'est bien vous, vous n'avez rien à faire.\n\n"
+        f"{undo_fr}"
+        "Si ce n'est pas vous, une autre personne connaît votre clé : renouvelez-la aussitôt dans Paramètres, Sécurité et accès, "
+        "puis retirez la boîte inconnue dans Paramètres, Boîtes de réception.\n\n"
+        "Si votre clé ne fonctionne plus, écrivez sans attendre à support@veilix.fr depuis cette adresse.",
+        f"{english} on {date_en(moved_at)}, from the inbox {source} to the inbox {target}. Their next emails will arrive in the latter.\n\n"
+        "Other aliases moved between these two inboxes within 24 hours will not trigger another notice.\n\n"
+        "If this was you, there is nothing to do.\n\n"
+        f"{undo_en}"
+        "If this was not you, someone else knows your key: renew it right away in Settings, Security and access, "
+        "then remove the unknown inbox in Settings, Inboxes.\n\n"
+        "If your key no longer works, write to support@veilix.fr from this address right away.",
+    ))
+
+
+MOVE_UNDONE_SUBJECT = "Déplacement d'alias annulé / Alias move undone"
+
+
+def send_move_undone(to_email: str, undone_at: datetime, destination: str, count: int) -> None:
+    french = f"{count} alias de votre compte Veilix sont revenus" if count > 1 else "Un alias de votre compte Veilix est revenu"
+    english = f"{count} aliases of your Veilix account are back" if count > 1 else "One alias of your Veilix account is back"
+    _send_text(to_email, MOVE_UNDONE_SUBJECT, _bilingual(
+        f"{french} dans la boîte {destination} le {date_fr(undone_at)} : leur déplacement a été annulé depuis le lien reçu par e-mail.\n\n"
+        "Si vous aviez déplacé ces alias vous-même et que vous n'avez rien annulé, une autre personne lit la boîte qui a reçu ce lien : "
+        "sécurisez-la, puis écrivez à support@veilix.fr.",
+        f"{english} in the inbox {destination} since {date_en(undone_at)}: their move was undone from the link received by email.\n\n"
+        "If you had moved these aliases yourself and did not undo anything, someone else reads the inbox that received this link: "
+        "secure it, then write to support@veilix.fr.",
+    ))
+
+
+ACCESS_ADDED = {
+    "passkey": ("Une passkey a été ajoutée à votre compte Veilix", "A passkey was added to your Veilix account"),
+    "file": ("Un fichier de récupération a été créé pour votre compte Veilix", "A recovery file was created for your Veilix account"),
+    "api": ("Une clé d'API a été créée pour votre compte Veilix", "An API key was created for your Veilix account"),
+    "export": ("Les données de votre compte Veilix ont été exportées", "The data of your Veilix account was exported"),
+}
+
+
+def send_access_added(to_email: str, added_at: datetime, kind: str) -> None:
+    french, english = ACCESS_ADDED[kind]
+    _send_text(to_email, f"{french} / {english}", _bilingual(
+        f"{french} le {date_fr(added_at)}.\n\n"
+        "Si c'est bien vous, vous n'avez rien à faire.\n\n"
+        "Si ce n'est pas vous, une autre personne connaît votre clé. Connectez-vous et renouvelez-la dans Paramètres, Sécurité et accès : "
+        "les passkeys, les fichiers de récupération et les clés d'API seront supprimés en même temps.\n\n"
+        "Si votre clé ne fonctionne plus, écrivez sans attendre à support@veilix.fr depuis cette adresse.",
+        f"{english} on {date_en(added_at)}.\n\n"
+        "If this was you, there is nothing to do.\n\n"
+        "If this was not you, someone else knows your key. Log in and renew it in Settings, Security and access: "
+        "passkeys, recovery files and API keys will be deleted at the same time.\n\n"
+        "If your key no longer works, write to support@veilix.fr from this address right away.",
+    ))

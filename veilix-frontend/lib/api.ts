@@ -206,7 +206,7 @@ export async function exportAccount(): Promise<unknown> {
   return jsonOrThrow(await fetchWithAuth('/account/export'), "Export impossible")
 }
 
-export type EmailAction = { kind: 'off' | 'block'; alias_email: string; sender: string | null; done: boolean }
+export type EmailAction = { kind: 'off' | 'block' | 'undo'; alias_email: string; sender: string | null; done: boolean; count?: number; destination?: string }
 
 async function emailAction(path: 'preview' | 'apply', token: string): Promise<EmailAction> {
   const res = await fetch(`${API_URL}/action/${path}`, {

@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from sqlalchemy.orm import Session
 from app.db.session import get_db
 from app.core.encryption import hash_email
@@ -13,7 +13,7 @@ from app.plans import destination_limit, get_effective_plan
 from app.schemas.alias import AliasResponse, BlockedSenderResponse, BlockSenderRequest, CreateAliasRequest, MoveAliasRequest, UpdateAliasRequest
 from app.services.alias_service import create_alias, get_alias, list_aliases, disable_alias, enable_alias, delete_alias
 from app.services.destination_service import default_destination, destination_by_id, is_verified, move_alias, request_confirmation, resolve_id, set_default
-from app.services import leak_service, sender_block_service
+from app.services import leak_service, notice_service, sender_block_service
 from app.services.key_service import lock_account
 
 router = APIRouter(tags=["Alias"])
@@ -129,10 +129,16 @@ def update(alias_id: int, body: UpdateAliasRequest, key_id: int = Depends(get_cu
     return _to_response(alias, masked=via_token)
 
 @router.patch("/alias/{alias_id}/destination", response_model=AliasResponse, dependencies=[Depends(require_key_header)])
-def move(alias_id: int, body: MoveAliasRequest, key: Key = Depends(get_current_key), key_id_str: str = Depends(get_current_key_id_str), db: Session = Depends(get_db)):
+def move(alias_id: int, body: MoveAliasRequest, tasks: BackgroundTasks, key: Key = Depends(get_current_key), key_id_str: str = Depends(get_current_key_id_str), db: Session = Depends(get_db)):
     enforce_daily_limit(key_id_str)
     limit = destination_limit(get_effective_plan(key.key_id, key.plan, key.is_admin))
-    return _to_response(move_alias(db, key.id, alias_id, resolve_id(db, key.id, body.destination_id), limit))
+    source = _to_response(get_alias(db, key.id, alias_id)).destination_email
+    addresses = notice_service.recipients(db, key)
+    alias, record = move_alias(db, key.id, alias_id, resolve_id(db, key.id, body.destination_id), limit)
+    moved = _to_response(alias)
+    if record:
+        notice_service.aliases_moved(tasks, db, key, addresses, record, source, moved.destination_email, 1)
+    return moved
 
 @router.delete("/alias/{alias_id}")
 def remove(alias_id: int, key_id: int = Depends(get_current_key_id), key_id_str: str = Depends(get_current_key_id_str), via_token: bool = Depends(is_token_request), db: Session = Depends(get_db)):

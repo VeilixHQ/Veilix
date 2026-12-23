@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, Response
 from sqlalchemy.orm import Session
 
 from app.core.rate_limit import ip_limit
@@ -7,7 +7,7 @@ from app.db.session import get_db
 from app.models.key import Key
 from app.routes.beta import get_existing_key
 from app.schemas.recovery import ChallengeResponse, RecoveryCreate, RecoveryResponse, UnlockRequest, UnlockResponse
-from app.services import recovery_service
+from app.services import notice_service, recovery_service
 
 router = APIRouter(tags=["Recovery"])
 
@@ -22,8 +22,10 @@ def list_methods(key: Key = Depends(get_existing_key), db: Session = Depends(get
 
 
 @router.post("/recovery", response_model=RecoveryResponse, status_code=201, dependencies=[Depends(require_key_header), Depends(ip_limit("recovery-add", 20, 3600))])
-def add_method(body: RecoveryCreate, key: Key = Depends(get_current_key), db: Session = Depends(get_db)):
-    return _response(recovery_service.add_method(db, key, body))
+def add_method(body: RecoveryCreate, tasks: BackgroundTasks, key: Key = Depends(get_current_key), db: Session = Depends(get_db)):
+    record = recovery_service.add_method(db, key, body)
+    notice_service.access_added(tasks, db, key, record.kind)
+    return _response(record)
 
 
 @router.delete("/recovery/{method_id}", status_code=204, dependencies=[Depends(require_key_header), Depends(ip_limit("recovery-remove", 30, 3600))])

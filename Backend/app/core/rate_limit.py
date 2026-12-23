@@ -34,6 +34,7 @@ ACCOUNT_SCOPES = {
     "forward-limit-notice": "key",
     "token-destination": "key",
     "protection": "key",
+    "account-notice": "key",
     "dest-confirm-key": "key",
     "catch-all-sender-day": "domain",
     "catch-all-domain-day": "domain",

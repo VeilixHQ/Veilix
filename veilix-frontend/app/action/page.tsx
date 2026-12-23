@@ -46,6 +46,11 @@ const TEXTS = {
     disableText: (alias: string) => <><Addr>{alias}</Addr> ne transférera plus aucun e-mail. Vous pourrez le réactiver depuis votre tableau de bord.</>,
     blockAction: 'Bloquer cet expéditeur',
     disableAction: 'Désactiver l’alias',
+    undoTitle: 'Annuler le déplacement\u00a0?',
+    undoText: (count: number, mailbox: string) => <>{count > 1 ? `${count} alias reviendront` : 'Un alias reviendra'} dans la boîte <Addr>{mailbox}</Addr>. Si vous n’êtes pas à l’origine du déplacement, renouvelez ensuite votre clé dans Paramètres, Sécurité et accès.</>,
+    undoneTitle: 'Déplacement annulé',
+    undoneText: (mailbox: string) => <>Les alias sont de retour dans la boîte <Addr>{mailbox}</Addr>. Si vous n’étiez pas à l’origine du déplacement, une autre personne connaît votre clé\u00a0: renouvelez-la dans Paramètres, Sécurité et accès, puis retirez la boîte inconnue.</>,
+    undoAction: 'Annuler le déplacement',
     dashboard: 'Ouvrir mon tableau de bord',
   },
   en: {
@@ -65,6 +70,11 @@ const TEXTS = {
     disableText: (alias: string) => <><Addr>{alias}</Addr> will no longer forward any email. You can re-enable it from your dashboard.</>,
     blockAction: 'Block this sender',
     disableAction: 'Disable the alias',
+    undoTitle: 'Undo the move?',
+    undoText: (count: number, mailbox: string) => <>{count > 1 ? `${count} aliases` : 'One alias'} will go back to the inbox <Addr>{mailbox}</Addr>. If you did not make this move, renew your key afterwards in Settings, Security and access.</>,
+    undoneTitle: 'Move undone',
+    undoneText: (mailbox: string) => <>The aliases are back in the inbox <Addr>{mailbox}</Addr>. If you did not make this move, someone else knows your key: renew it in Settings, Security and access, then remove the unknown inbox.</>,
+    undoAction: 'Undo the move',
     dashboard: 'Open my dashboard',
   },
 }
@@ -108,6 +118,7 @@ export default function EmailActionPage() {
   const missing = token === '' && !preview && !error
   const loading = token === null || (!missing && !preview && !error)
   const block = preview?.kind === 'block'
+  const undo = preview?.kind === 'undo'
 
   let title = text.loading
   let body: React.ReactNode = null
@@ -118,11 +129,11 @@ export default function EmailActionPage() {
     title = text.errorTitle
     body = error
   } else if (preview && done) {
-    title = block ? text.blockedTitle : text.offTitle
-    body = block ? text.blockedText(preview.sender || '', preview.alias_email) : text.offText(preview.alias_email)
+    title = undo ? text.undoneTitle : block ? text.blockedTitle : text.offTitle
+    body = undo ? text.undoneText(preview.destination || '') : block ? text.blockedText(preview.sender || '', preview.alias_email) : text.offText(preview.alias_email)
   } else if (preview) {
-    title = block ? text.blockTitle : text.disableTitle
-    body = block ? text.blockText(preview.sender || '', preview.alias_email) : text.disableText(preview.alias_email)
+    title = undo ? text.undoTitle : block ? text.blockTitle : text.disableTitle
+    body = undo ? text.undoText(preview.count || 1, preview.destination || '') : block ? text.blockText(preview.sender || '', preview.alias_email) : text.disableText(preview.alias_email)
   }
 
   return (
@@ -132,7 +143,7 @@ export default function EmailActionPage() {
         title={title}
         actions={
           !loading && !error && !missing && !done
-            ? <Button variant={block ? 'danger-solid' : 'primary'} size="lg" action={block ? 'block' : 'confirm'} loading={applying} onClick={apply}>{block ? text.blockAction : text.disableAction}</Button>
+            ? <Button variant={block ? 'danger-solid' : 'primary'} size="lg" action={block ? 'block' : 'confirm'} loading={applying} onClick={apply}>{undo ? text.undoAction : block ? text.blockAction : text.disableAction}</Button>
             : (done || error || missing)
               ? <ButtonLink href="/dashboard" size="lg">{text.dashboard}</ButtonLink>
               : null

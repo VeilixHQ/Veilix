@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Optional
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, BackgroundTasks, Depends
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy.orm import Session
 
@@ -11,7 +11,7 @@ from app.db.session import get_db
 from app.models.key import Key
 from app.plans import destination_limit, get_effective_plan
 from app.schemas.destination import ConfirmDestinationRequest, ConfirmDestinationResponse
-from app.services import destination_service
+from app.services import destination_service, notice_service
 from app.services.destination_service import confirm_destination
 
 router = APIRouter(tags=["Destination"])
@@ -61,10 +61,14 @@ def make_default(destination_id: str, key: Key = Depends(get_current_key), key_i
 
 
 @router.post("/destinations/{destination_id}/move", response_model=list[DestinationResponse], dependencies=[Depends(require_key_header)])
-def move(destination_id: str, body: MoveAliasesRequest, key: Key = Depends(get_current_key), key_id_str: str = Depends(get_current_key_id_str), db: Session = Depends(get_db)):
+def move(destination_id: str, body: MoveAliasesRequest, tasks: BackgroundTasks, key: Key = Depends(get_current_key), key_id_str: str = Depends(get_current_key_id_str), db: Session = Depends(get_db)):
     enforce_daily_limit(key_id_str)
-    source = destination_service.resolve_id(db, key.id, destination_id)
-    destination_service.move_all(db, key.id, source, destination_service.resolve_id(db, key.id, body.to))
+    source = destination_service.destination_by_id(db, key.id, destination_id)
+    target = destination_service.destination_by_id(db, key.id, body.to)
+    addresses = notice_service.recipients(db, key)
+    moved, record = destination_service.move_all(db, key.id, destination_service.resolve_id(db, key.id, destination_id), destination_service.resolve_id(db, key.id, body.to))
+    if record:
+        notice_service.aliases_moved(tasks, db, key, addresses, record, source, target, moved)
     return list_all(key, db)
 
 

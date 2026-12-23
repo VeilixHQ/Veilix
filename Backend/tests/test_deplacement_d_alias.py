@@ -39,7 +39,7 @@ def test_deplacer_un_seul_alias(client, compte, emails):
     assert reponse.status_code == 200 and reponse.json()["destination_email"] == NOUVELLE and reponse.json()["label"] == "n0"
     recevoir(client, premier["alias_email"])
     recevoir(client, second["alias_email"])
-    assert [e["to"] for e in emails] == [NOUVELLE, ANCIENNE]
+    assert [e["to"] for e in emails if e["subject"] == "Facture de novembre"] == [NOUVELLE, ANCIENNE]
     assert {adresse: b["aliases"] for adresse, b in _boites(client, compte["cle"]).items()} == {ANCIENNE: 2, NOUVELLE: 1}
 
 
@@ -53,7 +53,7 @@ def test_deplacer_tous_les_alias_puis_retirer_la_boite(client, compte, emails):
     assert {a["destination_email"] for a in alias} == {NOUVELLE}
     assert sorted(a["status"] for a in alias) == ["active", "active", "disabled"]
     recevoir(client, compte["alias"][0]["alias_email"])
-    assert [e["to"] for e in emails] == [NOUVELLE]
+    assert [e["to"] for e in emails if e["subject"] == "Facture de novembre"] == [NOUVELLE]
 
 
 def test_les_liens_deja_envoyes_a_l_ancienne_boite_ne_valent_plus(client, compte, db):

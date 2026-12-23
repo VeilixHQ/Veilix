@@ -99,8 +99,8 @@ def _evict_previous_holder(db: Session, key_id: int) -> int:
     )
 
 
-def limit_rotations(key: Key) -> None:
-    rate_limit.hit("key-rotate-account", str(key.id), ROTATIONS_PER_DAY, 24 * 3600, "Trop de renouvellements. Réessayez demain.")
+def reserve_rotation(key: Key):
+    return rate_limit.reserve_or_refuse("key-rotate-account", str(key.id), ROTATIONS_PER_DAY, 24 * 3600, "Trop de renouvellements. Réessayez demain.")
 
 
 def rotation_notice_recipients(db: Session, key: Key) -> list[str]:
