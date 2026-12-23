@@ -24,6 +24,11 @@ LIMITES="$SORTIE/limites.txt"
 VENV="$SORTIE/venv"
 mkdir -p "$OUTILS"
 : > "$LIMITES"
+supprimer_historique() {
+  rm -f "$OUTILS/historique.patch"
+}
+supprimer_historique
+trap supprimer_historique EXIT
 export PATH="$VENV/bin:$PATH"
 cd "$RACINE" || exit 1
 
@@ -151,7 +156,7 @@ for r in hist["results"].get("historique.patch", []):
 (o / "secrets-historique-disparus.json").write_text(json.dumps(list(uniques.values()), indent=2, ensure_ascii=False))
 print(f"Secrets présents dans l'historique mais plus dans l'arbre : {len(uniques)}")
 PY
-  rm -f "$OUTILS/historique.patch"
+  supprimer_historique
 else
   limite "detect-secrets : installation impossible, secrets non recherchés par outil."
 fi

@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -81,6 +81,80 @@ test('les fichiers ignorés par git sont retirés de la copie du site', () => {
     assert.equal(existsSync(join(d, 'veilix-frontend/tsconfig.tsbuildinfo')), false)
     assert.equal(existsSync(join(d, 'veilix-frontend/app/nouvelle.tsx')), true)
     assert.equal(existsSync(join(d, 'veilix-frontend/app/page.tsx')), true)
+  } finally {
+    rmSync(d, { recursive: true, force: true })
+  }
+})
+
+test('le titre et le corps de la demande ne reprennent jamais le résumé de l’agent', () => {
+  const d = dossier()
+  try {
+    const git = (...args) => execFileSync('git', args, { cwd: d, stdio: 'pipe' })
+    git('init', '-q')
+    writeFileSync(join(d, '.gitignore'), '.agent-seo/\n')
+    git('add', '-A')
+    git('-c', 'user.name=test', '-c', 'user.email=test@example.invalid', 'commit', '-qm', 'depart')
+    mkdirSync(join(d, '.agent-seo'))
+    mkdirSync(join(d, 'veilix-frontend/app/guide'), { recursive: true })
+    writeFileSync(join(d, '.agent-seo/summary.md'), 'SEO : organique 412\n- viser les comptes pros\n')
+    writeFileSync(join(d, 'veilix-frontend/app/guide/page.tsx'), 'export const x = 1\n')
+    writeFileSync(join(d, 'veilix-frontend/app/@quelquun `x`.txt'), 'x\n')
+    git('add', '-A')
+    const { code, erreurs } = bash('composer_demande .agent-seo', d)
+    assert.equal(code, 0, erreurs)
+    assert.equal(readFileSync(join(d, '.agent-seo/title'), 'utf8'), 'SEO : améliorations du référencement')
+    assert.equal(readFileSync(join(d, '.agent-seo/body'), 'utf8'), 'Fichiers modifiés :\n- nom de fichier non affiché\n- `veilix-frontend/app/guide/page.tsx`\n')
+  } finally {
+    rmSync(d, { recursive: true, force: true })
+  }
+})
+
+test('la sortie d’un outil ne va que dans le fichier de détail', () => {
+  const d = dossier()
+  try {
+    const { code, sortie, erreurs } = bash('DETAIL="$1"; discret bash -c "echo organique-412; echo inscriptions-87 >&2; exit 3"', d, join(d, 'detail.log'))
+    assert.equal(code, 1)
+    assert.doesNotMatch(sortie + erreurs, /412|87/)
+    assert.match(sortie, /détail non affiché/)
+    assert.match(readFileSync(join(d, 'detail.log'), 'utf8'), /organique-412\ninscriptions-87/)
+  } finally {
+    rmSync(d, { recursive: true, force: true })
+  }
+})
+
+test('un contrôle qui s’arrête sans conclure est annoncé', () => {
+  const d = dossier()
+  try {
+    const coupe = bash('conclure "^FINI" bash -c "echo debut; exit 7"', d)
+    assert.equal(coupe.code, 7)
+    assert.match(coupe.sortie, /debut\nContrôle interrompu, code 7/)
+    const muet = bash('conclure "^FINI" bash -c "echo debut"', d)
+    assert.equal(muet.code, 1)
+    assert.match(muet.sortie, /Contrôle interrompu, code 0/)
+    const complet = bash('conclure "^FINI" bash -c "echo FINI; exit 1"', d)
+    assert.equal(complet.code, 1)
+    assert.doesNotMatch(complet.sortie, /interrompu/)
+  } finally {
+    rmSync(d, { recursive: true, force: true })
+  }
+})
+
+test('un échec d’outil montre les codes et les lignes, jamais le texte du code', () => {
+  const d = dossier()
+  try {
+    writeFileSync(join(d, 'sortie.txt'), [
+      "app/organique-412/page.tsx(12,5): error TS2322: Type '\"viser-pros\"' is not assignable",
+      '  14:7   error  organique 412 is assigned  @typescript-eslint/no-unused-vars',
+      '  15:1   error  viser les pros  react/organique-412',
+      "  16:1   error  Definition for rule 'react/viser-pros' not found  react/viser-pros",
+      '  17:3   error  Parsing error: Unexpected token viser',
+    ].join('\n'))
+    const { code, sortie } = bash('DETAIL="$1"; discret bash -c "cat sortie.txt; exit 1"', d, join(d, 'detail.log'))
+    assert.equal(code, 1)
+    assert.match(sortie, /ligne 12, TS2322/)
+    assert.match(sortie, /ligne 14, @typescript-eslint\/no-unused-vars/)
+    assert.match(sortie, /ligne 17, erreur de syntaxe/)
+    assert.doesNotMatch(sortie, /412|viser|organique/)
   } finally {
     rmSync(d, { recursive: true, force: true })
   }
