@@ -630,7 +630,7 @@ def _reply(db: Session, token: str, sender: str, message: InboundMessage) -> dic
     ))
 
     reply_address = normalize_address(message.recipient)
-    scrubber = privacy.Scrubber({owner: alias.alias_email, reply_address: correspondent}, protected=(owner,))
+    scrubber = privacy.Scrubber({owner: alias.alias_email, reply_address: correspondent}, protected=(owner,), owner=alias.key_id)
     data = {
         "from": alias.alias_email,
         "to": correspondent,
@@ -643,7 +643,11 @@ def _reply(db: Session, token: str, sender: str, message: InboundMessage) -> dic
     budget = privacy.message_budget()
     oversized = _oversized(message.attachments)
     for index, item in enumerate([] if oversized else message.attachments[:MAX_ATTACHMENTS], start=1):
-        cleaned, verdict = scrubber.screen(item, index, budget)
+        try:
+            cleaned, verdict = scrubber.screen(item, index, budget)
+        except privacy.Busy:
+            logger.info("Réponse différée : inspections de pièces jointes en cours.")
+            raise Deferred()
         if cleaned is not None:
             attachments.append(cleaned)
             continue

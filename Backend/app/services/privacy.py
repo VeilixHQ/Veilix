@@ -8,6 +8,7 @@ import logging
 import re
 import tarfile
 import threading
+import time
 import zipfile
 import zlib
 from email import message_from_bytes, policy as email_policy
@@ -34,7 +35,17 @@ PDF_HEADER_WINDOW = 1024
 ZIP_END_MAGIC = b"PK\x05\x06"
 ZIP_END_WINDOW = 65557
 MAX_ARCHIVE_ENTRIES = 2000
-INSPECTIONS = threading.BoundedSemaphore(2)
+LIGHT_INSPECTED_BYTES = 2 * 1024 * 1024
+LIGHT_MAPPED_CODES = 50_000
+LIGHT_INSPECTIONS = threading.BoundedSemaphore(8)
+HEAVY_INSPECTIONS = 2
+HEAVY_INSPECTIONS_PER_OWNER = 1
+INSPECTION_WAIT_SECONDS = 45
+CARD_TYPES = ("text/vcard", "text/x-vcard", "text/directory")
+CARD_EXTENSIONS = (".vcf",)
+COMMENT_DEPTH = 4
+UNFOLD_WINDOW = 1024 * 1024
+UNFOLD_OVERLAP = 4096
 ZIP_MAGIC = b"PK\x03\x04"
 PDF_MAGIC = b"%PDF"
 COMPRESSED_FORMATS = (
@@ -97,6 +108,10 @@ ZLIB_PROBE_OUTPUT = 1024
 TAR_MAGIC_OFFSET = 257
 TAR_MAGIC = b"ustar"
 _FOLDING = re.compile(rb"\r?\n[ \t]")
+_ANY_FOLDING = re.compile(rb"(?:\r\n|\n|\r)[ \t]")
+_SOFT_BREAK = re.compile(rb"=[ \t]*+(?:\r\n|\n|\r)(?:[ \t](?=[^\r\n]))?")
+_HEADER_COMMENT = re.compile(r"\([^()]*+\)")
+_HEADER_FILLING = re.compile(r"[\s\"\\]++")
 _BLOCK_END = re.compile(r"(?i)<br\s*+/?>|</(p|div|li|tr|h[1-6]|blockquote)>")
 _QUOTED_VALUE = re.compile(r"[ \t\r\n\f]*+[\"']")
 _CHARREF_ZEROS = re.compile(r"&#(?:([xX])0++(?=[0-9a-fA-F])|0++(?=[0-9]))")
@@ -117,6 +132,37 @@ _ENCODED_RUN = re.compile(rb"[A-Za-z0-9+/_-]{16,}+=*+(?:" + _ENCODED_BREAK + rb"
 _ENCODED_SEPARATOR = re.compile(_ENCODED_BREAK)
 _ENCODED_PADDING = re.compile(rb"=+")
 _URL_SAFE_ALPHABET = bytes.maketrans(b"-_", b"+/")
+
+
+class Busy(Exception):
+    pass
+
+
+class _HeavyGate:
+    def __init__(self) -> None:
+        self._changed = threading.Condition()
+        self._running: list = []
+
+    def _free(self, owner) -> bool:
+        return len(self._running) < HEAVY_INSPECTIONS and (owner is None or self._running.count(owner) < HEAVY_INSPECTIONS_PER_OWNER)
+
+    def enter(self, owner) -> None:
+        deadline = time.monotonic() + INSPECTION_WAIT_SECONDS
+        with self._changed:
+            while not self._free(owner):
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise Busy()
+                self._changed.wait(remaining)
+            self._running.append(owner)
+
+    def leave(self, owner) -> None:
+        with self._changed:
+            self._running.remove(owner)
+            self._changed.notify_all()
+
+
+HEAVY = _HeavyGate()
 
 
 class _TooLarge(Exception):
@@ -299,6 +345,27 @@ def _plain_header(value: str) -> str:
     return _ENCODED_WORD.sub(_header_word, joined)
 
 
+def _header_views(value: str) -> tuple[str, ...]:
+    plain = _plain_header(value)
+    bare = plain
+    for _ in range(COMMENT_DEPTH):
+        reduced = _HEADER_COMMENT.sub("", bare)
+        if reduced == bare:
+            break
+        bare = reduced
+    return plain, _HEADER_FILLING.sub("", plain), _HEADER_FILLING.sub("", bare)
+
+
+def _unfolded(value: bytes):
+    for start in range(0, len(value), UNFOLD_WINDOW):
+        window = value[max(0, start - UNFOLD_OVERLAP):start + UNFOLD_WINDOW]
+        text = window.replace(b"\x00", b"") if b"\x00" in window[:4096] else window
+        if _ANY_FOLDING.search(text):
+            yield _ANY_FOLDING.sub(b"", text)
+        if b"=" in text and _SOFT_BREAK.search(text):
+            yield binascii.a2b_qp(_ANY_FOLDING.sub(b"", _SOFT_BREAK.sub(b"", text)))
+
+
 def _header_word(match: re.Match) -> str:
     charset, kind, content = match.group(1), match.group(2).lower(), match.group(3)
     try:
@@ -379,6 +446,11 @@ def is_text_like(filename: str, content_type: str) -> bool:
 def is_calendar(filename: str, content_type: str) -> bool:
     kind = (content_type or "").split(";")[0].strip().lower()
     return kind in ("text/calendar", "application/ics") or (filename or "").lower().endswith(CALENDAR_EXTENSIONS)
+
+
+def is_card(filename: str, content_type: str) -> bool:
+    kind = (content_type or "").split(";")[0].strip().lower()
+    return kind in CARD_TYPES or (filename or "").lower().endswith(CARD_EXTENSIONS)
 
 
 def is_office(filename: str, content: bytes) -> bool:
@@ -548,7 +620,8 @@ def neutral_content_ids(html: str) -> str:
 
 
 class Scrubber:
-    def __init__(self, replacements: dict[str, str], protected: tuple[str, ...] | None = None):
+    def __init__(self, replacements: dict[str, str], protected: tuple[str, ...] | None = None, owner=None):
+        self._owner = owner
         self._replacements = {form: target for source, target in replacements.items() if source for form in _address_forms(source.lower())}
         guarded = self._replacements if protected is None else [form for address in protected if address for form in _address_forms(address.lower())]
         self._guarded = list(dict.fromkeys(guarded))
@@ -624,7 +697,7 @@ class Scrubber:
         budget[0] -= len(value)
         if budget[0] < 0:
             raise _TooLarge()
-        if self._found_bytes(value):
+        if self._found_bytes(value) or any(self._found_bytes(view) for view in _unfolded(value)):
             return True
         if _opaque(value, whole):
             raise _Opaque()
@@ -817,7 +890,7 @@ class Scrubber:
             raise _TooLarge()
         try:
             parsed = message_from_bytes(value, policy=email_policy.default)
-            headers = [_plain_header(value) for _, value in parsed.raw_items()]
+            headers = [view for _, value in parsed.raw_items() for view in _header_views(value)]
         except Exception:
             return None
         if any(self._found_text(header) for header in headers):
@@ -839,15 +912,39 @@ class Scrubber:
                 return True
         return delegated
 
+    def _assess_light(self, value: bytes, allowance: int) -> tuple[str | None, int] | None:
+        if len(value) > LIGHT_INSPECTED_BYTES or allowance < LIGHT_INSPECTED_BYTES:
+            return None
+        local = [LIGHT_INSPECTED_BYTES]
+        self._mapped = [LIGHT_MAPPED_CODES]
+        with LIGHT_INSPECTIONS:
+            try:
+                verdict = REVEALS if self._inspect(value, local) else None
+            except _Opaque:
+                verdict = UNVERIFIABLE
+            except (_TooLarge, pdf_text.TooMuchText):
+                return None
+        return verdict, LIGHT_INSPECTED_BYTES - max(local[0], 0)
+
     def assess(self, value: bytes, budget: list[int] | None = None) -> str | None:
         if not self._guarded or not value:
             return None
         allowance = MAX_INSPECTED_BYTES if budget is None else min(MAX_INSPECTED_BYTES, max(budget[0], 0))
         local = [allowance]
-        self._mapped = [pdf_text.MAX_MAPPED_CODES]
         try:
-            with INSPECTIONS:
+            light = self._assess_light(value, allowance)
+            if light is not None:
+                verdict, spent = light
+                local[0] = allowance - spent
+                return verdict
+            HEAVY.enter(self._owner)
+            try:
+                self._mapped = [pdf_text.MAX_MAPPED_CODES]
                 return REVEALS if self._inspect(value, local) else None
+            finally:
+                HEAVY.leave(self._owner)
+        except Busy:
+            raise
         except (_TooLarge, pdf_text.TooMuchText):
             local[0] = 0
             return UNVERIFIABLE
@@ -894,6 +991,10 @@ class Scrubber:
             return False
         return self._found_markup(content.decode("utf-8", "replace"))
 
+    def _readable_card(self, content: bytes) -> bytes:
+        unfolded = _FOLDING.sub(b"", content)
+        return unfolded if len(unfolded) < len(content) and self._found_bytes(unfolded) and not self._found_bytes(content) else content
+
     def screen(self, item: tuple[str, bytes, str], index: int, budget: list[int] | None = None) -> tuple[tuple[str, bytes, str] | None, str | None]:
         filename, content, content_type = item
         name = safe_filename(self.text(filename), mime_service.fallback_name(index, content_type))
@@ -901,6 +1002,8 @@ class Scrubber:
             return None, SIGNATURE
         if is_calendar(filename, content_type):
             content = _FOLDING.sub(b"", content)
+        elif is_card(filename, content_type):
+            content = self._readable_card(content)
         if is_text_like(filename, content_type):
             content = self.content(content)
         elif is_office(filename, content):
