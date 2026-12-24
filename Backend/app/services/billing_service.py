@@ -45,6 +45,8 @@ REFUND_EVENTS = ("refund.failed",)
 WITHDRAWAL_MARK = "veilix_retractation"
 HANDED_TO_SUPPORT = "support"
 PACK_UNTIL_MARK = "veilix_pack_until"
+SUSPENSION_MARK = "veilix_suspension"
+RELATED_CUSTOMERS_MAX = 20
 CONTRACT_NOTICE = "contract"
 CANCELLATION_NOTICE = "cancellation"
 RENEWAL_NOTICE = "renewal"
@@ -228,10 +230,19 @@ def status_after_suspension(db: Session, key: Key, now: datetime | None = None) 
     return "pending_payment"
 
 
+def _invoice_footer() -> str:
+    from app.services.contract_service import seller
+
+    owner = seller()
+    if owner is None:
+        return config.INVOICE_FOOTER
+    return f"{owner.name}, {owner.address}. SIRET {owner.siret}, RCS {owner.rcs}. {config.INVOICE_FOOTER}"
+
+
 def _customer(db: Session, key: Key) -> str:
     if key.stripe_customer_id:
         return key.stripe_customer_id
-    details = {"metadata[veilix_key]": str(key.id), "invoice_settings[footer]": config.INVOICE_FOOTER}
+    details = {"metadata[veilix_key]": str(key.id), "invoice_settings[footer]": _invoice_footer()}
     account = hashlib.sha256(f"veilix-customer:{key.id}:{key.key_id}".encode()).hexdigest()[:32]
     customer = _request("POST", "customers", details, idempotency=f"veilix-customer-{account}")
     key.stripe_customer_id = customer["id"]
@@ -421,6 +432,10 @@ def _stop_collection(subscription_id: str) -> None:
             _request("POST", f"{path}/void")
 
 
+def cancel_at_period_end(subscription_id: str) -> dict:
+    return _request("POST", f"subscriptions/{subscription_id}", {"cancel_at_period_end": "true"})
+
+
 def _cancel(subscription_id: str) -> None:
     path = f"subscriptions/{subscription_id}"
     subscription = _request("GET", path, missing_ok=True)
@@ -555,8 +570,34 @@ def erase_customer(key: Key) -> None:
     _request("DELETE", f"customers/{customer}", missing_ok=True)
 
 
+def _quoted(value: str) -> str:
+    return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def customers_by_email(address: str) -> list[str]:
+    found = _list("customers/search", query=f"email:{_quoted(address)}")
+    return [item["id"] for item in found if str(item.get("email") or "").lower() == address.lower()]
+
+
+def _related_customers(customer: str) -> set[str]:
+    details = _request("GET", f"customers/{customer}", missing_ok=True) or {}
+    charges = _list("charges", customer=customer)
+    cards = {((charge.get("payment_method_details") or {}).get("card") or {}).get("fingerprint") for charge in charges} - {None}
+    found = {customer}
+    if details.get("email"):
+        found.update(customers_by_email(details["email"]))
+    for card in cards:
+        found.update(_identifier(charge.get("customer")) for charge in _list("charges/search", query=f"payment_method_details.card.fingerprint:{_quoted(card)}"))
+    return found - {None}
+
+
 def withdrawn_before(customer: str | None, subscription_id: str) -> bool:
-    listed = _list("subscriptions", customer=customer, status="all") if customer else []
+    if not customer:
+        return False
+    related = _related_customers(customer)
+    if len(related) > RELATED_CUSTOMERS_MAX:
+        return True
+    listed = (item for known in sorted(related) for item in _list("subscriptions", customer=known, status="all"))
     return any(item["id"] != subscription_id and (item.get("metadata") or {}).get(WITHDRAWAL_MARK) for item in listed)
 
 
@@ -920,6 +961,25 @@ def apply_subscription(db: Session, key: Key, subscription: dict) -> None:
     db.commit()
 
 
+def align_collection(key: Key, subscription: dict) -> bool:
+    paused = bool((subscription.get("metadata") or {}).get(SUSPENSION_MARK))
+    suspended = key.status == "suspended"
+    if paused == suspended or subscription.get("status") in ENDED_STATUSES + NEVER_PAID_STATUSES:
+        return False
+    if suspended:
+        _stop_collection(subscription["id"])
+    change = {"pause_collection[behavior]": "void"} if suspended else {"pause_collection": ""}
+    _request("POST", f"subscriptions/{subscription['id']}", {**change, f"metadata[{SUSPENSION_MARK}]": "1" if suspended else ""})
+    return True
+
+
+def resume_collection(key: Key) -> None:
+    found = subscription(key.stripe_subscription_id) if key.stripe_subscription_id and configured() else None
+    if found is not None:
+        align_collection(key, found)
+        rate_limit.forget("billing-paused", str(key.id))
+
+
 def _refresh_subscription(db: Session, key: Key, subscription_id: str) -> str:
     key = _lock(db, key.id)
     if key is None:
@@ -928,7 +988,21 @@ def _refresh_subscription(db: Session, key: Key, subscription_id: str) -> str:
     if key.stripe_subscription_id not in (None, subscription_id) and found.get("status") in ENDED_STATUSES:
         return "ignored"
     apply_subscription(db, key, found)
+    try:
+        align_collection(key, found)
+    except HTTPException:
+        logger.error("Prélèvements non alignés sur l'état du compte %d : à reprendre.", key.id)
     return "updated"
+
+
+def paid_subscriptions(intent: str) -> Iterator[tuple[dict, dict]]:
+    for payment in _list("invoice_payments", **{"payment[type]": "payment_intent", "payment[payment_intent]": intent}):
+        invoice_id = _identifier(payment.get("invoice"))
+        invoice = _request("GET", f"invoices/{invoice_id}", missing_ok=True) if invoice_id else None
+        subscription_id = _invoice_subscription(invoice or {})
+        found = subscription(subscription_id) if subscription_id else None
+        if found is not None:
+            yield invoice, found
 
 
 def _end_disputed(db: Session, dispute: dict) -> str:
@@ -936,13 +1010,8 @@ def _end_disputed(db: Session, dispute: dict) -> str:
     if intent is None:
         return "ignored"
     result = "ignored"
-    for payment in _list("invoice_payments", **{"payment[type]": "payment_intent", "payment[payment_intent]": intent}):
-        invoice_id = _identifier(payment.get("invoice"))
-        invoice = _request("GET", f"invoices/{invoice_id}", missing_ok=True) if invoice_id else None
-        subscription_id = _invoice_subscription(invoice or {})
-        found = subscription(subscription_id) if subscription_id else None
-        if found is None:
-            continue
+    for _, found in paid_subscriptions(intent):
+        subscription_id = found["id"]
         logger.warning("Paiement repris par la banque : abonnement résilié.")
         key = _key_for(db, (found.get("metadata") or {}).get("veilix_key"), _identifier(found.get("customer")))
         _cancel(subscription_id)

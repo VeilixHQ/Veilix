@@ -431,6 +431,7 @@ class ContractDetails:
     trial: bool
     late: bool
     suspended: bool
+    frozen: bool
     switching: bool
     ends: datetime | None
     period_end: datetime | None
@@ -565,7 +566,7 @@ def send_contract(to_email: str, details: ContractDetails, seller: Seller | None
         "Le service est actif dès maintenant et s'utilise depuis un navigateur à jour. "
         f"{future}\n\n"
         "RÉSILIER\n\n"
-        f"Vous pouvez résilier à tout moment, sans frais : {config.FRONTEND_URL}/settings?onglet=abonnement\n"
+        f"Vous pouvez résilier à tout moment, sans frais, même sans votre clé : {config.FRONTEND_URL}/resiliation\n"
         "La résiliation prend effet à la fin de la période en cours.\n\n"
         f"{right}"
         "GARANTIES\n\n"
@@ -587,7 +588,7 @@ def send_contract(to_email: str, details: ContractDetails, seller: Seller | None
         "The service is active now and works in any up-to-date browser. "
         f"{future_en}\n\n"
         "CANCELLING\n\n"
-        f"You can cancel at any time, free of charge: {config.FRONTEND_URL}/settings?onglet=abonnement\n"
+        f"You can cancel at any time, free of charge, even without your key: {config.FRONTEND_URL}/en/cancellation\n"
         "Cancellation takes effect at the end of the current period.\n\n"
         f"{right_en}"
         "GUARANTEES\n\n"
@@ -668,6 +669,9 @@ def send_renewal_notice(to_email: str, details: ContractDetails) -> None:
     if details.switching:
         renewal = f"Votre abonnement Veilix se renouvelle automatiquement le {day_fr(details.period_end)}. Comme vous l'avez demandé, il passe ce jour-là du Pack de lancement à l'offre {OFFER_NAMES[details.offer]}, au prix de {price}."
         renewal_en = f"Your Veilix subscription renews automatically on {day_en(details.period_end)}. As you requested, it switches that day from the Launch pack to {OFFER_NAMES_EN[details.offer]}, at {price_en}."
+    if details.frozen:
+        renewal = f"{renewal} Rien n'est prélevé tant que votre compte est suspendu."
+        renewal_en = f"{renewal_en} Nothing is charged while your account is suspended."
     french, french_html = _framed(
         f"Bonjour,\n\n{renewal}\n\n"
         "Vous pouvez choisir de ne pas le renouveler, sans frais ni justification.",
@@ -731,7 +735,7 @@ def send_withdrawal_to_support(declaration, reference: str, progress=None) -> No
         if progress.failed:
             done += f"    Factures à rembourser : {', '.join(progress.failed)}\n"
         if progress.repeated:
-            done += "    Une rétractation a déjà été demandée sur ce compte : remboursement à valider à la main\n"
+            done += "    Une rétractation a déjà été demandée par ce client (même compte, même carte ou même e-mail) : remboursement à valider à la main\n"
     _send_text(SUPPORT_EMAIL, "Rétractation à traiter", (
         f"Une déclaration de rétractation demande un traitement manuel :\n\n{content}\n    {reference}\n{done}\n"
         "À faire dans Stripe : vérifier le contrat, le résilier et rembourser les paiements au plus tard 14 jours après l'envoi."
@@ -756,6 +760,69 @@ def send_unlinked_customer_to_support(customer: str, account: int) -> None:
     _send_text(SUPPORT_EMAIL, "Client Stripe à rattacher", (
         f"Stripe a envoyé un événement pour un client qui n'est pas celui du compte indiqué :\n\n    Client Stripe : {customer}\n    Compte Veilix : {account}\n\n"
         "Aucun accès n'a été modifié. À faire : vérifier dans Stripe si ce client a un abonnement en cours, puis le rattacher au bon compte, ou le résilier et le rembourser."
+    ))
+
+
+def _cancellation_lines(contracts: list[tuple[dict, str | None]], english: bool) -> str:
+    names, day = (OFFER_NAMES_EN, day_en) if english else (OFFER_NAMES, day_fr)
+    blocks = []
+    for state, token in contracts:
+        name = names.get(state["offer"], "Veilix subscription" if english else "Abonnement Veilix")
+        end = day(_noon(state["ends_on"])) if state["ends_on"] else "-"
+        if token is None:
+            outcome = f"Already cancelled: it ends on {end}." if english else f"Abonnement déjà résilié : il prend fin le {end}."
+        elif english:
+            outcome = f"To cancel it, with effect on {end}, open this link then confirm:\n    {config.FRONTEND_URL}/en/cancellation#t={token}"
+        else:
+            outcome = f"Pour le résilier, avec effet le {end}, ouvrez ce lien puis confirmez :\n    {config.FRONTEND_URL}/resiliation#t={token}"
+        blocks.append(f"    {name}, {'reference' if english else 'référence'} {state['reference']}\n    {outcome}")
+    return "\n\n".join(blocks)
+
+
+def send_cancellation_links(to_email: str, contracts: list[tuple[dict, str | None]], days: int) -> None:
+    waiting = any(token for _, token in contracts)
+    validity = f"Le lien est valable {days} jours. Tant que vous n'avez pas confirmé, rien n'est résilié.\n\n" if waiting else ""
+    validity_en = f"The link is valid for {days} days. Nothing is cancelled until you confirm.\n\n" if waiting else ""
+    _send_text(to_email, "Résilier votre abonnement Veilix", _bilingual(
+        f"Vous avez demandé à résilier un abonnement payé avec cette adresse :\n\n{_cancellation_lines(contracts, False)}\n\n{validity}"
+        "Si vous n'êtes pas à l'origine de cette demande, ignorez ce message.",
+        f"You asked to cancel a subscription paid with this address:\n\n{_cancellation_lines(contracts, True)}\n\n{validity_en}"
+        "If you did not make this request, ignore this message.",
+    ))
+
+
+def send_cancellation_not_found(to_email: str) -> None:
+    _send_text(to_email, "Votre demande de résiliation Veilix", _bilingual(
+        "Nous n'avons trouvé aucun abonnement en cours payé avec cette adresse. Notre équipe a reçu votre demande.\n\n"
+        f"Si vous avez payé avec une autre adresse, recommencez avec celle-ci : {config.FRONTEND_URL}/resiliation\n"
+        f"Vous pouvez aussi écrire à {SUPPORT_EMAIL}, avec la référence indiquée dans l'e-mail de confirmation de votre contrat.\n\n"
+        "Si vous n'êtes pas à l'origine de cette demande, ignorez ce message.",
+        "We found no current subscription paid with this address. Our team has received your request.\n\n"
+        f"If you paid with another address, try again with that one: {config.FRONTEND_URL}/en/cancellation\n"
+        f"You can also write to {SUPPORT_EMAIL}, with the reference shown in the email confirming your contract.\n\n"
+        "If you did not make this request, ignore this message.",
+    ))
+
+
+def send_cancellation_to_support(name: str, address: str, reference: str) -> None:
+    _send_text(SUPPORT_EMAIL, "Résiliation à traiter", (
+        f"Une demande de résiliation n'a pas pu être traitée automatiquement :\n\n    Nom : {name}\n    E-mail utilisé pour le paiement : {address}\n    Référence : {reference or 'non indiquée'}\n"
+        "    Demande envoyée sans clé : identité non vérifiée\n\n"
+        "À faire dans Stripe : chercher ce client, vérifier avec lui qu'il est bien le titulaire, puis résilier l'abonnement à la fin de la période."
+    ))
+
+
+def send_missing_subscription_to_support(subscription_id: str, account: int) -> None:
+    _send_text(SUPPORT_EMAIL, "Abonnement Stripe introuvable", (
+        f"Un compte garde son accès, mais Stripe ne connaît plus son abonnement :\n\n    Abonnement Stripe : {subscription_id}\n    Compte Veilix : {account}\n\n"
+        "Aucun accès n'a été modifié. À faire : vérifier dans Stripe si ce client a un abonnement en cours."
+    ))
+
+
+def send_refunded_subscription_to_support(subscription_id: str, invoice_id: str, amount: int, currency: str) -> None:
+    _send_text(SUPPORT_EMAIL, "Paiement remboursé, abonnement toujours actif", (
+        f"Un paiement a été remboursé en totalité, mais l'abonnement continue :\n\n    Montant : {_amount(amount, currency)[0]}\n    Facture Stripe : {invoice_id}\n    Abonnement Stripe : {subscription_id}\n\n"
+        "Si c'est un geste commercial, il n'y a rien à faire. Sinon, résiliez cet abonnement dans Stripe : le client garde son accès jusque-là, et sera prélevé à la prochaine échéance."
     ))
 
 

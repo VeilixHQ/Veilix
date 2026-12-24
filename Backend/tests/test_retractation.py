@@ -114,9 +114,25 @@ def test_pendant_l_essai_rien_n_est_a_rembourser(client, db, stripe, emails):
     assert "aucun montant" in emails[0]["text"].lower()
 
 
-def test_le_delai_court_apres_la_fin_de_l_essai(client, stripe, abonne):
-    dater(stripe, "sub_1", jours=20, essai=14)
-    assert client.get("/billing/retractation", headers=entetes(abonne)).json()["eligible"] is True
+def test_le_delai_court_des_la_souscription_essai_compris(client, stripe, abonne):
+    dater(stripe, "sub_1", jours=10, essai=14)
+    etat = client.get("/billing/retractation", headers=entetes(abonne)).json()
+    debut = datetime.fromtimestamp(stripe.abonnements["sub_1"]["start_date"], timezone.utc).replace(tzinfo=None)
+    assert etat["eligible"] is True
+    assert etat["last_day"] == withdrawal_service.last_day(withdrawal_service.paris(debut).date()).isoformat()
+
+
+def test_le_premier_paiement_n_ouvre_pas_de_nouveau_delai(client, stripe, emails, abonne):
+    dater(stripe, "sub_1", jours=25, essai=14)
+    assert client.get("/billing/retractation", headers=entetes(abonne)).json()["reason"] == "expired"
+    assert client.post("/billing/retractation", headers=entetes(abonne), json=DECLARATION).status_code == 409
+    assert stripe.abonnements["sub_1"]["status"] == "active" and stripe.remboursements == [] and emails == []
+
+
+@pytest.mark.parametrize("jours, accepte", [(10, True), (40, False), (95, False)])
+def test_un_testeur_a_quatorze_jours_des_la_souscription(client, stripe, abonne, jours, accepte):
+    dater(stripe, "sub_1", jours=jours, essai=90)
+    assert client.get("/billing/retractation", headers=entetes(abonne)).json()["eligible"] is accepte
 
 
 def test_hors_delai_la_retractation_est_refusee_sans_rien_toucher(client, stripe, emails, abonne):

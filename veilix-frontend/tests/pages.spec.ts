@@ -16,6 +16,7 @@ const PUBLIC_PAGES = [
   '/en/blog',
   '/mentions-legales',
   '/retractation',
+  '/resiliation',
   '/confidentialite',
   '/access',
   '/en',
@@ -29,6 +30,7 @@ const PUBLIC_PAGES = [
   '/en/terms',
   '/en/legal-notice',
   '/en/withdrawal',
+  '/en/cancellation',
 ]
 
 for (const path of PUBLIC_PAGES) {

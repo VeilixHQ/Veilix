@@ -95,7 +95,7 @@ const fr: GuideContent = {
       body: (
         <>
           <p>Veilix ne vous demande ni identifiant ni mot de passe. Votre navigateur génère une clé cryptographique, que vous seul possédez. Pour retrouver votre accès sur un autre appareil, vous utilisez une passkey (Face ID, empreinte, Windows Hello), un fichier de récupération ou une phrase de 12 mots (norme BIP39), au choix.</p>
-          <p>Une adresse de contact est demandée pendant la bêta privée et facultative ensuite&nbsp;: elle sert uniquement à vous écrire au sujet de votre compte, est chiffrée et ne sert jamais à vous connecter. Il n’existe pas de récupération par e-mail&nbsp;: si vous perdez tous vos moyens de récupération, Veilix ne peut pas restaurer votre accès. Le détail figure sur la page <Link href="/transparence">Transparence</Link>.</p>
+          <p>Une adresse de contact est demandée pendant la bêta privée et facultative ensuite&nbsp;: elle sert uniquement à vous écrire au sujet de votre compte et du service, est chiffrée et ne sert jamais à vous connecter. Il n’existe pas de récupération par e-mail&nbsp;: si vous perdez tous vos moyens de récupération, Veilix ne peut pas restaurer votre accès. Le détail figure sur la page <Link href="/transparence">Transparence</Link>.</p>
         </>
       ),
     },
@@ -248,7 +248,7 @@ const english: GuideContent = {
       body: (
         <>
           <p>Veilix asks for neither a username nor a password. Your browser generates a cryptographic key that only you hold. To get your access back on another device, you use a passkey (Face ID, fingerprint, Windows Hello), a recovery file or a 12-word phrase (BIP39 standard), as you prefer.</p>
-          <p>A contact address is requested during the private beta and optional afterwards: it is only used to write to you about your account, is encrypted and is never used to sign in. There is no recovery by email: if you lose all your recovery methods, Veilix cannot restore your access. The details are on the <Link href={en('/transparence')}>Transparency</Link> page.</p>
+          <p>A contact address is requested during the private beta and optional afterwards: it is only used to write to you about your account and the service, is encrypted and is never used to sign in. There is no recovery by email: if you lose all your recovery methods, Veilix cannot restore your access. The details are on the <Link href={en('/transparence')}>Transparency</Link> page.</p>
         </>
       ),
     },

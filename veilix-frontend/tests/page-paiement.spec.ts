@@ -18,7 +18,7 @@ window.Stripe = function (cle, options) {
         var mensuel = demande[2] === 'monthly'
         var prix = demande[1] === 'pack' ? 4900 : mensuel ? 450 : 3600
         var sansEssai = window.__sansEssai || demande[1] === 'pack'
-        var essai = sansEssai ? null : { trialEnd: ${FIN_ESSAI}, trialPeriodDays: 14 }
+        var essai = sansEssai ? null : { trialEnd: ${FIN_ESSAI}, trialPeriodDays: window.__joursOfferts || 14 }
         session = {
           id: 'cs_test_faux',
           status: { type: 'open' },
@@ -408,9 +408,23 @@ test('le Pack de lancement est payé aujourd’hui, sans essai annoncé', async 
   await expect(recap.locator('.pay-schedule__text')).toHaveText(/^Prochain prélèvement de 49[\s\u202f]€ le .+, puis chaque année\.$/)
   await expect(bouton(page)).toHaveText('S’abonner et payer')
   await expect(page.locator('.pay-legal__price')).toHaveText(/^49[\s\u202f]€ aujourd’hui, puis 49[\s\u202f]€ par an à partir du .+\.$/)
-  await expect(page.locator('.pay-legal')).toContainText('Droit de rétractation de 14 jours, avec remboursement intégral')
+  await expect(page.locator('.pay-legal')).toContainText('Droit de rétractation de 14 jours à partir d’aujourd’hui, avec remboursement intégral')
   expect(appelsCaisse(api.calls).at(-1)).toMatchObject({ plan: 'pack' })
   expect(pageErrors).toEqual([])
+})
+
+test('le délai de rétractation part de la souscription, période offerte aux testeurs comprise', async ({ page, api }) => {
+  void api
+  await servirStripe(page)
+  await signIn(page)
+  await page.goto('/paiement?offre=pro-mensuel')
+  await pret(page)
+  const mentions = page.locator('.pay-legal')
+  await expect(mentions).toContainText('Droit de rétractation de 14 jours à partir d’aujourd’hui, avec remboursement intégral')
+  await page.addInitScript(() => { (window as unknown as { __joursOfferts: number }).__joursOfferts = 90 })
+  await page.reload()
+  await pret(page)
+  await expect(mentions).toContainText('Droit de rétractation de 14 jours à partir d’aujourd’hui, avec remboursement intégral')
 })
 
 test('sans essai, le montant du jour, l’échéance et le bouton le disent', async ({ page, api }) => {

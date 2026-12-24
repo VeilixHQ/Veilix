@@ -4,7 +4,7 @@ import unicodedata
 from datetime import date
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from pydantic import AfterValidator, BaseModel, EmailStr, Field
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
@@ -14,7 +14,7 @@ from app.core.rate_limit import ip_limit
 from app.db.session import get_db
 from app.models.key import Key
 from app.routes.beta import get_existing_key
-from app.services import billing_service, pack_service, plan_change_service, withdrawal_service
+from app.services import billing_service, cancellation_service, pack_service, plan_change_service, withdrawal_service
 from app.services.beta_service import seat_identity
 
 logger = logging.getLogger("veilix.billing")
@@ -25,6 +25,7 @@ MAX_WEBHOOK_BYTES = 1024 * 1024
 WITHDRAWAL_RECEIPTS_PER_DAY = 100
 WITHDRAWAL_FORMS_PER_ADDRESS = 20
 WITHDRAWAL_FORMS_PER_DAY = 2000
+CANCELLATION_FORMS_PER_DAY = 2000
 
 limit_creations = ip_limit("billing-checkout", 20, 3600)
 
@@ -76,6 +77,28 @@ class WithdrawalResult(BaseModel):
     refunded: int
     currency: str
     receipt_sent: bool
+
+
+class CancellationRequest(BaseModel):
+    name: Annotated[str, AfterValidator(_person_name)]
+    payment_email: EmailStr
+    reference: Annotated[str, Field(max_length=80, pattern=r"^[A-Za-z0-9_-]*$")] = ""
+
+
+class CancellationLink(BaseModel):
+    token: Annotated[str, Field(max_length=400)]
+
+
+class CancellationReceived(BaseModel):
+    status: Literal["received"] = "received"
+
+
+class CancellationState(BaseModel):
+    state: Literal["active", "ending", "ended"]
+    reference: str
+    offer: OfferId | None = None
+    ends_on: date | None = None
+    payment_pending: bool = False
 
 
 class CheckoutRequest(BaseModel):
@@ -213,6 +236,26 @@ def withdraw_without_key(body: WithdrawalRequest):
     rate_limit.hit("withdraw-all", "all", WITHDRAWAL_FORMS_PER_DAY, 24 * 3600, "Trop de demandes aujourd'hui. Écrivez à support@veilix.fr : votre demande sera traitée.")
     acknowledge = rate_limit.record("withdraw-receipts", "all", 24 * 3600) <= WITHDRAWAL_RECEIPTS_PER_DAY
     return withdrawal_service.request_without_key(body.name, str(body.email), str(body.payment_email), body.offer, body.subscribed_on, acknowledge)
+
+
+@router.post("/resiliation/demande", response_model=CancellationReceived, dependencies=[Depends(ip_limit("cancel-form", 5, 3600)), Depends(ip_limit("cancel-form-day", 20, 24 * 3600))])
+def request_cancellation(body: CancellationRequest, background: BackgroundTasks):
+    cancellation_service.require_open()
+    address = str(body.payment_email)
+    rate_limit.hit("cancel-email", _mailbox(address), 3, 24 * 3600, "Une demande a déjà été envoyée pour cette adresse. Écrivez à support@veilix.fr.")
+    rate_limit.hit("cancel-all", "all", CANCELLATION_FORMS_PER_DAY, 24 * 3600, "Trop de demandes aujourd'hui. Écrivez à support@veilix.fr : votre demande sera traitée.")
+    background.add_task(cancellation_service.request_link, body.name, address, body.reference)
+    return CancellationReceived()
+
+
+@router.post("/resiliation/apercu", response_model=CancellationState, dependencies=[Depends(ip_limit("cancel-preview", 30, 60))])
+def preview_cancellation(body: CancellationLink):
+    return cancellation_service.preview(body.token)
+
+
+@router.post("/resiliation", response_model=CancellationState, dependencies=[Depends(ip_limit("cancel-confirm", 20, 3600))])
+def confirm_cancellation(body: CancellationLink, db: Session = Depends(get_db)):
+    return cancellation_service.confirm(db, body.token)
 
 
 @router.post("/webhook")

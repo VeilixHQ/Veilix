@@ -322,6 +322,10 @@ def submit_feedback(db: Session, key: Key, answers: dict, now: datetime | None =
         key.status = billing_service.status_after_suspension(db, key, now)
         key.suspension_reason = None
         reactivated = key.status == "active"
+        try:
+            billing_service.resume_collection(key)
+        except HTTPException:
+            logger.error("Prélèvements non repris après une réactivation, compte %d.", key.id)
     db.commit()
     if reactivated and key.contact_email:
         try:
@@ -601,7 +605,7 @@ def purge_finished_signups(db: Session, now: datetime) -> int:
 
 
 def _steps(db: Session, now: datetime) -> tuple:
-    from app.services import billing_service, contract_service, launch_service
+    from app.services import billing_service, billing_watch_service, contract_service, launch_service
 
     return (
         ("expired", lambda: expire_unused_codes(db, now)),
@@ -615,6 +619,9 @@ def _steps(db: Session, now: datetime) -> tuple:
         ("invited", lambda: sum(process_queue(db, phase, now) for phase in PHASES)),
         ("launch_notified", lambda: launch_service.notify_launch(db, now)),
         ("payment_requested", lambda: billing_service.require_payment_after_launch(db, now)),
+        ("subscriptions_checked", lambda: billing_watch_service.reconcile(db, now)),
+        ("collections_paused", lambda: billing_watch_service.pause_suspended(db, now)),
+        ("refunds_flagged", lambda: billing_watch_service.alert_refunds(db, now)),
         ("past_due_expired", lambda: billing_service.expire_past_due(db, now)),
         ("pack_seats_released", lambda: billing_service.release_unpaid_pack_seats(db, now)),
         ("renewals_noted", lambda: contract_service.note_renewals(db, now)),

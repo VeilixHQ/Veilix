@@ -794,3 +794,41 @@ test('la politique cite les préférences gardées dans le navigateur et le dél
   expect(section('en', '9.')).toContain('the getting started panel')
   expect(section('en', '9.')).toContain('about one hour during a key renewal')
 })
+
+const cgv = (lang: 'fr' | 'en', prefix: string) => CONDITIONS[lang].sections.cgv.find(item => item.title.startsWith(prefix))?.content?.replace(/\s/g, ' ') ?? ''
+
+test('un seul délai de rétractation de 14 jours est annoncé partout, dès la souscription', async ({ page, api }) => {
+  void api
+  for (const path of ['/retractation', '/conditions-utilisation', '/pricing', '/moyens-de-paiement', '/faq', '/en/withdrawal', '/en/terms', '/en/pricing', '/en/payment-methods']) {
+    const response = await page.goto(path)
+    expect(response?.status(), path).toBe(200)
+    await expect(page.locator('main'), path).not.toContainText(/14\s(jours|days) (après|after) (la fin de l’essai|the (end of the )?trial)/)
+  }
+  expect(cgv('fr', '6.')).toContain('pendant 14 jours à partir de la souscription')
+  expect(cgv('en', '6.')).toContain('for 14 days from the moment you subscribe')
+  expect(cgv('fr', '3.')).toContain('4,50 € par mois ou 36 € par an')
+  expect(cgv('en', '3.')).toContain('€4.50 per month or €36 per year')
+})
+
+for (const [chemin, phrases] of [
+  ['/conditions-utilisation', ['Quand une clé est suspendue, Veilix arrête les prélèvements', 'au moins 2 mois avant', 'vos alias continuent de transférer', 'non utilisée à cette date vous est remboursée']],
+  ['/en/terms', ['When a key is suspended, Veilix stops the payments', 'at least 2 months before', 'your aliases keep forwarding', 'not used by that date is refunded']],
+] as const) {
+  test(`${chemin} fixe les règles de suspension et d’arrêt du service`, async ({ page, api }) => {
+    void api
+    await page.goto(chemin)
+    for (const phrase of phrases) await expect(page.locator('main')).toContainText(phrase)
+  })
+}
+
+test('la résiliation sans clé est annoncée dans les conditions, la confidentialité et les moyens de paiement', async ({ page, api }) => {
+  void api
+  await page.goto('/conditions-utilisation#cgv')
+  await expect(page.locator('main')).toContainText('un lien de confirmation, valable 7 jours, vous est envoyé à cette adresse')
+  await page.goto('/confidentialite')
+  await expect(page.locator('main')).toContainText('une résiliation demandée sans votre clé')
+  await expect(page.locator('main')).toContainText('sans enregistrer la réponse')
+  await expect(page.locator('main')).toContainText('comme son arrêt ou une hausse de prix')
+  await page.goto('/moyens-de-paiement')
+  await expect(page.locator('main').getByRole('link', { name: 'Résilier votre contrat' })).toHaveAttribute('href', '/resiliation')
+})

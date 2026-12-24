@@ -6,7 +6,7 @@ import pytest
 from app.core import config
 from app.core.keys import stored_key_id
 from app.models.key import Key
-from app.services import beta_service, pack_service, withdrawal_service
+from app.services import beta_service, billing_service, pack_service, plan_change_service, withdrawal_service
 from tests.conftest import entetes, nouvelle_cle
 from tests.outils_paiement import PRIX, abonner, compte_de, envoyer_evenement, inscrire_sans_code, resilier
 
@@ -399,3 +399,98 @@ def test_apres_la_banque_une_derniere_place_partie_n_est_pas_annoncee_comme_un_s
     stripe.appliquer_passage("sub_1")
     assert lire(client, pro)["current"] is None
     assert sum(int(r["amount"]) for r in stripe.remboursements) == 4900
+
+
+def test_un_compte_suspendu_ne_peut_ni_voir_ni_changer_son_offre(client, db, stripe, pro):
+    compte_de(db, pro).status = "suspended"
+    db.commit()
+    assert client.get("/billing/changement", headers=entetes(pro)).status_code == 403
+    assert changer(client, pro, "pack", 3095).status_code == 403
+    assert modifications(stripe) == []
+
+
+def test_un_abonnement_impaye_ou_sans_place_ne_peut_pas_monter_en_gamme(client, stripe, pro):
+    stripe.abonnements["sub_1"]["status"] = "unpaid"
+    assert changer(client, pro, "pack", 3095).status_code == 409
+    assert modifications(stripe) == []
+
+
+@pytest.mark.parametrize("methode, limite", [("get", 60), ("post", 20)])
+def test_les_changements_d_offre_sont_limites_par_adresse(client, stripe, pro, methode, limite):
+    demande = {"json": {"target": "inconnue", "amount": 0}} if methode == "post" else {}
+    statuts = [getattr(client, methode)("/billing/changement", headers=entetes(pro), **demande).status_code for _ in range(limite + 1)]
+    assert 429 not in statuts[:-1]
+    assert statuts[-1] == 429
+
+
+def test_deux_demandes_en_meme_temps_attendent_leur_tour(client, db, stripe, pro, monkeypatch):
+    compte = compte_de(db, pro)
+    monkeypatch.setattr(billing_service, "CHECKOUT_WAIT_SECONDS", 0.05)
+    verrou = billing_service._CHECKOUT_LOCKS[compte.id % billing_service.CHECKOUT_LOCKS]
+    with verrou:
+        assert changer(client, pro, "pack", 3095).status_code == 502
+        assert modifications(stripe) == []
+    assert changer(client, pro, "pack", 3095).json()["status"] == "done"
+
+
+def test_une_demande_repetee_porte_la_meme_cle_chez_stripe(client, stripe, pro, monkeypatch):
+    monkeypatch.setattr(plan_change_service.time, "time", lambda: 1_800_000_010.0)
+    stripe.banque = "refuse"
+    changer(client, pro, "pack", 3095)
+    abonnement = stripe.abonnements["sub_1"]
+    abonnement["latest_invoice"] = "in_auto_sub_1"
+    changer(client, pro, "pack", 3095)
+    premiere, seconde = stripe.cles_modifications
+    assert premiere == seconde and premiere.startswith("veilix-pack-sub_1-in_auto_sub_1-3095-")
+    monkeypatch.setattr(plan_change_service.time, "time", lambda: 1_800_000_100.0)
+    abonnement["latest_invoice"] = "in_auto_sub_1"
+    changer(client, pro, "pack", 3095)
+    assert stripe.cles_modifications[-1] != premiere
+
+
+def test_la_marque_du_pack_ne_donne_rien_sans_place_attribuee(client, db, stripe, pro):
+    fin = stripe.abonnements["sub_1"]["items"]["data"][0]["current_period_end"]
+    stripe.abonnements["sub_1"]["metadata"]["veilix_pack_until"] = str(fin)
+    signaler(client, db, pro)
+    assert (compte_de(db, pro).plan, compte_de(db, pro).founder_number) == ("pro", None)
+    marque = {"metadata": {"veilix_pack_until": str(fin)}, "items": {"data": [{"price": {"id": PRIX["pro_mensuel"]}, "current_period_end": fin}]}}
+    assert billing_service.pack_kept_until(marque)
+    assert billing_service._plan_of(compte_de(db, pro), marque) == "pro"
+
+
+def test_une_facture_payee_apres_le_passage_est_aussi_rendue(client, stripe, emails, pro):
+    vieillir(stripe, 180)
+    changer(client, pro, "pack", 3095)
+    tardive = stripe.facture_payee("sub_1", montant=700, intention="pi_tardif")
+    stripe.factures[tardive].update(created=int(time.time()) + 60)
+    corps = client.post("/billing/retractation", headers=entetes(pro), json=DECLARATION).json()
+    assert corps["refunded"] == 4900 + 700
+    assert {"pi_tardif": 700}.items() <= {r["payment_intent"]: int(r["amount"]) for r in stripe.remboursements}.items()
+
+
+def test_un_remboursement_anterieur_n_est_jamais_rendu_deux_fois(client, stripe, emails, pro):
+    vieillir(stripe, 180)
+    stripe.remboursements.append({"id": "re_geste", "status": "succeeded", "payment_intent": "pi_auto_sub_1", "amount": 3000, "created": int(time.time()) - 30 * JOUR})
+    changer(client, pro, "pack", 3095)
+    corps = client.post("/billing/retractation", headers=entetes(pro), json=DECLARATION).json()
+    assert corps["refunded"] == 3095 + 600
+    assert [int(r["amount"]) for r in stripe.remboursements if r["payment_intent"] == "pi_auto_sub_1"] == [3000, 600]
+
+
+def test_l_avoir_est_rendu_facture_par_facture(stripe):
+    lignes = [
+        {"amount": -300, "parent": {"subscription_item_details": {"proration_details": {"credited_items": {"invoice": "in_a"}}}}},
+        {"amount": -200, "parent": {"subscription_item_details": {"proration_details": {"credited_items": {"invoice": "in_b"}}}}},
+        {"amount": 4900, "pricing": {"price_details": {"price": PRIX["pack"]}}},
+    ]
+    passage = {"id": "in_p", "created": 300, "amount_paid": 4400, "lines": {"data": lignes}}
+    factures = [{"id": "in_a", "created": 100, "amount_paid": 3600}, {"id": "in_b", "created": 200, "amount_paid": 450}, {"id": "in_c", "created": 50, "amount_paid": 450}, passage]
+    dus = {facture["id"]: montant for facture, montant in billing_service.upgrade_dues(factures, passage)}
+    assert dus == {"in_p": 4400, "in_a": 300, "in_b": 200}
+
+
+def test_un_avoir_sans_origine_est_reparti_en_remontant_les_factures(stripe):
+    passage = {"id": "in_p", "created": 300, "amount_paid": 4300, "lines": {"data": [{"amount": -600}, {"amount": 4900}]}}
+    factures = [{"id": "in_a", "created": 100, "amount_paid": 450}, {"id": "in_b", "created": 200, "amount_paid": 450}, {"id": "in_c", "created": 50, "amount_paid": 450}, passage]
+    dus = {facture["id"]: montant for facture, montant in billing_service.upgrade_dues(factures, passage)}
+    assert dus == {"in_p": 4300, "in_b": 450, "in_a": 150}
