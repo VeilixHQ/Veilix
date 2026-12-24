@@ -4,7 +4,7 @@ import { localizedHref } from '@/lib/i18n-routes'
 const en = (href: string) => localizedHref(href, 'en')
 
 export const ABUSE_PATH = '/politique-anti-abus'
-export const ABUSE_UPDATED = '2026-12-23'
+export const ABUSE_UPDATED = '2026-12-24'
 
 const fr = {
   meta: { title: 'Politique anti-abus | Veilix', description: "Usages interdits, limites d’envoi, contrôles et signalement\u00a0: comment Veilix lutte contre le spam, l’hameçonnage et le harcèlement via ses alias email." },
@@ -12,7 +12,7 @@ const fr = {
   breadcrumb: 'Politique anti-abus',
   faq: [
     { q: 'Comment signaler un abus venant d’un alias Veilix\u00a0?', a: "Écrivez à legal@veilix.fr en indiquant l’alias concerné, une description du problème et, si possible, le message reçu avec ses en-têtes complets." },
-    { q: 'Veilix peut-il révéler qui se cache derrière un alias\u00a0?', a: "En partie. Veilix ne demande ni nom ni pièce d’identité à l’inscription, mais il détient des données qui peuvent suffire à identifier une personne. Avec un accès à la base de données et à la clé maîtresse, l’adresse de destination d’un alias, l’adresse de contact du compte, ses correspondants et ses expéditeurs bloqués peuvent être déchiffrés sans son titulaire, et l’alias peut être relié à l’identifiant client Stripe du compte, s’il en a un. Hors des prestataires nécessaires au service, Veilix ne communique ces données à un tiers que sur réquisition judiciaire. Il ne peut en revanche ni retrouver la phrase de 12 mots, ni ouvrir le bloc chiffré d’une passkey ou d’un fichier de récupération, et il ne conserve aucune adresse IP de visiteur en clair. Le serveur de messagerie garde l’adresse IP des machines qu’il a bloquées pour abus." },
+    { q: 'Veilix peut-il révéler qui se cache derrière un alias\u00a0?', a: "En partie. Veilix ne demande ni nom ni pièce d’identité à l’inscription, mais il détient des données qui peuvent suffire à identifier une personne. Avec un accès à la base de données et à la clé maîtresse, l’adresse de destination d’un alias, l’adresse de contact du compte, ses correspondants et ses expéditeurs bloqués peuvent être déchiffrés sans son titulaire, et l’alias peut être relié à l’identifiant client Stripe du compte, s’il en a un. Hors des prestataires nécessaires au service, Veilix ne communique ces données à un tiers que si la loi l’y oblige, par exemple sur réquisition judiciaire. Il ne peut en revanche ni retrouver la phrase de 12 mots, ni ouvrir le bloc chiffré d’une passkey ou d’un fichier de récupération, et il ne conserve aucune adresse IP de visiteur en clair. Le serveur de messagerie garde l’adresse IP des machines qu’il a bloquées pour abus." },
     { q: 'Que se passe-t-il en cas d’abus confirmé\u00a0?', a: "L’alias concerné est désactivé et la clé du compte peut être suspendue, si possible après avertissement." },
   ],
   h1: 'Politique anti-abus',
@@ -62,7 +62,7 @@ const fr = {
       <>
         <p>Chaque signalement est examiné. En cas d’abus confirmé, l’alias concerné est <strong>désactivé</strong> et la clé du compte peut être <strong>suspendue</strong>, si possible après avertissement. Un alias désactivé ne relaie plus aucun message.</p>
         <div className="note">
-          <p>Veilix ne demande pas l’identité de ses utilisateurs à l’inscription, mais il détient des données qui peuvent permettre de les identifier, comme l’adresse de destination d’un alias. Hors des prestataires nécessaires au service, Veilix ne communique ces données à un tiers que sur réquisition judiciaire. La page <Link href="/transparence">Transparence</Link> décrit les données conservées.</p>
+          <p>Veilix ne demande pas l’identité de ses utilisateurs à l’inscription, mais il détient des données qui peuvent permettre de les identifier, comme l’adresse de destination d’un alias. Hors des prestataires nécessaires au service, Veilix ne communique ces données à un tiers que si la loi l’y oblige, par exemple sur réquisition judiciaire. La page <Link href="/transparence">Transparence</Link> décrit les données conservées.</p>
         </div>
       </>
     ),
@@ -80,7 +80,7 @@ const enContent: typeof fr = {
   breadcrumb: 'Anti-abuse policy',
   faq: [
     { q: 'How do I report abuse coming from a Veilix alias?', a: 'Write to legal@veilix.fr stating the alias concerned, a description of the problem and, if possible, the message received with its full headers.' },
-    { q: 'Can Veilix reveal who is behind an alias?', a: 'In part. Veilix asks for no name or identity document at signup, but it holds data that may be enough to identify a person. With access to the database and the master key, the destination address of an alias, the contact address of the account, its correspondents and its blocked senders can be decrypted without its holder, and the alias can be linked to the account’s Stripe customer identifier, if it has one. Apart from the providers needed to run the service, Veilix only discloses this data to a third party in response to a request from the judicial authorities. On the other hand, it cannot recover the 12-word phrase or open the encrypted blob of a passkey or a recovery file, and it keeps no visitor IP address in plain text. The mail server keeps the IP address of the machines it has blocked for abuse.' },
+    { q: 'Can Veilix reveal who is behind an alias?', a: 'In part. Veilix asks for no name or identity document at signup, but it holds data that may be enough to identify a person. With access to the database and the master key, the destination address of an alias, the contact address of the account, its correspondents and its blocked senders can be decrypted without its holder, and the alias can be linked to the account’s Stripe customer identifier, if it has one. Apart from the providers needed to run the service, Veilix only discloses this data to a third party when the law requires it, for example at the request of the judicial authorities. On the other hand, it cannot recover the 12-word phrase or open the encrypted blob of a passkey or a recovery file, and it keeps no visitor IP address in plain text. The mail server keeps the IP address of the machines it has blocked for abuse.' },
     { q: 'What happens when abuse is confirmed?', a: 'The alias concerned is deactivated and the account’s key may be suspended, after a warning where possible.' },
   ],
   h1: 'Anti-abuse policy',
@@ -130,7 +130,7 @@ const enContent: typeof fr = {
       <>
         <p>Every report is reviewed. If abuse is confirmed, the alias concerned is <strong>deactivated</strong> and the account’s key may be <strong>suspended</strong>, after a warning where possible. A deactivated alias no longer relays any messages.</p>
         <div className="note">
-          <p>Veilix does not ask for the identity of its users at signup, but it holds data that may make it possible to identify them, such as the destination address of an alias. Apart from the providers needed to run the service, Veilix only discloses this data to a third party in response to a request from the judicial authorities. The <Link href={en('/transparence')}>Transparency</Link> page describes the data kept.</p>
+          <p>Veilix does not ask for the identity of its users at signup, but it holds data that may make it possible to identify them, such as the destination address of an alias. Apart from the providers needed to run the service, Veilix only discloses this data to a third party when the law requires it, for example at the request of the judicial authorities. The <Link href={en('/transparence')}>Transparency</Link> page describes the data kept.</p>
         </div>
       </>
     ),
