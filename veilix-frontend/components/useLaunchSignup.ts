@@ -1,9 +1,9 @@
 'use client'
 import { useState } from 'react'
-import { ApiError, joinLaunchList } from '@/lib/api'
+import { ApiError } from '@/lib/api'
 import { EMAIL_PATTERN } from '@/lib/beta'
 
-export function useLaunchSignup(messages: { tooMany: string; invalidEmail: string; unreachable: string }) {
+export function useLaunchSignup(messages: { tooMany: string; invalidEmail: string; unreachable: string }, join: (email: string, website: string) => Promise<unknown>) {
   const [email, setEmail] = useState('')
   const [website, setWebsite] = useState('')
   const [accepted, setAccepted] = useState(false)
@@ -22,7 +22,7 @@ export function useLaunchSignup(messages: { tooMany: string; invalidEmail: strin
     setSending(true)
     setError('')
     try {
-      await joinLaunchList(email.trim(), website)
+      await join(email.trim(), website)
       setSent(true)
     } catch (err) {
       if (err instanceof ApiError && err.status === 429) {

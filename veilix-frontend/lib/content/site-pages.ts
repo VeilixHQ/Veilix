@@ -7,8 +7,8 @@ type PageCopy = { title: string; description: string }
 
 const SITE_PAGES = {
   '/pricing': {
-    fr: { title: 'Tarifs\u00a0: alias email dès 3 € par mois, essai 14 jours', description: 'Tarifs de Veilix\u00a0: offre Pro dès 3 € par mois (36 € par an), Pack de lancement à 49 € par an, alias illimités. Essai gratuit de 14 jours avec Pro.' },
-    en: { title: 'Pricing: email aliases from €3 per month, 14-day trial', description: 'Veilix pricing: Pro plan from €3 per month (€36 per year), Launch pack at €49 per year with unlimited aliases. 14-day free trial with Pro.' },
+    fr: { title: 'Tarifs\u00a0: alias email à 36\u00a0€ par an, essai 14 jours', description: 'Tarifs de Veilix\u00a0: offre Pro à 36\u00a0€ par an (3\u00a0€ par mois) ou 4,50\u00a0€ par mois, Pack de lancement à 49 € par an, alias illimités. Essai gratuit de 14 jours avec Pro.' },
+    en: { title: 'Pricing: email aliases at €36 per year, 14-day trial', description: 'Veilix pricing: Pro plan at €36 per year (€3 per month) or €4.50 per month, Launch pack at €49 per year with unlimited aliases. 14-day free trial with Pro.' },
   },
   '/securite': {
     fr: { title: 'Sécurité des alias email\u00a0: chiffrement et clé', description: 'Comment Veilix protège vos données\u00a0: adresses chiffrées en AES-256, clé créée dans votre navigateur, aucun cookie de suivi, Open Source et serveurs en Europe.' },
@@ -29,6 +29,10 @@ const SITE_PAGES = {
   '/beta': {
     fr: { title: 'Liste d’attente\u00a0: bêta publique le 5 janvier 2027', description: 'Veilix, service d’alias email Open Source hébergé en Europe, ouvre à tous le 5 janvier 2027\u00a0: bêta publique, 14 jours d’essai. Inscrivez-vous pour être prévenu.' },
     en: { title: 'Waitlist: public beta on 5 January 2027', description: 'Veilix, the Open Source email alias service hosted in Europe, opens to everyone on 5 January 2027: public beta, 14-day trial. Sign up to be notified.' },
+  },
+  '/pas-encore-decide': {
+    fr: { title: 'Pas encore décidé\u00a0?', description: 'Trois messages en dix jours pour comprendre Veilix, puis votre adresse est effacée.' },
+    en: { title: 'Not decided yet?', description: 'Three messages over ten days to understand Veilix, then your address is erased.' },
   },
   '/confidentialite': {
     fr: { title: 'Politique de confidentialité', description: 'Quelles données Veilix traite, pourquoi, où elles sont hébergées et comment exercer vos droits RGPD.' },

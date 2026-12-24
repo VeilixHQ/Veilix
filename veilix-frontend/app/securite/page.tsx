@@ -1,6 +1,7 @@
 'use client'
 import Link from 'next/link'
 import { ArrowRight, ArrowUpRight, X } from 'lucide-react'
+import { PageCta } from '@/components/content/PageCta'
 import { SiteNav } from '@/components/landing/SiteNav'
 import { SiteFooter } from '@/components/landing/SiteFooter'
 import { SectionNav } from '@/components/content/SectionNav'
@@ -145,6 +146,7 @@ export default function Securite() {
                   <ButtonLink href="mailto:security@veilix.fr" variant="secondary">{s.report.cta}</ButtonLink>
                 </div>
               </Block>
+              <PageCta path="/securite" lang={lang} />
             </div>
           </div>
         </Container>

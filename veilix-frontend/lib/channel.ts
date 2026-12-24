@@ -16,6 +16,8 @@ const REFERRERS: [RegExp, string][] = [
   [/(^|\.)(x\.com|twitter\.com|t\.co)$/, 'x'],
   [/(^|\.)reddit\.com$/, 'reddit'],
   [/(^|\.)tiktok\.com$/, 'tiktok'],
+  [/(^|\.)instagram\.com$/, 'instagram'],
+  [/(^|\.)facebook\.com$/, 'facebook'],
   [/(^|\.)(linkedin\.com|lnkd\.in)$/, 'linkedin'],
   [/(^|\.)(youtube\.com|youtu\.be)$/, 'youtube'],
   [/(^|\.)github\.com$/, 'github'],

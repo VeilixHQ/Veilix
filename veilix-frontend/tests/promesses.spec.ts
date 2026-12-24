@@ -557,6 +557,7 @@ const TABLE_ROWS: Record<string, [string, string]> = {
   deleted_aliases: ['Alias supprimés d’un domaine personnalisé', 'Deleted aliases of a custom domain'],
   destination_health: ['État de délivrabilité de vos destinations', 'Deliverability state of your destinations'],
   destination_verifications: ['Adresses de destination', 'Destination addresses'],
+  interest_signups: ['Messages «\u00a0Pas encore décidé\u00a0?\u00a0»', '“Not decided yet?” messages'],
   keys: ['Abonnement', 'Subscription'],
   launch_signups: ['Inscription à la liste d’attente du lancement', 'Launch waiting list signup'],
   recovery_methods: ['Moyens de récupération (passkey, fichier)', 'Recovery methods (passkey, file)'],

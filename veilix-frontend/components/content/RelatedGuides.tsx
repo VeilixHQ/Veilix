@@ -11,6 +11,7 @@ const GUIDES: ReadonlyArray<{ path: string } & Record<Lang, string>> = [
   { path: '/adresse-mail-piratee', fr: 'Adresse mail piratée\u00a0: vérifier et réagir', en: 'Hacked email address: how to check and react' },
   { path: '/mot-de-passe-compromis', fr: 'Mot de passe compromis\u00a0: le tester sans le transmettre', en: 'Compromised password: test it without sending it' },
   { path: '/comparatif/meilleurs-alias-email', fr: 'Comparatif des services d’alias email', en: 'Comparison of email alias services' },
+  { path: '/comparatif/alternative-simplelogin', fr: 'Alternative à SimpleLogin\u00a0: ce que Veilix fait en plus et en moins', en: 'SimpleLogin alternative: what Veilix does better and worse' },
 ]
 
 export function RelatedGuides({ current, lang }: { current: string; lang: Lang }) {

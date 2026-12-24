@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import type { GuideContent } from '@/components/pages/Guide'
+import { GuideTable, type GuideContent } from '@/components/pages/Guide'
 import { localizedHref } from '@/lib/i18n-routes'
 import type { Lang } from '@/lib/translations'
 
@@ -11,12 +11,12 @@ const fr: GuideContent = {
   title: 'Comment savoir si mon adresse mail a été piratée, et que faire\u00a0?',
   description: 'Votre adresse mail a-t-elle été piratée\u00a0? Testez-la gratuitement sur Have I Been Pwned, repérez les 6 signes et suivez les 6 gestes à faire tout de suite.',
   published: '2026-11-29',
-  updated: '2026-12-07',
+  updated: '2026-12-24',
   breadcrumb: 'Adresse mail piratée',
   schemaBreadcrumb: 'Adresse mail piratée',
   heading: <>Comment savoir si mon adresse mail a été piratée, et que faire&nbsp;?</>,
   intro: <p className="lead"><strong>Pour savoir si votre adresse mail a été piratée, saisissez-la sur Have I Been Pwned ou Mozilla Monitor (gratuit)&nbsp;: ils indiquent si elle figure dans une fuite de données.</strong> Si votre boîte elle-même est piratée, des signes ne trompent pas&nbsp;: connexion inconnue, messages envoyés que vous n’avez pas écrits, règle de transfert ajoutée. Voici comment vérifier chaque cas, puis quoi faire.</p>,
-  updatedLabel: 'Mis à jour le 7 décembre 2026',
+  updatedLabel: 'Mis à jour le 24 décembre 2026',
   sections: [
     {
       id: 'fuite',
@@ -66,8 +66,29 @@ const fr: GuideContent = {
       ),
     },
     {
+      id: 'selon-la-donnee',
+      title: '4. Que faire selon ce qui a fuité',
+      body: (
+        <>
+          <p>Le service de vérification indique les données exposées. Commencez par la plus sensible.</p>
+          <GuideTable
+            lang="fr"
+            head={['Donnée exposée', 'Le risque', 'À faire']}
+            rows={[
+              ['Adresse e-mail seule', 'Plus de spam et de faux messages', 'Rien à changer d’urgence, méfiez-vous des liens'],
+              ['Mot de passe', 'Quelqu’un l’essaie sur vos autres comptes', 'Le changer partout où il sert, activer la double authentification'],
+              ['Numéro de téléphone', 'Faux SMS et faux conseillers', 'Ne jamais donner un code reçu par SMS'],
+              ['IBAN', 'Prélèvement que vous n’avez pas autorisé', 'Surveiller vos comptes et prévenir votre banque'],
+              ['Pièce d’identité', 'Usurpation d’identité', 'Garder la preuve de la fuite et demander conseil sur 17Cyber'],
+            ]}
+          />
+          <p>En France, le service public <a href="https://17cyber.gouv.fr/" rel="noopener">17Cyber</a> pose un diagnostic gratuit et vous oriente, à toute heure.</p>
+        </>
+      ),
+    },
+    {
       id: 'eviter',
-      title: '4. Éviter que la prochaine fuite expose votre vraie adresse',
+      title: '5. Éviter que la prochaine fuite expose votre vraie adresse',
       body: (
         <>
           <p>Une adresse donnée partout finit dans plusieurs fuites, puis dans les listes de spam et d’hameçonnage. La parade est de ne plus la donner&nbsp;: un <Link href="/alias-email-anonyme">alias email</Link> différent pour chaque site, relayé vers votre boîte.</p>
@@ -96,6 +117,7 @@ const fr: GuideContent = {
   sources: [
     { href: 'https://haveibeenpwned.com/', rel: 'noopener', label: 'Have I Been Pwned', by: 'Troy Hunt' },
     { href: 'https://monitor.mozilla.org/', rel: 'noopener', label: 'Mozilla Monitor', by: 'Mozilla' },
+    { href: 'https://17cyber.gouv.fr/', rel: 'noopener', label: '17Cyber', by: 'service public' },
   ],
 }
 
@@ -105,12 +127,12 @@ const english: GuideContent = {
   title: 'How can I tell if my email address has been hacked, and what should I do?',
   description: 'Has your email address been hacked? Check it for free on Have I Been Pwned, spot the 6 signs and follow the 6 steps to take right away.',
   published: '2026-11-29',
-  updated: '2026-12-07',
+  updated: '2026-12-24',
   breadcrumb: 'Hacked email address',
   schemaBreadcrumb: 'Hacked email address',
   heading: 'How can I tell if my email address has been hacked, and what should I do?',
   intro: <p className="lead"><strong>To find out if your email address has been hacked, enter it on Have I Been Pwned or Mozilla Monitor (free): they tell you whether it appears in a data breach.</strong> If your inbox itself has been hacked, some signs are unmistakable: an unknown sign-in, sent messages you did not write, a forwarding rule you did not add. Here is how to check each case, then what to do.</p>,
-  updatedLabel: 'Updated 7 December 2026',
+  updatedLabel: 'Updated 24 December 2026',
   sections: [
     {
       id: 'fuite',
@@ -160,8 +182,28 @@ const english: GuideContent = {
       ),
     },
     {
+      id: 'selon-la-donnee',
+      title: '4. What to do depending on what leaked',
+      body: (
+        <>
+          <p>The checking service lists the data exposed. Start with the most sensitive.</p>
+          <GuideTable
+            lang="en"
+            head={['Data exposed', 'The risk', 'What to do']}
+            rows={[
+              ['Email address only', 'More spam and fake messages', 'Nothing urgent to change, be wary of links'],
+              ['Password', 'Someone tries it on your other accounts', 'Change it everywhere you use it, turn on two-factor authentication'],
+              ['Phone number', 'Fake text messages and fake advisers', 'Never share a code received by text message'],
+              ['Bank account number', 'A payment you did not authorise', 'Watch your accounts and tell your bank'],
+              ['Identity document', 'Identity theft', 'Keep proof of the breach and ask your national cybercrime service for advice'],
+            ]}
+          />
+        </>
+      ),
+    },
+    {
       id: 'eviter',
-      title: '4. Keep the next breach from exposing your real address',
+      title: '5. Keep the next breach from exposing your real address',
       body: (
         <>
           <p>An address given out everywhere ends up in several breaches, then in spam and phishing lists. The answer is to stop giving it out: a different <Link href={en('/alias-email-anonyme')}>email alias</Link> for each site, forwarded to your inbox.</p>

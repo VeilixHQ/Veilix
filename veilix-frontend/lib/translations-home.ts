@@ -3,11 +3,14 @@ import type { Lang } from './translations'
 export const HOME = {
   fr: {
     hero: {
-      title: ['Le site voit l’alias.', 'Jamais votre adresse.'],
-      sub: 'Veilix crée une adresse différente pour chaque site où vous vous inscrivez et relaie les e-mails vers votre boîte habituelle.',
-      how: 'Voir le fonctionnement',
+      title: ['Un site vous envoie du spam\u00a0?', 'Coupez son adresse.'],
+      sub: 'Veilix crée une adresse différente pour chaque site. Vos messages arrivent dans votre boîte habituelle. Si l’une reçoit du spam, vous savez quel site l’a laissée partir.',
+      how: 'Essayer la démonstration',
+      price: '36\u00a0€ par an, soit 3\u00a0€ par mois.',
+      startNote: 'Moyen de paiement requis, rien n’est débité avant la fin de l’essai.',
+      waitNote: '14\u00a0jours d’essai à l’ouverture. Un e-mail le jour venu, puis votre adresse est effacée.',
       facts: [
-        { k: 'No Logs', v: 'Aucune archive de vos e‑mails\u00a0: Veilix efface leur contenu dès la remise.' },
+        { k: 'No Logs', v: 'Veilix n’archive ni vos e‑mails ni leur liste. Notre prestataire d’envoi garde un journal.', link: { label: 'Ce qu’il contient', href: '/transparence' } },
         { k: 'No Account', v: 'Ni e‑mail de connexion ni mot de passe\u00a0: une clé créée sur votre appareil vous identifie.' },
         { k: 'Open Source', v: 'Le code du site et du serveur est public, sous licence AGPL‑3.0.' },
       ],
@@ -58,7 +61,7 @@ export const HOME = {
       restart: 'Recommencer',
       back: 'Retour',
       next: 'Étape suivante',
-      cta: { create: 'Essayer gratuitement 14 jours', tryDemo: 'Essayer le tableau de bord' },
+      cta: { create: 'Essayer 14 jours', tryDemo: 'Essayer le tableau de bord' },
     },
     compare: {
       title: 'Ce que coûte une adresse donnée partout.',
@@ -169,11 +172,14 @@ export const HOME = {
   },
   en: {
     hero: {
-      title: ['The site sees the alias.', 'Never your address.'],
-      sub: 'Veilix creates a different address for every site you sign up to and forwards emails to your usual inbox.',
-      how: 'See how it works',
+      title: ['A site is spamming you?', 'Switch off its address.'],
+      sub: 'Veilix gives every website its own email address. Your mail lands in your usual inbox. When one address gets spam, you know which site let it go.',
+      how: 'Try the demo',
+      price: '€36 a year, that is €3 a month.',
+      startNote: 'Payment method required, nothing charged before the trial ends.',
+      waitNote: '14-day trial at opening. One email on the day, then your address is erased.',
       facts: [
-        { k: 'No Logs', v: 'No archive of your emails: Veilix erases their content once delivered.' },
+        { k: 'No Logs', v: 'Veilix archives neither your emails nor a list of them. Our sending provider keeps a log.', link: { label: 'What it contains', href: '/transparence' } },
         { k: 'No Account', v: 'No login email, no password: a key created on your device identifies you.' },
         { k: 'Open Source', v: 'The code of the website and the server is public, under the AGPL‑3.0 licence.' },
       ],
@@ -224,7 +230,7 @@ export const HOME = {
       restart: 'Start again',
       back: 'Back',
       next: 'Next step',
-      cta: { create: 'Start 14-day free trial', tryDemo: 'Try the dashboard' },
+      cta: { create: 'Try it for 14 days', tryDemo: 'Try the dashboard' },
     },
     compare: {
       title: 'What an address given everywhere really costs.',

@@ -43,7 +43,7 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    default: 'Veilix\u00a0: alias email anonymes et sécurisés',
+    default: 'Veilix\u00a0: alias email, une adresse différente par site',
     template: '%s | Veilix',
   },
   description: DESCRIPTION,
@@ -55,12 +55,12 @@ export const metadata: Metadata = {
     url: SITE_URL,
     siteName: 'Veilix',
     locale: 'fr_FR',
-    title: 'Veilix\u00a0: alias email anonymes et sécurisés',
+    title: 'Veilix\u00a0: alias email, une adresse différente par site',
     description: DESCRIPTION,
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'Veilix\u00a0: alias email anonymes et sécurisés',
+    title: 'Veilix\u00a0: alias email, une adresse différente par site',
     description: DESCRIPTION,
   },
   robots: { index: true, follow: true, googleBot: { index: true, follow: true, 'max-image-preview': 'large', 'max-snippet': -1 } },
@@ -79,9 +79,9 @@ const STRUCTURED_COPY: Record<Lang, {
 }> = {
   fr: {
     inLanguage: 'fr-FR',
-    organization: "Service d’alias email anonymes et sécurisés, Open Source et hébergé en Europe.",
+    organization: "Service d’alias email\u00a0: une adresse différente pour chaque site, Open Source et hébergé en Europe.",
     disambiguating: "Veilix (veilix.fr) est un service d’alias email\u00a0: il génère une adresse e-mail différente pour chaque site et relaie les messages vers l’adresse personnelle de l’utilisateur, qui reste privée.",
-    slogan: 'Des alias email anonymes et sécurisés.',
+    slogan: 'Une adresse e-mail différente pour chaque site.',
     knowsAbout: ['Alias email', 'Protection de la vie privée', 'Lutte contre le spam', 'Chiffrement PGP'],
     application: "Créez un alias email différent pour chaque site\u00a0: les messages sont relayés vers votre adresse e-mail personnelle, qui reste privée. Sans mot de passe, et sans e-mail pour se connecter (l’adresse de contact, chiffrée, est facultative dès la bêta publique), adresses chiffrées, code open source sous licence AGPL-3.0, hébergé en Europe.",
     features: [
@@ -99,9 +99,9 @@ const STRUCTURED_COPY: Record<Lang, {
   },
   en: {
     inLanguage: 'en',
-    organization: 'Anonymous and secure email alias service, Open Source and hosted in Europe.',
+    organization: 'Email alias service: a different address for each website, Open Source and hosted in Europe.',
     disambiguating: 'Veilix (veilix.fr) is an email alias service: it creates a different email address for each website and forwards messages to the user’s personal address, which stays private.',
-    slogan: 'Anonymous and secure email aliases.',
+    slogan: 'A different email address for every website.',
     knowsAbout: ['Email aliases', 'Privacy protection', 'Spam prevention', 'PGP encryption'],
     application: 'Create a different email alias for each website: messages are forwarded to your personal email address, which stays private. No password and no login email (the contact address, encrypted, is optional from the public beta), encrypted addresses, open source code under the AGPL-3.0 licence, hosted in Europe.',
     features: [

@@ -1,12 +1,16 @@
 {
   "slug": "arreter-le-spam",
-  "title": "Système anti-spam : quelle solution pour ne plus recevoir de spam",
-  "description": "Comment marche un système anti-spam, quelle solution choisir pour une boîte mail personnelle et la méthode en 4 étapes pour bloquer les spams à la source.",
+  "title": "Anti-spam français : comment ne plus recevoir de spam",
+  "description": "Ne plus recevoir de spam dans sa boîte mail : ce qui marche, ce qui aggrave, où signaler en France et comment bloquer les mails indésirables à la source.",
   "published": "2026-11-28",
-  "updated": "2026-12-22",
+  "updated": "2026-12-24",
   "category": "guide",
-  "summary": "Un système anti-spam trie les messages selon l’authentification de l’expéditeur, son contenu et sa réputation. Pour une boîte mail personnelle, la meilleure solution combine le filtre de votre messagerie, le signalement sur Signal Spam et un alias différent par site, que vous coupez dès qu’il reçoit du spam.",
+  "summary": "Pour ne plus recevoir de spam : ne répondez pas, signalez le message sur Signal Spam, marquez-le comme indésirable, puis donnez une adresse différente à chaque site. Le filtre de votre messagerie trie ce qui arrive, l’alias coupe la source.",
   "sections": [
+    {
+      "heading": "Ce qui marche, ce qui aggrave",
+      "body": "**Ce qui marche**\n\n- Marquer le message comme spam : votre messagerie apprend et trie mieux les suivants.\n- Signaler sur Signal Spam, la plateforme française.\n- Vous désinscrire des marques que vous connaissez : elles doivent respecter votre demande.\n- Donner une adresse différente à chaque site, et couper celle qui reçoit du spam.\n\n**Ce qui aggrave**\n\n- Répondre, même pour demander d’arrêter : vous confirmez que votre adresse est active.\n- Cliquer sur « se désinscrire » dans un message d’origine inconnue.\n- Ouvrir une pièce jointe ou un lien pour voir.\n- Changer d’adresse, puis redonner la nouvelle aux mêmes sites."
+    },
     {
       "heading": "Que veut dire spam ?",
       "body": "Un **spam**, ou pourriel, est un courrier publicitaire que vous n’avez pas demandé. La CNIL le distingue des tentatives d’escroquerie : le **scam**, qui promet un gain ou un héritage contre une avance de frais, et le **phishing** (hameçonnage), où le fraudeur se fait passer pour votre banque, les impôts ou un organisme connu pour récupérer vos données.\n\nLe premier est pénible, les deux autres sont dangereux. La méthode ci-dessous traite les trois."
@@ -22,6 +26,10 @@
     {
       "heading": "Quelle solution anti-spam choisir pour une boîte mail personnelle",
       "body": "### Le filtre de votre messagerie\n\nGmail, Outlook et les autres messageries intègrent déjà un système anti-spam, gratuit et actif par défaut. Il apprend de vos signalements. C’est la base, mais il ne peut rien contre les messages que votre adresse continue de recevoir.\n\n### Une passerelle de filtrage\n\nLes solutions anti-spam vendues aux entreprises se placent devant le serveur mail et filtrent tout le trafic d’un domaine. Elles visent les organisations qui gèrent leur propre messagerie, pas une boîte personnelle.\n\n### Une adresse jetable\n\nUtile pour une inscription ponctuelle, elle disparaît au bout de quelques minutes ou de quelques jours. Vous ne pouvez plus recevoir les messages utiles du site, comme une facture ou une réinitialisation de mot de passe.\n\n### Un alias par site\n\nChaque site reçoit une adresse différente qui relaie les messages vers votre boîte. L’alias qui reçoit du spam se coupe en un clic, sans toucher à votre adresse personnelle. C’est la solution qui agit à la source. Le [comparatif des services d’alias](/comparatif/meilleurs-alias-email) détaille les offres existantes."
+    },
+    {
+      "heading": "Quel anti-spam français utiliser ?",
+      "body": "Trois outils français se complètent :\n\n- **[Signal Spam](https://www.signal-spam.fr/)** sert à signaler. Il ne filtre pas votre boîte, il aide à identifier les expéditeurs de spam.\n- **Le 33700** reçoit les SMS indésirables.\n- **[Veilix](/alias-email-anonyme)**, notre service, donne une adresse différente à chaque site et bloque par défaut les messages probablement indésirables. Il est payant : 36 € par an, après 14 jours d’essai.\n\nLe filtre de votre messagerie reste la base, quel que soit son pays."
     },
     {
       "heading": "La méthode en 4 étapes : 1. ne pas répondre, ne pas cliquer, signaler",
@@ -104,9 +112,9 @@
     }
   ],
   "tags": [
-    "système anti-spam",
-    "solution anti-spam",
-    "bloquer les spams",
+    "anti-spam français",
+    "ne plus recevoir de spam",
+    "bloquer les mails indésirables",
     "alias email"
   ]
 }

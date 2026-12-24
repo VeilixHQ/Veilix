@@ -20,14 +20,14 @@ const withLogos = (texts: [string, string][]) => LOGO_FILES.map((logo, i) => ({ 
 const withColors = (names: string[]) => COLOR_HEXES.map((hex, i) => ({ name: names[i], hex }))
 
 const fr = {
-  meta: { title: 'Kit média\u00a0: logos, couleurs et faits clés | Veilix', description: 'Logos, couleurs, typographie, présentation et faits clés de Veilix, le service d’alias email anonymes Open Source hébergé en Europe.' },
+  meta: { title: 'Kit média\u00a0: logos, couleurs et faits clés | Veilix', description: 'Logos, couleurs, typographie, présentation et faits clés de Veilix, le service français d’alias email, Open Source et hébergé en Europe.' },
   articleTitle: 'Kit média de Veilix',
   breadcrumb: 'Kit média',
   h1: 'Kit média',
   lead: <>Tout ce qu’il faut pour parler de Veilix&nbsp;: présentation, faits clés, logos et couleurs. Vous pouvez les utiliser librement dans un article, un comparatif ou une vidéo consacrés au service.</>,
   overview: {
     title: 'Veilix en quelques mots',
-    text: 'Veilix est un service d’alias e-mail anonymes, Open Source et hébergé en Europe. Chaque site reçoit une adresse différente, qui relaie les messages vers votre boîte personnelle sans jamais la dévoiler. Sans compte, sans mot de passe, et sans archive de vos e-mails.',
+    text: 'Veilix est un service français d’alias e-mail, Open Source et hébergé en Europe. Chaque site reçoit une adresse différente, qui relaie les messages vers votre boîte personnelle sans jamais la dévoiler. Sans compte, sans mot de passe, et sans archive de vos e-mails.',
   },
   facts: {
     title: 'Faits clés',
@@ -38,6 +38,7 @@ const fr = {
       ['Catégorie', 'Service d’alias e-mail (relais)'],
       ['Statut', 'Bêta privée sur invitation à partir du 1er décembre 2026, bêta publique ouverte à tous le 5 janvier 2027, lancement officiel le 1er février 2027'],
       ['Hébergement', 'Union européenne\u00a0: Hetzner (Falkenstein et Helsinki), Scaleway (Paris), serveur de messagerie Veilix (Stalwart)'],
+      ['Tarifs', 'Pro\u00a0: 4,50\u00a0€ par mois ou 36\u00a0€ par an, 14\u00a0jours d’essai. Pack de lancement\u00a0: 49\u00a0€ par an, limité à 100 exemplaires'],
       ['Code source', 'Open source, licence AGPL-3.0'],
       ['Engagements', 'No Account, No Logs, Open Source'],
     ],
@@ -75,14 +76,14 @@ const fr = {
 }
 
 const enContent: typeof fr = {
-  meta: { title: 'Media kit: logos, colours and key facts | Veilix', description: 'Logos, colours, typography, overview and key facts about Veilix, the Open Source anonymous email alias service hosted in Europe.' },
+  meta: { title: 'Media kit: logos, colours and key facts | Veilix', description: 'Logos, colours, typography, overview and key facts about Veilix, the French email alias service, Open Source and hosted in Europe.' },
   articleTitle: 'Veilix media kit',
   breadcrumb: 'Media kit',
   h1: 'Media kit',
   lead: <>Everything you need to talk about Veilix: overview, key facts, logos and colours. You are free to use them in an article, a comparison or a video about the service.</>,
   overview: {
     title: 'Veilix in a few words',
-    text: 'Veilix is an anonymous email alias service, Open Source and hosted in Europe. Each website gets a different address, which relays messages to your personal inbox without ever revealing it. No account, no password, and no archive of your emails.',
+    text: 'Veilix is a French email alias service, Open Source and hosted in Europe. Each website gets a different address, which relays messages to your personal inbox without ever revealing it. No account, no password, and no archive of your emails.',
   },
   facts: {
     title: 'Key facts',
@@ -93,6 +94,7 @@ const enContent: typeof fr = {
       ['Category', 'Email alias service (relay)'],
       ['Status', 'Private beta by invitation from 1 December 2026, public beta open to everyone on 5 January 2027, official launch on 1 February 2027'],
       ['Hosting', 'European Union: Hetzner (Falkenstein and Helsinki), Scaleway (Paris), Veilix mail server (Stalwart)'],
+      ['Pricing', 'Pro: €4.50 a month or €36 a year, 14-day trial. Launch pack: €49 a year, limited to 100 copies'],
       ['Source code', 'Open source, AGPL-3.0 licence'],
       ['Commitments', 'No Account, No Logs, Open Source'],
     ],

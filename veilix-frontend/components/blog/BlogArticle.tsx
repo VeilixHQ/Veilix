@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { StartLink } from '@/components/content/PageCta'
 import { ContentShell } from '@/components/content/ContentShell'
 import { CATEGORY_LABELS, CATEGORY_LABELS_EN, formatDate, type BlogLang, type BlogPost } from '@/lib/blog'
 import { Markdown } from '@/lib/markdown'
@@ -10,13 +11,13 @@ const TEXT = {
     blog: 'Blog', blogHref: '/blog', published: 'Publié le', updated: 'mis à jour le', by: "par l’équipe Veilix", essential: 'L’essentiel',
     todo: 'Que faire maintenant\u00a0?', aliasTitle: "Limiter l’impact de la prochaine fuite",
     alias: "Une adresse e-mail utilisée partout est exposée à chaque fuite d’un site où elle a servi. Avec un alias différent pour chaque site, une fuite n’expose que l’alias concerné\u00a0: vous le désactivez, et votre adresse personnelle reste privée. C’est exactement ce que fait",
-    cta: 'Protéger mon adresse avec Veilix', faq: 'Questions fréquentes', sources: 'Sources', related: 'À lire aussi', other: 'Read in English',
+    faq: 'Questions fréquentes', sources: 'Sources', related: 'À lire aussi', other: 'Read in English',
   },
   en: {
     blog: 'Blog', blogHref: '/en/blog', published: 'Published on', updated: 'updated', by: 'by the Veilix team', essential: 'Key points',
     todo: 'What to do now', aliasTitle: 'Limit the damage of the next breach',
     alias: 'An email address used everywhere is exposed every time a site where it was used gets breached. With a different alias for each site, a breach only exposes that alias: you switch it off and your personal address stays private. That is exactly what',
-    cta: 'Protect my address with Veilix', faq: 'Frequently asked questions', sources: 'Sources', related: 'Read next', other: 'Lire en français',
+    faq: 'Frequently asked questions', sources: 'Sources', related: 'Read next', other: 'Lire en français',
   },
 } as const
 
@@ -60,7 +61,7 @@ export function BlogArticle({ post, lang, related, alternateHref, jsonLd }: { po
       ) : (
         <p>To find out whether you are affected: our <Link href={localizedHref('/adresse-mail-piratee', 'en')}>hacked email address</Link> guide lists the checks to run, and the <Link href={localizedHref('/mot-de-passe-compromis', 'en')}>compromised password checker</Link> tests a password without ever sending it.</p>
       )}
-      <Link href={localizedHref('/beta', lang)} className="cta">{t.cta}</Link>
+      <StartLink lang={lang} />
 
       {post.faq.length > 0 && (
         <>

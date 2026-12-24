@@ -1,6 +1,7 @@
 import { Fragment } from 'react'
 import { ContentShell } from '@/components/content/ContentShell'
 import { RelatedGuides } from '@/components/content/RelatedGuides'
+import { PageCta } from '@/components/content/PageCta'
 import { TableScroll } from '@/components/content/TableScroll'
 import { JsonLd } from '@/components/JsonLd'
 import { FaqList } from '@/components/pages/FaqList'
@@ -64,6 +65,8 @@ export function Comparatif({ lang }: { lang: Lang }) {
         </table>
       </TableScroll>
       {c.verdict.body}
+
+      <PageCta path={COMPARATIF_PATH} lang={lang} />
 
       <h2 id="faq">{c.faqSection.title}</h2>
       <FaqList items={c.faq} />

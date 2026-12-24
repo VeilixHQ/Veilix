@@ -1,4 +1,5 @@
 import { ContentShell } from '@/components/content/ContentShell'
+import { PageCta } from '@/components/content/PageCta'
 import { TableScroll } from '@/components/content/TableScroll'
 import { JsonLd } from '@/components/JsonLd'
 import { FaqList } from '@/components/pages/FaqList'
@@ -69,6 +70,8 @@ export function Transparence({ lang }: { lang: Lang }) {
 
       <h2 id="faq">{c.faqSection.title}</h2>
       <FaqList items={c.faq} />
+
+      <PageCta path={TRANSPARENCE_PATH} lang={lang} />
     </ContentShell>
   )
 }

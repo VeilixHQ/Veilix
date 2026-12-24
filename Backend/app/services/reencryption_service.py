@@ -12,6 +12,7 @@ from app.core.envelope import (
     CATCH_ALL_DESTINATION,
     CONTACT_EMAIL,
     DESTINATION_EMAIL,
+    INTEREST_SIGNUP_EMAIL,
     LAUNCH_SIGNUP_EMAIL,
     PGP_FINGERPRINT,
     PGP_PUBLIC_KEY,
@@ -86,7 +87,7 @@ ROTATED_FIELDS = (
     ("custom_domains", "catch_all_destination", CATCH_ALL_DESTINATION, "key_id = :owner"),
     ("destination_verifications", "email_encrypted", DESTINATION_EMAIL, "key_id = :owner"),
 )
-ROTATED_SERVICE_FIELDS = (*SERVICE_FIELDS, ("custom_domains", "dkim_private_key", "dkim"))
+ROTATED_SERVICE_FIELDS = (*SERVICE_FIELDS, ("interest_signups", "email", INTEREST_SIGNUP_EMAIL), ("custom_domains", "dkim_private_key", "dkim"))
 
 
 class VerificationError(RuntimeError):

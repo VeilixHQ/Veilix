@@ -230,7 +230,7 @@ def send_launch_waitlist(to_email: str, launch_at: datetime | None, leave_url: s
         f"Veilix opens {when_en}. We will write to you that day, only once, and your address will then be erased from the list. "
         "Until then, it stays encrypted and is used for nothing else.\n\n"
         f"To leave the list at any time:\n{leave_url}",
-    ), {"h:List-Unsubscribe": f"<{one_click_url}>", "h:List-Unsubscribe-Post": "List-Unsubscribe=One-Click"} if one_click_url else None)
+    ), _unsubscribe_headers(one_click_url))
 
 
 def send_launch_confirm(to_email: str, confirm_url: str) -> None:
@@ -271,6 +271,71 @@ def send_launch_open(to_email: str, pricing_url: str, public_beta: bool = False)
         f"Choose your plan:\n{pricing_url}\n\n"
         "Your address has just been erased from the waitlist: you will not receive any other message from us.",
     ))
+
+
+def _unsubscribe_headers(one_click_url: str | None) -> dict | None:
+    return {"h:List-Unsubscribe": f"<{one_click_url}>", "h:List-Unsubscribe-Post": "List-Unsubscribe=One-Click"} if one_click_url else None
+
+
+def send_interest_confirm(to_email: str, confirm_url: str) -> None:
+    _send_text(to_email, "Confirmez votre adresse / Confirm your address", _bilingual(
+        "Quelqu'un, sans doute vous, a demandé à recevoir trois messages de Veilix en dix jours à cette adresse.\n\n"
+        f"Pour les recevoir :\n{confirm_url}\n\n"
+        "Si ce n'est pas vous, ignorez ce message : sans confirmation, l'adresse est effacée sous 7 jours "
+        "et vous ne recevrez rien d'autre.",
+        "Someone, probably you, asked to receive three messages from Veilix over ten days at this address.\n\n"
+        f"To receive them:\n{confirm_url}\n\n"
+        "If this was not you, ignore this message: without confirmation, the address is erased within 7 days "
+        "and you will receive nothing else.",
+    ))
+
+
+def _interest_messages() -> tuple[tuple[str, str, str], ...]:
+    site = config.FRONTEND_URL
+    return (
+        (
+            "Veilix, une adresse différente par site",
+            "Merci de votre intérêt. Voici l'essentiel.\n\n"
+            "Sur chaque site, vous donnez un alias à la place de votre adresse. Les messages arrivent dans votre boîte habituelle, et vous répondez depuis l'alias. "
+            "Un site vous écrit trop, ou laisse fuiter ses données ? Vous coupez son alias, les autres continuent.\n\n"
+            f"Essayer la démonstration, sans rien créer :\n{site}/\n\n"
+            f"Les tarifs :\n{site}/pricing",
+            "Thank you for your interest. Here is what matters.\n\n"
+            "On each site, you give an alias instead of your address. Messages reach your usual inbox, and you reply from the alias. "
+            "A site writes too much, or leaks its data? You switch off its alias, the others keep working.\n\n"
+            f"Try the demo, without creating anything:\n{site}/en\n\n"
+            f"Pricing:\n{site}/en/pricing",
+        ),
+        (
+            "Pourquoi votre adresse circule",
+            "Votre adresse est la même partout : boutiques, livraisons, billets, newsletters. Il suffit qu'un seul de ces sites la revende ou se fasse pirater pour qu'elle circule, et vous ne savez pas lequel.\n\n"
+            "Changer d'adresse ne règle rien si vous redonnez la nouvelle aux mêmes sites. Avec un alias par site, le nom de l'alias désigne la source, et le couper suffit.\n\n"
+            f"Vérifier si votre adresse a déjà fuité, et quoi faire :\n{site}/adresse-mail-piratee",
+            "Your address is the same everywhere: shops, deliveries, tickets, newsletters. It takes only one of these sites selling it or being hacked for it to circulate, and you do not know which one.\n\n"
+            "Changing your address solves nothing if you give the new one to the same sites. With one alias per site, the alias tells you the source, and switching it off is enough.\n\n"
+            f"Check whether your address has already leaked, and what to do:\n{site}/en/hacked-email-address",
+        ),
+        (
+            "Dernier message : essayer, ou en rester là",
+            "C'est le dernier message que vous recevez de nous. Votre adresse est effacée de cette liste juste après cet envoi.\n\n"
+            "Si vous voulez essayer : Pro est gratuit pendant 14 jours, puis coûte 36 € par an ou 4,50 € par mois. Un moyen de paiement est demandé au départ, rien n'est débité avant la fin de l'essai, et vous arrêtez en ligne.\n\n"
+            f"Essayer 14 jours :\n{site}/pricing\n\n"
+            "Si Veilix n'est pas pour vous, vous n'avez rien à faire.",
+            "This is the last message you receive from us. Your address is erased from this list right after this message is sent.\n\n"
+            "If you want to try: Pro is free for 14 days, then costs €36 per year or €4.50 per month. A payment method is required to start, nothing is charged before the trial ends, and you stop online.\n\n"
+            f"Try it for 14 days:\n{site}/en/pricing\n\n"
+            "If Veilix is not for you, you have nothing to do.",
+        ),
+    )
+
+
+def send_interest_message(to_email: str, step: int, leave_url: str, one_click_url: str | None = None) -> None:
+    messages = _interest_messages()
+    subject, french, english = messages[step]
+    if step + 1 < len(messages):
+        french += f"\n\nPour ne plus recevoir ces messages et effacer votre adresse :\n{leave_url}"
+        english += f"\n\nTo stop these messages and erase your address:\n{leave_url}"
+    _send_text(to_email, subject, _bilingual(french, english), _unsubscribe_headers(one_click_url))
 
 
 def send_reply_undelivered(to_email: str, alias_email: str, correspondent: str) -> None:
@@ -686,6 +751,41 @@ def send_renewal_notice(to_email: str, details: ContractDetails) -> None:
     )
     html = f"{french_html}<hr>{english_html}<p>L'équipe Veilix</p>"
     _send_text(to_email, "Votre abonnement Veilix se renouvelle bientôt", f"{french}{SEPARATOR}{english}", {"html": html})
+
+
+def send_first_alias(to_email: str) -> None:
+    link = f"{config.FRONTEND_URL}/dashboard"
+    _send_text(to_email, "Votre première adresse prend une minute", _bilingual(
+        "Votre essai Veilix a commencé, et vous n'avez pas encore créé d'alias.\n\n"
+        "Commencez par le site qui vous écrit le plus : créez un alias, puis remplacez votre adresse par cet alias dans les réglages de ce site. "
+        "Ses prochains messages arriveront dans votre boîte habituelle, et vous pourrez les couper d'un geste.\n\n"
+        f"Créer mon premier alias :\n{link}\n\n"
+        "Nous n'enverrons pas d'autre rappel à ce sujet.",
+        "Your Veilix trial has started, and you have not created an alias yet.\n\n"
+        "Start with the site that writes to you most: create an alias, then replace your address with it in that site's settings. "
+        "Its next messages will reach your usual inbox, and you can switch them off in one move.\n\n"
+        f"Create my first alias:\n{link}\n\n"
+        "We will not send another reminder about this.",
+    ))
+
+
+def send_trial_ending(to_email: str, details: ContractDetails, forwarded: int, blocked: int) -> None:
+    price, price_en = _price(details)
+    link = f"{config.FRONTEND_URL}/settings?onglet=abonnement"
+    usage = usage_en = ""
+    if forwarded or blocked:
+        usage = f"Depuis le début, vos alias ont transféré {forwarded} {'messages' if forwarded > 1 else 'message'} et en ont bloqué {blocked}.\n\n"
+        usage_en = f"So far, your aliases have forwarded {forwarded} {'message' if forwarded == 1 else 'messages'} and blocked {blocked}.\n\n"
+    _send_text(to_email, f"Votre essai se termine le {day_fr(details.period_end)}", _bilingual(
+        f"Votre essai gratuit de Veilix se termine le {date_fr(details.period_end)} (heure de Paris).\n\n"
+        f"{usage}"
+        f"Pour continuer, vous n'avez rien à faire : l'offre {OFFER_NAMES[details.offer]} commence ce jour-là, et le premier paiement est de {price}.\n\n"
+        f"Pour arrêter, résiliez avant cette date. Rien ne sera prélevé :\n{link}",
+        f"Your Veilix free trial ends on {date_en(details.period_end)}.\n\n"
+        f"{usage_en}"
+        f"To continue, you have nothing to do: {OFFER_NAMES_EN[details.offer]} starts that day, and the first payment is {price_en}.\n\n"
+        f"To stop, cancel before that date. Nothing will be charged:\n{link}",
+    ))
 
 
 def _declaration(declaration) -> tuple[str, str]:

@@ -43,7 +43,7 @@ Certains éléments de l’interface s’inspirent de composants publiés sur Ui
 - Auteur : zanina-yassine (Yassine Zanina)
 - Licence : MIT, Copyright (c) zanina-yassine (Yassine Zanina)
 - Fichiers : `components/app/payment.css`, étape « Votre offre » de `app/access/page.tsx`
-- Adaptation : séparateur « Paiement sécurisé par Stripe » et note des étapes ; aucun champ de carte bancaire, la carte est saisie dans le formulaire de Stripe de la page `/paiement`.
+- Adaptation : séparateur « Paiement sécurisé par Stripe » et note de paiement ; aucun champ de carte bancaire, la carte est saisie dans le formulaire de Stripe de la page `/paiement`.
 
 ## Logos des moyens de paiement
 

@@ -10,7 +10,7 @@ import type { Lang } from '@/lib/translations'
 import { APP } from '@/lib/translations-app'
 import { ChoixOffre } from './ChoixOffre'
 import { lire, type PrixOffres } from './montants'
-import { LienNouvelOnglet, MentionsPaiement, RecapOffre, ResumeMobile } from './RecapOffre'
+import { LienNouvelOnglet, MentionsPaiement, QuestionsPaiement, RecapOffre, ResumeMobile } from './RecapOffre'
 import { useCaisseStripe, type ErreurPaiement, type SessionCaisse } from './useCaisseStripe'
 
 type CaisseProps = {
@@ -194,6 +194,7 @@ export function Caisse({ offre, lang, session, prix, places, avantages, email, o
         <div className="pay-aside__sticky">
           <RecapOffre offre={offre} lang={lang} prix={prix} resume={caisse.resume} avantages={avantages} action={bouton} />
           <MentionsPaiement lang={lang} resume={caisse.resume} />
+          <QuestionsPaiement lang={lang} resume={caisse.resume} />
         </div>
       </aside>
     </form>

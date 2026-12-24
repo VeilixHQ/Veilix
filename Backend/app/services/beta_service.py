@@ -631,6 +631,7 @@ def _steps(db: Session, now: datetime) -> tuple:
         ("past_due_expired", lambda: billing_service.expire_past_due(db, now)),
         ("pack_seats_released", lambda: billing_service.release_unpaid_pack_seats(db, now)),
         ("renewals_noted", lambda: contract_service.note_renewals(db, now)),
+        ("trials_noted", lambda: contract_service.note_trials(db, now)),
     )
 
 

@@ -106,7 +106,7 @@
 
 .vx-subscribe__arrow {
   position: absolute;
-  margin-right: 150px;
+  margin-right: calc(100% + 40px);
   fill: var(--ink-inverse);
   transition: margin var(--dur-3) var(--ease);
 }

@@ -114,8 +114,8 @@ const fr = {
     aliasTitle: 'Créer votre premier alias',
     aliasText: 'Un clic suffit\u00a0: l’adresse est générée et copiée dans le presse-papiers.',
     aliasAction: 'Créer mon premier alias',
-    mailTitle: 'Recevoir un premier e-mail',
-    mailText: 'Collez l’alias sur un site à la place de votre adresse. Cette étape se coche toute seule dès que le premier e-mail arrive.',
+    mailTitle: 'Donner l’alias au site qui vous écrit le plus',
+    mailText: 'Dans les réglages de ce site, remplacez votre adresse par l’alias. Cette étape se coche toute seule dès que le premier e-mail arrive.',
     copy: (several: boolean) => `Copier ${several ? 'un alias' : 'mon alias'}`,
   },
   palette: {
@@ -611,6 +611,17 @@ const fr = {
     thenShort: (amount: string, date: string) => `Puis ${amount} le ${date}`,
     subscribeLabel: 'S’abonner et payer',
     paying: 'Validation du paiement',
+    questionsTitle: 'Questions sur le paiement',
+    questions: (trial: boolean) => [
+      {
+        q: 'Suis-je débité aujourd’hui\u00a0?',
+        a: trial
+          ? 'Non. La date et le montant du premier prélèvement sont indiqués au-dessus du bouton. Si vous résiliez avant, rien n’est prélevé.'
+          : 'Oui, du montant indiqué à la ligne «\u00a0À payer aujourd’hui\u00a0». Vous pouvez être remboursé intégralement pendant 14 jours.',
+      },
+      { q: 'Comment arrêter\u00a0?', a: 'En ligne, depuis Paramètres, Abonnement. Vos alias transfèrent jusqu’à la fin de la période en cours, puis sont conservés sans transférer. Ils refonctionnent si vous reprenez un abonnement.' },
+      { q: 'Que garde Veilix de mon paiement\u00a0?', a: 'Ni votre carte ni votre e-mail de reçu, qui restent chez Stripe. Veilix garde seulement les identifiants, l’état et les dates de votre abonnement.' },
+    ],
     legalRenewal: (every: string) => `Abonnement renouvelé automatiquement ${every}, sans engagement. Résiliation en ligne à tout moment depuis Paramètres, Abonnement.`,
     legalTrial: 'Si vous résiliez avant la fin de l’essai, rien n’est prélevé.',
     legalWithdrawal: 'Droit de rétractation de 14 jours à partir d’aujourd’hui, avec remboursement intégral, en ligne depuis la page\u00a0: ',
@@ -837,8 +848,8 @@ const en: AppText = {
     aliasTitle: 'Create your first alias',
     aliasText: 'One click is enough: the address is generated and copied to the clipboard.',
     aliasAction: 'Create my first alias',
-    mailTitle: 'Receive a first email',
-    mailText: 'Paste the alias on a website instead of your address. This step checks itself as soon as the first email arrives.',
+    mailTitle: 'Give the alias to the site that writes to you most',
+    mailText: 'In that site’s settings, replace your address with the alias. This step checks itself as soon as the first email arrives.',
     copy: several => `Copy ${several ? 'an alias' : 'my alias'}`,
   },
   palette: {
@@ -1334,6 +1345,17 @@ const en: AppText = {
     thenShort: (amount: string, date: string) => `Then ${amount} on ${date}`,
     subscribeLabel: 'Subscribe and pay',
     paying: 'Confirming payment',
+    questionsTitle: 'Questions about the payment',
+    questions: trial => [
+      {
+        q: 'Am I charged today?',
+        a: trial
+          ? 'No. The date and amount of the first payment are shown above the button. If you cancel before then, nothing is charged.'
+          : 'Yes, the amount shown on the “Due today” line. You can be refunded in full for 14 days.',
+      },
+      { q: 'How do I stop?', a: 'Online, from Settings, Subscription. Your aliases keep forwarding until the end of the current period, then are kept without forwarding. They work again if you resume a subscription.' },
+      { q: 'What does Veilix keep about my payment?', a: 'Neither your card nor your receipt email, which stay with Stripe. Veilix only keeps the identifiers, the status and the dates of your subscription.' },
+    ],
     legalRenewal: (every: string) => `Renews automatically ${every}, no commitment. Cancel online at any time from Settings, Subscription.`,
     legalTrial: 'Cancel before the trial ends and nothing is charged.',
     legalWithdrawal: '14-day right of withdrawal from today, with a full refund, online from this page: ',

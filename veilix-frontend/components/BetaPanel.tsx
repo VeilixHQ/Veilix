@@ -105,11 +105,12 @@ function FeedbackForm({ status, onClose, onSent, lang }: { status: BetaKeyStatus
   )
 }
 
-export function BetaPanel({ onFeedbackSent, lang = 'fr' }: { onFeedbackSent: () => void; lang?: Lang }) {
+export function BetaPanel({ onFeedbackSent, onboarding = false, lang = 'fr' }: { onFeedbackSent: () => void; onboarding?: boolean; lang?: Lang }) {
   const text = APP[lang].beta
   const [status, setStatus] = useState<BetaKeyStatus | null>(null)
   const [open, setOpen] = useState(false)
   const [thanks, setThanks] = useState(false)
+  const [invited, setInvited] = useState(false)
 
   useEffect(() => {
     let alive = true
@@ -120,6 +121,7 @@ export function BetaPanel({ onFeedbackSent, lang = 'fr' }: { onFeedbackSent: () 
         if (!alive) return
         setStatus(next)
         if (fromEmail) {
+          setInvited(true)
           params.delete('retour')
           const query = params.toString()
           window.history.replaceState(null, '', `${window.location.pathname}${query ? `?${query}` : ''}`)
@@ -148,6 +150,8 @@ export function BetaPanel({ onFeedbackSent, lang = 'fr' }: { onFeedbackSent: () 
   } else if (status.final_window && status.ends_at) {
     message = text.finalDue(formatDate(status.ends_at, lang))
   }
+
+  if (onboarding && tone === 'info' && !status.final_window && !invited && !thanks) return null
 
   return (
     <>

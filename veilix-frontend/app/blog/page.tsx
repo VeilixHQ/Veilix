@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
+import { StartLink } from '@/components/content/PageCta'
 import { ContentShell } from '@/components/content/ContentShell'
 import { CATEGORY_LABELS, formatDate, getAllPosts } from '@/lib/blog'
 import { SITE_URL, pageMetadata } from '@/lib/seo'
@@ -51,6 +52,10 @@ export default function BlogIndex() {
           ))}
         </div>
       )}
+
+      <h2 id="essayer">Protéger votre adresse dès maintenant</h2>
+      <p>Avec un alias différent pour chaque site, une fuite n’expose que l’alias concerné&nbsp;: vous le coupez, et votre adresse personnelle reste privée.</p>
+      <StartLink lang="fr" />
     </ContentShell>
   )
 }

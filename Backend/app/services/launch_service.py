@@ -54,28 +54,28 @@ def is_open(now: datetime) -> bool:
     return not signup_open(now)
 
 
-def _signed_token(purpose: str, record: LaunchSignup) -> str:
+def signed_token(purpose: str, record) -> str:
     digest = hmac.new((config.HMAC_SECRET or "").encode(), f"{purpose}:{record.id}:{record.email_hmac}".encode(), hashlib.sha256).hexdigest()
     return f"{record.id}.{digest[:32]}"
 
 
 def leave_token(record: LaunchSignup) -> str:
-    return _signed_token("launch-leave", record)
+    return signed_token("launch-leave", record)
 
 
 def confirm_token(record: LaunchSignup) -> str:
-    return _signed_token("launch-confirm", record)
+    return signed_token("launch-confirm", record)
 
 
 def confirm_url(record: LaunchSignup) -> str:
     return f"{config.FRONTEND_URL}/beta#inscription={confirm_token(record)}"
 
 
-def _record_for(db: Session, token: str, expected) -> LaunchSignup | None:
+def record_for(db: Session, token: str, expected, model=LaunchSignup):
     match = LEAVE_TOKEN_PATTERN.fullmatch(token or "")
     if not match:
         return None
-    record = db.get(LaunchSignup, int(match.group(1)))
+    record = db.get(model, int(match.group(1)))
     if not record or not hmac.compare_digest(expected(record), token):
         return None
     return record
@@ -142,7 +142,7 @@ def signup(db: Session, email: str, consent: bool, tasks: BackgroundTasks) -> bo
 
 
 def confirm(db: Session, token: str, tasks: BackgroundTasks) -> bool:
-    record = _record_for(db, token, confirm_token)
+    record = record_for(db, token, confirm_token)
     if not record:
         return False
     if record.confirmed_at is not None:
@@ -159,7 +159,7 @@ def confirm(db: Session, token: str, tasks: BackgroundTasks) -> bool:
 
 
 def leave(db: Session, token: str) -> bool:
-    record = _record_for(db, token, leave_token)
+    record = record_for(db, token, leave_token)
     if not record:
         return False
     db.delete(record)

@@ -1,6 +1,7 @@
 'use client'
 import { useEffect, useState } from 'react'
 import { ArrowRight, CalendarCheck, Check, CircleX, Lock, RotateCcw } from 'lucide-react'
+import { UndecidedForm } from '@/components/UndecidedForm'
 import { SiteNav } from '@/components/landing/SiteNav'
 import { SiteFooter } from '@/components/landing/SiteFooter'
 import { Accordion, Button, ButtonLink, Container, Meter, Notice, Segmented } from '@/components/ui'
@@ -32,6 +33,7 @@ const TEXT = {
     packRefund: 'Remboursable pendant 14\u00a0jours',
     packTerms: 'payé dès l’abonnement',
     packOpening: 'Ouverture le 5\u00a0janvier 2027, remboursable pendant 14\u00a0jours',
+    stop: 'Si vous arrêtez\u00a0: vos alias sont conservés, mais ne transfèrent plus après la fin de la période payée. Changez vos adresses avant cette date.',
     tax: 'Prix TTC. TVA non applicable, article 293\u00a0B du CGI.',
     more: 'Une autre question\u00a0? Écrivez-nous à',
     redirect: 'Redirection sécurisée vers Stripe…',
@@ -51,6 +53,7 @@ const TEXT = {
     packRefund: 'Refundable for 14\u00a0days',
     packTerms: 'paid when you subscribe',
     packOpening: 'Opens January 5, 2027, refundable for 14\u00a0days',
+    stop: 'If you stop: your aliases are kept, but no longer forward messages after the end of the paid period. Change your addresses before that date.',
     tax: 'All prices include taxes. VAT not applicable, article 293 B of the French Tax Code.',
     more: 'Another question? Write to us at',
     redirect: 'Secure redirect to Stripe…',
@@ -116,6 +119,7 @@ export default function Pricing() {
     return () => { active = false }
   }, [])
 
+  const undecided = signupOpen && !subscribed
   const soldOut = pack !== null && pack.remaining <= 0
 
 
@@ -268,11 +272,12 @@ export default function Pricing() {
                 </li>
               ))}
             </ul>
+            <p className="pricing-tax">{tx.stop}</p>
             <p className="pricing-tax">{tx.tax}</p>
           </Container>
         </section>
 
-        <section className="pricing-section pricing-section--last">
+        <section className={`pricing-section${undecided ? '' : ' pricing-section--last'}`}>
           <Container>
             <div className="pricing-faq">
               <div>
@@ -283,6 +288,20 @@ export default function Pricing() {
             </div>
           </Container>
         </section>
+
+        {undecided && (
+          <section className="pricing-section pricing-section--last" aria-labelledby="undecided-title">
+            <Container>
+              <div className="pricing-undecided">
+                <div>
+                  <h2 id="undecided-title" className="ui-h2">{t.undecided.title}</h2>
+                  <p className="pricing-faq__more">{t.undecided.intro}</p>
+                </div>
+                <UndecidedForm lang={lang} />
+              </div>
+            </Container>
+          </section>
+        )}
       </main>
       <SiteFooter t={t} />
     </div>
