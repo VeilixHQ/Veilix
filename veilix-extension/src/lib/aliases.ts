@@ -2,7 +2,7 @@ import { belongsTo } from './sites.ts'
 import type { Alias, AliasStatus, Recent } from './types.ts'
 
 export type SortOrder = 'recent' | 'used' | 'name'
-export type Filter = 'all' | AliasStatus
+export type Filter = 'all' | AliasStatus | 'leak' | 'blocked' | 'unlinked'
 
 const RANK: Record<AliasStatus, number> = { active: 0, pending: 1, disabled: 2 }
 
@@ -14,6 +14,14 @@ export function matchesQuery(alias: Alias, query: string): boolean {
   const wanted = fold(query)
   if (!wanted) return true
   return [alias.address, alias.label ?? '', ...alias.sites].some(field => fold(field).includes(wanted))
+}
+
+export function matchesFilter(alias: Alias, filter: Filter): boolean {
+  if (filter === 'all') return true
+  if (filter === 'leak') return alias.leakAt !== null
+  if (filter === 'blocked') return alias.blocked > 0
+  if (filter === 'unlinked') return alias.sites.length === 0
+  return alias.status === filter
 }
 
 export function newestFirst(a: Alias, b: Alias): number {

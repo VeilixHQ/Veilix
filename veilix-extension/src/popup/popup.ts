@@ -1,312 +1,263 @@
-import { forSite, matchesQuery, sortAliases, type Filter, type SortOrder } from '../lib/aliases.ts'
 import { copy } from '../lib/clipboard.ts'
 import { API_URL, SITE_URL } from '../lib/config.ts'
-import { addressBox, button, chooser, copyButton, h, icon, mark, spinner, success, tile } from '../lib/dom.ts'
+import { button, h, icon, mark } from '../lib/dom.ts'
 import { ask, askTab, type Replies, type Request } from '../lib/messages.ts'
 import { hostOf } from '../lib/sites.ts'
 import { TEXTS, type Texts } from '../lib/texts.ts'
-import type { Alias, Created, ErrorCode, Overview } from '../lib/types.ts'
-import { announce, dressWindow, externalLink, formatDate } from '../lib/window.ts'
+import type { Alias, Choice, Created, ErrorCode, Overview } from '../lib/types.ts'
+import { announce, dressWindow } from '../lib/window.ts'
+import { PAGE, aliases } from './aliases.ts'
+import { detail } from './detail.ts'
+import { generate } from './generate.ts'
+import { home } from './home.ts'
+import { afterMenu, describe, section, warning } from './parts.ts'
+import { protection } from './protection.ts'
+import { settings } from './settings.ts'
+import { TABS, type App, type Form, type Listing, type Made, type Move, type Origin, type Tab, type View } from './state.ts'
 
-const app = document.getElementById('application') as HTMLElement
-const FILTERS: Filter[] = ['all', 'active', 'disabled', 'pending']
-const SORTS: SortOrder[] = ['recent', 'used', 'name']
-const PAGE = 40
-const NAME_ROOM = 32
+const VIEWS: Record<Tab, View> = { home, aliases, generate, protection, settings }
+const SYMBOLS = { home: 'home', aliases: 'mail', generate: 'plus', protection: 'shield', settings: 'settings' } as const
+const OPEN: Tab[] = ['home', 'settings']
+const TYPED = 'input:not([type="checkbox"]):not([type="radio"]), select'
 
-let data: Overview
-let t: Texts = TEXTS.fr
-let tabId: number | null = null
-let host: string | null = null
-let fillable = false
-let syncing = false
-let created: Created | null = null
-let creationError: ErrorCode | null = null
-let creating = false
-let query = ''
-let filter: Filter = 'all'
-let sort: SortOrder = 'recent'
-let shown = PAGE
+class Window implements App {
+  readonly large = document.documentElement.hasAttribute('data-grand')
+  data!: Overview
+  t: Texts = TEXTS.fr
+  host: string | null = null
+  fillable = false
+  commands: chrome.commands.Command[] = []
+  notified = false
+  listing: Listing = { query: '', filter: 'all', sort: 'recent', open: false, shown: PAGE }
+  busy: Origin | null = null
+  made: Made | null = null
+  failure: { from: Origin; code: ErrorCode } | null = null
+  private draft: Form | null = null
+  private tab: Tab = 'home'
+  private shown: number | null = null
+  private scroll = 0
+  private syncing = false
+  private tabId: number | null = null
+  private readonly top = h('header', { class: 'tete' })
+  private readonly body = h('main', { class: 'corps' })
+  private readonly nav = h('nav', { class: 'onglets' })
 
-async function load(sync: boolean): Promise<boolean> {
-  const reply = await ask({ type: 'overview', host, sync })
-  if (!reply.ok) return false
-  data = reply.value
-  t = dressWindow(data.settings)
-  return true
-}
-
-async function act<T extends Request>(message: T): Promise<Replies[T['type']] | null> {
-  const reply = await ask(message)
-  if (reply.ok) return reply.value
-  announce(t.errors[reply.error])
-  if (reply.error === 'expired' || reply.error === 'gone') {
-    await load(false)
-    showHome()
+  get form(): Form {
+    this.draft ??= { site: this.data.site ?? '', label: '', short: this.data.settings.short, domainId: this.data.settings.domainId }
+    return this.draft
   }
-  return null
-}
 
-function aliases(): Alias[] {
-  return data.snapshot?.aliases ?? []
-}
-
-function header(): HTMLElement {
-  const [kind, label] = syncing && !data.snapshot ? ['pending', t.popup.syncing] : data.session !== 'connected' ? ['disabled', t.popup.signedOut] : data.problem ? ['offline', t.popup.offline] : ['connected', t.popup.connected]
-  return h('header', { class: 'tete' }, mark(), h('h1', { text: 'Veilix' }), h('span', { class: `etat etat--${kind}`, role: 'status', text: label }),
-    button({ label: t.settings, kind: 'ghost', symbol: 'settings', iconOnly: true, act: () => { void chrome.runtime.openOptionsPage(); window.close() } }))
-}
-
-function welcome(title: string, help: string, action: HTMLElement, reassurance?: string): void {
-  app.replaceChildren(header(), h('main', { class: 'corps' }, h('section', { class: 'section accueil' }, h('h2', { text: title }), h('p', { class: 'second', text: help }), action, reassurance ? h('p', { class: 'discret', text: reassurance }) : null)))
-}
-
-async function connect(): Promise<void> {
-  await act({ type: 'connect' })
-  window.close()
-}
-
-async function allow(): Promise<void> {
-  if (!await chrome.permissions.request({ origins: [`${API_URL.replace(/:\d+$/, '')}/*`] })) return
-  await load(true)
-  showHome()
-}
-
-async function copyAddress(address: string): Promise<boolean> {
-  const done = await copy(address)
-  announce(done ? t.panel.copied : t.panel.copyFailed)
-  return done
-}
-
-function copier(address: string, label = t.popup.copy(address)): HTMLButtonElement {
-  return copyButton(label, t.panel.copied, () => copyAddress(address))
-}
-
-function describe(alias: Alias): string {
-  return alias.label ?? alias.sites[0] ?? alias.address
-}
-
-function row(alias: Alias, onSite = false): HTMLElement {
-  const name = describe(alias)
-  const unnamed = onSite ? alias.label === null : name === alias.address
-  const site = !onSite && alias.label && alias.sites[0] && alias.label.length + alias.sites[0].length <= NAME_ROOM ? alias.sites[0] : undefined
-  return h('li', { class: ['alias', onSite && 'alias--ici', alias.status === 'disabled' && 'alias--eteint'].filter(Boolean).join(' ') },
-    h('button', { 'type': 'button', 'class': 'alias__ouvrir', 'data-alias': alias.id, 'aria-label': `${t.popup.details(name)}, ${t.status[alias.status]}`, 'on': { click: () => showDetails(alias.id) } },
-      onSite ? null : tile(unnamed ? null : name),
-      h('span', { class: 'alias__texte' },
-        unnamed && alias.status === 'active' ? null : h('span', { class: 'alias__titre' },
-          unnamed ? null : h('span', { class: 'alias__nom', text: name }),
-          site && alias.status === 'active' ? h('span', { class: 'alias__site discret', text: site }) : null,
-          alias.status === 'active' ? null : h('span', { class: `etat etat--${alias.status}`, text: t.status[alias.status] })),
-        h('span', { class: 'alias__adresse', text: alias.address }))),
-    copier(alias.address))
-}
-
-async function insertInPage(alias: Alias): Promise<void> {
-  const done = tabId !== null && await askTab<boolean>(tabId, { type: 'tab:insert', address: alias.address })
-  if (!done) {
-    announce(t.panel.insertFailed)
-    return
+  aliases(): Alias[] {
+    return this.data.snapshot?.aliases ?? []
   }
-  announce(t.popup.inserted)
-  await ask({ type: 'used', id: alias.id, host })
-}
 
-async function create(another: boolean): Promise<void> {
-  if (creating) return
-  creating = true
-  creationError = null
-  showHome()
-  const reply = await ask({ type: 'create', host, another })
-  creating = false
-  if (reply.ok) created = reply.value
-  else creationError = reply.error
-  await load(false)
-  showHome('.resultat .btn, .ici .boite .btn, .ici .actions .btn')
-}
-
-async function regenerate(id: number): Promise<void> {
-  if (creating) return
-  creating = true
-  created = null
-  showHome()
-  const reply = await ask({ type: 'regenerate', id, host })
-  creating = false
-  if (reply.ok) created = reply.value
-  else creationError = reply.error
-  await load(false)
-  showHome('.resultat .btn, .ici .boite .btn, .ici .actions .btn')
-}
-
-function result(value: Created): HTMLElement[] {
-  const { alias } = value
-  return [
-    success(value.reused ? t.popup.reused : t.popup.created),
-    addressBox(alias.address, copier(alias.address, t.panel.copy)),
-    ...(alias.status === 'pending' ? [h('p', { class: 'avis avis--attention', text: t.panel.pending })] : []),
-    h('div', { class: 'actions resultat' },
-      fillable ? button({ label: t.popup.insert, kind: 'primary', symbol: 'insert', block: true, act: () => insertInPage(alias) }) : null,
-      value.regenerable ? button({ label: t.panel.regenerate, kind: fillable ? 'ghost' : 'secondary', block: true, act: () => regenerate(alias.id) }) : null),
-  ]
-}
-
-function here(): HTMLElement {
-  const matches = forSite(aliases(), host)
-  const [first] = matches
-  const known = first !== undefined
-  const insertable = fillable && matches.length === 1 && first?.status !== 'disabled' ? first : undefined
-  const summary = !host ? t.popup.noSite : known ? null : t.popup.noneHere
-  return h('section', { class: 'section ici' },
-    h('div', { class: 'site' }, host ? tile(data.site) : null, h('div', {}, h('h2', { text: data.site ?? t.popup.here }), summary && !created ? h('p', { class: 'second', text: summary }) : null)),
-    known && !created ? h('ul', { class: 'liste' }, ...matches.slice(0, 3).map(alias => row(alias, true))) : null,
-    ...(created ? result(created) : []),
-    creationError ? h('p', { class: 'avis avis--erreur', role: 'alert', text: t.errors[creationError] }) : null,
-    creating ? spinner(t.panel.creating) : null,
-    created || creating ? null : h('div', { class: 'actions' },
-      insertable ? button({ label: t.popup.insert, kind: 'primary', symbol: 'insert', block: true, act: () => insertInPage(insertable) }) : null,
-      button({ label: known ? t.popup.another : t.popup.create, kind: insertable ? 'ghost' : known ? 'secondary' : 'primary', symbol: 'plus', block: true, act: () => create(known) })))
-}
-
-function picker<T extends string>(label: string, values: readonly T[], names: Record<T, string>, value: T, change: (value: T) => void): HTMLElement {
-  const select = h('select', { 'class': 'saisie', 'aria-label': label, 'on': { change: () => change(select.value as T) } }, ...values.map(item => h('option', { value: item, text: names[item] })))
-  select.value = value
-  return chooser(select, true)
-}
-
-function fillList(list: HTMLElement): void {
-  const chosen = sortAliases(aliases().filter(alias => (filter === 'all' || alias.status === filter) && matchesQuery(alias, query)), sort, data.recents)
-  if (!chosen.length) {
-    list.replaceChildren(h('li', { class: 'vide second' }, h('p', { text: aliases().length ? t.popup.noMatch : t.popup.empty }), aliases().length ? null : h('p', { class: 'discret', text: t.popup.emptyHelp })))
-    return
+  private get usable(): boolean {
+    return this.data.permitted && this.data.session === 'connected'
   }
-  const more = chosen.length > shown ? h('li', {}, button({ label: t.popup.showAll(chosen.length), kind: 'ghost', block: true, act: () => { shown = chosen.length; fillList(list) } })) : null
-  list.replaceChildren(...chosen.slice(0, shown).map(alias => row(alias)), ...(more ? [more] : []))
-}
 
-function library(): HTMLElement {
-  const list = h('ul', { class: 'liste' })
-  const search = h('input', { 'type': 'search', 'class': 'saisie', 'autocomplete': 'off', 'spellcheck': 'false', 'placeholder': t.popup.search, 'aria-label': t.popup.search, 'on': { input: () => { query = search.value; shown = PAGE; fillList(list) } } })
-  search.value = query
-  fillList(list)
-  const searchable = aliases().length > 1
-  const { account } = data.snapshot ?? { account: null }
-  return h('section', { class: 'section' },
-    h('div', { class: 'section__titre' }, h('h2', { text: t.popup.aliases }), account ? h('span', { class: 'discret', text: t.popup.used(account.used, account.quota) }) : null),
-    searchable ? h('div', { class: 'recherche' }, icon('search'), search) : null,
-    searchable ? h('div', { class: 'outils' },
-      picker(t.popup.filter, FILTERS, t.popup.filters, filter, value => { filter = value; shown = PAGE; fillList(list) }),
-      picker(t.popup.sort, SORTS, t.popup.sorts, sort, value => { sort = value; fillList(list) })) : null,
-    list)
-}
-
-function footer(): HTMLElement {
-  return h('footer', { class: 'pied' }, externalLink(t.popup.dashboard, `${SITE_URL}/dashboard`, t.popup.newTab, icon('external')))
-}
-
-function showHome(focus?: string, back = false): void {
-  if (!data.permitted) return welcome(t.popup.permission, t.popup.permissionHelp, button({ label: t.popup.allow, kind: 'primary', block: true, act: allow }))
-  if (data.session === 'signed-out') return welcome(t.popup.welcome, t.popup.welcomeHelp, button({ label: t.panel.connect, kind: 'primary', block: true, act: connect }), t.panel.connectHelp)
-  if (data.session === 'pending') return welcome(t.popup.pendingTitle, t.popup.pendingHelp, button({ label: t.popup.reopen, block: true, act: connect }))
-  if (data.session === 'expired') return welcome(t.panel.expiredTitle, t.panel.expiredHelp, button({ label: t.panel.connect, kind: 'primary', block: true, act: connect }))
-  const scroll = app.querySelector('.corps')?.scrollTop ?? 0
-  const failed = data.problem && !data.snapshot
-  const body = h('main', { class: back ? 'corps corps--recule' : 'corps' },
-    data.problem ? h('section', { class: 'section' }, h('p', { class: 'avis avis--erreur', role: 'alert', text: t.errors[data.problem] }), h('div', { class: 'actions' }, button({ label: t.retry, act: refresh }))) : null,
-    data.snapshot ? here() : null,
-    data.snapshot ? library() : failed ? null : h('section', { class: 'section' }, spinner(t.loading)))
-  app.replaceChildren(header(), body, footer())
-  body.scrollTop = scroll
-  if (focus) app.querySelector<HTMLElement>(focus)?.focus()
-}
-
-function showDetails(id: number, again = false): void {
-  const alias = aliases().find(item => item.id === id)
-  if (!alias) return showHome()
-  const p = t.popup
-  const apply = async (change: Promise<Alias | null>, message: string) => {
-    if (!await change) return
-    await load(false)
-    showDetails(id, true)
-    announce(message)
+  async load(sync = false): Promise<boolean> {
+    const [reply, commands, notified] = await Promise.all([ask({ type: 'overview', host: this.host, sync }), chrome.commands.getAll(), chrome.permissions.contains({ permissions: ['notifications'] })])
+    if (!reply.ok) return false
+    const previous = this.data?.settings
+    this.data = reply.value
+    this.commands = commands
+    this.notified = notified && reply.value.settings.notifications
+    this.t = dressWindow(reply.value.settings)
+    if (this.draft && (previous?.short !== this.data.settings.short || previous.domainId !== this.data.settings.domainId)) Object.assign(this.draft, { short: this.data.settings.short, domainId: this.data.settings.domainId })
+    return true
   }
-  const note = h('input', { id: 'note', class: 'saisie', type: 'text', maxlength: 64, placeholder: p.notePlaceholder })
-  note.value = alias.label ?? ''
-  const saveNote = button({ label: t.save, disabled: true, act: () => apply(act({ type: 'alias:label', id, label: note.value }), p.saved) })
-  note.addEventListener('input', () => { saveNote.disabled = note.value.trim() === (alias.label ?? '') })
-  const site = h('input', { id: 'site', class: 'saisie', type: 'text', maxlength: 253, placeholder: p.addSitePlaceholder, 'autocomplete': 'off', 'spellcheck': 'false', 'aria-label': p.addSite })
-  const link = () => { if (site.value.trim()) void apply(act({ type: 'alias:sites', id, sites: [...alias.sites, site.value.trim()] }), p.saved) }
-  const lastUse = data.recents.find(recent => recent.id === id)
-  const fact = (name: string, value: string | Node) => [h('dt', { text: name }), h('dd', {}, value)]
-  const removal = h('section', { class: 'section' })
-  const offerRemoval = () => removal.replaceChildren(h('div', { class: 'actions actions--paire' },
-    button({ label: alias.status === 'disabled' ? p.enable : p.disable, act: () => apply(act({ type: 'alias:active', id, active: alias.status === 'disabled' }), alias.status === 'disabled' ? p.enabled : p.disabled) }),
-    button({ label: p.remove, kind: 'danger', act: confirmRemoval })))
-  const confirmRemoval = () => {
-    removal.replaceChildren(
-      h('h2', { text: p.removeTitle, tabindex: '-1' }),
-      h('p', { class: 'second', text: p.removeHelp }),
-      h('div', { class: 'actions' },
-        button({ label: p.removeConfirm, kind: 'final', block: true, act: remove }),
-        button({ label: t.cancel, kind: 'ghost', block: true, act: () => { offerRemoval(); removal.querySelector<HTMLElement>('.btn--danger')?.focus() } })))
-    removal.scrollIntoView({ block: 'end' })
-    removal.querySelector('h2')?.focus()
+
+  async act<T extends Request>(message: T): Promise<Replies[T['type']] | null> {
+    const reply = await ask(message)
+    if (reply.ok) return reply.value
+    announce(this.t.errors[reply.error])
+    if (reply.error === 'expired' || reply.error === 'gone') {
+      await this.load()
+      this.leave()
+    }
+    return null
   }
-  const remove = async () => {
-    const reply = await ask({ type: 'alias:remove', id })
-    if (!reply.ok) return announce(t.errors[reply.error])
-    if (created?.alias.id === id) created = null
-    await load(false)
-    showHome('.recherche .saisie, .ici .btn', true)
-    announce(p.removed)
+
+  async copy(address: string): Promise<boolean> {
+    const done = await copy(address)
+    announce(done ? this.t.panel.copied : this.t.panel.copyFailed)
+    return done
   }
-  offerRemoval()
-  const scroll = again ? app.querySelector('.corps')?.scrollTop ?? 0 : 0
-  app.replaceChildren(
-    h('header', { class: 'tete tete--detail' }, button({ label: t.back, kind: 'ghost', symbol: 'back', iconOnly: true, act: () => { showHome(`[data-alias="${id}"]`, true) } }), h('h1', { text: describe(alias) }), h('span', { class: `etat etat--${alias.status}`, text: t.status[alias.status] })),
-    h('main', { class: again ? 'corps' : 'corps corps--avance' },
-      h('section', { class: 'section' },
-        addressBox(alias.address, copier(alias.address, t.panel.copy)),
-        alias.status === 'pending' ? h('p', { class: 'avis avis--attention', text: t.panel.pending }) : null,
-        alias.leakAt ? h('p', { class: 'avis avis--attention', text: p.leak }) : null,
-        fillable && alias.status !== 'disabled' ? button({ label: p.insert, kind: 'primary', symbol: 'insert', block: true, act: () => insertInPage(alias) }) : null),
-      h('section', { class: 'section' },
-        h('form', { class: 'champ', on: { submit: event => { event.preventDefault(); void apply(act({ type: 'alias:label', id, label: note.value }), p.saved) } } },
-          h('label', { for: 'note', text: p.note }), h('div', { class: 'groupe' }, note, saveNote)),
-        h('form', { class: 'champ', on: { submit: event => { event.preventDefault(); link() } } },
-          h('h2', { class: 'libelle', text: p.sites }),
-          alias.sites.length ? h('ul', { class: 'sites' }, ...alias.sites.map(name => h('li', {}, h('span', { text: name }), button({ label: p.removeSite(name), kind: 'ghost', symbol: 'close', iconOnly: true, act: () => apply(act({ type: 'alias:sites', id, sites: alias.sites.filter(item => item !== name) }), p.saved) })))) : null,
-          h('div', { class: 'groupe' }, site, button({ label: p.add, act: link })))),
-      h('section', { class: 'section' }, h('dl', { class: 'faits' },
-        ...fact(p.destination, alias.destination),
-        ...fact(p.createdOn, formatDate(alias.createdAt) ?? p.unknownDate),
-        ...fact(p.traffic, p.trafficValue(alias.forwarded, alias.blocked)),
-        ...(lastUse ? fact(p.lastUsed, formatDate(lastUse.at) ?? p.unknownDate) : []))),
-      removal))
-  if (scroll) (app.querySelector('.corps') as HTMLElement).scrollTop = scroll
-  app.querySelector<HTMLElement>('.tete .btn')?.focus({ preventScroll: true })
+
+  async insert(alias: Alias): Promise<void> {
+    if (this.tabId === null || !await askTab<boolean>(this.tabId, { type: 'tab:insert', address: alias.address })) return announce(this.t.panel.insertFailed)
+    announce(this.t.popup.inserted)
+    await ask({ type: 'used', id: alias.id, host: this.host })
+  }
+
+  async make(from: Origin, host: string | null, choice: Choice | null, work: () => Promise<{ ok: true; value: Created } | { ok: false; error: ErrorCode }>): Promise<void> {
+    if (this.busy) return
+    this.busy = from
+    this.failure = null
+    if (this.made?.from === from) this.made = null
+    this.draw()
+    const reply = await work()
+    this.busy = null
+    if (reply.ok) {
+      this.made = { value: reply.value, from, host, choice }
+      if (from === 'generate') this.form.label = ''
+    } else this.failure = { from, code: reply.error }
+    await this.load()
+    if (this.shown === null && this.tab === from) this.draw(reply.ok ? '.heros .btn' : '.heros .btn, .formulaire .saisie', reply.ok ? 'back' : 'none')
+  }
+
+  go(tab: Tab, focus?: string): void {
+    if (tab !== this.tab && this.tab !== 'settings') this.failure = null
+    this.tab = tab
+    this.shown = null
+    if (this.large) history.replaceState(null, '', `#${tab}`)
+    this.draw(focus, 'tab')
+  }
+
+  open(id: number): void {
+    this.scroll = this.body.scrollTop
+    this.shown = id
+    this.draw('.tete .btn', 'forward')
+  }
+
+  leave(focus?: string): void {
+    const back = this.shown === null ? undefined : `[data-alias="${this.shown}"]`
+    this.shown = null
+    this.draw(focus ?? back, 'back')
+    this.body.scrollTop = this.scroll
+  }
+
+  private head(alias: Alias | undefined): Node[] {
+    const { popup, status, back } = this.t
+    if (alias) return [
+      button({ label: back, kind: 'ghost', symbol: 'back', iconOnly: true, act: () => this.leave() }),
+      h('h1', { text: describe(alias), tabindex: '-1' }),
+      h('span', { class: `etat etat--${alias.status}`, text: status[alias.status] }),
+    ]
+    const { session, snapshot, problem } = this.data
+    const [kind, label] = this.syncing && !snapshot ? ['pending', popup.syncing] : session !== 'connected' ? ['disabled', popup.signedOut] : problem ? ['offline', popup.offline] : ['connected', popup.connected]
+    return [
+      ...(this.large ? [] : [mark()]),
+      h('h1', { text: popup.tabs[this.tab], tabindex: '-1' }),
+      h('span', { class: `etat etat--${kind}`, role: 'status', text: label }),
+      ...(this.large ? [] : [button({ label: popup.expand, kind: 'ghost', symbol: 'expand', iconOnly: true, act: () => this.expand() })]),
+    ]
+  }
+
+  private async expand(): Promise<void> {
+    await chrome.tabs.create({ url: chrome.runtime.getURL(`options.html#${this.tab}`) })
+    window.close()
+  }
+
+  private dressNav(): void {
+    const { popup } = this.t
+    const tabs = this.usable ? TABS : OPEN
+    const alerts = this.aliases().filter(alias => alias.leakAt).length
+    if ([...this.nav.querySelectorAll('button')].map(item => item.dataset.vue).join() !== tabs.join()) {
+      this.nav.replaceChildren(
+        ...(this.large ? [h('div', { class: 'onglets__marque' }, mark(), h('span', { text: 'Veilix' }))] : []),
+        ...tabs.map(tab => h('button', { 'type': 'button', 'class': 'onglet', 'data-vue': tab, 'on': { click: () => this.go(tab) } }, h('span', { class: 'onglet__icone' }, icon(SYMBOLS[tab])), h('span', { class: 'onglet__nom' }))))
+    }
+    this.nav.setAttribute('aria-label', popup.sections)
+    for (const item of this.nav.querySelectorAll('button')) {
+      const tab = item.dataset.vue as Tab
+      const alert = tab === 'protection' && alerts > 0
+      item.querySelector('.onglet__nom')!.textContent = popup.tabs[tab]
+      item.classList.toggle('onglet--alerte', alert)
+      if (alert) item.setAttribute('aria-label', `${popup.tabs[tab]}, ${popup.toCheckCount(alerts)}`)
+      else item.removeAttribute('aria-label')
+      if (tab === this.tab) item.setAttribute('aria-current', 'page')
+      else item.removeAttribute('aria-current')
+    }
+  }
+
+  private gate(): Node[] | null {
+    const { popup, panel } = this.t
+    const welcome = (title: string, help: string, action: HTMLElement, note?: string) => [h('section', { class: 'heros heros--accueil' }, mark(), h('h2', { text: title }), h('p', { text: help }), action, note ? h('p', { class: 'heros__note', text: note }) : null)]
+    const connect = async () => {
+      await this.act({ type: 'connect' })
+      if (!this.large) window.close()
+    }
+    const allow = async () => {
+      if (!await chrome.permissions.request({ origins: [`${API_URL.replace(/:\d+$/, '')}/*`] })) return
+      await this.load(true)
+      this.draw()
+    }
+    if (!this.data.permitted) return welcome(popup.permission, popup.permissionHelp, button({ label: popup.allow, kind: 'primary', block: true, act: allow }))
+    if (this.data.session === 'signed-out') return welcome(popup.welcome, popup.welcomeHelp, button({ label: panel.connect, kind: 'primary', block: true, act: connect }), panel.connectHelp)
+    if (this.data.session === 'pending') return welcome(popup.pendingTitle, popup.pendingHelp, button({ label: popup.reopen, kind: 'primary', block: true, act: connect }))
+    if (this.data.session === 'expired') return welcome(panel.expiredTitle, panel.expiredHelp, button({ label: panel.connect, kind: 'primary', block: true, act: connect }))
+    return null
+  }
+
+  draw(focus?: string, move: Move = 'none'): void {
+    if (!this.usable && !OPEN.includes(this.tab)) this.tab = 'home'
+    const alias = this.shown === null ? undefined : this.aliases().find(item => item.id === this.shown)
+    if (!alias) this.shown = null
+    const active = document.activeElement as HTMLInputElement | null
+    const kept = active && active !== document.body && active.id && this.body.contains(active) ? { id: active.id, at: active.matches('input[type="text"], input[type="search"]') ? active.selectionStart : null } : null
+    const actions = active && this.body.contains(active) ? active.dataset.actions : undefined
+    const { scrollTop } = this.body
+    const blocked = this.tab === 'settings' ? null : this.gate()
+    const problem = !blocked && !alias && this.tab !== 'settings' && this.data.problem
+    this.top.replaceChildren(...this.head(alias))
+    this.top.classList.toggle('tete--detail', alias !== undefined)
+    this.dressNav()
+    const content = h('div', { class: `corps__suite corps__suite--${move}`, 'data-vue': alias ? 'detail' : this.tab },
+      problem ? section(null, warning(this.t.errors[problem]), button({ label: this.t.retry, act: () => this.refresh() })) : null,
+      ...(blocked ?? (alias ? detail(this, alias) : VIEWS[this.tab](this))))
+    this.body.replaceChildren(content)
+    this.body.scrollTop = move === 'none' ? scrollTop : 0
+    if (this.large) document.title = `${alias ? describe(alias) : this.t.popup.tabs[this.tab]} | Veilix`
+    if (focus) document.querySelector<HTMLElement>(focus)?.focus({ preventScroll: move === 'forward' })
+    else if (kept) {
+      const field = document.getElementById(kept.id) as HTMLInputElement | null
+      field?.focus({ preventScroll: true })
+      if (field && kept.at !== null) field.setSelectionRange(kept.at, kept.at)
+    } else if (actions) this.body.querySelector<HTMLElement>(`[data-actions="${actions}"]`)?.focus({ preventScroll: true })
+  }
+
+  async refresh(): Promise<void> {
+    this.syncing = true
+    this.draw()
+    await this.load(true)
+    this.syncing = false
+    this.settle()
+  }
+
+  private settle(): void {
+    afterMenu(() => { if (this.shown === null) this.draw() })
+  }
+
+  private async returned(): Promise<void> {
+    if (document.hidden || this.busy || document.activeElement?.matches(TYPED)) return
+    if (await this.load(this.usable)) this.settle()
+  }
+
+  private fromHash(): Tab {
+    const wanted = location.hash.slice(1)
+    return TABS.find(tab => tab === wanted) ?? 'settings'
+  }
+
+  async start(): Promise<void> {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
+    this.tabId = this.large ? null : tab?.id ?? null
+    this.host = this.large ? null : hostOf(tab?.url)
+    if (this.host === hostOf(SITE_URL)) this.host = null
+    if (!await this.load()) return
+    if (this.large) this.tab = this.fromHash()
+    document.getElementById('application')?.replaceChildren(this.top, this.body, this.nav)
+    if (this.tabId !== null && this.host) this.fillable = await askTab<boolean>(this.tabId, { type: 'tab:probe' }) === true
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area === 'local' && ('session' in changes || 'ended' in changes)) void this.load().then(() => this.draw())
+    })
+    if (this.large) {
+      addEventListener('hashchange', () => { if (this.fromHash() !== this.tab) this.go(this.fromHash()) })
+      document.addEventListener('visibilitychange', () => { void this.returned() })
+    }
+    if (this.usable) await this.refresh()
+    else this.draw()
+  }
 }
 
-async function refresh(): Promise<void> {
-  syncing = true
-  showHome()
-  await load(true)
-  syncing = false
-  const busy = document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLSelectElement
-  if (app.querySelector('.tete--detail')) return
-  const selection = busy && document.activeElement instanceof HTMLInputElement ? document.activeElement.selectionStart : null
-  showHome(busy ? '.recherche .saisie' : undefined)
-  if (selection !== null) (document.activeElement as HTMLInputElement).setSelectionRange(selection, selection)
-}
-
-async function start(): Promise<void> {
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
-  tabId = tab?.id ?? null
-  host = hostOf(tab?.url)
-  if (host === hostOf(SITE_URL)) host = null
-  if (!await load(false)) return
-  if (tabId !== null && host) fillable = await askTab<boolean>(tabId, { type: 'tab:probe' }) === true
-  if (data.session === 'connected' && data.permitted) await refresh()
-  else showHome()
-}
-
-void start()
+void new Window().start()

@@ -94,7 +94,8 @@ async function fromPanel(message: PanelRequest): Promise<unknown> {
   switch (message.type) {
     case 'overview': return service.overview(message.host, message.sync, await chrome.permissions.contains({ origins: [`${API_URL.replace(/:\d+$/, '')}/*`] }))
     case 'create': return service.create(message.host, message.another)
-    case 'regenerate': return service.regenerate(message.id, message.host)
+    case 'generate': return service.generate(message.site, message.choice)
+    case 'regenerate': return service.regenerate(message.id, message.host, message.choice ?? undefined)
     case 'used': return service.used(message.id, message.host)
     case 'alias:active': return service.setActive(message.id, message.active)
     case 'alias:label': return service.setLabel(message.id, message.label)
@@ -161,6 +162,10 @@ async function runCommand(command: string, tabId: number | undefined): Promise<v
 chrome.runtime.onInstalled.addListener(details => {
   if (details.reason === 'install') void openConnection()
   else void service.refresh()
+})
+
+chrome.permissions.onAdded.addListener(({ permissions }) => {
+  if (permissions?.includes('notifications')) void service.saveSettings({ notifications: true })
 })
 
 chrome.runtime.onStartup.addListener(() => { void service.refresh() })

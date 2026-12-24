@@ -16,6 +16,10 @@
 | Couper le réseau et créer un alias | Message clair ; après « Réessayer », un seul alias |
 | Déconnecter l'appareil depuis le site, puis agir | L'extension demande de se reconnecter |
 | Connecter un appareil de trop | Le site propose d'en déconnecter un |
+| Ouvrir l'extension sur un site connu | L'accueil nomme le site et insère son alias en un clic |
+| Générer un alias avec une note et une adresse courte | L'alias créé porte la note, l'adresse a 8 caractères |
+| Activer les notifications depuis la fenêtre | L'autorisation du navigateur s'affiche, puis le réglage reste activé en rouvrant l'extension |
+| « Ouvrir en grand » | L'onglet ouvert montre la même rubrique que la fenêtre |
 | Parcourir la fenêtre et les réglages au clavier et avec un lecteur d'écran | Tout est atteignable et nommé |
 | Thème sombre du système | Textes lisibles partout |
 | Navigation privée (extension autorisée) | La session est séparée dans Chrome |

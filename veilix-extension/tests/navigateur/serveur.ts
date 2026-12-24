@@ -26,6 +26,7 @@ export class FakeApi {
   faults: Fault[] = []
   hashes = new Set<string>()
   delay = 0
+  domains: { id: number; domain: string; verified: boolean }[] = []
   created: FakeAlias['status'] = 'active'
   private next = 100
   private server: Server
@@ -90,9 +91,9 @@ export class FakeApi {
 
   private handle(method: string, path: string, body: Record<string, unknown> | null): [number, unknown] {
     if (path === '/key/me') return [200, { plan: 'pro', status: 'active', credits: 0, aliases_used: this.aliases.filter(alias => alias.status !== 'disabled').length, alias_quota: 100 }]
-    if (path === '/domains') return [200, []]
+    if (path === '/domains') return [200, this.domains]
     if (path === '/alias' && method === 'GET') return [200, this.aliases]
-    if (path === '/alias' && method === 'POST') return [200, this.add({ sites: typeof body?.site === 'string' ? [registrable(body.site)] : [], status: this.created })]
+    if (path === '/alias' && method === 'POST') return [200, this.add({ sites: typeof body?.site === 'string' ? [registrable(body.site)] : [], label: typeof body?.label === 'string' ? body.label : null, domain_id: typeof body?.domain_id === 'number' ? body.domain_id : null, status: this.created })]
     const match = /^\/alias\/(\d+)(\/enable|\/disable|\/sites)?$/.exec(path)
     const alias = this.aliases.find(item => item.id === Number(match?.[1]))
     if (!alias) return [404, { detail: 'Alias introuvable' }]

@@ -1,7 +1,7 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { BrowserContext, Page } from '@playwright/test'
-import { expect, icon, panel, test } from '../navigateur/socle.ts'
+import { expect, icon, onglet, panel, test } from '../navigateur/socle.ts'
 
 const ROOT = join(import.meta.dirname, '../..')
 const DOCS = join(ROOT, 'docs/captures')
@@ -12,21 +12,25 @@ type Size = { width: number; height: number }
 
 const TEXTS = {
   fr: {
-    title: 'Créer un compte', name: 'Prénom', password: 'Mot de passe', send: 'S’inscrire', shop: 'Boutique Exemple', labels: ['Banque', 'Journal du matin', 'Billets de train', 'Assurance'],
+    tabs: ['Alias', 'Générer', 'Protection', 'Réglages'], title: 'Créer un compte', name: 'Prénom', password: 'Mot de passe', send: 'S’inscrire', shop: 'Boutique Exemple', labels: ['Banque', 'Journal du matin', 'Billets de train', 'Assurance'],
     offer: 'Créer un alias',
     scenes: [
       ['Un alias dans chaque formulaire', 'Un clic crée une adresse réservée au site et l’insère dans le champ.'],
       ['Vos alias à portée de main', 'Retrouvez, copiez ou insérez la bonne adresse depuis la barre du navigateur.'],
+      ['Une adresse sur mesure', 'Site, note, longueur\u00a0: choisissez, puis générez.'],
+      ['Repérez ce qui fuit', 'Un nouvel expéditeur écrit à un alias\u00a0? L’extension vous le montre.'],
       ['Une adresse dérange\u00a0? Coupez-la', 'Désactivez un alias sans toucher à votre boîte de réception.'],
     ],
     tile: 'Un alias dans chaque formulaire',
   },
   en: {
-    title: 'Create an account', name: 'First name', password: 'Password', send: 'Sign up', shop: 'Example Shop', labels: ['Bank', 'Morning paper', 'Train tickets', 'Insurance'],
+    tabs: ['Aliases', 'Generate', 'Protection', 'Settings'], title: 'Create an account', name: 'First name', password: 'Password', send: 'Sign up', shop: 'Example Shop', labels: ['Bank', 'Morning paper', 'Train tickets', 'Insurance'],
     offer: 'Create an alias',
     scenes: [
       ['An alias in every form', 'One click creates an address used only on that site and inserts it into the field.'],
       ['Your aliases within reach', 'Find, copy or insert the right address from the browser toolbar.'],
+      ['An address made to measure', 'Site, note, length: choose, then generate.'],
+      ['Spot what leaks', 'Is a new sender writing to an alias? The extension shows you.'],
       ['Unwanted email? Switch it off', 'Disable an alias without touching your inbox.'],
     ],
     tile: 'An alias in every form',
@@ -50,10 +54,11 @@ async function calm(page: Page): Promise<void> {
   await page.waitForTimeout(500)
 }
 
-async function shoot(context: BrowserContext, page: Page, size: Size, scale: number): Promise<Buffer> {
+async function shoot(context: BrowserContext, page: Page, size: Size, scale: number, prepare?: () => Promise<void>): Promise<Buffer> {
   await page.bringToFront()
   const session = await context.newCDPSession(page)
   await session.send('Emulation.setDeviceMetricsOverride', { ...size, deviceScaleFactor: scale, mobile: false })
+  await prepare?.()
   await calm(page)
   const { data } = await session.send('Page.captureScreenshot', { format: 'png' })
   await session.detach()
@@ -86,7 +91,7 @@ for (const lang of ['fr', 'en'] as const) {
     const t = TEXTS[lang]
     await connect()
     await worker.evaluate(value => chrome.storage.local.set({ settings: { lang: value, theme: 'light' } }), lang)
-    ;[...t.labels].reverse().forEach((label, index) => api.add({ label, forwarded_count: 4 + index * 7, blocked_count: index, sites: [`exemple-${index + 1}.test`] }))
+    ;[...t.labels].reverse().forEach((label, index) => api.add({ label, forwarded_count: 4 + index * 7, blocked_count: index, sites: [`exemple-${index + 1}.test`], leak_detected_at: index === 1 ? '2026-12-02T10:00:00' : null }))
     pages.set('/', form(lang))
     const page = await context.newPage()
     await page.setViewportSize({ width: 460, height: 560 })
@@ -100,18 +105,28 @@ for (const lang of ['fr', 'en'] as const) {
     await expect(page.locator('#email')).toHaveValue(/@/)
 
     const view = await popup(page)
-    await expect(view.locator('.liste .alias').nth(4)).toBeVisible()
-    const home = await shoot(context, view, { width: 380, height: 600 }, 2)
-    await view.locator('.section:not(.ici) .alias__ouvrir').nth(1).click()
-    await expect(view.locator('.tete--detail')).toBeVisible()
-    const details = await shoot(context, view, { width: 380, height: 600 }, 2)
+    const size = { width: 480, height: 600 }
+    const [aliases, generate, protection, settings] = t.tabs
+    await expect(view.locator('.alias').nth(1)).toBeVisible()
+    const home = await shoot(context, view, size, 2)
+    await onglet(view, generate).click()
+    const composer = await shoot(context, view, size, 2)
+    await onglet(view, protection).click()
+    const watch = await shoot(context, view, size, 2)
+    await onglet(view, settings).click()
+    await writeFile(join(DOCS, `reglages-${lang}.png`), await shoot(context, view, size, 2))
+    await onglet(view, aliases).click()
+    const details = await shoot(context, view, size, 2, async () => {
+      await view.locator('.section').last().locator('[data-actions]').nth(1).click()
+      await expect(view.locator('.menu')).toBeVisible()
+    })
 
     const options = await context.newPage()
     await options.setViewportSize({ width: 1280, height: 800 })
-    await options.goto(`chrome-extension://${extensionId}/options.html`)
-    await expect(options.locator('.bloc').first()).toBeVisible()
+    await options.goto(`chrome-extension://${extensionId}/options.html#home`)
+    await expect(options.locator('.chiffres')).toBeVisible()
     await calm(options)
-    await options.screenshot({ path: join(DOCS, `reglages-${lang}.png`), fullPage: true })
+    await options.screenshot({ path: join(DOCS, `grand-format-${lang}.png`) })
 
     const logo = `<img class="marque" src="data:image/svg+xml;base64,${Buffer.from(await options.locator('.marque').evaluate(mark => {
       mark.setAttribute('xmlns', 'http://www.w3.org/2000/svg')
@@ -124,7 +139,7 @@ for (const lang of ['fr', 'en'] as const) {
       await calm(stage)
       await stage.screenshot({ path: join(DOCS, `${name}-${lang}.png`) })
     }
-    for (const [index, [data, width]] of ([[field, 500], [home, 400], [details, 400]] as const).entries()) {
+    for (const [index, [data, width]] of ([[field, 500], [home, 500], [composer, 500], [watch, 500], [details, 500]] as const).entries()) {
       const [title, help] = t.scenes[index] ?? ['', '']
       await compose(`<div class="scene"><div>${logo}<h1>${title}</h1><p>${help}</p></div>${image(data, width)}</div>`, { width: 1280, height: 800 }, `magasin-${index + 1}`)
     }
