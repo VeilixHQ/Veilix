@@ -311,7 +311,7 @@ def _avec_message_joint(entetes: bytes, corps: bytes, codage: bytes = b"7bit") -
 @pytest.mark.parametrize("brut, raison", [
     (_avec_message_joint(b"\r\n".join([b"a:b"] * 100_001), b"x"), "Unparseable"),
     (b"From: a@b.fr\r\nX-Note: " + b"aa\x1f" * 400_000 + b"\r\n\r\nx", "en-têtes démesurés"),
-    (b"From: a@b.fr\r\n\r\n" + b"a\n" * 2_000_001, "lignes trop nombreuses"),
+    (b"From: a@b.fr\r\n\r\n" + b"a\n" * 2_200_001, "lignes trop nombreuses"),
 ], ids=["champs", "en-tête", "lignes"])
 def test_message_demesure_refuse_avant_lecture(brut, raison):
     with pytest.raises(mime_service.Unparseable, match=raison):
@@ -365,3 +365,8 @@ def test_avis_au_message_renvoye_demesure_ignore():
     for brut, lu in ((entete + long + b"\r\n\r\nx\r\n--a--\r\n", False), (entete + b"\r\n" + long + b"\r\n--a--\r\n", True)):
         message = message_from_bytes(brut, policy=policy.default)
         assert (stalwart_service._returned_headers(message, brut) is not None) is lu
+
+
+def test_deux_millions_de_lignes_courtes_admises():
+    lu = mime_service.parse_message(b"From: a@b.fr\r\n\r\n" + b"x\r\n" * (2 * 1024 * 1024))
+    assert lu.text.count("x") == 2 * 1024 * 1024
