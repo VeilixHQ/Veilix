@@ -13,8 +13,12 @@ export const FAQS: Record<'fr' | 'en', { q: string; a: string }[]> = {
       a: "Le Pro couvre l’usage courant\u00a0: 100 alias actifs, les alias désactivés ne comptent pas, et 3 boîtes de réception. Le Pack ajoute les alias illimités, 10 boîtes de réception, le chiffrement PGP, l’API, le signalement des expéditeurs inhabituels, les domaines personnalisés (jusqu’à 3) et le catch-all.\nLe Pack coûte 49 € par an, et ce prix ne change pas tant que votre abonnement reste actif. Il est limité à 100 exemplaires, ceux offerts aux testeurs de la bêta privée compris\u00a0: ensuite, seul le Pro reste proposé. Vous pouvez passer de l’un à l’autre depuis vos paramètres.",
     },
     {
-      q: 'Pourquoi Veilix est-il payant\u00a0?',
-      a: "Les abonnements sont notre seule source de revenus\u00a0: ni publicité, ni revente de données, vos alias ne sont pas un produit.\nLe code de Veilix est public, sous licence AGPL-3.0, pour que chacun puisse vérifier ce que fait le service. Vos e-mails sont relayés depuis des serveurs en Europe, jamais archivés.",
+      q: 'Que deviennent mes alias si j’arrête\u00a0?',
+      a: "Ils sont conservés, mais ne transfèrent plus de messages après la fin de la période payée. Changez vos adresses sur les sites concernés avant cette date. Si vous reprenez un abonnement, ils fonctionnent de nouveau.\nEt si Veilix devait s’arrêter, vous seriez prévenu au moins 2\u00a0mois avant, et vos alias continueraient de transférer jusqu’à la date annoncée.",
+    },
+    {
+      q: 'Pourquoi payer alors qu’il existe des services gratuits\u00a0?',
+      a: "Pour quelques alias, un service gratuit peut suffire. Les abonnements sont notre seule source de revenus\u00a0: ni publicité, ni revente de données, vos alias ne sont pas un produit.\nLe code de Veilix est public, sous licence AGPL-3.0, pour que chacun puisse vérifier ce que fait le service. Vos e-mails sont relayés depuis des serveurs en Europe, jamais archivés.",
     },
     {
       q: 'Puis-je résilier ou être remboursé\u00a0?',
@@ -35,8 +39,12 @@ export const FAQS: Record<'fr' | 'en', { q: string; a: string }[]> = {
       a: 'Pro covers everyday use: 100 active aliases, disabled aliases do not count, and 3 inboxes. The Launch pack adds unlimited aliases, 10 inboxes, PGP encryption, the API, unusual sender flags, custom domains (up to 3) and catch-all.\nThe Launch pack costs €49 per year, and this price does not change as long as your subscription stays active. It is limited to 100 copies, including those given to private beta testers: after that, only Pro remains available. You can switch from one to the other from your settings.',
     },
     {
-      q: 'Why is Veilix paid?',
-      a: 'Subscriptions are our only source of revenue: no ads, no data resale, your aliases are not the product.\nVeilix source code is public under the AGPL-3.0 licence, so anyone can check what the service does. Your emails are relayed from servers in Europe, never archived.',
+      q: 'What happens to my aliases if I stop?',
+      a: 'They are kept, but they no longer forward messages after the end of the paid period. Change your address on the websites concerned before that date. If you subscribe again, they work again.\nAnd if Veilix ever had to shut down, you would be told at least 2 months ahead, and your aliases would keep forwarding until the announced date.',
+    },
+    {
+      q: 'Why pay when free services exist?',
+      a: 'For a few aliases, a free service may be enough. Subscriptions are our only source of revenue: no ads, no data resale, your aliases are not the product.\nVeilix source code is public under the AGPL-3.0 licence, so anyone can check what the service does. Your emails are relayed from servers in Europe, never archived.',
     },
     {
       q: 'Can I cancel or get a refund?',

@@ -1,1 +1,1 @@
-Veilix : des alias email anonymes et sécurisés. Un alias différent pour chaque site. Open source, sans mot de passe, hébergé en Europe.
+Veilix : une adresse e-mail différente pour chaque site. Open Source, sans mot de passe, hébergé en Europe.

@@ -6,7 +6,7 @@ const en = (href: string) => localizedHref(href, 'en')
 
 export const COMPARATIF_PATH = '/comparatif/meilleurs-alias-email'
 export const COMPARATIF_PUBLISHED = '2026-11-25'
-export const COMPARATIF_UPDATED = '2026-12-23'
+export const COMPARATIF_UPDATED = '2026-12-24'
 
 export type Cell = string | { text: string; plan: string }
 
@@ -69,7 +69,7 @@ const fr = {
       body: (
         <>
           <p>SimpleLogin est un service sérieux, open source et complet&nbsp;: réponse depuis l’alias même en gratuit, extensions et applications mobiles, blocage d’expéditeurs. Premium ajoute les alias et les domaines personnalisés illimités, le catch-all, le chiffrement PGP, l’envoi d’un premier e-mail depuis un alias et les fonctions payantes de Proton Pass. Ses serveurs sont fournis par Proton et UpCloud, dans des centres de données en Allemagne, en Suisse, aux Pays-Bas et en France. Il appartient depuis 2022 à <strong>Proton AG</strong>, un groupe suisse&nbsp;: votre outil d’alias dépend de la stratégie d’un grand groupe. Son offre gratuite plafonne à <strong>10 alias et une seule boîte</strong>, et il faut un compte classique, avec mot de passe ou via Proton.</p>
-          <p><strong>Pour qui</strong>&nbsp;: SimpleLogin est plus complet aujourd’hui, et c’est le bon choix si vous voulez une offre gratuite, des applications ou des domaines illimités. Veilix convient si vous voulez un outil indépendant, sans mot de passe, hébergé dans l’Union européenne et documenté donnée par donnée.</p>
+          <p><strong>Pour qui</strong>&nbsp;: SimpleLogin est plus complet aujourd’hui, et c’est le bon choix si vous voulez une offre gratuite, des applications ou des domaines illimités. Veilix convient si vous voulez un outil indépendant, sans mot de passe, hébergé dans l’Union européenne et documenté donnée par donnée. Le détail, et la marche à suivre pour changer&nbsp;: <Link href="/comparatif/alternative-simplelogin">alternative à SimpleLogin</Link>.</p>
         </>
       ),
     },
@@ -133,6 +133,7 @@ const fr = {
           <li><strong>Les domaines personnalisés</strong>&nbsp;: illimités chez SimpleLogin et Proton Pass, jusqu’à 20 chez addy.io, alors que Veilix en accepte 3 au plus, avec le Pack de lancement.</li>
           <li><strong>Les extensions et applications</strong>&nbsp;: SimpleLogin, Proton Pass, addy.io et DuckDuckGo s’intègrent au navigateur ou au téléphone, et Relay est intégré à Firefox. Le générateur de Bitwarden sait créer des alias SimpleLogin, addy.io, Firefox Relay, Fastmail, Forward Email ou DuckDuckGo. Veilix s’utilise depuis son site web.</li>
           <li><strong>Écrire en premier depuis un alias</strong>&nbsp;: possible chez SimpleLogin (Premium), Proton Pass (Pass Plus), addy.io (dès Lite) et DuckDuckGo. Veilix permet de répondre, pas encore d’initier un nouvel échange.</li>
+          <li><strong>La fin de l’abonnement</strong>&nbsp;: chez SimpleLogin, les alias déjà créés continuent de fonctionner. Chez Veilix, ils sont conservés mais ne transfèrent plus.</li>
           <li><strong>L’ancienneté et la reconnaissance</strong>&nbsp;: ces services fonctionnent depuis plusieurs années, et Privacy Guides recommande addy.io et SimpleLogin. Veilix ouvre sa bêta publique le 5&nbsp;janvier 2027 et son lancement officiel est prévu le 1er&nbsp;février 2027&nbsp;: il n’a encore ni avis d’utilisateurs ni audit externe publié.</li>
         </ul>
       ),
@@ -178,7 +179,7 @@ const fr = {
       <>
         <p className="content-small">Pages officielles consultées entre le 25&nbsp;novembre et le 23&nbsp;décembre 2026, prix et fonctions revérifiés entre le 21 et le 23&nbsp;décembre 2026&nbsp;:</p>
         <ul className="content-small">
-          <li>SimpleLogin&nbsp;: <a href="https://simplelogin.io/pricing/" rel="nofollow noopener">simplelogin.io/pricing</a>, <a href="https://simplelogin.io/privacy/" rel="nofollow noopener">simplelogin.io/privacy (serveurs)</a>, <a href="https://simplelogin.io/docs/getting-started/block-sender/" rel="nofollow noopener">simplelogin.io/docs (blocage d’expéditeur)</a>, <a href="https://simplelogin.io/about/" rel="nofollow noopener">simplelogin.io/about</a>, <a href="https://github.com/simple-login/app" rel="nofollow noopener">github.com/simple-login/app</a></li>
+          <li>SimpleLogin&nbsp;: <a href="https://simplelogin.io/pricing/" rel="nofollow noopener">simplelogin.io/pricing</a>, <a href="https://simplelogin.io/faq/" rel="nofollow noopener">simplelogin.io/faq</a>, <a href="https://simplelogin.io/privacy/" rel="nofollow noopener">simplelogin.io/privacy (serveurs)</a>, <a href="https://simplelogin.io/docs/getting-started/block-sender/" rel="nofollow noopener">simplelogin.io/docs (blocage d’expéditeur)</a>, <a href="https://simplelogin.io/about/" rel="nofollow noopener">simplelogin.io/about</a>, <a href="https://github.com/simple-login/app" rel="nofollow noopener">github.com/simple-login/app</a></li>
           <li>Proton Pass&nbsp;: <a href="https://proton.me/pass/pricing" rel="nofollow noopener">proton.me/pass/pricing</a>, <a href="https://proton.me/fr/pass/aliases" rel="nofollow noopener">proton.me/fr/pass/aliases</a>, <a href="https://proton.me/pass/privacy-policy" rel="nofollow noopener" hrefLang="en">proton.me/pass/privacy-policy (serveurs, en anglais)</a></li>
           <li>addy.io&nbsp;: <a href="https://addy.io/pricing/" rel="nofollow noopener">addy.io/pricing</a>, <a href="https://addy.io/features/" rel="nofollow noopener">addy.io/features</a>, <a href="https://addy.io/faq/" rel="nofollow noopener">addy.io/faq</a>, <a href="https://github.com/anonaddy/anonaddy" rel="nofollow noopener">github.com/anonaddy/anonaddy</a></li>
           <li>Firefox Relay&nbsp;: <a href="https://relay.firefox.com/premium/" rel="nofollow noopener">relay.firefox.com/premium</a>, <a href="https://relay.firefox.com/faq/" rel="nofollow noopener">relay.firefox.com/faq</a>, <a href="https://github.com/mozilla/fx-private-relay" rel="nofollow noopener">github.com/mozilla/fx-private-relay</a></li>
@@ -255,7 +256,7 @@ const enContent: typeof fr = {
       body: (
         <>
           <p>SimpleLogin is a serious, open source and comprehensive service: replying from the alias even on the free plan, browser extensions and mobile apps, sender blocking. Premium adds unlimited aliases and custom domains, catch-all, PGP encryption, sending a first email from an alias and the paid features of Proton Pass. Its servers are provided by Proton and UpCloud, in data centres in Germany, Switzerland, the Netherlands and France. Since 2022 it has belonged to <strong>Proton AG</strong>, a Swiss group: your alias tool depends on the strategy of a large group. Its free plan is capped at <strong>10 aliases and a single mailbox</strong>, and you need a conventional account, with a password or through Proton.</p>
-          <p><strong>Who it suits</strong>: SimpleLogin is more complete today, and it is the right choice if you want a free plan, apps or unlimited domains. Veilix suits you if you want an independent tool, with no password, hosted in the European Union and documented data point by data point.</p>
+          <p><strong>Who it suits</strong>: SimpleLogin is more complete today, and it is the right choice if you want a free plan, apps or unlimited domains. Veilix suits you if you want an independent tool, with no password, hosted in the European Union and documented data point by data point. Details, and how to switch: <Link href={en('/comparatif/alternative-simplelogin')}>SimpleLogin alternative</Link>.</p>
         </>
       ),
     },
@@ -319,6 +320,7 @@ const enContent: typeof fr = {
           <li><strong>Custom domains</strong>: unlimited at SimpleLogin and Proton Pass, up to 20 at addy.io, whereas Veilix accepts 3 at most, with the Launch pack.</li>
           <li><strong>Extensions and apps</strong>: SimpleLogin, Proton Pass, addy.io and DuckDuckGo integrate with the browser or the phone, and Relay is built into Firefox. The Bitwarden generator can create SimpleLogin, addy.io, Firefox Relay, Fastmail, Forward Email or DuckDuckGo aliases. Veilix is used from its website.</li>
           <li><strong>Writing first from an alias</strong>: possible with SimpleLogin (Premium), Proton Pass (Pass Plus), addy.io (from Lite) and DuckDuckGo. Veilix lets you reply, but not yet start a new conversation.</li>
+          <li><strong>When the subscription ends</strong>: at SimpleLogin, the aliases you already created keep working. At Veilix, they are kept but no longer forward.</li>
           <li><strong>Track record and recognition</strong>: these services have been running for several years, and Privacy Guides recommends addy.io and SimpleLogin. Veilix opens its public beta on 5&nbsp;January 2027 and its official launch is planned for 1&nbsp;February 2027: it has no user reviews yet and no published external audit.</li>
         </ul>
       ),
@@ -364,7 +366,7 @@ const enContent: typeof fr = {
       <>
         <p className="content-small">Official pages consulted between 25&nbsp;November and 23&nbsp;December 2026, prices and features checked again between 21 and 23&nbsp;December 2026:</p>
         <ul className="content-small">
-          <li>SimpleLogin: <a href="https://simplelogin.io/pricing/" rel="nofollow noopener">simplelogin.io/pricing</a>, <a href="https://simplelogin.io/privacy/" rel="nofollow noopener">simplelogin.io/privacy (servers)</a>, <a href="https://simplelogin.io/docs/getting-started/block-sender/" rel="nofollow noopener">simplelogin.io/docs (blocking a sender)</a>, <a href="https://simplelogin.io/about/" rel="nofollow noopener">simplelogin.io/about</a>, <a href="https://github.com/simple-login/app" rel="nofollow noopener">github.com/simple-login/app</a></li>
+          <li>SimpleLogin: <a href="https://simplelogin.io/pricing/" rel="nofollow noopener">simplelogin.io/pricing</a>, <a href="https://simplelogin.io/faq/" rel="nofollow noopener">simplelogin.io/faq</a>, <a href="https://simplelogin.io/privacy/" rel="nofollow noopener">simplelogin.io/privacy (servers)</a>, <a href="https://simplelogin.io/docs/getting-started/block-sender/" rel="nofollow noopener">simplelogin.io/docs (blocking a sender)</a>, <a href="https://simplelogin.io/about/" rel="nofollow noopener">simplelogin.io/about</a>, <a href="https://github.com/simple-login/app" rel="nofollow noopener">github.com/simple-login/app</a></li>
           <li>Proton Pass: <a href="https://proton.me/pass/pricing" rel="nofollow noopener">proton.me/pass/pricing</a>, <a href="https://proton.me/fr/pass/aliases" rel="nofollow noopener" hrefLang="fr">proton.me/fr/pass/aliases</a> (in French), <a href="https://proton.me/pass/privacy-policy" rel="nofollow noopener">proton.me/pass/privacy-policy (servers)</a></li>
           <li>addy.io: <a href="https://addy.io/pricing/" rel="nofollow noopener">addy.io/pricing</a>, <a href="https://addy.io/features/" rel="nofollow noopener">addy.io/features</a>, <a href="https://addy.io/faq/" rel="nofollow noopener">addy.io/faq</a>, <a href="https://github.com/anonaddy/anonaddy" rel="nofollow noopener">github.com/anonaddy/anonaddy</a></li>
           <li>Firefox Relay: <a href="https://relay.firefox.com/premium/" rel="nofollow noopener">relay.firefox.com/premium</a>, <a href="https://relay.firefox.com/faq/" rel="nofollow noopener">relay.firefox.com/faq</a>, <a href="https://github.com/mozilla/fx-private-relay" rel="nofollow noopener">github.com/mozilla/fx-private-relay</a></li>

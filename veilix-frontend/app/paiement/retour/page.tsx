@@ -96,7 +96,7 @@ export default function RetourPaiement() {
           </div>
         )}
         {courant === 'actif' && (
-          <Notice tone="ok" role="status" title={t.returnActive} actions={<ButtonLink href="/dashboard" variant="primary" size="sm">{t.dashboard}</ButtonLink>}>
+          <Notice tone="ok" role="status" title={t.returnActive} actions={<ButtonLink href="/dashboard" variant="primary" size="sm">{t.returnAction}</ButtonLink>}>
             <p>{t.returnActiveHelp}</p>
           </Notice>
         )}

@@ -574,7 +574,7 @@ export default function Dashboard() {
 
           <UsageLine account={account} mailboxes={mailboxes || []} text={text} />
 
-          <BetaPanel onFeedbackSent={refresh} lang={lang} />
+          <BetaPanel onFeedbackSent={refresh} onboarding={aliases.length === 0} lang={lang} />
 
           {needsMailbox && <MailboxSetup mailboxes={mailboxes || []} onChanged={() => { fetchMailboxes(); fetchAccount() }} onToast={showToast} lang={lang} />}
 

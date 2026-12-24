@@ -1,6 +1,7 @@
 'use client'
 import { ArrowRight } from 'lucide-react'
 import { Accordion, ButtonLink, Container, Notice } from '@/components/ui'
+import { PageCta } from '@/components/content/PageCta'
 import { SiteNav } from '@/components/landing/SiteNav'
 import { SiteFooter } from '@/components/landing/SiteFooter'
 import { T } from '@/lib/translations'
@@ -36,6 +37,7 @@ export default function FAQPage() {
                 </section>
               ))}
               <Notice title={pt.notFound} actions={<ButtonLink href={localizedHref('/contact', lang)} size="sm" iconEnd={<ArrowRight />}>{pt.contactUs}</ButtonLink>} />
+              <PageCta path="/faq" lang={lang} />
             </div>
           </div>
         </Container>

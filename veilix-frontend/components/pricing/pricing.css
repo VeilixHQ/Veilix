@@ -34,14 +34,14 @@
 .credits__list li { display: flex; flex-direction: column; }
 .credits__list strong { font-size: var(--t-lg); font-weight: 600; }
 .credits__list span { font-size: var(--t-xs); color: var(--ink-3); }
-.pricing-faq { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: var(--s-10); align-items: start; }
+.pricing-faq, .pricing-undecided { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: var(--s-10); align-items: start; }
 @media (min-width: 861px) {
   .plan { display: grid; grid-row: span 5; grid-template-rows: subgrid; row-gap: var(--s-5); }
   .plan__billing { min-height: var(--control-h); }
   .plan__billing[data-empty] { display: flex; }
 }
 @media (max-width: 860px) {
-  .plans, .pricing-faq, .credits { grid-template-columns: minmax(0, 1fr); }
+  .plans, .pricing-faq, .pricing-undecided, .credits { grid-template-columns: minmax(0, 1fr); }
 }
 .pricing-hero__notes { display: flex; flex-direction: column; gap: var(--s-3); margin-top: var(--s-6); max-width: 640px; }
 .pricing-hero__notes:empty { display: none; }

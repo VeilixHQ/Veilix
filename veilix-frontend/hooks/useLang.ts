@@ -6,7 +6,7 @@ import { routeLang } from '@/lib/i18n-routes'
 import { SITE_PAGE_TITLES } from '@/lib/content/site-pages'
 
 const PAGE_TITLES: ReadonlyArray<Record<Lang, string>> = [
-  { fr: 'Veilix\u00a0: alias email anonymes et sécurisés', en: 'Veilix: anonymous and secure email aliases' },
+  { fr: 'Veilix\u00a0: alias email, une adresse différente par site', en: 'Veilix: email aliases, a different address for each site' },
   { fr: 'Page introuvable | Veilix', en: 'Page not found | Veilix' },
   { fr: 'Paiement | Veilix', en: 'Payment | Veilix' },
   ...SITE_PAGE_TITLES,

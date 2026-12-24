@@ -11,6 +11,7 @@ import { BackButton, Checkbox, Notice, Switch } from '@/components/ui'
 import { ClipboardPaste } from 'lucide-react'
 import '@/components/app/payment.css'
 import '@/components/app/access.css'
+import { InAppNotice } from '@/components/app/InAppNotice'
 import { RecoveryPhrase } from '@/components/app/RecoveryPhrase'
 import { Input } from '@/components/Input'
 import {
@@ -518,6 +519,7 @@ function AccessContent() {
       <main id="contenu" className="access-main">
 
         <div className="access-inner">
+          {(step === 'choice' || step === 'open' || step === 'code') && <InAppNotice lang={lang} />}
 
           {step === 'choice' && (
             <div className="step-enter access-intro">
@@ -592,18 +594,21 @@ function AccessContent() {
                     ))}
                   </ul>
                 </section>
+                <ol className="access-etapes" aria-label={t.access.signup.stepsLabel}>
+                  {(offre === 'pack' ? t.access.signup.stepsPack : t.access.signup.stepsTrial).map(etape => (
+                    <li key={etape.title}>
+                      <span className="access-etapes__title">{etape.title}</span>
+                      <span className="access-etapes__text">{etape.text}</span>
+                    </li>
+                  ))}
+                </ol>
                 <div className="vx-pay__separator" aria-hidden>
                   <hr className="vx-pay__line" />
                   <p>{lang === 'fr' ? 'Paiement sécurisé par Stripe' : 'Secure payment by Stripe'}</p>
                   <hr className="vx-pay__line" />
                 </div>
                 <p className="vx-pay__note">
-                  {lang === 'fr'
-                    ? "Étapes\u00a0: votre clé est créée dans votre navigateur, vous choisissez comment la retrouver, puis vous indiquez un e-mail et une carte sur la page de paiement. Ils sont transmis à Stripe et Veilix ne conserve ni l’un ni l’autre. "
-                    : 'Steps: your key is created in your browser, you choose how to get it back, then you enter an email and a card on the payment page. They go to Stripe and Veilix keeps neither. '}
-                  {offre === 'pack'
-                    ? lang === 'fr' ? 'Les 49 € sont débités à la validation du paiement.' : 'The €49 is charged when you confirm the payment.'
-                    : lang === 'fr' ? 'Aucun débit pendant 14 jours.' : 'Nothing is charged for 14 days.'}
+                  {offre === 'pack' ? t.access.signup.notePack : t.access.signup.noteTrial}
                 </p>
                 <DeviceChoice lang={lang} shared={sharedDevice} onChange={setSharedDevice} />
                 <Checkbox id="accept-cgu" checked={cguAccepted} onChange={e => setCguAccepted(e.target.checked)}>
@@ -1040,7 +1045,7 @@ function AccessContent() {
         </div>
       </main>
 
-      <SiteFooter t={t} />
+      <SiteFooter t={t} compact />
     </div>
   )
 }

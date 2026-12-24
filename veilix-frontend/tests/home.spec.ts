@@ -79,7 +79,7 @@ test('la démo propose de créer un alias quand l’inscription est ouverte', as
   void api
   await page.goto('/')
   await settle(page)
-  await expect(page.locator('.demo-section').getByRole('link', { name: 'Essayer gratuitement 14 jours' })).toHaveAttribute('href', '/access?mode=new')
+  await expect(page.locator('.demo-section').getByRole('link', { name: 'Essayer 14 jours' })).toHaveAttribute('href', '/access?mode=new')
 })
 
 test('la démo renvoie vers la vitrine quand l’inscription est fermée', async ({ page, api }) => {

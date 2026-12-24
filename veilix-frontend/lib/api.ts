@@ -262,34 +262,38 @@ export async function joinBeta(email: string, invitation: string | null, website
   return res.json()
 }
 
-export async function joinLaunchList(email: string, website: string) {
-  const res = await fetch(`${API_URL}/launch/signup`, {
+async function postToList(path: string, body: object, fallback: string) {
+  const res = await fetch(`${API_URL}${path}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, consent: true, website: website || null, channel: getChannel() }),
+    body: JSON.stringify(body),
   })
-  if (!res.ok) throw new ApiError(res.status, await errorDetail(res, 'Inscription impossible'))
+  if (!res.ok) throw new ApiError(res.status, await errorDetail(res, fallback))
   return res.json()
 }
 
-export async function confirmLaunchList(token: string) {
-  const res = await fetch(`${API_URL}/launch/confirm`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ token }),
-  })
-  if (!res.ok) throw new ApiError(res.status, await errorDetail(res, 'Confirmation impossible'))
-  return res.json()
+export function joinLaunchList(email: string, website: string) {
+  return postToList('/launch/signup', { email, consent: true, website: website || null, channel: getChannel() }, 'Inscription impossible')
 }
 
-export async function leaveLaunchList(token: string) {
-  const res = await fetch(`${API_URL}/launch/leave`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ token }),
-  })
-  if (!res.ok) throw new ApiError(res.status, await errorDetail(res, 'Désinscription impossible'))
-  return res.json()
+export function confirmLaunchList(token: string) {
+  return postToList('/launch/confirm', { token }, 'Confirmation impossible')
+}
+
+export function leaveLaunchList(token: string) {
+  return postToList('/launch/leave', { token }, 'Désinscription impossible')
+}
+
+export function joinInterestList(email: string, website: string) {
+  return postToList('/interest/signup', { email, consent: true, website: website || null }, 'Inscription impossible')
+}
+
+export function confirmInterestList(token: string) {
+  return postToList('/interest/confirm', { token }, 'Confirmation impossible')
+}
+
+export function leaveInterestList(token: string) {
+  return postToList('/interest/leave', { token }, 'Désinscription impossible')
 }
 
 export type BetaKeyStatus = {

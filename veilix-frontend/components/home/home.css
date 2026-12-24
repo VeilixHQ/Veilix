@@ -9,6 +9,8 @@
 .home-hero h1 span { display: block; }
 .home-hero__sub { margin: var(--s-6) 0 var(--s-8); max-width: 50ch; font-size: var(--t-lg); line-height: 1.6; color: var(--ink-2); }
 .home-hero__ctas { display: flex; gap: var(--s-3); flex-wrap: wrap; }
+.home-hero__price { margin-top: var(--s-4); max-width: 52ch; font-size: var(--t-sm); line-height: 1.55; color: var(--ink-2); }
+.home-hero__price strong { font-weight: 600; color: var(--ink); }
 .home-hero__facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-6); margin-top: clamp(40px, 5vw, 56px); padding-top: var(--s-5); border-top: 1px solid rgba(var(--ink-rgb), 0.16); }
 .home-hero__facts dt { font-size: var(--t-sm); font-weight: 600; color: var(--ink); }
 .home-hero__facts dd { margin-top: var(--s-1); font-size: var(--t-xs); line-height: 1.55; color: var(--ink-2); }

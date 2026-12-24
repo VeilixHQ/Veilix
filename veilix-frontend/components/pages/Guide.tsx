@@ -2,6 +2,7 @@ import { Fragment } from 'react'
 import type { Metadata } from 'next'
 import { ContentShell } from '@/components/content/ContentShell'
 import { RelatedGuides } from '@/components/content/RelatedGuides'
+import { PageCta } from '@/components/content/PageCta'
 import { TableScroll } from '@/components/content/TableScroll'
 import { JsonLd } from '@/components/JsonLd'
 import { articleJsonLd, pageMetadata } from '@/lib/seo'
@@ -66,6 +67,8 @@ export function Guide({ content, lang, tool }: { content: GuideContent; lang: La
           {section.body}
         </Fragment>
       ))}
+
+      <PageCta path={c.path} lang={lang} />
 
       <h2 id="faq">{c.faqTitle}</h2>
       {c.faq.map(item => (

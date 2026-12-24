@@ -1,13 +1,17 @@
 {
   "slug": "stop-spam-emails",
   "translation_of": "arreter-le-spam",
-  "title": "Anti-spam system: which solution to stop getting spam emails",
-  "description": "How an anti-spam system works, which solution to choose for a personal inbox and the 4-step method to block spam emails at the source.",
+  "title": "How to stop getting spam emails: what works, what makes it worse",
+  "description": "How to stop getting spam emails: what works, what makes it worse, how an anti-spam filter decides, and how to cut unwanted mail off at the source.",
   "published": "2026-11-28",
-  "updated": "2026-12-22",
+  "updated": "2026-12-24",
   "category": "guide",
-  "summary": "An anti-spam system sorts messages by the sender’s authentication, their content and their reputation. For a personal inbox, the best solution combines your email service’s filter, reporting to Signal Spam and a different alias for each site, which you switch off as soon as it gets spam.",
+  "summary": "To stop getting spam: do not reply, report the message, mark it as junk, then give each site a different address. Your email service’s filter sorts what arrives; an alias cuts off the source.",
   "sections": [
+    {
+      "heading": "What works, what makes it worse",
+      "body": "**What works**\n\n- Marking the message as spam: your email service learns and sorts the next ones better.\n- Reporting it, for example to Signal Spam in France.\n- Unsubscribing from brands you know: they must respect your request.\n- Giving each site a different address, and switching off the one that gets spam.\n\n**What makes it worse**\n\n- Replying, even to ask them to stop: you confirm that your address is active.\n- Clicking “unsubscribe” in a message from an unknown sender.\n- Opening an attachment or a link just to see.\n- Changing your address, then giving the new one to the same sites."
+    },
     {
       "heading": "What does spam mean?",
       "body": "**Spam**, or junk mail, is advertising email you did not ask for. The CNIL, the French data protection authority, distinguishes it from fraud attempts: **scams**, which promise a prize or an inheritance in exchange for an upfront fee, and **phishing**, where the fraudster poses as your bank, the tax office or a well-known organisation to obtain your data.\n\nThe first is a nuisance; the other two are dangerous. The method below deals with all three."
@@ -105,7 +109,7 @@
     }
   ],
   "tags": [
-    "anti-spam system",
+    "stop spam emails",
     "anti-spam solution",
     "block spam emails",
     "email alias"

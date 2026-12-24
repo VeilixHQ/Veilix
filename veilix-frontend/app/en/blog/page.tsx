@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
+import { StartLink } from '@/components/content/PageCta'
 import { ContentShell } from '@/components/content/ContentShell'
 import { CATEGORY_LABELS_EN, formatDate, getAllPosts, getEnglishVersion } from '@/lib/blog'
 import { localizedHref } from '@/lib/i18n-routes'
@@ -59,7 +60,7 @@ export default function EnglishBlogIndex() {
 
       <h2 id="try">Protect your address now</h2>
       <p>With a different alias for every site, a breach only exposes that alias: you switch it off and your personal address stays private.</p>
-      <Link href={localizedHref('/beta', 'en')} className="cta">Get notified at launch</Link>
+      <StartLink lang="en" />
     </ContentShell>
   )
 }

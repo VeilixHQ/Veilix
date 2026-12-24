@@ -1,6 +1,7 @@
 'use client'
 import { useState, type ReactNode } from 'react'
 import { Check, ChevronDown, Lock } from 'lucide-react'
+import { Accordion } from '@/components/ui'
 import { planDe, type OffreId } from '@/lib/offres'
 import type { Lang } from '@/lib/translations'
 import { APP } from '@/lib/translations-app'
@@ -146,6 +147,17 @@ export function MentionsPaiement({ lang, resume }: { lang: Lang; resume: ResumeC
         <span>{t.secured}</span>
       </p>
     </div>
+  )
+}
+
+export function QuestionsPaiement({ lang, resume }: { lang: Lang; resume: ResumeCaisse | null }) {
+  const t = APP[lang].paiement
+  const lecture = resume ? lire(resume, lang) : null
+  if (!lecture) return null
+  return (
+    <section className="pay-questions" aria-label={t.questionsTitle}>
+      <Accordion items={t.questions(Boolean(lecture.essai))} />
+    </section>
   )
 }
 
