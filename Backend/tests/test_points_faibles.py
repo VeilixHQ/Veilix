@@ -149,7 +149,7 @@ def test_message_qui_interrompt_l_api_ecarte_apres_trois_essais(client, monkeypa
         raise Arret()
 
     monkeypatch.setattr(smtp_inbound, "_deliver_once", interrompre)
-    monkeypatch.setattr(smtp_inbound, "_settle", lambda essai: None)
+    monkeypatch.setattr(smtp_inbound, "_settle", lambda *_: None)
     for _ in range(3):
         with pytest.raises(Arret):
             smtp_inbound.deliver("a@exemple.org", ["b@alias.fr"], b"piege")

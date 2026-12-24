@@ -1,10 +1,11 @@
 import itertools
 import threading
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from typing import BinaryIO
 
 READY = "pret"
 MEASURE = "mesure"
+ALIVE = "vivant"
 BEGIN = "debut"
 END = "fin"
 
@@ -22,9 +23,8 @@ def report(*words) -> bool:
     if _link is None:
         return False
     line = (" ".join(map(str, words)) + "\n").encode()
-    with _lock:
+    with _lock, suppress(OSError, ValueError):
         _link.write(line)
-        _link.flush()
     return True
 
 

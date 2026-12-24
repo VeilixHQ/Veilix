@@ -192,7 +192,7 @@ def _deliverable(db: Session, alias: Alias | None) -> str | None:
     return destination
 
 
-def lost_message(db: Session, envelope_sender: str, recipient: str) -> tuple[str, str] | None:
+def lost_message(db: Session, envelope_sender: str, recipient: str, from_header: str = "") -> tuple[str, str] | None:
     address, sender = normalize_address(recipient), normalize_address(envelope_sender)
     token = reply_service.reply_token(address)
     if token is not None:
@@ -201,7 +201,7 @@ def lost_message(db: Session, envelope_sender: str, recipient: str) -> tuple[str
         return (found[0].alias_email, found[1]) if owner and same_mailbox(sender, owner) else None
     alias = db.query(Alias).filter(Alias.alias_email == address).first()
     destination = _deliverable(db, alias)
-    if not destination or sender_block_service.matching_block(db, alias.id, sender) is not None:
+    if not destination or any(sender_block_service.matching_block(db, alias.id, value) is not None for value in {sender, normalize_address(from_header)}):
         return None
     return alias.alias_email, destination
 

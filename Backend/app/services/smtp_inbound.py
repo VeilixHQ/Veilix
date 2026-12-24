@@ -274,21 +274,25 @@ def _process_recipient(db: Session, delivery: stalwart_service.Delivery, recipie
     return inbound_service.process_once(db, _delivery_message(delivery, recipient))
 
 
-def _settle(attempt) -> None:
+def _settle(attempt, keep_earlier: bool) -> None:
     try:
-        rate_limit.settle(attempt)
+        if keep_earlier:
+            rate_limit.release([attempt])
+        else:
+            rate_limit.settle(attempt)
     except Exception as exc:
         logger.error("Suivi du message non effacé : %s", type(exc).__name__)
 
 
-def _notify_lost(envelope_sender: str, recipients: list[str]) -> bool:
+def _notify_lost(envelope_sender: str, recipients: list[str], raw: bytes, unreadable: bool) -> bool:
+    from_header = stalwart_service.claimed_sender(raw)
     told = unavailable = False
     with SessionLocal() as db:
         for recipient in dict.fromkeys(recipients):
             try:
-                lost = inbound_service.lost_message(db, envelope_sender, recipient)
+                lost = inbound_service.lost_message(db, envelope_sender, recipient, from_header)
                 if lost is not None:
-                    delivery_service.content_refused(db, *lost)
+                    delivery_service.content_refused(db, *lost, unreadable=unreadable)
                     told = True
             except Exception as exc:
                 db.rollback()
@@ -300,25 +304,27 @@ def _notify_lost(envelope_sender: str, recipients: list[str]) -> bool:
 def deliver(envelope_sender: str, recipients: list[str], raw: bytes) -> bool:
     content = hashlib.sha256("\x00".join((envelope_sender or "", *recipients)).encode("utf-8", "surrogateescape") + b"\x00" + raw).hexdigest()
     if not rate_limit.count(ATTEMPT_SCOPE, content, ATTEMPT_WINDOW_SECONDS):
-        return _attempt(envelope_sender, recipients, raw, content)
+        return _attempt(envelope_sender, recipients, raw, content, False)
     if not RESUMED.acquire(timeout=RESUMED_WAIT_SECONDS):
         logger.info("Message déjà interrompu différé : un autre est en cours de reprise.")
         return True
     try:
-        return _attempt(envelope_sender, recipients, raw, content)
+        return _attempt(envelope_sender, recipients, raw, content, True)
     finally:
         RESUMED.release()
 
 
-def _attempt(envelope_sender: str, recipients: list[str], raw: bytes, content: str) -> bool:
+def _attempt(envelope_sender: str, recipients: list[str], raw: bytes, content: str, resumed: bool) -> bool:
     attempt = rate_limit.reserve(ATTEMPT_SCOPE, content, MAX_INTERRUPTED_ATTEMPTS, ATTEMPT_WINDOW_SECONDS)
     if attempt is None:
         logger.error("Message abandonné : son traitement a interrompu l'API à plusieurs reprises.")
-        return _notify_lost(envelope_sender, recipients)
+        return _notify_lost(envelope_sender, recipients, raw, False)
+    deferred = True
     try:
-        return _deliver_once(envelope_sender, recipients, raw)
+        deferred = _deliver_once(envelope_sender, recipients, raw)
+        return deferred
     finally:
-        _settle(attempt)
+        _settle(attempt, resumed and deferred)
 
 
 def _reply_too_large(db, refused: inbound_service.ReplyTooLarge) -> None:
@@ -337,10 +343,10 @@ def _deliver_once(envelope_sender: str, recipients: list[str], raw: bytes) -> bo
             delivery = stalwart_service.parse_delivery(envelope_sender, recipients, raw)
     except RecursionError:
         logger.warning("Message abandonné : structure MIME illisible (imbrication trop profonde).")
-        return False
+        return _notify_lost(envelope_sender, recipients, raw, True)
     except mime_service.Unparseable as exc:
         logger.warning("Message abandonné : %s.", exc)
-        return False
+        return _notify_lost(envelope_sender, recipients, raw, True)
     waited = delivery_timing.upstream_seconds(delivery.headers)
     if waited is not None:
         delivery_timing.record(delivery_timing.UPSTREAM, waited)
