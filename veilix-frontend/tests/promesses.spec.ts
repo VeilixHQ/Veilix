@@ -694,6 +694,28 @@ test('le trajet affiché ne dit pas que les alias de domaine personnalisé évit
   expect(delivery('en')).toMatch(/custom domains, your replies and messages from unauthenticated senders/)
 })
 
+test('le journal d’envoi de Scaleway est annoncé avec sa vraie durée et survit à la suppression du compte', () => {
+  const pages = ['veilix-frontend/lib/content/transparence.tsx', 'veilix-frontend/lib/translations-pages.ts', 'README.md', 'README.en.md'].map(read)
+  for (const text of pages) {
+    expect(text).not.toMatch(/journa(?:l|ux) d[’']envoi[^.]{0,140}durée fixée par son offre/)
+    expect(text).not.toMatch(/sending logs?[^.]{0,140}period set by its plan/)
+  }
+  const row = (lang: 'fr' | 'en') => TRANSPARENCE[lang].providers.rows.find(item => item[0] === 'Scaleway')?.join(' ')
+  expect(row('fr')).toContain('gardé tant que notre domaine d’envoi y est actif')
+  expect(row('en')).toContain('kept as long as our sending domain is active there')
+  expect(section('fr', '6.')).toContain('tant que notre domaine d’envoi y est actif')
+  expect(section('en', '6.')).toContain('as long as our sending domain is active there')
+  for (const text of [section('fr', '7.'), TRANSPARENCE.fr.faq[4].a]) expect(text).toMatch(/journal d’envoi de Scaleway[^.]*n’est pas effacé avec (?:le|votre) compte[^.]*legal@veilix\.fr/)
+  for (const text of [section('en', '7.'), TRANSPARENCE.en.faq[4].a]) expect(text).toMatch(/Scaleway’s sending log[^.]*is not erased with (?:the|your) account[^.]*legal@veilix\.fr/)
+})
+
+test('la communication de données à un tiers est limitée à ce que la loi impose', () => {
+  const abuse = read('veilix-frontend/lib/content/politique-anti-abus.tsx')
+  expect(abuse).not.toMatch(/que sur réquisition judiciaire|only discloses this data to a third party in response/)
+  expect(abuse.match(/que si la loi l’y oblige, par exemple sur réquisition judiciaire/g)).toHaveLength(2)
+  expect(abuse.match(/when the law requires it, for example at the request of the judicial authorities/g)).toHaveLength(2)
+})
+
 const SCOPES_LEFT = ['dest-confirm', 'direct-burst', 'direct-first', 'direct-first-box', 'direct-send', 'direct-send-box', 'direct-service', 'direct-signed', 'direct-signed-burst', 'direct-signed-first', 'inbound-attempt', 'role-client', 'role-mailbox', 'role-network']
 
 test('la page Transparence suit le code pour les clés API expirées et les compteurs après suppression', async ({ page, api }) => {
