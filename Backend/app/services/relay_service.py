@@ -1,6 +1,7 @@
 import hashlib
 import hmac
 import logging
+import re
 import threading
 import time
 from datetime import datetime, timedelta, timezone
@@ -16,11 +17,14 @@ from app.core import config, envelope
 from app.core.owners import address_owner
 from app.db.session import SideSession
 from app.models.relay_copy import RelayCopy
+from app.services import mime_service
 
 logger = logging.getLogger("veilix.relay")
 
 COPY_LIFETIME = timedelta(minutes=10)
 COPY_PURPOSE = "relay_copies.payload"
+ENCODED_LINES = re.compile(rb"(?m)^(?:[A-Za-z0-9+/]{60,}+\r\n)++")
+MAX_COPY_BYTES = 32 * 1024 * 1024
 MX_CACHE_SECONDS = 3600
 MX_CACHE_MAX_ENTRIES = 5000
 MX_LOOKUP_SECONDS = 2.0
@@ -124,8 +128,13 @@ def _leaf_types(part: Message):
 
 
 def relay_accepts(mime: bytes) -> bool:
+    with mime_service.one_at_a_time(len(mime)):
+        return _known_types(mime)
+
+
+def _known_types(mime: bytes) -> bool:
     try:
-        message = message_from_bytes(mime, policy=policy.default)
+        message = message_from_bytes(ENCODED_LINES.sub(b"A\r\n", mime), policy=policy.default)
     except (ValueError, TypeError, RecursionError):
         return False
     try:
@@ -135,7 +144,7 @@ def relay_accepts(mime: bytes) -> bool:
 
 
 def _message_id(mime: bytes) -> str:
-    headers = BytesHeaderParser(policy=policy.compat32).parsebytes(mime)
+    headers = BytesHeaderParser(policy=policy.compat32).parsebytes(mime_service.head(mime))
     return " ".join(str(headers.get("Message-ID", "") or "").split()).lower()
 
 
@@ -154,7 +163,7 @@ def _purge(db: Session) -> int:
 
 def keep(mime: bytes, recipient: str, origin: str | None = None) -> str | None:
     message_id = _message_id(mime)
-    if not message_id or not config.HMAC_SECRET:
+    if not message_id or not config.HMAC_SECRET or len(mime) > MAX_COPY_BYTES:
         return None
     lookup = _lookup(message_id, recipient)
     try:

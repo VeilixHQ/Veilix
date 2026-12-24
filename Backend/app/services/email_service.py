@@ -277,11 +277,11 @@ def send_reply_undelivered(to_email: str, alias_email: str, correspondent: str) 
     _send_text(to_email, "Votre réponse via Veilix n'a pas pu être remise", (
         "Bonjour,\n\n"
         f"La réponse envoyée depuis votre alias {alias_email} à {correspondent} n'a pas pu être remise : "
-        "elle a été refusée, le plus souvent par le serveur du destinataire.\n\n"
+        "elle a été refusée, le plus souvent par le serveur du destinataire, parfois parce que son texte est trop long.\n\n"
         "Vérifiez l'adresse de votre correspondant. Votre adresse personnelle ne lui a pas été communiquée.\n\n"
         "--\n\n"
         f"Your reply sent from your alias {alias_email} to {correspondent} could not be delivered: "
-        "it was refused, most often by the recipient's server. Your personal address was not disclosed."
+        "it was refused, most often by the recipient's server, sometimes because its text is too long. Your personal address was not disclosed."
     ))
 
 

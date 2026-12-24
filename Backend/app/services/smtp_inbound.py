@@ -11,7 +11,7 @@ from aiosmtpd.smtp import SMTP, AuthResult, LoginPassword, syntax
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
-from app.core import config, dedupe, delivery_timing, rate_limit
+from app.core import config, dedupe, delivery_timing, rate_limit, supervision
 from app.db.session import SessionLocal
 from app.services import delivery_service, email_service, inbound_service, mime_service, privacy, relay_service, sender_auth, stalwart_service
 from app.services.inbound_service import InboundMessage
@@ -34,6 +34,8 @@ AUTH_USER = "stalwart"
 ATTEMPT_SCOPE = "inbound-attempt"
 MAX_INTERRUPTED_ATTEMPTS = 3
 ATTEMPT_WINDOW_SECONDS = 2 * 24 * 3600
+RESUMED = threading.Lock()
+RESUMED_WAIT_SECONDS = 60
 GREETING_HOSTNAME = "veilix-api"
 
 ACCEPTED = "250 2.0.0 Message accepte"
@@ -166,6 +168,7 @@ def _delivery_message(delivery: stalwart_service.Delivery, recipient: str) -> In
         subject=parsed.subject,
         text=parsed.text,
         html=parsed.html,
+        cut=parsed.cut,
         attachments=list(parsed.attachments),
         headers=headers,
         dmarc_domain=verdicts.dmarc_domain if verdicts.trusted and verdicts.dmarc == "pass" else None,
@@ -296,6 +299,18 @@ def _notify_lost(envelope_sender: str, recipients: list[str]) -> bool:
 
 def deliver(envelope_sender: str, recipients: list[str], raw: bytes) -> bool:
     content = hashlib.sha256("\x00".join((envelope_sender or "", *recipients)).encode("utf-8", "surrogateescape") + b"\x00" + raw).hexdigest()
+    if not rate_limit.count(ATTEMPT_SCOPE, content, ATTEMPT_WINDOW_SECONDS):
+        return _attempt(envelope_sender, recipients, raw, content)
+    if not RESUMED.acquire(timeout=RESUMED_WAIT_SECONDS):
+        logger.info("Message déjà interrompu différé : un autre est en cours de reprise.")
+        return True
+    try:
+        return _attempt(envelope_sender, recipients, raw, content)
+    finally:
+        RESUMED.release()
+
+
+def _attempt(envelope_sender: str, recipients: list[str], raw: bytes, content: str) -> bool:
     attempt = rate_limit.reserve(ATTEMPT_SCOPE, content, MAX_INTERRUPTED_ATTEMPTS, ATTEMPT_WINDOW_SECONDS)
     if attempt is None:
         logger.error("Message abandonné : son traitement a interrompu l'API à plusieurs reprises.")
@@ -306,10 +321,20 @@ def deliver(envelope_sender: str, recipients: list[str], raw: bytes) -> bool:
         _settle(attempt)
 
 
+def _reply_too_large(db, refused: inbound_service.ReplyTooLarge) -> None:
+    logger.warning("Réponse abandonnée : texte trop long.")
+    try:
+        delivery_service.content_refused(db, refused.origin, refused.recipient)
+    except Exception as exc:
+        db.rollback()
+        logger.error("Avis de réponse trop longue impossible : %s", type(exc).__name__)
+
+
 def _deliver_once(envelope_sender: str, recipients: list[str], raw: bytes) -> bool:
     started = time.perf_counter()
     try:
-        delivery = stalwart_service.parse_delivery(envelope_sender, recipients, raw)
+        with supervision.watched():
+            delivery = stalwart_service.parse_delivery(envelope_sender, recipients, raw)
     except RecursionError:
         logger.warning("Message abandonné : structure MIME illisible (imbrication trop profonde).")
         return False
@@ -323,12 +348,15 @@ def _deliver_once(envelope_sender: str, recipients: list[str], raw: bytes) -> bo
     with SessionLocal() as db:
         for recipient in dict.fromkeys(delivery.recipients):
             try:
-                _process_recipient(db, delivery, recipient)
+                with supervision.watched():
+                    _process_recipient(db, delivery, recipient)
             except inbound_service.Throttled:
                 logger.info("Message d'un expéditeur non authentifié abandonné : limite de transfert atteinte.")
             except inbound_service.Deferred:
                 deferred = True
                 logger.info("Message différé : limite de débit atteinte ou traitement concurrent.")
+            except inbound_service.ReplyTooLarge as refused:
+                _reply_too_large(db, refused)
             except inbound_service.Rejected:
                 logger.error("Message abandonné : refus définitif du service d'envoi.")
             except Exception as exc:
