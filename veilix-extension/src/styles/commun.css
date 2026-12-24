@@ -12,17 +12,24 @@ ul { list-style: none; }
 .btn--primary:hover { background: var(--ink-hover); }
 .btn--secondary { background: var(--surface); color: var(--ink); border-color: var(--line-strong); }
 .btn--secondary:hover { background: var(--veil-1); border-color: var(--ink-3); }
-.btn--ghost { color: var(--ink-2); }
-.btn--ghost:hover { background: var(--hover-wash); color: var(--ink); }
-.btn--danger { color: var(--err); border-color: var(--err-line); }
-.btn--danger:hover { background: var(--err-bg); }
+.btn--ghost { color: var(--link); }
+.btn--ghost:hover { background: var(--hover-wash); color: var(--link-hover); }
+.btn--ghost.btn--icone { color: var(--ink-2); }
+.btn--ghost.btn--icone:hover { color: var(--ink); }
+.btn--retrait { color: var(--err); }
+.btn--retrait:hover { background: var(--err-bg); }
 .btn--final { background: var(--err-solid); color: var(--err-solid-ink); }
 .btn--final:hover { background: var(--err-solid-hover); }
-.btn--fait, .btn--fait:hover { color: var(--ok); }
+.btn.btn--fait, .btn.btn--fait:hover { color: var(--ok); }
 .btn--fait .icone { animation: pose var(--dur-2) var(--ease); }
 .btn:active:not(:disabled) { scale: 0.98; }
 .btn--icone { width: 40px; padding: 0; flex: none; }
 .btn--bloc { width: 100%; }
+.btn[aria-busy] { position: relative; cursor: progress; }
+.btn[aria-busy] > * { animation: efface 1ms var(--dur-3) forwards; }
+.btn[aria-busy]::after { content: ''; position: absolute; inset: 0; width: 16px; height: 16px; margin: auto; border: 2px solid currentColor; border-top-color: transparent; border-radius: 50%; opacity: 0; animation: tour var(--dur-loop) linear infinite, parait 1ms var(--dur-3) forwards; }
+@keyframes efface { to { opacity: 0; } }
+@keyframes parait { to { opacity: 1; } }
 .btn:disabled { background: var(--surface-sunken); border-color: var(--line); color: var(--ink-3); cursor: not-allowed; }
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 
@@ -30,24 +37,24 @@ ul { list-style: none; }
 .saisie:hover { border-color: var(--ink-3); }
 .saisie::placeholder { color: var(--ink-3); opacity: 1; }
 .saisie:focus-visible { outline: 2px solid var(--ink); outline-offset: 0; box-shadow: 0 0 0 4px var(--focus); }
+.saisie[aria-invalid] { border-color: var(--err); }
+.saisie[aria-invalid]:focus-visible { outline-color: var(--err); box-shadow: none; }
 .recherche { position: relative; }
-.recherche .icone { position: absolute; left: var(--s-3); top: 12px; color: var(--ink-3); pointer-events: none; }
-.recherche .saisie { padding-left: 36px; }
+.recherche > .icone { position: absolute; left: var(--s-3); top: var(--s-3); color: var(--ink-3); pointer-events: none; }
+.recherche .saisie { padding-inline: 36px 40px; }
+.recherche .saisie::-webkit-search-cancel-button { display: none; }
+.recherche > .btn { position: absolute; top: 0; right: 0; border-radius: var(--r-sm); }
+.recherche .saisie:placeholder-shown + .btn { display: none; }
 
 .choix { position: relative; display: block; min-width: 0; }
 .choix select { appearance: none; padding-right: 36px; cursor: pointer; text-overflow: ellipsis; }
 .choix option { background: var(--surface); color: var(--ink); }
 .choix .icone { position: absolute; right: var(--s-3); top: calc(50% - 8px); color: var(--ink-3); pointer-events: none; }
-.choix--discret select { field-sizing: content; width: auto; max-width: 100%; padding: 0 26px 0 var(--s-2); border-color: transparent; background: transparent; color: var(--ink-2); font-size: var(--t-xs); }
-.choix--discret select:hover { background: var(--hover-wash); border-color: transparent; }
-.choix--discret .icone { right: 6px; }
 
-.vignette { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: var(--r-sm); background: var(--veil-1); color: var(--ink-2); font-size: var(--t-md); font-weight: 600; line-height: 1; }
 .boite { display: flex; align-items: center; gap: var(--s-1); padding: var(--s-1) var(--s-1) var(--s-1) var(--s-3); border-radius: var(--r-sm); background: var(--veil-1); }
 .boite .adresse { flex: 1; min-width: 0; font-size: var(--t-xs); }
-.reussite { display: flex; align-items: center; gap: var(--s-2); font-weight: 600; }
-.reussite__rond { display: grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--ok-bg); color: var(--ok); animation: pose var(--dur-3) var(--ease); }
-.reussite__rond .icone { width: 14px; height: 14px; stroke-width: 2.4; }
+.fait { display: flex; align-items: center; gap: var(--s-2); font-weight: 600; }
+.fait .icone { color: var(--ok); stroke-width: 2.4; animation: pose var(--dur-3) var(--ease); }
 @keyframes pose { from { opacity: 0; scale: 0.6; } }
 
 .attente { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-3) 0; color: var(--ink-2); font-size: var(--t-sm); }
@@ -58,10 +65,11 @@ ul { list-style: none; }
 .avis .icone { margin-top: 2px; }
 .avis--erreur { background: var(--err-bg); color: var(--err); }
 .avis--attention { background: var(--warn-bg); color: var(--warn); }
-.avis--succes { background: var(--ok-bg); color: var(--ok); }
+.domaine { color: var(--ink-3); }
 .adresse { font-family: var(--font-mono); font-size: var(--t-sm); color: var(--ink); overflow-wrap: anywhere; user-select: all; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: 1ms !important; animation-duration: 1ms !important; }
   .rond { animation-duration: 2400ms !important; }
+  .btn[aria-busy]::after { animation-duration: 2400ms, 1ms !important; }
 }

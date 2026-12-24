@@ -93,17 +93,17 @@ export class Api {
         referrerPolicy: 'no-referrer',
       })
     } catch (error) {
-      throw new VeilixError(error instanceof DOMException && error.name === 'TimeoutError' ? 'timeout' : 'offline')
+      throw new VeilixError(error instanceof DOMException && error.name === 'TimeoutError' ? 'timeout' : navigator.onLine === false ? 'offline' : 'unreachable')
     }
     let data: unknown
     try {
       data = await response.json()
     } catch {
-      throw new VeilixError(response.ok ? 'invalid' : codeFromResponse(response.status, null, path))
+      throw new VeilixError(response.ok ? 'invalid' : codeFromResponse(response.status, null, path, response.headers.get('Retry-After')))
     }
     if (!response.ok) {
       const detail = typeof data === 'object' && data !== null ? (data as Json).detail : null
-      throw new VeilixError(codeFromResponse(response.status, detail, path))
+      throw new VeilixError(codeFromResponse(response.status, detail, path, response.headers.get('Retry-After')))
     }
     return data
   }

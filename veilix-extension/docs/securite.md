@@ -31,7 +31,10 @@ Le jeton expire après 90 jours sans usage. Il ne donne accès qu'aux alias, à 
 | Demande de connexion en cours | `storage.local` | 30 minutes |
 | Réglages, sites où l'icône est masquée | `storage.local` | Jusqu'au rétablissement ou à la désinstallation |
 | Derniers alias : numéro, date, « créé » ou « utilisé » | `storage.local` | Jusqu'à l'effacement ou la déconnexion ; désactivable |
-| Liste des alias, sites associés, opérations en cours | `storage.session`, en mémoire | Fermeture du navigateur |
+| Remplacements à terminer : numéros de l'ancien et du nouvel alias | `storage.local` | Jusqu'à la déconnexion, ou jusqu'à « Garder les deux » |
+| Alertes dont vous avez reconnu l'expéditeur : numéro de l'alias et date de l'alerte | `storage.local` | Jusqu'à la déconnexion |
+| Domaine personnalisé devenu indisponible : oui ou non | `storage.local` | Jusqu'au prochain choix de domaine ou à la déconnexion |
+| Liste des alias, sites associés, opérations en cours, avancement d'un traitement groupé, formulaire « Créer » et notes non enregistrés, alerte en cours d'examen | `storage.session`, en mémoire | Fermeture du navigateur |
 
 Le navigateur ne chiffre pas `storage.local` : une personne ou un logiciel qui lit votre profil peut y prendre le jeton. C'est pourquoi il est limité et révocable.
 
@@ -44,7 +47,7 @@ Le navigateur ne chiffre pas `storage.local` : une personne ou un logiciel qui l
 | Une page imite le panneau | Possible, mais l'imitation n'obtient aucune donnée |
 | Un site devine que vous utilisez Veilix, ou que vous avez déjà un alias chez lui | Il peut voir l'icône et la proposition s'afficher. Quand c'est lui qui sélectionne le champ, la proposition ne s'ouvre seule que si un alias existe déjà pour ce site. Elle se désactive dans les réglages |
 | Une page pousse à créer un alias | Rien n'est créé sans un clic réel sur « Créer ». Cliquer dans le champ n'envoie aucune requête |
-| Suppression d'un alias utile par « Changer d'adresse » | Réservé aux alias créés par l'extension depuis moins de 30 minutes, sans message reçu et sans autre site, vérifiés auprès de l'API juste avant |
+| Suppression d'un alias utile par « Remplacer par une autre » | N'est plus proposé dès que l'adresse a été copiée. L'ancienne adresse n'est supprimée qu'une fois la nouvelle dans le champ ; si le panneau s'est fermé ou si le formulaire est parti entre-temps, elle est conservée. Réservé aux alias créés par l'extension depuis moins de 30 minutes, sans message reçu et sans autre site, vérifiés auprès de l'API juste avant |
 | Injection de code par une réponse de l'API | Réponses validées, aucun HTML interprété, politique de sécurité sans code distant |
 | Création en double | Une création à la fois par site, vérification de la liste après une réponse perdue |
 | Alias proposé au mauvais site | Comparaison de domaines entiers ; le domaine principal est calculé par l'API avec la liste des suffixes publics |

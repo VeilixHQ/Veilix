@@ -53,6 +53,17 @@ test('filtrer par statut et par texte, avec l’état dans l’adresse', async (
   await expect(page.locator('.alias-row')).toHaveCount(SAMPLE_ALIASES.length)
 })
 
+test('un lien vers un alias le met en évidence, puis quitte l’adresse', async ({ page, pageErrors }) => {
+  const last = SAMPLE_ALIASES[SAMPLE_ALIASES.length - 1]
+  await page.goto(`/dashboard?alias=${last.id}`)
+  await expect(page.locator('.alias-row')).toHaveCount(SAMPLE_ALIASES.length)
+  await expect(page.locator('.alias-row[data-new]')).toHaveCount(1)
+  await expect(page.locator('.alias-row[data-new] .alias-row__addr')).toHaveText(last.alias_email)
+  await expect(page.locator('.alias-row[data-new]')).toBeInViewport()
+  await expect(page).not.toHaveURL(/alias=/)
+  expect(pageErrors).toEqual([])
+})
+
 test('trier par nombre d’envois bloqués', async ({ page }) => {
   await page.goto('/dashboard')
   await page.getByRole('combobox', { name: 'Trier les alias' }).selectOption('blocked')

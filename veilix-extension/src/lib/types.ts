@@ -31,6 +31,7 @@ export type Snapshot = {
   syncedAt: number
 }
 
+export type SortOrder = 'recent' | 'used' | 'name' | 'blocked'
 export type Theme = 'system' | 'light' | 'dark'
 export type LangChoice = 'auto' | 'fr' | 'en'
 
@@ -47,6 +48,7 @@ export type Settings = {
   history: boolean
   notifications: boolean
   mutedSites: string[]
+  sort: SortOrder
 }
 
 export type Recent = {
@@ -57,6 +59,7 @@ export type Recent = {
 
 export type ErrorCode =
   | 'offline'
+  | 'unreachable'
   | 'timeout'
   | 'server'
   | 'invalid'
@@ -71,12 +74,14 @@ export type ErrorCode =
   | 'destination'
   | 'destination-limit'
   | 'rate'
+  | 'busy'
   | 'site'
   | 'gone'
   | 'domain'
   | 'permission'
   | 'uncertain'
   | 'refused'
+  | 'late'
   | 'unknown'
 
 export type SessionState = 'signed-out' | 'pending' | 'connected' | 'expired'
@@ -89,13 +94,30 @@ export type Overview = {
   recents: Recent[]
   settings: Settings
   problem: ErrorCode | null
+  draft: Draft | null
+  jotted: Record<string, string>
+  hint: Hint | null
+  swaps: Swap[]
+  domainLost: boolean
+  device: string | null
+  since: number | null
+  batch: Batch | null
+  recognised: number[]
 }
+
+export type Gesture = 'on' | 'off' | 'remove'
+export type Batch = { gesture: Gesture; ids: number[]; done: number[]; running: boolean; error: ErrorCode | null }
+
+export type Swap = { former: number; fresh: number }
+
+export type Hint = 'noField' | 'notCopied'
 
 export type SiteState = {
   session: SessionState
   site: string | null
   known: boolean
   others: boolean
+  full: 'quota' | 'quota-pro' | null
   matches: Alias[]
   detect: boolean
   suggest: boolean
@@ -106,6 +128,9 @@ export type SiteState = {
   lang: 'fr' | 'en'
 }
 
+export const TOPICS = ['alias', 'field', 'inbox', 'leak', 'pending', 'stop', 'silent', 'room', 'privacy'] as const
+export type Topic = typeof TOPICS[number]
+
 export type Fonts = { sans: string; mono: string }
 
 export type Choice = {
@@ -114,10 +139,13 @@ export type Choice = {
   domainId: number | null
 }
 
+export type Draft = Choice & { site: string; host: string | null; at: number; former: number | null }
+
 export type Created = {
   alias: Alias
   reused: boolean
   regenerable: boolean
+  kept?: boolean
 }
 
 export type Result<T> = { ok: true; value: T } | { ok: false; error: ErrorCode }

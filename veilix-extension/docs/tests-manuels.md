@@ -11,14 +11,32 @@
 | Cliquer sur l'icône du champ | Le panneau complet s'ouvre |
 | Créer un alias | Il est inséré dans ce champ seulement, rien n'est envoyé |
 | Revenir sur le même site | Le même alias est proposé |
+| Fermer la proposition, recliquer dans le champ, « Masquer sur ce site », puis « Annuler » | L'icône disparaît du site, puis revient |
 | Champ dans une fenêtre modale, page qui défile, zoom à 200 % | L'icône suit le champ, le panneau reste entier |
 | Désactiver l'alias sur le site, attendre une minute, puis rouvrir l'extension | Il n'est plus proposé comme utilisable |
 | Couper le réseau et créer un alias | Message clair ; après « Réessayer », un seul alias |
 | Déconnecter l'appareil depuis le site, puis agir | L'extension demande de se reconnecter |
 | Connecter un appareil de trop | Le site propose d'en déconnecter un |
-| Ouvrir l'extension sur un site connu | L'accueil nomme le site et insère son alias en un clic |
-| Générer un alias avec une note et une adresse courte | L'alias créé porte la note, l'adresse a 8 caractères |
+| Ouvrir l'extension sur un site connu | L'accueil nomme le site, insère son alias en un clic et la fenêtre se ferme |
+| Créer un alias avec une note et une adresse courte | L'alias créé porte la note, l'adresse a 8 caractères |
 | Activer les notifications depuis la fenêtre | L'autorisation du navigateur s'affiche, puis le réglage reste activé en rouvrant l'extension |
+| Insérer un alias depuis la fenêtre dans un champ déjà rempli | La fenêtre se ferme, « Alias inséré » s'affiche sous le champ, « Retirer » rend l'ancienne valeur |
+| Alias à vérifier | L'icône du navigateur en porte le nombre ; la fiche demande si l'expéditeur est reconnu ; « Non » propose un autre alias pour le même site, « Oui » retire l'alias du nombre |
+| « Remplacer », puis cliquer aussitôt dans le champ suivant | La nouvelle adresse est insérée et l'ancienne est conservée |
+| Page de connexion d'un site connu, puis d'un site inconnu | Seul l'alias du site est proposé, puis rien ; l'icône ouvre le panneau complet |
+| Page ouverte avant l'installation de l'extension | L'accueil propose de recharger la page, puis l'icône apparaît dans le champ |
+| Désactiver plusieurs alias, puis « Arrêter » | L'avancement s'affiche, l'opération s'arrête et « Annuler » rétablit les alias déjà traités |
+| Désactiver une dizaine d'alias, puis fermer la fenêtre aussitôt | Le traitement va jusqu'au bout, et la réouverture en donne le résultat avec « Annuler » |
+| Modifier une note, puis cliquer ailleurs | La note est enregistrée et « Annuler » rend l'ancienne |
+| Raccourci clavier sur une page sans champ e-mail | La fenêtre s'ouvre et le dit |
+| Cliquer sur une notification d'alias à vérifier | L'onglet « Protection » s'ouvre en pleine page |
+| Effacer l'historique, puis « Annuler » | La liste des alias récents revient |
+| Entrer dans un champ e-mail avec Tab, presser flèche bas puis flèche haut | La proposition est parcourue, puis le curseur revient dans le champ |
+| Désactiver un alias, puis « Annuler » | L'alias est de nouveau actif |
+| Couper le réseau, ouvrir l'extension, puis la fiche d'un alias | Le bandeau « Hors ligne » s'affiche, seule la copie reste possible, et « Réessayer » rétablit les actions |
+| En grand format, ouvrir une fiche, changer d'onglet, puis « Précédent » du navigateur | La recherche et la fiche quittées reviennent |
+| Remplir « Créer », fermer la fenêtre, la rouvrir | Le formulaire est conservé |
+| « Déconnecter cet appareil » | Une confirmation est demandée avant la déconnexion |
 | « Ouvrir en grand » | L'onglet ouvert montre la même rubrique que la fenêtre |
 | Parcourir la fenêtre et les réglages au clavier et avec un lecteur d'écran | Tout est atteignable et nommé |
 | Thème sombre du système | Textes lisibles partout |

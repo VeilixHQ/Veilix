@@ -14,6 +14,7 @@ export const DEFAULTS: Settings = {
   history: true,
   notifications: false,
   mutedSites: [],
+  sort: 'recent',
 }
 
 function choice<T extends string>(value: unknown, allowed: readonly T[], fallback: T): T {
@@ -40,5 +41,6 @@ export function readSettings(stored: unknown): Settings {
     history: flag(data.history, DEFAULTS.history),
     notifications: flag(data.notifications, DEFAULTS.notifications),
     mutedSites: [...new Set(muted.filter((host): host is string => typeof host === 'string' && normalizeHost(host) === host))],
+    sort: choice(data.sort, ['recent', 'used', 'name', 'blocked'], DEFAULTS.sort),
   }
 }

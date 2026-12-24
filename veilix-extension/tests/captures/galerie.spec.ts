@@ -32,7 +32,7 @@ for (const theme of ['light', 'dark'] as const) {
 
     await connect()
     view = await popup(page)
-    await expect(view.locator('.chiffres')).toBeVisible()
+    await expect(view.locator('.bande h2')).toBeVisible()
     await shot(view, 'popup-vide')
     await view.close()
 
@@ -49,10 +49,10 @@ for (const theme of ['light', 'dark'] as const) {
     await worker.evaluate(() => chrome.storage.session.remove('snapshot'))
     api.aliases = []
     await icon(page).click()
-    await expect(panel(page).locator('.btn--primary')).toBeVisible()
+    await expect(panel(page).locator('.ligne')).toBeVisible()
     await shot(page, 'panneau-nouveau')
-    await panel(page).locator('.btn--primary').click()
-    await expect(panel(page).locator('.adresse')).toBeVisible()
+    await panel(page).locator('.ligne').click()
+    await expect(panel(page).locator('.panneau__fait')).toBeVisible()
     await shot(page, 'panneau-insere')
 
     const labels = ['Banque', 'Journal du matin', 'Billets de train', null, 'Club de lecture du quartier de la gare', 'Impôts', 'Forum photo', 'Assurance']
@@ -61,9 +61,9 @@ for (const theme of ['light', 'dark'] as const) {
     await page.goto('about:blank')
     await page.goto('https://www.boutique.test/')
     await icon(page).click()
-    await expect(panel(page).locator('.ligne')).toHaveCount(1)
+    await expect(panel(page).locator('.ligne')).toHaveCount(2)
     await shot(page, 'panneau-connu')
-    await panel(page).getByRole('button', { name: 'Choisir un alias existant' }).click()
+    await panel(page).getByRole('button', { name: 'Mes autres alias' }).click()
     await expect(panel(page).locator('.ligne').nth(3)).toBeVisible()
     await shot(page, 'panneau-choix')
     await page.keyboard.press('Escape')
@@ -72,7 +72,7 @@ for (const theme of ['light', 'dark'] as const) {
     api.domains = [{ id: 7, domain: 'camille-exemple.fr', verified: true }]
     view = await popup(page)
     const tab = (name: string) => view.locator('.onglets').getByRole('button', { name })
-    await expect(view.locator('.chiffres')).toBeVisible()
+    await expect(view.locator('.alias').first()).toBeVisible()
     await shot(view, 'accueil')
     await tab('Alias').click()
     await expect(view.locator('.alias').nth(4)).toBeVisible()
@@ -85,12 +85,12 @@ for (const theme of ['light', 'dark'] as const) {
     await view.locator('[data-alias]').nth(1).click()
     await expect(view.locator('.tete--detail')).toBeVisible()
     await shot(view, 'detail')
-    await view.getByRole('button', { name: 'Supprimer' }).click()
+    await view.getByRole('button', { name: 'Supprimer l’alias' }).click()
     await shot(view, 'detail-suppression')
-    await tab('Générer').click()
+    await tab('Créer').click()
     await shot(view, 'generer')
     await view.locator('.formulaire .btn--primary').click()
-    await expect(view.locator('.heros__fait')).toBeVisible()
+    await expect(view.locator('.fait')).toBeVisible()
     await shot(view, 'genere')
     await tab('Protection').click()
     await shot(view, 'protection')
@@ -103,7 +103,7 @@ for (const theme of ['light', 'dark'] as const) {
     for (const name of ['home', 'aliases', 'generate', 'protection', 'settings']) {
       await large.goto('about:blank')
       await large.goto(`chrome-extension://${extensionId}/options.html#${name}`)
-      await expect(large.locator('.carte').first()).toBeVisible()
+      await expect(large.locator('.corps__suite > *').first()).toBeVisible()
       await shot(large, `grand-${name}`)
     }
     await large.setViewportSize({ width: 420, height: 800 })
