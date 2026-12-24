@@ -53,6 +53,7 @@ DIRECT_FIRST_PER_HUNDRED = 1
 DIRECT_SHARES = 5
 HOUR_SECONDS = 3600
 RETURNED_TYPES = ("text/rfc822-headers", "message/rfc822", "message/global-headers", "message/global")
+BLANK_LINE = re.compile(rb"\r?\n\r?\n")
 STATUS_CODE = re.compile(r"[245]\.\d{1,3}\.\d{1,3}")
 DIAGNOSTIC_LENGTH = 200
 DIAGNOSTIC_INPUT = 4 * DIAGNOSTIC_LENGTH
@@ -359,11 +360,13 @@ def _submit(origin: str, recipient: str, mime: bytes, signer: dkim_service.Signe
         return
     if _normalize(origin).rpartition("@")[2] != signer.domain:
         raise SendRejected("domaine d'expéditeur différent du domaine signé")
-    _deliver_direct(origin, recipient, dkim_service.sign(mime, signer), account, signer)
+    with mime_service.one_at_a_time(len(mime)):
+        signed = dkim_service.sign(mime, signer)
+    _deliver_direct(origin, recipient, signed, account, signer)
 
 
 def resend_direct(recipient: str, mime: bytes, account: str = "") -> None:
-    origins = message_from_bytes(mime, policy=policy.default).get_all("From") or []
+    origins = message_from_bytes(mime_service.head(mime), policy=policy.default).get_all("From") or []
     if len(origins) != 1:
         raise SendRejected("en-tête From absent ou multiple")
     _deliver_direct(str(origins[0]), _normalize(recipient), mime, account)
@@ -382,7 +385,7 @@ def send_message(data: dict, files: list | None = None, signer: dkim_service.Sig
 
 def send_mime(to: str, mime: bytes, signer: dkim_service.Signer | None = None, account: str = "") -> None:
     recipient = _normalize(to)
-    origins = message_from_bytes(mime, policy=policy.default).get_all("From") or []
+    origins = message_from_bytes(mime_service.head(mime), policy=policy.default).get_all("From") or []
     if len(origins) != 1:
         raise SendRejected("en-tête From absent ou multiple")
     _submit(str(origins[0]), recipient, mime, signer, account)
@@ -617,14 +620,23 @@ def _returned_headers(message: Message, raw: bytes) -> Message | None:
     boundary = message.get_boundary()
     if not boundary:
         return None
-    for chunk in raw.split(b"--" + boundary.encode("utf-8", "replace"))[1:]:
-        parts = re.split(rb"\r?\n\r?\n", chunk.lstrip(b"\r\n"), maxsplit=1)
-        if len(parts) != 2:
+    delimiter = re.compile(rb"[\r\n]--" + re.escape(boundary.encode("utf-8", "replace")) + rb"(?:--)?[ \t]*+(?:[\r\n]++|\Z)")
+    found = delimiter.search(raw)
+    while found:
+        start = found.end()
+        found = delimiter.search(raw, start - 1)
+        end = found.start() if found else len(raw)
+        blank = BLANK_LINE.search(raw, start, end)
+        if blank is None:
             continue
-        head = message_from_bytes(parts[0] + b"\r\n\r\n", policy=policy.default)
+        head = message_from_bytes(raw[start:blank.start()] + b"\r\n\r\n", policy=policy.default)
         if head.get_content_type() not in RETURNED_TYPES:
             continue
-        returned = _decoded(parts[1], str(head.get("Content-Transfer-Encoding", "") or "")).lstrip(b"\r\n")
+        returned = _decoded(raw[blank.end():end], str(head.get("Content-Transfer-Encoding", "") or "")).lstrip(b"\r\n")
+        blank = BLANK_LINE.search(returned, 0, mime_service.MAX_HEAD_BYTES)
+        if blank is None and len(returned) > mime_service.MAX_HEAD_BYTES:
+            return None
+        returned = returned[:blank.end()] if blank else returned
         if mime_service.oversized_headers(returned):
             return None
         return message_from_bytes(returned, policy=policy.default)

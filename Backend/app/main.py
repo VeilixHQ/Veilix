@@ -12,6 +12,7 @@ from app.core.body_budget import BodyBudget
 from app.core import log_privacy
 from app.db.session import SessionLocal
 from app.services import smtp_inbound
+from app.services.reception_service import Reception
 from app.services.access_service import revoke_removed_admins
 from app.core.config import BETA_SCHEDULER_ENABLED, CORS_ORIGINS, IS_PRODUCTION
 
@@ -24,15 +25,16 @@ async def lifespan(_: FastAPI):
         revoke_removed_admins(db)
     scheduler.purge_once()
     tasks = [asyncio.create_task(work()) for work in (scheduler.run_forever, scheduler.contracts_forever)] if BETA_SCHEDULER_ENABLED else []
-    receiver = await smtp_inbound.start() if smtp_inbound.enabled() else None
+    reception = Reception() if smtp_inbound.enabled() else None
+    if reception:
+        await reception.start()
     purger = asyncio.create_task(scheduler.purge_forever())
     yield
     purger.cancel()
     with suppress(asyncio.CancelledError):
         await purger
-    if receiver:
-        receiver.close()
-        await receiver.wait_closed()
+    if reception:
+        await reception.stop()
     for task in tasks:
         task.cancel()
         with suppress(asyncio.CancelledError):

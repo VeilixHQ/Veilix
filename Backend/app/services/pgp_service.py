@@ -217,9 +217,9 @@ def _body(text: str, html: str, legacy: list[str]) -> EmailMessage:
         if html:
             html = _with_legacy_html(html, legacy)
     body = EmailMessage(policy=SMTP)
-    body.set_content(text or "", subtype="plain", charset="utf-8")
+    mime_service.set_text(body.set_content, text or "")
     if html:
-        body.add_alternative(html, subtype="html", charset="utf-8")
+        mime_service.set_text(body.add_alternative, html, "html")
     if legacy:
         for part in body.walk():
             if part.get_content_type() in ("text/plain", "text/html"):
@@ -249,6 +249,14 @@ def _inner(text: str, html: str, files: list, headers: dict, outer: dict, protec
 
 
 def encrypted_mime(data: dict, files: list, cert, protect_headers: bool = True) -> bytes:
+    with mime_service.one_at_a_time(sum(map(len, (data.get("text") or "", data.get("html") or "", *(item[1] for _, item in files))))):
+        return _encrypted_mime(data, files, cert, protect_headers)
+
+
+PLACE = "VEILIX-ENCRYPTED-CONTENT"
+
+
+def _encrypted_mime(data: dict, files: list, cert, protect_headers: bool) -> bytes:
     values = {
         "From": data.get("from"),
         "To": data.get("to"),
@@ -265,6 +273,7 @@ def encrypted_mime(data: dict, files: list, cert, protect_headers: bool = True) 
         outer_values["Subject"] = HIDDEN_SUBJECT
     inner = _inner(data.get("text", ""), data.get("html", ""), files, values, outer_values, protect_headers)
     payload = _sequoia().encrypt(inner, recipients=[cert])
+    del inner
     outer = MIMEMultipart("encrypted", policy=SMTP, protocol="application/pgp-encrypted")
     control = MIMEBase("application", "pgp-encrypted", policy=SMTP)
     del control["MIME-Version"]
@@ -273,7 +282,7 @@ def encrypted_mime(data: dict, files: list, cert, protect_headers: bool = True) 
     outer.attach(control)
     encrypted = MIMEBase("application", "octet-stream", policy=SMTP, name="encrypted.asc")
     del encrypted["MIME-Version"]
-    encrypted.set_payload(payload.decode("ascii"))
+    encrypted.set_payload(PLACE)
     encrypted.add_header("Content-Transfer-Encoding", "7bit")
     encrypted.add_header("Content-Description", "OpenPGP encrypted message")
     encrypted.add_header("Content-Disposition", "inline", filename="encrypted.asc")
@@ -281,4 +290,5 @@ def encrypted_mime(data: dict, files: list, cert, protect_headers: bool = True) 
     for name in OUTER_HEADERS:
         if outer_values.get(name):
             outer[name] = outer_values[name]
-    return outer.as_bytes()
+    before, _, after = outer.as_bytes().rpartition(PLACE.encode("ascii"))
+    return b"".join((before, payload.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"), after))
