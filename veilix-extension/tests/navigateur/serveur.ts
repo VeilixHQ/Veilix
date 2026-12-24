@@ -26,8 +26,10 @@ export class FakeApi {
   faults: Fault[] = []
   hashes = new Set<string>()
   delay = 0
+  quota = 100
   domains: { id: number; domain: string; verified: boolean }[] = []
   created: FakeAlias['status'] = 'active'
+  private pending = new Set<number>()
   private next = 100
   private server: Server
 
@@ -48,6 +50,7 @@ export class FakeApi {
     const id = ++this.next
     const full: FakeAlias = { id, alias_email: `a${id}f3c9d2e7@alias.veilix.fr`, destination_email: 'c•••@exemple.fr', label: null, status: 'active', domain_id: null, forwarded_count: 0, blocked_count: 0, undelivered_count: 0, leak_detected_at: null, sites: [], created_at: new Date().toISOString().replace('Z', ''), ...alias }
     this.aliases.push(full)
+    if (full.status === 'pending') this.pending.add(id)
     return full
   }
 
@@ -90,7 +93,7 @@ export class FakeApi {
   }
 
   private handle(method: string, path: string, body: Record<string, unknown> | null): [number, unknown] {
-    if (path === '/key/me') return [200, { plan: 'pro', status: 'active', credits: 0, aliases_used: this.aliases.filter(alias => alias.status !== 'disabled').length, alias_quota: 100 }]
+    if (path === '/key/me') return [200, { plan: 'pro', status: 'active', credits: 0, aliases_used: this.aliases.filter(alias => alias.status !== 'disabled').length, alias_quota: this.quota }]
     if (path === '/domains') return [200, this.domains]
     if (path === '/alias' && method === 'GET') return [200, this.aliases]
     if (path === '/alias' && method === 'POST') return [200, this.add({ sites: typeof body?.site === 'string' ? [registrable(body.site)] : [], label: typeof body?.label === 'string' ? body.label : null, domain_id: typeof body?.domain_id === 'number' ? body.domain_id : null, status: this.created })]
@@ -101,7 +104,7 @@ export class FakeApi {
       this.aliases = this.aliases.filter(item => item !== alias)
       return [200, { status: 'deleted' }]
     }
-    if (match?.[2] === '/enable') alias.status = 'active'
+    if (match?.[2] === '/enable') alias.status = this.pending.has(alias.id) ? 'pending' : 'active'
     else if (match?.[2] === '/disable') alias.status = 'disabled'
     else if (match?.[2] === '/sites') alias.sites = [...new Set((body?.sites as string[]).map(registrable))]
     else alias.label = (body?.label as string) || null

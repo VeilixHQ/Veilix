@@ -12,24 +12,24 @@ type Size = { width: number; height: number }
 
 const TEXTS = {
   fr: {
-    tabs: ['Alias', 'Générer', 'Protection', 'Réglages'], title: 'Créer un compte', name: 'Prénom', password: 'Mot de passe', send: 'S’inscrire', shop: 'Boutique Exemple', labels: ['Banque', 'Journal du matin', 'Billets de train', 'Assurance'],
+    tabs: ['Alias', 'Créer', 'Protection', 'Réglages'], title: 'Créer un compte', name: 'Prénom', password: 'Mot de passe', send: 'S’inscrire', shop: 'Boutique Exemple', labels: ['Banque', 'Journal du matin', 'Billets de train', 'Assurance'],
     offer: 'Créer un alias',
     scenes: [
       ['Un alias dans chaque formulaire', 'Un clic crée une adresse réservée au site et l’insère dans le champ.'],
       ['Vos alias à portée de main', 'Retrouvez, copiez ou insérez la bonne adresse depuis la barre du navigateur.'],
-      ['Une adresse sur mesure', 'Site, note, longueur\u00a0: choisissez, puis générez.'],
-      ['Repérez ce qui fuit', 'Un nouvel expéditeur écrit à un alias\u00a0? L’extension vous le montre.'],
+      ['Une adresse sur mesure', 'Site, note, longueur\u00a0: choisissez, puis créez.'],
+      ['Repérez ce qui fuit', 'Un expéditeur inhabituel écrit à un alias\u00a0? L’extension vous le montre.'],
       ['Une adresse dérange\u00a0? Coupez-la', 'Désactivez un alias sans toucher à votre boîte de réception.'],
     ],
     tile: 'Un alias dans chaque formulaire',
   },
   en: {
-    tabs: ['Aliases', 'Generate', 'Protection', 'Settings'], title: 'Create an account', name: 'First name', password: 'Password', send: 'Sign up', shop: 'Example Shop', labels: ['Bank', 'Morning paper', 'Train tickets', 'Insurance'],
+    tabs: ['Aliases', 'Create', 'Protection', 'Settings'], title: 'Create an account', name: 'First name', password: 'Password', send: 'Sign up', shop: 'Example Shop', labels: ['Bank', 'Morning paper', 'Train tickets', 'Insurance'],
     offer: 'Create an alias',
     scenes: [
       ['An alias in every form', 'One click creates an address used only on that site and inserts it into the field.'],
       ['Your aliases within reach', 'Find, copy or insert the right address from the browser toolbar.'],
-      ['An address made to measure', 'Site, note, length: choose, then generate.'],
+      ['An address made to measure', 'Site, note, length: choose, then create.'],
       ['Spot what leaks', 'Is a new sender writing to an alias? The extension shows you.'],
       ['Unwanted email? Switch it off', 'Disable an alias without touching your inbox.'],
     ],
@@ -124,7 +124,7 @@ for (const lang of ['fr', 'en'] as const) {
     const options = await context.newPage()
     await options.setViewportSize({ width: 1280, height: 800 })
     await options.goto(`chrome-extension://${extensionId}/options.html#home`)
-    await expect(options.locator('.chiffres')).toBeVisible()
+    await expect(options.locator('.alias').first()).toBeVisible()
     await calm(options)
     await options.screenshot({ path: join(DOCS, `grand-format-${lang}.png`) })
 

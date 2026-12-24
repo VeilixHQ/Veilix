@@ -1,63 +1,110 @@
-import { forSite, newestFirst, sortAliases } from '../lib/aliases.ts'
-import { address, button, h, spinner, tile } from '../lib/dom.ts'
+import { forSite, sortAliases, waits } from '../lib/aliases.ts'
+import { address, button, h, spinner } from '../lib/dom.ts'
 import { ask } from '../lib/messages.ts'
+import { belongsTo } from '../lib/sites.ts'
 import type { Alias } from '../lib/types.ts'
-import { copier, describe, ghosts, heading, list, madeFrom, result, section, warning } from './parts.ts'
+import { announce, formatDate } from '../lib/window.ts'
+import { results } from './aliases.ts'
+import { aide, copier, copiesWide, domainNotice, doubtful, full, fullWays, ghosts, latestFirst, list, madeFrom, result, section, signal, suspect, unfinished, uses, waiting, warning } from './parts.ts'
 import type { App, View } from './state.ts'
 
-const SHOWN = { small: 3, large: 6 }
+const SHOWN = { small: 4, large: 8 }
 const HERE = 2
+const NEARLY_FULL = 0.9
 
-function known(app: App, alias: Alias, named: boolean): HTMLElement {
-  const dimmed = alias.status !== 'active'
-  return h('div', { class: 'heros__alias' }, h('span', { class: 'heros__texte' },
-    named || dimmed ? h('span', { class: 'heros__note', text: [named ? describe(alias) : null, dimmed ? app.t.status[alias.status] : null].filter(Boolean).join(', ') }) : null,
-    address(alias.address, 'heros__adresse')), copier(app, alias.address))
+function known(app: App, alias: Alias, wide: boolean): (Node | null)[] {
+  const { t } = app
+  const p = t.popup
+  const note = [alias.label, alias.status === 'disabled' ? alias.label ? t.status.disabled.toLowerCase() : t.status.disabled : null].filter(Boolean).join(', ')
+  return [
+    h('div', { class: 'bande__alias' }, h('div', {}, address(alias.address, 'bande__adresse'), note ? h('p', { class: 'second', text: note }) : null), wide ? null : copier(app, alias.address)),
+    alias.status === 'pending' ? signal(t.panel.pending) : doubtful(app, alias) ? signal(p.leak(formatDate(alias.leakAt))) : null,
+  ]
 }
 
-function hero(app: App): HTMLElement {
+export function room(app: App): HTMLElement | null {
+  const account = app.data.snapshot?.account
+  if (!account?.quota || account.used < account.quota * NEARLY_FULL) return null
+  const left = account.quota - account.used
+  return h('p', { class: 'second' }, left > 0 ? app.t.popup.left(left) : app.t.popup.full(account.quota), ' ', aide(app, 'room'))
+}
+
+function muted(app: App): HTMLElement | null {
+  const { t, host, data } = app
+  const { mutedSites } = data.settings
+  if (!host || !mutedSites.some(name => belongsTo(host, name))) return null
+  const write = async (names: string[]): Promise<boolean> => {
+    if (!await app.act({ type: 'settings:save', changes: { mutedSites: names } })) return false
+    await app.load()
+    app.draw('.bande .btn')
+    return true
+  }
+  const speak = async () => { if (await write(mutedSites.filter(name => !belongsTo(host, name)))) announce(t.popup.unmuted(data.site ?? host), { undo: () => write(mutedSites) }) }
+  return h('p', { class: 'second' }, t.popup.mutedHere, ' ', h('button', { type: 'button', class: 'lien', text: t.popup.unmute, on: { click: () => { void speak() } } }))
+}
+
+function unfillable(app: App): HTMLElement | null {
+  const p = app.t.popup
+  if (app.page === 'fieldless') return h('p', { class: 'second' }, p.noField, ' ', aide(app, 'silent'))
+  if (app.page === 'asleep') return h('p', { class: 'second' }, p.asleep, ' ', h('button', { type: 'button', class: 'lien', text: p.reload, on: { click: () => app.reload() } }))
+  return null
+}
+
+function band(app: App): HTMLElement {
   const { t, data, host, fillable } = app
   const p = t.popup
-  const matches = forSite(app.aliases(), host)
   const made = madeFrom(app, 'home')
+  if (made) return result(app, made)
+  const matches = forSite(app.aliases(), host)
   const [first] = matches
-  const insertable = fillable && matches.length === 1 && first?.status !== 'disabled' ? first : undefined
-  const create = () => app.make('home', host, null, () => ask({ type: 'create', host, another: first !== undefined }))
-  const offer = button({ label: insertable ? p.newAlias : first ? p.another : host ? p.createHere : p.create, kind: insertable ? 'secondary' : 'primary', symbol: 'plus', block: true, act: create })
-  const summary = !host ? (app.large ? p.newAliasHelp : p.noSite) : first ? p.knownHere(matches.length) : p.noneHere
-  return h('section', { class: 'heros' },
-    made ? null : h('div', { class: 'heros__site' }, tile(host ? data.site : null), h('div', {}, h('h2', { text: data.site ?? p.newAlias }), h('p', { text: summary }))),
-    ...(made ? result(app, made) : matches.slice(0, HERE).map(alias => known(app, alias, matches.length > 1))),
-    app.failure?.from === 'home' ? warning(t.errors[app.failure.code]) : null,
-    app.busy === 'home' ? spinner(t.panel.creating) : made ? null : h('div', { class: insertable ? 'paire' : 'actions' }, insertable ? button({ label: p.insert, kind: 'primary', symbol: 'insert', block: true, act: () => app.insert(insertable) }) : null, offer))
+  const only = matches.length === 1 ? first : undefined
+  const direct = fillable && data.settings.insert === 'direct'
+  const create = () => app.make({ from: 'home', host, choice: null, work: () => ask({ type: 'create', host, another: first !== undefined }), direct })
+  const blocked = full(app)
+  const suspected = only && doubtful(app, only) ? only : null
+  const offer = suspected ? button({ label: p.verify, kind: 'primary', act: () => app.open(suspected.id) }) : blocked ? null : button({ label: first ? direct ? p.anotherInsert : p.another : direct ? p.createInsert : p.create, kind: first ? 'secondary' : 'primary', disabled: app.offline, act: create })
+  const every = matches.length > HERE ? button({ label: p.seeHere(matches.length), kind: 'ghost', act: () => app.go('aliases', '.tete h1') }) : null
+  return h('section', { class: 'bande' },
+    data.site ? h('h2', { text: data.site }) : null,
+    ...(only ? known(app, only, copiesWide(app, only, offer)) : first ? [list(app, matches.slice(0, HERE), { here: true })] : [h('p', { class: 'second', text: host ? p.noneHere : app.own ? p.ownSite : p.noSite })]),
+    app.failure?.from === 'home' ? warning(app, app.failure.code, app.failure.again) : null,
+    app.busy === 'home' ? spinner(t.panel.creating) : only ? uses(app, only, offer) : offer || every ? h('div', { class: 'boutons' }, offer, every) : null,
+    app.failure?.from === 'home' && blocked ? null : room(app),
+    muted(app) ?? unfillable(app),
+    blocked && !first && app.failure?.from !== 'home' ? fullWays(app) : null)
 }
 
-function figures(app: App): HTMLElement | null {
-  const account = app.data.snapshot?.account
-  const total = (read: (alias: Alias) => number) => app.aliases().reduce((sum, alias) => sum + read(alias), 0)
-  const format = new Intl.NumberFormat(document.documentElement.lang)
-  const forwarded = total(alias => alias.forwarded)
-  const blocked = total(alias => alias.blocked)
-  const figure = (value: number, label: string) => h('div', {}, h('dt', { text: label }), h('dd', { text: format.format(value) }))
-  return h('dl', { class: 'chiffres' },
-    account ? figure(account.used, app.t.popup.quota(account.quota, account.used)) : null,
-    figure(forwarded, app.t.popup.forwarded(forwarded)),
-    figure(blocked, app.t.popup.blocked(blocked)))
-}
-
-function recent(app: App): HTMLElement {
+function recent(app: App): HTMLElement | null {
   const p = app.t.popup
-  const room = app.large ? SHOWN.large : SHOWN.small
-  const aliases = app.aliases()
-  if (!aliases.length) return section(p.latest, h('div', { class: 'carte vide' }, h('p', { text: p.empty }), h('p', { class: 'discret', text: p.emptyHelp })))
-  const used = sortAliases(aliases.filter(alias => app.data.recents.some(item => item.id === alias.id)), 'used', app.data.recents)
-  const enough = used.length > 1 || used.length === aliases.length
-  const chosen = enough ? used : [...aliases].sort(newestFirst)
-  return h('section', { class: 'section' },
-    heading(enough ? p.recent : p.latest, aliases.length > 1 ? button({ label: p.seeAll, kind: 'ghost', act: () => app.go('aliases', '.tete h1') }) : null),
-    list(app, chosen.slice(0, room)))
+  const all = app.aliases()
+  if (!all.length) return section(p.emptyTitle, null, h('p', { class: 'texte', text: p.empty }), h('p', { class: 'texte', text: p.emptyHow }), aide(app, 'inbox'))
+  const here = forSite(all, app.host)
+  const others = all.filter(alias => !here.includes(alias) && alias.status !== 'disabled' && !(app.large && doubtful(app, alias)))
+  if (!others.length) return null
+  const used = sortAliases(others.filter(alias => app.data.recents.some(item => item.id === alias.id)), 'used', app.data.recents)
+  const chosen = [...used, ...latestFirst(others.filter(alias => !used.includes(alias)))]
+  return section(p.recent, button({ label: p.seeAll, kind: 'ghost', act: () => app.go('aliases', '.tete h1') }), list(app, chosen.slice(0, app.large ? SHOWN.large : SHOWN.small), { wide: app.large }))
 }
 
-export const home: View = app => app.data.snapshot
-  ? [hero(app), figures(app), recent(app)].filter(part => part !== null)
-  : app.data.problem ? [] : [h('div', { 'class': 'fantome fantome--heros', 'aria-hidden': 'true' }), ghosts(3)]
+function remaining(app: App): HTMLElement | null {
+  const { swaps } = app.data
+  const formers = app.aliases().filter(alias => swaps.some(swap => swap.former === alias.id) && app.made?.former !== alias.id)
+  if (!formers.length) return null
+  return section(app.t.popup.swapTitle, null, ...formers.map(alias => unfinished(app, alias)))
+}
+
+function toCheck(app: App): HTMLElement | null {
+  const leaks = app.aliases().filter(alias => doubtful(app, alias))
+  if (!app.large || !leaks.length) return null
+  return section(app.t.popup.toCheck, null, h('ul', { class: 'liste' }, ...leaks.map(alias => suspect(app, alias))))
+}
+
+export const home: View = app => {
+  if (!app.data.snapshot) return app.data.problem && !app.syncing ? [] : [app.large ? null : h('div', { 'class': 'bande bande--fantome', 'aria-hidden': 'true' }, h('span'), h('span'), h('span')), ghosts(5)].filter(part => part !== null)
+  if (app.listing.query.trim()) return [results(app)]
+  const notice = app.failure?.code === 'domain' ? null : domainNotice(app)
+  const here = forSite(app.aliases(), app.host)
+  const idle = app.aliases().some(alias => waits(alias) && !here.includes(alias)) ? waiting(app) : null
+  return [app.large ? null : band(app), idle ? h('div', { class: 'section' }, idle) : null, notice ? h('div', { class: 'section' }, notice) : null, remaining(app), toCheck(app), recent(app)].filter(part => part !== null)
+}
+

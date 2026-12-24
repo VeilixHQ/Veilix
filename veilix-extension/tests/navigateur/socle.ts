@@ -104,3 +104,4 @@ export const test = base.extend<Tools>({
 export const icon = (page: Page) => page.locator('[data-veilix="icone"] button')
 export const panel = (page: Page) => page.locator('[data-veilix="panneau"] [role="dialog"]')
 export const onglet = (view: Page, name: string) => view.getByRole('navigation').getByRole('button', { name })
+export const message = (page: Page) => page.locator('[data-veilix="message"] [role="status"]')

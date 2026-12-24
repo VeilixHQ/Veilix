@@ -1,5 +1,5 @@
 import { readSettings } from '../lib/settings.ts'
-import type { Recent, Settings, Snapshot } from '../lib/types.ts'
+import type { Batch, Draft, Recent, Settings, Snapshot, Swap } from '../lib/types.ts'
 
 export type Area = {
   get(key: string): Promise<Record<string, unknown>>
@@ -98,9 +98,57 @@ export class Store {
     return link ? this.memory.set({ link }) : this.memory.remove('link')
   }
 
+  draft(): Promise<Draft | null> {
+    return this.read(this.memory, 'draft')
+  }
+
+  setDraft(draft: Draft | null): Promise<void> {
+    return draft ? this.memory.set({ draft }) : this.memory.remove('draft')
+  }
+
+  async jotted(): Promise<Record<string, string>> {
+    return (await this.read<Record<string, string>>(this.memory, 'jotted')) ?? {}
+  }
+
+  setJotted(jotted: Record<string, string>): Promise<void> {
+    return this.memory.set({ jotted })
+  }
+
+  async swaps(): Promise<Swap[]> {
+    return (await this.read<Swap[]>(this.disk, 'swaps')) ?? []
+  }
+
+  setSwaps(swaps: Swap[]): Promise<void> {
+    return this.disk.set({ swaps })
+  }
+
+  async recognised(): Promise<Record<string, string>> {
+    return (await this.read<Record<string, string>>(this.disk, 'recognised')) ?? {}
+  }
+
+  setRecognised(recognised: Record<string, string>): Promise<void> {
+    return this.disk.set({ recognised })
+  }
+
+  batch(): Promise<Batch | null> {
+    return this.read(this.memory, 'batch')
+  }
+
+  setBatch(batch: Batch | null): Promise<void> {
+    return batch ? this.memory.set({ batch }) : this.memory.remove('batch')
+  }
+
+  async domainLost(): Promise<boolean> {
+    return (await this.read<boolean>(this.disk, 'domainLost')) === true
+  }
+
+  setDomainLost(domainLost: boolean): Promise<void> {
+    return this.disk.set({ domainLost })
+  }
+
   async forget(ended: boolean): Promise<void> {
-    await this.disk.remove(['session', 'pending', 'recents'])
-    await this.memory.remove(['snapshot', 'doubts', 'fresh', 'link'])
+    await this.disk.remove(['session', 'pending', 'recents', 'swaps', 'domainLost', 'recognised'])
+    await this.memory.remove(['snapshot', 'doubts', 'fresh', 'link', 'draft', 'jotted', 'batch'])
     await this.disk.set({ ended })
   }
 }

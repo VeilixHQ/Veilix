@@ -28,16 +28,18 @@ const DETAILS: Record<string, ErrorCode> = {
   CUSTOM_DOMAINS_UNAVAILABLE: 'domain',
 }
 
-export function codeFromResponse(status: number, detail: unknown, path: string): ErrorCode {
+const BRIEF_S = 3600
+
+export function codeFromResponse(status: number, detail: unknown, path: string, wait: string | null = null): ErrorCode {
   const known = typeof detail === 'string' ? DETAILS[detail] : undefined
   if (known) return known
   if (status === 401) return 'expired'
   if (status === 402) return 'payment'
   if (status === 403) return 'suspended'
   if (status === 404) return path === '/alias' ? 'domain' : 'gone'
-  if (status === 429) return 'rate'
+  if (status === 429) return wait !== null && Number(wait) <= BRIEF_S ? 'busy' : 'rate'
   if (status >= 500) return 'server'
   return 'refused'
 }
 
-export const UNCERTAIN: ReadonlySet<ErrorCode> = new Set<ErrorCode>(['offline', 'timeout', 'server', 'invalid'])
+export const UNCERTAIN: ReadonlySet<ErrorCode> = new Set<ErrorCode>(['offline', 'unreachable', 'timeout', 'server', 'invalid'])

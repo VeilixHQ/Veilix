@@ -1,54 +1,43 @@
-import type { Filter } from '../lib/aliases.ts'
-import { button, h, icon, svg, type ICONS } from '../lib/dom.ts'
+import { needsCheck, waits, type Filter } from '../lib/aliases.ts'
+import { button, h, icon } from '../lib/dom.ts'
 import type { Alias } from '../lib/types.ts'
-import { describe, ghosts, section } from './parts.ts'
 import { PAGE } from './aliases.ts'
+import { aide, blockedCount, doubtful, facts, ghosts, list, section, site, suspect } from './parts.ts'
 import type { App, View } from './state.ts'
 
-const RADIUS = 62
-const AROUND = 2 * Math.PI * RADIUS
-const OPENING = 0.75
+const TOP = 5
 
-function gauge(safe: number, total: number, app: App): HTMLElement {
-  const arc = (share: number, name: string) => svg('circle', { 'cx': 80, 'cy': 80, 'r': RADIUS, 'class': name, 'stroke-dasharray': `${AROUND * OPENING * share} ${AROUND}` })
-  return h('div', { class: 'jauge' },
-    svg('svg', { 'viewBox': '0 0 160 142', 'aria-hidden': 'true' }, svg('g', { transform: 'rotate(135 80 80)' }, arc(1, safe < total ? 'jauge__fond jauge__fond--alerte' : 'jauge__fond'), ...(safe ? [arc(safe / total, 'jauge__trait')] : []))),
-    h('p', { 'aria-label': app.t.protection.ratio(safe, total), 'role': 'img' }, h('strong', { text: `${safe} / ${total}` }), h('span', { text: app.t.protection.safe })))
-}
-
-type Point = { symbol: keyof typeof ICONS; tone: 'alerte' | 'bien' | 'neutre'; title: string; help: string; act?: () => void }
-
-function point({ symbol, tone, title, help, act }: Point): HTMLElement {
-  const content = [
-    h('span', { class: `vignette vignette--${tone}` }, icon(symbol)),
-    h('span', { class: 'point__texte' }, h('span', { class: 'point__titre', text: title }), h('span', { class: 'discret', text: help })),
-  ]
-  return h('li', {}, act ? h('button', { type: 'button', class: 'point', on: { click: act } }, ...content, icon('next')) : h('div', { class: 'point' }, ...content))
+function tally(app: App, alias: Alias): HTMLElement {
+  return h('li', {}, h('button', { type: 'button', class: 'compte', on: { click: () => app.open(alias.id) } },
+    h('span', { class: 'compte__texte' }, ...facts(app, alias, { marked: false })),
+    blockedCount(app, alias), icon('next')))
 }
 
 export const protection: View = app => {
-  const p = app.t.protection
-  if (!app.data.snapshot) return app.data.problem ? [] : [h('div', { 'class': 'fantome fantome--jauge', 'aria-hidden': 'true' }), ghosts(3)]
+  const { t } = app
+  const p = t.protection
+  if (!app.data.snapshot) return app.data.problem && !app.syncing ? [] : [ghosts(5)]
   const all = app.aliases()
-  if (!all.length) return [h('div', { class: 'carte vide' }, h('p', { text: p.empty }), h('p', { class: 'discret', text: p.emptyHelp }), button({ label: app.t.generate.act, kind: 'primary', symbol: 'plus', act: () => app.go('generate', '.tete h1') }))]
+  if (!all.length) return [section(p.clear, null, h('p', { class: 'texte', text: p.empty }), aide(app, 'leak', p.learn))]
   const show = (aliases: Alias[], filter: Filter) => () => {
     const [only] = aliases
     if (aliases.length === 1 && only) return app.open(only.id)
-    Object.assign(app.listing, { query: '', filter, open: true, shown: PAGE })
+    Object.assign(app.listing, { query: '', filter, shown: PAGE, sort: filter === 'blocked' ? 'blocked' : app.listing.sort })
     app.go('aliases', '.tete h1')
   }
-  const leaks = all.filter(alias => alias.leakAt)
-  const stopped = all.filter(alias => alias.blocked > 0)
-  const unlinked = all.filter(alias => !alias.sites.length)
-  const pending = all.filter(alias => alias.status === 'pending')
-  const blocked = stopped.reduce((sum, alias) => sum + alias.blocked, 0)
-  const [leak] = leaks
+  const leaks = all.filter(alias => doubtful(app, alias))
+  const known = all.filter(alias => needsCheck(alias) && app.recognised(alias))
+  const pending = all.filter(waits)
+  const stopped = all.filter(alias => alias.blocked > 0).sort((a, b) => b.blocked - a.blocked)
   return [
-    h('section', { class: 'bilan' }, gauge(all.length - leaks.length, all.length, app), h('h2', { text: leaks.length ? p.check(leaks.length) : p.clear })),
-    section(null, h('ul', { class: 'carte' },
-      point({ symbol: leak ? 'warn' : 'check', tone: leak ? 'alerte' : 'bien', title: p.leaks(leaks.length), help: !leak ? p.leakNone : leaks.length > 1 ? p.leakMany : p.leakOne(describe(leak)), ...(leak ? { act: show(leaks, 'leak') } : {}) }),
-      pending.length ? point({ symbol: 'mail', tone: 'alerte', title: p.pending(pending.length), help: p.pendingHelp, act: show(pending, 'pending') }) : null,
-      point({ symbol: 'stop', tone: blocked ? 'bien' : 'neutre', title: p.blocked(blocked), help: blocked ? p.blockedHelp : p.blockedNone, ...(blocked ? { act: show(stopped, 'blocked') } : {}) }),
-      point({ symbol: 'link', tone: 'neutre', title: p.unlinked(unlinked.length), help: unlinked.length ? p.unlinkedHelp : p.unlinkedNone, ...(unlinked.length ? { act: show(unlinked, 'unlinked') } : {}) }))),
-  ]
+    section(leaks.length ? p.check(leaks.length) : p.clear, null,
+      leaks.length || !known.length ? h('p', { class: 'texte', text: leaks.length ? p.why(leaks.length) : p.clearHelp }) : null,
+      leaks.length ? h('ul', { class: 'liste' }, ...leaks.map(alias => suspect(app, alias))) : null,
+      aide(app, 'leak', p.learn)),
+    known.length ? section(p.known, null, h('p', { class: 'texte', text: p.knownHelp }), h('ul', { class: 'liste' }, ...known.map(alias => suspect(app, alias)))) : null,
+    pending.length ? section(t.status.pending, null, h('p', { class: 'texte', text: p.pendingHelp }), list(app, pending, { marked: false }), h('div', { class: 'boutons' }, site(app, t.popup.confirmInbox, '/dashboard?statut=pending', 'secondary'), aide(app, 'pending'))) : null,
+    stopped.length ? section(p.blocked, stopped.length > TOP ? button({ label: t.popup.seeAll, kind: 'ghost', act: show(stopped, 'blocked') }) : null,
+      h('p', { class: 'texte', text: p.blockedHelp }),
+      h('ul', { class: 'liste' }, ...stopped.slice(0, TOP).map(alias => tally(app, alias)))) : null,
+  ].filter(part => part !== null)
 }

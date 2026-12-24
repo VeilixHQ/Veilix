@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { looksLikeEmail, type FieldHints } from '../../src/content/detect.ts'
+import { looksLikeEmail, looksLikeSignIn, type FieldHints } from '../../src/content/detect.ts'
 
 const hints = (extra: Partial<FieldHints>): FieldHints => ({ type: 'text', autocomplete: '', inputmode: '', names: [], labels: [], multiple: false, ...extra })
 
@@ -37,4 +37,14 @@ test('champs laissés de côté', () => {
     { autocomplete: 'one-time-code', inputmode: 'email' },
     { labels: ['En cochant cette case vous acceptez de recevoir nos offres par e-mail et celles de nos partenaires chaque semaine'] },
   ]) assert.equal(looksLikeEmail(hints(extra)), false, JSON.stringify(extra))
+})
+
+test('pages de connexion reconnues sans confondre avec une inscription', () => {
+  assert.equal(looksLikeSignIn({ passwords: ['current-password'], names: [] }), true)
+  assert.equal(looksLikeSignIn({ passwords: [''], names: ['', '', '/session', '/connexion'] }), true)
+  assert.equal(looksLikeSignIn({ passwords: [], names: ['login-form'] }), true)
+  assert.equal(looksLikeSignIn({ passwords: ['new-password'], names: ['login-form'] }), false)
+  assert.equal(looksLikeSignIn({ passwords: ['', ''], names: ['/connexion'] }), false)
+  assert.equal(looksLikeSignIn({ passwords: [''], names: ['signup', '/login'] }), false)
+  assert.equal(looksLikeSignIn({ passwords: [''], names: ['/panier'] }), false)
 })

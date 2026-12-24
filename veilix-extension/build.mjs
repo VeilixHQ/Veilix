@@ -11,6 +11,7 @@ const prefix = test ? 'test-' : staging ? 'staging-' : ''
 const [api, site] = test
   ? [process.env.VEILIX_API_URL ?? 'http://127.0.0.1:8791', process.env.VEILIX_SITE_URL ?? 'http://localhost:8792']
   : staging ? ['https://staging.veilix.fr/api', 'https://staging.veilix.fr'] : ['https://api.veilix.fr', 'https://veilix.fr']
+const aliasDomain = staging ? 'alias.staging.veilix.fr' : 'alias.veilix.fr'
 const pattern = url => `${url.replace(/:\d+$/, '')}/*`
 const sitePattern = path => `${site.replace(/:\d+$/, '')}${path}`
 
@@ -73,6 +74,7 @@ async function assemble(target) {
     define: {
       __API_URL__: JSON.stringify(api),
       __SITE_URL__: JSON.stringify(site),
+      __ALIAS_DOMAIN__: JSON.stringify(aliasDomain),
       __SHADOW__: JSON.stringify(test ? 'open' : 'closed'),
       __PAGE_CSS__: JSON.stringify(await minify(await styles('styles/jetons.css', 'styles/commun.css', 'styles/page.css'))),
     },

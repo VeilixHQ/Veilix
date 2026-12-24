@@ -15,13 +15,15 @@ Créer, retrouver et insérer un alias Veilix directement dans les champs e-mail
 
 | Onglet | Rôle |
 |---|---|
-| Accueil | Créer ou insérer l'alias du site ouvert, chiffres du compte, derniers alias |
-| Alias | Rechercher, filtrer, trier, copier, activer ou désactiver, modifier, supprimer |
-| Générer | Créer un alias en choisissant le site, la note, la longueur et le domaine |
-| Protection | Alias signalés par la détection de fuites, e-mails bloqués, alias sans site ou à confirmer |
-| Réglages | Connexion, formulaires, nouveaux alias, affichage, raccourcis, confidentialité |
+| Accueil | Créer ou insérer l'alias du site ouvert, alerte si un nouvel expéditeur lui écrit, alias récents |
+| Alias | Rechercher, filtrer, trier, copier, activer, désactiver ou supprimer un ou plusieurs alias, modifier |
+| Créer | Créer un alias en choisissant le site, la note, la longueur et le domaine |
+| Protection | Alias à vérifier, alias en attente de confirmation, e-mails bloqués |
+| Réglages | Formulaires, nouveaux alias, affichage, confidentialité, appareil connecté, raccourcis |
 
-La fenêtre mesure 480 × 600 px, la hauteur maximale admise par les navigateurs. « Ouvrir en grand » affiche la même application dans un onglet. Thème clair ou sombre selon le système, modifiable dans les réglages.
+La fenêtre mesure 480 × 600 px, la hauteur maximale admise par les navigateurs. « Ouvrir en grand » affiche la même application dans un onglet. Thème clair ou sombre selon le système, modifiable dans les réglages. L'aide, dans l'en-tête, répond aux questions courantes, même sans connexion.
+
+Au clavier : `/` ou `Ctrl+F` pour rechercher, flèches pour passer d'un alias à l'autre, `Ctrl+C` pour copier, `Ctrl+Entrée` pour insérer dans la page, `Échap` pour revenir, `Ctrl+Z` pour annuler la dernière action. Seule la suppression d'un alias est définitive : elle demande une confirmation.
 
 ## Lancer l'extension
 
@@ -65,7 +67,7 @@ src/
 ├── background/   service worker : session, API, stockage, règles anti-doublon
 ├── content/      repérage des champs, icône et panneau dans la page
 ├── connexion/    pont avec la page de connexion de veilix.fr
-├── popup/        l'application : accueil, alias, générer, protection, réglages (fenêtre et grand format)
+├── popup/        l'application : accueil, alias, créer, protection, réglages, aide (fenêtre et grand format)
 ├── lib/          client de l'API, messages, textes FR et EN, règles de domaine
 └── styles/       jetons repris de la charte du site
 ```
@@ -82,10 +84,12 @@ Limite : 3 appareils avec le Pro, 10 avec le Pack de lancement. Elle est appliqu
 
 ## Limites connues
 
-- Une alerte de fuite s'affiche dans l'extension mais se traite sur `veilix.fr` : l'API réserve cette action à la clé du compte.
+- Une alerte de fuite s'affiche dans l'extension mais s'ignore sur `veilix.fr` : l'API réserve cette action à la clé du compte. Le lien ouvre directement l'alias concerné. L'icône du navigateur porte le nombre d'alias à vérifier.
 - Les champs placés dans un cadre (`iframe`) ou dans le Shadow DOM d'une page ne sont pas repérés. L'alias peut être copié depuis la fenêtre de l'extension.
 - Un site peut refuser la valeur insérée : l'extension le signale et propose de copier l'adresse.
-- L'icône n'entre pas dans l'ordre de tabulation des pages. Au clavier, entrer dans le champ avec Tab puis presser flèche bas pour atteindre la proposition, ou utiliser les raccourcis, modifiables dans `chrome://extensions/shortcuts`.
+- Sur une page de connexion, seuls les alias déjà associés au site sont proposés d'office. L'icône du champ donne accès à tous les autres et à la création.
+- Une page ouverte avant l'installation doit être rechargée : l'accueil le signale et propose de le faire.
+- L'icône n'entre pas dans l'ordre de tabulation des pages. Au clavier, entrer dans le champ avec Tab puis presser flèche bas pour atteindre la proposition et la parcourir, ou utiliser les raccourcis, modifiables dans `chrome://extensions/shortcuts`.
 - Après une déconnexion à distance, l'API refuse aussitôt l'appareil, mais la liste déjà chargée peut rester affichée jusqu'à la prochaine action ou synchronisation.
 - Les alias modifiés sur le site apparaissent à la prochaine synchronisation : au démarrage, à l'ouverture de l'extension si la liste date de plus d'une minute, ou à la prochaine action.
 

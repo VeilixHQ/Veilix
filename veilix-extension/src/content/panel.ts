@@ -1,9 +1,13 @@
+import { needsCheck } from '../lib/aliases.ts'
 import { copy } from '../lib/clipboard.ts'
-import { address, addressBox, button, copyButton, h, icon, mark, spinner, success, tile } from '../lib/dom.ts'
-import { ask } from '../lib/messages.ts'
+import { ALIAS_DOMAIN, MAX_SITES, SEARCH_RESULTS, SITE_URL } from '../lib/config.ts'
+import { address, addressBox, button, copyButton, h, icon, mark, spinner, success } from '../lib/dom.ts'
+import { ask, type Placed } from '../lib/messages.ts'
+import { LASTING, remedyFor } from '../lib/remedies.ts'
 import { TEXTS, type Texts } from '../lib/texts.ts'
 import { resolveTheme } from '../lib/theme.ts'
-import type { Alias, Created, ErrorCode, SiteState } from '../lib/types.ts'
+import type { Alias, Created, ErrorCode, Result, SiteState } from '../lib/types.ts'
+import { inView, signingIn } from './detect.ts'
 import { loadFonts } from './fonts.ts'
 import { insert, undo, type Insertion } from './insert.ts'
 import { Surface, parentFor } from './surface.ts'
@@ -13,7 +17,11 @@ export type View = 'start' | 'new' | 'existing' | 'suggest'
 const WIDTH = 340
 const GAP = 6
 const SUGGESTED = 3
+const SPEAK_MS = 150
+const DONE_MS = 8000
+const KEYBOARD_MS = 20_000
 const LIMITS: ReadonlySet<ErrorCode> = new Set<ErrorCode>(['quota', 'quota-pro', 'credits', 'rate'])
+const FULL: ReadonlySet<ErrorCode> = new Set<ErrorCode>(['quota', 'quota-pro'])
 const RECONNECT: ReadonlySet<ErrorCode> = new Set<ErrorCode>(['signed-out', 'expired'])
 
 function signature(state: SiteState): string {
@@ -27,16 +35,29 @@ export class Panel {
   private turn = 0
   private step = 0
   private light = false
+  private asked = false
+  private done = false
+  private over = false
+  private choosing = false
+  private preferNew = false
+  private byKeyboard = false
   private insertion: Insertion | null = null
+  private past: { created: Created; insertion: Insertion } | null = null
+  private fading: ReturnType<typeof setTimeout> | undefined
   private readonly surface = new Surface('panneau')
   private readonly body = h('div', { class: 'panneau__corps' })
-  private readonly title = h('span', { class: 'panneau__titre' })
-  private readonly dismiss = button({ label: '', kind: 'ghost', symbol: 'close', iconOnly: true, act: () => this.close(true) })
+  private readonly title = h('p', { class: 'panneau__titre', role: 'status' })
+  private readonly dismiss = button({ label: '', kind: 'ghost', symbol: 'close', iconOnly: true, act: () => this.refuse() })
   private readonly tune = button({ label: '', kind: 'ghost', symbol: 'settings', iconOnly: true, act: () => ask({ type: 'open:settings' }) })
-  private readonly box = h('div', { class: 'v panneau', role: 'dialog', tabindex: '-1' },
-    h('div', { class: 'panneau__tete' }, mark(), this.title, this.tune, this.dismiss), this.body)
+  private readonly previous = button({ label: '', kind: 'ghost', symbol: 'back', iconOnly: true, act: () => this.choosing && !this.body.querySelector('.recherche') ? this.showChoice() : this.showList() })
+  private readonly spoken = h('p', { class: 'panneau__annonce', role: 'status' })
+  private readonly box = h('div', { class: 'v panneau', role: 'dialog', tabindex: '-1' }, this.spoken,
+    h('div', { class: 'panneau__tete' }, this.previous, this.title, this.tune, this.dismiss), this.body)
 
-  constructor() {
+  private readonly say: (text: string) => void
+
+  constructor(say: (text: string) => void) {
+    this.say = say
     this.surface.root.append(this.box)
     this.box.addEventListener('pointerdown', () => { this.box.dataset.souris = '' })
     this.box.addEventListener('mousedown', event => { if (this.light) event.preventDefault() })
@@ -45,8 +66,9 @@ export class Panel {
       delete this.box.dataset.souris
       if (event.key === 'Escape') {
         event.preventDefault()
-        this.close(true)
+        this.refuse()
       }
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') this.walk(event)
     })
     new ResizeObserver(() => this.place()).observe(this.box)
   }
@@ -68,6 +90,22 @@ export class Panel {
     ;(this.body.querySelector<HTMLElement>('[data-focus]') ?? this.box).focus({ preventScroll: true })
   }
 
+  private walk(event: KeyboardEvent): void {
+    const steps = [...this.body.querySelectorAll<HTMLElement>('input[type="search"], button.ligne')]
+    const active = this.surface.root.activeElement as HTMLElement | null
+    const at = active ? steps.indexOf(active) : -1
+    if (!steps.length || (at < 0 && active !== this.box)) return
+    event.preventDefault()
+    if (event.key === 'ArrowUp' && at <= 0 && this.light) return this.refocus()
+    steps[Math.min(steps.length - 1, Math.max(0, at + (event.key === 'ArrowDown' ? 1 : -1)))]?.focus()
+  }
+
+  private speak(text: string): void {
+    const { turn, step } = this
+    this.spoken.textContent = ''
+    setTimeout(() => { if (turn === this.turn && step === this.step) this.spoken.textContent = text }, SPEAK_MS)
+  }
+
   private get texts(): Texts {
     return TEXTS[this.state?.lang ?? 'fr']
   }
@@ -79,20 +117,29 @@ export class Panel {
     if (!this.opened) this.box.classList.add('panneau--entre')
     this.field = field
     this.insertion = null
+    this.done = false
     this.update(state)
     this.surface.attach(parentFor(field))
     const turn = ++this.turn
-    if (view === 'suggest') {
-      this.showSuggestion()
-      return
+    this.asked = view !== 'suggest'
+    this.byKeyboard = !pointer
+    const { past } = this
+    if (view === 'start' && state.session === 'connected' && past?.insertion.field === field && field.value === past.insertion.address) {
+      this.insertion = past.insertion
+      return this.showInserted(past.created, this.texts.panel.inserted)
     }
-    this.show(spinner(this.texts.loading))
-    this.place()
+    this.preferNew = view === 'new' || state.prefer === 'new'
+    if (!this.asked) {
+      this.showList()
+      return this.speak(this.texts.panel.offered)
+    }
+    this.spoken.textContent = ''
+    this.light = true
+    this.wait(this.texts.loading)
     this.box.focus({ preventScroll: true })
     const direct = view === 'start' && state.iconClick === 'direct'
-    const preferNew = view === 'new' || state.prefer === 'new'
     const instant = state.session === 'connected' && state.known && view !== 'existing' && !direct
-    if (instant) this.showStart(preferNew)
+    if (instant) this.showList()
     if (state.session === 'connected') {
       const step = this.step
       const fresh = await ask({ type: 'site:refresh' })
@@ -103,7 +150,28 @@ export class Panel {
     if (this.state?.session !== 'connected') return this.showConnect()
     if (view === 'existing') return this.showChoice()
     if (direct) return this.actDirectly()
-    this.showStart(preferNew)
+    this.showList()
+  }
+
+  async deliver(field: HTMLInputElement, state: SiteState, created: Created): Promise<Placed> {
+    void loadFonts()
+    this.box.dataset.souris = ''
+    if (!this.opened) this.box.classList.add('panneau--entre')
+    this.field = field
+    this.asked = true
+    this.update(state)
+    const turn = ++this.turn
+    if (!inView(field)) field.scrollIntoView({ block: 'center' })
+    this.insertion = await insert(field, created.alias.address)
+    if (turn !== this.turn) return this.insertion ? 'done' : 'refused'
+    if (!this.insertion) {
+      this.close()
+      return !field.isConnected ? 'gone' : field.maxLength > 0 && created.alias.address.length > field.maxLength ? 'long' : 'refused'
+    }
+    this.surface.attach(parentFor(field))
+    void this.associate(created, created.regenerable ? this.texts.panel.created : this.placed(created.alias))
+    this.refocus()
+    return 'done'
   }
 
   update(state: SiteState): void {
@@ -111,17 +179,22 @@ export class Panel {
     this.box.dataset.theme = resolveTheme(state.theme)
     this.box.lang = state.lang
     this.box.setAttribute('aria-label', this.texts.panel.title)
-    this.title.textContent = this.texts.panel.title
-    for (const [element, label] of [[this.dismiss, this.texts.close], [this.tune, this.texts.settings]] as const) {
+    for (const [element, label] of [[this.dismiss, this.texts.close], [this.tune, this.texts.settings], [this.previous, this.texts.back]] as const) {
       element.setAttribute('aria-label', label)
       element.title = label
     }
   }
 
-  close(focusField = false): void {
+  refuse(): void {
+    this.close(true)
+  }
+
+  close(focusField = false, over = focusField): void {
     if (!this.field) return
+    this.over = over
     const field = this.field
     this.turn++
+    clearTimeout(this.fading)
     this.field = null
     this.surface.remove()
     this.body.replaceChildren()
@@ -139,99 +212,110 @@ export class Panel {
     if (!this.field) return
     if (!this.field.isConnected) return this.close()
     const box = this.field.getBoundingClientRect()
+    this.box.style.setProperty('--place', `${Math.round(innerHeight - box.bottom)}px`)
     const height = this.box.offsetHeight
     const width = Math.min(WIDTH, document.documentElement.clientWidth - 2 * GAP)
-    const below = box.bottom + GAP + height <= innerHeight || box.top - GAP - height < 0
+    const above = box.top - GAP - height >= 0
+    const below = !above || (!this.done && box.bottom + GAP + height <= innerHeight)
     const x = Math.max(GAP, Math.min(box.left, document.documentElement.clientWidth - width - GAP))
     this.surface.place(this.box, x, below ? box.bottom + GAP : box.top - GAP - height)
   }
 
-  private show(...content: (Node | null)[]): void {
+  private show(title: string, ...content: (Node | null)[]): void {
+    this.title.textContent = title
+    this.previous.hidden = true
+    this.done = false
     this.render(false, content)
   }
 
   private render(light: boolean, content: (Node | null)[]): void {
     this.step++
+    clearTimeout(this.fading)
     this.light = light
     this.box.classList.toggle('panneau--leger', light)
     const inside = this.surface.root.activeElement !== null
-    if (!content.some(node => node instanceof Element && node.matches('.attente'))) this.body.style.minHeight = ''
+    this.body.style.minHeight = ''
     this.body.replaceChildren(...content.filter(node => node !== null))
     this.place()
     if (inside) (this.body.querySelector<HTMLElement>('[data-focus]') ?? this.box).focus({ preventScroll: true })
   }
 
   private wait(label: string): void {
-    this.body.style.minHeight = `${this.body.offsetHeight}px`
-    this.render(this.light, [spinner(label)])
+    const height = this.body.offsetHeight
+    this.over = false
+    this.render(this.light, [this.light ? h('div', { class: 'panneau__attente' }, spinner(label), this.closer()) : spinner(label)])
+    this.body.style.minHeight = `${height}px`
+    this.place()
   }
 
   private row(alias: Alias, withSites = false): HTMLElement {
     const t = this.texts
-    const name = withSites ? alias.label ?? alias.sites[0] ?? null : null
-    const details = [name ? null : alias.label, alias.status === 'active' ? null : alias.status === 'pending' ? t.status.pending : t.panel.disabled].filter(Boolean).join(', ')
-    const content = [
-      withSites ? tile(name) : null,
-      h('span', { class: 'ligne__texte' }, name ? h('span', { class: 'ligne__nom', text: name }) : null, address(alias.address, 'ligne__adresse'), details ? h('span', { class: 'ligne__detail', text: details }) : null),
-    ]
-    if (alias.status === 'disabled') return h('div', { class: 'ligne ligne--inactive' }, ...content)
-    return h('button', { 'type': 'button', 'class': 'ligne', 'aria-label': [t.panel.use(alias.address), name, details].filter(Boolean).join(', '), 'on': { click: event => { if (event.isTrusted) void this.useExisting(alias) } } }, ...content, withSites ? null : h('span', { class: 'ligne__geste', text: t.panel.insertShort }))
+    const name = withSites ? alias.label ?? alias.sites[0] ?? null : alias.label
+    const state = alias.status === 'pending' ? t.status.pending : alias.status === 'disabled' ? t.panel.disabled : needsCheck(alias) ? t.panel.newSender : null
+    const site = withSites && alias.label ? alias.sites[0] ?? null : null
+    return this.line(name, alias.address, state, alias.status !== 'disabled' && state !== null, alias.status === 'disabled' && !this.returningUser ? null : () => this.useExisting(alias), withSites ? null : undefined, site)
   }
 
-  private offer(name: string | HTMLElement, detail: string, label: string, gesture: string, act: () => unknown): HTMLElement {
-    return h('button', { 'type': 'button', 'class': 'ligne', 'aria-label': label, 'on': { click: event => { if (event.isTrusted && event.detail < 2) void act() } } },
-      h('span', { 'class': 'vignette', 'aria-hidden': 'true' }, mark()),
-      h('span', { class: 'ligne__texte' }, typeof name === 'string' ? h('span', { class: 'ligne__nom', text: name }) : name, h('span', { class: 'ligne__detail', text: detail })),
-      h('span', { class: 'ligne__geste', text: gesture }))
+  private line(name: string | null, value: string, detail: string | null, alert: boolean, act: (() => unknown) | null, gesture: string | null = this.texts.panel.insertShort, site: string | null = null): HTMLElement {
+    const t = this.texts.panel
+    const content = h('span', { class: 'ligne__texte' },
+      name ? h('span', { class: 'ligne__titre' }, h('span', { class: 'ligne__nom', text: name }), site ? h('span', { class: 'ligne__site', text: site }) : null) : null,
+      address(value, 'ligne__adresse'),
+      detail ? h('span', { class: alert ? 'ligne__detail ligne__detail--alerte' : 'ligne__detail', text: detail }) : null)
+    if (!act) return h('div', { class: 'ligne ligne--inactive' }, content)
+    return h('button', { 'type': 'button', 'class': 'ligne', 'aria-label': [t.use(value), name, site, detail].filter(Boolean).join(', '), 'on': { click: event => { if (event.isTrusted && event.detail < 2) void act() } } }, content, gesture ? h('span', { class: 'ligne__geste', text: gesture }) : null)
   }
 
-  private showSuggestion(): void {
+  private creation(name: string, detail: string, act: () => unknown): HTMLElement {
+    return h('button', { 'type': 'button', 'class': 'ligne', 'aria-label': `${name}. ${detail}`, 'on': { click: event => { if (event.isTrusted && event.detail < 2) void act() } } },
+      h('span', { class: 'ligne__texte' }, h('span', { class: 'ligne__nom', text: name }), h('span', { class: 'ligne__detail', text: detail })), icon('plus'))
+  }
+
+  private get returningUser(): boolean {
+    return this.field !== null && signingIn(this.field)
+  }
+
+  private showList(): void {
     const { state, texts: t } = this
     if (!state) return
+    const p = t.panel
     const site = state.site ?? location.hostname
-    const usable = state.matches.filter(alias => alias.status !== 'disabled').slice(0, SUGGESTED)
     const another = state.matches.length > 0
-    const rows = usable.map(alias => {
-      const detail = alias.status === 'pending' ? t.status.pending : alias.label ?? t.panel.usedOn(site)
-      return this.offer(address(alias.address, 'ligne__adresse'), detail, `${t.panel.use(alias.address)}, ${detail}`, t.panel.insertShort, () => this.useExisting(alias))
-    })
-    if (!rows.length || state.prefer === 'new') {
-      const name = another ? t.panel.another : t.panel.create
-      rows.unshift(this.offer(name, t.panel.reserved(site), `${name}, ${t.panel.reserved(site)}`, t.panel.createShort, () => this.create(another)))
-    }
-    rows[0]?.setAttribute('data-focus', '')
-    const more = usable.length
-      ? button({ label: t.panel.more, kind: 'ghost', act: () => this.leave(() => this.showStart()) })
-      : state.others ? button({ label: t.panel.otherAlias, kind: 'ghost', act: () => this.leave(() => this.showChoice()) }) : null
+    const usable = state.matches.filter(alias => alias.status !== 'disabled').sort((a, b) => Number(needsCheck(a)) - Number(needsCheck(b)))
+    const shown = usable.slice(0, SUGGESTED)
+    const known = shown.map(alias => this.line(alias.label, alias.address,
+      alias.status === 'pending' ? t.status.pending : needsCheck(alias) ? p.newSender : alias.label ? null : p.usedOn(site),
+      alias.status === 'pending' || needsCheck(alias), () => this.useExisting(alias), alias.status === 'pending' ? t.popup.see : undefined))
+    const stopped = usable.length || (!this.asked && !this.returningUser) ? [] : state.matches.slice(0, 1).map(alias => this.row(alias))
+    const create = this.creation(another ? p.another : p.create, state.full ? p.limit : another || state.others ? p.reserved(site) : p.firstHelp, () => state.full ? this.showError(state.full, () => this.showList()) : this.create(another))
+    const back = !this.asked && known.length + stopped.length > 0 && this.returningUser
+    const safe = shown.filter(alias => !needsCheck(alias)).length
+    const rows = back ? known : this.preferNew ? [create, ...known] : [...known.slice(0, safe), create, ...known.slice(safe)]
+    const lines = [...stopped, ...rows]
+    lines.find(line => line.matches('button'))?.setAttribute('data-focus', '')
+    this.done = false
+    this.choosing = false
+    const links = [
+      state.others || usable.length > SUGGESTED ? button({ label: p.others, kind: 'ghost', act: () => this.leave(() => this.showChoice()) }) : null,
+      button({ label: p.mute, kind: 'ghost', act: () => this.mute() }),
+    ].filter(link => link !== null)
     this.render(true, [
-      h('div', { class: 'lignes' }, ...rows),
-      h('div', { class: 'panneau__barre' }, more, button({ label: t.panel.mute, kind: 'ghost', act: () => this.mute() }), this.closer()),
+      h('div', { class: 'lignes' }, ...lines),
+      h('div', { class: 'panneau__barre' },
+        h('span', { class: 'panneau__signe', title: 'Veilix' }, mark()),
+        ...links,
+        this.byKeyboard && !this.asked && links.length < 2 ? h('span', { class: 'panneau__marque' }, h('kbd', { text: '↓' }), ` ${p.arrow}`) : null,
+        this.closer()),
     ])
   }
 
   private closer(): HTMLButtonElement {
-    return button({ label: this.texts.close, kind: 'ghost', symbol: 'close', iconOnly: true, act: () => this.close(true) })
+    return button({ label: this.texts.close, kind: 'ghost', symbol: 'close', iconOnly: true, act: () => this.refuse() })
   }
 
   private leave(next: () => void): void {
     this.box.focus({ preventScroll: true })
     next()
-  }
-
-  private showStart(preferNew = false): void {
-    const { state, texts: t } = this
-    if (!state) return
-    const site = state.site ?? location.hostname
-    const usable = state.matches.filter(alias => alias.status !== 'disabled')
-    const create = button({ label: state.matches.length ? t.panel.another : t.panel.create, kind: usable.length && !preferNew ? 'secondary' : 'primary', symbol: 'plus', block: true, act: () => this.create(state.matches.length > 0) })
-    if (!usable.length || preferNew) create.dataset.focus = ''
-    const rows = state.matches.slice(0, SUGGESTED).map(alias => this.row(alias))
-    if (usable.length && !preferNew) rows[0]?.setAttribute('data-focus', '')
-    this.show(
-      h('p', { class: 'panneau__phrase', text: state.matches.length ? t.panel.known(site) : t.panel.none(site) }),
-      rows.length ? h('div', { class: 'lignes' }, ...rows) : h('p', { class: 'panneau__aide', text: t.panel.noneHelp }),
-      h('div', { class: 'actions' }, create, state.others ? button({ label: t.panel.existing, kind: 'ghost', block: true, act: () => this.showChoice() }) : null),
-    )
   }
 
   private showConnect(): void {
@@ -240,7 +324,7 @@ export class Panel {
     const connect = button({ label: t.connect, kind: 'primary', block: true, act: () => { void ask({ type: 'open:connect' }); this.close() } })
     connect.dataset.focus = ''
     this.show(
-      h('p', { class: 'panneau__phrase', text: expired ? t.expiredTitle : t.connectTitle }),
+      expired ? t.expiredTitle : t.connectTitle,
       h('p', { class: 'panneau__aide', text: expired ? t.expiredHelp : t.connectHelp }),
       h('div', { class: 'actions' }, connect),
     )
@@ -252,128 +336,252 @@ export class Panel {
     let latest = 0
     const search = async () => {
       const mine = ++latest
-      const found = await ask({ type: 'site:search', query: field.value.slice(0, 100) })
+      const found = await ask({ type: 'site:search', query: field.value.slice(0, 100), all: this.returningUser })
       if (mine !== latest || !results.isConnected) return
       if (!found.ok) return this.showError(found.error, () => this.showChoice())
-      results.replaceChildren(...(found.value.length ? found.value.map(alias => this.row(alias, true)) : [h('p', { class: 'panneau__aide', text: t.panel.noResult })]))
+      results.replaceChildren(...(found.value.length ? found.value.map(alias => this.row(alias, true)) : [h('p', { class: 'panneau__aide', text: t.panel.noResult })]), ...(found.value.length < SEARCH_RESULTS ? [] : [h('p', { class: 'panneau__aide', text: t.panel.limited(SEARCH_RESULTS) })]))
       this.place()
     }
-    const field = h('input', { 'type': 'search', 'class': 'saisie', 'data-focus': '', 'autocomplete': 'off', 'spellcheck': 'false', 'placeholder': t.panel.search, 'aria-label': t.panel.search, 'on': { input: () => { void search() } } })
+    const wipe = button({ label: t.popup.clearSearch, kind: 'ghost', symbol: 'close', iconOnly: true, act: () => {
+      field.value = ''
+      field.focus()
+      void search()
+    } })
+    const field = h('input', { 'type': 'search', 'class': 'saisie', 'data-focus': '', 'placeholder': t.panel.search, 'autocomplete': 'off', 'spellcheck': 'false', 'aria-label': t.panel.search, 'on': { input: () => { void search() } } })
     results.append(spinner(t.loading))
     this.show(
-      h('div', { class: 'panneau__retour' }, button({ label: t.back, kind: 'ghost', symbol: 'back', iconOnly: true, act: () => this.showStart() }), h('span', { class: 'panneau__phrase', text: t.panel.choose })),
-      h('div', { class: 'recherche' }, icon('search'), field),
+      t.panel.choose,
+      h('div', { class: 'recherche' }, icon('search'), field, wipe),
       results,
     )
+    this.choosing = true
+    this.previous.hidden = false
     void search()
   }
 
-  private showError(error: ErrorCode, again: () => void): void {
-    const t = this.texts
-    const action = RECONNECT.has(error)
-      ? button({ label: t.panel.connect, kind: 'primary', block: true, act: () => { void ask({ type: 'open:connect' }); this.close() } })
-      : button({ label: t.retry, kind: 'secondary', block: true, act: again })
-    action.dataset.focus = ''
-    this.show(h('p', { class: 'avis avis--erreur', role: 'alert', text: t.errors[error] }), h('div', { class: 'actions' }, action,
-      this.state?.others && LIMITS.has(error) ? button({ label: t.panel.existing, kind: 'ghost', block: true, act: () => this.showChoice() }) : null))
+  private way(label: string, href: string, kind: 'primary' | 'secondary'): HTMLElement {
+    return h('a', { 'class': `btn btn--${kind} btn--bloc`, 'href': href, 'target': '_blank', 'rel': 'noopener noreferrer', 'aria-label': `${label} (${this.texts.popup.newTab})` }, h('span', { text: label }), icon('external'))
   }
 
-  private actDirectly(): Promise<void> {
-    const existing = this.state?.matches.find(alias => alias.status === 'active')
+  private showError(error: ErrorCode, again: () => void, held: Created | null = null): void {
+    const t = this.texts
+    const remedy = remedyFor(error, t)
+    const actions = [
+      error === 'domain' ? button({ label: t.panel.standard(ALIAS_DOMAIN), kind: 'primary', block: true, act: again }) : null,
+      error === 'permission' ? button({ label: t.popup.allow, kind: 'primary', block: true, act: () => { void ask({ type: 'open:aliases' }); this.close() } }) : null,
+      RECONNECT.has(error) ? button({ label: t.panel.connect, kind: 'primary', block: true, act: () => { void ask({ type: 'open:connect' }); this.close() } }) : null,
+      this.state?.others && LIMITS.has(error) ? button({ label: t.panel.existing, kind: 'primary', block: true, act: () => this.showChoice() }) : null,
+      FULL.has(error) ? button({ label: t.panel.all, block: true, act: () => { void ask({ type: 'open:aliases' }); this.close() } }) : null,
+      remedy ? this.way(remedy.label, remedy.href, 'secondary') : null,
+      LASTING.has(error) || RECONNECT.has(error) ? null : button({ label: t.retry, block: true, act: again }),
+      held ? button({ label: t.panel.undo, block: true, act: () => this.revert(held) }) : null,
+    ].filter(action => action !== null)
+    actions[0]?.setAttribute('data-focus', '')
+    this.show(FULL.has(error) ? t.panel.limit : error === 'expired' ? t.panel.expiredTitle : error === 'signed-out' ? t.panel.connectTitle : t.panel.failed, FULL.has(error) ? h('p', { class: 'panneau__aide', role: 'alert', text: t.popup.fullHelp }) : h('p', { class: 'avis avis--erreur', role: 'alert' }, icon('warn'), h('span', { text: t.errors[error] })), held ? h('p', { class: 'panneau__aide', text: t.panel.stillIn }) : null, actions.length ? h('div', { class: 'actions' }, ...actions) : null)
+    this.choosing = false
+    this.previous.hidden = held !== null || this.state?.session !== 'connected' || RECONNECT.has(error)
+  }
+
+  private async actDirectly(): Promise<void> {
+    const active = this.state?.matches.filter(alias => alias.status === 'active') ?? []
+    const existing = active.find(alias => !needsCheck(alias))
     if (existing && this.state?.prefer === 'existing') return this.useExisting(existing)
+    if (active.length > 0 && !existing || this.returningUser) return this.showList()
     return this.create(this.state?.prefer === 'new')
   }
 
   private async useExisting(alias: Alias): Promise<void> {
-    if (alias.status === 'pending') return this.showResult({ alias, reused: false, regenerable: false }, this.texts.panel.known(this.state?.site ?? ''), false)
-    await this.fill({ alias, reused: false, regenerable: false }, this.texts.panel.inserted)
+    if (alias.status === 'pending') {
+      this.showResult({ alias, reused: false, regenerable: false }, this.texts.panel.known(this.state?.site ?? ''))
+      this.previous.hidden = false
+      return
+    }
+    await this.fill({ alias, reused: false, regenerable: false }, this.placed(alias))
+  }
+
+  private placed(alias: Alias): string {
+    const { state, texts } = this
+    return state?.site && alias.status === 'active' && alias.sites.length < MAX_SITES && !state.matches.some(item => item.id === alias.id) ? texts.panel.linked : texts.panel.inserted
   }
 
   private async create(another: boolean): Promise<void> {
-    const turn = this.turn
+    const { turn, field } = this
     this.wait(this.texts.panel.creating)
     const reply = await ask({ type: 'site:create', another })
-    if (turn !== this.turn) return
+    if (turn !== this.turn) return this.finish(reply, field, null)
     if (!reply.ok) return this.showError(reply.error, () => { void this.create(another) })
     await this.afterCreation(reply.value)
   }
 
+  private insertable(created: Created): boolean {
+    return created.alias.status === 'active' && this.state?.insert !== 'ask'
+  }
+
   private async afterCreation(created: Created): Promise<void> {
     const t = this.texts.panel
-    if (created.alias.status !== 'active' || this.state?.insert === 'ask') return this.showResult(created, created.reused ? t.inserted : t.createdOnly, false)
+    if (!this.insertable(created)) return this.showResult(created, created.reused ? t.known(this.state?.site ?? '') : t.createdOnly)
     await this.fill(created, created.reused ? t.reused : t.created)
   }
 
-  private async regenerate(created: Created): Promise<void> {
-    const turn = this.turn
-    this.wait(this.texts.panel.creating)
-    const reply = await ask({ type: 'site:regenerate', id: created.alias.id })
+  private async finish(reply: Result<Created>, field: HTMLInputElement | null, old: Insertion | null): Promise<void> {
+    const { errors, panel: t } = this.texts
+    if (!reply.ok) return this.say(reply.error === 'uncertain' ? errors.uncertain : `${t.notCreated} ${errors[reply.error]}`)
+    const created = reply.value
+    if (!field || this.opened || this.over || !this.insertable(created) || !(old ? undo(old) : field.value === '')) return this.say(t.notInserted)
+    this.field = field
+    const turn = ++this.turn
+    this.insertion = await insert(field, created.alias.address)
     if (turn !== this.turn) return
-    if (!reply.ok) return this.showError(reply.error, () => { void this.regenerate(created) })
-    if (this.insertion) undo(this.insertion)
-    this.insertion = null
-    await this.afterCreation(reply.value)
+    if (!this.insertion) {
+      this.close()
+      return this.say(t.notInserted)
+    }
+    this.surface.attach(parentFor(field))
+    await this.associate(created, old ? t.replaced(true) : created.reused ? t.reused : t.created)
+  }
+
+  private async regenerate(created: Created): Promise<void> {
+    const { turn, field, insertion: old } = this
+    const t = this.texts.panel
+    this.wait(t.creating)
+    const reply = await ask({ type: 'site:regenerate', id: created.alias.id })
+    if (turn !== this.turn) return this.finish(reply, field, old)
+    if (!reply.ok) return this.showError(reply.error, () => { void this.regenerate(created) }, this.insertion ? created : null)
+    const fresh = reply.value
+    const cleared = !old || undo(old)
+    const inserting = this.insertable(fresh)
+    this.insertion = inserting && field ? await insert(field, fresh.alias.address) : null
+    if (turn !== this.turn) return
+    const removed = cleared && field?.value !== created.alias.address ? await ask({ type: 'site:discard', id: created.alias.id }) : null
+    if (turn !== this.turn) return
+    if (this.insertion) return this.associate(fresh, t.replaced(!removed?.ok || !removed.value))
+    this.showResult(fresh, t.createdOnly, inserting && field ? this.obstacle(field, fresh) : undefined)
+  }
+
+  private obstacle(field: HTMLInputElement, created: Created): string {
+    const t = this.texts.panel
+    return !field.isConnected ? t.fieldGone : field.maxLength > 0 && created.alias.address.length > field.maxLength ? t.fieldShort : t.insertFailed
   }
 
   private async fill(created: Created, success: string): Promise<void> {
     const field = this.field
     if (!field) return
     const turn = this.turn
-    if (!field.isConnected) return this.showResult(created, this.texts.panel.createdOnly, false, this.texts.panel.fieldGone)
     this.insertion = await insert(field, created.alias.address)
     if (turn !== this.turn) return
-    if (!this.insertion) return this.showResult(created, this.texts.panel.createdOnly, false, this.texts.panel.insertFailed)
-    void ask({ type: 'site:used', id: created.alias.id })
-    if (this.light) return this.showInserted(created, success)
-    this.showResult(created, success, true)
+    if (!this.insertion) return this.showResult(created, this.texts.panel.createdOnly, this.obstacle(field, created))
+    await this.associate(created, success)
+  }
+
+  private async associate(created: Created, message: string): Promise<void> {
+    const t = this.texts.panel
+    const linking = message === t.linked
+    this.showInserted(created, linking ? t.inserted : message)
+    const step = this.step
+    const reply = await ask({ type: 'site:used', id: created.alias.id })
+    if (!linking) return
+    if (step !== this.step || !this.opened) return reply.ok ? undefined : this.say(t.unlinked)
+    if (!reply.ok) return this.tell(t.unlinked, button({ label: this.texts.retry, kind: 'ghost', act: () => this.associate(created, message) }), button({ label: t.undo, kind: 'ghost', act: () => this.revert(created) }))
+    this.body.querySelector('.fait span')!.textContent = message
+    this.fade()
   }
 
   private showInserted(created: Created, message: string): void {
     const t = this.texts.panel
     const inside = this.surface.root.activeElement !== null
+    const withdraw = button({ label: t.undo, kind: 'ghost', act: () => this.revert(created) })
+    const brief = message === t.created
+    const renew = button({ label: brief ? t.renew : t.regenerate, name: t.regenerate, kind: 'ghost', act: () => this.regenerate(created) })
+    renew.title = this.texts.popup.replaceHelp
+    const told = success(message)
+    if (brief) told.querySelector('span')!.replaceChildren(t.createdOnly, h('span', { class: 'panneau__annonce', text: message.slice(t.createdOnly.length) }))
+    this.done = true
+    if (this.insertion) this.past = { created, insertion: this.insertion }
     this.render(true, [
-      h('div', { class: 'panneau__fait' }, success(message), this.closer()),
-      h('div', { class: 'panneau__barre' },
-        button({ label: t.undo, kind: 'ghost', act: () => this.revert(created.alias) }),
-        created.regenerable ? button({ label: t.regenerate, kind: 'ghost', act: () => this.regenerate(created) }) : null),
+      h('div', { class: 'panneau__fait' }, told, created.regenerable && !brief ? null : withdraw, created.regenerable && brief ? renew : null, this.closer()),
+      created.regenerable && !brief ? h('div', { class: 'panneau__barre' }, withdraw, renew) : null,
     ])
     if (inside) this.refocus()
+    if (this.byKeyboard) this.speak(t.reach)
+    this.fade()
   }
 
-  private showResult(created: Created, message: string, inserted: boolean, problem?: string): void {
+  private fade(): void {
+    clearTimeout(this.fading)
+    this.fading = setTimeout(() => {
+      if (this.box.matches(':hover') || this.surface.root.activeElement !== null) this.fade()
+      else this.close()
+    }, this.byKeyboard ? KEYBOARD_MS : DONE_MS)
+  }
+
+  private showResult(created: Created, message: string, problem?: string): void {
     const t = this.texts.panel
     const { alias } = created
     const control = copyButton(t.copy, t.copied, async () => {
       const done = await copy(alias.address)
-      if (!done && !this.body.querySelector('.avis--copie')) this.body.querySelector('.boite')?.after(h('p', { class: 'avis avis--erreur avis--copie', role: 'alert', text: t.copyFailed }))
+      if (done) renewal.forEach(part => part.remove())
+      if (!done && !this.body.querySelector('.avis--copie')) this.body.querySelector('.boite')?.after(h('p', { class: 'avis avis--erreur avis--copie', role: 'alert' }, icon('warn'), h('span', { text: t.copyFailed })))
       return done
     })
-    const main = inserted
-      ? button({ label: t.done, kind: 'primary', block: true, act: () => this.close(true) })
-      : problem ? null : button({ label: t.confirmInsert, kind: 'primary', block: true, act: () => this.fill(created, t.inserted) })
+    const pending = alias.status === 'pending'
+    const confirm = pending && !problem ? this.way(this.texts.popup.confirmInbox, `${SITE_URL}/dashboard?statut=pending`, 'primary') : null
+    const place = problem ? null : button({ label: pending ? t.anyway : t.confirmInsert, kind: pending ? 'secondary' : 'primary', block: true, act: () => this.fill(created, this.placed(alias)) })
+    const main = confirm ?? place
     ;(main ?? control).dataset.focus = ''
-    const others = [
-      inserted ? button({ label: t.undo, kind: 'ghost', act: () => this.revert(alias) }) : null,
-      created.regenerable ? button({ label: t.regenerate, kind: 'ghost', act: () => this.regenerate(created) }) : null,
-    ].filter(item => item !== null)
+    const renewal = created.regenerable ? [button({ label: t.regenerate, kind: 'ghost', block: true, act: () => this.regenerate(created) }), h('p', { class: 'panneau__mention', text: this.texts.popup.replaceHelp })] : []
     this.show(
-      inserted ? success(message) : h('p', { class: 'panneau__phrase', role: 'status', text: message }),
+      message,
       addressBox(alias.address, control),
-      problem ? h('p', { class: 'avis avis--erreur', role: 'alert', text: problem }) : null,
-      alias.status === 'pending' ? h('p', { class: 'avis avis--attention', text: t.pending }) : null,
-      main || others.length ? h('div', { class: 'actions' }, main, others.length ? h('div', { class: 'actions__paire' }, ...others) : null) : null,
+      problem ? h('p', { class: 'avis avis--erreur', role: 'alert' }, icon('warn'), h('span', { text: problem })) : null,
+      pending ? h('p', { class: 'avis avis--attention' }, icon('warn'), h('span', { text: t.pending })) : null,
+      main || renewal.length ? h('div', { class: 'actions' }, confirm, place, ...renewal) : null,
     )
   }
 
-  private revert(alias: Alias): void {
+  private revert(created: Created): void {
+    const t = this.texts.panel
     if (this.insertion) undo(this.insertion)
     this.insertion = null
-    void ask({ type: 'site:undone', id: alias.id })
-    this.close(true)
+    void ask({ type: 'site:undone', id: created.alias.id })
+    this.tell(t.undone, button({ label: t.reinsert, kind: 'ghost', act: () => this.fill(created, t.inserted) }), created.regenerable ? button({ label: this.texts.popup.remove, kind: 'retrait', act: () => this.confirmDiscard(created) }) : null)
+  }
+
+  private confirmDiscard(created: Created): void {
+    const { panel, popup } = this.texts
+    this.tell(panel.discardAsk, button({ label: popup.keep(1), kind: 'ghost', act: () => this.close(true) }), button({ label: popup.removeConfirm, kind: 'retrait', act: () => this.discard(created) }))
+  }
+
+  private async discard(created: Created): Promise<void> {
+    const { panel } = this.texts
+    const turn = this.turn
+    this.wait(panel.removing)
+    const reply = await ask({ type: 'site:discard', id: created.alias.id })
+    if (turn !== this.turn) return reply.ok ? undefined : this.say(this.texts.errors[reply.error])
+    if (!reply.ok) return this.showError(reply.error, () => { void this.discard(created) })
+    this.tell(reply.value ? panel.discarded : panel.kept)
+    this.fade()
+  }
+
+  private tell(text: string, ...actions: (HTMLButtonElement | null)[]): void {
+    const ways = actions.filter(action => action !== null)
+    ways[0]?.setAttribute('data-focus', '')
+    this.render(true, [h('div', { class: 'panneau__fait' }, h('p', { role: 'status', text }), this.closer()), ways.length ? h('div', { class: 'panneau__barre' }, ...ways) : null])
   }
 
   private async mute(): Promise<void> {
-    await ask({ type: 'site:mute' })
-    this.close()
+    const t = this.texts
+    const turn = this.turn
+    const reply = await ask({ type: 'site:mute' })
+    if (turn !== this.turn) return
+    if (!reply.ok) return this.showError(reply.error, () => { void this.mute() })
+    this.tell(t.panel.mutedHere(this.state?.site ?? location.hostname), button({ label: t.undo, kind: 'ghost', act: () => this.unmute() }))
+  }
+
+  private async unmute(): Promise<void> {
+    const turn = this.turn
+    const reply = await ask({ type: 'site:unmute' })
+    if (turn !== this.turn) return
+    if (!reply.ok) return this.showError(reply.error, () => { void this.unmute() })
+    this.showList()
   }
 }

@@ -151,10 +151,11 @@ test('changer d’adresse crée puis supprime seulement un alias neuf et jamais 
   const first = await s.create('exemple.fr', false)
   const second = await s.regenerate(first.alias.id, 'exemple.fr')
   assert.deepEqual(aliases.map(item => item.id), [second.alias.id])
+  assert.equal(second.kept, false)
   aliases = [...aliases, row(7, { sites: ['exemple.fr'] })]
-  await assert.rejects(s.regenerate(7, 'exemple.fr'), { code: 'refused' })
+  await assert.rejects(s.regenerate(7, 'exemple.fr'), { code: 'late' })
   now += 31 * 60_000
-  await assert.rejects(s.regenerate(second.alias.id, 'exemple.fr'), { code: 'refused' })
+  await assert.rejects(s.regenerate(second.alias.id, 'exemple.fr'), { code: 'late' })
   assert.equal(aliases.length, 2)
 })
 
@@ -162,8 +163,16 @@ test('un alias qui a déjà transmis un message n’est jamais supprimé par un 
   const s = service()
   const first = await s.create('exemple.fr', false)
   aliases = aliases.map(item => ({ ...item, forwarded_count: 1 }))
-  await s.regenerate(first.alias.id, 'exemple.fr')
+  assert.equal((await s.regenerate(first.alias.id, 'exemple.fr')).kept, true)
   assert.equal(aliases.length, 2)
+})
+
+test('trop de demandes en peu de temps ne passe pas pour la limite du jour', async () => {
+  const s = service()
+  intercept = () => new Response('{}', { status: 429, headers: { 'Retry-After': '40' } })
+  await assert.rejects(s.create('exemple.fr', false), { code: 'busy' })
+  intercept = () => new Response('{}', { status: 429, headers: { 'Retry-After': '50000' } })
+  await assert.rejects(s.create('exemple.fr', false), { code: 'rate' })
 })
 
 test('utiliser un alias l’associe au site, revenir en arrière retire ce lien seulement', async () => {
@@ -249,7 +258,7 @@ test('hors ligne, les alias déjà connus restent consultables', async () => {
   now += 10 * 60_000
   intercept = () => new TypeError('network')
   assert.equal((await s.refresh())?.aliases.length, 1)
-  assert.equal((await s.overview('exemple.fr', true, true)).problem, 'offline')
+  assert.equal((await s.overview('exemple.fr', true, true)).problem, 'unreachable')
 })
 
 test('un alias retrouvé après un doute n’est jamais supprimable, ni un alias créé bien plus tard', async () => {
@@ -267,7 +276,7 @@ test('un alias retrouvé après un doute n’est jamais supprimable, ni un alias
   intercept = (method, path) => (method === 'POST' && path === '/alias' ? 'lost' : null)
   const found = await s.create(null, true)
   assert.equal(found.regenerable, false)
-  await assert.rejects(s.regenerate(found.alias.id, null), { code: 'refused' })
+  await assert.rejects(s.regenerate(found.alias.id, null), { code: 'late' })
 })
 
 test('changer d’adresse garde un alias déjà utilisé sur un autre site', async () => {
@@ -300,4 +309,87 @@ test('générer transmet les choix, et refuse un site illisible sans rien créer
   const { alias } = await s.generate('', { label: ' Papier ', short: true, domainId: 7 })
   assert.deepEqual(alias.sites, [])
   assert.deepEqual(sent, [{ label: 'Papier', short: true, domain_id: 7 }])
+})
+
+test('l’historique effacé se rétablit sans doublon', async () => {
+  aliases = [row(1), row(2)]
+  const s = service()
+  await s.used(1, null)
+  await s.used(2, null)
+  const { recents } = await s.overview(null, false, true)
+  await s.clearHistory()
+  await s.used(2, null)
+  await s.restoreHistory(recents)
+  assert.deepEqual((await s.overview(null, false, true)).recents.map(item => item.id), [2, 1])
+  await s.saveSettings({ history: false })
+  await s.restoreHistory(recents)
+  assert.deepEqual((await s.overview(null, false, true)).recents, [])
+})
+
+test('un domaine personnalisé disparu rend la main à l’adresse standard, et le dit une fois', async () => {
+  const work = service()
+  await work.saveSettings({ domainId: 9 })
+  intercept = (_, path) => path === '/domains' ? new Response('{}', { status: 500 }) : null
+  await work.sync()
+  assert.equal((await work.settings()).domainId, 9)
+  intercept = () => null
+  await work.sync()
+  assert.equal((await work.settings()).domainId, null)
+  assert.equal((await work.overview(null, false, true)).domainLost, true)
+  await work.saveSettings({ domainId: null })
+  assert.equal((await work.overview(null, false, true)).domainLost, false)
+})
+
+test('un domaine refusé à la création est écarté, la reprise réussit', async () => {
+  const work = service()
+  await work.sync()
+  await work.saveSettings({ domainId: 9 })
+  intercept = (method, path) => method === 'POST' && path === '/alias' ? json({ detail: 'DOMAIN_NOT_VERIFIED' }, 403) : null
+  await assert.rejects(work.create('site.fr', true))
+  assert.equal((await work.settings()).domainId, null)
+  intercept = () => null
+  await work.create('site.fr', true)
+  assert.equal(sent.at(-1)?.domain_id, undefined)
+})
+
+test('un remplacement reste à terminer jusqu’à la désactivation de l’ancien alias', async () => {
+  aliases = [row(1, { sites: ['site.fr'] })]
+  const work = service()
+  await work.sync()
+  const { alias } = await work.generate('site.fr', { label: '', short: false, domainId: null }, 1)
+  const left = async () => (await work.overview(null, false, true)).swaps
+  assert.deepEqual(await left(), [{ former: 1, fresh: alias.id }])
+  await work.setActive(1, false)
+  assert.deepEqual(await left(), [])
+  await work.setActive(1, true)
+  assert.equal((await left()).length, 1)
+  await work.endSwap(1)
+  assert.deepEqual(await left(), [])
+})
+
+test('seul un alias tout juste créé et jamais servi peut être supprimé depuis une page', async () => {
+  aliases = [row(1, { sites: ['site.fr'] })]
+  const work = service()
+  await work.sync()
+  assert.equal(await work.discard(1, 'site.fr'), false)
+  const { alias } = await work.create('site.fr', true)
+  assert.equal(await work.discard(alias.id, 'site.fr'), true)
+  assert.deepEqual(aliases.map(item => item.id), [1])
+  const other = await work.create('site.fr', true)
+  aliases = aliases.map(item => item.id === other.alias.id ? { ...item, forwarded_count: 1 } : item)
+  assert.equal(await work.discard(other.alias.id, 'site.fr'), false)
+  assert.equal(aliases.length, 2)
+})
+
+test('un traitement groupé rend compte de son avancement et garde ce qui est fait en cas d’erreur', async () => {
+  aliases = [row(1), row(2), row(3)]
+  const s = service()
+  await s.sync()
+  intercept = (_method, path) => path.includes('/alias/2/') ? new TypeError('network') : null
+  await s.batch('off', [1, 2, 3])
+  const { batch, snapshot } = await s.overview(null, false, true)
+  assert.deepEqual(batch, { gesture: 'off', ids: [1, 2, 3], done: [1], running: false, error: 'unreachable' })
+  assert.equal(snapshot?.aliases.find(alias => alias.id === 1)?.status, 'disabled')
+  await s.seen()
+  assert.equal((await s.overview(null, false, true)).batch, null)
 })

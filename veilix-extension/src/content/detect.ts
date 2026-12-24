@@ -54,11 +54,36 @@ export function isEmailField(node: unknown): node is HTMLInputElement {
   return node instanceof HTMLInputElement && !node.disabled && !node.readOnly && looksLikeEmail(hintsOf(node))
 }
 
+const SIGN_IN = /(^|[^a-z])(log[-_ ]?in|sign[-_ ]?in|connexion|se[-_ ]connecter|identification)([^a-z]|$)/
+const SIGN_UP = /(^|[^a-z])(sign[-_ ]?up|register|registration|inscription|s[-_ ]inscrire|create[-_ ]?account|creer[-_ ]un[-_ ]compte)([^a-z]|$)/
+
+export type FormHints = { passwords: string[]; names: string[] }
+
+export function looksLikeSignIn({ passwords, names }: FormHints): boolean {
+  if (passwords.some(token => token.includes('new-password'))) return false
+  if (passwords.some(token => token.includes('current-password'))) return true
+  if (passwords.length > 1) return false
+  const texts = names.map(words)
+  return texts.some(text => SIGN_IN.test(text)) && !texts.some(text => SIGN_UP.test(text))
+}
+
+export function signingIn(field: HTMLInputElement): boolean {
+  const { form } = field
+  if (!form) return false
+  const passwords = [...form.querySelectorAll<HTMLInputElement>('input[type="password" i]')].map(input => (input.getAttribute('autocomplete') ?? '').toLowerCase())
+  return looksLikeSignIn({ passwords, names: [form.id, form.getAttribute('name') ?? '', form.getAttribute('action') ?? '', location.pathname] })
+}
+
 export function isVisible(field: HTMLInputElement): boolean {
   if (!field.isConnected) return false
   const box = field.getBoundingClientRect()
   if (box.width < 80 || box.height < 16) return false
   return field.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+}
+
+export function inView(field: HTMLInputElement): boolean {
+  const { top, bottom, left, right } = field.getBoundingClientRect()
+  return top >= 0 && left >= 0 && bottom <= innerHeight && right <= document.documentElement.clientWidth
 }
 
 const CANDIDATES = 'input[type="email" i], input[type="text" i], input:not([type])'

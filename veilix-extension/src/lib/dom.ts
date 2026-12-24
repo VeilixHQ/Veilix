@@ -33,14 +33,12 @@ export const ICONS = {
   home: ['M4 11l8-7 8 7', 'M6 9.5V19a1 1 0 0 0 1 1h3v-5h4v5h3a1 1 0 0 0 1-1V9.5'],
   shield: ['M12 3.5l7 2.5v5.5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z', 'M9 12l2.2 2.2L15 10.3'],
   warn: ['M12 4.5l8.5 15h-17z', 'M12 10.5v4', 'M12 17v.01'],
-  stop: ['M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16z', 'M6.5 6.5l11 11'],
-  link: ['M10.5 13.5a3.5 3.5 0 0 0 5 0l3-3a3.5 3.5 0 0 0-5-5l-1 1', 'M13.5 10.5a3.5 3.5 0 0 0-5 0l-3 3a3.5 3.5 0 0 0 5 5l1-1'],
   filter: ['M4 7h16', 'M7 12h10', 'M10 17h4'],
   more: ['M12 6v.01', 'M12 12v.01', 'M12 18v.01'],
   plus: ['M12 5v14', 'M5 12h14'],
+  help: ['M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17z', 'M9.6 9.6a2.5 2.5 0 1 1 3.6 2.3c-.8.4-1.2.9-1.2 1.8', 'M12 16.6v.01'],
   down: ['M7 10l5 5 5-5'],
-  mail: ['M5 6h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1z', 'M4.5 7.5L12 13l7.5-5.5'],
-  insert: ['M4 12h11', 'M11 8l4 4-4 4', 'M20 5v14'],
+  at: ['M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z', 'M16 8v5.2a2.4 2.4 0 0 0 4.8 0V12a8.8 8.8 0 1 0-3.5 7'],
 } as const
 
 export function svg<K extends keyof SVGElementTagNameMap>(tag: K, attributes: Record<string, string | number>, ...children: Node[]): SVGElementTagNameMap[K] {
@@ -65,7 +63,7 @@ export function mark(): SVGSVGElement {
 
 type ButtonOptions = {
   label: string
-  kind?: 'primary' | 'secondary' | 'ghost' | 'danger' | 'final'
+  kind?: 'primary' | 'secondary' | 'ghost' | 'final' | 'retrait'
   symbol?: keyof typeof ICONS
   iconOnly?: boolean
   name?: string
@@ -75,23 +73,26 @@ type ButtonOptions = {
 }
 
 export function button({ label, kind = 'secondary', symbol, iconOnly, name, disabled, block, act }: ButtonOptions): HTMLButtonElement {
-  return h('button', {
+  const run = async (): Promise<void> => {
+    const work = act()
+    if (!(work instanceof Promise)) return
+    control.setAttribute('aria-busy', 'true')
+    await work.catch(() => undefined)
+    control.removeAttribute('aria-busy')
+  }
+  const control = h('button', {
     'type': 'button',
     'class': ['btn', `btn--${kind}`, iconOnly && 'btn--icone', block && 'btn--bloc'].filter(Boolean).join(' '),
     'aria-label': iconOnly ? label : name,
     'title': iconOnly ? label : undefined,
     'disabled': disabled,
-    'on': { click: event => { if (event.isTrusted && event.detail < 2) void act() } },
+    'on': { click: event => { if (event.isTrusted && event.detail < 2 && !control.hasAttribute('aria-busy')) void run() } },
   }, symbol ? icon(symbol) : null, iconOnly ? null : h('span', { text: label }))
+  return control
 }
 
 export function spinner(label: string): HTMLElement {
   return h('div', { class: 'attente', role: 'status' }, h('span', { 'class': 'rond', 'aria-hidden': 'true' }), h('span', { text: label }))
-}
-
-export function tile(name: string | null): HTMLElement {
-  const letter = name?.match(/[\p{L}\p{N}]/u)?.[0]
-  return h('span', { 'class': 'vignette', 'aria-hidden': 'true' }, letter ? letter.toLocaleUpperCase() : icon('mail'))
 }
 
 const COPIED_MS = 1800
@@ -114,7 +115,7 @@ export function copyButton(label: string, done: string, act: () => Promise<boole
 
 export function address(value: string, className: string): HTMLElement {
   const at = value.lastIndexOf('@')
-  return at < 1 ? h('span', { class: className, text: value }) : h('span', { class: className }, value.slice(0, at), h('wbr'), value.slice(at))
+  return at < 1 ? h('span', { class: className, text: value }) : h('span', { class: className }, value.slice(0, at), h('wbr'), h('span', { class: 'domaine', text: value.slice(at) }))
 }
 
 export function addressBox(value: string, control: HTMLElement): HTMLElement {
@@ -122,7 +123,7 @@ export function addressBox(value: string, control: HTMLElement): HTMLElement {
 }
 
 export function success(text: string): HTMLElement {
-  return h('p', { class: 'reussite', role: 'status' }, h('span', { 'class': 'reussite__rond', 'aria-hidden': 'true' }, icon('check')), h('span', { text }))
+  return h('p', { class: 'fait', role: 'status' }, icon('check'), h('span', { text }))
 }
 
 export function chooser(select: HTMLSelectElement, quiet = false): HTMLElement {
