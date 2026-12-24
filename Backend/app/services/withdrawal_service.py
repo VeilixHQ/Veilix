@@ -205,7 +205,7 @@ def _refund_all(contract: Contract, customer: str | None, dues: list[tuple[dict,
             progress.repeated = True
             progress.failed = [invoice["id"] for invoice, due in dues if _payment(invoice, due).remaining]
             return
-        billing_service.mark_withdrawn(contract.subscription_id)
+        billing_service.mark_withdrawn(contract.subscription_id, customer)
     except HTTPException:
         progress.failed = [invoice["id"] for invoice, _ in dues]
         return
@@ -249,9 +249,9 @@ def _alert_support(declaration: Declaration, reference: str, progress: Progress 
     return True
 
 
-def _hand_over(subscription_id: str) -> None:
+def _hand_over(subscription_id: str, customer: str | None) -> None:
     try:
-        billing_service.mark_withdrawn(subscription_id, billing_service.HANDED_TO_SUPPORT)
+        billing_service.mark_withdrawn(subscription_id, customer, billing_service.HANDED_TO_SUPPORT)
     except HTTPException:
         logger.error("Rétractation transmise au support mais non notée dans Stripe.")
 
@@ -291,7 +291,7 @@ def withdraw(db: Session, key: Key, name: str, email: str) -> dict:
     if not _alert_support(declaration, f"Abonnement Stripe : {subscription_id}", progress):
         raise HTTPException(status_code=502, detail=NOT_SENT)
     if progress.canceled:
-        _hand_over(subscription_id)
+        _hand_over(subscription_id, customer)
     return _result("received", declaration, _acknowledge(declaration, None, "eur"))
 
 

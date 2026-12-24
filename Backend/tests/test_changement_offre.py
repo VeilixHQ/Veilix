@@ -145,14 +145,18 @@ def test_un_testeur_garde_sa_periode_offerte(client, db, stripe, emails):
 def test_le_pack_epuise_est_refuse_avant_tout_paiement(client, db, stripe, pro):
     remplir_le_pack(db)
     assert lire(client, pro)["blocked"] == "sold_out"
-    assert changer(client, pro, "pack", 3095).status_code == 409
+    for montant in (0, 3095):
+        refus = changer(client, pro, "pack", montant)
+        assert (refus.status_code, refus.json()["detail"]) == (409, plan_change_service.REFUSALS["sold_out"])
     assert modifications(stripe) == []
 
 
 def test_un_paiement_en_retard_se_regle_d_abord(client, db, stripe, pro):
     stripe.abonnements["sub_1"]["status"] = "past_due"
     assert lire(client, pro)["blocked"] == "settle"
-    assert changer(client, pro, "pack", 3095).status_code == 409
+    for montant in (0, 3095):
+        refus = changer(client, pro, "pack", montant)
+        assert (refus.status_code, refus.json()["detail"]) == (409, plan_change_service.REFUSALS["settle"])
     assert modifications(stripe) == []
 
 

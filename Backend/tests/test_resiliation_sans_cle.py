@@ -3,9 +3,12 @@ import time
 from datetime import timedelta
 
 import pytest
+from sqlalchemy import text
 
 from app.core import config, limiter
-from app.services import beta_service, cancellation_service, contract_service
+from app.models.billing_notice import BillingNotice
+from app.routes import billing as billing_routes
+from app.services import beta_service, billing_service, cancellation_service, contract_service
 from tests.outils_paiement import abonner, changer_statut, compte_de, inscrire_sans_code
 
 DEMANDE = {"name": "Camille Martin", "payment_email": "paiement@example.com", "reference": ""}
@@ -106,6 +109,153 @@ def test_un_essai_ou_un_impaye_se_resilie_aussi(client, stripe, emails, abonne, 
     assert (corps["state"], corps["payment_pending"]) == ("ending", attente)
 
 
+def reprendre(client, stripe, abonne):
+    _, identifiant, client_stripe = abonne
+    stripe.abonnements["sub_1"].update(cancel_at_period_end=False, cancel_at=None)
+    changer_statut(client, stripe, "sub_1", identifiant, client_stripe, "active")
+
+
+def lien_d_hier():
+    return cancellation_service.make_token("sub_1", "paiement@example.com", now=beta_service.now_utc() - timedelta(days=1))
+
+
+def programmer_la_fin(client, stripe, abonne, par_le_lien):
+    _, identifiant, client_stripe = abonne
+    if par_le_lien:
+        assert confirmer(client, lien_d_hier()).json()["state"] == "ending"
+        return
+    fin = stripe.abonnements["sub_1"]["items"]["data"][0]["current_period_end"]
+    stripe.abonnements["sub_1"].update(cancel_at_period_end=True, cancel_at=fin)
+    changer_statut(client, stripe, "sub_1", identifiant, client_stripe, "active")
+
+
+@pytest.mark.parametrize("par_le_lien", [True, False])
+def test_un_ancien_lien_ne_resilie_pas_un_abonnement_repris(client, stripe, emails, abonne, par_le_lien):
+    programmer_la_fin(client, stripe, abonne, par_le_lien)
+    reprendre(client, stripe, abonne)
+    for route in (apercu, confirmer):
+        reponse = route(client, lien_d_hier())
+        assert (reponse.status_code, reponse.json()["detail"]) == (400, "LINK_EXPIRED")
+    assert not stripe.abonnements["sub_1"]["cancel_at_period_end"]
+
+
+def test_un_abonnement_repris_se_resilie_avec_un_nouveau_lien(client, db, stripe, emails, abonne):
+    programmer_la_fin(client, stripe, abonne, True)
+    reprendre(client, stripe, abonne)
+    demander(client)
+    assert confirmer(client, jeton(emails)).json()["state"] == "ending"
+
+
+@pytest.mark.parametrize("suite", ["message", "avis"])
+def test_un_nouveau_lien_reste_valable_si_la_reprise_est_annoncee_en_retard(client, db, stripe, emails, abonne, suite):
+    programmer_la_fin(client, stripe, abonne, True)
+    stripe.abonnements["sub_1"].update(cancel_at_period_end=False, cancel_at=None)
+    demander(client)
+    lien = jeton(emails)
+    time.sleep(1.1)
+    reprendre(client, stripe, abonne) if suite == "message" else contract_service.send_notices(db)
+    assert confirmer(client, lien_d_hier()).status_code == 400
+    assert confirmer(client, lien).json()["state"] == "ending"
+
+
+def test_une_reprise_pas_encore_annoncee_par_stripe_bloque_deja_l_ancien_lien(client, stripe, emails, abonne):
+    programmer_la_fin(client, stripe, abonne, True)
+    stripe.abonnements["sub_1"].update(cancel_at_period_end=False, cancel_at=None)
+    assert confirmer(client, lien_d_hier()).status_code == 400
+    assert not stripe.abonnements["sub_1"]["cancel_at_period_end"]
+
+
+def test_une_reprise_vue_a_l_envoi_des_avis_bloque_aussi_l_ancien_lien(client, db, stripe, emails, abonne):
+    programmer_la_fin(client, stripe, abonne, True)
+    stripe.abonnements["sub_1"].update(cancel_at_period_end=False, cancel_at=None)
+    contract_service.send_notices(db)
+    reprendre(client, stripe, abonne)
+    assert confirmer(client, lien_d_hier()).status_code == 400
+
+
+def test_la_trace_d_une_reprise_n_envoie_aucun_e_mail(client, db, stripe, emails, abonne):
+    for _ in range(3):
+        programmer_la_fin(client, stripe, abonne, False)
+        reprendre(client, stripe, abonne)
+    emails.clear()
+    contract_service.send_notices(db, beta_service.now_utc() + timedelta(hours=2))
+    assert emails == [] and db.query(BillingNotice).filter_by(kind=billing_service.RESUMED_NOTICE).count() == 1
+
+
+def test_un_lien_ne_marche_plus_apres_un_changement_d_adresse_de_paiement(client, stripe, emails, abonne):
+    demander(client)
+    lien = jeton(emails)
+    stripe.adresses[abonne[2]] = "nouvelle@example.com"
+    for route in (apercu, confirmer):
+        reponse = route(client, lien)
+        assert (reponse.status_code, reponse.json()["detail"]) == (400, "LINK_EXPIRED")
+    assert not stripe.abonnements["sub_1"].get("cancel_at_period_end")
+
+
+def test_un_changement_de_majuscules_garde_le_lien_valable(client, stripe, emails, abonne):
+    demander(client)
+    stripe.adresses[abonne[2]] = "Paiement@Example.com"
+    assert confirmer(client, jeton(emails)).json()["state"] == "ending"
+
+
+@pytest.mark.parametrize("statut", ["canceled", "incomplete", "incomplete_expired"])
+def test_un_contrat_fini_ou_jamais_paye_ne_figure_pas_dans_le_message(client, stripe, emails, abonne, statut):
+    stripe.abonnements["sub_1"]["status"] = statut
+    demander(client)
+    assert not any("#t=" in e["text"] or "Pro mensuel" in e["text"] for e in emails)
+    assert "support@veilix.fr" in [e["to"] for e in emails]
+
+
+def test_un_resultat_de_recherche_approchant_ne_recoit_rien(client, stripe, emails, abonne, monkeypatch):
+    lister = billing_service._list
+
+    def approchant(chemin, *args, **filtres):
+        return [{"id": abonne[2], "email": "un.paiement@example.com"}] if chemin == "customers/search" else lister(chemin, *args, **filtres)
+
+    monkeypatch.setattr(billing_service, "_list", approchant)
+    demander(client)
+    assert "#t=" not in "".join(e["text"] for e in emails)
+
+
+@pytest.mark.parametrize("valeur, attendu", [('a"b', '"a\\"b"'), ("a\\b", '"a\\\\b"')])
+def test_une_adresse_ne_peut_pas_modifier_la_recherche(valeur, attendu):
+    assert billing_service._quoted(valeur) == attendu
+
+
+def test_une_signature_d_un_autre_usage_est_refusee(client, stripe, abonne):
+    import hashlib
+    import hmac
+
+    contenu = cancellation_service.make_token("sub_1", "paiement@example.com").rsplit(".", 1)[0]
+    signature = hmac.new(config.HMAC_SECRET.encode(), contenu.encode(), hashlib.sha256).hexdigest()
+    assert confirmer(client, f"{contenu}.{signature}").json()["detail"] == "LINK_INVALID"
+
+
+def test_les_variantes_d_une_boite_gmail_partagent_la_meme_limite(client, stripe, emails):
+    adresses = ["c.amille@gmail.com", "camille+1@gmail.com", "Camille@googlemail.com", "ca.mille@gmail.com"]
+    assert [demander(client, ip=f"203.0.113.{n}", payment_email=adresse).status_code for n, adresse in enumerate(adresses)] == [200, 200, 200, 429]
+
+
+def test_toutes_les_demandes_partagent_une_limite_par_jour(client, stripe, emails, monkeypatch):
+    monkeypatch.setattr(billing_routes, "CANCELLATION_FORMS_PER_DAY", 2)
+    assert [demander(client, ip=f"203.0.113.{n}", payment_email=f"client{n}@example.com").status_code for n in range(3)] == [200, 200, 429]
+
+
+def test_une_adresse_ip_est_limitee_a_vingt_demandes_par_jour(client, db, stripe, emails):
+    codes = []
+    for n in range(21):
+        db.execute(text("DELETE FROM rate_limits WHERE bucket LIKE 'cancel-form:%'"))
+        db.commit()
+        codes.append(demander(client, payment_email=f"client{n}@example.com").status_code)
+    assert codes == [200] * 20 + [429]
+
+
+@pytest.mark.parametrize("route, limite", [("apercu", 30), ("confirmer", 20)])
+def test_les_essais_de_liens_sont_limites_par_adresse_ip(client, stripe, route, limite):
+    essayer = {"apercu": apercu, "confirmer": confirmer}[route]
+    assert [essayer(client, "faux").status_code for _ in range(limite + 1)] == [400] * limite + [429]
+
+
 def test_deux_contrats_au_meme_e_mail_ont_chacun_leur_lien(client, db, stripe, emails, abonne):
     cle = inscrire_sans_code(client, contact="autre@example.com")
     _, client_stripe = abonner(client, db, stripe, cle, "sub_2", "pack")
@@ -168,9 +318,9 @@ def test_un_e_mail_au_client_non_parti_confie_la_demande_au_support(client, stri
 def test_un_jeton_modifie_expire_ou_etranger_est_refuse(client, stripe, emails, abonne):
     from app.services import action_service
 
-    valide = cancellation_service.make_token("sub_1")
-    autre = cancellation_service.make_token("sub_2").rsplit(".", 1)[1]
-    perime = cancellation_service.make_token("sub_1", now=beta_service.now_utc() - timedelta(days=8))
+    valide = cancellation_service.make_token("sub_1", "paiement@example.com")
+    autre = cancellation_service.make_token("sub_2", "paiement@example.com").rsplit(".", 1)[1]
+    perime = cancellation_service.make_token("sub_1", "paiement@example.com", now=beta_service.now_utc() - timedelta(days=8))
     for faux in ("", "sub_1", valide[:-1] + ("0" if valide[-1] != "0" else "1"), f"{valide.rsplit('.', 1)[0]}.{autre}", perime, action_service.make_token("off", 1)):
         for route in (apercu, confirmer):
             assert route(client, faux).status_code in (400, 422), faux
@@ -208,7 +358,7 @@ def test_une_demande_piegee_est_refusee(client, stripe, emails, valeurs):
 
 def test_avant_l_ouverture_du_paiement_les_routes_repondent_ferme(client, stripe, monkeypatch):
     monkeypatch.setattr(config, "STRIPE_SECRET_KEY", "")
-    lien = cancellation_service.make_token("sub_1")
+    lien = cancellation_service.make_token("sub_1", "paiement@example.com")
     assert {demander(client).status_code, apercu(client, lien).status_code, confirmer(client, lien).status_code} == {503}
 
 

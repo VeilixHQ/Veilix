@@ -15,7 +15,7 @@ from app.db.session import get_db
 from app.models.key import Key
 from app.routes.beta import get_existing_key
 from app.services import billing_service, cancellation_service, pack_service, plan_change_service, withdrawal_service
-from app.services.beta_service import seat_identity
+from app.services.beta_service import mailbox
 
 logger = logging.getLogger("veilix.billing")
 
@@ -40,11 +40,6 @@ def _person_name(value: str) -> str:
     if not letters or len(name) > NAME_MAX or any(unicodedata.category(character)[0] not in "LM" for character in letters):
         raise ValueError("Nom invalide")
     return name
-
-
-def _mailbox(address: str) -> str:
-    local, _, domain = seat_identity(address).rpartition("@")
-    return f"{local.split('+', 1)[0]}@{domain}"
 
 
 OfferId = Literal["pro-mensuel", "pro-annuel", "pack"]
@@ -232,7 +227,7 @@ def withdraw(body: WithdrawalStatement, key: Key = Depends(get_existing_key), db
 
 @router.post("/retractation/demande", response_model=WithdrawalResult, dependencies=[Depends(ip_limit("withdraw-form", 5, 3600)), Depends(ip_limit("withdraw-form-day", WITHDRAWAL_FORMS_PER_ADDRESS, 24 * 3600))])
 def withdraw_without_key(body: WithdrawalRequest):
-    rate_limit.hit("withdraw-email", _mailbox(str(body.email)), 3, 24 * 3600, "Une demande a déjà été envoyée pour cette adresse. Écrivez à support@veilix.fr.")
+    rate_limit.hit("withdraw-email", mailbox(str(body.email)), 3, 24 * 3600, "Une demande a déjà été envoyée pour cette adresse. Écrivez à support@veilix.fr.")
     rate_limit.hit("withdraw-all", "all", WITHDRAWAL_FORMS_PER_DAY, 24 * 3600, "Trop de demandes aujourd'hui. Écrivez à support@veilix.fr : votre demande sera traitée.")
     acknowledge = rate_limit.record("withdraw-receipts", "all", 24 * 3600) <= WITHDRAWAL_RECEIPTS_PER_DAY
     return withdrawal_service.request_without_key(body.name, str(body.email), str(body.payment_email), body.offer, body.subscribed_on, acknowledge)
@@ -242,15 +237,15 @@ def withdraw_without_key(body: WithdrawalRequest):
 def request_cancellation(body: CancellationRequest, background: BackgroundTasks):
     cancellation_service.require_open()
     address = str(body.payment_email)
-    rate_limit.hit("cancel-email", _mailbox(address), 3, 24 * 3600, "Une demande a déjà été envoyée pour cette adresse. Écrivez à support@veilix.fr.")
+    rate_limit.hit("cancel-email", mailbox(address), 3, 24 * 3600, "Une demande a déjà été envoyée pour cette adresse. Écrivez à support@veilix.fr.")
     rate_limit.hit("cancel-all", "all", CANCELLATION_FORMS_PER_DAY, 24 * 3600, "Trop de demandes aujourd'hui. Écrivez à support@veilix.fr : votre demande sera traitée.")
     background.add_task(cancellation_service.request_link, body.name, address, body.reference)
     return CancellationReceived()
 
 
 @router.post("/resiliation/apercu", response_model=CancellationState, dependencies=[Depends(ip_limit("cancel-preview", 30, 60))])
-def preview_cancellation(body: CancellationLink):
-    return cancellation_service.preview(body.token)
+def preview_cancellation(body: CancellationLink, db: Session = Depends(get_db)):
+    return cancellation_service.preview(db, body.token)
 
 
 @router.post("/resiliation", response_model=CancellationState, dependencies=[Depends(ip_limit("cancel-confirm", 20, 3600))])
