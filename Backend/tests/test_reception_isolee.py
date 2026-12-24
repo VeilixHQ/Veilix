@@ -10,7 +10,7 @@ import time
 
 import pytest
 
-from app.core import config, delivery_timing, rate_limit, supervision
+from app.core import config, delivery_timing, envelope, rate_limit, supervision
 from app.services import reception_service, smtp_inbound
 
 BONJOUR = "print('pret', flush=True);"
@@ -88,12 +88,16 @@ def test_demarrage_rate_signale_a_l_api(port, monkeypatch, programme):
 
 @pytest.mark.parametrize("suite, arrete", [
     ("print('debut 1', flush=True); input()", True),
-    ("print('debut 1', flush=True); print('fin 1', flush=True); input()", False),
+    ("print('debut 1', flush=True); print('fin 1', flush=True)\nwhile True: print('vivant', flush=True); time.sleep(0.05)", False),
     ("print('debut 1', flush=True)\nwhile True: print('mesure traitement_api_ms 1', flush=True); time.sleep(0.01)", True),
     ("print('debut 1', flush=True)\nwhile True: pass", True),
-], ids=["muet", "termine", "bavard", "occupe"])
+    ("import os; os.close(1); time.sleep(60)", True),
+    ("time.sleep(60)", True),
+    ("\nwhile True: print('vivant', flush=True); time.sleep(0.05)", False),
+], ids=["muet", "termine", "bavard", "occupe", "sortie fermée", "figé", "vivant"])
 def test_message_qui_bloque_arrete(port, monkeypatch, suite, arrete):
     monkeypatch.setattr(reception_service, "STUCK_SECONDS", 0.3)
+    monkeypatch.setattr(reception_service, "EXIT_SECONDS", 0.1)
     _faux(monkeypatch, f"import time; {BONJOUR} {suite}")
 
     async def scenario():
@@ -191,3 +195,37 @@ def test_attente_de_reprise_ne_compte_pas_comme_un_essai(db, monkeypatch):
     with smtp_inbound.RESUMED:
         assert smtp_inbound.deliver("a@b.fr", ["c@d.fr"], b"1") is True
     assert rate_limit.count(smtp_inbound.ATTEMPT_SCOPE, _empreinte(b"1"), 3600) == 1
+
+
+def test_lien_rompu_apres_une_remise_sans_effet():
+    lecture, ecriture = os.pipe()
+    supervision.connect(os.fdopen(ecriture, "wb", buffering=0))
+    os.close(lecture)
+    try:
+        with supervision.watched():
+            delivery_timing.record(delivery_timing.SUBMISSION, 3)
+    finally:
+        supervision._link.close()
+        supervision.connect(None)
+
+
+@pytest.mark.parametrize("deja, differe, attendu", [(0, True, 0), (1, True, 1), (2, True, 2), (1, False, 0)])
+def test_message_differe_garde_ses_essais_interrompus(db, monkeypatch, deja, differe, attendu):
+    monkeypatch.setattr(smtp_inbound, "_deliver_once", lambda *_: differe)
+    for _ in range(deja):
+        rate_limit.reserve(smtp_inbound.ATTEMPT_SCOPE, _empreinte(b"1"), 3, 3600)
+    assert smtp_inbound.deliver("a@b.fr", ["c@d.fr"], b"1") is differe
+    assert rate_limit.count(smtp_inbound.ATTEMPT_SCOPE, _empreinte(b"1"), 3600) == attendu
+
+
+def test_cles_expirees_retirees_de_la_memoire(monkeypatch):
+    envelope.forget()
+    envelope._remember(1, "a", b"x")
+    monkeypatch.setattr(config, "DEK_CACHE_SECONDS", 0.001)
+    envelope._remember(2, "b", b"y")
+    time.sleep(0.01)
+    envelope.forget_expired()
+    try:
+        assert list(envelope._cache) == [(1, "a")]
+    finally:
+        envelope.forget()

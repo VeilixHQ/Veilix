@@ -15,6 +15,7 @@ COMMAND = (sys.executable, "-m", "app.reception")
 START_SECONDS = 60
 STOP_SECONDS = 8
 STUCK_SECONDS = 240
+EXIT_SECONDS = 5
 CHECK_SECONDS = 5
 FIRST_DELAY_SECONDS = 1
 LONGEST_DELAY_SECONDS = 5
@@ -29,6 +30,7 @@ class Reception:
     def __init__(self) -> None:
         self._process: asyncio.subprocess.Process | None = None
         self._running: dict[str, float] = {}
+        self._heard = 0.0
         self._task: asyncio.Task | None = None
 
     async def start(self) -> None:
@@ -44,6 +46,7 @@ class Reception:
 
     async def _launch(self) -> None:
         self._running.clear()
+        self._heard = time.monotonic()
         self._process = await asyncio.create_subprocess_exec(
             *COMMAND,
             stdin=asyncio.subprocess.PIPE,
@@ -85,17 +88,25 @@ class Reception:
             except TimeoutError:
                 line = None
             if line == b"":
-                return await process.wait()
+                return await self._exit_code(process)
             if line:
                 self._read(line)
             if line is None or time.monotonic() - checked >= CHECK_SECONDS:
                 checked = time.monotonic()
-                if self._running and checked - min(self._running.values()) > STUCK_SECONDS:
+                if checked - min([self._heard, *self._running.values()]) > STUCK_SECONDS:
                     logger.error("Réception des messages bloquée par un message : arrêt forcé.")
                     process.kill()
                     return await process.wait()
 
+    @staticmethod
+    async def _exit_code(process: asyncio.subprocess.Process) -> int:
+        with suppress(TimeoutError):
+            return await asyncio.wait_for(process.wait(), EXIT_SECONDS)
+        process.kill()
+        return await process.wait()
+
     def _read(self, line: bytes) -> None:
+        self._heard = time.monotonic()
         kind, *values = line.decode("ascii", "replace").split()
         if kind == supervision.BEGIN:
             self._running[values[0]] = time.monotonic()
@@ -111,7 +122,7 @@ class Reception:
         process.stdin.close()
         try:
             await asyncio.wait_for(self._drained(process), STOP_SECONDS)
-        except TimeoutError:
+        except (TimeoutError, ValueError):
             await self._kill()
 
     @staticmethod
