@@ -3,6 +3,8 @@ from collections import deque
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 
+from app.core import supervision
+
 WINDOW = 1000
 MAX_UPSTREAM_SECONDS = 7 * 24 * 3600
 UPSTREAM = "attente_avant_api_s"
@@ -15,6 +17,8 @@ _samples: dict[str, deque] = {name: deque(maxlen=WINDOW) for name in NAMES}
 
 
 def record(name: str, value: float) -> None:
+    if supervision.report(supervision.MEASURE, name, float(value)):
+        return
     with _lock:
         _samples[name].append(max(0.0, float(value)))
 
