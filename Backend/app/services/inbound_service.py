@@ -192,20 +192,6 @@ def _deliverable(db: Session, alias: Alias | None) -> str | None:
     return destination
 
 
-def lost_message(db: Session, envelope_sender: str, recipient: str, from_header: str = "") -> tuple[str, str] | None:
-    address, sender = normalize_address(recipient), normalize_address(envelope_sender)
-    token = reply_service.reply_token(address)
-    if token is not None:
-        found = reply_service.find_route(db, token)
-        owner = _deliverable(db, found[0]) if found else None
-        return (found[0].alias_email, found[1]) if owner and same_mailbox(sender, owner) else None
-    alias = db.query(Alias).filter(Alias.alias_email == address).first()
-    destination = _deliverable(db, alias)
-    if not destination or any(sender_block_service.matching_block(db, alias.id, value) is not None for value in {sender, normalize_address(from_header)}):
-        return None
-    return alias.alias_email, destination
-
-
 def _html_notice(html: str, fragment: str) -> str:
     end = mime_service.body_open_end(html)
     if end is not None:
@@ -493,6 +479,31 @@ def _accepts_suspected_spam(db: Session, alias: Alias) -> bool:
     return bool(owner and owner.receive_suspected_spam)
 
 
+def _screen(db: Session, alias: Alias | None, message: InboundMessage) -> tuple[str | None, bool]:
+    headers = message.headers
+    if sender_auth.hops(headers) >= config.MAX_FORWARD_HOPS or sender_auth.received_count(headers) > MAX_RECEIVED_HEADERS:
+        logger.warning("Message refusé : boucle de transfert détectée.")
+        return None, True
+    flagged, score = sender_auth.spam_verdict(headers)
+    if flagged and score is not None and score >= config.SPAM_DROP_SCORE:
+        logger.warning("Message refusé : classé indésirable par le filtre entrant.")
+        _count_blocked(db, alias)
+        return None, True
+    if flagged and alias is not None and not _accepts_suspected_spam(db, alias):
+        logger.info("Message refusé : probablement indésirable, réception non demandée par le titulaire.")
+        _count_blocked(db, alias)
+        return None, True
+    policy_of = dmarc.policy if config.DMARC_ENFORCEMENT else None
+    trust = sender_auth.forward_trust(headers, _auth_from(message), message.envelope_sender, policy_of, message.dmarc_domain, message.dmarc_failed)
+    if trust == sender_auth.REJECTED:
+        logger.warning("Message refusé : expéditeur usurpé (échec SPF, DKIM ou DMARC).")
+        _count_blocked(db, alias)
+        return None, True
+    if trust == sender_auth.UNKNOWN:
+        logger.error("Verdict SPF/DKIM absent : message transféré comme non vérifié%s.", MISSING_VERDICT_HINT)
+    return trust, flagged
+
+
 def _forward(db: Session, recipient: str, sender: str, message: InboundMessage) -> dict:
     alias = db.query(Alias).filter(Alias.alias_email == recipient).first()
     catch_all_target = None
@@ -505,28 +516,9 @@ def _forward(db: Session, recipient: str, sender: str, message: InboundMessage) 
         destination, refusal = _admit(db, alias, sender, message)
         if refusal is not None:
             return refusal
-    headers = message.headers
-    hops = sender_auth.hops(headers)
-    if hops >= config.MAX_FORWARD_HOPS or sender_auth.received_count(headers) > MAX_RECEIVED_HEADERS:
-        logger.warning("Message refusé : boucle de transfert détectée.")
+    trust, flagged = _screen(db, alias, message)
+    if trust is None:
         return dict(IGNORED)
-    flagged, score = sender_auth.spam_verdict(headers)
-    if flagged and score is not None and score >= config.SPAM_DROP_SCORE:
-        logger.warning("Message refusé : classé indésirable par le filtre entrant.")
-        _count_blocked(db, alias)
-        return dict(IGNORED)
-    if flagged and alias is not None and not _accepts_suspected_spam(db, alias):
-        logger.info("Message refusé : probablement indésirable, réception non demandée par le titulaire.")
-        _count_blocked(db, alias)
-        return dict(IGNORED)
-    policy_of = dmarc.policy if config.DMARC_ENFORCEMENT else None
-    trust = sender_auth.forward_trust(headers, _auth_from(message), message.envelope_sender, policy_of, message.dmarc_domain, message.dmarc_failed)
-    if trust == sender_auth.REJECTED:
-        logger.warning("Message refusé : expéditeur usurpé (échec SPF, DKIM ou DMARC).")
-        _count_blocked(db, alias)
-        return dict(IGNORED)
-    if trust == sender_auth.UNKNOWN:
-        logger.error("Verdict SPF/DKIM absent : message transféré comme non vérifié%s.", MISSING_VERDICT_HINT)
     if alias is None:
         if flagged or trust != sender_auth.AUTHENTICATED:
             logger.info("Catch-all : aucun alias créé pour un message indésirable ou un expéditeur non authentifié.")
@@ -547,7 +539,7 @@ def _forward(db: Session, recipient: str, sender: str, message: InboundMessage) 
             raise
         raise Throttled() from None
     try:
-        sent = _relay(db, alias, destination, sender, message, hops, flagged, authenticated)
+        sent = _relay(db, alias, destination, sender, message, sender_auth.hops(message.headers), flagged, authenticated)
     except BaseException:
         rate_limit.release(reservations)
         raise
@@ -648,27 +640,34 @@ def _relay(db: Session, alias: Alias, destination: str, sender: str, message: In
     return _send(data, files, signer)
 
 
+def _writing_owner(db: Session, alias: Alias, sender: str, message: InboundMessage) -> str | None:
+    owner = _deliverable(db, alias)
+    if not owner or not same_mailbox(sender, owner):
+        logger.warning("Réponse refusée : expéditeur non autorisé.")
+        return None
+    if reply_service.replies_banned(db, owner):
+        logger.warning("Réponse refusée : adresse d'un compte supprimé après une suspension pour plaintes.")
+        return None
+    if not sender_auth.sender_authenticated(message.headers, _auth_from(message), message.envelope_sender, message.dmarc_domain, message.dmarc_failed):
+        if sender_auth.has_verdict(message.headers):
+            logger.warning("Réponse refusée : expéditeur non authentifié par SPF ou DKIM.")
+        else:
+            logger.warning("Réponse refusée : verdict SPF/DKIM absent%s.", MISSING_VERDICT_HINT)
+        return None
+    if sender_auth.auto_submitted(message.headers):
+        logger.info("Réponse automatique non relayée.")
+        return None
+    return owner
+
+
 def _reply(db: Session, token: str, sender: str, message: InboundMessage) -> dict:
     found = reply_service.find_route(db, token)
     if not found:
         logger.warning("Réponse refusée : adresse de réponse inconnue.")
         return dict(IGNORED)
     alias, correspondent = found
-    owner = _deliverable(db, alias)
-    if not owner or not same_mailbox(sender, owner):
-        logger.warning("Réponse refusée : expéditeur non autorisé.")
-        return dict(IGNORED)
-    if reply_service.replies_banned(db, owner):
-        logger.warning("Réponse refusée : adresse d'un compte supprimé après une suspension pour plaintes.")
-        return dict(IGNORED)
-    if not sender_auth.sender_authenticated(message.headers, _auth_from(message), message.envelope_sender, message.dmarc_domain, message.dmarc_failed):
-        if sender_auth.has_verdict(message.headers):
-            logger.warning("Réponse refusée : expéditeur non authentifié par SPF ou DKIM.")
-        else:
-            logger.warning("Réponse refusée : verdict SPF/DKIM absent%s.", MISSING_VERDICT_HINT)
-        return dict(IGNORED)
-    if sender_auth.auto_submitted(message.headers):
-        logger.info("Réponse automatique non relayée.")
+    owner = _writing_owner(db, alias, sender, message)
+    if owner is None:
         return dict(IGNORED)
     if is_internal(correspondent) and reply_service.reply_token(correspondent) is not None:
         logger.warning("Réponse refusée : correspondant interne.")
@@ -740,3 +739,20 @@ def _reply(db: Session, token: str, sender: str, message: InboundMessage) -> dic
             logger.error("Envoi de l'avis de pièces jointes retirées impossible : %s", type(exc).__name__)
     logger.info("Réponse envoyée depuis l'alias (%d pièce(s) jointe(s)).", sent)
     return {"status": "replied"}
+
+
+def lost_message(db: Session, message: InboundMessage) -> tuple[str, str, bool] | None:
+    recipient, sender = normalize_address(message.recipient), sender_of(message)
+    token = reply_service.reply_token(recipient)
+    if token is not None:
+        found = reply_service.find_route(db, token)
+        if found is None or _writing_owner(db, found[0], sender, message) is None:
+            return None
+        return found[0].alias_email, found[1], True
+    alias = db.query(Alias).filter(Alias.alias_email == recipient).first()
+    if alias is None or not (sender or _unreadable_from(message)):
+        return None
+    destination, _ = _admit(db, alias, sender, message)
+    if not destination or _screen(db, alias, message)[0] is None:
+        return None
+    return alias.alias_email, destination, bool(sender)

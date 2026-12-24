@@ -67,7 +67,7 @@ def stalwart(monkeypatch):
         monkeypatch.setattr(config, nom, valeur)
 
     faux = FauxStalwart()
-    monkeypatch.setattr(stalwart_service.smtplib, "SMTP", faux.connexion)
+    monkeypatch.setattr(stalwart_service.bounded_smtp, "Client", faux.connexion)
     return faux
 
 
@@ -1443,29 +1443,144 @@ def test_avis_de_message_illisible_un_par_jour_et_jamais_pour_un_bloque(client_s
     db.commit()
     assert recu(b"Un Autre <bloque@exemple.org>") == (0, 0)
     assert recu(b"Jean <jean.dupont@exemple.org>") == (1, 1)
-    assert recu(b"Jeanne <jeanne@exemple.org>") == (1, 1)
+    assert recu(b"Jeanne <jeanne@exemple.org>") == (1, 2)
+
+
+def _illisible(destinataire, auteur="jean.dupont@exemple.org", avant=b""):
+    return avant + f"From: {auteur}\r\nTo: {destinataire}\r\nSubject: x\r\n\r\n".encode() + b"a\r\n" * 2_200_001
+
+
+def _non_remis(db):
+    db.expire_all()
+    alias = db.query(Alias).one()
+    return alias.undelivered_count or 0, alias.blocked_count or 0
+
+
+def test_expediteur_bloque_cache_loin_dans_les_en_tetes_ne_declenche_rien(client_stalwart, stalwart, alias, smtp, avis_non_remis, db):
+    from app.services import sender_block_service
+
+    sender_block_service.add_block(db, db.query(Alias).one(), "bloque@exemple.org")
+    db.commit()
+    loin = b"X-Note: " + b"\r\n ".join([b"a" * 900] * 90) + b"\r\n"
+    brut = _illisible(alias["alias_email"], "bloque@exemple.org", loin)
+    assert livrer(smtp, livraison(alias["alias_email"], brut, enveloppe="autre@exemple.org")).code == ACCEPTE
+    assert (avis_non_remis, _non_remis(db)) == ([], (0, 1))
+
+
+@pytest.mark.parametrize("resultats, score", [(RESULTATS_ECHEC, None), (RESULTATS_OK, "spam, score=30.0")])
+def test_message_perdu_usurpe_ou_indesirable_sans_avis(client_stalwart, stalwart, alias, smtp, avis_non_remis, db, resultats, score):
+    brut = _illisible(alias["alias_email"])
+    assert livrer(smtp, livraison(alias["alias_email"], brut, resultats=resultats, score_spam=score, enveloppe="jean.dupont@exemple.org")).code == ACCEPTE
+    assert (avis_non_remis, _non_remis(db)) == ([], (0, 1))
+
+
+@pytest.mark.parametrize("auteur", ["a@exemple.org\r\nFrom: b@exemple.org", "x" * 3000 + " <jean.dupont@exemple.org>", "a@exemple.org, b@exemple.org"])
+def test_message_perdu_d_un_auteur_illisible_compte_sans_avis(client_stalwart, stalwart, alias, smtp, avis_non_remis, db, auteur):
+    brut = _illisible(alias["alias_email"], auteur)
+    assert livrer(smtp, livraison(alias["alias_email"], brut, resultats=RESULTATS_NEUTRES, enveloppe="jean.dupont@exemple.org")).code == ACCEPTE
+    assert (avis_non_remis, _non_remis(db)) == ([], (1, 0))
+
+
+def test_avis_en_panne_garde_la_place_du_jour(client_stalwart, stalwart, alias, smtp, monkeypatch, db):
+    from app.services import email_service, stalwart_service
+
+    envois = []
+
+    def prevenir(*avis):
+        envois.append(avis)
+        if len(envois) == 1:
+            raise stalwart_service.SendError("panne")
+
+    monkeypatch.setattr(email_service, "send_forward_undelivered", prevenir)
+    for auteur in ("a@exemple.org", "b@exemple.org", "c@exemple.org"):
+        brut = _illisible(alias["alias_email"], auteur)
+        assert livrer(smtp, livraison(alias["alias_email"], brut, enveloppe=auteur)).code == ACCEPTE
+    assert (len(envois), _non_remis(db)) == (2, (3, 0))
+
+
+@pytest.mark.parametrize("panne, code, copies", [(False, ACCEPTE, 1), (True, DIFFERE, 0)])
+def test_message_illisible_a_une_adresse_de_service_remis_a_l_equipe(client_stalwart, stalwart, smtp, monkeypatch, panne, code, copies):
+    from app.core import config
+
+    boite = "postmaster@mx.veilix-tests.fr"
+    monkeypatch.setattr(config, "ROLE_MAILBOX", boite)
+    if panne:
+        stalwart.pannes.append(smtplib.SMTPServerDisconnected("coupure"))
+    destinataire = f"abuse@{DOMAINE_ALIAS}"
+    assert livrer(smtp, livraison(destinataire, _illisible(destinataire), enveloppe="jean.dupont@exemple.org")).code == code
+    remises = stalwart.envoyes_a(boite)
+    assert len(remises) == copies
+    for remise in remises:
+        assert b"From: jean.dupont@exemple.org" in remise.pieces()["message.eml"]
+
+
+def test_equipe_et_titulaire_servis_une_seule_fois_malgre_une_panne(client_stalwart, stalwart, alias, smtp, monkeypatch, avis_non_remis, db):
+    from app.core import config
+
+    boite = "postmaster@mx.veilix-tests.fr"
+    monkeypatch.setattr(config, "ROLE_MAILBOX", boite)
+    adresse = alias["alias_email"]
+    destinataires = [adresse, adresse.upper(), f"abuse@{DOMAINE_ALIAS}", f"Abuse@{DOMAINE_ALIAS}"]
+    envoi = livraison([adresse], _illisible(adresse), enveloppe="jean.dupont@exemple.org")
+    envoi.destinataires = destinataires
+    stalwart.pannes.append(smtplib.SMTPServerDisconnected("coupure"))
+    assert livrer(smtp, envoi).code == DIFFERE
+    assert (len(stalwart.envoyes_a(boite)), len(avis_non_remis), _non_remis(db)) == (0, 0, (0, 0))
+    assert livrer(smtp, envoi).code == ACCEPTE
+    assert (len(stalwart.envoyes_a(boite)), len(avis_non_remis), _non_remis(db)) == (1, 1, (1, 0))
+    assert livrer(smtp, envoi).code == ACCEPTE
+    assert len(stalwart.envoyes_a(boite)) == 1
+
+
+def test_message_lisible_a_une_adresse_de_service_remis_une_seule_fois(client_stalwart, stalwart, smtp, monkeypatch):
+    from app.core import config
+
+    boite = "postmaster@mx.veilix-tests.fr"
+    monkeypatch.setattr(config, "ROLE_MAILBOX", boite)
+    destinataire = f"abuse@{DOMAINE_ALIAS}"
+    premier, second = (livraison(destinataire, message_brut(destinataire)) for _ in range(2))
+    for envoi in (premier, premier, second):
+        assert livrer(smtp, envoi).code == ACCEPTE
+    assert len(stalwart.envoyes_a(boite)) == 2
+
+
+@pytest.mark.parametrize("resultats, avis", [(RESULTATS_OK, 1), (RESULTATS_ECHEC, 0), (None, 0)])
+def test_reponse_illisible_annoncee_seulement_a_son_auteur_authentifie(client_stalwart, stalwart, alias, smtp, monkeypatch, resultats, avis):
+    from app.services import email_service
+
+    prevenus = []
+    monkeypatch.setattr(email_service, "send_reply_undelivered", lambda *mots: prevenus.append(mots))
+    transferer(smtp, alias)
+    adresse_de_reponse = stalwart.remises[-1].message["Reply-To"]
+    resultats = resultats and resultats.replace("exemple.org", "example.com").replace("jean.dupont", "alice")
+    brut = _illisible(adresse_de_reponse, ADRESSE_REELLE)
+    assert livrer(smtp, livraison(adresse_de_reponse, brut, enveloppe=ADRESSE_REELLE, resultats=resultats)).code == ACCEPTE
+    assert len(prevenus) == avis
 
 
 @pytest.mark.parametrize("brut, attendu", [
     (b"Subject: x\r\nFrom: Jean <Jean@Exemple.org>\r\n\r\nFrom: autre@exemple.org\r\n", "jean@exemple.org"),
     (b"Subject: x\nFrom: jean@exemple.org\n\ncorps", "jean@exemple.org"),
+    (b"Subject: x\rFrom:\r jean@exemple.org\r\n\r\ncorps", "jean@exemple.org"),
+    (b"X: " + b"a" * 70_000 + b"\r\nFROM : a@exemple.org\r\n\r\n", "a@exemple.org"),
     (b"From: a@exemple.org\r\nFrom: b@exemple.org\r\n\r\n", ""),
-    (b"X: " + b"a" * 70_000 + b"\r\nFrom: a@exemple.org\r\n\r\n", ""),
-    (b"", ""),
+    (b"From: " + b"a" * 3000 + b"@exemple.org\r\n\r\n", ""),
+    (b"X-From: a@exemple.org\r\n\r\n", None),
+    (b"", None),
 ])
 def test_expediteur_affiche_lu_sans_analyser_le_message(brut, attendu):
     from app.services import stalwart_service
 
-    assert stalwart_service.claimed_sender(brut).lower() == attendu
+    assert stalwart_service.outline("", [], brut).from_address == attendu
 
 
-def test_stalwart_trop_lent_message_remis_plus_tard(client_stalwart, stalwart, alias, smtp, monkeypatch):
+@pytest.mark.parametrize("brut", [b"From: a@b.fr\r\n" * 2_700_000, b"\r" * 40_000_000, b"X: " + b"from" * 10_000_000, b"From:" + b"\r\n a" * 10_000_000], ids=["From", "retours", "mots", "suite"])
+def test_expediteur_affiche_lu_en_temps_borne(brut):
     from app.services import stalwart_service
 
-    monkeypatch.setattr(stalwart_service, "SMTP_OPENING_SECONDS", -1)
-    with pytest.raises(stalwart_service.SendError):
-        stalwart_service._transmit("a@alias.veilix-tests.fr", "b@exemple.org", b"x", False)
-    assert stalwart.remises == []
+    debut = time.process_time()
+    stalwart_service.outline("a@b.fr", ["c@d.fr"], brut)
+    assert time.process_time() - debut < 6
 
 
 def test_message_a_trop_de_parties_abandonne_sans_analyse(client_stalwart, stalwart, alias, smtp, avis_non_remis):

@@ -81,12 +81,13 @@ class Reception:
             delay = min(delay * 2, LONGEST_DELAY_SECONDS)
 
     async def _follow(self, process: asyncio.subprocess.Process) -> int:
-        checked = time.monotonic()
+        checked = last = self._heard = time.monotonic()
         while True:
             try:
                 line = await asyncio.wait_for(process.stdout.readline(), CHECK_SECONDS)
             except TimeoutError:
                 line = None
+            last = self._forgive_own_pause(last)
             if line == b"":
                 return await self._exit_code(process)
             if line:
@@ -97,6 +98,14 @@ class Reception:
                     logger.error("Réception des messages bloquée par un message : arrêt forcé.")
                     process.kill()
                     return await process.wait()
+
+    def _forgive_own_pause(self, last: float) -> float:
+        now = time.monotonic()
+        pause = now - last - CHECK_SECONDS
+        if pause > CHECK_SECONDS:
+            self._heard += pause
+            self._running = {number: began + pause for number, began in self._running.items()}
+        return now
 
     @staticmethod
     async def _exit_code(process: asyncio.subprocess.Process) -> int:

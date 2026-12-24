@@ -76,10 +76,10 @@ def panne_smtp(panne):
 class FauxEnvois(FauxStalwart):
     appels: int = 0
 
-    def connexion(self, hote, port, timeout=None, local_hostname=None):
+    def connexion(self, hote, port, *_):
         self.appels += 1
         self.pannes[:] = [panne_smtp(panne) for panne in self.pannes]
-        return super().connexion(hote, port, timeout, local_hostname)
+        return super().connexion(hote, port)
 
     @property
     def messages(self) -> list[Envoi]:

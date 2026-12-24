@@ -247,16 +247,28 @@ def _process_dsn(db: Session, delivery: stalwart_service.Delivery, recipient: st
     return {"status": "dsn"}
 
 
-def _process_role(delivery: stalwart_service.Delivery, recipient: str) -> dict:
+def _process_role(raw: bytes, recipient: str) -> dict:
     if not config.ROLE_MAILBOX:
         logger.warning("Message adressé à une adresse de service non transféré : boîte absente.")
         return {"status": "ignored"}
+    address = inbound_service.normalize_address(recipient)
+    key = dedupe.message_key(f"empreinte:{hashlib.sha256(raw).hexdigest()}", address, "role", False)
+    state = dedupe.claim_message(key)
+    if state == dedupe.DONE:
+        return {"status": "duplicate"}
+    if state == dedupe.BUSY:
+        raise inbound_service.Deferred()
+    status = "role"
     try:
-        email_service.send_role_message(config.ROLE_MAILBOX, inbound_service.normalize_address(recipient), delivery.raw)
+        email_service.send_role_message(config.ROLE_MAILBOX, address, raw)
     except email_service.SendRejected:
         logger.warning("Message adressé à une adresse de service refusé par le service d'envoi.")
-        return {"status": "ignored"}
-    return {"status": "role"}
+        status = "ignored"
+    except BaseException:
+        dedupe.release_message(key)
+        raise
+    dedupe.complete_message(key, status)
+    return {"status": status}
 
 
 def _process_recipient(db: Session, delivery: stalwart_service.Delivery, recipient: str) -> dict:
@@ -267,7 +279,7 @@ def _process_recipient(db: Session, delivery: stalwart_service.Delivery, recipie
             return {"status": "ignored"}
         return _process_dsn(db, delivery, recipient, token)
     if inbound_service.is_role_address(recipient):
-        return _process_role(delivery, recipient)
+        return _process_role(delivery.raw, recipient)
     if not delivery.envelope_sender and delivery.parsed.message.get_content_type() == "multipart/report":
         logger.info("Avis de non-remise adressé à un alias : ignoré.")
         return {"status": "ignored"}
@@ -284,15 +296,30 @@ def _settle(attempt, keep_earlier: bool) -> None:
         logger.error("Suivi du message non effacé : %s", type(exc).__name__)
 
 
+def _hand_to_team(recipients: list[str], raw: bytes) -> bool:
+    deferred = False
+    for recipient in recipients:
+        try:
+            _process_role(raw, recipient)
+        except Exception as exc:
+            deferred = True
+            logger.error("Message adressé à une adresse de service différé : %s", type(exc).__name__)
+    return deferred
+
+
 def _notify_lost(envelope_sender: str, recipients: list[str], raw: bytes, unreadable: bool) -> bool:
-    from_header = stalwart_service.claimed_sender(raw)
+    recipients = list(dict.fromkeys(map(inbound_service.normalize_address, recipients)))
+    if _hand_to_team([recipient for recipient in recipients if inbound_service.is_role_address(recipient)], raw):
+        return True
+    outline = stalwart_service.outline(envelope_sender, recipients, raw)
     told = unavailable = False
     with SessionLocal() as db:
-        for recipient in dict.fromkeys(recipients):
+        for recipient in recipients:
             try:
-                lost = inbound_service.lost_message(db, envelope_sender, recipient, from_header)
+                lost = inbound_service.lost_message(db, _delivery_message(outline, recipient))
                 if lost is not None:
-                    delivery_service.content_refused(db, *lost, unreadable=unreadable)
+                    origin, destination, named = lost
+                    delivery_service.content_refused(db, origin, destination, unreadable=unreadable, quiet=not named)
                     told = True
             except Exception as exc:
                 db.rollback()

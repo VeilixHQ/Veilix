@@ -1,6 +1,8 @@
 import itertools
 import threading
+import time
 from contextlib import contextmanager, suppress
+from contextvars import ContextVar
 from typing import BinaryIO
 
 READY = "pret"
@@ -12,6 +14,7 @@ END = "fin"
 _lock = threading.Lock()
 _numbers = itertools.count(1)
 _link: BinaryIO | None = None
+_began: ContextVar[float | None] = ContextVar("began", default=None)
 
 
 def connect(link: BinaryIO | None) -> None:
@@ -28,11 +31,18 @@ def report(*words) -> bool:
     return True
 
 
+def elapsed() -> float:
+    began = _began.get()
+    return 0.0 if began is None else time.monotonic() - began
+
+
 @contextmanager
 def watched():
     number = next(_numbers)
     report(BEGIN, number)
+    token = _began.set(time.monotonic())
     try:
         yield
     finally:
+        _began.reset(token)
         report(END, number)

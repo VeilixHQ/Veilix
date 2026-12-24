@@ -179,9 +179,17 @@ def _indisponible(*_):
     raise HTTPException(status_code=503, detail="indisponible")
 
 
-def _abandonner(monkeypatch, destinataires, expediteur="a@exemple.org", differe=False):
-    monkeypatch.setattr(smtp_inbound.rate_limit, "reserve", lambda *_: None)
-    assert smtp_inbound.deliver(expediteur, destinataires, b"piege") is differe
+def _abandonner(monkeypatch, destinataires, expediteur="a@exemple.org", differe=False, brut=b"piege"):
+    reserver = rate_limit.reserve
+    with monkeypatch.context() as epuise:
+        epuise.setattr(rate_limit, "reserve", lambda scope, *reste: None if scope == smtp_inbound.ATTEMPT_SCOPE else reserver(scope, *reste))
+        assert smtp_inbound.deliver(expediteur, destinataires, brut) is differe
+
+
+def _reponse_authentifiee():
+    domaine = ADRESSE.partition("@")[2]
+    verdict = f"Authentication-Results: mx.veilix-tests.fr; spf=pass smtp.mailfrom={ADRESSE}; dmarc=pass header.from={domaine}"
+    return f"{verdict}\r\nFrom: {ADRESSE}\r\nSubject: Re\r\n\r\npiege".encode()
 
 
 def test_message_abandonne_le_titulaire_est_prevenu(client, emails, db, monkeypatch):
@@ -206,6 +214,9 @@ def test_message_abandonne_le_titulaire_est_prevenu(client, emails, db, monkeypa
     _abandonner(monkeypatch, [reponse])
     assert emails == []
     _abandonner(monkeypatch, [reponse], ADRESSE)
+    assert emails == []
+    monkeypatch.setattr(config, "STALWART_AUTHSERV_ID", "mx.veilix-tests.fr")
+    _abandonner(monkeypatch, [reponse], ADRESSE, brut=_reponse_authentifiee())
     assert [e["to"] for e in emails] == [ADRESSE]
     assert "banque@exemple.org" in emails[0]["text"]
     sender_block_service.add_block(db, db.query(Alias).one(), "a@exemple.org")
@@ -220,5 +231,5 @@ def test_message_abandonne_le_titulaire_est_prevenu(client, emails, db, monkeypa
     emails.clear()
     _abandonner(monkeypatch, [adresse])
     assert emails == []
-    _abandonner(monkeypatch, [adresse, reponse], ADRESSE)
+    _abandonner(monkeypatch, [adresse, reponse], ADRESSE, brut=_reponse_authentifiee())
     assert emails == []

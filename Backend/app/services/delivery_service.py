@@ -28,6 +28,8 @@ COMPLAINT_WINDOW = timedelta(days=30)
 REPLY_COMPLAINT_THRESHOLD = 5
 NOTICES_PER_DAY = 5
 UNREADABLE_NOTICES_PER_DAY = 1
+UNREADABLE_SCOPE = "unreadable-notice"
+FORWARD_FAILURE_SCOPE = "forward-failure-notice"
 DAY_SECONDS = 24 * 3600
 
 _ENSURE_HEALTH = text("INSERT INTO destination_health (email_hmac) VALUES (:email_hmac) ON CONFLICT (email_hmac) DO NOTHING")
@@ -162,13 +164,28 @@ def _destination_event(db: Session, name: str, severity: str, reason: str, recip
     return outcome
 
 
-def _forward_undelivered(db: Session, alias: Alias, recipient: str) -> str:
+def _notice_places(key_id: str, unreadable: bool) -> list | None:
+    places = []
+    for scope, limit in ((UNREADABLE_SCOPE, UNREADABLE_NOTICES_PER_DAY), (FORWARD_FAILURE_SCOPE, NOTICES_PER_DAY)) if unreadable else ((FORWARD_FAILURE_SCOPE, NOTICES_PER_DAY),):
+        place = rate_limit.reserve(scope, key_id, limit, DAY_SECONDS)
+        if place is None:
+            rate_limit.release(places)
+            return None
+        places.append(place)
+    return places
+
+
+def _forward_undelivered(db: Session, alias: Alias, recipient: str, unreadable: bool = False, quiet: bool = False) -> str:
     db.execute(update(Alias).where(Alias.id == alias.id).values(undelivered_count=Alias.undelivered_count + 1))
-    if not rate_limit.allow("forward-failure-notice", str(alias.key_id), NOTICES_PER_DAY, DAY_SECONDS):
+    if quiet:
+        return "counted"
+    places = _notice_places(str(alias.key_id), unreadable)
+    if places is None:
         return "counted"
     try:
         email_service.send_forward_undelivered(recipient, alias.alias_email)
     except Exception as exc:
+        rate_limit.release(places)
         logger.error("Envoi de l'avis de message non remis impossible : %s", type(exc).__name__)
         return "counted"
     return "owner_notified"
@@ -180,15 +197,13 @@ def origin_alias(db: Session, origin: str) -> Alias | None:
     return db.query(Alias).filter(Alias.alias_email == origin).first() or reply_service.route_alias(db, origin)
 
 
-def content_refused(db: Session, origin: str, recipient: str, unreadable: bool = False) -> dict:
+def content_refused(db: Session, origin: str, recipient: str, unreadable: bool = False, quiet: bool = False) -> dict:
     recipient = normalize_address(recipient)
     alias = origin_alias(db, normalize_address(origin))
     if alias is None or not recipient:
         return {"status": "ignored"}
     if hash_email(recipient) == alias.email_hmac:
-        if unreadable and not rate_limit.allow("unreadable-notice", str(alias.key_id), UNREADABLE_NOTICES_PER_DAY, DAY_SECONDS):
-            return {"status": "ignored"}
-        outcome = _forward_undelivered(db, alias, recipient)
+        outcome = _forward_undelivered(db, alias, recipient, unreadable, quiet)
     else:
         outcome = _reply_failure(db, alias, recipient, "permanent")
     db.commit()
