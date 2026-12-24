@@ -29,6 +29,7 @@ ACCOUNT_SCOPES = {
     "reply-key-hour": "key",
     "reply-key-day": "key",
     "forward-failure-notice": "key",
+    "unreadable-notice": "key",
     "reply-failure-notice": "key",
     "dest-pending-removed": "key",
     "forward-limit-notice": "key",

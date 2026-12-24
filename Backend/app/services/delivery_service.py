@@ -27,6 +27,7 @@ COMPLAINT_THRESHOLD = 3
 COMPLAINT_WINDOW = timedelta(days=30)
 REPLY_COMPLAINT_THRESHOLD = 5
 NOTICES_PER_DAY = 5
+UNREADABLE_NOTICES_PER_DAY = 1
 DAY_SECONDS = 24 * 3600
 
 _ENSURE_HEALTH = text("INSERT INTO destination_health (email_hmac) VALUES (:email_hmac) ON CONFLICT (email_hmac) DO NOTHING")
@@ -179,12 +180,14 @@ def origin_alias(db: Session, origin: str) -> Alias | None:
     return db.query(Alias).filter(Alias.alias_email == origin).first() or reply_service.route_alias(db, origin)
 
 
-def content_refused(db: Session, origin: str, recipient: str) -> dict:
+def content_refused(db: Session, origin: str, recipient: str, unreadable: bool = False) -> dict:
     recipient = normalize_address(recipient)
     alias = origin_alias(db, normalize_address(origin))
     if alias is None or not recipient:
         return {"status": "ignored"}
     if hash_email(recipient) == alias.email_hmac:
+        if unreadable and not rate_limit.allow("unreadable-notice", str(alias.key_id), UNREADABLE_NOTICES_PER_DAY, DAY_SECONDS):
+            return {"status": "ignored"}
         outcome = _forward_undelivered(db, alias, recipient)
     else:
         outcome = _reply_failure(db, alias, recipient, "permanent")

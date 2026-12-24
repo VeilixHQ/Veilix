@@ -1401,13 +1401,74 @@ def _milliers_de_parties(destinataire: str, nombre: int) -> bytes:
     return "\r\n".join(lignes + ["--c--", ""]).encode()
 
 
-def test_message_trop_imbrique_accepte_puis_abandonne(client_stalwart, stalwart, alias, smtp):
+@pytest.fixture
+def avis_non_remis(monkeypatch):
+    from app.services import email_service
+
+    prevenus = []
+    monkeypatch.setattr(email_service, "send_forward_undelivered", lambda *avis: prevenus.append(avis))
+    return prevenus
+
+
+def test_message_trop_imbrique_accepte_puis_abandonne(client_stalwart, stalwart, alias, smtp, avis_non_remis):
     reponse = livrer(smtp, livraison(alias["alias_email"], _imbrique(alias["alias_email"], 1200), enveloppe="jean.dupont@exemple.org"))
     assert reponse.code == ACCEPTE
     assert stalwart.remises == []
 
 
-def test_message_a_trop_de_parties_abandonne_sans_analyse(client_stalwart, stalwart, alias, smtp):
+@pytest.mark.parametrize("genre", ["imbrique", "lignes", "en-tete"])
+def test_message_illisible_annonce_au_titulaire(client_stalwart, stalwart, alias, smtp, avis_non_remis, genre):
+    debut = f"From: {CORRESPONDANT}\r\nTo: {alias['alias_email']}\r\nSubject: x\r\n".encode()
+    brut = {
+        "imbrique": _imbrique(alias["alias_email"], 1200),
+        "lignes": debut + b"\r\n" + b"a\r\n" * 2_200_001,
+        "en-tete": debut + b"X-Note: " + b"\r\n ".join([b"a" * 900] * 1300) + b"\r\n\r\nx\r\n",
+    }[genre]
+    assert livrer(smtp, livraison(alias["alias_email"], brut, enveloppe="jean.dupont@exemple.org")).code == ACCEPTE
+    assert stalwart.remises == []
+    assert [avise for _, avise in avis_non_remis] == [alias["alias_email"]]
+
+
+def test_avis_de_message_illisible_un_par_jour_et_jamais_pour_un_bloque(client_stalwart, stalwart, alias, smtp, avis_non_remis, db):
+    from app.models.alias import Alias
+    from app.services import sender_block_service
+
+    def recu(auteur):
+        brut = _imbrique(alias["alias_email"], 1200).replace(CORRESPONDANT.encode(), auteur)
+        assert livrer(smtp, livraison(alias["alias_email"], brut, enveloppe="autre@exemple.org")).code == ACCEPTE
+        db.expire_all()
+        return len(avis_non_remis), db.query(Alias).one().undelivered_count or 0
+
+    sender_block_service.add_block(db, db.query(Alias).one(), "bloque@exemple.org")
+    db.commit()
+    assert recu(b"Un Autre <bloque@exemple.org>") == (0, 0)
+    assert recu(b"Jean <jean.dupont@exemple.org>") == (1, 1)
+    assert recu(b"Jeanne <jeanne@exemple.org>") == (1, 1)
+
+
+@pytest.mark.parametrize("brut, attendu", [
+    (b"Subject: x\r\nFrom: Jean <Jean@Exemple.org>\r\n\r\nFrom: autre@exemple.org\r\n", "jean@exemple.org"),
+    (b"Subject: x\nFrom: jean@exemple.org\n\ncorps", "jean@exemple.org"),
+    (b"From: a@exemple.org\r\nFrom: b@exemple.org\r\n\r\n", ""),
+    (b"X: " + b"a" * 70_000 + b"\r\nFrom: a@exemple.org\r\n\r\n", ""),
+    (b"", ""),
+])
+def test_expediteur_affiche_lu_sans_analyser_le_message(brut, attendu):
+    from app.services import stalwart_service
+
+    assert stalwart_service.claimed_sender(brut).lower() == attendu
+
+
+def test_stalwart_trop_lent_message_remis_plus_tard(client_stalwart, stalwart, alias, smtp, monkeypatch):
+    from app.services import stalwart_service
+
+    monkeypatch.setattr(stalwart_service, "SMTP_OPENING_SECONDS", -1)
+    with pytest.raises(stalwart_service.SendError):
+        stalwart_service._transmit("a@alias.veilix-tests.fr", "b@exemple.org", b"x", False)
+    assert stalwart.remises == []
+
+
+def test_message_a_trop_de_parties_abandonne_sans_analyse(client_stalwart, stalwart, alias, smtp, avis_non_remis):
     debut = time.monotonic()
     reponse = livrer(smtp, livraison(alias["alias_email"], _milliers_de_parties(alias["alias_email"], 50000), enveloppe="jean.dupont@exemple.org"))
     assert reponse.code == ACCEPTE

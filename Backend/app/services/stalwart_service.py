@@ -21,6 +21,9 @@ from app.services import dkim_service, mime_service, relay_service, sender_auth
 logger = logging.getLogger("veilix.stalwart")
 
 SMTP_TIMEOUT_SECONDS = 60
+SMTP_OPENING_SECONDS = 90
+CLAIMED_HEAD_BYTES = 64 * 1024
+END_OF_HEAD = re.compile(rb"\r?\n\r?\n")
 SMTP_LOCAL_HOSTNAME = "veilix-api"
 VERP_TAG_LENGTH = 24
 VERP_DAY_LENGTH = 4
@@ -210,6 +213,7 @@ def _deliver(envelope_sender: str, recipient: str, raw: bytes, notify: bool = Fa
 
 
 def _transmit(envelope_sender: str, recipient: str, raw: bytes, notify: bool) -> None:
+    started = time.monotonic()
     try:
         with smtplib.SMTP(config.STALWART_SMTP_HOST, config.STALWART_SMTP_PORT, timeout=SMTP_TIMEOUT_SECONDS, local_hostname=SMTP_LOCAL_HOSTNAME) as smtp:
             smtp.ehlo(SMTP_LOCAL_HOSTNAME)
@@ -221,6 +225,8 @@ def _transmit(envelope_sender: str, recipient: str, raw: bytes, notify: bool) ->
                 if not smtp.has_extn("smtputf8"):
                     raise SendRejected("adresse non ASCII sans SMTPUTF8")
                 mail_options.append("SMTPUTF8")
+            if time.monotonic() - started > SMTP_OPENING_SECONDS:
+                raise SendError("Stalwart trop lent")
             smtp.sendmail(envelope_sender, [recipient], raw, mail_options=mail_options, rcpt_options=rcpt_options)
     except smtplib.SMTPRecipientsRefused as exc:
         codes = [code for code, _ in exc.recipients.values()]
@@ -564,6 +570,15 @@ def from_address(message: Message) -> str | None:
     if len(values) > 1:
         return ""
     return sender_auth.single_address(_unfold(_text(values[0])))
+
+
+def claimed_sender(raw: bytes) -> str:
+    head = raw[:CLAIMED_HEAD_BYTES]
+    end = END_OF_HEAD.search(head)
+    try:
+        return from_address(message_from_bytes(head[:end.start()] if end else head, policy=policy.compat32)) or ""
+    except Exception:
+        return ""
 
 
 def parse_delivery(envelope_sender: str, recipients: list[str], raw: bytes) -> Delivery:

@@ -117,12 +117,17 @@ def test_en_tete_de_taille_ordinaire_toujours_lu():
     assert [piece[0] for piece in analyse.attachments] == [nom]
 
 
-def test_message_a_parametres_innombrables_par_le_chemin_reel(client_stalwart, stalwart, alias, smtp):
+def test_message_a_parametres_innombrables_par_le_chemin_reel(client_stalwart, stalwart, alias, smtp, monkeypatch):
+    from app.services import email_service
+
+    prevenus = []
+    monkeypatch.setattr(email_service, "send_forward_undelivered", lambda *avis: prevenus.append(avis))
     requete = livraison(alias["alias_email"], _message_a_en_tete(b"Content-Type", _parametres(8000), alias["alias_email"]), enveloppe="jean.dupont@exemple.org")
     debut = time.monotonic()
     assert livrer(smtp, requete).code == ACCEPTE
     assert time.monotonic() - debut < 1
     assert stalwart.remises == []
+    assert [avise for _, avise in prevenus] == [alias["alias_email"]]
 
 
 async def _lire(contenu: bytes, budget_octets: int):
