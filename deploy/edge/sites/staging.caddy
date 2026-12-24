@@ -1,5 +1,17 @@
 staging.veilix.fr {
-	import private
+	@outside not remote_ip {$STAGING_ALLOWED_IPS:127.0.0.1/8 ::1}
+	abort @outside
+	header X-Robots-Tag "noindex, nofollow, noarchive, nosnippet"
+	@protected {
+		not path /robots.txt
+		not {
+			path /api/key/me /api/alias /api/alias/* /api/domains /api/extension/session
+			header Authorization "Bearer vlx_*"
+		}
+	}
+	basic_auth @protected {
+		import /etc/caddy/auth/users
+	}
 	handle /robots.txt {
 		respond "User-agent: *
 Disallow: /
