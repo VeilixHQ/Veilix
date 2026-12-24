@@ -108,6 +108,12 @@ export type SiteState = {
 
 export type Fonts = { sans: string; mono: string }
 
+export type Choice = {
+  label: string
+  short: boolean
+  domainId: number | null
+}
+
 export type Created = {
   alias: Alias
   reused: boolean

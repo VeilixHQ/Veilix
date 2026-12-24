@@ -83,7 +83,7 @@ export const test = base.extend<Tools>({
       await over.bringToFront()
       const id = await worker.evaluate(async () => (await chrome.tabs.query({ active: true, lastFocusedWindow: true }))[0]?.id)
       const page = await context.newPage()
-      await page.setViewportSize({ width: 380, height: 600 })
+      await page.setViewportSize({ width: 480, height: 600 })
       await page.addInitScript(tab => { Object.defineProperty(chrome.tabs, 'query', { value: async () => [tab] }) }, { id, url: over.url() })
       await page.goto(`chrome-extension://${extensionId}/popup.html`)
       return page
@@ -103,3 +103,4 @@ export const test = base.extend<Tools>({
 
 export const icon = (page: Page) => page.locator('[data-veilix="icone"] button')
 export const panel = (page: Page) => page.locator('[data-veilix="panneau"] [role="dialog"]')
+export const onglet = (view: Page, name: string) => view.getByRole('navigation').getByRole('button', { name })

@@ -5,7 +5,7 @@ import { UNCERTAIN, VeilixError, codeOf } from '../lib/errors.ts'
 import { DEFAULTS, readSettings } from '../lib/settings.ts'
 import { belongsTo, displaySite, hostFromInput } from '../lib/sites.ts'
 import { createToken, fingerprint } from '../lib/token.ts'
-import type { Alias, Created, ErrorCode, Overview, Recent, SessionState, Settings, Snapshot } from '../lib/types.ts'
+import type { Alias, Choice, Created, ErrorCode, Overview, Recent, SessionState, Settings, Snapshot } from '../lib/types.ts'
 import type { Store } from './store.ts'
 
 export type Events = {
@@ -184,16 +184,22 @@ export class Service {
     return sortAliases(usable, 'used', await this.store.recents()).slice(0, SEARCH_RESULTS)
   }
 
-  create(host: string | null, another: boolean): Promise<Created> {
+  async generate(site: string, choice: Choice): Promise<Created> {
+    const host = hostFromInput(site)
+    if (site.trim() && !host) throw new VeilixError('site')
+    return this.create(host, true, choice)
+  }
+
+  create(host: string | null, another: boolean, choice?: Choice): Promise<Created> {
     const key = host ?? ''
     const running = this.creating.get(key)
     if (running) return running
-    const task = this.createOnce(host, another).finally(() => { this.creating.delete(key) })
+    const task = this.createOnce(host, another, choice).finally(() => { this.creating.delete(key) })
     this.creating.set(key, task)
     return task
   }
 
-  private async createOnce(host: string | null, another: boolean): Promise<Created> {
+  private async createOnce(host: string | null, another: boolean, choice?: Choice): Promise<Created> {
     const recovered = await this.settleDoubt(host)
     if (recovered) return recovered
     const before = another ? await this.recentEnough() : await this.sync()
@@ -201,7 +207,7 @@ export class Service {
     if (existing) return { alias: existing, reused: true, regenerable: false }
     const known = before.aliases.map(alias => alias.id)
     try {
-      return await this.created(await this.call(async api => api.create(await this.draft(host))))
+      return await this.created(await this.call(async api => api.create(await this.draft(host, choice))))
     } catch (error) {
       if (!UNCERTAIN.has(codeOf(error))) throw error
       await this.store.setDoubts([...(await this.store.doubts()).filter(doubt => doubt.host !== host), { host, known, at: this.now() }])
@@ -211,12 +217,14 @@ export class Service {
     }
   }
 
-  private async draft(host: string | null): Promise<NewAlias> {
-    const settings = await this.store.settings()
+  private async draft(host: string | null, choice?: Choice): Promise<NewAlias> {
+    const { short, domainId } = choice ?? await this.store.settings()
+    const label = choice?.label.trim()
     return {
       ...(host ? { site: host } : {}),
-      ...(settings.short ? { short: true } : {}),
-      ...(settings.domainId === null ? {} : { domain_id: settings.domainId }),
+      ...(label ? { label } : {}),
+      ...(short ? { short: true } : {}),
+      ...(domainId === null ? {} : { domain_id: domainId }),
     }
   }
 
@@ -248,9 +256,9 @@ export class Service {
     return (await this.store.fresh()).filter(item => this.now() - item.at < REGENERATE_WINDOW_MS)
   }
 
-  async regenerate(id: number, host: string | null): Promise<Created> {
+  async regenerate(id: number, host: string | null, choice?: Choice): Promise<Created> {
     if (!(await this.recentlyCreated()).some(item => item.id === id)) throw new VeilixError('refused')
-    const replacement = await this.create(host, true)
+    const replacement = await this.create(host, true, choice)
     if (replacement.alias.id === id) return replacement
     await this.store.setFresh((await this.store.fresh()).filter(item => item.id !== id))
     await this.removeUnused(id, host).catch(() => undefined)

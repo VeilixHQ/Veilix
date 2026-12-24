@@ -29,23 +29,29 @@ export const ICONS = {
   search: ['M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14z', 'M20 20l-4-4'],
   settings: ['M4 7h9', 'M17 7h3', 'M4 17h3', 'M11 17h9', 'M15 5a2 2 0 1 0 0 4 2 2 0 0 0 0-4z', 'M9 15a2 2 0 1 0 0 4 2 2 0 0 0 0-4z'],
   external: ['M14 4h6v6', 'M20 4l-9 9', 'M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5'],
+  expand: ['M14 4h6v6', 'M20 4l-7 7', 'M10 20H4v-6', 'M4 20l7-7'],
+  home: ['M4 11l8-7 8 7', 'M6 9.5V19a1 1 0 0 0 1 1h3v-5h4v5h3a1 1 0 0 0 1-1V9.5'],
+  shield: ['M12 3.5l7 2.5v5.5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z', 'M9 12l2.2 2.2L15 10.3'],
+  warn: ['M12 4.5l8.5 15h-17z', 'M12 10.5v4', 'M12 17v.01'],
+  stop: ['M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16z', 'M6.5 6.5l11 11'],
+  link: ['M10.5 13.5a3.5 3.5 0 0 0 5 0l3-3a3.5 3.5 0 0 0-5-5l-1 1', 'M13.5 10.5a3.5 3.5 0 0 0-5 0l-3 3a3.5 3.5 0 0 0 5 5l1-1'],
+  filter: ['M4 7h16', 'M7 12h10', 'M10 17h4'],
+  more: ['M12 6v.01', 'M12 12v.01', 'M12 18v.01'],
   plus: ['M12 5v14', 'M5 12h14'],
   down: ['M7 10l5 5 5-5'],
   mail: ['M5 6h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1z', 'M4.5 7.5L12 13l7.5-5.5'],
   insert: ['M4 12h11', 'M11 8l4 4-4 4', 'M20 5v14'],
 } as const
 
+export function svg<K extends keyof SVGElementTagNameMap>(tag: K, attributes: Record<string, string | number>, ...children: Node[]): SVGElementTagNameMap[K] {
+  const element = document.createElementNS(SVG, tag)
+  for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, String(value))
+  element.append(...children)
+  return element
+}
+
 export function icon(name: keyof typeof ICONS): SVGSVGElement {
-  const svg = document.createElementNS(SVG, 'svg')
-  svg.setAttribute('viewBox', '0 0 24 24')
-  svg.setAttribute('aria-hidden', 'true')
-  svg.setAttribute('class', 'icone')
-  for (const d of ICONS[name]) {
-    const path = document.createElementNS(SVG, 'path')
-    path.setAttribute('d', d)
-    svg.append(path)
-  }
-  return svg
+  return svg('svg', { 'viewBox': '0 0 24 24', 'aria-hidden': 'true', 'class': 'icone' }, ...ICONS[name].map(d => svg('path', { d })))
 }
 
 const MARK = [
@@ -54,16 +60,7 @@ const MARK = [
 ]
 
 export function mark(): SVGSVGElement {
-  const svg = document.createElementNS(SVG, 'svg')
-  svg.setAttribute('viewBox', '8 12.5 84 75')
-  svg.setAttribute('aria-hidden', 'true')
-  svg.setAttribute('class', 'marque')
-  for (const points of MARK) {
-    const polygon = document.createElementNS(SVG, 'polygon')
-    polygon.setAttribute('points', points)
-    svg.append(polygon)
-  }
-  return svg
+  return svg('svg', { 'viewBox': '8 12.5 84 75', 'aria-hidden': 'true', 'class': 'marque' }, ...MARK.map(points => svg('polygon', { points })))
 }
 
 type ButtonOptions = {

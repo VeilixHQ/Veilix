@@ -63,7 +63,6 @@ async function assemble(target) {
       content: join(root, 'src/content/index.ts'),
       connexion: join(root, 'src/connexion/index.ts'),
       popup: join(root, 'src/popup/popup.ts'),
-      options: join(root, 'src/options/options.ts'),
     },
     outdir: out,
     bundle: true,
@@ -80,9 +79,8 @@ async function assemble(target) {
   })
   const windowStyles = ['styles/polices.css', 'styles/jetons.css', 'styles/commun.css', 'styles/fenetre.css']
   await writeFile(join(out, 'popup.css'), await minify(await styles(...windowStyles, 'popup/popup.css')))
-  await writeFile(join(out, 'options.css'), await minify(await styles(...windowStyles, 'options/options.css')))
   await cp(join(root, 'src/popup/popup.html'), join(out, 'popup.html'))
-  await cp(join(root, 'src/options/options.html'), join(out, 'options.html'))
+  await cp(join(root, 'src/popup/options.html'), join(out, 'options.html'))
   await cp(join(root, 'src/_locales'), join(out, '_locales'), { recursive: true })
   await cp(join(root, 'icones'), join(out, 'icones'), { recursive: true })
   await cp(join(root, 'node_modules/@fontsource-variable/instrument-sans/files/instrument-sans-latin-wght-normal.woff2'), join(out, 'polices/instrument-sans.woff2'))

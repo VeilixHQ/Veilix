@@ -15,7 +15,7 @@ Il faut un compte développeur du Chrome Web Store (payant une fois), un compte 
 1. `npm ci && npm run verifier`, puis les [tests manuels](tests-manuels.md).
 2. Envoyer `dist/veilix-chrome-<version>.zip` au Chrome Web Store, `dist/veilix-firefox-<version>.zip` et l'archive des sources à Mozilla (ordinateur seulement, pas Android).
 3. Donner aux examinateurs un accès de test, voir plus bas.
-4. Reprendre la fiche ci-dessous et les images de `docs/captures/` : `magasin-1` à `magasin-3` (1280 × 800) pour les captures, `magasin-tuile` (440 × 280) pour la petite vignette, `icones/128.png` pour l'icône.
+4. Reprendre la fiche ci-dessous et les images de `docs/captures/` : `magasin-1` à `magasin-5` (1280 × 800) pour les captures, `magasin-tuile` (440 × 280) pour la petite vignette, `icones/128.png` pour l'icône.
 5. Une fois l'extension acceptée, renseigner `EXTENSION_CHROME_URL` et `EXTENSION_FIREFOX_URL` dans la configuration du serveur, puis reconstruire le site : la page `/extension` remplace le téléchargement manuel par le bouton du magasin.
 
 ## Versions
@@ -42,9 +42,9 @@ Le paquet est assemblé par esbuild : Mozilla demande donc les sources et doit r
 
 > Donnez une adresse différente à chaque site, sans quitter le formulaire.
 >
-> Une icône apparaît dans les champs e-mail. Un clic propose l'alias déjà utilisé sur ce site, ou en crée un nouveau et l'insère. Rien n'est envoyé à votre place.
+> Cliquez dans un champ e-mail : l'extension propose l'alias déjà utilisé sur ce site, ou d'en créer un nouveau. Un clic l'insère. Rien n'est envoyé à votre place.
 >
-> Depuis la barre d'outils : recherchez vos alias, copiez-les, désactivez-les ou associez-les à un site.
+> Depuis la barre d'outils, cinq onglets : l'accueil pour le site ouvert, tous vos alias, un générateur (site, note, longueur, domaine), une page Protection qui montre les fuites possibles et les e-mails bloqués, et les réglages. L'extension s'ouvre aussi en grand dans un onglet, en clair ou en sombre.
 >
 > L'extension n'enregistre pas votre navigation et ne contient ni publicité ni mesure d'audience. Son code est public.
 >
@@ -56,9 +56,9 @@ Le paquet est assemblé par esbuild : Mozilla demande donc les sources et doit r
 
 > Give each site a different address without leaving the form.
 >
-> An icon appears in email fields. One click offers the alias already used on that site, or creates a new one and inserts it. Nothing is submitted for you.
+> Click an email field: the extension suggests the alias already used on that site, or offers to create a new one. One click inserts it. Nothing is submitted for you.
 >
-> From the toolbar: search your aliases, copy them, disable them or link them to a site.
+> From the toolbar, five tabs: home for the current site, all your aliases, a generator (site, note, length, domain), a Protection page showing possible leaks and blocked email, and settings. The extension also opens in a full tab, in light or dark.
 >
 > The extension does not record your browsing and contains no ads or audience measurement. Its code is public.
 >
@@ -70,8 +70,8 @@ Créer un compte réservé à cet usage, avec une offre active et une boîte con
 
 > 1. Open https://veilix.fr/access and restore the account with this 12-word recovery phrase: (phrase).
 > 2. Install the extension. The page https://veilix.fr/extension/connexion opens: click “Connecter l’extension”.
-> 3. Open any page with an email field, for example a sign-up form. Click the Veilix icon in the field, then “Create an alias”: the address is inserted, nothing is submitted.
-> 4. Toolbar button: search, copy, disable or delete aliases.
+> 3. Open any page with an email field, for example a sign-up form. Click the email field, then “Create an alias”: the address is inserted, nothing is submitted.
+> 4. Toolbar button: five tabs (home, aliases, generate, protection, settings) to search, copy, create, disable or delete aliases.
 
 Supprimer ce compte après l'examen.
 

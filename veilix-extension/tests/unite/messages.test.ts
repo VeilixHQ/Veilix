@@ -15,7 +15,8 @@ test('une page ne peut demander que les actions du champ', () => {
 
 test('les messages de l’interface sont contrôlés champ par champ', () => {
   assert.equal(accepts(PANEL_CHECKS, { type: 'alias:sites', id: 3, sites: ['exemple.fr'] }), true)
-  for (const message of [{ type: 'alias:sites', id: 3, sites: [1] }, { type: 'alias:sites', id: 3, sites: Array(11).fill('a.fr') }, { type: 'alias:label', id: 3, label: 'a'.repeat(65) }, { type: 'settings:save', changes: [] }, { type: 'create', host: 4, another: true }]) assert.equal(accepts(PANEL_CHECKS, message), false)
+  assert.equal(accepts(PANEL_CHECKS, { type: 'generate', site: '', choice: { label: '', short: true, domainId: null } }), true)
+  for (const message of [{ type: 'generate', site: 'a.fr' }, { type: 'generate', site: 'a.fr', choice: { label: 'a'.repeat(65), short: true, domainId: null } }, { type: 'generate', site: 'a.fr', choice: { label: '', short: true, domainId: '7' } }, { type: 'regenerate', id: 3, host: null }, { type: 'alias:sites', id: 3, sites: [1] }, { type: 'alias:sites', id: 3, sites: Array(11).fill('a.fr') }, { type: 'alias:label', id: 3, label: 'a'.repeat(65) }, { type: 'settings:save', changes: [] }, { type: 'create', host: 4, another: true }]) assert.equal(accepts(PANEL_CHECKS, message), false)
 })
 
 test('des réglages abîmés reprennent les valeurs d’origine', () => {

@@ -53,6 +53,8 @@ https://fixe.essai.test:8443 {
 }
 CADDY
 cp "$here/edge/sites/mail.caddy" "$tmp/sites-enabled/"
+sed 's#^staging\.veilix\.fr {#http://:8085 {#' "$here/edge/sites/staging.caddy" > "$tmp/sites-enabled/staging-reel.caddy"
+grep -qF 'http://:8085 {' "$tmp/sites-enabled/staging-reel.caddy" || fail "site de staging non repris par ce test"
 
 cat > "$tmp/amont.py" <<'PY'
 import threading
@@ -376,7 +378,7 @@ if "127.0.0.1:8000" in hotes["staging.veilix.fr"] or "127.0.0.1:8001" in hotes["
 PY
 
 gateway="$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.Gateway}}{{end}}' "$name")"
-docker run -d --name "$name-staging" -p 127.0.0.1:28093:8083 -e STAGING_ALLOWED_IPS="192.0.2.0/24 $gateway/32" \
+docker run -d --name "$name-staging" -p 127.0.0.1:28093:8083 -p 127.0.0.1:28096:8085 -e STAGING_ALLOWED_IPS="192.0.2.0/24 $gateway/32" \
 	-v "$here/edge/Caddyfile:/etc/caddy/Caddyfile:ro" \
 	-v "$tmp/sites-enabled:/etc/caddy/sites-enabled:ro" \
 	-v "$tmp/auth:/etc/caddy/auth:ro" \
@@ -398,6 +400,15 @@ duree=$(( ($(date +%s%N) - debut) / 1000000 ))
 [ "$(status -u veilix:mauvais http://127.0.0.1:28093/)" = "401" ] || fail "mauvais mot de passe accepté"
 [ "$(status -u "veilix:$staging_password" http://127.0.0.1:28093/)" = "200" ] || fail "bon mot de passe refusé à une adresse autorisée"
 [ "$(status http://127.0.0.1:28093/robots.txt)" = "200" ] || fail "robots.txt de staging non servi à une adresse autorisée"
+appareil="Authorization: Bearer vlx_essai"
+for chemin in /api/key/me /api/alias /api/alias/3/sites /api/domains /api/extension/session; do
+	[ "$(status -H "$appareil" "http://127.0.0.1:28096$chemin")" = "502" ] || fail "$chemin fermé à l'extension sur staging"
+	[ "$(status "http://127.0.0.1:28096$chemin")" = "401" ] || fail "$chemin de staging ouvert sans jeton ni mot de passe"
+	[ "$(status -H "Authorization: Bearer autre" "http://127.0.0.1:28096$chemin")" = "401" ] || fail "$chemin de staging ouvert avec un autre jeton"
+done
+for chemin in / /extension /api/admin/beta /api/key/register /api/destinations /api/extension/devices /api/alias/../admin/beta; do
+	[ "$(status --path-as-is -H "$appareil" "http://127.0.0.1:28096$chemin")" = "401" ] || fail "$chemin de staging ouvert par un jeton de l'extension"
+done
 
 policy() {
 	curl -s -H "Host: $1" "http://127.0.0.1:$2/.well-known/mta-sts.txt" || true

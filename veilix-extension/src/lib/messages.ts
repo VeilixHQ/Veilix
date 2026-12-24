@@ -1,4 +1,5 @@
-import type { Alias, Created, ErrorCode, Fonts, Overview, Result, Settings, SiteState } from './types.ts'
+import { LABEL_MAX } from './config.ts'
+import type { Alias, Choice, Created, ErrorCode, Fonts, Overview, Result, Settings, SiteState } from './types.ts'
 
 export type PageRequest =
   | { type: 'site:state' }
@@ -16,7 +17,8 @@ export type PageRequest =
 export type PanelRequest =
   | { type: 'overview'; host: string | null; sync: boolean }
   | { type: 'create'; host: string | null; another: boolean }
-  | { type: 'regenerate'; id: number; host: string | null }
+  | { type: 'generate'; site: string; choice: Choice }
+  | { type: 'regenerate'; id: number; host: string | null; choice: Choice | null }
   | { type: 'used'; id: number; host: string | null }
   | { type: 'alias:active'; id: number; active: boolean }
   | { type: 'alias:label'; id: number; label: string }
@@ -56,6 +58,7 @@ export type Replies = {
   'open:settings': null
   'overview': Overview
   'create': Created
+  'generate': Created
   'regenerate': Created
   'used': Alias
   'alias:active': Alias
@@ -81,6 +84,11 @@ const none: Check = () => true
 const id: Check = fields => typeof fields.id === 'number' && Number.isSafeInteger(fields.id) && fields.id > 0
 const host: Check = fields => fields.host === null || (typeof fields.host === 'string' && fields.host.length <= 253)
 const short = (value: unknown, max: number) => typeof value === 'string' && value.length <= max
+const choice = (value: unknown): boolean => {
+  if (typeof value !== 'object' || value === null) return false
+  const { label, short: brief, domainId } = value as Fields
+  return short(label, LABEL_MAX) && typeof brief === 'boolean' && (domainId === null || Number.isSafeInteger(domainId))
+}
 
 export const PAGE_CHECKS: Record<PageRequest['type'], Check> = {
   'site:state': none,
@@ -99,10 +107,11 @@ export const PAGE_CHECKS: Record<PageRequest['type'], Check> = {
 export const PANEL_CHECKS: Record<PanelRequest['type'], Check> = {
   'overview': fields => host(fields) && typeof fields.sync === 'boolean',
   'create': fields => host(fields) && typeof fields.another === 'boolean',
-  'regenerate': fields => id(fields) && host(fields),
+  'generate': fields => short(fields.site, 253) && choice(fields.choice),
+  'regenerate': fields => id(fields) && host(fields) && (fields.choice === null || choice(fields.choice)),
   'used': fields => id(fields) && host(fields),
   'alias:active': fields => id(fields) && typeof fields.active === 'boolean',
-  'alias:label': fields => id(fields) && short(fields.label, 64),
+  'alias:label': fields => id(fields) && short(fields.label, LABEL_MAX),
   'alias:sites': fields => id(fields) && Array.isArray(fields.sites) && fields.sites.length <= 10 && fields.sites.every(site => short(site, 253)),
   'alias:remove': id,
   'settings:save': fields => typeof fields.changes === 'object' && fields.changes !== null && !Array.isArray(fields.changes),

@@ -19,6 +19,7 @@ let disk: ReturnType<typeof area>
 let memory: ReturnType<typeof area>
 let aliases: Json[]
 let calls: string[]
+let sent: Json[]
 let now: number
 let ended: number
 let leaked: number
@@ -36,6 +37,7 @@ async function send(url: string, init: RequestInit): Promise<Response> {
   if (planned instanceof Response) return planned
   await new Promise(resolve => { setTimeout(resolve, 1) })
   const body = init.body ? JSON.parse(String(init.body)) as Json : {}
+  if (method === 'POST') sent.push(body)
   let reply: unknown = {}
   const id = Number(/^\/alias\/(\d+)/.exec(path)?.[1])
   if (path === '/key/me') reply = { plan: 'pro', aliases_used: aliases.filter(item => item.status !== 'disabled').length, alias_quota: 100 }
@@ -66,6 +68,7 @@ beforeEach(() => {
   disk.data.session = { token: 'vlx_test', connectedAt: 0 }
   aliases = []
   calls = []
+  sent = []
   now = 1_000_000
   ended = 0
   leaked = 0
@@ -289,4 +292,12 @@ test('une synchronisation en cours ne réécrit rien après la déconnexion', as
   await s.disconnect()
   await running
   assert.equal(memory.data.snapshot, undefined)
+})
+
+test('générer transmet les choix, et refuse un site illisible sans rien créer', async () => {
+  const s = service()
+  await assert.rejects(s.generate('pas un site', { label: '', short: false, domainId: null }), { code: 'site' })
+  const { alias } = await s.generate('', { label: ' Papier ', short: true, domainId: 7 })
+  assert.deepEqual(alias.sites, [])
+  assert.deepEqual(sent, [{ label: 'Papier', short: true, domain_id: 7 }])
 })

@@ -41,7 +41,7 @@ test('un alias connu est proposé à l’entrée dans le champ, y compris sur un
   await message(page, { type: 'overview', host: null, sync: true })
   await page.bringToFront()
   await page.locator('#email').click()
-  await expect(panel(page)).toContainText('Vos alias pour boutique.test')
+  await expect(panel(page)).toContainText('Commandes')
   await expect(panel(page).locator('.ligne')).toHaveCount(1)
   await expect(page.locator('#email')).toBeFocused()
   await panel(page).getByRole('button', { name: `Insérer ${known.alias_email}` }).click()
@@ -265,7 +265,7 @@ test('ne plus proposer sur ce site retire l’icône', async ({ api, connect, vi
   await message(page, { type: 'overview', host: null, sync: true })
   await page.bringToFront()
   await page.locator('#email').click()
-  await panel(page).getByRole('button', { name: 'Ne plus proposer sur ce site' }).click()
+  await panel(page).getByRole('button', { name: 'Ne plus proposer ici' }).click()
   await expect(icon(page)).toHaveCount(0)
 })
 
