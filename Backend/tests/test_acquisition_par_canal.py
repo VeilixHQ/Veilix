@@ -2,9 +2,12 @@ from sqlalchemy import inspect
 
 from app.core import config
 from app.models.acquisition import AcquisitionDaily
+from app.models.alias import Alias
 from app.services.acquisition_service import normalize_channel
 from tests.conftest import code_d_acces, corps_d_inscription, nouvelle_cle
+from tests.outils_paiement import abonner, inscrire_sans_code, rendre_admin
 from tests.test_beta_e2e_et_anti_abus import beta, postuler
+from tests.test_facturation_durcie import lance
 
 JETON = "jeton-statistiques-de-test-0123456789"
 
@@ -65,6 +68,18 @@ def test_statistiques_protegees_par_jeton(client, monkeypatch):
     reponse = client.get("/stats/acquisition", headers={"Authorization": f"Bearer {JETON}"})
     assert reponse.status_code == 200
     assert reponse.json()["totals"] == {"x": {"waitlist": 0, "register": 1}}
+
+
+def test_parcours_calcule_sans_rien_enregistrer_de_plus(client, db, monkeypatch, lance, stripe):
+    monkeypatch.setattr(config, "STATS_API_TOKEN", JETON)
+    inscrire_sans_code(client, contact="un@example.com")
+    essai = inscrire_sans_code(client, contact="deux@example.com")
+    identifiant, _ = abonner(client, db, stripe, essai, "sub_a", statut="trialing")
+    db.add(Alias(key_id=identifiant, alias_email="a@alias.veilix-tests.fr", destination_email="x", email_hmac="h", forwarded_count=2))
+    db.commit()
+    rendre_admin(db, inscrire_sans_code(client, contact="admin@example.com"))
+    reponse = client.get("/stats/acquisition", headers={"X-Stats-Token": JETON}).json()
+    assert reponse["journey"] == {"accounts": 2, "payment_opened": 1, "trialing": 1, "active": 0, "ended": 0, "first_alias": 1, "first_message": 1}
 
 
 def test_statistiques_desactivees_sans_jeton(client, monkeypatch):

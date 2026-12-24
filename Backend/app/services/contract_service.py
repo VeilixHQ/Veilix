@@ -10,9 +10,11 @@ from sqlalchemy.orm import Session
 from app import plans
 from app.core import config, rate_limit
 from app.core.envelope import contact_of
+from app.models.access_code import AccessCode
+from app.models.alias import Alias
 from app.models.billing_notice import BillingNotice
 from app.models.key import Key
-from app.services import billing_service, email_service, withdrawal_service
+from app.services import billing_service, digest_service, email_service, withdrawal_service
 from app.services.beta_service import readable
 from app.services.email_service import ContractDetails, Seller
 
@@ -22,6 +24,8 @@ CONDITIONS = Path(__file__).resolve().parents[1] / "documents" / "conditions.jso
 CONTRACT = billing_service.CONTRACT_NOTICE
 CANCELLATION = billing_service.CANCELLATION_NOTICE
 RENEWAL = billing_service.RENEWAL_NOTICE
+TRIAL_END = "trial_end"
+FIRST_ALIAS = "first_alias"
 SENT, OUTDATED, WAITING, LIMITED = "sent", "outdated", "waiting", "limited"
 NO_PRICE = (0, "eur", False)
 MONTHLY_OFFER = "pro-mensuel"
@@ -38,6 +42,10 @@ ENDED_EARLY = timedelta(hours=1)
 REMIND_FROM = timedelta(days=75)
 REMIND_UNTIL = timedelta(days=32)
 LEGAL_LIMIT = timedelta(days=31)
+TRIAL_END_FROM = timedelta(days=7)
+TRIAL_END_UNTIL = timedelta(days=1)
+FIRST_ALIAS_FROM = timedelta(days=13)
+FIRST_ALIAS_UNTIL = timedelta(days=10)
 PARTS = ("cgv", "cgu")
 LANGUAGES = ("fr", "en")
 
@@ -128,7 +136,11 @@ def _renewal_reference(subscription_id: str, period_end: datetime) -> str:
     return f"{subscription_id}:{period_end:%Y-%m-%d}"
 
 
-def _current(notice: BillingNotice, key: Key, subscription: dict) -> bool:
+def _has_alias(db: Session, key: Key) -> bool:
+    return db.query(Alias.id).filter(Alias.key_id == key.id).first() is not None
+
+
+def _current(db: Session, notice: BillingNotice, key: Key, subscription: dict) -> bool:
     status = subscription.get("status")
     if notice.kind == CANCELLATION and status in billing_service.ENDED_STATUSES:
         planned, ended = _ending(notice), subscription.get("ended_at")
@@ -140,6 +152,10 @@ def _current(notice: BillingNotice, key: Key, subscription: dict) -> bool:
     if notice.kind == CONTRACT:
         return notice.reference == billing_service.contract_reference(key, subscription)
     end = billing_service._period_end(subscription)
+    if notice.kind != RENEWAL and (status != "trialing" or key.status != "active"):
+        return False
+    if notice.kind == FIRST_ALIAS and _has_alias(db, key):
+        return False
     return end is not None and billing_service.ends_at(subscription) is None and notice.reference == _renewal_reference(subscription["id"], end)
 
 
@@ -154,7 +170,7 @@ def _must_wait(notice: BillingNotice, key: Key, details: ContractDetails, now: d
 
 def _send(db: Session, notice: BillingNotice, key: Key, now: datetime) -> str:
     subscription = billing_service.subscription(notice.reference.partition(":")[0])
-    if subscription is None or not _current(notice, key, subscription):
+    if subscription is None or not _current(db, notice, key, subscription):
         return OUTDATED
     details = _details(key, notice.kind, subscription, now)
     if details is None:
@@ -170,6 +186,10 @@ def _send(db: Session, notice: BillingNotice, key: Key, now: datetime) -> str:
     elif notice.kind == CANCELLATION:
         ending = _ending(notice)
         email_service.send_cancellation(address, details, ending, over=ending <= now)
+    elif notice.kind == TRIAL_END:
+        email_service.send_trial_ending(address, details, *digest_service.totals(db, key))
+    elif notice.kind == FIRST_ALIAS:
+        email_service.send_first_alias(address)
     else:
         if details.period_end - now < LEGAL_LIMIT:
             logger.error("Rappel de renouvellement parti à moins d'un mois de l'échéance, compte %d.", key.id)
@@ -246,17 +266,33 @@ def send_notices(db: Session, now: datetime | None = None) -> int:
     return sent
 
 
-def note_renewals(db: Session, now: datetime) -> int:
-    if not billing_service.configured():
-        return 0
+def _note(db: Session, kind: str, now: datetime, *window) -> int:
     noted = 0
     cancelled = db.query(BillingNotice.id).filter(BillingNotice.key_id == Key.id, BillingNotice.kind == CANCELLATION).exists()
-    window = (Key.subscription_status == "active", Key.billing_period_end > now + REMIND_UNTIL, Key.billing_period_end <= now + REMIND_FROM, ~cancelled)
-    for key in billing_service.locked_keys(db, *window):
+    for key in billing_service.locked_keys(db, *window, ~cancelled):
         reference = _renewal_reference(key.stripe_subscription_id, key.billing_period_end)
-        known = db.query(BillingNotice.id).filter(BillingNotice.key_id == key.id, BillingNotice.kind == RENEWAL, BillingNotice.reference.startswith(reference, autoescape=True)).first()
+        known = db.query(BillingNotice.id).filter(BillingNotice.key_id == key.id, BillingNotice.kind == kind, BillingNotice.reference.startswith(reference, autoescape=True)).first()
         if known is None:
-            db.add(BillingNotice(key_id=key.id, kind=RENEWAL, reference=reference, created_at=now))
+            db.add(BillingNotice(key_id=key.id, kind=kind, reference=reference, created_at=now))
             noted += 1
         db.commit()
     return noted
+
+
+def note_renewals(db: Session, now: datetime) -> int:
+    if not billing_service.configured():
+        return 0
+    return _note(db, RENEWAL, now, Key.subscription_status == "active", Key.billing_period_end > now + REMIND_UNTIL, Key.billing_period_end <= now + REMIND_FROM)
+
+
+def note_trials(db: Session, now: datetime) -> int:
+    if not billing_service.configured():
+        return 0
+    trial = (Key.subscription_status == "trialing", Key.status == "active")
+    without_alias = ~db.query(Alias.id).filter(Alias.key_id == Key.id).exists()
+    public = ~db.query(AccessCode.id).filter(AccessCode.key_id == Key.id, AccessCode.phase == "private", AccessCode.status == "used").exists()
+    return _note(
+        db, FIRST_ALIAS, now, *trial, without_alias, public, Key.billing_period_end > now + FIRST_ALIAS_UNTIL, Key.billing_period_end <= now + FIRST_ALIAS_FROM,
+    ) + _note(
+        db, TRIAL_END, now, *trial, Key.billing_period_end > now + TRIAL_END_UNTIL, Key.billing_period_end <= now + TRIAL_END_FROM,
+    )

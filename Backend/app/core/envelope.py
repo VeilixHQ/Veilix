@@ -22,6 +22,7 @@ SERVICE_KEY_NAME = "service"
 SERVICE_OWNER = 0
 BETA_SIGNUP_EMAIL = "beta_signups.email"
 LAUNCH_SIGNUP_EMAIL = "launch_signups.email"
+INTEREST_SIGNUP_EMAIL = "interest_signups.email"
 BETA_FEEDBACK_ANSWERS = "beta_feedback.answers"
 V3_VERSION = 3
 V4_VERSION = 4

@@ -2,12 +2,14 @@ import logging
 import re
 from datetime import date, datetime, timedelta, timezone
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.models.acquisition import AcquisitionDaily
+from app.models.alias import Alias
+from app.models.key import Key
 
 CHANNELS = {
     "x", "reddit", "tiktok", "linkedin", "youtube", "instagram", "facebook", "mastodon", "bluesky", "discord", "telegram",
@@ -50,6 +52,26 @@ def record_safely(db: Session, event: str, raw_channel: str | None) -> None:
         log.warning("Compteur d'acquisition indisponible")
 
 
+def journey(db: Session, since: date) -> dict[str, int]:
+    recent = (Key.is_admin.is_(False), Key.created_at >= datetime(since.year, since.month, since.day))
+
+    def keys(*conditions) -> int:
+        return db.query(func.count(Key.id)).filter(*recent, *conditions).scalar()
+
+    def aliases(*conditions):
+        return db.query(Alias.id).filter(Alias.key_id == Key.id, *conditions).exists()
+
+    return {
+        "accounts": keys(),
+        "payment_opened": keys(Key.stripe_customer_id.isnot(None)),
+        "trialing": keys(Key.subscription_status == "trialing"),
+        "active": keys(Key.subscription_status == "active"),
+        "ended": keys(Key.subscription_status == "canceled"),
+        "first_alias": keys(aliases()),
+        "first_message": keys(aliases(Alias.forwarded_count > 0)),
+    }
+
+
 def summary(db: Session, days: int) -> dict:
     since = today() - timedelta(days=max(1, min(days, 400)) - 1)
     rows = db.execute(
@@ -62,5 +84,6 @@ def summary(db: Session, days: int) -> dict:
         "since": since.isoformat(),
         "until": today().isoformat(),
         "totals": totals,
+        "journey": journey(db, since),
         "daily": [{"day": r.day.isoformat(), "channel": r.channel, "event": r.event, "count": r.count} for r in rows],
     }

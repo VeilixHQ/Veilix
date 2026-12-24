@@ -29,10 +29,11 @@ def _purges() -> tuple:
 
 
 def _tasks(db) -> tuple:
-    from app.services import beta_service, digest_service, domain_service
+    from app.services import beta_service, digest_service, domain_service, interest_service
 
     return (
         (None, "des tâches bêta", lambda: beta_service.tick(db)),
+        ("interest_messages", "des messages « pas encore décidé »", lambda: interest_service.send_due(db)),
         ("digests", "des rapports hebdomadaires", lambda: digest_service.send_due(db)),
         ("domains", "de la revérification des domaines", lambda: domain_service.reverify_domains(db)),
         *_purges(),
