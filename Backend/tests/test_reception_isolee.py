@@ -114,6 +114,27 @@ def test_message_qui_bloque_arrete(port, monkeypatch, suite, arrete):
     delivery_timing.reset()
 
 
+def test_api_figee_ne_tue_pas_une_reception_saine(port, monkeypatch):
+    monkeypatch.setattr(reception_service, "STUCK_SECONDS", 0.6)
+    _faux(monkeypatch, f"import time; {BONJOUR} print('debut 1', flush=True)\nwhile True: print('vivant', flush=True); time.sleep(0.05)")
+
+    async def scenario():
+        reception = reception_service.Reception()
+        await reception.start()
+        premier = reception._process
+        try:
+            await asyncio.sleep(0.2)
+            time.sleep(1.5)
+            await asyncio.sleep(0.2)
+            apres_le_gel = premier.returncode
+            await asyncio.sleep(1.5)
+            return apres_le_gel, premier.returncode
+        finally:
+            await reception.stop()
+
+    assert asyncio.run(scenario()) == (None, -signal.SIGKILL)
+
+
 def test_lignes_illisibles_ne_coupent_pas_la_surveillance(port, monkeypatch):
     _faux(monkeypatch, f"{BONJOUR} print('mesure x y', flush=True); input()")
     lances = []

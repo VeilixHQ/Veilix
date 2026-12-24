@@ -151,7 +151,7 @@ def emails(monkeypatch):
         envoyes.append({**data, "_files": list(files or []), "_signer": signer})
         envoi_reel(data, files, signer)
 
-    monkeypatch.setattr(stalwart_service.smtplib, "SMTP", FauxStalwart().connexion)
+    monkeypatch.setattr(stalwart_service.bounded_smtp, "Client", FauxStalwart().connexion)
     monkeypatch.setattr(stalwart_service, "send_message", capturer)
     return envoyes
 
@@ -249,7 +249,7 @@ def envois(monkeypatch):
     from tests.outils_email import FauxEnvois
 
     faux = FauxEnvois()
-    monkeypatch.setattr(stalwart_service.smtplib, "SMTP", faux.connexion)
+    monkeypatch.setattr(stalwart_service.bounded_smtp, "Client", faux.connexion)
     return faux
 
 

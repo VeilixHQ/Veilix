@@ -52,7 +52,7 @@ class FauxStalwart:
     identifiants: list[tuple[str, str]] = field(default_factory=list)
     extensions: set = field(default_factory=lambda: {"dsn"})
 
-    def connexion(self, hote, port, timeout=None, local_hostname=None):
+    def connexion(self, hote, port, *_):
         self.connexions.append((hote, port))
         return _Session(self)
 

@@ -12,17 +12,22 @@ from datetime import datetime, timezone
 from email import message_from_bytes, policy
 from email.message import Message
 from email.utils import parseaddr
+from itertools import islice
 
 import idna
 
-from app.core import config, delivery_timing, rate_limit
+from app.core import bounded_smtp, config, delivery_timing, rate_limit, supervision
 from app.services import dkim_service, mime_service, relay_service, sender_auth
 
 logger = logging.getLogger("veilix.stalwart")
 
 SMTP_TIMEOUT_SECONDS = 60
-SMTP_OPENING_SECONDS = 90
+SMTP_SENDING_SECONDS = 120
+SMTP_REPLY_SECONDS = 60
+SMTP_LATEST_SECONDS = 160
 CLAIMED_HEAD_BYTES = 64 * 1024
+CLAIMED_FROM_BYTES = 2048
+CLAIMED_FROM = re.compile(rb"(?i)(?<![^\r\n])from[ \t]*+:([^\r\n]*+(?:(?:\r\n|[\r\n])[ \t][^\r\n]*+)*+)")
 END_OF_HEAD = re.compile(rb"\r?\n\r?\n")
 SMTP_LOCAL_HOSTNAME = "veilix-api"
 VERP_TAG_LENGTH = 24
@@ -213,9 +218,11 @@ def _deliver(envelope_sender: str, recipient: str, raw: bytes, notify: bool = Fa
 
 
 def _transmit(envelope_sender: str, recipient: str, raw: bytes, notify: bool) -> None:
-    started = time.monotonic()
+    seconds = min(SMTP_SENDING_SECONDS, SMTP_LATEST_SECONDS - supervision.elapsed())
+    if seconds <= 0:
+        raise SendError("temps de traitement épuisé avant l'envoi")
     try:
-        with smtplib.SMTP(config.STALWART_SMTP_HOST, config.STALWART_SMTP_PORT, timeout=SMTP_TIMEOUT_SECONDS, local_hostname=SMTP_LOCAL_HOSTNAME) as smtp:
+        with bounded_smtp.Client(config.STALWART_SMTP_HOST, config.STALWART_SMTP_PORT, SMTP_TIMEOUT_SECONDS, seconds, SMTP_REPLY_SECONDS, SMTP_LOCAL_HOSTNAME) as smtp:
             smtp.ehlo(SMTP_LOCAL_HOSTNAME)
             if config.STALWART_SMTP_USER:
                 smtp.login(config.STALWART_SMTP_USER, config.STALWART_SMTP_PASSWORD)
@@ -225,8 +232,6 @@ def _transmit(envelope_sender: str, recipient: str, raw: bytes, notify: bool) ->
                 if not smtp.has_extn("smtputf8"):
                     raise SendRejected("adresse non ASCII sans SMTPUTF8")
                 mail_options.append("SMTPUTF8")
-            if time.monotonic() - started > SMTP_OPENING_SECONDS:
-                raise SendError("Stalwart trop lent")
             smtp.sendmail(envelope_sender, [recipient], raw, mail_options=mail_options, rcpt_options=rcpt_options)
     except smtplib.SMTPRecipientsRefused as exc:
         codes = [code for code, _ in exc.recipients.values()]
@@ -572,18 +577,45 @@ def from_address(message: Message) -> str | None:
     return sender_auth.single_address(_unfold(_text(values[0])))
 
 
-def claimed_sender(raw: bytes) -> str:
-    head = raw[:CLAIMED_HEAD_BYTES]
-    end = END_OF_HEAD.search(head)
+def _claimed_from(raw: bytes, end: int) -> tuple[str, str | None]:
+    fields = [match[1] for match in islice(CLAIMED_FROM.finditer(raw, 0, end), 2)]
+    if not fields:
+        return "", None
+    if len(fields) > 1 or len(fields[0]) > CLAIMED_FROM_BYTES:
+        return "", ""
+    value = _unfold(fields[0].decode("utf-8", "replace"))
+    return value, sender_auth.single_address(value)
+
+
+def outline(envelope_sender: str, recipients: list[str], raw: bytes) -> Delivery:
+    blank = END_OF_HEAD.search(raw)
+    end = blank.start() if blank else len(raw)
+    top = raw[:min(end, CLAIMED_HEAD_BYTES)]
+    from_header, claimed, headers, message = "", "", [], Message()
     try:
-        return from_address(message_from_bytes(head[:end.start()] if end else head, policy=policy.compat32)) or ""
-    except Exception:
-        return ""
+        from_header, claimed = _claimed_from(raw, end)
+        message = message_from_bytes(top, policy=policy.compat32)
+        headers = _headers(message)
+    except Exception as exc:
+        logger.warning("En-têtes d'un message abandonné illisibles : %s", type(exc).__name__)
+    return Delivery(
+        envelope_sender=_normalize(envelope_sender),
+        recipients=recipients,
+        parsed=mime_service.ParsedMessage(message=message, from_header=from_header),
+        raw=top,
+        headers=[(name.strip(), _unfold(value)) for name, value in headers],
+        verdicts=trusted_verdicts(headers),
+        from_address=claimed,
+    )
+
+
+def _headers(message: Message) -> list[tuple[str, str]]:
+    return [(_text(name), _text(value)) for name, value in message.raw_items()]
 
 
 def parse_delivery(envelope_sender: str, recipients: list[str], raw: bytes) -> Delivery:
     parsed = mime_service.parse_message(raw)
-    headers = [(_text(name), _text(value)) for name, value in parsed.message.raw_items()]
+    headers = _headers(parsed.message)
     return Delivery(
         envelope_sender=_normalize(envelope_sender),
         recipients=[address for address in (_normalize(item) for item in recipients) if address],
