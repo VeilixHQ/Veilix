@@ -8,7 +8,7 @@ from app.models.billing_notice import BillingNotice
 from app.models.key import Key
 from app.services import beta_service, billing_service, billing_watch_service, contract_service
 from tests.conftest import entetes
-from tests.outils_paiement import PRIX, abonner, changer_statut, compte_de, inscrire_sans_code, rendre_admin
+from tests.outils_paiement import PRIX, RETOUR_BETA, abonner, changer_statut, compte_de, inscrire_sans_code, rendre_admin
 
 DECLARATION = {"name": "Camille Martin", "email": "camille@example.com"}
 JOUR = 86400
@@ -51,6 +51,30 @@ def test_un_second_remboursement_automatique_est_verifie_meme_avec_un_autre_comp
     assert corps["status"] == "received" and len(stripe.remboursements) == 1
     assert stripe.abonnements["sub_2"]["status"] == "canceled"
     assert "déjà été demandée par ce client" in next(e["text"] for e in emails if e["subject"] == "Rétractation à traiter")
+
+
+@pytest.mark.parametrize("premiere_adresse, seconde_adresse", [
+    ("camille.martin@gmail.com", "camillemartin+2@gmail.com"),
+    ("camillemartin@gmail.com", "Camille.Martin@googlemail.com"),
+    ("camille+a@fastmail.com", "camille@fastmail.com"),
+])
+def test_une_variante_de_la_meme_boite_est_reconnue(client, db, stripe, premiere_adresse, seconde_adresse):
+    premiere, _, ancien = client_abonne(client, db, stripe, "sub_1")
+    stripe.adresses[ancien] = premiere_adresse
+    assert se_retracter(client, premiere)["status"] == "done"
+    seconde, _, nouveau = client_abonne(client, db, stripe, "sub_2")
+    stripe.adresses[nouveau] = seconde_adresse
+    assert se_retracter(client, seconde)["status"] == "received" and len(stripe.remboursements) == 1
+    assert "camille" not in str(stripe.abonnements["sub_1"]["metadata"]).lower()
+
+
+def test_une_reprise_de_la_meme_retractation_ne_compte_pas_deux_fois(client, db, stripe):
+    cle, _, client_stripe = client_abonne(client, db, stripe, "sub_1")
+    stripe.adresses[client_stripe] = "camille@gmail.com"
+    stripe.pannes.add("POST refunds")
+    assert se_retracter(client, cle)["status"] == "received"
+    stripe.pannes.clear()
+    assert billing_service.withdrawn_before(client_stripe, "sub_1") is False
 
 
 def test_deux_clients_sans_rapport_sont_rembourses_chacun(client, db, stripe):
@@ -128,6 +152,61 @@ def test_une_panne_de_stripe_arrete_la_relecture_puis_elle_reprend(client, db, s
     assert billing_watch_service.reconcile(db, maintenant()) == 2
 
 
+@pytest.mark.parametrize("erreur", [500, 400])
+def test_un_abonnement_en_erreur_durable_ne_bloque_pas_les_suivants(client, db, stripe, erreur):
+    comptes = [client_abonne(client, db, stripe, f"sub_{numero}") for numero in (1, 2)]
+    for _, identifiant, _ in comptes:
+        vieillir(db, identifiant, billing_period_end=maintenant() - timedelta(hours=3))
+    stripe.codes["GET subscriptions/sub_1"] = erreur
+    assert billing_watch_service.reconcile(db, maintenant()) == 1
+    assert compte_de(db, comptes[1][0]).billing_period_end > maintenant()
+    assert compte_de(db, comptes[0][0]).status == "active"
+
+
+def test_une_reponse_inattendue_ne_bloque_pas_les_suivants(client, db, stripe, monkeypatch):
+    comptes = [client_abonne(client, db, stripe, f"sub_{numero}") for numero in (1, 2)]
+    for _, identifiant, _ in comptes:
+        vieillir(db, identifiant, billing_period_end=maintenant() - timedelta(hours=3))
+    stripe.abonnements["sub_1"]["cancel_at"] = "illisible"
+    assert billing_watch_service.reconcile(db, maintenant()) == 1
+    assert compte_de(db, comptes[1][0]).billing_period_end > maintenant()
+
+
+def test_stripe_encombre_arrete_la_relecture_sans_reporter_les_comptes(client, db, stripe):
+    for numero in (1, 2):
+        _, identifiant, _ = client_abonne(client, db, stripe, f"sub_{numero}")
+        vieillir(db, identifiant, billing_period_end=maintenant() - timedelta(hours=3))
+    stripe.appels.clear()
+    stripe.encombres.add("GET subscriptions")
+    assert billing_watch_service.reconcile(db, maintenant()) == 0 and len(stripe.appels) == 1
+    stripe.encombres.clear()
+    assert billing_watch_service.reconcile(db, maintenant()) == 2
+
+
+@pytest.mark.parametrize("erreur", [401, 500, 503])
+def test_une_panne_generale_ne_reporte_aucune_relecture(client, db, stripe, erreur):
+    for numero in (1, 2):
+        _, identifiant, _ = client_abonne(client, db, stripe, f"sub_{numero}")
+        vieillir(db, identifiant, billing_period_end=maintenant() - timedelta(hours=3))
+    stripe.codes["GET subscriptions/"] = erreur
+    assert billing_watch_service.reconcile(db, maintenant()) == 0
+    stripe.codes.clear()
+    assert billing_watch_service.reconcile(db, maintenant()) == 2
+
+
+def test_un_abonnement_deja_relu_attend_six_heures(client, db, stripe):
+    from sqlalchemy import text
+
+    _, identifiant, _ = client_abonne(client, db, stripe, "sub_1")
+    vieillir(db, identifiant, billing_period_end=maintenant() - timedelta(hours=3))
+    assert billing_watch_service.reconcile(db, maintenant()) == 1
+    for heures, relus in ((5, 0), (7, 1)):
+        vieillir(db, identifiant, billing_period_end=maintenant() - timedelta(hours=3))
+        db.execute(text("UPDATE rate_limits SET window_start = now() - make_interval(hours => :heures) WHERE bucket LIKE 'billing-check:%'"), {"heures": heures})
+        db.commit()
+        assert billing_watch_service.reconcile(db, maintenant()) == relus
+
+
 def test_un_abonnement_introuvable_alerte_sans_couper_ni_bloquer_les_autres(client, db, stripe, emails):
     premier, identifiant, _ = client_abonne(client, db, stripe, "sub_1")
     second, autre, _ = client_abonne(client, db, stripe, "sub_2")
@@ -178,6 +257,28 @@ def test_les_autres_remboursements_n_alertent_pas(client, db, stripe, emails, ca
     assert surveiller(db) == 0 and emails == []
 
 
+@pytest.mark.parametrize("erreur", [500, 400])
+def test_un_paiement_en_erreur_n_empeche_pas_de_signaler_les_suivants(client, db, stripe, emails, erreur):
+    for numero in (1, 2):
+        client_abonne(client, db, stripe, f"sub_{numero}")
+        rembourser(stripe, intention=f"pi_auto_sub_{numero}")
+    stripe.codes["GET invoices/in_auto_sub_1"] = erreur
+    emails.clear()
+    assert surveiller(db) == 1
+    assert len(emails) == 1 and "sub_2" in emails[0]["text"]
+    stripe.codes.clear()
+    assert surveiller(db) == 1
+
+
+def test_une_panne_de_stripe_fait_reprendre_le_controle_des_remboursements_au_passage_suivant(client, db, stripe):
+    client_abonne(client, db, stripe, "sub_1")
+    rembourser(stripe)
+    stripe.pannes.add("GET invoice_payments")
+    assert billing_watch_service.alert_refunds(db, maintenant()) == 0
+    stripe.pannes.clear()
+    assert billing_watch_service.alert_refunds(db, maintenant()) == 1
+
+
 def test_les_remboursements_ne_sont_relus_qu_une_fois_par_heure(client, db, stripe):
     client_abonne(client, db, stripe, "sub_1")
     billing_watch_service.alert_refunds(db, maintenant())
@@ -220,6 +321,49 @@ def test_les_e_mails_de_contrat_sont_limites_par_jour_puis_reprennent(client, db
     db.commit()
     contract_service.send_notices(db, maintenant() + timedelta(hours=2))
     assert len(emails) == 1 and "résiliation" in emails[0]["subject"]
+
+
+def pack_a_renouveler(client, db, stripe, jours):
+    cle, identifiant, client_stripe = client_abonne(client, db, stripe, "sub_1", offre="pack")
+    stripe.abonnements["sub_1"]["items"]["data"][0]["current_period_end"] = int(time.time()) + jours * JOUR
+    changer_statut(client, stripe, "sub_1", identifiant, client_stripe, "active")
+    return identifiant, client_stripe
+
+
+def test_des_allers_retours_entre_offres_ne_multiplient_pas_les_rappels(client, db, stripe, emails):
+    identifiant, client_stripe = pack_a_renouveler(client, db, stripe, jours=60)
+    emails.clear()
+    for tour in range(8):
+        stripe.abonnements["sub_1"]["items"]["data"][0]["price"] = {"id": PRIX["pack" if tour % 2 else "pro_annuel"]}
+        changer_statut(client, stripe, "sub_1", identifiant, client_stripe, "active")
+        contract_service.note_renewals(db, maintenant())
+        contract_service.send_notices(db, maintenant())
+    assert len(emails) == contract_service.DAILY_NOTICES
+
+
+def test_les_derniers_jours_du_rappel_restent_limites(client, db, stripe, emails):
+    identifiant, client_stripe = pack_a_renouveler(client, db, stripe, jours=60)
+    emails.clear()
+    proche = maintenant() + timedelta(days=27, hours=6)
+    for tour in range(20):
+        stripe.abonnements["sub_1"]["items"]["data"][0]["price"] = {"id": PRIX["pack" if tour % 2 else "pro_annuel"]}
+        changer_statut(client, stripe, "sub_1", identifiant, client_stripe, "active")
+        contract_service.note_renewals(db, proche)
+        contract_service.send_notices(db, proche)
+    assert len(emails) == contract_service.URGENT_NOTICES
+
+
+@pytest.mark.parametrize("jours, envoye", [(60, False), (34, False), (32, True)])
+def test_un_rappel_retarde_part_toujours_avant_la_date_legale(client, db, stripe, emails, jours, envoye):
+    from app.core import rate_limit
+
+    identifiant, _ = pack_a_renouveler(client, db, stripe, jours=60)
+    contract_service.note_renewals(db, maintenant())
+    for _ in range(contract_service.DAILY_NOTICES):
+        rate_limit.record("contract-notice", str(identifiant), JOUR)
+    emails.clear()
+    contract_service.send_notices(db, maintenant() + timedelta(days=60 - jours, hours=-1))
+    assert [e["subject"] for e in emails] == ["Votre abonnement Veilix se renouvelle bientôt"] * envoye
 
 
 def test_la_limite_d_un_compte_ne_touche_pas_les_autres(client, db, stripe, emails):
@@ -291,6 +435,74 @@ def test_une_panne_pendant_la_reactivation_ne_laisse_pas_un_compte_gratuit(clien
     assert compte_de(db, cle).status == "suspended"
 
 
+@pytest.fixture
+def testeur_suspendu(client, db, stripe):
+    from tests.conftest import inscrire
+
+    cle = inscrire(client)
+    identifiant, _ = abonner(client, db, stripe, cle, "sub_1")
+    suspendre(db, identifiant, raison="feedback")
+    billing_watch_service.pause_suspended(db, maintenant())
+    assert stripe.abonnements["sub_1"]["pause_collection"] == {"behavior": "void"}
+    return cle, identifiant
+
+
+def rendre_un_avis(client, cle):
+    return client.post("/beta/feedback", headers=entetes(cle), json=RETOUR_BETA)
+
+
+def test_un_avis_rendu_reprend_les_prelevements(client, db, stripe, testeur_suspendu):
+    cle, _ = testeur_suspendu
+    assert rendre_un_avis(client, cle).status_code == 200
+    assert compte_de(db, cle).status == "active" and stripe.abonnements["sub_1"]["pause_collection"] is None
+
+
+def test_une_reprise_ratee_apres_un_avis_est_rattrapee(client, db, stripe, testeur_suspendu):
+    cle, _ = testeur_suspendu
+    stripe.pannes.add("POST subscriptions")
+    assert rendre_un_avis(client, cle).status_code == 200
+    stripe.pannes.clear()
+    assert compte_de(db, cle).status == "active" and stripe.abonnements["sub_1"]["pause_collection"] == {"behavior": "void"}
+    assert billing_watch_service.resume_active(db, maintenant()) == 1
+    assert stripe.abonnements["sub_1"]["pause_collection"] is None
+    stripe.appels.clear()
+    assert billing_watch_service.resume_active(db, maintenant()) == 0 and stripe.appels == []
+
+
+def test_le_rattrapage_ne_touche_pas_un_compte_encore_suspendu(client, db, stripe, testeur_suspendu):
+    assert billing_watch_service.resume_active(db, maintenant()) == 0
+    assert stripe.abonnements["sub_1"]["pause_collection"] == {"behavior": "void"}
+
+
+def test_une_reprise_en_erreur_ne_bloque_pas_les_autres(client, db, stripe):
+    for numero in (1, 2):
+        _, identifiant, _ = client_abonne(client, db, stripe, f"sub_{numero}")
+        suspendre(db, identifiant)
+        billing_watch_service.pause_suspended(db, maintenant())
+        vieillir(db, identifiant, status="active", suspension_reason=None)
+    stripe.codes["POST subscriptions/sub_1"] = 500
+    assert billing_watch_service.resume_active(db, maintenant()) == 1
+    assert stripe.abonnements["sub_2"]["pause_collection"] is None
+
+
+def test_les_anciens_abonnements_resilies_ne_cachent_pas_une_reprise(client, db, stripe):
+    marque = {billing_service.SUSPENSION_MARK: "1"}
+    for numero in range(100):
+        stripe.abonnement(f"sub_ancien_{numero}", "cus_ancien", PRIX["pro_mensuel"], statut="canceled")["metadata"] = marque
+    client_abonne(client, db, stripe, "sub_1")
+    stripe.abonnements["sub_1"].update(metadata=dict(marque), pause_collection={"behavior": "void"})
+    assert billing_watch_service.resume_active(db, maintenant()) == 1
+
+
+def test_une_recherche_en_panne_est_refaite_au_passage_suivant(client, db, stripe, testeur_suspendu):
+    _, identifiant = testeur_suspendu
+    vieillir(db, identifiant, status="active", suspension_reason=None)
+    stripe.pannes.add("GET subscriptions")
+    assert billing_watch_service.resume_active(db, maintenant()) == 0
+    stripe.pannes.clear()
+    assert billing_watch_service.resume_active(db, maintenant()) == 1
+
+
 def test_un_compte_suspendu_de_nouveau_est_remis_en_pause(client, db, stripe, admin):
     _, identifiant, _ = client_abonne(client, db, stripe, "sub_1")
     for _ in range(2):
@@ -341,7 +553,7 @@ def test_un_compte_suspendu_recoit_son_rappel_qui_dit_que_rien_n_est_preleve(cli
 
 def test_les_controles_font_partie_des_taches_planifiees(client, db, stripe):
     rapport = beta_service.tick(db)
-    assert {"subscriptions_checked", "refunds_flagged", "collections_paused"} <= rapport.keys()
+    assert {"subscriptions_checked", "refunds_flagged", "collections_paused", "collections_resumed"} <= rapport.keys()
 
 
 def test_rien_n_est_controle_quand_le_paiement_est_ferme(client, db, stripe, monkeypatch):
@@ -349,7 +561,7 @@ def test_rien_n_est_controle_quand_le_paiement_est_ferme(client, db, stripe, mon
     vieillir(db, identifiant, billing_period_end=maintenant() - timedelta(hours=3))
     monkeypatch.setattr(config, "STRIPE_SECRET_KEY", "")
     stripe.appels.clear()
-    assert billing_watch_service.reconcile(db, maintenant()) == billing_watch_service.alert_refunds(db, maintenant()) == billing_watch_service.pause_suspended(db, maintenant()) == 0
+    assert billing_watch_service.reconcile(db, maintenant()) == billing_watch_service.alert_refunds(db, maintenant()) == billing_watch_service.pause_suspended(db, maintenant()) == billing_watch_service.resume_active(db, maintenant()) == 0
     assert stripe.appels == []
 
 

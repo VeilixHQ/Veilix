@@ -30,8 +30,10 @@ LONGEST_RETRY = timedelta(days=1)
 MAX_ATTEMPTS = 60
 MAX_CONSECUTIVE_FAILURES = 3
 DAILY_NOTICES = 3
+URGENT_NOTICES = 2 * DAILY_NOTICES
 DAY_SECONDS = 24 * 3600
 LIMITED_RETRY = timedelta(hours=1)
+LAST_DELAY = timedelta(days=1)
 ENDED_EARLY = timedelta(hours=1)
 REMIND_FROM = timedelta(days=75)
 REMIND_UNTIL = timedelta(days=32)
@@ -145,6 +147,11 @@ def _ending(notice: BillingNotice) -> datetime:
     return datetime.strptime(notice.reference.partition(":")[2], billing_service.ENDING_FORMAT)
 
 
+def _must_wait(notice: BillingNotice, key: Key, details: ContractDetails, now: datetime) -> bool:
+    urgent = notice.kind == RENEWAL and details.period_end - now < REMIND_UNTIL + LAST_DELAY
+    return rate_limit.count("contract-notice", str(key.id), DAY_SECONDS) >= (URGENT_NOTICES if urgent else DAILY_NOTICES)
+
+
 def _send(db: Session, notice: BillingNotice, key: Key, now: datetime) -> str:
     subscription = billing_service.subscription(notice.reference.partition(":")[0])
     if subscription is None or not _current(notice, key, subscription):
@@ -152,7 +159,7 @@ def _send(db: Session, notice: BillingNotice, key: Key, now: datetime) -> str:
     details = _details(key, notice.kind, subscription, now)
     if details is None:
         return WAITING
-    if notice.kind != RENEWAL and rate_limit.count("contract-notice", str(key.id), DAY_SECONDS) >= DAILY_NOTICES:
+    if _must_wait(notice, key, details, now):
         return LIMITED
     address = _recipient(db, key)
     if address is None:
@@ -215,15 +222,15 @@ def send_notices(db: Session, now: datetime | None = None) -> int:
         key = db.get(Key, notice.key_id) if notice else None
         if key is None:
             continue
-        kind, account, attempts = notice.kind, key.id, notice.attempts
+        kind, account, attempts, subscription_id = notice.kind, key.id, notice.attempts, notice.reference.partition(":")[0]
         outcome = _attempt(db, notice, key, now)
         row = db.query(BillingNotice).filter(BillingNotice.id == notice_id)
         if outcome == OUTDATED:
-            row.delete(synchronize_session=False)
+            if row.delete(synchronize_session=False) and kind == CANCELLATION:
+                billing_service.note_resumed(db, account, subscription_id)
         elif outcome == SENT:
             row.update({"sent_at": now}, synchronize_session=False)
-            if kind != RENEWAL:
-                rate_limit.record("contract-notice", str(account), DAY_SECONDS)
+            rate_limit.record("contract-notice", str(account), DAY_SECONDS)
         elif outcome == LIMITED:
             row.update({"retry_at": now + LIMITED_RETRY}, synchronize_session=False)
         else:

@@ -516,6 +516,26 @@ def test_un_avis_efface_pendant_son_envoi_ne_bloque_pas_les_suivants(client, db,
     assert contract_service.send_notices(db, maintenant()) == 2
 
 
+def test_un_compte_supprime_pendant_l_envoi_ne_laisse_pas_de_trace(client, db, lance, stripe, emails, monkeypatch):
+    from app.db.session import SessionLocal
+    from app.models.key import Key
+
+    cle, identifiant, _ = client_abonne(client, db, stripe)
+    db.query(BillingNotice).delete()
+    db.add(BillingNotice(key_id=identifiant, kind="cancellation", reference="sub_1:2027-01-01T00:00", created_at=maintenant()))
+    db.commit()
+
+    def disparaitre(*_):
+        db.rollback()
+        with SessionLocal() as autre:
+            autre.query(Key).filter(Key.id == identifiant).delete()
+            autre.commit()
+        return contract_service.OUTDATED
+
+    monkeypatch.setattr(contract_service, "_attempt", disparaitre)
+    assert contract_service.send_notices(db) == 0
+
+
 def test_un_abonnement_impaye_garde_l_acces_direct_a_la_resiliation(client, db, lance, stripe):
     from tests.conftest import entetes
 

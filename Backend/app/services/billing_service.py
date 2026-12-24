@@ -20,11 +20,13 @@ from sqlalchemy.orm import Session
 
 from app import plans
 from app.core import config, rate_limit
+from app.core.encryption import hash_email
 from app.core.envelope import contact_of
 from app.models.access_code import AccessCode
 from app.models.billing_notice import BillingNotice
 from app.models.key import Key
 from app.services import email_service, pack_service
+from app.services.beta_service import mailbox
 
 logger = logging.getLogger("veilix.billing")
 
@@ -44,12 +46,14 @@ DISPUTE_EVENTS = ("charge.dispute.funds_withdrawn",)
 REFUND_EVENTS = ("refund.failed",)
 WITHDRAWAL_MARK = "veilix_retractation"
 HANDED_TO_SUPPORT = "support"
+MAILBOX_MARK = "veilix_boite"
 PACK_UNTIL_MARK = "veilix_pack_until"
 SUSPENSION_MARK = "veilix_suspension"
 RELATED_CUSTOMERS_MAX = 20
 CONTRACT_NOTICE = "contract"
 CANCELLATION_NOTICE = "cancellation"
 RENEWAL_NOTICE = "renewal"
+RESUMED_NOTICE = "resumed"
 NO_COPY_YET = ":offert"
 CARD_REQUEST_RETRIES = timedelta(days=7)
 FINAL_STATUSES = (400, 402, 403, 404)
@@ -72,11 +76,17 @@ BUSY = "Trop de demandes en même temps. Réessayez dans un instant."
 UNAVAILABLE = "Paiement indisponible pour le moment. Réessayez plus tard."
 
 
+class StripeUnreachable(HTTPException):
+    def __init__(self):
+        super().__init__(status_code=502, detail=UNAVAILABLE)
+
+
 class StripeRefused(HTTPException):
     def __init__(self, code: str | None, status: int):
         super().__init__(status_code=502, detail=UNAVAILABLE)
         self.code = code
         self.temporary = status not in FINAL_STATUSES
+        self.overloaded = status == 429
 
 
 @dataclass(frozen=True)
@@ -184,7 +194,7 @@ def _request(method: str, path: str, data: dict | None = None, idempotency: str 
         )
     except httpx.HTTPError as exc:
         logger.error("Stripe injoignable : %s", type(exc).__name__)
-        raise HTTPException(status_code=502, detail=UNAVAILABLE)
+        raise StripeUnreachable()
     if missing_ok and _missing(response):
         return None
     if response.status_code >= 400:
@@ -579,30 +589,52 @@ def customers_by_email(address: str) -> list[str]:
     return [item["id"] for item in found if str(item.get("email") or "").lower() == address.lower()]
 
 
-def _related_customers(customer: str) -> set[str]:
-    details = _request("GET", f"customers/{customer}", missing_ok=True) or {}
+def customer_email(customer: str | None) -> str:
+    details = _request("GET", f"customers/{customer}", missing_ok=True) if customer else None
+    return str((details or {}).get("email") or "")
+
+
+def _mailbox_mark(address: str) -> str:
+    return hash_email(f"retractation:{mailbox(address)}")
+
+
+def _related_customers(customer: str, address: str) -> set[str]:
     charges = _list("charges", customer=customer)
     cards = {((charge.get("payment_method_details") or {}).get("card") or {}).get("fingerprint") for charge in charges} - {None}
     found = {customer}
-    if details.get("email"):
-        found.update(customers_by_email(details["email"]))
+    if address:
+        found.update(customers_by_email(address))
     for card in cards:
         found.update(_identifier(charge.get("customer")) for charge in _list("charges/search", query=f"payment_method_details.card.fingerprint:{_quoted(card)}"))
     return found - {None}
 
 
+def _marked(name: str, value: str, condition: str = "") -> list[dict]:
+    found = _list("subscriptions/search", query=f'metadata["{name}"]:{_quoted(value)}{condition}')
+    return [item for item in found if (item.get("metadata") or {}).get(name) == value]
+
+
 def withdrawn_before(customer: str | None, subscription_id: str) -> bool:
     if not customer:
         return False
-    related = _related_customers(customer)
+    address = customer_email(customer)
+    if address and any(item["id"] != subscription_id for item in _marked(MAILBOX_MARK, _mailbox_mark(address))):
+        return True
+    related = _related_customers(customer, address)
     if len(related) > RELATED_CUSTOMERS_MAX:
         return True
     listed = (item for known in sorted(related) for item in _list("subscriptions", customer=known, status="all"))
     return any(item["id"] != subscription_id and (item.get("metadata") or {}).get(WITHDRAWAL_MARK) for item in listed)
 
 
-def mark_withdrawn(subscription_id: str, value: str = "1") -> None:
-    _request("POST", f"subscriptions/{subscription_id}", {f"metadata[{WITHDRAWAL_MARK}]": value})
+def mark_withdrawn(subscription_id: str, customer: str | None, value: str = "1") -> None:
+    try:
+        address = customer_email(customer)
+    except HTTPException:
+        logger.error("Rétractation notée sans l'adresse du client.")
+        address = ""
+    box = {f"metadata[{MAILBOX_MARK}]": _mailbox_mark(address)} if address else {}
+    _request("POST", f"subscriptions/{subscription_id}", {f"metadata[{WITHDRAWAL_MARK}]": value, **box})
 
 
 def cancel_subscription(key: Key) -> None:
@@ -913,11 +945,33 @@ def _note_contract(db: Session, key: Key, subscription: dict) -> None:
         db.add(BillingNotice(key_id=key.id, kind=CONTRACT_NOTICE, reference=reference, created_at=_now()))
 
 
+def note_resumed(db: Session, key_id: int, subscription_id: str) -> None:
+    db.query(BillingNotice).filter_by(key_id=key_id, kind=RESUMED_NOTICE).delete(synchronize_session=False)
+    db.add(BillingNotice(key_id=key_id, kind=RESUMED_NOTICE, reference=subscription_id, created_at=_now(), sent_at=_now()))
+
+
+def settle_resumed(db: Session, subscription_id: str) -> None:
+    for key in locked_keys(db, Key.stripe_subscription_id == subscription_id):
+        pending = db.query(BillingNotice).filter(BillingNotice.key_id == key.id, BillingNotice.kind == CANCELLATION_NOTICE, BillingNotice.reference.startswith(f"{subscription_id}:", autoescape=True))
+        if pending.delete(synchronize_session=False):
+            note_resumed(db, key.id, subscription_id)
+        db.commit()
+
+
+def changed_since(db: Session, subscription_id: str, moment: datetime) -> bool:
+    known = or_(
+        and_(BillingNotice.kind == RESUMED_NOTICE, BillingNotice.reference == subscription_id),
+        and_(BillingNotice.kind == CANCELLATION_NOTICE, BillingNotice.reference.startswith(f"{subscription_id}:", autoescape=True)),
+    )
+    return db.query(BillingNotice.id).filter(known, BillingNotice.created_at > moment).first() is not None
+
+
 def _note_cancellation(db: Session, key: Key, subscription: dict) -> None:
     cancellations = db.query(BillingNotice).filter_by(key_id=key.id, kind=CANCELLATION_NOTICE)
     reference = cancellation_reference(subscription)
     if reference is None:
-        cancellations.delete(synchronize_session=False)
+        if cancellations.delete(synchronize_session=False):
+            note_resumed(db, key.id, subscription["id"])
     elif cancellations.filter_by(reference=reference).first() is None:
         db.add(BillingNotice(key_id=key.id, kind=CANCELLATION_NOTICE, reference=reference, created_at=_now()))
 
@@ -973,11 +1027,17 @@ def align_collection(key: Key, subscription: dict) -> bool:
     return True
 
 
-def resume_collection(key: Key) -> None:
+def resume_collection(key: Key) -> bool:
     found = subscription(key.stripe_subscription_id) if key.stripe_subscription_id and configured() else None
-    if found is not None:
-        align_collection(key, found)
-        rate_limit.forget("billing-paused", str(key.id))
+    if found is None:
+        return False
+    changed = align_collection(key, found)
+    rate_limit.forget("billing-paused", str(key.id))
+    return changed
+
+
+def paused_subscriptions() -> list[str]:
+    return [item["id"] for item in _marked(SUSPENSION_MARK, "1", ' AND -status:"canceled"')]
 
 
 def _refresh_subscription(db: Session, key: Key, subscription_id: str) -> str:

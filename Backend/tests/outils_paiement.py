@@ -1,6 +1,7 @@
 import hashlib
 import hmac
 import json
+import re
 import time
 from dataclasses import dataclass, field
 from urllib.parse import parse_qs
@@ -33,6 +34,7 @@ class FauxStripe:
     pannes: set[str] = field(default_factory=set)
     refus: set[str] = field(default_factory=set)
     encombres: set[str] = field(default_factory=set)
+    codes: dict[str, int] = field(default_factory=dict)
     motif_refus: str = "charge_disputed"
     statut_remboursement: str = "succeeded"
     banque: str = "accepte"
@@ -56,6 +58,9 @@ class FauxStripe:
             raise httpx.ConnectError("panne simulée")
         if f"{method} {chemin.split('/')[0]}" in self.encombres:
             return httpx.Response(429, json={"error": {"code": "rate_limit"}})
+        code = next((code for debut, code in self.codes.items() if f"{method} {chemin}?{requete}".startswith(debut)), None)
+        if code:
+            return httpx.Response(code, json={"error": {"code": "erreur_simulee"}})
         if chemin == "customers/search":
             return self._recherche(requete, "email", self.adresses, lambda client: {"id": client, "email": self.adresses[client]})
         if chemin == "charges/search":
@@ -158,6 +163,10 @@ class FauxStripe:
             remboursement = {"id": f"re_{len(self.remboursements) + 1}", "status": self.statut_remboursement, **dict(data or {}), "created": int(time.time()), "idempotence": (headers or {}).get("Idempotency-Key")}
             self.remboursements.append(remboursement)
             return httpx.Response(200, json=remboursement)
+        if chemin == "subscriptions/search":
+            nom, valeur, exclu = re.fullmatch(r'metadata\["([^"]+)"\]:"([^"]+)"(?: AND -status:"([a-z]+)")?', filtres["query"]).groups()
+            trouves = [self.presenter_abonnement(a) for a in self.abonnements.values() if a["metadata"].get(nom) == valeur and a["status"] != exclu][:100]
+            return httpx.Response(200, json={"object": "search_result", "data": trouves, "has_more": False})
         if chemin == "subscriptions":
             trouves = [a for a in self.abonnements.values() if a["customer"] == filtres.get("customer")]
             return httpx.Response(200, json={"object": "list", "data": trouves, "has_more": False})

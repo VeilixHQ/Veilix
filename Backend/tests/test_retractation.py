@@ -4,7 +4,7 @@ from datetime import date, datetime, timedelta, timezone
 import pytest
 
 from app.core import config
-from app.services import beta_service, withdrawal_service
+from app.services import beta_service, billing_service, withdrawal_service
 from tests.conftest import entetes
 from tests.outils_paiement import PRIX, abonner, compte_de, inscrire_sans_code
 
@@ -89,6 +89,25 @@ def test_toutes_les_factures_du_contrat_sont_remboursees(client, stripe, abonne)
     corps = client.post("/billing/retractation", headers=entetes(abonne), json=DECLARATION).json()
     assert corps["refunded"] == 5700
     assert {r["payment_intent"] for r in stripe.remboursements} == {"pi_auto_sub_1", "pi_complement"}
+
+
+def test_une_facture_payee_pendant_la_retractation_est_aussi_rendue(client, stripe, abonne, monkeypatch):
+    resilier = billing_service._cancel
+
+    def payer_puis_resilier(abonnement):
+        stripe.facture_payee(abonnement, montant=3095, intention="pi_tardif")
+        resilier(abonnement)
+
+    monkeypatch.setattr(billing_service, "_cancel", payer_puis_resilier)
+    corps = client.post("/billing/retractation", headers=entetes(abonne), json=DECLARATION).json()
+    assert (corps["status"], corps["refunded"]) == ("done", 4800 + 3095)
+    assert "pi_tardif" in [r["payment_intent"] for r in stripe.remboursements]
+
+
+def test_une_adresse_illisible_n_empeche_pas_de_noter_la_transmission_au_support(client, stripe, abonne):
+    stripe.pannes.add("GET customers")
+    assert client.post("/billing/retractation", headers=entetes(abonne), json=DECLARATION).json()["status"] == "received"
+    assert stripe.abonnements["sub_1"]["metadata"] == {billing_service.WITHDRAWAL_MARK: billing_service.HANDED_TO_SUPPORT}
 
 
 def test_une_facture_deja_remboursee_ne_l_est_pas_deux_fois(client, stripe, abonne):

@@ -18,8 +18,12 @@ ALERT_ONCE_SECONDS = 2 * 24 * HOUR_SECONDS
 BILLED_STATUSES = (*billing_service.ACCESS_STATUSES, "unpaid")
 
 
-def _refused_for_good(error: HTTPException) -> bool:
+def _refused_for_good(error: Exception) -> bool:
     return isinstance(error, billing_service.StripeRefused) and not error.temporary
+
+
+def _stripe_down(error: Exception) -> bool:
+    return isinstance(error, billing_service.StripeUnreachable) or (isinstance(error, billing_service.StripeRefused) and error.overloaded)
 
 
 def _alert_once(scope: str, reference: str, send) -> bool:
@@ -46,12 +50,18 @@ def reconcile(db: Session, now: datetime) -> int:
             continue
         try:
             billing_service._refresh_subscription(db, key, subscription_id)
-        except HTTPException as exc:
+        except Exception as exc:
             db.rollback()
-            if not _refused_for_good(exc):
+            if _stripe_down(exc):
                 logger.error("Relecture des abonnements interrompue : à reprendre.")
                 break
-            _alert_once("billing-missing", subscription_id, lambda: email_service.send_missing_subscription_to_support(subscription_id, int(account)))
+            if isinstance(exc, billing_service.StripeRefused) and exc.temporary:
+                logger.error("Relecture d'un abonnement refusée par Stripe, compte %s : à reprendre.", account)
+                continue
+            if _refused_for_good(exc):
+                _alert_once("billing-missing", subscription_id, lambda: email_service.send_missing_subscription_to_support(subscription_id, int(account)))
+            else:
+                logger.error("Relecture d'un abonnement impossible, compte %s : %s", account, type(exc).__name__)
         else:
             checked += 1
         rate_limit.record("billing-check", account, RECHECK_SECONDS)
@@ -74,7 +84,14 @@ def alert_refunds(db: Session, now: datetime) -> int:
     for intent, refund in {item["payment_intent"]: item for item in refunds if item.get("payment_intent") and item.get("status") not in billing_service.FAILED_REFUNDS}.items():
         if rate_limit.count("refund-flagged", intent, ALERT_ONCE_SECONDS):
             continue
-        found = _still_active(refund)
+        try:
+            found = _still_active(refund)
+        except Exception as exc:
+            if _stripe_down(exc):
+                logger.error("Contrôle des remboursements interrompu : à reprendre.")
+                return flagged
+            logger.error("Contrôle d'un remboursement impossible, paiement %s : %s", intent, type(exc).__name__)
+            continue
         if found:
             invoice, subscription = found
             flagged += _alert_once("refund-flagged", intent, lambda: email_service.send_refunded_subscription_to_support(subscription["id"], invoice["id"], int(invoice["amount_paid"]), invoice.get("currency") or "eur"))
@@ -97,3 +114,23 @@ def pause_suspended(db: Session, now: datetime) -> int:
                 logger.error("Prélèvements d'un compte suspendu non arrêtés, compte %d : à reprendre.", key.id)
         db.commit()
     return paused
+
+
+def resume_active(db: Session, now: datetime) -> int:
+    if not billing_service.configured() or rate_limit.count("collection-watch", "all", HOUR_SECONDS):
+        return 0
+    try:
+        paused = billing_service.paused_subscriptions()
+    except HTTPException:
+        logger.error("Recherche des prélèvements à reprendre impossible : à refaire.")
+        return 0
+    resumed = 0
+    for subscription_id in paused:
+        for key in billing_service.locked_keys(db, Key.status != "suspended", Key.stripe_subscription_id == subscription_id):
+            try:
+                resumed += billing_service.resume_collection(key)
+            except HTTPException:
+                logger.error("Prélèvements non repris, compte %d : à reprendre.", key.id)
+            db.commit()
+    rate_limit.record("collection-watch", "all", HOUR_SECONDS)
+    return resumed

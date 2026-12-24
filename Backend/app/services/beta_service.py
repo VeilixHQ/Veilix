@@ -61,6 +61,11 @@ def seat_identity(address: str) -> str:
     return f"{local}@{domain}"
 
 
+def mailbox(address: str) -> str:
+    local, _, domain = seat_identity(address).rpartition("@")
+    return f"{local.split('+', 1)[0]}@{domain}"
+
+
 def address_of(db: Session, record, purpose: str = BETA_SIGNUP_EMAIL) -> str:
     def belongs(address: str) -> bool:
         return record.email_hmac in (hash_email(seat_identity(address)), hash_email(address))
@@ -621,6 +626,7 @@ def _steps(db: Session, now: datetime) -> tuple:
         ("payment_requested", lambda: billing_service.require_payment_after_launch(db, now)),
         ("subscriptions_checked", lambda: billing_watch_service.reconcile(db, now)),
         ("collections_paused", lambda: billing_watch_service.pause_suspended(db, now)),
+        ("collections_resumed", lambda: billing_watch_service.resume_active(db, now)),
         ("refunds_flagged", lambda: billing_watch_service.alert_refunds(db, now)),
         ("past_due_expired", lambda: billing_service.expire_past_due(db, now)),
         ("pack_seats_released", lambda: billing_service.release_unpaid_pack_seats(db, now)),
