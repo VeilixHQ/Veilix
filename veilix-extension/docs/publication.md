@@ -42,7 +42,7 @@ Le paquet est assemblé par esbuild : Mozilla demande donc les sources et doit r
 
 > Donnez une adresse différente à chaque site, sans quitter le formulaire.
 >
-> Une icône apparaît dans les champs e-mail. Un clic propose l'alias déjà utilisé sur ce site, ou en crée un nouveau et l'insère. Rien n'est envoyé à votre place.
+> Cliquez dans un champ e-mail : l'extension propose l'alias déjà utilisé sur ce site, ou d'en créer un nouveau. Un clic l'insère. Rien n'est envoyé à votre place.
 >
 > Depuis la barre d'outils : recherchez vos alias, copiez-les, désactivez-les ou associez-les à un site.
 >
@@ -56,7 +56,7 @@ Le paquet est assemblé par esbuild : Mozilla demande donc les sources et doit r
 
 > Give each site a different address without leaving the form.
 >
-> An icon appears in email fields. One click offers the alias already used on that site, or creates a new one and inserts it. Nothing is submitted for you.
+> Click an email field: the extension suggests the alias already used on that site, or offers to create a new one. One click inserts it. Nothing is submitted for you.
 >
 > From the toolbar: search your aliases, copy them, disable them or link them to a site.
 >
@@ -70,7 +70,7 @@ Créer un compte réservé à cet usage, avec une offre active et une boîte con
 
 > 1. Open https://veilix.fr/access and restore the account with this 12-word recovery phrase: (phrase).
 > 2. Install the extension. The page https://veilix.fr/extension/connexion opens: click “Connecter l’extension”.
-> 3. Open any page with an email field, for example a sign-up form. Click the Veilix icon in the field, then “Create an alias”: the address is inserted, nothing is submitted.
+> 3. Open any page with an email field, for example a sign-up form. Click the email field, then “Create an alias”: the address is inserted, nothing is submitted.
 > 4. Toolbar button: search, copy, disable or delete aliases.
 
 Supprimer ce compte après l'examen.

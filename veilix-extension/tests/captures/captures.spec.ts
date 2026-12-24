@@ -13,7 +13,7 @@ type Size = { width: number; height: number }
 const TEXTS = {
   fr: {
     title: 'Créer un compte', name: 'Prénom', password: 'Mot de passe', send: 'S’inscrire', shop: 'Boutique Exemple', labels: ['Banque', 'Journal du matin', 'Billets de train', 'Assurance'],
-    insert: 'Alias créé et inséré',
+    offer: 'Créer un alias',
     scenes: [
       ['Un alias dans chaque formulaire', 'Un clic crée une adresse réservée au site et l’insère dans le champ.'],
       ['Vos alias à portée de main', 'Retrouvez, copiez ou insérez la bonne adresse depuis la barre du navigateur.'],
@@ -23,7 +23,7 @@ const TEXTS = {
   },
   en: {
     title: 'Create an account', name: 'First name', password: 'Password', send: 'Sign up', shop: 'Example Shop', labels: ['Bank', 'Morning paper', 'Train tickets', 'Insurance'],
-    insert: 'Alias created and inserted',
+    offer: 'Create an alias',
     scenes: [
       ['An alias in every form', 'One click creates an address used only on that site and inserts it into the field.'],
       ['Your aliases within reach', 'Find, copy or insert the right address from the browser toolbar.'],
@@ -91,11 +91,13 @@ for (const lang of ['fr', 'en'] as const) {
     const page = await context.newPage()
     await page.setViewportSize({ width: 460, height: 560 })
     await page.goto('https://www.boutique-exemple.test/')
-    await icon(page).click()
-    await panel(page).locator('.btn--primary').click()
-    await expect(panel(page)).toContainText(t.insert)
+    await expect(icon(page)).toBeVisible()
+    await page.locator('#email').click()
+    await expect(panel(page)).toContainText(t.offer)
     const field = await shoot(context, page, { width: 460, height: 560 }, 2)
     await writeFile(join(SITE, `apercu-${lang}.png`), field)
+    await panel(page).locator('.ligne').click()
+    await expect(page.locator('#email')).toHaveValue(/@/)
 
     const view = await popup(page)
     await expect(view.locator('.liste .alias').nth(4)).toBeVisible()

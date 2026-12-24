@@ -38,6 +38,16 @@ for (const theme of ['light', 'dark'] as const) {
 
     await page.bringToFront()
     await page.reload()
+    await expect(icon(page)).toBeVisible()
+    await page.locator('#email').click()
+    await expect(panel(page).locator('.ligne')).toBeVisible()
+    await shot(page, 'proposition')
+    await panel(page).locator('.ligne').click()
+    await expect(panel(page).locator('.panneau__fait')).toBeVisible()
+    await shot(page, 'proposition-inseree')
+    await page.reload()
+    await worker.evaluate(() => chrome.storage.session.remove('snapshot'))
+    api.aliases = []
     await icon(page).click()
     await expect(panel(page).locator('.btn--primary')).toBeVisible()
     await shot(page, 'panneau-nouveau')

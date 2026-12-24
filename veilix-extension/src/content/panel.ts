@@ -26,6 +26,7 @@ export class Panel {
   private state: SiteState | null = null
   private turn = 0
   private step = 0
+  private light = false
   private insertion: Insertion | null = null
   private readonly surface = new Surface('panneau')
   private readonly body = h('div', { class: 'panneau__corps' })
@@ -38,6 +39,7 @@ export class Panel {
   constructor() {
     this.surface.root.append(this.box)
     this.box.addEventListener('pointerdown', () => { this.box.dataset.souris = '' })
+    this.box.addEventListener('mousedown', event => { if (this.light) event.preventDefault() })
     this.box.addEventListener('animationend', () => this.box.classList.remove('panneau--entre'))
     this.box.addEventListener('keydown', event => {
       delete this.box.dataset.souris
@@ -53,8 +55,17 @@ export class Panel {
     return this.field !== null
   }
 
+  get suggesting(): boolean {
+    return this.opened && this.light
+  }
+
   owns(event: Event): boolean {
     return event.composedPath().includes(this.surface.host)
+  }
+
+  enter(): void {
+    delete this.box.dataset.souris
+    ;(this.body.querySelector<HTMLElement>('[data-focus]') ?? this.box).focus({ preventScroll: true })
   }
 
   private get texts(): Texts {
@@ -72,8 +83,7 @@ export class Panel {
     this.surface.attach(parentFor(field))
     const turn = ++this.turn
     if (view === 'suggest') {
-      this.showStart(true)
-      this.place()
+      this.showSuggestion()
       return
     }
     this.show(spinner(this.texts.loading))
@@ -82,7 +92,7 @@ export class Panel {
     const direct = view === 'start' && state.iconClick === 'direct'
     const preferNew = view === 'new' || state.prefer === 'new'
     const instant = state.session === 'connected' && state.known && view !== 'existing' && !direct
-    if (instant) this.showStart(false, preferNew)
+    if (instant) this.showStart(preferNew)
     if (state.session === 'connected') {
       const step = this.step
       const fresh = await ask({ type: 'site:refresh' })
@@ -93,7 +103,7 @@ export class Panel {
     if (this.state?.session !== 'connected') return this.showConnect()
     if (view === 'existing') return this.showChoice()
     if (direct) return this.actDirectly()
-    this.showStart(false, preferNew)
+    this.showStart(preferNew)
   }
 
   update(state: SiteState): void {
@@ -116,8 +126,12 @@ export class Panel {
     this.surface.remove()
     this.body.replaceChildren()
     if (!focusField || !field.isConnected) return
+    this.refocus(field)
+  }
+
+  private refocus(field = this.field): void {
     this.returning = true
-    field.focus({ preventScroll: true })
+    field?.focus({ preventScroll: true })
     this.returning = false
   }
 
@@ -133,7 +147,13 @@ export class Panel {
   }
 
   private show(...content: (Node | null)[]): void {
+    this.render(false, content)
+  }
+
+  private render(light: boolean, content: (Node | null)[]): void {
     this.step++
+    this.light = light
+    this.box.classList.toggle('panneau--leger', light)
     const inside = this.surface.root.activeElement !== null
     if (!content.some(node => node instanceof Element && node.matches('.attente'))) this.body.style.minHeight = ''
     this.body.replaceChildren(...content.filter(node => node !== null))
@@ -143,7 +163,7 @@ export class Panel {
 
   private wait(label: string): void {
     this.body.style.minHeight = `${this.body.offsetHeight}px`
-    this.show(spinner(label))
+    this.render(this.light, [spinner(label)])
   }
 
   private row(alias: Alias, withSites = false): HTMLElement {
@@ -158,7 +178,47 @@ export class Panel {
     return h('button', { 'type': 'button', 'class': 'ligne', 'aria-label': [t.panel.use(alias.address), name, details].filter(Boolean).join(', '), 'on': { click: event => { if (event.isTrusted) void this.useExisting(alias) } } }, ...content, withSites ? null : h('span', { class: 'ligne__geste', text: t.panel.insertShort }))
   }
 
-  private showStart(suggested: boolean, preferNew = false): void {
+  private offer(name: string | HTMLElement, detail: string, label: string, gesture: string, act: () => unknown): HTMLElement {
+    return h('button', { 'type': 'button', 'class': 'ligne', 'aria-label': label, 'on': { click: event => { if (event.isTrusted && event.detail < 2) void act() } } },
+      h('span', { 'class': 'vignette', 'aria-hidden': 'true' }, mark()),
+      h('span', { class: 'ligne__texte' }, typeof name === 'string' ? h('span', { class: 'ligne__nom', text: name }) : name, h('span', { class: 'ligne__detail', text: detail })),
+      h('span', { class: 'ligne__geste', text: gesture }))
+  }
+
+  private showSuggestion(): void {
+    const { state, texts: t } = this
+    if (!state) return
+    const site = state.site ?? location.hostname
+    const usable = state.matches.filter(alias => alias.status !== 'disabled').slice(0, SUGGESTED)
+    const another = state.matches.length > 0
+    const rows = usable.map(alias => {
+      const detail = alias.status === 'pending' ? t.status.pending : alias.label ?? t.panel.usedOn(site)
+      return this.offer(address(alias.address, 'ligne__adresse'), detail, `${t.panel.use(alias.address)}, ${detail}`, t.panel.insertShort, () => this.useExisting(alias))
+    })
+    if (!rows.length || state.prefer === 'new') {
+      const name = another ? t.panel.another : t.panel.create
+      rows.unshift(this.offer(name, t.panel.reserved(site), `${name}, ${t.panel.reserved(site)}`, t.panel.createShort, () => this.create(another)))
+    }
+    rows[0]?.setAttribute('data-focus', '')
+    const more = usable.length
+      ? button({ label: t.panel.more, kind: 'ghost', act: () => this.leave(() => this.showStart()) })
+      : state.others ? button({ label: t.panel.otherAlias, kind: 'ghost', act: () => this.leave(() => this.showChoice()) }) : null
+    this.render(true, [
+      h('div', { class: 'lignes' }, ...rows),
+      h('div', { class: 'panneau__barre' }, more, button({ label: t.panel.mute, kind: 'ghost', act: () => this.mute() }), this.closer()),
+    ])
+  }
+
+  private closer(): HTMLButtonElement {
+    return button({ label: this.texts.close, kind: 'ghost', symbol: 'close', iconOnly: true, act: () => this.close(true) })
+  }
+
+  private leave(next: () => void): void {
+    this.box.focus({ preventScroll: true })
+    next()
+  }
+
+  private showStart(preferNew = false): void {
     const { state, texts: t } = this
     if (!state) return
     const site = state.site ?? location.hostname
@@ -171,7 +231,6 @@ export class Panel {
       h('p', { class: 'panneau__phrase', text: state.matches.length ? t.panel.known(site) : t.panel.none(site) }),
       rows.length ? h('div', { class: 'lignes' }, ...rows) : h('p', { class: 'panneau__aide', text: t.panel.noneHelp }),
       h('div', { class: 'actions' }, create, state.others ? button({ label: t.panel.existing, kind: 'ghost', block: true, act: () => this.showChoice() }) : null),
-      suggested ? h('div', { class: 'panneau__pied' }, button({ label: t.panel.mute, kind: 'ghost', act: () => this.mute() })) : null,
     )
   }
 
@@ -202,7 +261,7 @@ export class Panel {
     const field = h('input', { 'type': 'search', 'class': 'saisie', 'data-focus': '', 'autocomplete': 'off', 'spellcheck': 'false', 'placeholder': t.panel.search, 'aria-label': t.panel.search, 'on': { input: () => { void search() } } })
     results.append(spinner(t.loading))
     this.show(
-      h('div', { class: 'panneau__retour' }, button({ label: t.back, kind: 'ghost', symbol: 'back', iconOnly: true, act: () => this.showStart(false) }), h('span', { class: 'panneau__phrase', text: t.panel.choose })),
+      h('div', { class: 'panneau__retour' }, button({ label: t.back, kind: 'ghost', symbol: 'back', iconOnly: true, act: () => this.showStart() }), h('span', { class: 'panneau__phrase', text: t.panel.choose })),
       h('div', { class: 'recherche' }, icon('search'), field),
       results,
     )
@@ -265,7 +324,20 @@ export class Panel {
     if (turn !== this.turn) return
     if (!this.insertion) return this.showResult(created, this.texts.panel.createdOnly, false, this.texts.panel.insertFailed)
     void ask({ type: 'site:used', id: created.alias.id })
+    if (this.light) return this.showInserted(created, success)
     this.showResult(created, success, true)
+  }
+
+  private showInserted(created: Created, message: string): void {
+    const t = this.texts.panel
+    const inside = this.surface.root.activeElement !== null
+    this.render(true, [
+      h('div', { class: 'panneau__fait' }, success(message), this.closer()),
+      h('div', { class: 'panneau__barre' },
+        button({ label: t.undo, kind: 'ghost', act: () => this.revert(created.alias) }),
+        created.regenerable ? button({ label: t.regenerate, kind: 'ghost', act: () => this.regenerate(created) }) : null),
+    ])
+    if (inside) this.refocus()
   }
 
   private showResult(created: Created, message: string, inserted: boolean, problem?: string): void {

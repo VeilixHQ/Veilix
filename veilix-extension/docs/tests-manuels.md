@@ -6,7 +6,9 @@
 |---|---|
 | Installer l'extension | La page de connexion s'ouvre et nomme le bon navigateur |
 | Connecter, puis ouvrir les paramètres du site | L'appareil est listé |
-| Cliquer sur l'icône d'un formulaire d'inscription réel | Le panneau s'ouvre sous le champ, sans décaler la page |
+| Cliquer dans le champ e-mail d'un formulaire d'inscription réel | La proposition s'affiche sous le champ, sans décaler la page ni gêner la saisie |
+| Le même champ, avec des adresses déjà enregistrées dans le navigateur | Les suggestions du navigateur peuvent recouvrir la proposition : vérifier qu'elle reste accessible par l'icône |
+| Cliquer sur l'icône du champ | Le panneau complet s'ouvre |
 | Créer un alias | Il est inséré dans ce champ seulement, rien n'est envoyé |
 | Revenir sur le même site | Le même alias est proposé |
 | Champ dans une fenêtre modale, page qui défile, zoom à 200 % | L'icône suit le champ, le panneau reste entier |

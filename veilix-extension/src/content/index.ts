@@ -13,6 +13,7 @@ import { Surface, parentFor } from './surface.ts'
 const MAX_FIELDS = 12
 const SCAN_DELAY_MS = 120
 const MESSAGE_MS = 2600
+const TAB_MS = 500
 
 const icons = new Map<HTMLInputElement, FieldIcon>()
 let panel: Panel | null = null
@@ -21,6 +22,7 @@ let lastField: HTMLInputElement | null = null
 let scanTimer: ReturnType<typeof setTimeout> | undefined
 let frame = 0
 let dismissed: HTMLInputElement | null = null
+let tabbedAt = -Infinity
 
 async function loadState(): Promise<SiteState | null> {
   const reply = await ask({ type: 'site:state' })
@@ -84,7 +86,10 @@ const changes = new MutationObserver(records => {
 
 async function open(field: HTMLInputElement, view: View, pointer = false): Promise<void> {
   const current = await loadState()
-  if (!current) return
+  if (current) await show(field, current, view, pointer)
+}
+
+async function show(field: HTMLInputElement, current: SiteState, view: View, pointer = false): Promise<void> {
   panel ??= new Panel()
   lastField = field
   await panel.open(field, current, view, pointer)
@@ -107,11 +112,11 @@ function announce(text: string): void {
   setTimeout(() => surface.remove(), MESSAGE_MS)
 }
 
-async function suggest(field: HTMLInputElement): Promise<void> {
+async function suggest(field: HTMLInputElement, asked: boolean): Promise<void> {
   if (panel?.opened || field.value !== '' || !state?.suggest) return
   const current = await loadState()
-  if (!current?.suggest || current.session !== 'connected' || document.activeElement !== field || field.value !== '') return
-  if (current.matches.some(alias => alias.status === 'active')) await open(field, 'suggest')
+  if (!current?.suggest || current.session !== 'connected' || panel?.opened || document.activeElement !== field || field.value !== '') return
+  if (asked || current.matches.some(alias => alias.status === 'active')) await show(field, current, 'suggest')
 }
 
 async function apply(): Promise<void> {
@@ -162,11 +167,20 @@ for (const leftover of document.querySelectorAll('[data-veilix]')) leftover.remo
 
 document.addEventListener('focusin', event => {
   const field = event.composedPath()[0]
-  if (!event.isTrusted || !(field instanceof HTMLInputElement) || panel?.owns(event)) return
+  if (!event.isTrusted || panel?.owns(event)) return
+  if (panel?.suggesting && panel.field !== field) panel.close()
+  if (!(field instanceof HTMLInputElement)) return
   if (panel?.opened && panel.field !== field) panel.close()
   if (!icons.has(field)) return
   lastField = field
-  if (!panel?.returning) void suggest(field)
+  if (!panel?.returning) void suggest(field, event.timeStamp - tabbedAt < TAB_MS)
+}, true)
+
+document.addEventListener('click', event => {
+  const field = event.composedPath()[0]
+  if (!event.isTrusted || !(field instanceof HTMLInputElement) || !icons.has(field)) return
+  lastField = field
+  void suggest(field, true)
 }, true)
 
 document.addEventListener('pointerdown', event => {
@@ -176,7 +190,14 @@ document.addEventListener('pointerdown', event => {
 }, true)
 
 document.addEventListener('keydown', event => {
-  if (event.key === 'Escape' && panel?.opened && !panel.owns(event)) panel.close()
+  if (!event.isTrusted) return
+  if (event.key === 'Tab') tabbedAt = event.timeStamp
+  if (!panel?.opened || panel.owns(event)) return
+  if (event.key === 'Escape') panel.close()
+  if (event.key === 'ArrowDown' && panel.suggesting && event.target === panel.field) {
+    event.preventDefault()
+    panel.enter()
+  }
 }, true)
 
 document.addEventListener('input', event => {

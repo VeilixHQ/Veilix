@@ -42,7 +42,8 @@ Le navigateur ne chiffre pas `storage.local` : une personne ou un logiciel qui l
 | Une page lit les alias ou commande l'extension | Shadow DOM fermé, clics réels exigés, messages acceptés seulement depuis les scripts de l'extension et contrôlés champ par champ |
 | Une page cache le panneau pour détourner des clics | Les clics sont ignorés si le panneau est transparent ou masqué. Un calque opaque posé par-dessus n'est pas détecté : au pire, la page obtient une adresse d'alias, jamais le jeton |
 | Une page imite le panneau | Possible, mais l'imitation n'obtient aucune donnée |
-| Un site devine que vous avez déjà un alias chez lui | Il peut voir le panneau s'ouvrir tout seul à l'entrée dans le champ. Cette proposition automatique se désactive dans les réglages |
+| Un site devine que vous utilisez Veilix, ou que vous avez déjà un alias chez lui | Il peut voir l'icône et la proposition s'afficher. Quand c'est lui qui sélectionne le champ, la proposition ne s'ouvre seule que si un alias existe déjà pour ce site. Elle se désactive dans les réglages |
+| Une page pousse à créer un alias | Rien n'est créé sans un clic réel sur « Créer ». Cliquer dans le champ n'envoie aucune requête |
 | Suppression d'un alias utile par « Changer d'adresse » | Réservé aux alias créés par l'extension depuis moins de 30 minutes, sans message reçu et sans autre site, vérifiés auprès de l'API juste avant |
 | Injection de code par une réponse de l'API | Réponses validées, aucun HTML interprété, politique de sécurité sans code distant |
 | Création en double | Une création à la fois par site, vérification de la liste après une réponse perdue |

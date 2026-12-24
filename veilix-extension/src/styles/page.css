@@ -15,7 +15,17 @@
 .panneau__phrase { font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
 .panneau__aide { color: var(--ink-2); }
 .panneau__retour { display: flex; align-items: center; gap: var(--s-1); margin: calc(-1 * var(--s-2)) 0 0 calc(-1 * var(--s-2)); }
-.panneau__pied { margin: 0 calc(-1 * var(--s-4)) calc(-1 * var(--s-4)); padding: var(--s-1); border-top: 1px solid var(--line); text-align: center; }
+.panneau--leger .panneau__tete { display: none; }
+.panneau--leger .panneau__corps { gap: 0; padding: var(--s-1); }
+.panneau--leger .ligne { min-height: 56px; background: transparent; }
+.panneau--leger .ligne:hover { background: var(--veil-1); }
+.panneau--leger .attente { padding: var(--s-3); }
+.panneau__barre { display: flex; align-items: center; margin-top: var(--s-1); padding-top: var(--s-1); border-top: 1px solid var(--line); }
+.panneau__barre .btn:not(.btn--icone) { padding: 0 var(--s-3); }
+@media (max-width: 359px) { .panneau__barre .btn:not(.btn--icone) { padding: 0 var(--s-2); font-size: var(--t-xs); white-space: nowrap; } }
+.panneau__barre .btn--icone { margin-inline-start: auto; }
+.panneau__fait { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); padding-inline-start: var(--s-3); }
+.vignette .marque { width: 16px; height: 14px; }
 .actions { display: flex; flex-direction: column; gap: var(--s-1); }
 .actions__paire { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: var(--s-1); }
 .actions__paire .btn { padding: 0 var(--s-2); }
