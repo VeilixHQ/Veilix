@@ -116,18 +116,26 @@ def test_message_qui_bloque_arrete(port, monkeypatch, suite, arrete):
 
 def test_lignes_illisibles_ne_coupent_pas_la_surveillance(port, monkeypatch):
     _faux(monkeypatch, f"{BONJOUR} print('mesure x y', flush=True); input()")
+    lances = []
+    lancer = reception_service.Reception._launch
+
+    async def compter(reception):
+        await lancer(reception)
+        lances.append(reception._process.pid)
+
+    monkeypatch.setattr(reception_service.Reception, "_launch", compter)
 
     async def scenario():
         reception = reception_service.Reception()
         await reception.start()
-        premier = reception._process.pid
         try:
-            await _attendre(lambda: reception._process is not None and reception._process.pid != premier)
+            await _attendre(lambda: len(lances) >= 3)
             assert not reception._task.done()
         finally:
             await reception.stop()
 
     asyncio.run(scenario())
+    assert len(set(lances)) == len(lances)
 
 
 def test_mesures_transmises_a_l_api(port, monkeypatch):
