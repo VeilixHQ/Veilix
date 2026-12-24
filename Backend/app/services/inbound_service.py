@@ -24,6 +24,7 @@ MAX_ATTACHMENTS = 10
 UNSUBSCRIBE_URI = re.compile(r"<(https://[!#-;=?-~]{1,1000})>")
 UNSUBSCRIBE_MAX = 2000
 MAX_ATTACHMENTS_BYTES = 14 * 1024 * 1024
+MAX_ALTERNATIVE_LETTERS = 1024 * 1024
 MAX_RECEIVED_HEADERS = 30
 HOUR_SECONDS = 3600
 DAY_SECONDS = 24 * 3600
@@ -32,6 +33,7 @@ PGP_EXPIRY_NOTICE_DAYS = 14
 OVERSIZE_NOTICE = "[Veilix] Pièces jointes non transférées (taille supérieure à 14 Mo)."
 TOO_MANY_NOTICE = "[Veilix] {count} pièce(s) jointe(s) non transférée(s) : un message transféré en contient au plus {limit} / {count} attachment(s) not forwarded: a forwarded message holds at most {limit}."
 DATE_FUTURE_SLACK = timedelta(days=1)
+CUT_NOTICE = "[Veilix] Message trop long : la fin n'a pas été transmise / Message too long: the end was not forwarded."
 REFUSED_NOTICE = "[Veilix] Pièces jointes non transférées (refusées par le service d'envoi)."
 EMPTY_BODY_NOTICE = "[Veilix] Ce message ne contient pas de texte."
 ATTACHMENT_ONLY_NOTICE = "[Veilix] Ce message ne contient pas de texte : son contenu se trouve en pièce jointe."
@@ -87,6 +89,13 @@ class Rejected(Exception):
     pass
 
 
+class ReplyTooLarge(Rejected):
+    def __init__(self, origin: str, recipient: str) -> None:
+        super().__init__()
+        self.origin = origin
+        self.recipient = recipient
+
+
 @dataclass
 class InboundMessage:
     recipient: str
@@ -103,6 +112,7 @@ class InboundMessage:
     trusted_verdicts: bool = False
     from_address: str | None = None
     encrypted: tuple[str, str | None, str] | None = None
+    cut: bool = False
 
 
 def normalize_address(value: str) -> str:
@@ -247,7 +257,7 @@ def original_date(headers: list[tuple[str, str]]) -> str | None:
     return format_datetime(moment)
 
 
-def _content(text: str, html: str, attachments: list[tuple[str, bytes, str]], data: dict, oversized: bool = False, dropped: int = 0) -> list:
+def _content(text: str, html: str, attachments: list[tuple[str, bytes, str]], data: dict, oversized: bool = False, dropped: int = 0, cut: bool = False) -> list:
     kept = attachments[:MAX_ATTACHMENTS]
     blocked = [item[0] for item in kept if _blocked_format(item[0])]
     kept = [item for item in kept if not _blocked_format(item[0])]
@@ -257,7 +267,9 @@ def _content(text: str, html: str, attachments: list[tuple[str, bytes, str]], da
     if html:
         data["html"] = html
         if not data["text"].strip():
-            data["text"] = privacy.html_to_text(html)
+            data["text"] = privacy.shortened(privacy.html_to_text(html), MAX_ALTERNATIVE_LETTERS)
+    if cut:
+        _with_notice(data, CUT_NOTICE)
     if dropped:
         _with_notice(data, TOO_MANY_NOTICE.format(count=dropped, limit=MAX_ATTACHMENTS))
     if blocked:
@@ -392,10 +404,10 @@ def process_once(db: Session, message: InboundMessage) -> dict:
             raise Deferred()
     try:
         result = process(db, message)
-    except Rejected:
+    except (Rejected, privacy.BodyTooLarge) as refused:
         if key:
             dedupe.complete_message(key, "rejected")
-        raise
+        raise (refused if isinstance(refused, Rejected) else Rejected()) from None
     except BaseException:
         if key:
             dedupe.release_message(key)
@@ -610,12 +622,13 @@ def _relay(db: Session, alias: Alias, destination: str, sender: str, message: In
     date = original_date(message.headers)
     if date:
         data["_date"] = date
-    files = _content(message.text, message.html, attachments, data, dropped=max(0, len(message.attachments) - MAX_ATTACHMENTS))
-    if leak_alert:
-        _with_notice(data, leak_service.NOTICE.format(domain=leaked_from))
-    if not reply_allowed:
-        _with_notice(data, NO_REPLY_NOTICE)
-    action_service.add_footer(data, alias, reply_address)
+    with mime_service.one_at_a_time(len(message.text) + len(message.html)):
+        files = _content(message.text, message.html, attachments, data, dropped=max(0, len(message.attachments) - MAX_ATTACHMENTS), cut=message.cut)
+        if leak_alert:
+            _with_notice(data, leak_service.NOTICE.format(domain=leaked_from))
+        if not reply_allowed:
+            _with_notice(data, NO_REPLY_NOTICE)
+        action_service.add_footer(data, alias, reply_address)
     signer = None if reply_address else domain_service.signer_for(db, alias)
     cert = pgp_service.active_cert(owner_key)
     if cert is not None:
@@ -667,6 +680,8 @@ def _reply(db: Session, token: str, sender: str, message: InboundMessage) -> dic
         ))
     except LimitReached:
         raise Deferred()
+    if message.cut:
+        raise ReplyTooLarge(alias.alias_email, correspondent)
 
     reply_address = normalize_address(message.recipient)
     scrubber = privacy.Scrubber({owner: alias.alias_email, reply_address: correspondent}, protected=(owner,), owner=alias.key_id)
@@ -701,13 +716,16 @@ def _reply(db: Session, token: str, sender: str, message: InboundMessage) -> dic
     data["h:Message-Id"] = outbound_id
     owner_id = mime_service.clean_message_id(sender_auth.message_id(message.headers))
     _thread(data, reply_service.reply_thread(db, alias, token, owner_id, outbound_id))
-    text, signed_text = privacy.without_signatures(action_service.strip_links(message.text))
-    html_source, signed_html = privacy.without_signatures(action_service.strip_links(message.html))
-    signed = signed or signed_text or signed_html
-    html, fallback = scrubber.html(html_source)
-    html = privacy.neutral_content_ids(html)
     dropped = 0 if oversized else max(0, len(message.attachments) - MAX_ATTACHMENTS)
-    files = _content(scrubber.text(text) or fallback, html, attachments, data, oversized, dropped)
+    try:
+        text, signed_text = privacy.without_signatures(action_service.strip_links(message.text))
+        html_source, signed_html = privacy.without_signatures(action_service.strip_links(message.html))
+        signed = signed or signed_text or signed_html
+        html, fallback = scrubber.html(html_source)
+        html = privacy.neutral_content_ids(html)
+        files = _content(scrubber.text(text) or fallback, html, attachments, data, oversized, dropped)
+    except privacy.BodyTooLarge:
+        raise ReplyTooLarge(alias.alias_email, correspondent) from None
     if removed or unverifiable:
         _with_notice(data, REMOVED_ATTACHMENT_NOTICE)
         logger.warning("Réponse : pièce(s) jointe(s) retirée(s) : %d contenant l'adresse réelle du titulaire, %d impossible(s) à vérifier.", len(removed), len(unverifiable))

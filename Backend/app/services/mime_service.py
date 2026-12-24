@@ -1,8 +1,11 @@
 import base64
 import binascii
+import codecs
 import mimetypes
 import quopri
 import re
+import threading
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 from email import errors, message_from_bytes, policy
 from email.header import decode_header, make_header
@@ -19,6 +22,10 @@ MIME_TOKEN = re.compile(r"^[A-Za-z0-9!#$&^_.+-]{1,64}$")
 MAX_PART_DELIMITERS = 10000
 MAX_HEADER_FIELDS = 10_000
 CROWDED_HEAD = re.compile(rb"(?:(?:[!-9;-~]*+:|From )[^\n]*+\n(?:[ \t][^\n]*+\n)*+){%d}" % MAX_HEADER_FIELDS)
+MAX_MESSAGE_FIELDS = 100_000
+MAX_LINES = 2_000_000
+MAX_HEAD_BYTES = 1024 * 1024
+MAX_REFOLDED_BYTES = 16 * 1024
 MAX_BOUNDARY_WORK = 8_000_000
 MAX_STATUS_LINES = 20_000
 PARSED_FIELD = re.compile(rb"(?im)^content-(?:type|transfer-encoding)[ \t]*+:[^\n]*+(?:\n[ \t][^\n]*+)*+")
@@ -29,8 +36,18 @@ LINE_BREAKS = re.compile(r"[\r\n]+")
 CONTENT_ID = re.compile(r"^[!-;=?-~]{1,200}$")
 CALENDAR_METHOD = re.compile(r"^[A-Za-z-]{1,20}$")
 MESSAGE_ID = re.compile(r"^<[!-;=?-~]{1,200}>$")
+ENCODED_SPACE = b" \t\r\n\x0b\x0c"
+PLAIN_BODY = re.compile(rb"[\t\r\n -~]*+")
 ENCRYPTED_TYPES = {("multipart", "encrypted"), ("application", "pkcs7-mime"), ("application", "x-pkcs7-mime")}
 MAX_ENCRYPTED_TYPE = 512
+LARGE_BODY_LETTERS = 1024 * 1024
+MAX_BODIES_BYTES = 14 * 1024 * 1024
+MIN_TEXT_BYTES = 1024 * 1024
+BODY_WINDOW = 64 * 1024
+MAX_INLINE_CALENDARS_BYTES = 2 * 1024 * 1024
+LARGE_MESSAGE_BYTES = 512 * 1024
+LARGE_MESSAGES = threading.Lock()
+SLOW_CODECS = frozenset(("punycode", "idna"))
 
 
 class Part(tuple):
@@ -84,6 +101,7 @@ class ParsedMessage:
     html: str = ""
     attachments: list[tuple[str, bytes, str]] = field(default_factory=list)
     encrypted: tuple[str, str | None, str] | None = None
+    cut: bool = False
 
 
 def _content_type(value: str | None) -> tuple[str, str]:
@@ -126,7 +144,31 @@ def _ascii_domain(value: str) -> str | Address:
         return value
 
 
+def set_text(add, text: str, subtype: str = "plain", params: dict | None = None) -> None:
+    options = {"subtype": subtype, **({"params": params} if params else {})}
+    if len(text) <= LARGE_BODY_LETTERS:
+        add(text, **options)
+        return
+    content = text.encode("utf-8").replace(b"\r\n", b"\n").replace(b"\r", b"\n").replace(b"\n", b"\r\n")
+    options["params"] = {"charset": "utf-8", **(params or {})}
+    add(content if content.endswith(b"\n") else content + b"\r\n", maintype="text", **options)
+
+
+def one_at_a_time(size: int):
+    return LARGE_MESSAGES if size > LARGE_MESSAGE_BYTES else nullcontext()
+
+
+def head(mime: bytes, blank: bytes = b"\r\n\r\n") -> bytes:
+    end = mime.find(blank)
+    return mime if end < 0 else mime[:end + len(blank)]
+
+
 def build_mime(data: dict, files: list | None = None) -> bytes:
+    with one_at_a_time(sum(map(len, (data.get("text") or "", data.get("html") or "", *(item[1] for _, item in files or []))))):
+        return _build_mime(data, files)
+
+
+def _build_mime(data: dict, files: list | None) -> bytes:
     message = EmailMessage(policy=policy.SMTP)
     message["From"] = _sender(data["from"])
     message["To"] = _ascii_domain(data["to"])
@@ -148,14 +190,20 @@ def build_mime(data: dict, files: list | None = None) -> bytes:
             return message.as_bytes()
         except errors.HeaderWriteError:
             return message.as_bytes(policy=policy.SMTPUTF8)
-    message.set_content(data.get("text") or "")
+    set_text(message.set_content, data.get("text") or "")
     if data.get("html"):
-        message.add_alternative(data["html"], subtype="html")
+        set_text(message.add_alternative, data["html"], "html")
     duplicates = set()
+    calendars = MAX_INLINE_CALENDARS_BYTES
     for position, (kind, item) in enumerate(files or []):
         method = getattr(item, "method", None)
-        if kind == "attachment" and method and _content_type(item[2]) == ("text", "calendar"):
-            message.add_alternative(item[1].decode("utf-8", "replace"), subtype="calendar", params={"method": method})
+        if kind == "attachment" and method and len(item[1]) <= calendars and _content_type(item[2]) == ("text", "calendar"):
+            agenda = item[1].decode("utf-8", "replace")
+            written = len(agenda.encode("utf-8"))
+            if written > calendars:
+                continue
+            calendars -= written
+            set_text(message.add_alternative, agenda, "calendar", {"method": method})
             if any(other is not item and other[1] == item[1] and not getattr(other, "method", None) for _, other in files):
                 duplicates.add(position)
     inline = [item for kind, item in files or [] if kind == "inline" and getattr(item, "content_id", None)]
@@ -175,19 +223,67 @@ def build_mime(data: dict, files: list | None = None) -> bytes:
         return message.as_bytes(policy=policy.SMTPUTF8)
 
 
+def slow_charset(name: str) -> bool:
+    try:
+        return codecs.lookup(name).name in SLOW_CODECS
+    except (LookupError, ValueError):
+        return False
+
+
 def _text_of(part: Message | None) -> str:
     if part is None:
         return ""
     try:
+        if slow_charset(str(part.get_param("charset", "ascii"))):
+            raise LookupError()
         return part.get_content()
     except (LookupError, ValueError, AssertionError):
         payload = part.get_payload(decode=True) or b""
         return payload.decode("utf-8", "replace")
 
 
-def _message_bytes(part: Message) -> bytes:
+def _bounded(text: str, allowed: int) -> tuple[str, int]:
+    written = 0
+    for start in range(0, len(text), BODY_WINDOW):
+        window = text[start:start + BODY_WINDOW]
+        size = len(window.encode("utf-8", "surrogatepass")) + window.count("\n") + window.count("\r") - 2 * window.count("\r\n")
+        if written + size > allowed:
+            earliest = max(0, start - BODY_WINDOW)
+            space = max(text.rfind(separator, earliest, start) for separator in " \r\n") + 1
+            return text[:space or start], written
+        written += size
+    return text, written
+
+
+class _BoundedPolicy(policy.EmailPolicy):
+    seen = None
+
+    def header_source_parse(self, sourcelines):
+        self.seen.append(None)
+        if len(self.seen) > MAX_MESSAGE_FIELDS:
+            raise Unparseable("en-têtes trop nombreux")
+        return super().header_source_parse(sourcelines)
+
+
+class _ReceivedPolicy(policy.EmailPolicy):
+    def fold(self, name, value):
+        return f"{name}: {_unix_text(value)}\n"
+
+    def fold_binary(self, name, value):
+        return self.fold(name, value).encode("ascii", "surrogateescape")
+
+
+def _unix_text(value: str) -> str:
+    return str(value).replace("\r\n", "\n").replace("\r", "\n")
+
+
+def read_message(raw: bytes) -> Message:
+    return message_from_bytes(raw, policy=_BoundedPolicy(seen=[], header_factory=policy.default.header_factory))
+
+
+def _message_bytes(part: Message, refolded: bool) -> bytes:
     try:
-        return part.as_bytes()
+        return part.as_bytes() if refolded else part.as_bytes(policy=_ReceivedPolicy())
     except Exception:
         return part.as_bytes(policy=policy.compat32)
 
@@ -196,7 +292,7 @@ def _decoded_message(content: bytes, encoding: str) -> bytes:
     encoding = encoding.strip().lower()
     try:
         if encoding == "base64":
-            return base64.b64decode(b"".join(content.split()))
+            return base64.b64decode(content.translate(None, ENCODED_SPACE))
         if encoding == "quoted-printable":
             return quopri.decodestring(content.lstrip(b"\r\n"))
     except (binascii.Error, ValueError):
@@ -206,6 +302,7 @@ def _decoded_message(content: bytes, encoding: str) -> bytes:
 
 def _attachments(message: Message, skipped: tuple) -> list[tuple[str, bytes, str]]:
     found = []
+    refolded = sum(len(value) for part in message.walk() for _, value in part.raw_items()) <= MAX_REFOLDED_BYTES
 
     def visit(part: Message) -> None:
         if any(part is item for item in skipped):
@@ -213,7 +310,7 @@ def _attachments(message: Message, skipped: tuple) -> list[tuple[str, bytes, str
         content_type = part.get_content_type()
         if content_type.startswith("message/"):
             inner = part.get_payload()
-            content = _message_bytes(inner[0] if isinstance(inner, list) and inner else part)
+            content = _message_bytes(inner[0] if isinstance(inner, list) and inner else part, refolded)
             content = _decoded_message(content, str(part.get("Content-Transfer-Encoding", "") or ""))
             found.append((part.get_filename() or f"message-{len(found) + 1}.eml", content, "application/octet-stream"))
             return
@@ -299,11 +396,9 @@ def _encrypted_body(message: Message, raw: bytes) -> tuple[str, str | None, str]
     if separator < 0:
         return None
     body = raw[separator:].lstrip(b"\r\n")
-    try:
-        text = body.decode("ascii")
-    except UnicodeDecodeError:
+    if not PLAIN_BODY.fullmatch(body):
         return None
-    lines = "\r\n".join(text.splitlines()) + "\r\n"
+    lines = _unix_lines(body).removesuffix(b"\n").replace(b"\n", b"\r\n").decode("ascii") + "\r\n"
     return content_type, "base64" if message.get_content_maintype() == "application" else None, lines
 
 
@@ -331,6 +426,10 @@ def status_lines(raw: bytes, fields: list[bytes]) -> int:
 
 def check_structure(raw: bytes) -> None:
     lines = _unix_lines(raw)
+    if lines.count(b"\n") > MAX_LINES:
+        raise Unparseable("lignes trop nombreuses")
+    if len(head(lines, b"\n\n")) > MAX_HEAD_BYTES:
+        raise Unparseable("en-têtes démesurés")
     if CROWDED_HEAD.match(lines):
         raise Unparseable("en-têtes trop nombreux")
     if lines.count(b"\n--") > MAX_PART_DELIMITERS:
@@ -345,17 +444,31 @@ def check_structure(raw: bytes) -> None:
 
 
 def parse_message(raw: bytes) -> ParsedMessage:
+    with one_at_a_time(len(raw)):
+        return _parse_message(raw)
+
+
+def _parse_message(raw: bytes) -> ParsedMessage:
     check_structure(raw)
     try:
-        message = message_from_bytes(raw, policy=policy.default)
+        message = read_message(raw)
         text_part = message.get_body(("plain",))
         html_part = message.get_body(("html",))
+        received = (_text_of(text_part), _text_of(html_part))
+        html, written = _bounded(received[1], MAX_BODIES_BYTES)
+        text, _ = _bounded(received[0], max(MAX_BODIES_BYTES - written, MIN_TEXT_BYTES))
+        cut = (text, html) != received
+        del received
+        for part in (text_part, html_part):
+            if part is not None:
+                part.set_payload("")
         return ParsedMessage(
             message=message,
             subject=_header(message, "Subject"),
             from_header=_header(message, "From"),
-            text=_text_of(text_part),
-            html=_text_of(html_part),
+            text=text,
+            html=html,
+            cut=cut,
             attachments=_attachments(message, (text_part, html_part)),
             encrypted=_encrypted_body(message, raw),
         )

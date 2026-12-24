@@ -166,6 +166,7 @@ def _delivery_message(delivery: stalwart_service.Delivery, recipient: str) -> In
         subject=parsed.subject,
         text=parsed.text,
         html=parsed.html,
+        cut=parsed.cut,
         attachments=list(parsed.attachments),
         headers=headers,
         dmarc_domain=verdicts.dmarc_domain if verdicts.trusted and verdicts.dmarc == "pass" else None,
@@ -306,6 +307,15 @@ def deliver(envelope_sender: str, recipients: list[str], raw: bytes) -> bool:
         _settle(attempt)
 
 
+def _reply_too_large(db, refused: inbound_service.ReplyTooLarge) -> None:
+    logger.warning("Réponse abandonnée : texte trop long.")
+    try:
+        delivery_service.content_refused(db, refused.origin, refused.recipient)
+    except Exception as exc:
+        db.rollback()
+        logger.error("Avis de réponse trop longue impossible : %s", type(exc).__name__)
+
+
 def _deliver_once(envelope_sender: str, recipients: list[str], raw: bytes) -> bool:
     started = time.perf_counter()
     try:
@@ -329,6 +339,8 @@ def _deliver_once(envelope_sender: str, recipients: list[str], raw: bytes) -> bo
             except inbound_service.Deferred:
                 deferred = True
                 logger.info("Message différé : limite de débit atteinte ou traitement concurrent.")
+            except inbound_service.ReplyTooLarge as refused:
+                _reply_too_large(db, refused)
             except inbound_service.Rejected:
                 logger.error("Message abandonné : refus définitif du service d'envoi.")
             except Exception as exc:

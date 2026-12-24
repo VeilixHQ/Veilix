@@ -74,7 +74,7 @@ def _url(token: str) -> str:
 
 
 def _append(document: str, footer: str) -> str:
-    opened = {match.lower() for match in RAW_TEXT_OPENING.findall(document)}
+    opened = {match[1].lower() for match in RAW_TEXT_OPENING.finditer(document)}
     closing = OPEN_STATE_CLOSER + "".join(f"</{name}>" for name in RAW_TEXT_ELEMENTS if name in opened)
     end = len(document)
     for match in BODY_CLOSING.finditer(document):

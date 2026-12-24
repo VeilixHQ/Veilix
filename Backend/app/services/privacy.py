@@ -90,6 +90,9 @@ CARD_EXTENSIONS = (".vcf",)
 COMMENT_DEPTH = 4
 UNFOLD_WINDOW = 1024 * 1024
 UNFOLD_OVERLAP = 4096
+SPACING_WINDOW = 1024 * 1024
+REPLACED_WORK = 20
+MAX_REWRITTEN_LETTERS = 28 * 1024 * 1024
 ZIP_MAGIC = b"PK\x03\x04"
 PDF_MAGIC = b"%PDF"
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
@@ -157,6 +160,8 @@ ZLIB_PROBE_OUTPUT = 1024
 TAR_MAGIC_OFFSET = 257
 TAR_MAGIC = b"ustar"
 _FOLDING = re.compile(rb"\r?\n[ \t]")
+_FOLDING_START = re.compile(rb"[\r\n]*+[ \t]?")
+_LINE_ENDS = dict.fromkeys(map(ord, "\r\v\f\x1c\x1d\x1e\x85\u2028\u2029"), "\n")
 _ANY_FOLDING = re.compile(rb"(?:\r\n|\n|\r)[ \t]")
 _SOFT_BREAK = re.compile(rb"=[ \t]*+(?:\r\n|\n|\r)(?:[ \t](?=[^\r\n]))?")
 _QP_CODE = re.compile(rb"=(?:[2-7][0-9A-Fa-f])")
@@ -201,6 +206,60 @@ _SEPARATOR_BYTES = b"\r\n \t|\f\v"
 
 class Busy(Exception):
     pass
+
+
+class BodyTooLarge(Exception):
+    pass
+
+
+def _substituted(pattern: re.Pattern, replacement, value, limit: int | None = None):
+    output = io.StringIO(newline="") if isinstance(value, str) else io.BytesIO()
+    position = 0
+    for match in pattern.finditer(value):
+        output.write(value[position:match.start()])
+        output.write(replacement(match))
+        position = match.end()
+        if limit is not None and output.tell() > limit:
+            raise _TooLarge()
+    if not position:
+        return value
+    output.write(value[position:])
+    return output.getvalue()
+
+
+def _rewritten_body(pattern: re.Pattern, replacement, value: str) -> str:
+    try:
+        return _substituted(pattern, replacement, value, MAX_REWRITTEN_LETTERS)
+    except _TooLarge:
+        raise BodyTooLarge() from None
+
+
+def _without_folding(value: bytes) -> bytes:
+    parts = []
+    position = 0
+    while position < len(value):
+        end = _FOLDING_START.match(value, min(position + UNFOLD_WINDOW, len(value))).end()
+        parts.append(_FOLDING.sub(b"", value[position:end]))
+        position = end
+    return b"".join(parts)
+
+
+def _spaced(value: str) -> str:
+    output = io.StringIO(newline="")
+    position = 0
+    started = spaced = False
+    while position < len(value):
+        end = position + SPACING_WINDOW
+        end += value[end - 1:end + 1] == "\r\n"
+        window = value[position:end].replace("\r\n", "\n").translate(_LINE_ENDS)
+        lines = [" ".join(line.split()) for line in window.split("\n")]
+        if started and lines[0] and (spaced or window[0].isspace()):
+            output.write(" ")
+        output.write("\n".join(lines))
+        started = bool(lines[-1]) or (started and len(lines) == 1)
+        spaced = window[-1].isspace() or (spaced and not lines[-1])
+        position = end
+    return output.getvalue().strip()
 
 
 class _HeavyGate:
@@ -499,7 +558,7 @@ def _header_word(match: re.Match) -> str:
     charset, kind, content = match.group(1), match.group(2).lower(), match.group(3)
     try:
         raw = _decoded(content.encode("ascii")) if kind == "b" else binascii.a2b_qp(content.encode("ascii"), header=True)
-        return raw.decode(charset, "replace")
+        return raw.decode("latin-1" if mime_service.slow_charset(charset) else charset, "replace")
     except (LookupError, ValueError):
         return match.group(0)
 
@@ -551,8 +610,11 @@ def without_signatures(value: str) -> tuple[str, bool]:
     parts.append(value[position:])
     text = "".join(parts)
     header = text.find(SIGNED_HEADER)
+    kept = []
+    position = 0
     while header >= 0:
         removed = True
+        kept.append(text[position:header])
         line_end = text.find("\n", header)
         cursor = len(text) if line_end < 0 else line_end + 1
         while text.startswith("Hash:", cursor):
@@ -562,9 +624,10 @@ def without_signatures(value: str) -> tuple[str, bool]:
             cursor += 2
         elif text.startswith("\n", cursor):
             cursor += 1
-        text = text[:header] + text[cursor:]
-        header = text.find(SIGNED_HEADER, header)
-    return text, removed
+        position = cursor
+        header = text.find(SIGNED_HEADER, position)
+    kept.append(text[position:])
+    return "".join(kept), removed
 
 
 def is_text_like(filename: str, content_type: str) -> bool:
@@ -689,10 +752,10 @@ def _unescape(value: str, spend=None) -> str:
     if "&" not in value:
         return value
     if "&#" in value:
-        value = _CHARREF_ZEROS.sub(lambda match: "&#" + (match.group(1) or ""), value)
-        value = _CHARREF_HUGE.sub("\ufffd", value)
+        value = _substituted(_CHARREF_ZEROS, lambda match: "&#" + (match.group(1) or ""), value)
+        value = _substituted(_CHARREF_HUGE, lambda match: "\ufffd", value)
     known = _Characters(spend)
-    return _CHARREF.sub(lambda match: known[match.group(0)], value)
+    return _substituted(_CHARREF, lambda match: known[match.group(0)], value)
 
 
 def without_tags(value: str) -> str:
@@ -728,9 +791,12 @@ def _unescaped_windows(content: bytes, spend=None):
         yield _unescape(text[:end], spend)
 
 
+def shortened(text: str, letters: int) -> str:
+    return text if len(text) <= letters else text[:letters].rstrip() + "\n[…]"
+
+
 def html_to_text(value: str) -> str:
-    lines = _unescape(without_tags(_BLOCK_END.sub("\n", value or ""))).splitlines()
-    return "\n".join(" ".join(line.split()) for line in lines).strip()
+    return _spaced(_unescape(without_tags(_substituted(_BLOCK_END, lambda match: "\n", value or ""))))
 
 
 def _pdf_literal(value: bytes) -> bytes:
@@ -836,7 +902,7 @@ def _neutral_content_id(match: re.Match) -> str:
 
 
 def neutral_content_ids(html: str) -> str:
-    return _CONTENT_ID_REFERENCE.sub(_neutral_content_id, html) if html else html
+    return _rewritten_body(_CONTENT_ID_REFERENCE, _neutral_content_id, html) if html else html
 
 
 class Scrubber:
@@ -860,6 +926,7 @@ class Scrubber:
             groups[f"r{number}"] = "|".join(alternatives)
             targets[f"r{number}"] = target
         self._targets = targets
+        self._encoded_targets = {name: target.encode("utf-8") for name, target in targets.items()}
         pattern, plain = ("|".join(f"(?P<{name}>{alternatives})" for name, alternatives in forms.items()) for forms in (groups, untagged))
         self._text = re.compile(pattern, re.IGNORECASE) if pattern else None
         self._bytes = re.compile(pattern.encode("utf-8"), re.IGNORECASE) if pattern else None
@@ -883,7 +950,7 @@ class Scrubber:
     def text(self, value: str) -> str:
         if not value or not self._text:
             return value or ""
-        return self._text.sub(lambda match: self._targets[match.lastgroup], value)
+        return _rewritten_body(self._text, lambda match: self._targets[match.lastgroup], value)
 
     def content(self, value: bytes) -> bytes:
         if not value or not self._bytes:
@@ -894,7 +961,11 @@ class Scrubber:
             self._spend(sum(lowered.count(start) for start in self._tag_starts) * SUBADDRESS_WORK)
             pattern = self._bytes
         del lowered
-        return pattern.sub(lambda match: self._targets[match.lastgroup].encode("utf-8"), value)
+        return _substituted(pattern, self._encoded_target, value, MAX_INSPECTED_BYTES)
+
+    def _encoded_target(self, match: re.Match) -> bytes:
+        self._spend(REPLACED_WORK)
+        return self._encoded_targets[match.lastgroup]
 
     def _found_text(self, value: str) -> bool:
         lowered = (value or "").lower()
@@ -1337,7 +1408,7 @@ class Scrubber:
             return self._found_markup_bytes(content)
 
     def _readable_card(self, content: bytes) -> bytes:
-        unfolded = _FOLDING.sub(b"", content)
+        unfolded = _without_folding(content)
         return unfolded if len(unfolded) < len(content) and self._found_bytes(unfolded) and not self._found_bytes(content) else content
 
     def screen(self, item: tuple[str, bytes, str], index: int, budget: list[int] | None = None) -> tuple[tuple[str, bytes, str] | None, str | None]:
@@ -1357,7 +1428,7 @@ class Scrubber:
         if is_signature(filename, content, content_type):
             return None, SIGNATURE
         if is_calendar(filename, content_type):
-            content = _FOLDING.sub(b"", content)
+            content = _without_folding(content)
         elif is_card(filename, content_type):
             content = self._readable_card(content)
         if is_text_like(filename, content_type):
@@ -1391,5 +1462,6 @@ def redirect_organizer(item: tuple[str, bytes, str], organizer: str, reply_addre
     pattern = re.compile(
         rb"(?im)^(ORGANIZER\b[^\r\n]*?:mailto:)" + re.escape(organizer.encode("utf-8")) + rb"[ \t]*(?=\r?$)"
     )
-    rewritten = pattern.sub(lambda match: match.group(1) + reply_address.encode("utf-8"), _FOLDING.sub(b"", content))
+    target = reply_address.encode("utf-8")
+    rewritten = _substituted(pattern, lambda match: match.group(1) + target, _without_folding(content))
     return mime_service.replaced(item, content=rewritten)
