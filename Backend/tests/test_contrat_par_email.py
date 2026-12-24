@@ -7,7 +7,7 @@ import pytest
 
 from app.core import config
 from app.models.billing_notice import BillingNotice
-from app.services import beta_service, billing_service, contract_service
+from app.services import beta_service, billing_service, contract_service, email_service, withdrawal_service
 from tests.outils_paiement import PRIX, abonner, changer_statut, inscrire_sans_code, resilier
 from tests.test_facturation_durcie import lance
 
@@ -70,7 +70,7 @@ def test_la_confirmation_contient_les_informations_du_contrat(client, db, lance,
     for attendu in (
         "Pro mensuel", "4,50 € par mois", "article 293 B du CGI", "100 alias actifs", "se renouvelle automatiquement chaque mois",
         "Camille Exemple", "1 rue de Test, 75000 Paris", "+33 1 00 00 00 00", "123 456 789 00011", "RCS Paris 123 456 789", "support@veilix.fr",
-        "/retractation", "/settings?onglet=abonnement", "CM2C", "litiges@cm2c.net", "garantie légale de conformité",
+        "/retractation", "/resiliation\n", "/en/cancellation\n", "CM2C", "litiges@cm2c.net", "garantie légale de conformité",
         "Je vous notifie par la présente ma rétractation du contrat", "Pro, monthly", "€4.50 per month", "I hereby give notice that I withdraw",
     ):
         assert attendu in texte.replace("\u00a0", " "), attendu
@@ -108,6 +108,16 @@ def test_l_essai_annonce_la_date_du_premier_paiement(client, db, lance, stripe, 
     assert "Essai gratuit jusqu'au" in texte
     assert "Premier paiement" in texte
     assert "Prochain renouvellement" not in texte
+
+
+def test_la_date_limite_de_retractation_part_de_la_souscription(client, db, lance, stripe, emails):
+    client_abonne(client, db, stripe, statut="trialing")
+    debut = stripe.abonnements["sub_a"]["start_date"]
+    stripe.abonnements["sub_a"]["trial_end"] = debut + 14 * 86400
+    passer(db)
+    limite = withdrawal_service.last_day(withdrawal_service._local_day(debut))
+    texte = recus(emails, CONFIRMATION)[0]["text"]
+    assert f"jusqu'au {email_service.day_fr(email_service._noon(limite))} inclus" in texte
 
 
 def test_le_changement_d_offre_confirme_le_nouveau_contrat(client, db, lance, stripe, emails):
@@ -664,3 +674,31 @@ def test_un_client_impaye_deja_resilie_le_voit(client, db, lance, stripe):
     etat = client.get("/billing/changement", headers=entetes(cle)).json()
     assert etat["resumes"] is True
     assert etat["target"] is None
+
+
+@pytest.mark.parametrize("statut", ["canceled", "incomplete_expired"])
+def test_un_abonnement_termine_ouvre_l_espace_habituel(client, db, lance, stripe, statut):
+    from tests.conftest import entetes
+
+    cle, identifiant, _ = client_abonne(client, db, stripe)
+    compte_de_numero(db, identifiant).subscription_status = statut
+    db.commit()
+    assert client.post("/billing/portal", headers=entetes(cle), json={"cancel": True}).status_code == 200
+    demandes = [donnees for _, chemin, donnees in stripe.appels if chemin == "billing_portal/sessions"]
+    assert len(demandes) == 1 and "flow_data[type]" not in demandes[0]
+
+
+def test_aucun_rappel_n_est_meme_prepare_pour_un_abonnement_resilie(client, db, lance, stripe, emails):
+    _, identifiant, client_stripe = annuel(client, db, stripe, 60)
+    stripe.abonnements["sub_a"]["cancel_at_period_end"] = True
+    changer_statut(client, stripe, "sub_a", identifiant, client_stripe, "active")
+    assert contract_service.note_renewals(db, maintenant()) == 0
+
+
+def test_le_cadre_du_rappel_neutralise_toute_balise():
+    from app.services import email_service
+
+    texte, html = email_service._framed("Avant <b>", "Le <img src=x> & demain", "Après <i>")
+    assert "Le <img src=x> & demain" in texte
+    assert "&lt;img src=x&gt; &amp; demain" in html and "<img" not in html
+    assert "<b>" not in html and "<i>" not in html

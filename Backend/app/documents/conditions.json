@@ -2,7 +2,7 @@
   "fr": {
     "kicker": "Légal",
     "title": "Conditions d’utilisation",
-    "updated": "Mis à jour le 23 décembre 2026",
+    "updated": "Mis à jour le 24 décembre 2026",
     "tabs": {
       "cgu": "CGU",
       "cgv": "CGV",
@@ -38,7 +38,7 @@
         },
         {
           "title": "5. Limites et suspension",
-          "content": "Des limites d’envoi et de création d’alias protègent le service et sa réputation auprès des fournisseurs de messagerie. En cas de manquement aux présentes conditions, de rebonds ou de plaintes répétés, Veilix peut désactiver un alias ou suspendre une clé, si possible après avertissement."
+          "content": "Des limites d’envoi et de création d’alias protègent le service et sa réputation auprès des fournisseurs de messagerie. En cas de manquement aux présentes conditions, de rebonds ou de plaintes répétés, Veilix peut désactiver un alias ou suspendre une clé, si possible après avertissement. Quand une clé est suspendue, Veilix arrête les prélèvements de son abonnement. Ils reprennent après sa réactivation, à l’échéance suivante."
         },
         {
           "title": "6. Disponibilité",
@@ -50,7 +50,7 @@
         },
         {
           "title": "8. Fin du service",
-          "content": "Vous pouvez supprimer à tout moment votre clé, vos alias et vos données depuis le tableau de bord. Dès la suppression, les messages envoyés à vos anciens alias ne sont plus transférés. Vos données disparaissent immédiatement de la base, puis des sauvegardes chiffrées au plus tard 15 jours après, sauf si la sauvegarde de la base échoue durablement\u00a0: sa dernière copie valable est alors gardée jusqu’à la reprise des sauvegardes. Deux exceptions\u00a0: pour un compte suspendu pour abus, Veilix garde une empreinte de ses adresses de destination\u00a0; pour un compte banni pour fraude, son code d’accès révoqué, sans limite de durée, et, jusqu’à la fin de la phase de bêta, une empreinte de son adresse de contact."
+          "content": "Vous pouvez supprimer à tout moment votre clé, vos alias et vos données depuis le tableau de bord. Dès la suppression, les messages envoyés à vos anciens alias ne sont plus transférés. Vos données disparaissent immédiatement de la base, puis des sauvegardes chiffrées au plus tard 15 jours après, sauf si la sauvegarde de la base échoue durablement\u00a0: sa dernière copie valable est alors gardée jusqu’à la reprise des sauvegardes. Deux exceptions\u00a0: pour un compte suspendu pour abus, Veilix garde une empreinte de ses adresses de destination\u00a0; pour un compte banni pour fraude, son code d’accès révoqué, sans limite de durée, et, jusqu’à la fin de la phase de bêta, une empreinte de son adresse de contact.\nSi Veilix met fin au service, vous êtes prévenu au moins 2 mois avant, sur le site, dans le tableau de bord et par e-mail, aux adresses dont Veilix dispose\u00a0: boîte de réception confirmée, adresse de contact ou e-mail de paiement. Jusqu’à la date annoncée, vos alias continuent de transférer vos messages, pour vous laisser le temps de changer d’adresse auprès de vos correspondants. La part déjà payée de votre abonnement et non utilisée à cette date vous est remboursée."
         },
         {
           "title": "9. Données personnelles",
@@ -80,7 +80,7 @@
         },
         {
           "title": "3. Période d’essai",
-          "content": "Le premier abonnement Pro d’une clé commence par un essai de 14 jours. Un nouvel abonnement pris ensuite est payé dès la souscription. Un moyen de paiement est demandé à l’inscription, sans débit pendant l’essai. Sans résiliation avant la fin de l’essai, l’abonnement démarre automatiquement. Le Pack de lancement n’a pas d’essai\u00a0: il est payé dès la souscription, et l’un des 100 exemplaires est attribué à la réception du paiement. La période offerte aux testeurs de la bêta privée reste acquise."
+          "content": "Le premier abonnement Pro d’une clé commence par un essai de 14 jours. Un nouvel abonnement pris ensuite est payé dès la souscription. Un moyen de paiement est demandé à l’inscription, sans débit pendant l’essai. Sans résiliation avant la fin de l’essai, l’abonnement démarre automatiquement et le prix de l’offre choisie est débité\u00a0: 4,50\u00a0€ par mois ou 36\u00a0€ par an. Le Pack de lancement n’a pas d’essai\u00a0: il est payé dès la souscription, et l’un des 100 exemplaires est attribué à la réception du paiement. La période offerte aux testeurs de la bêta privée reste acquise."
         },
         {
           "title": "4. Paiement et renouvellement",
@@ -106,7 +106,7 @@
         },
         {
           "title": "6. Droit de rétractation et remboursement",
-          "content": "Vous pouvez renoncer à votre abonnement sans justification dès la souscription et jusqu’à 14 jours après la fin de l’essai, ou après la souscription s’il n’y a pas d’essai. Un délai qui se termine un samedi, un dimanche ou un jour férié est prolongé jusqu’au jour ouvrable suivant. La rétractation se fait en ligne, avec le lien «\u00a0Renoncer au contrat ici\u00a0» en bas de chaque page (veilix.fr/retractation), ou en écrivant à support@veilix.fr, avec le formulaire ci-dessous si vous le souhaitez. Un accusé de réception vous est envoyé par e-mail. L’abonnement prend fin aussitôt et tout montant payé est remboursé sur le moyen de paiement utilisé, dans les 14 jours qui suivent votre déclaration. Après un passage de Pro au Pack de lancement, un nouveau délai de 14 jours commence\u00a0; si celui de l’offre Pro est terminé, le remboursement correspond au prix du Pack, avec la part de l’offre Pro qui avait été déduite.",
+          "content": "Vous pouvez renoncer à votre abonnement sans justification pendant 14 jours à partir de la souscription. Ce délai court en même temps que l’essai de l’offre Pro ou la période offerte aux testeurs de la bêta privée\u00a0: le premier paiement n’en ouvre pas un nouveau. Un délai qui se termine un samedi, un dimanche ou un jour férié est prolongé jusqu’au jour ouvrable suivant. La rétractation se fait en ligne, avec le lien «\u00a0Renoncer au contrat ici\u00a0» en bas de chaque page (veilix.fr/retractation), ou en écrivant à support@veilix.fr, avec le formulaire ci-dessous si vous le souhaitez. Un accusé de réception vous est envoyé par e-mail. L’abonnement prend fin aussitôt et tout montant payé est remboursé sur le moyen de paiement utilisé, dans les 14 jours qui suivent votre déclaration. Après un passage de Pro au Pack de lancement, un nouveau délai de 14 jours commence\u00a0; si celui de l’offre Pro est terminé, le remboursement correspond au prix du Pack, avec la part de l’offre Pro qui avait été déduite.",
           "box": [
             "Formulaire de rétractation. Veuillez compléter et renvoyer le présent formulaire uniquement si vous souhaitez vous rétracter du contrat.",
             "À l’attention de {recipient}, support@veilix.fr\u00a0:",
@@ -120,7 +120,7 @@
         },
         {
           "title": "7. Changement d’offre et résiliation",
-          "content": "Passer de Pro au Pack de lancement\u00a0: le changement est immédiat, dans la limite des exemplaires disponibles. Une nouvelle année commence, et la part de l’offre Pro déjà payée et non utilisée est déduite du prix. Un essai gratuit en cours s’arrête, sauf la période offerte aux testeurs. Passer du Pack de lancement à Pro\u00a0: le changement prend effet à la fin de la période déjà payée, au prix annuel de Pro, et s’annule sans frais jusque-là. Les avantages propres au Pack s’arrêtent alors. Votre numéro d’exemplaire vous reste réservé tant que l’abonnement est actif\u00a0; revenir au Pack se fait au prix alors en vigueur. Les abonnements sont sans engagement. Vous pouvez résilier à tout moment avec le lien «\u00a0Résilier votre contrat\u00a0» en bas de chaque page, ou depuis Paramètres, Abonnement\u00a0; la résiliation prend effet à la fin de la période déjà payée, ou à la fin de l’essai, et un e-mail vous confirme la date. Si vous n’avez plus votre clé, écrivez à support@veilix.fr depuis l’adresse utilisée pour le paiement."
+          "content": "Passer de Pro au Pack de lancement\u00a0: le changement est immédiat, dans la limite des exemplaires disponibles. Une nouvelle année commence, et la part de l’offre Pro déjà payée et non utilisée est déduite du prix. Un essai gratuit en cours s’arrête, sauf la période offerte aux testeurs. Passer du Pack de lancement à Pro\u00a0: le changement prend effet à la fin de la période déjà payée, au prix annuel de Pro, et s’annule sans frais jusque-là. Les avantages propres au Pack s’arrêtent alors. Votre numéro d’exemplaire vous reste réservé tant que l’abonnement est actif\u00a0; revenir au Pack se fait au prix alors en vigueur. Les abonnements sont sans engagement. Vous pouvez résilier à tout moment avec le lien «\u00a0Résilier votre contrat\u00a0» en bas de chaque page (veilix.fr/resiliation), ou depuis Paramètres, Abonnement. Si vous n’avez plus votre clé, indiquez sur cette page l’e-mail utilisé pour le paiement\u00a0: un lien de confirmation, valable 7 jours, vous est envoyé à cette adresse. La résiliation est sans frais. Elle prend effet à la fin de la période déjà payée, ou à la fin de l’essai, et un e-mail vous confirme la date."
         },
         {
           "title": "8. Paiement contesté auprès de votre banque",
@@ -183,7 +183,7 @@
         },
         {
           "title": "6. Données",
-          "content": "Votre adresse de contact est obligatoire pour la bêta privée et facultative pour la bêta publique. Elle est chiffrée et sert uniquement à vous écrire au sujet de votre compte\u00a0: la bêta, le paiement, votre contrat, les alertes sur vos domaines personnalisés, le renouvellement de votre clé et les avis de sécurité. Pendant la bêta, elle apparaît aussi dans la liste des testeurs consultée par l’équipe Veilix. Vos réponses aux formulaires sont chiffrées. Votre inscription est effacée à la fin de la phase de bêta."
+          "content": "Votre adresse de contact est obligatoire pour la bêta privée et facultative pour la bêta publique. Elle est chiffrée et sert uniquement à vous écrire au sujet de votre compte\u00a0: la bêta, le paiement, votre contrat, les alertes sur vos domaines personnalisés, le renouvellement de votre clé, les avis de sécurité et les annonces importantes sur le service. Pendant la bêta, elle apparaît aussi dans la liste des testeurs consultée par l’équipe Veilix. Vos réponses aux formulaires sont chiffrées. Votre inscription est effacée à la fin de la phase de bêta."
         },
         {
           "title": "7. Quitter la bêta",
@@ -197,7 +197,7 @@
         },
         {
           "title": "Notre traitement",
-          "content": "Chaque signalement est examiné. En cas d’abus confirmé, l’alias concerné est désactivé et la clé peut être suspendue. Veilix ne demande pas l’identité de ses utilisateurs à l’inscription, mais il détient des données qui peuvent permettre de les identifier, comme l’adresse de destination d’un alias. Hors des prestataires nécessaires au service, il ne les communique à un tiers que sur réquisition judiciaire."
+          "content": "Chaque signalement est examiné. En cas d’abus confirmé, l’alias concerné est désactivé et la clé peut être suspendue. Veilix ne demande pas l’identité de ses utilisateurs à l’inscription, mais il détient des données qui peuvent permettre de les identifier, comme l’adresse de destination d’un alias. Hors des prestataires nécessaires au service, il ne les communique à un tiers que si la loi l’y oblige, par exemple sur réquisition judiciaire."
         },
         {
           "title": "Signalement légal",
@@ -212,7 +212,7 @@
   "en": {
     "kicker": "Legal",
     "title": "Terms of use",
-    "updated": "Updated 23 December 2026",
+    "updated": "Updated 24 December 2026",
     "tabs": {
       "cgu": "Terms of service",
       "cgv": "Terms of sale",
@@ -248,7 +248,7 @@
         },
         {
           "title": "5. Limits and suspension",
-          "content": "Sending and alias creation limits protect the service and its reputation with email providers. If these terms are breached, or after repeated bounces or complaints, Veilix may disable an alias or suspend a key, with prior warning where possible."
+          "content": "Sending and alias creation limits protect the service and its reputation with email providers. If these terms are breached, or after repeated bounces or complaints, Veilix may disable an alias or suspend a key, with prior warning where possible. When a key is suspended, Veilix stops the payments for its subscription. They resume after the key is reactivated, at the next due date."
         },
         {
           "title": "6. Availability",
@@ -260,7 +260,7 @@
         },
         {
           "title": "8. Ending the service",
-          "content": "You can delete your key, aliases and data at any time from the dashboard. As soon as you delete them, messages sent to your former aliases are no longer forwarded. Your data disappears from the database immediately, then from the encrypted backups at most 15 days later, unless the backup of the database keeps failing: its last valid copy is then kept until backups resume. Two exceptions: for an account suspended for abuse, Veilix keeps a fingerprint of its destination addresses; for an account banned for fraud, its revoked access code, with no time limit, and, until the end of the beta phase, a fingerprint of its contact address."
+          "content": "You can delete your key, aliases and data at any time from the dashboard. As soon as you delete them, messages sent to your former aliases are no longer forwarded. Your data disappears from the database immediately, then from the encrypted backups at most 15 days later, unless the backup of the database keeps failing: its last valid copy is then kept until backups resume. Two exceptions: for an account suspended for abuse, Veilix keeps a fingerprint of its destination addresses; for an account banned for fraud, its revoked access code, with no time limit, and, until the end of the beta phase, a fingerprint of its contact address.\nIf Veilix shuts the service down, you are told at least 2 months before, on the website, in the dashboard and by email, at the addresses Veilix holds: confirmed inbox, contact address or payment email. Until the announced date, your aliases keep forwarding your messages, to give you time to change your address with your correspondents. The part of your subscription already paid and not used by that date is refunded."
         },
         {
           "title": "9. Personal data",
@@ -290,7 +290,7 @@
         },
         {
           "title": "3. Trial",
-          "content": "The first Pro subscription of a key starts with a 14-day trial. Any later subscription is paid when you subscribe. A payment method is required at signup, with no charge during the trial. Unless cancelled before the trial ends, the subscription starts automatically. The Launch pack has no trial: it is paid when you subscribe, and one of the 100 copies is assigned once the payment is received. The free period granted to private beta testers still applies."
+          "content": "The first Pro subscription of a key starts with a 14-day trial. Any later subscription is paid when you subscribe. A payment method is required at signup, with no charge during the trial. Unless cancelled before the trial ends, the subscription starts automatically and the price of the chosen plan is charged: €4.50 per month or €36 per year. The Launch pack has no trial: it is paid when you subscribe, and one of the 100 copies is assigned once the payment is received. The free period granted to private beta testers still applies."
         },
         {
           "title": "4. Payment and renewal",
@@ -317,7 +317,7 @@
         },
         {
           "title": "6. Withdrawal and refunds",
-          "content": "You can withdraw from your subscription without giving a reason, from the moment you subscribe until 14 days after the end of the trial, or after subscribing if there is no trial. A period ending on a Saturday, Sunday or French public holiday is extended to the next working day. You can withdraw online, with the “Withdraw from contract here” link at the bottom of every page (veilix.fr/en/withdrawal), or by writing to support@veilix.fr, with the form below if you wish. An acknowledgement is sent to you by email. The subscription ends immediately and any amount paid is refunded to the payment method used, within 14 days of your statement. After switching from Pro to the Launch pack, a new 14-day period starts; if the one for Pro has ended, the refund equals the price of the pack, including the part of Pro that had been deducted.",
+          "content": "You can withdraw from your subscription without giving a reason for 14 days from the moment you subscribe. This period runs at the same time as the Pro trial or the free period granted to private beta testers: the first payment does not start a new one. A period ending on a Saturday, Sunday or French public holiday is extended to the next working day. You can withdraw online, with the “Withdraw from contract here” link at the bottom of every page (veilix.fr/en/withdrawal), or by writing to support@veilix.fr, with the form below if you wish. An acknowledgement is sent to you by email. The subscription ends immediately and any amount paid is refunded to the payment method used, within 14 days of your statement. After switching from Pro to the Launch pack, a new 14-day period starts; if the one for Pro has ended, the refund equals the price of the pack, including the part of Pro that had been deducted.",
           "box": [
             "Withdrawal form. Complete and return this form only if you wish to withdraw from the contract.",
             "To {recipient}, support@veilix.fr:",
@@ -331,7 +331,7 @@
         },
         {
           "title": "7. Changing plan and cancellation",
-          "content": "Switching from Pro to the Launch pack: the change is immediate, as long as copies are available. A new year starts, and the part of Pro already paid and not used is deducted from the price. A free trial in progress ends, except the free period granted to testers. Switching from the Launch pack to Pro: the change takes effect at the end of the period already paid, at the yearly Pro price, and can be undone free of charge until then. The benefits specific to the pack then stop. Your copy number stays reserved for you as long as the subscription is active; returning to the pack is at the price then in force. Subscriptions have no commitment. You can cancel at any time with the “Cancel your contract” link at the bottom of every page, or from Settings, Subscription; cancellation takes effect at the end of the period already paid, or at the end of the trial, and an email confirms the date. If you no longer have your key, write to support@veilix.fr from the address used for payment."
+          "content": "Switching from Pro to the Launch pack: the change is immediate, as long as copies are available. A new year starts, and the part of Pro already paid and not used is deducted from the price. A free trial in progress ends, except the free period granted to testers. Switching from the Launch pack to Pro: the change takes effect at the end of the period already paid, at the yearly Pro price, and can be undone free of charge until then. The benefits specific to the pack then stop. Your copy number stays reserved for you as long as the subscription is active; returning to the pack is at the price then in force. Subscriptions have no commitment. You can cancel at any time with the “Cancel your contract” link at the bottom of every page (veilix.fr/en/cancellation), or from Settings, Subscription. If you no longer have your key, enter the email used for the payment on that page: a confirmation link, valid for 7 days, is sent to that address. Cancellation is free of charge. It takes effect at the end of the period already paid, or at the end of the trial, and an email confirms the date."
         },
         {
           "title": "8. Payment disputed with your bank",
@@ -394,7 +394,7 @@
         },
         {
           "title": "6. Data",
-          "content": "Your contact address is required for the private beta and optional for the public beta. It is encrypted and used only to write to you about your account: the beta, payment, your contract, alerts about your custom domains, the renewal of your key and security notices. During the beta, it also appears in the list of testers viewed by the Veilix team. Your form answers are encrypted. Your signup is erased when the beta phase ends."
+          "content": "Your contact address is required for the private beta and optional for the public beta. It is encrypted and used only to write to you about your account: the beta, payment, your contract, alerts about your custom domains, the renewal of your key, security notices and important announcements about the service. During the beta, it also appears in the list of testers viewed by the Veilix team. Your form answers are encrypted. Your signup is erased when the beta phase ends."
         },
         {
           "title": "7. Leaving the beta",
@@ -408,7 +408,7 @@
         },
         {
           "title": "Our process",
-          "content": "Every report is reviewed. If abuse is confirmed, the alias is disabled and the key may be suspended. Veilix does not ask for the identity of its users at signup, but it holds data that may make it possible to identify them, such as the destination address of an alias. Apart from the providers needed to run the service, it only discloses this data to a third party in response to a request from the judicial authorities."
+          "content": "Every report is reviewed. If abuse is confirmed, the alias is disabled and the key may be suspended. Veilix does not ask for the identity of its users at signup, but it holds data that may make it possible to identify them, such as the destination address of an alias. Apart from the providers needed to run the service, it only discloses this data to a third party when the law requires it, for example at the request of the judicial authorities."
         },
         {
           "title": "Legal reporting",

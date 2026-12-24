@@ -39,6 +39,8 @@ class FauxStripe:
     avoir: int = 0
     intentions: dict[str, dict] = field(default_factory=dict)
     adresses: dict[str, str] = field(default_factory=dict)
+    empreintes: dict[str, str] = field(default_factory=dict)
+    cles_modifications: list[str | None] = field(default_factory=list)
     prix: dict[str, dict] = field(default_factory=lambda: {
         PRIX["pro_mensuel"]: {"id": PRIX["pro_mensuel"], "unit_amount": 450, "currency": "eur", "recurring": {"interval": "month", "interval_count": 1}, "active": True},
         PRIX["pro_annuel"]: {"id": PRIX["pro_annuel"], "unit_amount": 3600, "currency": "eur", "recurring": {"interval": "year", "interval_count": 1}, "active": True},
@@ -54,6 +56,13 @@ class FauxStripe:
             raise httpx.ConnectError("panne simulée")
         if f"{method} {chemin.split('/')[0]}" in self.encombres:
             return httpx.Response(429, json={"error": {"code": "rate_limit"}})
+        if chemin == "customers/search":
+            return self._recherche(requete, "email", self.adresses, lambda client: {"id": client, "email": self.adresses[client]})
+        if chemin == "charges/search":
+            return self._recherche(requete, "payment_method_details.card.fingerprint", self.empreintes, self._paiement)
+        if chemin == "charges":
+            client = filtres.get("customer")
+            return httpx.Response(200, json={"object": "list", "data": [self._paiement(client)] if client in self.empreintes else [], "has_more": False})
         if chemin == "customers":
             self.clients += 1
             self.cles_clients.append((headers or {}).get("Idempotency-Key"))
@@ -140,7 +149,8 @@ class FauxStripe:
                     self.abonnements[facture["subscription"]].pop("pending_update", None)
             return httpx.Response(200, json=presenter_facture(facture))
         if chemin == "refunds" and method == "GET":
-            trouves = [r for r in self.remboursements if r.get("payment_intent") == filtres.get("payment_intent")]
+            depuis = int(filtres.get("created[gte]", 0))
+            trouves = [r for r in self.remboursements if filtres.get("payment_intent") in (None, r.get("payment_intent")) and int(r.get("created", 0)) >= depuis]
             return httpx.Response(200, json={"object": "list", "data": trouves, "has_more": False})
         if chemin == "refunds" and method == "POST":
             if dict(data or {}).get("payment_intent") in self.refus:
@@ -158,9 +168,18 @@ class FauxStripe:
             if method == "DELETE":
                 abonnement["status"] = "canceled"
             if method == "POST":
+                self.cles_modifications.append((headers or {}).get("Idempotency-Key"))
                 self.modifier(abonnement, dict(data or {}))
             return httpx.Response(200, json=self.presenter_abonnement(abonnement))
         return httpx.Response(400, json={"error": {"message": "chemin inconnu"}})
+
+    def _paiement(self, client):
+        return {"id": f"ch_{client}", "customer": client, "payment_method_details": {"card": {"fingerprint": self.empreintes[client]}}}
+
+    def _recherche(self, requete, champ, valeurs, presenter):
+        demande = parse_qs(requete)["query"][0]
+        trouves = [presenter(client) for client, valeur in valeurs.items() if demande.lower() == f'{champ}:"{valeur}"'.lower()]
+        return httpx.Response(200, json={"object": "search_result", "data": trouves, "has_more": False})
 
     def presenter_abonnement(self, abonnement):
         articles = [{**article, "price": {**self.prix.get(article["price"]["id"], {}), **article["price"]}} for article in abonnement["items"]["data"]]
@@ -187,7 +206,13 @@ class FauxStripe:
 
     def modifier(self, abonnement, demande):
         abonnement["metadata"] |= {nom[9:-1]: valeur for nom, valeur in demande.items() if nom.startswith("metadata[")}
+        if "pause_collection[behavior]" in demande:
+            abonnement["pause_collection"] = {"behavior": demande["pause_collection[behavior]"]}
+        if demande.get("pause_collection") == "":
+            abonnement["pause_collection"] = None
         prix = demande.get("items[0][price]")
+        if prix is None and demande.get("cancel_at_period_end") == "true":
+            abonnement |= {"cancel_at_period_end": True, "cancel_at": abonnement["items"]["data"][0]["current_period_end"]}
         if prix is None:
             return
         article = abonnement["items"]["data"][0]

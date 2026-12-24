@@ -46,6 +46,10 @@ const SITE_PAGES = {
     fr: { title: 'Rétractation', description: 'Exercez en ligne votre droit de rétractation sur un abonnement Veilix\u00a0: résiliation immédiate, remboursement intégral et accusé de réception par e-mail.' },
     en: { title: 'Withdrawal', description: 'Exercise your right of withdrawal from a Veilix subscription online: immediate cancellation, full refund and acknowledgement by email.' },
   },
+  '/resiliation': {
+    fr: { title: 'Résiliation', description: 'Résiliez votre abonnement Veilix en ligne, même sans votre clé\u00a0: sans frais, avec effet à la fin de la période déjà payée et confirmation par e-mail.' },
+    en: { title: 'Cancellation', description: 'Cancel your Veilix subscription online, even without your key: free of charge, effective at the end of the period already paid and confirmed by email.' },
+  },
 } satisfies Record<string, Record<Lang, PageCopy>>
 
 export type SitePage = keyof typeof SITE_PAGES

@@ -44,7 +44,7 @@ test('le Pro mensuel cliqué reste le Pro mensuel', async ({ page, api }) => {
   await expect(offre.getByRole('heading', { name: 'Pro' })).toBeVisible()
   await expect(offre).toContainText('4,50 €')
   await expect(offre).toContainText('/ mois')
-  await expect(page.getByText('14 jours offerts, puis l’offre choisie.')).toBeVisible()
+  await expect(page.getByText('14 jours d’essai gratuit, puis l’offre choisie.')).toBeVisible()
   await expect(page.locator('.vx-pay__note')).toContainText('Aucun débit pendant 14 jours.')
 })
 
@@ -57,7 +57,7 @@ test('un pack épuisé se replie sur le Pro annuel en le disant', async ({ page,
   await expect(offre.getByRole('heading', { name: 'Pro' })).toBeVisible()
   await expect(offre).toContainText('36 €')
   await expect(page.getByText('Le Pack de lancement est épuisé.')).toBeVisible()
-  await expect(page.getByText('14 jours offerts, puis l’offre choisie.')).toBeVisible()
+  await expect(page.getByText('14 jours d’essai gratuit, puis l’offre choisie.')).toBeVisible()
 })
 
 test('la création de clé mène au choix du moyen de récupération puis aux 12 mots', async ({ page, api }) => {

@@ -75,15 +75,17 @@ test('sans abonnement en cours, rien à résilier', async ({ page, api }) => {
 test('le lien de résiliation est en bas de chaque page, en français et en anglais', async ({ page, api }) => {
   void api
   await page.goto('/')
-  await expect(page.getByRole('contentinfo').getByRole('link', { name: 'Résilier votre contrat' })).toHaveAttribute('href', '/settings?onglet=abonnement')
+  await expect(page.getByRole('contentinfo').getByRole('link', { name: 'Résilier votre contrat' })).toHaveAttribute('href', '/resiliation')
   await page.goto('/en')
-  await expect(page.getByRole('contentinfo').getByRole('link', { name: 'Cancel your contract' })).toHaveAttribute('href', '/settings?onglet=abonnement')
+  await expect(page.getByRole('contentinfo').getByRole('link', { name: 'Cancel your contract' })).toHaveAttribute('href', '/en/cancellation')
 })
 
-test('sans session, le lien demande l’accès puis revient à l’abonnement', async ({ page, api }) => {
+test('avec sa clé mais sans session, la page demande l’accès puis revient à l’abonnement', async ({ page, api }) => {
   void api
   await page.goto('/')
   await page.getByRole('contentinfo').getByRole('link', { name: 'Résilier votre contrat' }).click()
+  await expect(page).toHaveURL(/\/resiliation$/)
+  await page.getByRole('link', { name: 'Ouvrir mes paramètres' }).click()
   await expect(page).toHaveURL(/\/access\?mode=restore&retour=abonnement$/)
   await signIn(page)
   await page.goto('/access?mode=restore&retour=abonnement')
@@ -107,7 +109,7 @@ test('in English, the button and the text are translated', async ({ page, api })
   await expect(page.locator('main')).toContainText('you keep your access until the end of the period already paid')
 })
 
-test('depuis un autre onglet des paramètres, le lien du bas de page ouvre l’abonnement', async ({ page, api }) => {
+test('depuis un autre onglet des paramètres, le lien du bas de page mène à la résiliation', async ({ page, api }) => {
   void api
   await abonne(page)
   await signIn(page)
@@ -115,6 +117,7 @@ test('depuis un autre onglet des paramètres, le lien du bas de page ouvre l’a
   await page.getByRole('tab', { name: 'Sécurité' }).click()
   await expect(page).toHaveURL(/onglet=securite$/)
   await page.getByRole('contentinfo').getByRole('link', { name: 'Résilier votre contrat' }).click()
+  await page.getByRole('link', { name: 'Ouvrir mes paramètres' }).click()
   await expect(page.getByRole('button', { name: 'Résilier mon abonnement' })).toBeVisible()
   await expect(page.getByRole('tab', { name: 'Abonnement' })).toHaveAttribute('aria-selected', 'true')
 })
