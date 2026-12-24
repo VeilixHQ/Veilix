@@ -74,8 +74,8 @@ const fr = {
     title: 'Changer de carte, factures et résiliation',
     body: (
       <>
-        <p>Dans Paramètres, Abonnement, « Gérer mon abonnement » ouvre l’espace sécurisé de Stripe. Vous pouvez y changer de moyen de paiement, télécharger vos factures ou résilier. « Résilier mon abonnement », juste à côté, mène directement à la résiliation.</p>
-        <p>Vous pouvez demander un remboursement intégral, sans justification, jusqu’à 14 jours après la fin de l’essai ou, pour le Pack de lancement, après l’abonnement, en ligne depuis la page <Link href="/retractation">Renoncer au contrat</Link>.</p>
+        <p>Dans Paramètres, Abonnement, « Gérer mon abonnement » ouvre l’espace sécurisé de Stripe. Vous pouvez y changer de moyen de paiement, télécharger vos factures ou résilier. « Résilier mon abonnement », juste à côté, mène directement à la résiliation. Sans votre clé, passez par la page <Link href="/resiliation">Résilier votre contrat</Link>.</p>
+        <p>Vous pouvez demander un remboursement intégral, sans justification, jusqu’à 14 jours après l’abonnement, en ligne depuis la page <Link href="/retractation">Renoncer au contrat</Link>. Avec le plan Pro, ces 14 jours sont ceux de l’essai&nbsp;: résiliez avant la fin et rien n’est débité.</p>
       </>
     ),
   },
@@ -137,8 +137,8 @@ const enContent: typeof fr = {
     title: 'Changing card, invoices and cancellation',
     body: (
       <>
-        <p>In Settings, Subscription, “Manage my subscription” opens Stripe’s secure area. There you can change your payment method, download your invoices or cancel. “Cancel my subscription”, right next to it, takes you straight to cancellation.</p>
-        <p>You can ask for a full refund, with no reason needed, up to 14 days after the trial ends or, for the Launch pack, after subscribing, online from the <Link href={en('/retractation')}>Withdraw from the contract</Link> page.</p>
+        <p>In Settings, Subscription, “Manage my subscription” opens Stripe’s secure area. There you can change your payment method, download your invoices or cancel. “Cancel my subscription”, right next to it, takes you straight to cancellation. Without your key, use the <Link href={en('/resiliation')}>Cancel your contract</Link> page.</p>
+        <p>You can ask for a full refund, with no reason needed, up to 14 days after you subscribe, online from the <Link href={en('/retractation')}>Withdraw from the contract</Link> page. With Pro, these 14 days are those of the trial: cancel before it ends and nothing is charged.</p>
       </>
     ),
   },

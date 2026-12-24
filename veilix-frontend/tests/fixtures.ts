@@ -82,6 +82,8 @@ function respond(state: ApiState, method: string, path: string, body: unknown): 
   if (path === '/billing/retractation') return method === 'GET'
     ? { eligible: true, reason: null, offer: 'pro-annuel', subscribed_on: '2027-01-05', last_day: '2027-02-02', refundable: 3600, currency: 'eur' }
     : { status: 'done', submitted_at: '2027-01-20T09:30:00Z', refunded: 3600, currency: 'eur', receipt_sent: true }
+  if (path === '/billing/resiliation/demande') return { status: 'received' }
+  if (path.startsWith('/billing/resiliation')) return { state: path.endsWith('/apercu') ? 'active' : 'ending', reference: 'sub_1TestVeilix', offer: 'pro-annuel', ends_on: '2028-01-10', payment_pending: false }
   if (path === '/billing/retractation/demande') return { status: 'received', submitted_at: '2027-01-20T09:30:00Z', refunded: 0, currency: 'eur', receipt_sent: true }
   if (path.startsWith('/billing/session/')) return { status: 'complete', access: true, subscription_status: 'trialing' }
   if (path === '/billing/checkout') {

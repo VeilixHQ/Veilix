@@ -103,8 +103,7 @@ def contract_of(subscription_id: str | None, now: datetime) -> Contract | None:
     if subscription is None:
         return None
     created = int(subscription.get("start_date") or subscription["created"])
-    start = max(created, int(subscription.get("trial_end") or 0))
-    limit = last_day(_local_day(start))
+    limit = last_day(_local_day(created))
     invoices = billing_service.paid_invoices(subscription["id"])
     dues = [(invoice, int(invoice["amount_paid"])) for invoice in invoices]
     upgrade = billing_service.last_upgrade(invoices)

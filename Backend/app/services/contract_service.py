@@ -8,7 +8,7 @@ from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app import plans
-from app.core import config
+from app.core import config, rate_limit
 from app.core.envelope import contact_of
 from app.models.billing_notice import BillingNotice
 from app.models.key import Key
@@ -22,13 +22,16 @@ CONDITIONS = Path(__file__).resolve().parents[1] / "documents" / "conditions.jso
 CONTRACT = billing_service.CONTRACT_NOTICE
 CANCELLATION = billing_service.CANCELLATION_NOTICE
 RENEWAL = billing_service.RENEWAL_NOTICE
-SENT, OUTDATED, WAITING = "sent", "outdated", "waiting"
+SENT, OUTDATED, WAITING, LIMITED = "sent", "outdated", "waiting", "limited"
 NO_PRICE = (0, "eur", False)
 MONTHLY_OFFER = "pro-mensuel"
 FIRST_RETRY = timedelta(minutes=5)
 LONGEST_RETRY = timedelta(days=1)
 MAX_ATTEMPTS = 60
 MAX_CONSECUTIVE_FAILURES = 3
+DAILY_NOTICES = 3
+DAY_SECONDS = 24 * 3600
+LIMITED_RETRY = timedelta(hours=1)
 ENDED_EARLY = timedelta(hours=1)
 REMIND_FROM = timedelta(days=75)
 REMIND_UNTIL = timedelta(days=32)
@@ -111,6 +114,7 @@ def _details(key: Key, kind: str, subscription: dict, now: datetime) -> Contract
         trial=subscription.get("status") == "trialing",
         late=subscription.get("status") in ("past_due", "unpaid"),
         suspended=key.status == "pending_payment",
+        frozen=key.status == "suspended",
         switching=offer != current,
         ends=billing_service.ends_at(subscription),
         period_end=billing_service._period_end(subscription),
@@ -148,6 +152,8 @@ def _send(db: Session, notice: BillingNotice, key: Key, now: datetime) -> str:
     details = _details(key, notice.kind, subscription, now)
     if details is None:
         return WAITING
+    if notice.kind != RENEWAL and rate_limit.count("contract-notice", str(key.id), DAY_SECONDS) >= DAILY_NOTICES:
+        return LIMITED
     address = _recipient(db, key)
     if address is None:
         logger.error("Avis de contrat sans adresse lisible, compte %d.", key.id)
@@ -216,6 +222,10 @@ def send_notices(db: Session, now: datetime | None = None) -> int:
             row.delete(synchronize_session=False)
         elif outcome == SENT:
             row.update({"sent_at": now}, synchronize_session=False)
+            if kind != RENEWAL:
+                rate_limit.record("contract-notice", str(account), DAY_SECONDS)
+        elif outcome == LIMITED:
+            row.update({"retry_at": now + LIMITED_RETRY}, synchronize_session=False)
         else:
             row.update({"attempts": attempts + 1, "retry_at": now + min(FIRST_RETRY * 2 ** min(attempts, 10), LONGEST_RETRY)}, synchronize_session=False)
             if attempts + 1 >= MAX_ATTEMPTS:

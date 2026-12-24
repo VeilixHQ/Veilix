@@ -85,7 +85,7 @@ export function Terms({ editor }: { editor: Editor | null }) {
               <section key={section.title}>
                 <h3 className="doc-h3">{section.title}</h3>
                 {section.mediator && <ConsumerMediator lang={lang} />}
-                {section.content && <p className="doc-body">{section.content.replace('{editor}', seller)}</p>}
+                {section.content && <div className="doc-body">{section.content.replace('{editor}', seller).split('\n').map(paragraph => <p key={paragraph}>{paragraph}</p>)}</div>}
                 {section.box && (
                   <div className="doc-legal-box" lang={section.boxLang}>
                     {section.box.map(paragraph => <BoxParagraph key={paragraph} text={paragraph.replace('{recipient}', recipient)} />)}

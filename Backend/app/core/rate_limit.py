@@ -35,6 +35,9 @@ ACCOUNT_SCOPES = {
     "token-destination": "key",
     "protection": "key",
     "account-notice": "key",
+    "contract-notice": "key",
+    "billing-check": "key",
+    "billing-paused": "key",
     "dest-confirm-key": "key",
     "key-rotate-account": "key",
     "reply-signature-notice": "key",
@@ -107,6 +110,11 @@ def forget_owners(owners: list[str]) -> int:
         return 0
     with side_engine.begin() as conn:
         return conn.execute(_FORGET, {"owners": list(owners)}).rowcount
+
+
+def forget(scope: str, identifier: str) -> None:
+    with side_engine.begin() as conn:
+        conn.execute(_SETTLE, {"bucket": _bucket(scope, identifier)})
 
 
 def _params(scope: str, identifier: str, window_seconds: int) -> dict:

@@ -30,6 +30,8 @@ ENVOIS = {
     "retractation_remboursee": (lambda a: email_service.send_withdrawal_receipt(declaration(a), 3600, "eur"), ["Camille Martin", "36,00 €", "€36.00", "Pro annuel, souscrit le 1er juillet 2027", "Pro, yearly, taken out on 1 July 2027"]),
     "retractation_sans_debit": (lambda a: email_service.send_withdrawal_receipt(declaration(a), 0, "eur"), ["Aucun montant", "nothing to refund"]),
     "retractation_en_cours": (lambda a: email_service.send_withdrawal_receipt(declaration(a), None, "eur"), ["14 jours", "14 days"]),
+    "resiliation_a_confirmer": (lambda a: email_service.send_cancellation_links(a, [({"offer": "pro-annuel", "reference": "sub_1", "ends_on": MOMENT.date()}, "jeton")], 7), ["7 jours", "7 days", "sub_1", "Pro annuel", "1er juillet 2027", "1 July 2027", "/resiliation#t=jeton", "/en/cancellation#t=jeton"]),
+    "resiliation_introuvable": (lambda a: email_service.send_cancellation_not_found(a), ["/resiliation", "/en/cancellation", "support@veilix.fr"]),
     "ouverture": (lambda a: email_service.send_launch_open(a, LIEN, False), ["open to everyone"]),
     "ouverture_beta": (lambda a: email_service.send_launch_open(a, LIEN, True), ["public beta is open"]),
     "paiement": (lambda a: email_service.send_payment_required(a, LIEN, 90), ["90 jours", "90 days"]),

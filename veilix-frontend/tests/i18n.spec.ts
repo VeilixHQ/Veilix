@@ -21,6 +21,7 @@ const TITLES = [
   { path: '/a-propos', fr: 'À propos du service d’alias email | Veilix', en: 'About the email alias service | Veilix' },
   { path: '/contact', fr: 'Contact\u00a0: assistance, sécurité et partenariats | Veilix', en: 'Contact: support, security and partnerships | Veilix' },
   { path: '/retractation', fr: 'Rétractation | Veilix', en: 'Withdrawal | Veilix' },
+  { path: '/resiliation', fr: 'Résiliation | Veilix', en: 'Cancellation | Veilix' },
   { path: '/mentions-legales', fr: 'Mentions légales | Veilix', en: 'Legal notice | Veilix' },
   { path: '/conditions-utilisation', fr: /^Conditions d[’']utilisation \| Veilix$/, en: 'Terms of use | Veilix' },
   { path: '/confidentialite', fr: 'Politique de confidentialité | Veilix', en: 'Privacy policy | Veilix' },
@@ -300,6 +301,7 @@ const SITE_PAGES = [
   { fr: '/conditions-utilisation', en: '/en/terms' },
   { fr: '/mentions-legales', en: '/en/legal-notice' },
   { fr: '/retractation', en: '/en/withdrawal' },
+  { fr: '/resiliation', en: '/en/cancellation' },
 ]
 
 for (const entry of SITE_PAGES) {

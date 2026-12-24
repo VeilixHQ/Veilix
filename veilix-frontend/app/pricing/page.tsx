@@ -65,7 +65,7 @@ const SAFETY: Record<'fr' | 'en', { label: string; items: { icon: typeof Calenda
     label: 'Vos garanties',
     items: [
       { icon: CalendarCheck, title: '0 € pendant 14 jours', text: 'Avec le plan Pro, aucun débit avant la fin de l’essai.' },
-      { icon: RotateCcw, title: 'Remboursé sans justification', text: 'Jusqu’à 14 jours après l’abonnement ou la fin de l’essai, en ligne.' },
+      { icon: RotateCcw, title: 'Droit de rétractation', text: '14 jours à partir de l’abonnement, sans justification, en ligne.' },
       { icon: CircleX, title: 'Résiliable en ligne', text: 'En quelques clics depuis vos paramètres, sans appel ni formulaire.' },
       { icon: Lock, title: 'Paiement par Stripe', text: 'Veilix ne conserve ni votre carte ni votre e-mail de facturation.' },
     ],
@@ -74,7 +74,7 @@ const SAFETY: Record<'fr' | 'en', { label: string; items: { icon: typeof Calenda
     label: 'Your guarantees',
     items: [
       { icon: CalendarCheck, title: '€0 for 14 days', text: 'With Pro, nothing is charged before the trial ends.' },
-      { icon: RotateCcw, title: 'Refunded, no questions asked', text: 'Up to 14 days after you subscribe or the trial ends, online.' },
+      { icon: RotateCcw, title: 'Right of withdrawal', text: '14 days from the moment you subscribe, no reason needed, online.' },
       { icon: CircleX, title: 'Cancel online', text: 'A few clicks from your settings, no call, no form.' },
       { icon: Lock, title: 'Payment by Stripe', text: 'Veilix keeps neither your card nor your billing email.' },
     ],

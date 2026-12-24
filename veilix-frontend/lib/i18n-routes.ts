@@ -26,6 +26,7 @@ export const LOCALIZED_ROUTES: ReadonlyArray<LocalizedRoute> = [
   { fr: '/conditions-utilisation', en: '/en/terms', followsPreference: true },
   { fr: '/mentions-legales', en: '/en/legal-notice', followsPreference: true },
   { fr: '/retractation', en: '/en/withdrawal', followsPreference: true },
+  { fr: '/resiliation', en: '/en/cancellation', followsPreference: true },
 ]
 
 function normalize(path: string): string {

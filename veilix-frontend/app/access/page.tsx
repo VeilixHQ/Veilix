@@ -567,8 +567,8 @@ function AccessContent() {
                       ? "Payée dès l’abonnement, remboursable pendant 14 jours. Vous pourrez résilier à tout moment, en ligne."
                       : 'Paid when you subscribe, refundable for 14 days. You can cancel at any time, online.'
                     : lang === 'fr'
-                      ? "14 jours offerts, puis l’offre choisie. Vous pourrez résilier à tout moment, en ligne."
-                      : '14 days free, then the plan you choose. You can cancel at any time, online.'}
+                      ? "14 jours d’essai gratuit, puis l’offre choisie. Vous pourrez résilier à tout moment, en ligne."
+                      : '14-day free trial, then the plan you choose. You can cancel at any time, online.'}
                 </p>
               </div>
               <div className="access-card vx-pay">

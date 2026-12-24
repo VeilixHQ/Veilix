@@ -390,6 +390,25 @@ async function demanderRetractation(demande: DemandeRetractation): Promise<Resul
   return res.json()
 }
 
+export type ContratAResilier = { state: 'active' | 'ending' | 'ended'; reference: string; offer: OffreStripe['id'] | null; ends_on: string | null; payment_pending: boolean }
+export type DemandeResiliation = { name: string; payment_email: string; reference: string }
+
+async function resiliationRequest<T>(chemin: string, corps: unknown): Promise<T> {
+  const res = await fetch(`${API_URL}/billing/resiliation${chemin}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(corps),
+    signal: requestSignal(null, WITHDRAWAL_TIMEOUT_MS),
+  })
+  return jsonOrThrow<T>(res, 'Demande non envoyée')
+}
+
+export const resiliation = {
+  demander: (demande: DemandeResiliation) => resiliationRequest<{ status: 'received' }>('/demande', demande),
+  apercu: (token: string) => resiliationRequest<ContratAResilier>('/apercu', { token }),
+  confirmer: (token: string) => resiliationRequest<ContratAResilier>('', { token }),
+}
+
 export const billing = {
   status: () => billingRequest<BillingStatus>('/status', 'GET'),
   checkout: (plan: BillingPlan, interval: BillingInterval, lang: 'fr' | 'en' = 'fr', renew = false) => billingRequest<{ client_secret: string; publishable_key: string }>('/checkout', 'POST', { plan, interval, lang, ...(renew ? { renew } : {}) }),
