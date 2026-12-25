@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AppareilsExtension } from '@/components/extension/AppareilsExtension'
 import { CadreExtension } from '@/components/extension/CadreExtension'
+import { EpinglerExtension } from '@/components/extension/EpinglerExtension'
 import { ecouterExtension, prevenirExtension } from '@/components/extension/navigateur'
 import { Button, ButtonLink, Notice, Toast, useToast } from '@/components/ui'
 import { ApiError, connectExtension } from '@/lib/api'
@@ -45,6 +46,7 @@ export default function ConnexionExtension() {
       clearTimeout(delai)
       setAbsente(false)
       if (message.type === 'offer') return setOffre({ tokenHash: message.tokenHash, name: message.name })
+      if (message.type === 'toolbar') return
       if (message.type === 'present') return message.connected ? setEtat('connectee') : undefined
       clearTimeout(confirmation.current)
       setEtat(message.type === 'confirmed' ? 'connectee' : 'echec')
@@ -71,7 +73,12 @@ export default function ConnexionExtension() {
 
   function contenu() {
     if (etat === 'connectee') {
-      return <Notice tone="ok" role="status" title={t.connected} actions={<ButtonLink href="/dashboard" variant="secondary" size="sm">{t.dashboard}</ButtonLink>}><p>{t.connectedHelp}</p></Notice>
+      return (
+        <>
+          <Notice tone="ok" role="status" title={t.connected} actions={<ButtonLink href="/dashboard" variant="secondary" size="sm">{t.dashboard}</ButtonLink>}><p>{t.connectedHelp}</p></Notice>
+          <EpinglerExtension lang={lang} />
+        </>
+      )
     }
     if (absente) {
       return (

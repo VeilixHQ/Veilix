@@ -77,9 +77,17 @@ Supprimer ce compte après l'examen.
 
 ## Champs à remplir
 
-**Catégorie** : confidentialité et sécurité, ou productivité selon le magasin.
+**Catégorie** : confidentialité et sécurité si le magasin la propose, sinon outils ou productivité.
 
-**But unique** (Chrome) : créer et insérer des alias e-mail Veilix dans les formulaires.
+**Liens** : site `https://veilix.fr`, assistance `https://veilix.fr/contact`, adresse d'assistance `support@veilix.fr`.
+
+**Paiement** (Mozilla) : cocher la case qui signale un achat nécessaire, l'extension demande un abonnement.
+
+**Licence** (Mozilla) : GNU AGPL 3.0.
+
+**But unique** (Chrome) :
+
+> Create, find and insert the user's Veilix email aliases in email fields, and manage those aliases.
 
 **Justification des permissions** (Chrome, une par champ) :
 

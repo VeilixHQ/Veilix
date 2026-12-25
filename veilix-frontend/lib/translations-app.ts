@@ -710,7 +710,7 @@ const fr = {
     newTab: 'nouvel onglet',
     connecting: 'Connexion…',
     connected: 'L’extension est connectée.',
-    connectedHelp: 'Vous pouvez fermer cette page. Dans un formulaire, cliquez dans le champ e-mail\u00a0: Veilix vous propose un alias.',
+    connectedHelp: 'Dans un formulaire, cliquez dans le champ e-mail\u00a0: Veilix vous propose un alias.',
     limit: 'Vous avez atteint la limite d’appareils de votre offre.',
     limitHelp: 'Déconnectez un appareil ci-dessous pour connecter celui-ci.',
     payment: 'Un abonnement actif est nécessaire pour utiliser l’extension.',
@@ -731,6 +731,17 @@ const fr = {
     disconnectTitle: (name: string) => `Déconnecter «\u00a0${name}\u00a0»\u00a0?`,
     disconnectText: 'L’extension n’aura plus accès à vos alias sur cet appareil. Vos alias ne changent pas.',
     getExtension: 'Installer l’extension',
+    pinTitle: 'Épinglez Veilix',
+    pinLead: 'Votre navigateur range les nouvelles extensions derrière une icône. Épinglez Veilix pour la garder sous la main.',
+    pinOpen: 'Cliquez sur l’icône en forme de pièce de puzzle, à droite de la barre d’adresse.',
+    pinStep: {
+      chrome: 'Sur la ligne Veilix, cliquez sur l’épingle.',
+      edge: 'Sur la ligne Veilix, choisissez de l’afficher dans la barre d’outils.',
+      firefox: 'Sur la ligne Veilix, ouvrez la roue dentée, puis choisissez «\u00a0Épingler à la barre d’outils\u00a0».',
+    },
+    pinOptional: 'Même sans l’épingler, Veilix vous propose un alias dans les champs e-mail.',
+    pinned: 'Veilix est dans votre barre d’outils.',
+    pinnedHelp: 'Cliquez sur son icône pour retrouver tous vos alias.',
   },
 }
 
@@ -1444,7 +1455,7 @@ const en: AppText = {
     newTab: 'new tab',
     connecting: 'Connecting…',
     connected: 'The extension is connected.',
-    connectedHelp: 'You can close this page. In a form, click the email field: Veilix suggests an alias.',
+    connectedHelp: 'In a form, click the email field: Veilix suggests an alias.',
     limit: 'You have reached the device limit of your plan.',
     limitHelp: 'Disconnect a device below to connect this one.',
     payment: 'An active subscription is needed to use the extension.',
@@ -1465,6 +1476,17 @@ const en: AppText = {
     disconnectTitle: name => `Disconnect “${name}”?`,
     disconnectText: 'The extension will no longer have access to your aliases on this device. Your aliases do not change.',
     getExtension: 'Install the extension',
+    pinTitle: 'Pin Veilix',
+    pinLead: 'Your browser keeps new extensions behind an icon. Pin Veilix to keep it at hand.',
+    pinOpen: 'Click the puzzle piece icon, to the right of the address bar.',
+    pinStep: {
+      chrome: 'On the Veilix row, click the pin.',
+      edge: 'On the Veilix row, choose to show it in the toolbar.',
+      firefox: 'On the Veilix row, open the gear menu, then choose “Pin to Toolbar”.',
+    },
+    pinOptional: 'Even without pinning it, Veilix suggests an alias in email fields.',
+    pinned: 'Veilix is in your toolbar.',
+    pinnedHelp: 'Click its icon to find all your aliases.',
   },
 }
 

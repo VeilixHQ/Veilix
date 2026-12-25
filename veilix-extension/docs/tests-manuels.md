@@ -5,6 +5,7 @@
 | Test | Résultat attendu |
 |---|---|
 | Installer l'extension | La page de connexion s'ouvre et nomme le bon navigateur |
+| Connecter, puis suivre « Épinglez Veilix » | La page confirme d'elle-même dès que l'icône est dans la barre d'outils ; rien n'est demandé si elle y est déjà |
 | Connecter, puis ouvrir les paramètres du site | L'appareil est listé |
 | Cliquer dans le champ e-mail d'un formulaire d'inscription réel | La proposition s'affiche sous le champ, sans décaler la page ni gêner la saisie |
 | Le même champ, avec des adresses déjà enregistrées dans le navigateur | Les suggestions du navigateur peuvent recouvrir la proposition : vérifier qu'elle reste accessible par l'icône |

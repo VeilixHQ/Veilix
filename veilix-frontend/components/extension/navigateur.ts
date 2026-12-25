@@ -7,10 +7,12 @@ export const PAGE_CONNEXION = '/extension/connexion'
 
 const EXTENSION = 'veilix-extension'
 const SITE = 'veilix-site'
+const RAPPEL_EPINGLE = 1500
 
 export type MessageExtension =
   | { type: 'offer'; tokenHash: string; name: string }
   | { type: 'present'; connected: boolean }
+  | { type: 'toolbar'; pinned: boolean | null }
   | { type: 'confirmed' }
   | { type: 'failed' }
 
@@ -31,21 +33,42 @@ function lireMessage(valeur: unknown): MessageExtension | null {
     return { type: 'offer', tokenHash, name: name.trim().slice(0, 64) }
   }
   if (message.type === 'present') return { type: 'present', connected: message.connected === true }
+  if (message.type === 'toolbar') return { type: 'toolbar', pinned: typeof message.pinned === 'boolean' ? message.pinned : null }
   if (message.type === 'confirmed' || message.type === 'failed') return { type: message.type }
   return null
 }
 
-export function ecouterExtension(recevoir: (message: MessageExtension) => void): () => void {
+export function estEdge(): boolean {
+  return /Edg\//.test(navigator.userAgent)
+}
+
+function recevoirMessages(recevoir: (message: MessageExtension) => void): () => void {
   const lire = (event: MessageEvent) => {
     if (event.source !== window || event.origin !== window.location.origin) return
     const message = lireMessage(event.data)
     if (message) recevoir(message)
   }
   window.addEventListener('message', lire)
-  prevenirExtension('ready')
   return () => window.removeEventListener('message', lire)
 }
 
-export function prevenirExtension(type: 'ready' | 'connected') {
+export function ecouterExtension(recevoir: (message: MessageExtension) => void): () => void {
+  const oublier = recevoirMessages(recevoir)
+  prevenirExtension('ready')
+  return oublier
+}
+
+export function suivreEpingle(recevoir: (epinglee: boolean | null) => void): () => void {
+  const demander = () => { if (document.visibilityState === 'visible') prevenirExtension('toolbar') }
+  const oublier = recevoirMessages(message => { if (message.type === 'toolbar') recevoir(message.pinned) })
+  const rappel = setInterval(demander, RAPPEL_EPINGLE)
+  demander()
+  return () => {
+    clearInterval(rappel)
+    oublier()
+  }
+}
+
+export function prevenirExtension(type: 'ready' | 'connected' | 'toolbar') {
   window.postMessage({ from: SITE, type }, window.location.origin)
 }
