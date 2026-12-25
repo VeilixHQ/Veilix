@@ -3,6 +3,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import Image from 'next/image'
 import { useSearchParams } from 'next/navigation'
 import { CadreExtension } from '@/components/extension/CadreExtension'
+import { EpinglerExtension } from '@/components/extension/EpinglerExtension'
 import { ARCHIVE_CHROME, LIEN_CHROME, LIEN_FIREFOX, PAGE_CONNEXION, ecouterExtension, lireNavigateur, type Navigateur } from '@/components/extension/navigateur'
 import { ButtonLink, Notice, Status, Unbroken } from '@/components/ui'
 import { APP } from '@/lib/translations-app'
@@ -35,6 +36,7 @@ export default function PageExtension() {
         <>
           <div className="ext-block"><Notice tone="ok" role="status" title={t.ready}><p>{t.readyHelp}</p></Notice></div>
           <div className="ext-actions">{espace(true)}</div>
+          <EpinglerExtension lang={lang} />
         </>
       )
     }

@@ -24,6 +24,7 @@ window.addEventListener('message', event => {
   const data = event.data as { from?: unknown; type?: unknown } | null
   if (data?.from !== 'veilix-site') return
   if (data.type === 'ready') void introduce()
+  if (data.type === 'toolbar') void ask({ type: 'bridge:pinned' }).then(result => { if (result.ok) post({ type: 'toolbar', pinned: result.value }) })
   if (data.type === 'connected') {
     void ask({ type: 'bridge:connected' }).then(result => post(result.ok ? { type: 'confirmed' } : { type: 'failed', reason: result.error }))
   }

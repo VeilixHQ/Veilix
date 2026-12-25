@@ -30,6 +30,21 @@
 .ext-card__name { font-size: var(--t-md); font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
 .ext-wait { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-5); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-xl); color: var(--ink-2); }
 
+.ext-pin { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-5); padding: var(--s-5); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-xl); }
+.ext-pin__text { display: flex; flex-direction: column; gap: var(--s-3); }
+.ext-pin__text > p { font-size: var(--t-sm); line-height: 1.55; color: var(--ink-2); text-wrap: pretty; }
+.ext-pin__text .ext-steps { margin-top: var(--s-2); }
+.ext-pin__note { font-size: var(--t-sm); color: var(--ink-2); }
+
+.ext-bar { padding: var(--s-3); background: var(--veil-1); border-radius: var(--r-md); color: var(--ink); }
+.ext-bar svg { flex: none; }
+.ext-bar__top { display: flex; align-items: center; gap: var(--s-3); }
+.ext-bar__address { flex: 1; height: 28px; background: var(--surface); border-radius: var(--r-pill); }
+.ext-bar__menu { display: flex; align-items: center; gap: var(--s-3); width: min(100%, 260px); margin: var(--s-2) 0 0 auto; padding: var(--s-2) var(--s-2) var(--s-2) var(--s-3); background: var(--surface); border-radius: var(--r-sm); box-shadow: var(--shadow-1); font-size: var(--t-sm); font-weight: 500; }
+.ext-bar__target { display: flex; align-items: center; gap: var(--s-2); margin-left: auto; padding: var(--s-1) var(--s-1) var(--s-1) var(--s-2); background: var(--veil-3); border-radius: var(--r-pill); }
+.ext-bar__target svg { width: 16px; height: 16px; }
+.ext-bar__target b { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--ink); color: var(--surface); font-size: var(--t-xs); font-weight: 600; }
+
 .ext-devices__count { margin-bottom: var(--s-3); font-size: var(--t-sm); font-weight: 500; color: var(--ink); font-variant-numeric: tabular-nums; }
 
 @media (max-width: 479px) {

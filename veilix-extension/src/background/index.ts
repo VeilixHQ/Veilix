@@ -158,7 +158,14 @@ async function fromPanel(message: PanelRequest): Promise<unknown> {
   }
 }
 
+async function pinned(): Promise<boolean | null> {
+  const action = chrome.action as { getUserSettings?: () => Promise<{ isOnToolbar?: boolean }> }
+  const settings = await action.getUserSettings?.().catch(() => null)
+  return settings?.isOnToolbar ?? null
+}
+
 async function fromBridge(message: BridgeRequest): Promise<unknown> {
+  if (message.type === 'bridge:pinned') return pinned()
   const connected = await service.sessionState() === 'connected'
   switch (message.type) {
     case 'bridge:present': return connected

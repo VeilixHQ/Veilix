@@ -7,16 +7,21 @@ import { API_ORIGIN, expect, horizontalOverflow, signIn, test } from './fixtures
 const EMPREINTE = 'a'.repeat(64)
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }
 
-async function installerFausseExtension(page: Page, { connectee = false, reponse = 'confirmed' }: { connectee?: boolean; reponse?: string } = {}) {
-  await page.addInitScript(({ empreinte, connectee, reponse }) => {
+async function installerFausseExtension(page: Page, { connectee = false, reponse = 'confirmed', epinglee }: { connectee?: boolean; reponse?: string; epinglee?: boolean } = {}) {
+  await page.addInitScript(({ empreinte, connectee, reponse, epinglee }) => {
+    Object.assign(window, { epinglee })
     const envoyer = (message: object) => window.postMessage({ from: 'veilix-extension', ...message }, window.location.origin)
     window.addEventListener('message', event => {
       if (event.data?.from !== 'veilix-site') return
+      if (event.data.type === 'toolbar') {
+        const { epinglee } = window as unknown as { epinglee?: boolean }
+        return epinglee === undefined ? undefined : envoyer({ type: 'toolbar', pinned: epinglee })
+      }
       if (event.data.type === 'connected') return envoyer({ type: reponse })
       if (connectee || !window.location.pathname.endsWith('/connexion')) return envoyer({ type: 'present', connected: connectee })
       envoyer({ type: 'offer', tokenHash: empreinte, name: 'Chrome sur Windows' })
     })
-  }, { empreinte: EMPREINTE, connectee, reponse })
+  }, { empreinte: EMPREINTE, connectee, reponse, epinglee })
 }
 
 const surOrdinateur = () => test.skip(test.info().project.name === 'mobile', 'extension sur ordinateur')
@@ -96,6 +101,39 @@ test('connexion : rien n’est envoyé avant la confirmation, puis un seul appar
   expect(envois().map(call => call.body)).toEqual([{ token_hash: EMPREINTE, name: 'Chrome sur Windows' }])
   expect(page.url()).toMatch(/\/extension\/connexion$/)
   expect(pageErrors).toEqual([])
+})
+
+test('une fois connectée, la page guide pour épingler l’extension et le confirme seule', async ({ page, api, pageErrors }) => {
+  void api
+  await installerFausseExtension(page, { epinglee: false })
+  await signIn(page)
+  await page.goto('/extension/connexion')
+  await expect(page.getByRole('button', { name: 'Connecter l’extension' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Épinglez Veilix' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Connecter l’extension' }).click()
+  await expect(page.getByRole('heading', { name: 'Épinglez Veilix' })).toBeVisible()
+  await expect(page.getByRole('listitem').filter({ hasText: 'cliquez sur l’épingle' })).toBeVisible()
+  expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0)
+  await page.evaluate(() => Object.assign(window, { epinglee: true }))
+  await expect(page.getByText('Veilix est dans votre barre d’outils.')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Épinglez Veilix' })).toHaveCount(0)
+  expect(pageErrors).toEqual([])
+})
+
+test('épingler : rien si c’est déjà fait, geste propre à chaque navigateur', async ({ page, api }) => {
+  void api
+  await installerFausseExtension(page, { connectee: true, epinglee: true })
+  await page.goto('/extension')
+  await expect(page.getByText('L’extension est installée et connectée.')).toBeVisible()
+  await page.waitForTimeout(1800)
+  await expect(page.getByRole('heading', { name: 'Épinglez Veilix' })).toHaveCount(0)
+  await expect(page.getByText('Veilix est dans votre barre d’outils.')).toHaveCount(0)
+  await installerFausseExtension(page, { connectee: true, epinglee: false })
+  for (const [agent, geste] of [['Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0', 'choisissez de l’afficher'], ['Gecko/20100101 Firefox/145.0', 'roue dentée']]) {
+    await page.addInitScript(valeur => Object.defineProperty(navigator, 'userAgent', { value: valeur, configurable: true }), `Mozilla/5.0 (X11; Linux x86_64) ${agent}`)
+    await page.reload()
+    await expect(page.getByRole('listitem').filter({ hasText: geste })).toBeVisible()
+  }
 })
 
 test('connexion sans extension, puis sans accès au compte', async ({ page, api }) => {

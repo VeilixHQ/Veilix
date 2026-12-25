@@ -216,6 +216,8 @@ test('connexion : le jeton ne passe jamais par la page', async ({ api, context, 
     const token = await worker.evaluate(async () => ((await chrome.storage.local.get('session')).session as { token: string }).token)
     expect(token).toMatch(/^vlx_/)
     expect(JSON.stringify(await journal())).not.toContain(token)
+    await page.evaluate(() => window.postMessage({ from: 'veilix-site', type: 'toolbar' }, location.origin))
+    await expect.poll(async () => (await journal()).find(item => item.from === 'veilix-extension' && item.type === 'toolbar')).toEqual({ from: 'veilix-extension', type: 'toolbar', pinned: false })
   } finally {
     site.closeAllConnections()
     site.close()

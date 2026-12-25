@@ -47,6 +47,7 @@ export type BridgeRequest =
   | { type: 'bridge:present' }
   | { type: 'bridge:offer' }
   | { type: 'bridge:connected' }
+  | { type: 'bridge:pinned' }
 
 export type TabRequest =
   | { type: 'tab:panel'; view: 'new' | 'existing' }
@@ -101,6 +102,7 @@ export type Replies = {
   'bridge:present': boolean
   'bridge:offer': Offer
   'bridge:connected': null
+  'bridge:pinned': boolean | null
 }
 
 export type Request = PageRequest | PanelRequest | BridgeRequest
@@ -179,6 +181,7 @@ export const BRIDGE_CHECKS: Record<BridgeRequest['type'], Check> = {
   'bridge:present': none,
   'bridge:offer': none,
   'bridge:connected': none,
+  'bridge:pinned': none,
 }
 
 export function accepts<T extends { type: string }>(checks: Record<T['type'], Check>, message: unknown): message is T {
