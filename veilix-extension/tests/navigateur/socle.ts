@@ -106,6 +106,6 @@ export const test = base.extend<Tools>({
 })
 
 export const icon = (page: Page) => page.locator('[data-veilix="icone"] button')
-export const panel = (page: Page) => page.frameLocator('[data-veilix="panneau"] iframe').locator('[role="dialog"]')
+export const panel = (page: Page) => page.frameLocator('[data-veilix="panneau"] .volet:not(.volet--entre) iframe').locator('[role="dialog"]')
 export const onglet = (view: Page, name: string) => view.getByRole('navigation').getByRole('button', { name })
 export const message = (page: Page) => page.frameLocator('[data-veilix="message"] iframe').locator('[role="status"]').filter({ visible: true })
