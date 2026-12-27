@@ -6,4 +6,5 @@ export default defineConfig({
   timeout: 40_000,
   reporter: [['list']],
   expect: { timeout: 7_000 },
+  use: { screenshot: 'only-on-failure' },
 })

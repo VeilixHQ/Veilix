@@ -11,7 +11,8 @@ const TELL_MS = 600
 let current: Settings | null = null
 let timer: ReturnType<typeof setTimeout> | undefined
 let whisper: ReturnType<typeof setTimeout> | undefined
-let pending: { content: HTMLElement; act: () => unknown; until: number } | null = null
+let pending: { content: HTMLElement; act: () => unknown; until: number; waiting?: boolean } | null = null
+let beside: HTMLElement | null = null
 
 function paint(): void {
   if (current) document.documentElement.dataset.theme = resolveTheme(current.theme)
@@ -53,6 +54,10 @@ function pass(): void {
   clear()
   if (!pending || pending.until <= Date.now()) return hush()
   live.replaceChildren(pending.content)
+  if (pending.waiting) {
+    pending.waiting = false
+    return last(pending.content, UNDO_MS)
+  }
   timer = setTimeout(hush, Math.min(pending.until - Date.now(), UNDO_MS))
 }
 
@@ -85,9 +90,14 @@ function undoing(): HTMLButtonElement {
   return control
 }
 
-export function announce(text: string, { quiet = false, aside = false, undo }: { quiet?: boolean; aside?: boolean; undo?: () => unknown } = {}): void {
+export function announce(text: string, { quiet = false, aside = false, patient = false, undo }: { quiet?: boolean; aside?: boolean; patient?: boolean; undo?: () => unknown } = {}): void {
   const content = h('div', { class: quiet ? 'annonce annonce--muette' : 'annonce' }, h('span', { text }), undo ? undoing() : null, undo ? button({ label: words().close, symbol: 'close', iconOnly: true, act: hush }) : null)
+  if (undo && patient && beside?.isConnected) {
+    pending = { content, act: undo, until: Infinity, waiting: true }
+    return
+  }
   clear()
+  beside = aside ? content : null
   if (!aside) pending = undo ? { content, act: undo, until: 0 } : null
   live.replaceChildren(content)
   reveal()

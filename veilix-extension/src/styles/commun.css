@@ -73,3 +73,7 @@ ul { list-style: none; }
   .rond { animation-duration: 2400ms !important; }
   .btn[aria-busy]::after { animation-duration: 2400ms, 1ms !important; }
 }
+
+@media (forced-colors: active) {
+  .icone { color: inherit !important; }
+}

@@ -44,7 +44,7 @@ test('un alias connu est proposé à l’entrée dans le champ, y compris sur un
   await expect(panel(page)).toContainText('Commandes')
   await expect(panel(page).locator('.ligne')).toHaveCount(2)
   await expect(page.locator('#email')).toBeFocused()
-  await panel(page).getByRole('button', { name: `Insérer ${known.alias_email}` }).click()
+  await panel(page).getByRole('button', { name: `${known.alias_email}, Insérer` }).click()
   await expect(page.locator('#email')).toHaveValue(known.alias_email)
   await expect(panel(page)).toContainText('Alias inséré')
   expect(api.count('POST', '/alias')).toBe(0)
@@ -83,7 +83,7 @@ test('un alias désactivé est signalé et ne peut pas être inséré', async ({
   const page = await visit()
   await icon(page).click()
   await expect(panel(page)).toContainText('Désactivé, ne reçoit plus d’e-mails')
-  await expect(panel(page).getByRole('button', { name: /^Insérer/ })).toHaveCount(0)
+  await expect(panel(page).getByRole('button', { name: /Insérer$/ })).toHaveCount(0)
 })
 
 test('changer d’adresse remplace la valeur et ne laisse qu’un alias', async ({ api, connect, visit }) => {
@@ -256,7 +256,8 @@ test('une politique de sécurité stricte n’empêche pas l’affichage', async
   await connect()
   const page = await visit('https://strict.test/')
   await icon(page).click()
-  await expect(panel(page)).toHaveCSS('border-top-left-radius', '16px')
+  await expect(panel(page)).toBeVisible()
+  await expect(page.locator('[data-veilix="panneau"] .volet')).toHaveCSS('border-top-left-radius', '16px')
 })
 
 test('clavier : fermer par Échap rend le champ', async ({ connect, visit }) => {
@@ -301,8 +302,10 @@ test('un panneau rendu invisible par la page ignore les clics', async ({ api, co
   await panel(page).getByRole('button', { name: /^Créer un alias/ }).click()
   await page.waitForTimeout(300)
   expect(api.count('POST', '/alias')).toBe(0)
+  await expect(panel(page)).toContainText('La page recouvre ou déplace ce panneau')
   await page.evaluate(() => { document.documentElement.style.opacity = '' })
-  await panel(page).getByRole('button', { name: /^Créer un alias/ }).click()
+  await page.waitForTimeout(700)
+  await panel(page).getByRole('button', { name: 'Réessayer' }).click()
   await expect(page.locator('#email')).toHaveValue(/@alias/)
 })
 
@@ -323,7 +326,7 @@ test('la copie de secours ne passe pas par le document de la page', async ({ api
     const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true })
     ;(chrome.commands.onCommand as unknown as { dispatch: (name: string, tab?: chrome.tabs.Tab) => void }).dispatch('copier-alias-recent', tab)
   })
-  await expect(page.getByText(/^Copié\u00a0: .*@alias/)).toBeVisible()
+  await expect(message(page)).toHaveText(/^Copié\u00a0: .*@alias/)
   const seen = await page.evaluate(() => (window as unknown as { seen: string[] }).seen.join())
   expect(seen).not.toContain(alias.alias_email)
   await page.locator('#email').focus()
@@ -354,7 +357,7 @@ test('le panneau s’ouvre avec les alias déjà connus sans attendre le réseau
   await page.bringToFront()
   api.delay = 4000
   await icon(page).click()
-  await expect(panel(page).getByRole('button', { name: `Insérer ${known.alias_email}` })).toBeVisible({ timeout: 1500 })
+  await expect(panel(page).getByRole('button', { name: `${known.alias_email}, Déjà utilisé sur boutique.test, Insérer` })).toBeVisible({ timeout: 1500 })
 })
 
 test('le panneau utilise les polices de Veilix même si la page interdit tout chargement', async ({ connect, visit, pages }) => {
@@ -363,7 +366,7 @@ test('le panneau utilise les polices de Veilix même si la page interdit tout ch
   const page = await visit()
   await icon(page).click()
   await expect(panel(page)).toBeVisible()
-  await expect.poll(() => page.evaluate(() => document.fonts.check('14px "Veilix Sans"') && Array.from(document.fonts, face => `${face.family}:${face.status}`).join())).toContain('loaded')
+  await expect.poll(() => page.frames()[1]!.evaluate(() => document.fonts.check('14px "Instrument Sans Variable"') && Array.from(document.fonts, face => `${face.family}:${face.status}`).join())).toContain('loaded')
 })
 
 test('un second clic sur l’icône referme le panneau', async ({ connect, visit }) => {
@@ -548,7 +551,7 @@ test('depuis un alias en attente ou une offre pleine, on revient à la liste', a
   api.add({ label: 'Banque' })
   const page = await visit()
   await icon(page).click()
-  await panel(page).getByRole('button', { name: /^Insérer .*En attente/ }).click()
+  await panel(page).getByRole('button', { name: /En attente.*, Insérer$/ }).click()
   await expect(panel(page)).toContainText('attend la confirmation de votre boîte')
   await panel(page).getByRole('button', { name: 'Retour' }).click()
   await panel(page).getByRole('button', { name: /^Créer un autre alias/ }).click()

@@ -1,4 +1,5 @@
 import { readSettings } from '../lib/settings.ts'
+import { normalizeHost } from '../lib/sites.ts'
 import type { Batch, Draft, Recent, Settings, Snapshot, Swap } from '../lib/types.ts'
 
 export type Area = {
@@ -9,9 +10,35 @@ export type Area = {
 
 export type Session = { token: string; connectedAt: number }
 export type Pending = { token: string; hash: string; createdAt: number }
-export type Doubt = { host: string | null; known: number[]; at: number }
+export type Doubt = { host: string | null; known: number[]; wish: string; at: number }
 export type Fresh = { id: number; at: number }
 export type Link = { id: number; host: string }
+
+const MAX_LINKS = 20
+
+type Kind = 'string' | 'number' | 'boolean' | 'object' | 'list' | 'text?' | 'number?' | 'object?'
+type Shape = Record<string, Kind>
+
+const KINDS: Record<Kind, (value: unknown) => boolean> = {
+  'string': value => typeof value === 'string',
+  'number': Number.isFinite,
+  'boolean': value => typeof value === 'boolean',
+  'object': value => typeof value === 'object' && value !== null && !Array.isArray(value),
+  'list': Array.isArray,
+  'text?': value => value === null || typeof value === 'string',
+  'number?': value => value === null || Number.isFinite(value),
+  'object?': value => value === null || KINDS.object(value),
+}
+
+const SNAPSHOT: Shape = { aliases: 'list', account: 'object?', domains: 'list', syncedAt: 'number' }
+const ALIAS: Shape = { id: 'number', address: 'string', destination: 'string', label: 'text?', status: 'string', forwarded: 'number', blocked: 'number', leakAt: 'text?', sites: 'list', createdAt: 'text?' }
+
+function fits(shape: Shape, value: unknown): boolean {
+  if (!KINDS.object(value)) return false
+  return Object.entries(shape).every(([key, kind]) => KINDS[kind]((value as Record<string, unknown>)[key]))
+}
+
+const numbers = (value: unknown): boolean => Array.isArray(value) && value.every(Number.isFinite)
 
 export class Store {
   private readonly disk: Area
@@ -22,12 +49,27 @@ export class Store {
     this.memory = memory
   }
 
-  private async read<T>(area: Area, key: string): Promise<T | null> {
-    return ((await area.get(key))[key] as T | undefined) ?? null
+  private async raw(area: Area, key: string): Promise<unknown> {
+    return (await area.get(key))[key] ?? null
+  }
+
+  private async one<T>(area: Area, key: string, shape: Shape, check: (value: T) => boolean = () => true): Promise<T | null> {
+    const value = await this.raw(area, key)
+    return fits(shape, value) && check(value as T) ? value as T : null
+  }
+
+  private async many<T>(area: Area, key: string, shape: Shape, check: (value: T) => boolean = () => true): Promise<T[]> {
+    const value = await this.raw(area, key)
+    return Array.isArray(value) ? value.filter(item => fits(shape, item) && check(item as T)) as T[] : []
+  }
+
+  private async texts(area: Area, key: string): Promise<Record<string, string>> {
+    const value = await this.raw(area, key)
+    return KINDS.object(value) ? Object.fromEntries(Object.entries(value as object).filter(([, text]) => typeof text === 'string')) : {}
   }
 
   session(): Promise<Session | null> {
-    return this.read(this.disk, 'session')
+    return this.one(this.disk, 'session', { token: 'string', connectedAt: 'number' })
   }
 
   setSession(session: Session): Promise<void> {
@@ -35,7 +77,7 @@ export class Store {
   }
 
   pending(): Promise<Pending | null> {
-    return this.read(this.disk, 'pending')
+    return this.one(this.disk, 'pending', { token: 'string', hash: 'string', createdAt: 'number' })
   }
 
   setPending(pending: Pending): Promise<void> {
@@ -47,19 +89,19 @@ export class Store {
   }
 
   async ended(): Promise<boolean> {
-    return (await this.read<boolean>(this.disk, 'ended')) === true
+    return await this.raw(this.disk, 'ended') === true
   }
 
   async settings(): Promise<Settings> {
-    return readSettings(await this.read(this.disk, 'settings'))
+    return readSettings(await this.raw(this.disk, 'settings'))
   }
 
   setSettings(settings: Settings): Promise<void> {
     return this.disk.set({ settings })
   }
 
-  async recents(): Promise<Recent[]> {
-    return (await this.read<Recent[]>(this.disk, 'recents')) ?? []
+  recents(): Promise<Recent[]> {
+    return this.many(this.disk, 'recents', { id: 'number', at: 'number', kind: 'string' })
   }
 
   setRecents(recents: Recent[]): Promise<void> {
@@ -67,71 +109,88 @@ export class Store {
   }
 
   snapshot(): Promise<Snapshot | null> {
-    return this.read(this.memory, 'snapshot')
+    return this.one<Snapshot>(this.memory, 'snapshot', SNAPSHOT, ({ aliases }) => aliases.every(alias => fits(ALIAS, alias)))
   }
 
   setSnapshot(snapshot: Snapshot): Promise<void> {
     return this.memory.set({ snapshot })
   }
 
-  async doubts(): Promise<Doubt[]> {
-    return (await this.read<Doubt[]>(this.memory, 'doubts')) ?? []
+  doubts(): Promise<Doubt[]> {
+    return this.many<Doubt>(this.memory, 'doubts', { host: 'text?', known: 'list', wish: 'string', at: 'number' }, doubt => numbers(doubt.known))
   }
 
   setDoubts(doubts: Doubt[]): Promise<void> {
     return this.memory.set({ doubts })
   }
 
-  async fresh(): Promise<Fresh[]> {
-    return (await this.read<Fresh[]>(this.memory, 'fresh')) ?? []
+  fresh(): Promise<Fresh[]> {
+    return this.many(this.memory, 'fresh', { id: 'number', at: 'number' })
   }
 
   setFresh(fresh: Fresh[]): Promise<void> {
     return this.memory.set({ fresh })
   }
 
-  link(): Promise<Link | null> {
-    return this.read(this.memory, 'link')
+  links(): Promise<Link[]> {
+    return this.many(this.memory, 'links', { id: 'number', host: 'string' })
   }
 
-  setLink(link: Link | null): Promise<void> {
-    return link ? this.memory.set({ link }) : this.memory.remove('link')
+  setLinks(links: Link[]): Promise<void> {
+    return this.memory.set({ links: links.slice(-MAX_LINKS) })
   }
 
   draft(): Promise<Draft | null> {
-    return this.read(this.memory, 'draft')
+    return this.one(this.memory, 'draft', { label: 'string', short: 'boolean', domainId: 'number?', site: 'string', host: 'text?', at: 'number' })
   }
 
   setDraft(draft: Draft | null): Promise<void> {
     return draft ? this.memory.set({ draft }) : this.memory.remove('draft')
   }
 
-  async jotted(): Promise<Record<string, string>> {
-    return (await this.read<Record<string, string>>(this.memory, 'jotted')) ?? {}
+  jotted(): Promise<Record<string, string>> {
+    return this.texts(this.memory, 'jotted')
   }
 
   setJotted(jotted: Record<string, string>): Promise<void> {
     return this.memory.set({ jotted })
   }
 
-  async swaps(): Promise<Swap[]> {
-    return (await this.read<Swap[]>(this.disk, 'swaps')) ?? []
+  swaps(): Promise<Swap[]> {
+    return this.many(this.disk, 'swaps', { former: 'number', fresh: 'number' })
   }
 
   setSwaps(swaps: Swap[]): Promise<void> {
     return this.disk.set({ swaps })
   }
 
-  async recognised(): Promise<Record<string, string>> {
-    return (await this.read<Record<string, string>>(this.disk, 'recognised')) ?? {}
+  recognised(): Promise<Record<string, string>> {
+    return this.texts(this.disk, 'recognised')
   }
 
   setRecognised(recognised: Record<string, string>): Promise<void> {
     return this.disk.set({ recognised })
   }
 
+  async alerted(): Promise<Record<string, string> | null> {
+    return await this.raw(this.disk, 'alerted') === null ? null : this.texts(this.disk, 'alerted')
+  }
+
+  setAlerted(alerted: Record<string, string>): Promise<void> {
+    return this.disk.set({ alerted })
+  }
+
+  async hushed(): Promise<string[]> {
+    const value = await this.raw(this.memory, 'hushed')
+    return Array.isArray(value) ? value.filter(site => typeof site === 'string' && normalizeHost(site) === site) : []
+  }
+
+  setHushed(hushed: string[]): Promise<void> {
+    return this.memory.set({ hushed })
+  }
+
   batch(): Promise<Batch | null> {
-    return this.read(this.memory, 'batch')
+    return this.one<Batch>(this.memory, 'batch', { gesture: 'string', ids: 'list', done: 'list', running: 'boolean', error: 'text?' }, batch => numbers(batch.ids) && numbers(batch.done))
   }
 
   setBatch(batch: Batch | null): Promise<void> {
@@ -139,7 +198,7 @@ export class Store {
   }
 
   async domainLost(): Promise<boolean> {
-    return (await this.read<boolean>(this.disk, 'domainLost')) === true
+    return await this.raw(this.disk, 'domainLost') === true
   }
 
   setDomainLost(domainLost: boolean): Promise<void> {
@@ -147,8 +206,10 @@ export class Store {
   }
 
   async forget(ended: boolean): Promise<void> {
-    await this.disk.remove(['session', 'pending', 'recents', 'swaps', 'domainLost', 'recognised'])
-    await this.memory.remove(['snapshot', 'doubts', 'fresh', 'link', 'draft', 'jotted', 'batch'])
+    await this.disk.remove(['session', 'pending', 'recents', 'swaps', 'domainLost', 'recognised', 'alerted'])
+    await this.memory.remove(['snapshot', 'doubts', 'fresh', 'links', 'draft', 'jotted', 'batch', 'hushed'])
+    const settings = await this.settings()
+    if (!ended && settings.domainId !== null) await this.setSettings({ ...settings, domainId: null })
     await this.disk.set({ ended })
   }
 }

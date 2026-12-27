@@ -33,10 +33,30 @@ export function looksLikeEmail(hints: FieldHints): boolean {
   return texts.some(text => EMAIL_WORD.test(text) || PLACEHOLDER.test(text))
 }
 
+type Root = Document | ShadowRoot
+type Labels = Map<string, HTMLLabelElement[]>
+
+let book: Map<Root, Labels> | null = null
+
+function labelled(root: Root): Labels {
+  const known = book?.get(root)
+  if (known) return known
+  const labels: Labels = new Map()
+  for (const label of root.querySelectorAll<HTMLLabelElement>('label[for]')) labels.set(label.htmlFor, [...labels.get(label.htmlFor) ?? [], label])
+  book?.set(root, labels)
+  return labels
+}
+
+function labelsFor(field: HTMLInputElement, root: Root): HTMLElement[] {
+  if (!book) return Array.from(field.labels ?? [])
+  const around = field.closest('label')
+  return [...field.id ? labelled(root).get(field.id) ?? [] : [], ...around ? [around] : []]
+}
+
 function labelsOf(field: HTMLInputElement): string[] {
-  const root = field.getRootNode() as Document | ShadowRoot
+  const root = field.getRootNode() as Root
   const referenced = (field.getAttribute('aria-labelledby') ?? '').split(/\s+/).filter(Boolean).map(id => root.getElementById(id))
-  return [...Array.from(field.labels ?? []), ...referenced].map(label => label?.textContent?.trim() ?? '').filter(Boolean)
+  return [...labelsFor(field, root), ...referenced].map(label => label?.textContent?.trim() ?? '').filter(Boolean)
 }
 
 export function hintsOf(field: HTMLInputElement): FieldHints {
@@ -88,6 +108,23 @@ export function inView(field: HTMLInputElement): boolean {
 
 const CANDIDATES = 'input[type="email" i], input[type="text" i], input:not([type])'
 
-export function emailFields(root: ParentNode = document): HTMLInputElement[] {
-  return Array.from(root.querySelectorAll<HTMLInputElement>(CANDIDATES)).filter(isEmailField)
+export function emailFields(roots: Iterable<Root> = [document]): HTMLInputElement[] {
+  book = new Map()
+  try {
+    return Array.from(roots).flatMap(root => Array.from(root.querySelectorAll<HTMLInputElement>(CANDIDATES)).filter(isEmailField))
+  } finally {
+    book = null
+  }
+}
+
+export function openRoots(node: Document | ShadowRoot | Element): ShadowRoot[] {
+  const own = node instanceof Element && node.shadowRoot ? [node.shadowRoot] : []
+  const inner = Array.from(node.querySelectorAll('*'), element => element.shadowRoot).filter(root => root !== null)
+  return [...own, ...inner].flatMap(root => [root, ...openRoots(root)])
+}
+
+export function focused(): Element | null {
+  let active = document.activeElement
+  while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement
+  return active
 }

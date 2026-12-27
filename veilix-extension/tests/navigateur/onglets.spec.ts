@@ -722,6 +722,25 @@ test('copier une adresse n’efface pas l’annulation en cours', async ({ api, 
   await expect.poll(() => alias.status).toBe('active')
 })
 
+test('« Copié » reste lisible même si une note s’enregistre au même moment', async ({ api, connect, visit, popup }) => {
+  await connect()
+  const alias = api.add({ label: 'Banque' })
+  api.delay = 400
+  const view = await popup(await visit())
+  await onglet(view, 'Alias').click()
+  await view.locator('[data-alias]').click()
+  await view.locator('#note').press('End')
+  await view.keyboard.type(' pro')
+  await view.getByRole('button', { name: `Copier ${alias.alias_email}` }).click()
+  await expect(view.locator('.annonce')).toContainText('Copié')
+  await expect.poll(() => alias.label).toBe('Banque pro')
+  await view.waitForTimeout(500)
+  await expect(view.locator('.annonce')).toContainText('Copié')
+  await expect(view.locator('.annonce')).toContainText('Note enregistrée')
+  await view.locator('.annonce').getByRole('button', { name: 'Annuler' }).click()
+  await expect.poll(() => alias.label).toBe('Banque')
+})
+
 test('la synchronisation garde la place du clavier et la réponse ouverte', async ({ api, connect, visit, popup }) => {
   await connect()
   const bank = api.add({ label: 'Banque' })

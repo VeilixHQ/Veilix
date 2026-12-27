@@ -22,13 +22,26 @@ function dress(root: ShadowRoot): void {
   root.append(style)
 }
 
+function above(element: Element): Element | null {
+  const root = element.getRootNode()
+  return element.parentElement ?? (root instanceof ShadowRoot ? root.host : null)
+}
+
+export function holds(ancestor: Element, element: Element): boolean {
+  for (let step: Element | null = element; step; step = above(step)) if (step === ancestor) return true
+  return false
+}
+
+const RAISED = ['dialog:modal', ':popover-open', ':fullscreen']
+
 export function parentFor(field: Element | null): Element {
-  return field?.closest('dialog:modal') ?? document.fullscreenElement ?? document.documentElement
+  for (let step = field; step; step = above(step)) if (RAISED.some(state => step?.matches(state))) return step
+  return document.fullscreenElement ?? document.documentElement
 }
 
 function exposed(host: HTMLElement): boolean {
   let opacity = 1
-  for (let element: Element | null = host; element; element = element.parentElement) {
+  for (let element: Element | null = host; element; element = above(element)) {
     const style = getComputedStyle(element)
     if (style.visibility !== 'visible' || style.filter.includes('opacity(')) return false
     opacity *= Number(style.opacity)
@@ -40,29 +53,55 @@ function exposed(host: HTMLElement): boolean {
 export class Surface {
   readonly host: HTMLElement
   readonly root: ShadowRoot
+  private readonly raised: boolean
 
   constructor(kind: 'icone' | 'panneau' | 'message') {
+    this.raised = kind !== 'icone'
     this.host = document.createElement('div')
     this.host.setAttribute('data-veilix', kind)
+    if (this.raised) this.host.setAttribute('popover', 'manual')
     const style: Record<string, string> = { 'all': 'initial', 'position': 'absolute', 'top': '0', 'left': '0', 'width': '0', 'height': '0', 'z-index': '2147483647', 'display': 'block' }
     for (const [name, value] of Object.entries(style)) this.host.style.setProperty(name, value, 'important')
     this.root = this.host.attachShadow({ mode: SHADOW })
     dress(this.root)
     this.root.addEventListener('click', event => {
-      if (exposed(this.host)) return
+      if (this.shown) return
       event.preventDefault()
       event.stopImmediatePropagation()
     }, true)
     for (const type of CONTAINED) this.host.addEventListener(type, event => event.stopPropagation())
   }
 
-  attach(parent: Element): void {
-    if (this.host.parentElement !== parent) parent.append(this.host)
+  attach(parent: Element): boolean {
+    const moved = this.host.parentElement !== parent || !this.host.isConnected
+    if (moved) parent.append(this.host)
+    this.raise()
+    return moved
+  }
+
+  get front(): boolean {
+    return !this.raised || this.host.matches(':popover-open')
+  }
+
+  get shown(): boolean {
+    return this.front && exposed(this.host)
+  }
+
+  raise(): void {
+    if (!this.raised) return
+    try {
+      if (this.host.getAttribute('popover') !== 'manual') this.host.setAttribute('popover', 'manual')
+      if (this.host.matches(':popover-open')) this.host.hidePopover()
+      this.host.showPopover()
+    } catch {
+      return
+    }
   }
 
   place(element: HTMLElement, x: number, y: number): void {
     const origin = this.host.getBoundingClientRect()
-    element.style.setProperty('transform', `translate(${Math.round(x - origin.left)}px, ${Math.round(y - origin.top)}px)`)
+    const scale = element.offsetWidth ? element.getBoundingClientRect().width / element.offsetWidth || 1 : 1
+    element.style.setProperty('transform', `translate(${Math.round((x - origin.left) / scale)}px, ${Math.round((y - origin.top) / scale)}px)`)
   }
 
   remove(): void {

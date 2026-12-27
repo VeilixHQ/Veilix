@@ -46,6 +46,7 @@ function muted(app: App): HTMLElement | null {
 function unfillable(app: App): HTMLElement | null {
   const p = app.t.popup
   if (app.page === 'fieldless') return h('p', { class: 'second' }, p.noField, ' ', aide(app, 'silent'))
+  if (app.page === 'closed') return h('p', { class: 'second', text: p.closed })
   if (app.page === 'asleep') return h('p', { class: 'second' }, p.asleep, ' ', h('button', { type: 'button', class: 'lien', text: p.reload, on: { click: () => app.reload() } }))
   return null
 }

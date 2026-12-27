@@ -1,8 +1,9 @@
 import { forSite, sortAliases, waits } from '../lib/aliases.ts'
 import { copy } from '../lib/clipboard.ts'
-import { API_URL, MAX_JOTTED, RESUME_MS, SITE_URL } from '../lib/config.ts'
+import { CLOSED_HOSTS, API_URL, MAX_JOTTED, RESUME_MS, SITE_URL } from '../lib/config.ts'
 import { button, h, icon, mark, spinner } from '../lib/dom.ts'
-import { ask, askTab, type Placed, type Replies, type Request } from '../lib/messages.ts'
+import { ask, keepSecret, askTab, type Placed, type Replies, type Request } from '../lib/messages.ts'
+import { released } from '../lib/press.ts'
 import { LASTING, remedyFor } from '../lib/remedies.ts'
 import { DEFAULTS } from '../lib/settings.ts'
 import { hostOf } from '../lib/sites.ts'
@@ -301,7 +302,7 @@ class Window implements App {
     await this.load()
     const { batch } = this.data
     if (this.ending || !batch) return
-    if (batch.running) this.settle()
+    if (batch.running) void this.settle()
     else await this.conclude(batch)
   }
 
@@ -348,8 +349,9 @@ class Window implements App {
 
   async insert(alias: Alias, regenerable = false): Promise<void> {
     const { panel, popup } = this.t
-    const placed = this.tabId === null ? null : await askTab<Placed>(this.tabId, { type: 'tab:insert', created: { alias, reused: false, regenerable } })
+    const placed = this.tabId === null ? null : await askTab<Placed>(this.tabId, { type: 'tab:insert', host: this.host, created: { alias, reused: false, regenerable } })
     if (placed === 'done') return window.close()
+    if (!placed && this.page === 'closed') return alarm(popup.closed)
     if (!placed) return alarm(popup.asleep, { action: { label: popup.reload, act: () => this.reload() } })
     const shorten = placed === 'long' && alias.address.split('@')[0]!.length > SHORT
     if (shorten) return alarm(panel.fieldShort, { action: { label: popup.shorter, act: () => {
@@ -615,20 +617,22 @@ class Window implements App {
     await this.load(true)
     this.syncing = false
     this.top.removeAttribute('data-synchro')
-    if (this.data.problem || !this.data.snapshot || this.signature !== before) this.settle()
+    if (this.data.problem || !this.data.snapshot || this.signature !== before) await this.settle()
   }
 
-  private settle(): void {
+  private async settle(): Promise<void> {
+    await released()
     const card = this.body.querySelector('.volet--fiche')
     const alone = this.shown !== null && !this.split
-    const writing = alone ? this.body.querySelector('.confirmation') !== null || (document.activeElement?.matches(TYPED) ?? false) : card !== null && (card.contains(document.activeElement) || card.querySelector('.confirmation') !== null || [...card.querySelectorAll<HTMLInputElement>('input[type="text"]')].some(field => field.value !== field.defaultValue))
+    const asking = this.body.querySelector('.confirmation') !== null
+    const writing = asking || (alone ? document.activeElement?.matches(TYPED) ?? false : card !== null && (card.contains(document.activeElement) || [...card.querySelectorAll<HTMLInputElement>('input[type="text"]')].some(field => field.value !== field.defaultValue)))
     afterMenu(() => { if (!writing) this.draw() })
   }
 
   private async returned(): Promise<void> {
     if (document.hidden || this.busy || this.working || document.activeElement?.matches(TYPED)) return
     const before = this.signature
-    if (await this.load(this.usable) && this.signature !== before) this.settle()
+    if (await this.load(this.usable) && this.signature !== before) await this.settle()
   }
 
   private fromHash(): Tab {
@@ -718,6 +722,7 @@ class Window implements App {
 
   async start(): Promise<void> {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
+    if (tab?.incognito) keepSecret()
     this.tabId = this.large ? null : tab?.id ?? null
     this.host = this.large ? null : hostOf(tab?.url)
     this.own = this.host !== null && this.host === hostOf(SITE_URL)
@@ -728,7 +733,7 @@ class Window implements App {
       this.tab = this.fromHash()
       this.carried()
     }
-    if (this.tabId !== null && this.host) this.page = ({ true: 'field', false: 'fieldless' } as const)[String(await askTab<boolean>(this.tabId, { type: 'tab:probe' }))] ?? 'asleep'
+    if (this.tabId !== null && this.host) this.page = ({ true: 'field', false: 'fieldless' } as const)[String(await askTab<boolean>(this.tabId, { type: 'tab:probe' }))] ?? (CLOSED_HOSTS.has(this.host) ? 'closed' : 'asleep')
     await this.begin()
   }
 
