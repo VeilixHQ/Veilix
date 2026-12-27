@@ -6,12 +6,13 @@
 |---|---|
 | `storage` | Garder le jeton de l'appareil et les réglages |
 | `activeTab` | Connaître le site de l'onglet et y insérer un alias quand vous ouvrez l'extension |
+| `alarms` | Vérifier une fois par heure l'état de la session et les alertes, seulement si les notifications sont activées |
 | `notifications` (facultative) | Signaler une session terminée ou une fuite, demandée seulement si vous l'activez |
 | `https://api.veilix.fr/*` | Seul serveur contacté |
 | Scripts sur `http://*/*` et `https://*/*` | Afficher l'icône dans les champs e-mail, quel que soit le site |
 | Script sur `https://veilix.fr/extension` | Connecter l'extension à votre espace |
 
-L'accès à toutes les pages est la permission la plus forte. Elle est nécessaire à l'icône dans les champs. Le script ne lit que les attributs et les libellés des champs, et la valeur du seul champ où vous agissez, pour y insérer l'alias ou l'en retirer. Pas d'accès à l'historique, aux cookies, aux onglets ni au presse-papiers en lecture.
+L'accès à toutes les pages est la permission la plus forte. Elle est nécessaire à l'icône dans les champs. Le script lit les attributs et les libellés des champs, l'adresse d'envoi du formulaire et le chemin de la page pour distinguer une connexion d'une inscription. Il regarde si les champs e-mail sont vides, et ne remplit ou ne vide que celui où vous agissez. Rien de tout cela n'est envoyé. Pas d'accès à l'historique, aux cookies, aux onglets ni au presse-papiers en lecture.
 
 ## Connexion
 
@@ -28,13 +29,14 @@ Le jeton expire après 90 jours sans usage. Il ne donne accès qu'aux alias, à 
 | Donnée | Où | Durée |
 |---|---|---|
 | Jeton de l'appareil | `storage.local`, fermé aux scripts des pages | Jusqu'à la déconnexion |
-| Demande de connexion en cours | `storage.local` | 30 minutes |
+| Demande de connexion en cours | `storage.local` | Jusqu'à la connexion ou l'annulation ; remplacée si elle a plus de 30 minutes |
 | Réglages, sites où l'icône est masquée | `storage.local` | Jusqu'au rétablissement ou à la désinstallation |
 | Derniers alias : numéro, date, « créé » ou « utilisé » | `storage.local` | Jusqu'à l'effacement ou la déconnexion ; désactivable |
 | Remplacements à terminer : numéros de l'ancien et du nouvel alias | `storage.local` | Jusqu'à la déconnexion, ou jusqu'à « Garder les deux » |
 | Alertes dont vous avez reconnu l'expéditeur : numéro de l'alias et date de l'alerte | `storage.local` | Jusqu'à la déconnexion |
+| Alertes déjà notifiées : numéro de l'alias et date de l'alerte | `storage.local` | Jusqu'à la déconnexion |
 | Domaine personnalisé devenu indisponible : oui ou non | `storage.local` | Jusqu'au prochain choix de domaine ou à la déconnexion |
-| Liste des alias, sites associés, opérations en cours, avancement d'un traitement groupé, formulaire « Créer » et notes non enregistrés, alerte en cours d'examen | `storage.session`, en mémoire | Fermeture du navigateur |
+| Liste des alias, sites associés, opérations en cours, sites masqués en navigation privée, avancement d'un traitement groupé, formulaire « Créer » et notes non enregistrés, alerte en cours d'examen | `storage.session`, en mémoire | Fermeture du navigateur |
 
 Le navigateur ne chiffre pas `storage.local` : une personne ou un logiciel qui lit votre profil peut y prendre le jeton. C'est pourquoi il est limité et révocable.
 
@@ -42,14 +44,14 @@ Le navigateur ne chiffre pas `storage.local` : une personne ou un logiciel qui l
 
 | Menace | Réponse |
 |---|---|
-| Une page lit les alias ou commande l'extension | Shadow DOM fermé, clics réels exigés, messages acceptés seulement depuis les scripts de l'extension et contrôlés champ par champ |
-| Une page cache le panneau pour détourner des clics | Les clics sont ignorés si le panneau est transparent ou masqué. Un calque opaque posé par-dessus n'est pas détecté : au pire, la page obtient une adresse d'alias, jamais le jeton |
+| Une page lit les alias ou commande l'extension | Le panneau est une page de l'extension, affichée dans un cadre isolé que le site ne peut ni lire ni commander. Ce cadre ne s'active qu'avec un jeton à usage unique, lié à l'onglet. Clics réels exigés, messages contrôlés champ par champ |
+| Une page cache le panneau pour détourner des clics | Les actions sont refusées si le panneau est transparent, masqué ou sorti du premier plan, ou s'il l'était moins de 0,4 seconde plus tôt. Un alias lié à un autre site n'est pas inséré si la page vient de déplacer le panneau. Chrome, Edge, Brave et Opera détectent aussi un calque posé par-dessus. Firefox ne le permet pas encore : au pire, la page obtient une adresse d'alias, jamais le jeton |
 | Une page imite le panneau | Possible, mais l'imitation n'obtient aucune donnée |
-| Un site devine que vous utilisez Veilix, ou que vous avez déjà un alias chez lui | Il peut voir l'icône et la proposition s'afficher. Quand c'est lui qui sélectionne le champ, la proposition ne s'ouvre seule que si un alias existe déjà pour ce site. Elle se désactive dans les réglages |
-| Une page pousse à créer un alias | Rien n'est créé sans un clic réel sur « Créer ». Cliquer dans le champ n'envoie aucune requête |
-| Suppression d'un alias utile par « Remplacer par une autre » | N'est plus proposé dès que l'adresse a été copiée. L'ancienne adresse n'est supprimée qu'une fois la nouvelle dans le champ ; si le panneau s'est fermé ou si le formulaire est parti entre-temps, elle est conservée. Réservé aux alias créés par l'extension depuis moins de 30 minutes, sans message reçu et sans autre site, vérifiés auprès de l'API juste avant |
+| Un site devine que vous utilisez Veilix, ou que vous avez déjà un alias chez lui | Il peut voir l'icône et la proposition s'afficher. La proposition ne s'ouvre que si vous cliquez dans le champ ou y entrez au clavier, jamais quand c'est la page qui le sélectionne. Elle se désactive dans les réglages |
+| Une page pousse à créer un alias | Rien n'est créé sans un clic réel ou une touche dans Veilix : « Créer », « Remplacer », ou l'icône si vous avez choisi la création directe |
+| Suppression d'un alias utile par « Remplacer par une autre » | N'est plus proposé dès que l'adresse a été copiée. L'ancienne adresse n'est jamais supprimée tant qu'elle est encore dans le champ ; si le panneau s'est fermé ou si le formulaire est parti entre-temps, elle est conservée. Réservé aux alias créés par l'extension depuis moins de 30 minutes, sans message reçu et sans autre site, vérifiés auprès de l'API juste avant |
 | Injection de code par une réponse de l'API | Réponses validées, aucun HTML interprété, politique de sécurité sans code distant |
-| Création en double | Une création à la fois par site, vérification de la liste après une réponse perdue |
+| Création en double | Une création à la fois par site, vérification de la liste après une réponse perdue, puis de nouveau avant chaque reprise |
 | Alias proposé au mauvais site | Comparaison de domaines entiers ; le domaine principal est calculé par l'API avec la liste des suffixes publics |
 | Vol du jeton | Portée réduite, liste des appareils, révocation à distance, expiration |
 | Appareils connectés sans limite | Limite appliquée par l'API |

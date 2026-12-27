@@ -40,6 +40,7 @@ export const test = base.extend<Tools>({
     const context = await chromium.launchPersistentContext(profile, {
       ...(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : { channel: 'chromium' }),
       headless: true,
+      ignoreDefaultArgs: ['--disable-back-forward-cache'],
       locale: 'fr-FR',
       viewport: { width: 1100, height: 760 },
       args: [`--disable-extensions-except=${BUILD}`, `--load-extension=${BUILD}`, '--lang=fr-FR', '--host-resolver-rules=MAP *.test 127.0.0.1'],
@@ -54,7 +55,9 @@ export const test = base.extend<Tools>({
   },
   worker: async ({ context }, use) => {
     const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker')
+    await expect.poll(() => worker.evaluate(() => typeof chrome.storage?.local)).toBe('object')
     await worker.evaluate(() => chrome.storage.local.set({ settings: { lang: 'fr' } }))
+    await expect.poll(() => context.pages().length).toBeGreaterThan(1)
     await use(worker)
   },
   extensionId: async ({ worker }, use) => { await use(new URL(worker.url()).host) },
@@ -75,6 +78,7 @@ export const test = base.extend<Tools>({
     await use(async (url = 'https://www.boutique.test/') => {
       const page = await context.newPage()
       await page.goto(url)
+      await page.bringToFront()
       return page
     })
   },
@@ -102,6 +106,6 @@ export const test = base.extend<Tools>({
 })
 
 export const icon = (page: Page) => page.locator('[data-veilix="icone"] button')
-export const panel = (page: Page) => page.locator('[data-veilix="panneau"] [role="dialog"]')
+export const panel = (page: Page) => page.frameLocator('[data-veilix="panneau"] iframe').locator('[role="dialog"]')
 export const onglet = (view: Page, name: string) => view.getByRole('navigation').getByRole('button', { name })
-export const message = (page: Page) => page.locator('[data-veilix="message"] [role="status"]')
+export const message = (page: Page) => page.frameLocator('[data-veilix="message"] iframe').locator('[role="status"]').filter({ visible: true })

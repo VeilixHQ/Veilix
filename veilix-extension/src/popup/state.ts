@@ -13,7 +13,7 @@ export type Form = Choice & { site: string }
 export type Listing = { query: string; filter: Filter; sort: SortOrder; open: boolean; shown: number; picked: Set<number> | null }
 export type Failure = { from: Origin; code: ErrorCode; again: () => unknown }
 
-export type Page = 'field' | 'fieldless' | 'asleep' | null
+export type Page = 'field' | 'fieldless' | 'asleep' | 'closed' | null
 export type Complaint = { lead?: string; undo?: () => unknown; again?: () => unknown }
 
 export type Making = {

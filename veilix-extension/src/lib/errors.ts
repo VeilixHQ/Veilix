@@ -28,7 +28,7 @@ const DETAILS: Record<string, ErrorCode> = {
   CUSTOM_DOMAINS_UNAVAILABLE: 'domain',
 }
 
-const BRIEF_S = 3600
+const BRIEF_S = 120
 
 export function codeFromResponse(status: number, detail: unknown, path: string, wait: string | null = null): ErrorCode {
   const known = typeof detail === 'string' ? DETAILS[detail] : undefined

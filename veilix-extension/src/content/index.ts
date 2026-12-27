@@ -1,27 +1,66 @@
 import { copy } from '../lib/clipboard.ts'
-import { h } from '../lib/dom.ts'
+import type { View } from '../lib/frame.ts'
 import { ask, type Placed, type TabRequest } from '../lib/messages.ts'
-import { TEXTS } from '../lib/texts.ts'
+import { hostOf } from '../lib/sites.ts'
+import { TEXTS, type Texts } from '../lib/texts.ts'
 import { onSystemTheme, resolveTheme } from '../lib/theme.ts'
 import type { SiteState } from '../lib/types.ts'
-import { emailFields, inView, isEmailField, isVisible, signingIn } from './detect.ts'
+import { emailFields, focused, inView, isEmailField, isVisible, openRoots, signingIn } from './detect.ts'
 import { FieldIcon } from './icon.ts'
-import { Panel, type View } from './panel.ts'
-import { Surface, parentFor } from './surface.ts'
+import { announce, warn } from './notice.ts'
+import { Panel } from './panel.ts'
 
 const MAX_FIELDS = 12
 const SCAN_DELAY_MS = 120
-const MESSAGE_MS = 6000
+const SCAN_SHARE = 10
+const LATE_MS = [1000, 3000]
 const TAB_MS = 500
+const PRESS_MS = 1000
 
 const icons = new Map<HTMLInputElement, FieldIcon>()
+const roots = new Set<ShadowRoot>()
+const life = new AbortController()
 let panel: Panel | null = null
 let state: SiteState | null = null
 let lastField: HTMLInputElement | null = null
 let scanTimer: ReturnType<typeof setTimeout> | undefined
+let scanCost = 0
 let frame = 0
+let pressed: { x: number; y: number; at: number } | null = null
 let dismissed: HTMLInputElement | null = null
 let tabbedAt = -Infinity
+
+const orphaned = (): boolean => !chrome.runtime?.id
+
+function leave(): void {
+  life.abort()
+  clearTimeout(scanTimer)
+  changes.disconnect()
+  for (const field of [...icons.keys()]) drop(field)
+  panel?.destroy()
+  panel = null
+}
+
+function say(pick: (texts: Texts) => string, tell: (state: SiteState, text: string, bare?: string) => void = announce, bare?: (texts: Texts) => string): void {
+  if (state) tell(state, pick(TEXTS[state.lang]), bare?.(TEXTS[state.lang]))
+}
+
+function control(): Panel {
+  panel ??= new Panel({
+    say: text => say(() => text),
+    learned: fresh => { state = fresh },
+    blocked: asked => {
+      if (orphaned()) return retire(asked)
+      if (asked) say(texts => texts.panel.blocked, warn)
+    },
+  })
+  return panel
+}
+
+function retire(asked: boolean): void {
+  if (asked) say(texts => texts.panel.outdated, warn)
+  leave()
+}
 
 async function loadState(): Promise<SiteState | null> {
   const reply = await ask({ type: 'site:state' })
@@ -48,9 +87,23 @@ function drop(field: HTMLInputElement): void {
   views.unobserve(field)
 }
 
+function known(root: ShadowRoot): void {
+  if (roots.has(root)) return
+  roots.add(root)
+  watch(root)
+}
+
+function explore(node: Document | Element): void {
+  for (const root of openRoots(node)) known(root)
+}
+
 async function scan(): Promise<void> {
+  if (orphaned()) return retire(false)
+  const start = performance.now()
+  for (const root of roots) if (!root.host.isConnected) roots.delete(root)
   for (const field of icons.keys()) if (!field.isConnected || !isEmailField(field)) drop(field)
-  const fields = emailFields().slice(0, MAX_FIELDS)
+  const fields = emailFields([document, ...roots]).slice(0, MAX_FIELDS)
+  scanCost = performance.now() - start
   if (!fields.length) return draw()
   if (!state) await loadState()
   if (!state?.detect) return
@@ -61,7 +114,7 @@ async function scan(): Promise<void> {
       const again = dismissed === target
       dismissed = null
       if (!again) void open(target, 'start', true)
-    })
+    }, draw)
     icon.dress(resolveTheme(state.theme), label)
     icons.set(field, icon)
     sizes.observe(field)
@@ -75,52 +128,62 @@ function planScan(): void {
   scanTimer = setTimeout(() => {
     scanTimer = undefined
     void scan()
-  }, SCAN_DELAY_MS)
+  }, Math.max(SCAN_DELAY_MS, scanCost * SCAN_SHARE))
 }
 
 const changes = new MutationObserver(records => {
-  if (records.some(record => record.type === 'attributes' || Array.from(record.addedNodes).some(node => node instanceof Element && !node.hasAttribute('data-veilix')))) planScan()
+  let wanted = false
+  for (const { type, addedNodes } of records) {
+    if (type === 'attributes') wanted = true
+    for (const node of addedNodes) {
+      if (!(node instanceof Element) || node.hasAttribute('data-veilix')) continue
+      wanted = true
+      explore(node)
+    }
+  }
+  if (wanted) planScan()
   if (icons.size || panel?.opened) draw()
 })
 
-async function open(field: HTMLInputElement, view: View, pointer = false): Promise<void> {
-  const current = await loadState()
-  if (current) await show(field, current, view, pointer)
+function watch(root: Document | ShadowRoot): void {
+  changes.observe(root instanceof Document ? root.documentElement : root, { childList: true, subtree: true, attributes: true, attributeFilter: ['type', 'disabled', 'readonly'] })
 }
 
-async function show(field: HTMLInputElement, current: SiteState, view: View, pointer = false): Promise<void> {
-  panel ??= new Panel(announce)
+async function open(field: HTMLInputElement, view: View, pointer = false): Promise<void> {
+  if (orphaned()) return retire(true)
+  const current = await loadState()
+  if (current) show(field, current, view, pointer)
+}
+
+function show(field: HTMLInputElement, current: SiteState, view: View, pointer = false): void {
   lastField = field
-  await panel.open(field, current, view, pointer)
+  control().open(field, current, view, pointer)
 }
 
 function target(): HTMLInputElement | null {
-  const active = document.activeElement
+  const active = focused()
   if (isEmailField(active) && isVisible(active)) return active
   if (lastField && isEmailField(lastField) && isVisible(lastField)) return lastField
-  const visible = emailFields().filter(isVisible)
+  const visible = emailFields([document, ...roots]).filter(isVisible)
   const empty = visible.filter(field => field.value === '')
   return empty.find(inView) ?? empty[0] ?? visible[0] ?? null
 }
 
-function announce(text: string): void {
-  if (!state) return
-  const surface = new Surface('message')
-  const box = h('div', { 'class': 'v annonce', 'role': 'status', 'data-theme': resolveTheme(state.theme), 'text': text })
-  surface.root.append(box)
-  surface.attach(parentFor(null))
-  setTimeout(() => surface.remove(), MESSAGE_MS)
+function within(field: HTMLInputElement, { x, y }: { x: number; y: number }): boolean {
+  const { left, right, top, bottom } = field.getBoundingClientRect()
+  return x >= left && x <= right && y >= top && y <= bottom
 }
 
-async function suggest(field: HTMLInputElement, asked: boolean, keyboard = false): Promise<void> {
+async function suggest(field: HTMLInputElement, keyboard = false): Promise<void> {
+  if (orphaned()) return retire(false)
   if (panel?.opened || field.value !== '' || !state?.suggest) return
   let current = await loadState()
   if (current?.suggest && current.session === 'connected' && !current.known && signingIn(field)) {
     const fresh = await ask({ type: 'site:refresh' })
     if (fresh.ok) current = fresh.value
   }
-  if (!current?.suggest || current.session !== 'connected' || panel?.opened || document.activeElement !== field || field.value !== '') return
-  if (signingIn(field) ? current.matches.length > 0 : asked || current.matches.some(alias => alias.status === 'active')) await show(field, current, 'suggest', asked && !keyboard)
+  if (!current?.suggest || current.session !== 'connected' || panel?.opened || focused() !== field || field.value !== '') return
+  if (signingIn(field) ? current.matches.length > 0 : true) show(field, current, 'suggest', !keyboard)
 }
 
 async function apply(): Promise<void> {
@@ -149,17 +212,16 @@ async function answer(request: TabRequest): Promise<unknown> {
       return field !== null
     }
     case 'tab:insert': {
-      const field = target()
+      const field = hostOf(location.href) === request.host ? target() : null
       const current = field && await loadState()
       if (!field || !current) return 'gone' satisfies Placed
-      panel ??= new Panel(announce)
       lastField = field
-      return panel.deliver(field, current, request.created)
+      return control().deliver(field, current, request.created)
     }
     case 'tab:copy': {
       if (!state) await loadState()
       const done = await copy(request.address)
-      if (done && state) announce(TEXTS[state.lang].panel.recentCopied([request.name, request.address].filter(Boolean).join(', ')))
+      if (done) say(texts => texts.panel.recentCopied([request.name, request.address].filter(Boolean).join(', ')), announce, texts => texts.panel.copied)
       return done
     }
   }
@@ -173,53 +235,72 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, reply: (value: u
 
 for (const leftover of document.querySelectorAll('[data-veilix]')) leftover.remove()
 
+const always = { capture: true, signal: life.signal }
+
 document.addEventListener('focusin', event => {
   const field = event.composedPath()[0]
   if (!event.isTrusted || panel?.owns(event)) return
   if (panel?.suggesting && panel.field !== field) panel.close()
   if (!(field instanceof HTMLInputElement)) return
   if (panel?.opened && panel.field !== field) panel.close()
+  const root = field.getRootNode()
+  if (root instanceof ShadowRoot && !roots.has(root)) {
+    known(root)
+    planScan()
+  }
   if (!icons.has(field)) return
   lastField = field
-  if (!panel?.returning) {
-    const keyboard = event.timeStamp - tabbedAt < TAB_MS
-    void suggest(field, keyboard, keyboard)
-  }
-}, true)
+  if (!panel?.returning && event.timeStamp - tabbedAt < TAB_MS) void suggest(field, true)
+}, always)
 
 document.addEventListener('click', event => {
   const field = event.composedPath()[0]
   if (!event.isTrusted || !(field instanceof HTMLInputElement) || !icons.has(field)) return
   lastField = field
-  void suggest(field, true)
-}, true)
+  if (pressed && event.timeStamp - pressed.at < PRESS_MS && !within(field, pressed)) return
+  void suggest(field)
+}, always)
 
 document.addEventListener('pointerdown', event => {
+  if (event.isTrusted) pressed = { x: event.clientX, y: event.clientY, at: event.timeStamp }
   const field = panel?.field
   dismissed = field && icons.get(field)?.owns(event) ? field : null
-  if (panel?.opened && !panel.owns(event) && event.target !== panel.field) panel.close(false, dismissed !== null)
-}, true)
+  if (panel?.opened && !panel.owns(event) && event.composedPath()[0] !== panel.field) panel.close(false, dismissed !== null)
+}, always)
 
-document.addEventListener('keydown', event => {
+addEventListener('keydown', event => {
   if (!event.isTrusted) return
   if (event.key === 'Tab') tabbedAt = event.timeStamp
   if (!panel?.opened || panel.owns(event)) return
-  if (event.key === 'Escape') panel.refuse()
-  if (event.key === 'ArrowDown' && panel.suggesting && event.target === panel.field) {
+  const inField = event.composedPath()[0] === panel.field
+  if (event.key === 'Escape' && !panel.visible) return panel.close()
+  if (event.key === 'Escape' || (event.key === 'ArrowDown' && panel.suggesting && inField)) {
     event.preventDefault()
-    panel.enter()
+    event.stopImmediatePropagation()
+    if (event.key === 'Escape') panel.refuse()
+    else panel.enter()
   }
-}, true)
+}, always)
+
+document.addEventListener('pointermove', event => { if (panel?.opened && !panel.owns(event)) panel.away(event.timeStamp) }, { ...always, passive: true })
 
 document.addEventListener('input', event => {
-  if (event.isTrusted && panel?.opened && event.target === panel.field) panel.close()
-}, true)
+  if (event.isTrusted && panel?.opened && event.composedPath()[0] === panel.field) panel.close()
+}, always)
 
-document.addEventListener('submit', () => panel?.close(false, true), true)
-for (const type of ['transitionend', 'animationend'] as const) document.addEventListener(type, () => { if (icons.size) draw() }, true)
-addEventListener('scroll', () => { if (icons.size || panel?.opened) draw() }, { capture: true, passive: true })
-addEventListener('resize', () => { if (icons.size || panel?.opened) draw() }, { passive: true })
-onSystemTheme(() => { void apply() })
+document.addEventListener('submit', () => panel?.close(false, true), always)
+for (const type of ['transitionend', 'animationend'] as const) document.addEventListener(type, () => { if (icons.size) draw() }, always)
+addEventListener('scroll', () => { if (icons.size || panel?.opened) draw() }, { ...always, passive: true })
+addEventListener('resize', () => { if (icons.size || panel?.opened) draw() }, { ...always, passive: true })
+addEventListener('pageshow', event => { if (event.persisted) void apply() }, always)
+onSystemTheme(() => { if (!orphaned()) void apply() })
 
-changes.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['type', 'disabled', 'readonly'] })
+watch(document)
+explore(document)
 void scan()
+for (const delay of LATE_MS) setTimeout(() => {
+  if (life.signal.aborted) return
+  const before = roots.size
+  explore(document)
+  if (roots.size !== before) void scan()
+}, delay)

@@ -46,7 +46,6 @@ const fr = {
     pending: 'Cet alias attend la confirmation de votre boîte. Les e-mails reçus avant seront perdus.',
     anyway: 'Insérer quand même',
     disabled: 'Désactivé, ne reçoit plus d’e-mails',
-    use: (address: string) => `Insérer ${address}`,
     mute: 'Masquer sur ce site',
     mutedHere: (site: string) => `Veilix est masqué sur ${site}. Vous pourrez le réafficher depuis l’extension.`,
     all: 'Tous mes alias',
@@ -72,6 +71,11 @@ const fr = {
     discardAsk: 'Supprimer cet alias\u00a0? Cette action est définitive.',
     discarded: 'Alias supprimé',
     kept: 'Alias conservé, il a déjà servi.',
+    checking: 'Vérification de l’alias',
+    stopped: 'Cet alias est désactivé et ne reçoit plus d’e-mails.',
+    unavailable: 'Cet alias n’est plus disponible pour ce site.',
+    blocked: 'Le panneau ne peut pas s’ouvrir sur cette page. Ouvrez Veilix depuis la barre du navigateur.',
+    outdated: 'Veilix vient d’être mis à jour. Rechargez la page pour l’utiliser dans ses champs.',
   },
   status: { active: 'Actif', disabled: 'Désactivé', pending: 'En attente' },
   popup: {
@@ -96,6 +100,7 @@ const fr = {
     unmute: 'Réafficher',
     unmuted: (site: string) => `Veilix est de nouveau affiché sur ${site}`,
     noField: 'Aucun champ e-mail accessible sur cette page.',
+    closed: 'Le navigateur n’autorise aucune extension sur cette page.',
     asleep: 'Rechargez la page pour utiliser Veilix dans ses champs.',
     reload: 'Recharger',
     notCopied: 'L’alias récent n’a pas pu être copié depuis cette page.',
@@ -394,6 +399,7 @@ const fr = {
     'uncertain': 'Impossible de savoir si l’alias précédent a été créé. Réessayez une fois la connexion revenue\u00a0: aucun doublon ne sera créé.',
     'late': 'Cet alias a été créé il y a plus de 30 minutes, il ne peut plus être remplacé. Créez-en un autre.',
     'refused': 'Veilix n’a pas accepté cette demande et rien n’a été modifié. Si cela se répète, écrivez-nous.',
+    'covered': 'La page recouvre ou déplace ce panneau. Réessayez, ou ouvrez Veilix depuis la barre du navigateur.',
     'unknown': 'L’action n’a pas abouti. Réessayez.',
   } satisfies Record<ErrorCode, string> as Record<ErrorCode, string>,
 }
@@ -444,7 +450,6 @@ const en: typeof fr = {
     pending: 'This alias is waiting for your inbox to be confirmed. Email that arrives before then will be lost.',
     anyway: 'Insert anyway',
     disabled: 'Disabled, no longer receives email',
-    use: address => `Insert ${address}`,
     mute: 'Hide on this site',
     mutedHere: site => `Veilix is hidden on ${site}. You can show it again from the extension.`,
     all: 'All my aliases',
@@ -470,6 +475,11 @@ const en: typeof fr = {
     discardAsk: 'Delete this alias? This cannot be undone.',
     discarded: 'Alias deleted',
     kept: 'Alias kept, it has already been used.',
+    checking: 'Checking the alias',
+    stopped: 'This alias is disabled and no longer receives email.',
+    unavailable: 'This alias is no longer available for this site.',
+    blocked: 'The panel cannot open on this page. Open Veilix from the browser toolbar.',
+    outdated: 'Veilix has just been updated. Reload the page to use it in its fields.',
   },
   status: { active: 'Active', disabled: 'Disabled', pending: 'Pending' },
   popup: {
@@ -494,6 +504,7 @@ const en: typeof fr = {
     unmute: 'Show again',
     unmuted: site => `Veilix is showing on ${site} again`,
     noField: 'No email field available on this page.',
+    closed: 'The browser does not allow any extension on this page.',
     asleep: 'Reload the page to use Veilix in its fields.',
     reload: 'Reload',
     notCopied: 'The recent alias could not be copied from this page.',
@@ -792,9 +803,14 @@ const en: typeof fr = {
     'uncertain': 'There is no way to tell whether the previous alias was created. Try again once you are back online: no duplicate will be created.',
     'late': 'This alias was created more than 30 minutes ago and can no longer be replaced. Create another one.',
     'refused': 'Veilix did not accept this request and nothing was changed. If it happens again, contact us.',
+    'covered': 'The page is covering or moving this panel. Try again, or open Veilix from the browser toolbar.',
     'unknown': 'The action did not complete. Try again.',
   },
 }
 
 export const TEXTS: Record<'fr' | 'en', typeof fr> = { fr, en }
 export type Texts = typeof fr
+
+export function notMade({ errors, panel }: Texts, error: ErrorCode): string {
+  return error === 'uncertain' ? errors.uncertain : `${panel.notCreated} ${errors[error]}`
+}

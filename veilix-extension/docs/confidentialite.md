@@ -11,7 +11,16 @@ Ce texte sert aussi de base aux déclarations demandées par les magasins.
 
 **Ce qui n'est jamais envoyé** : l'adresse des pages visitées, leur contenu, les autres champs des formulaires, vos mots de passe, votre historique.
 
-Visiter une page ne provoque aucune requête. L'extension contacte Veilix au démarrage du navigateur, quand vous l'ouvrez et quand vous agissez.
+Visiter un autre site ne provoque aucune requête. L'extension contacte Veilix :
+
+- au démarrage du navigateur, après une mise à jour de l'extension, quand vous l'ouvrez et quand vous agissez ;
+- quand vous ouvrez `veilix.fr/extension` ;
+- quand vous entrez dans le champ e-mail d'une page de connexion, si votre liste d'alias n'est pas encore chargée ;
+- une fois par heure si vous avez activé les notifications.
+
+Ces lectures demandent votre liste d'alias, vos domaines et l'état de votre offre, sans jamais nommer le site.
+
+En navigation privée, aucun alias n'est ajouté à l'historique des alias récents.
 
 Pas de mesure d'audience, de publicité, de rapport d'erreur automatique ni de service tiers.
 

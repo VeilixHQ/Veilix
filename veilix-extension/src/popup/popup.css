@@ -1,6 +1,6 @@
 :root { --onglets: 60px; }
 body { width: 480px; height: 600px; overflow: hidden; }
-#application { position: fixed; inset: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto auto; }
+#application { position: fixed; inset: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto auto auto; }
 :root:not([data-grand]) .annonce:not(.annonce--muette) { position: static; transform: none; width: auto; max-width: none; min-height: 48px; padding-inline: var(--s-5) var(--s-3); border-radius: 0; box-shadow: none; }
 :root:not([data-grand]) .annonce > span { flex: 1; min-width: 0; }
 :root:not([data-grand]) .annonce--erreur { border-width: 1px 0 0; }
@@ -319,3 +319,15 @@ span.bande__adresse { user-select: all; }
 }
 :is(.second, .annonce, .signal) a { white-space: nowrap; }
 :is(.second, .annonce, .signal) a .icone { width: 13px; height: 13px; margin-left: 4px; vertical-align: -1px; }
+@media (max-width: 380px) {
+  .onglets { grid-auto-columns: auto; }
+  .section__tete { flex-wrap: wrap; }
+  .section__tete > :first-child { white-space: nowrap; }
+}
+@media (forced-colors: active) {
+  .segments input:checked + span { forced-color-adjust: none; background: SelectedItem !important; color: SelectedItemText; }
+  .bascule { outline: 1px solid ButtonText; }
+  .bascule::before { forced-color-adjust: none; background: ButtonText; }
+  .bascule:checked { forced-color-adjust: none; background: SelectedItem; }
+  .bascule:checked::before { background: SelectedItemText; }
+}

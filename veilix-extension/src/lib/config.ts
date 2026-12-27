@@ -10,9 +10,11 @@ export const SHADOW: ShadowRootMode = typeof __SHADOW__ === 'string' ? __SHADOW_
 
 export const CONNECT_PATH = '/extension/connexion'
 export const CONNECT_URL = `${SITE_URL}${CONNECT_PATH}`
-export const REQUEST_TIMEOUT_MS = 20_000
+export const CLOSED_HOSTS: ReadonlySet<string> = new Set(['chromewebstore.google.com', 'addons.mozilla.org', 'accounts.firefox.com', 'support.mozilla.org', 'microsoftedge.microsoft.com', 'addons.opera.com'])
+export const REQUEST_TIMEOUT_MS = 12_000
 export const PENDING_LIFETIME_MS = 30 * 60_000
 export const STALE_AFTER_MS = 60_000
+export const CERTAIN_MS = 2_000
 export const REGENERATE_WINDOW_MS = 30 * 60_000
 export const MAX_SITES = 10
 export const LEAK_MARK = '[Expéditeur inhabituel]'

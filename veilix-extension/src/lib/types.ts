@@ -82,6 +82,7 @@ export type ErrorCode =
   | 'uncertain'
   | 'refused'
   | 'late'
+  | 'covered'
   | 'unknown'
 
 export type SessionState = 'signed-out' | 'pending' | 'connected' | 'expired'
@@ -130,8 +131,6 @@ export type SiteState = {
 
 export const TOPICS = ['alias', 'field', 'inbox', 'leak', 'pending', 'stop', 'silent', 'room', 'privacy'] as const
 export type Topic = typeof TOPICS[number]
-
-export type Fonts = { sans: string; mono: string }
 
 export type Choice = {
   label: string

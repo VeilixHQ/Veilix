@@ -83,6 +83,19 @@ test('Échap ferme la proposition, un nouveau clic la rouvre', async ({ connect,
   await expect(panel(page)).toBeVisible()
 })
 
+test('rouvrir vite la proposition, trente fois de suite, l’affiche toujours', async ({ connect, visit }) => {
+  test.setTimeout(90_000)
+  await connect()
+  const page = await visit()
+  await expect(icon(page)).toBeVisible()
+  for (let turn = 0; turn < 30; turn++) {
+    await page.locator('#email').click()
+    await expect(panel(page)).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(panel(page)).toHaveCount(0)
+  }
+})
+
 test('un champ sélectionné par la page n’ouvre rien tant que l’utilisateur ne clique pas', async ({ pages, connect, visit }) => {
   pages.set('/auto', FORM.replace('id="email"', 'id="email" autofocus'))
   await connect()
@@ -274,7 +287,17 @@ test('page de connexion : un alias désactivé reste insérable comme identifian
   await expect(icon(page)).toBeVisible()
   await page.locator('#email').click()
   await expect(panel(page)).toContainText('Désactivé, ne reçoit plus d’e-mails')
-  await panel(page).getByRole('button', { name: `Insérer ${alias.alias_email}` }).click()
+  await panel(page).getByRole('button', { name: `Commandes, ${alias.alias_email}, Désactivé, ne reçoit plus d’e-mails, Insérer` }).click()
   await expect(page.locator('#email')).toHaveValue(alias.alias_email)
   expect(api.aliases).toHaveLength(1)
+})
+
+test('une étiquette flottante posée sur le champ ouvre aussi la proposition', async ({ connect, visit, pages }) => {
+  pages.set('/flottante', '<!doctype html><form><div style="position:relative;width:320px"><input type="email" id="email" style="width:320px;height:52px;box-sizing:border-box"><label for="email" id="etiquette" style="position:absolute;left:12px;top:16px">Adresse e-mail</label></div></form>')
+  await connect()
+  const page = await visit('https://www.boutique.test/flottante')
+  await expect(icon(page)).toBeVisible()
+  await page.locator('#etiquette').click()
+  await expect(page.locator('#email')).toBeFocused()
+  await expect(panel(page)).toBeVisible()
 })

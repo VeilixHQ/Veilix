@@ -39,7 +39,7 @@ function status(value: unknown): AliasStatus {
   return value === 'active' || value === 'disabled' || value === 'pending' ? value : invalid()
 }
 
-const ADDRESS = /^[a-z0-9._+-]{1,64}@[a-z0-9-]+(\.[a-z0-9-]+)+$/i
+const ADDRESS = /^[^\s@<>"(),:;[\]\\\p{C}]{1,64}@[a-z0-9-]+(\.[a-z0-9-]+)+$/iu
 
 export function parseAlias(value: unknown): Alias {
   const data = record(value)
@@ -68,11 +68,22 @@ export function parseDomains(value: unknown): Domain[] {
   return list(value).map(record).filter(item => item.verified === true).map(item => ({ id: whole(item.id), name: text(item.domain) }))
 }
 
+function readable(value: unknown): Alias[] {
+  try {
+    return [parseAlias(value)]
+  } catch {
+    return []
+  }
+}
+
+const late = (error: unknown): boolean => error instanceof DOMException && error.name === 'TimeoutError'
+
 export type Fetcher = (url: string, init: RequestInit) => Promise<Response>
 
 export class Api {
   private readonly token: string
   private readonly send: Fetcher
+  clock: number | null = null
 
   constructor(token: string, send: Fetcher = (url, init) => fetch(url, init)) {
     this.token = token
@@ -93,12 +104,14 @@ export class Api {
         referrerPolicy: 'no-referrer',
       })
     } catch (error) {
-      throw new VeilixError(error instanceof DOMException && error.name === 'TimeoutError' ? 'timeout' : navigator.onLine === false ? 'offline' : 'unreachable')
+      throw new VeilixError(late(error) ? 'timeout' : navigator.onLine === false ? 'offline' : 'unreachable')
     }
+    this.clock = Date.parse(response.headers.get('Date') ?? '') || null
     let data: unknown
     try {
       data = await response.json()
-    } catch {
+    } catch (error) {
+      if (late(error)) throw new VeilixError('timeout')
       throw new VeilixError(response.ok ? 'invalid' : codeFromResponse(response.status, null, path, response.headers.get('Retry-After')))
     }
     if (!response.ok) {
@@ -117,7 +130,9 @@ export class Api {
   }
 
   async aliases(): Promise<Alias[]> {
-    return list(await this.request('GET', '/alias')).map(parseAlias)
+    const items = list(await this.request('GET', '/alias'))
+    const aliases = items.flatMap(readable)
+    return items.length && !aliases.length ? invalid() : aliases
   }
 
   async create(body: NewAlias): Promise<Alias> {

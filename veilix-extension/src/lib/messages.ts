@@ -1,9 +1,10 @@
 import { LABEL_MAX, MAX_BATCH, MAX_JOTTED, MAX_RECENTS } from './config.ts'
-import type { Alias, Choice, Created, Draft, ErrorCode, Fonts, Gesture, Overview, Recent, Result, Settings, SiteState } from './types.ts'
+import type { Alias, Choice, Created, Draft, ErrorCode, Gesture, Overview, Recent, Result, Settings, SiteState } from './types.ts'
 
 export type PageRequest =
   | { type: 'site:state' }
   | { type: 'site:refresh' }
+  | { type: 'site:verify' }
   | { type: 'site:search'; query: string; all: boolean }
   | { type: 'site:create'; another: boolean }
   | { type: 'site:regenerate'; id: number }
@@ -12,7 +13,7 @@ export type PageRequest =
   | { type: 'site:discard'; id: number }
   | { type: 'site:mute' }
   | { type: 'site:unmute' }
-  | { type: 'site:fonts' }
+  | { type: 'site:frame' }
   | { type: 'open:connect' }
   | { type: 'open:settings' }
   | { type: 'open:aliases' }
@@ -52,7 +53,7 @@ export type BridgeRequest =
 export type TabRequest =
   | { type: 'tab:panel'; view: 'new' | 'existing' }
   | { type: 'tab:copy'; address: string; name: string | null }
-  | { type: 'tab:insert'; created: Created }
+  | { type: 'tab:insert'; host: string | null; created: Created }
   | { type: 'tab:changed' }
   | { type: 'tab:probe' }
 
@@ -63,6 +64,7 @@ export type Offer = { connected: true } | { connected: false; hash: string; name
 export type Replies = {
   'site:state': SiteState
   'site:refresh': SiteState
+  'site:verify': SiteState
   'site:search': Alias[]
   'site:create': Created
   'site:regenerate': Created
@@ -71,7 +73,8 @@ export type Replies = {
   'site:discard': boolean
   'site:mute': null
   'site:unmute': null
-  'site:fonts': Fonts
+  'site:frame': string
+  'frame:claim': boolean
   'open:connect': null
   'open:settings': null
   'open:aliases': null
@@ -105,7 +108,9 @@ export type Replies = {
   'bridge:pinned': boolean | null
 }
 
-export type Request = PageRequest | PanelRequest | BridgeRequest
+export type FrameRequest = { type: 'frame:claim'; token: string }
+
+export type Request = PageRequest | PanelRequest | BridgeRequest | FrameRequest
 
 type Fields = Record<string, unknown>
 type Check = (fields: Fields) => boolean
@@ -136,6 +141,7 @@ const jotted = (value: unknown): boolean => {
 export const PAGE_CHECKS: Record<PageRequest['type'], Check> = {
   'site:state': none,
   'site:refresh': none,
+  'site:verify': none,
   'site:search': fields => short(fields.query, 100) && typeof fields.all === 'boolean',
   'site:create': fields => typeof fields.another === 'boolean',
   'site:regenerate': id,
@@ -144,7 +150,7 @@ export const PAGE_CHECKS: Record<PageRequest['type'], Check> = {
   'site:discard': id,
   'site:mute': none,
   'site:unmute': none,
-  'site:fonts': none,
+  'site:frame': none,
   'open:connect': none,
   'open:settings': none,
   'open:aliases': none,
@@ -177,6 +183,10 @@ export const PANEL_CHECKS: Record<PanelRequest['type'], Check> = {
   'disconnect': none,
 }
 
+export const FRAME_CHECKS: Record<FrameRequest['type'], Check> = {
+  'frame:claim': fields => short(fields.token, 64),
+}
+
 export const BRIDGE_CHECKS: Record<BridgeRequest['type'], Check> = {
   'bridge:present': none,
   'bridge:offer': none,
@@ -191,9 +201,15 @@ export function accepts<T extends { type: string }>(checks: Record<T['type'], Ch
   return checks[fields.type as T['type']](fields)
 }
 
+let secret = false
+
+export function keepSecret(): void {
+  secret = true
+}
+
 export async function ask<T extends Request>(message: T): Promise<Result<Replies[T['type']]>> {
   try {
-    const reply = await chrome.runtime.sendMessage(message) as Result<Replies[T['type']]> | undefined
+    const reply = await chrome.runtime.sendMessage(secret ? { ...message, secret } : message) as Result<Replies[T['type']]> | undefined
     return reply ?? failure('unknown')
   } catch {
     return failure('unknown')

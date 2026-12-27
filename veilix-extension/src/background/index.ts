@@ -1,11 +1,12 @@
 import { forSite, fullness, needsCheck, waits } from '../lib/aliases.ts'
-import { API_URL, CONNECT_URL, SITE_URL } from '../lib/config.ts'
+import { API_URL, CERTAIN_MS, CONNECT_URL, SITE_URL } from '../lib/config.ts'
 import { VeilixError, codeOf } from '../lib/errors.ts'
 import { resolveLang } from '../lib/lang.ts'
-import { BRIDGE_CHECKS, PAGE_CHECKS, PANEL_CHECKS, accepts, askTab, type BridgeRequest, type PageRequest, type PanelRequest, type TabRequest } from '../lib/messages.ts'
-import { belongsTo, displaySite, hostOf } from '../lib/sites.ts'
+import { BRIDGE_CHECKS, FRAME_CHECKS, PAGE_CHECKS, PANEL_CHECKS, accepts, askTab, type BridgeRequest, type FrameRequest, type PageRequest, type PanelRequest, type TabRequest } from '../lib/messages.ts'
+import { displaySite, hostOf } from '../lib/sites.ts'
 import { TEXTS } from '../lib/texts.ts'
 import type { Hint, Overview, Result, SiteState, Snapshot } from '../lib/types.ts'
+import { createToken } from '../lib/token.ts'
 import { deviceName } from './device.ts'
 import { Service } from './service.ts'
 import { Store, type Area } from './store.ts'
@@ -14,13 +15,20 @@ const local = chrome.storage.local as typeof chrome.storage.local & { setAccessL
 void local.setAccessLevel?.({ accessLevel: 'TRUSTED_CONTEXTS' })?.catch(() => undefined)
 
 const BADGE = '#8a5a00'
+const ROUND = 'veille'
+const ROUND_MIN = 60
+const INTRODUCTION_MS = 4000
+const tickets = new Map<string, number>()
 let hint: Hint | null = null
 
 const service = new Service(new Store(chrome.storage.local as Area, chrome.storage.session as Area), {
   ended: () => { void notify('ended') },
   leaked: () => { void notify('leaked') },
-  changed: () => { void broadcast() },
-})
+  changed: () => {
+    void broadcast()
+    void patrol()
+  },
+}, undefined, undefined, chrome.extension.inIncognitoContext)
 
 async function notify(kind: 'ended' | 'leaked'): Promise<void> {
   const settings = await service.settings()
@@ -34,6 +42,14 @@ async function follow(kind: string): Promise<void> {
   if (kind === 'ended') await openConnection()
   else await chrome.tabs.create({ url: chrome.runtime.getURL('options.html#protection') })
 }
+
+async function patrol(): Promise<void> {
+  const wanted = (await service.settings()).notifications && await service.sessionState() === 'connected'
+  if (!wanted) await chrome.alarms.clear(ROUND)
+  else if (!await chrome.alarms.get(ROUND)) await chrome.alarms.create(ROUND, { periodInMinutes: ROUND_MIN })
+}
+
+chrome.alarms.onAlarm.addListener(({ name }) => { if (name === ROUND) void service.refresh() })
 
 const followed = (kind: string): void => { void follow(kind) }
 
@@ -73,7 +89,7 @@ function siteOf(sender: chrome.runtime.MessageSender): string {
 async function siteState(host: string | null, raw: Snapshot | null): Promise<SiteState> {
   const snapshot = await service.calm(raw)
   const settings = await service.settings()
-  const muted = host !== null && settings.mutedSites.some(site => belongsTo(host, site))
+  const muted = host !== null && await service.muted(host)
   const matches = forSite(snapshot?.aliases ?? [], host)
   return {
     session: await service.sessionState(),
@@ -92,26 +108,33 @@ async function siteState(host: string | null, raw: Snapshot | null): Promise<Sit
   }
 }
 
-async function font(name: string): Promise<string> {
-  const bytes = new Uint8Array(await (await fetch(chrome.runtime.getURL(`polices/${name}.woff2`))).arrayBuffer())
-  let text = ''
-  for (let start = 0; start < bytes.length; start += 8192) text += String.fromCharCode(...bytes.subarray(start, start + 8192))
-  return btoa(text)
+function ticket(tab: number): string {
+  const token = createToken()
+  tickets.set(token, tab)
+  return token
+}
+
+function claim({ token }: FrameRequest, tab: number): boolean {
+  const mine = tickets.get(token) === tab
+  if (mine) tickets.delete(token)
+  return mine
 }
 
 async function fromPage(message: PageRequest, sender: chrome.runtime.MessageSender): Promise<unknown> {
+  const secret = sender.tab!.incognito
   switch (message.type) {
     case 'site:state': return siteState(hostOf(sender.url), await service.known())
     case 'site:refresh': return siteState(hostOf(sender.url), await service.refresh())
+    case 'site:verify': return siteState(hostOf(sender.url), await service.refresh(CERTAIN_MS))
     case 'site:search': return service.search(message.query, message.all)
-    case 'site:create': return service.create(siteOrNull(sender), message.another)
-    case 'site:regenerate': return service.renew(message.id, siteOrNull(sender))
-    case 'site:used': return service.used(message.id, siteOrNull(sender))
+    case 'site:create': return service.create(siteOrNull(sender), message.another, undefined, secret)
+    case 'site:regenerate': return service.renew(message.id, siteOrNull(sender), undefined, secret)
+    case 'site:used': return service.used(message.id, siteOrNull(sender), secret)
     case 'site:undone': await service.undone(message.id); return null
     case 'site:discard': return service.discard(message.id, siteOrNull(sender))
-    case 'site:mute': await service.mute(siteOf(sender)); return null
+    case 'site:mute': await service.mute(siteOf(sender), secret); return null
     case 'site:unmute': await service.unmute(siteOf(sender)); return null
-    case 'site:fonts': return { sans: await font('instrument-sans'), mono: await font('plex-mono') }
+    case 'site:frame': return ticket(sender.tab!.id!)
     case 'open:connect': return openConnection()
     case 'open:settings': await chrome.runtime.openOptionsPage(); return null
     case 'open:aliases': await chrome.tabs.create({ url: chrome.runtime.getURL('options.html#aliases') }); return null
@@ -129,16 +152,17 @@ async function overview(host: string | null, sync: boolean): Promise<Overview> {
   return { ...seen, hint: told, device: await deviceName(resolveLang(seen.settings.lang)) }
 }
 
-async function fromPanel(message: PanelRequest): Promise<unknown> {
+async function fromPanel(message: PanelRequest & { secret?: unknown }): Promise<unknown> {
+  const secret = message.secret === true
   switch (message.type) {
     case 'overview': return overview(message.host, message.sync)
-    case 'create': return service.create(message.host, message.another)
-    case 'generate': return service.generate(message.site, message.choice, message.former)
+    case 'create': return service.create(message.host, message.another, undefined, secret)
+    case 'generate': return service.generate(message.site, message.choice, message.former, secret)
     case 'swap:end': await service.endSwap(message.id); return null
     case 'swap:start': await service.startSwap(message.id, message.fresh); return null
     case 'alert:judge': await service.judge(message.id, message.known); return null
-    case 'regenerate': return service.regenerate(message.id, message.host, message.choice ?? undefined)
-    case 'used': return service.used(message.id, message.host)
+    case 'regenerate': return service.regenerate(message.id, message.host, message.choice ?? undefined, secret)
+    case 'used': return service.used(message.id, message.host, secret)
     case 'alias:active': return service.setActive(message.id, message.active)
     case 'alias:label': return service.setLabel(message.id, message.label)
     case 'alias:sites': return service.setSites(message.id, message.sites)
@@ -166,6 +190,7 @@ async function pinned(): Promise<boolean | null> {
 
 async function fromBridge(message: BridgeRequest): Promise<unknown> {
   if (message.type === 'bridge:pinned') return pinned()
+  if (message.type !== 'bridge:connected' && await service.sessionState() === 'connected') await Promise.race([service.sync().catch(() => null), new Promise(resolve => { setTimeout(resolve, INTRODUCTION_MS) })])
   const connected = await service.sessionState() === 'connected'
   switch (message.type) {
     case 'bridge:present': return connected
@@ -176,9 +201,15 @@ async function fromBridge(message: BridgeRequest): Promise<unknown> {
 
 function route(message: unknown, sender: chrome.runtime.MessageSender): Promise<unknown> | null {
   if (sender.id !== chrome.runtime.id || !sender.url) return null
-  if (sender.url.startsWith(chrome.runtime.getURL(''))) return accepts<PanelRequest>(PANEL_CHECKS, message) ? fromPanel(message) : null
-  if (!sender.tab || sender.frameId !== 0) return null
   const url = new URL(sender.url)
+  if (sender.url.startsWith(chrome.runtime.getURL(''))) {
+    if (url.pathname === '/cadre.html') {
+      const tab = sender.tab?.id
+      return tab !== undefined && accepts<FrameRequest>(FRAME_CHECKS, message) ? Promise.resolve(claim(message, tab)) : null
+    }
+    return accepts<PanelRequest>(PANEL_CHECKS, message) ? fromPanel(message) : null
+  }
+  if (!sender.tab || sender.frameId !== 0) return null
   if (url.origin === SITE_URL && url.pathname.startsWith('/extension') && accepts<BridgeRequest>(BRIDGE_CHECKS, message)) {
     return fromBridge(message)
   }
@@ -195,14 +226,15 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, reply: (result: 
 async function openPopup(reason: Hint | null): Promise<void> {
   hint = reason
   const action = chrome.action as { openPopup?: () => Promise<void> }
-  await action.openPopup?.().catch(() => undefined)
+  const opened = await (action.openPopup?.() ?? Promise.reject()).then(() => true, () => false)
+  if (!opened) hint = null
 }
 
 chrome.commands.onCommand.addListener((command, tab) => {
-  void runCommand(command, tab?.id)
+  void runCommand(command, tab?.id, tab?.incognito ?? false)
 })
 
-async function runCommand(command: string, tabId: number | undefined): Promise<void> {
+async function runCommand(command: string, tabId: number | undefined, secret: boolean): Promise<void> {
   let copied: number | null = null
   const requests: Record<string, () => Promise<TabRequest | null>> = {
     'nouvel-alias': async () => ({ type: 'tab:panel', view: 'new' }),
@@ -215,7 +247,7 @@ async function runCommand(command: string, tabId: number | undefined): Promise<v
   }
   const request = await requests[command]?.()
   const done = request && tabId !== undefined ? await askTab<boolean>(tabId, request) : false
-  if (done && copied !== null) await service.used(copied, null)
+  if (done && copied !== null) await service.used(copied, null, secret)
   if (!done) await openPopup(!request || await service.sessionState() !== 'connected' ? null : copied === null ? 'noField' : 'notCopied')
 }
 
@@ -232,3 +264,4 @@ chrome.permissions.onAdded.addListener(({ permissions }) => {
 chrome.notifications?.onClicked.addListener(followed)
 
 chrome.runtime.onStartup.addListener(() => { void service.refresh() })
+void patrol()

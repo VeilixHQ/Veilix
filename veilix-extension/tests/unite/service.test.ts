@@ -23,7 +23,7 @@ let sent: Json[]
 let now: number
 let ended: number
 let leaked: number
-let intercept: (method: string, path: string) => Response | Error | 'lost' | null
+let intercept: (method: string, path: string) => Response | Promise<Response> | Error | 'lost' | null
 
 const row = (id: number, extra: Json = {}): Json => ({ id, alias_email: `a${id}@alias.veilix.fr`, destination_email: 'c•@x.fr', label: null, status: 'active', forwarded_count: 0, blocked_count: 0, leak_detected_at: null, sites: [], created_at: null, ...extra })
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status })
@@ -34,7 +34,7 @@ async function send(url: string, init: RequestInit): Promise<Response> {
   calls.push(`${method} ${path}`)
   const planned = intercept(method, path)
   if (planned instanceof Error) throw planned
-  if (planned instanceof Response) return planned
+  if (planned instanceof Response || planned instanceof Promise) return planned
   await new Promise(resolve => { setTimeout(resolve, 1) })
   const body = init.body ? JSON.parse(String(init.body)) as Json : {}
   if (method === 'POST') sent.push(body)
@@ -59,7 +59,7 @@ async function send(url: string, init: RequestInit): Promise<Response> {
   return json(reply)
 }
 
-const service = () => new Service(new Store(disk, memory), { ended: () => { ended++ }, leaked: () => { leaked++ }, changed: () => undefined }, send, () => now)
+const service = (secret = false) => new Service(new Store(disk, memory), { ended: () => { ended++ }, leaked: () => { leaked++ }, changed: () => undefined }, send, () => now, secret)
 const count = (call: string) => calls.filter(item => item === call).length
 
 beforeEach(() => {
@@ -261,6 +261,50 @@ test('hors ligne, les alias déjà connus restent consultables', async () => {
   assert.equal((await s.overview('exemple.fr', true, true)).problem, 'unreachable')
 })
 
+test('un serveur qui termine après la première vérification ne donne pas de doublon', async () => {
+  intercept = (method, path) => (method === 'POST' && path === '/alias' ? new TypeError('network') : null)
+  const s = service()
+  await assert.rejects(s.create('exemple.fr', true))
+  aliases = [row(60, { sites: ['exemple.fr'] })]
+  intercept = () => null
+  now += 20_000
+  const reply = await s.create('exemple.fr', true)
+  assert.equal(reply.alias.id, 60)
+  assert.equal(aliases.length, 1)
+})
+
+test('la vérification après un doute n’utilise pas une lecture commencée avant la création', async () => {
+  const s = service()
+  await s.sync()
+  let release = (): void => undefined
+  const held = new Promise<void>(resolve => { release = resolve })
+  let reads = 0
+  intercept = (method, path) => {
+    if (method === 'GET' && path === '/alias' && reads++ === 0) return held.then(() => json([]))
+    if (method === 'POST' && path === '/alias') {
+      setTimeout(release, 20)
+      return 'lost'
+    }
+    return null
+  }
+  const reading = s.sync()
+  const reply = await s.create('exemple.fr', true)
+  await reading
+  assert.equal(reply.alias.id, aliases[0]?.id)
+  assert.equal(aliases.length, 1)
+})
+
+test('après une reprise réussie, une nouvelle demande crée bien un second alias', async () => {
+  intercept = (method, path) => (method === 'POST' && path === '/alias' ? new TypeError('network') : null)
+  const s = service()
+  await assert.rejects(s.create('exemple.fr', true))
+  intercept = () => null
+  const first = await s.create('exemple.fr', true)
+  const second = await s.create('exemple.fr', true)
+  assert.notEqual(second.alias.id, first.alias.id)
+  assert.equal(aliases.length, 2)
+})
+
 test('un alias retrouvé après un doute n’est jamais supprimable, ni un alias créé bien plus tard', async () => {
   let cut = false
   intercept = (method, path) => {
@@ -392,4 +436,86 @@ test('un traitement groupé rend compte de son avancement et garde ce qui est fa
   assert.equal(snapshot?.aliases.find(alias => alias.id === 1)?.status, 'disabled')
   await s.seen()
   assert.equal((await s.overview(null, false, true)).batch, null)
+})
+
+test('une adresse inhabituelle est acceptée et un alias illisible n’empêche pas les autres de s’afficher', async () => {
+  aliases = [row(1, { alias_email: 'o\'neil&co=x@exemple.fr' }), row(2, { alias_email: 'pas une adresse' }), row(3)]
+  const { aliases: read } = (await service().sync())!
+  assert.deepEqual(read.map(alias => alias.id), [1, 3])
+  aliases = [row(2, { alias_email: '<b>x</b>@exemple.fr' })]
+  await assert.rejects(service().sync(), { code: 'invalid' })
+})
+
+test('une fuite apparue navigateur fermé est signalée une seule fois', async () => {
+  aliases = [row(1)]
+  await service().sync()
+  memory = area()
+  aliases = [row(1, { leak_detected_at: '2026-12-01T00:00:00' })]
+  await service().sync()
+  memory = area()
+  await service().sync()
+  assert.equal(leaked, 1)
+})
+
+test('une création incertaine n’est reprise que pour la même demande', async () => {
+  intercept = (method, path) => (method === 'POST' && path === '/alias' ? 'lost' : null)
+  const s = service()
+  let cut = true
+  intercept = (method, path) => {
+    if (method === 'POST' && path === '/alias') return cut ? 'lost' : null
+    return cut && count('POST /alias') ? new TypeError('network') : null
+  }
+  await assert.rejects(s.create(null, true, { label: 'Banque', short: false, domainId: null }), { code: 'uncertain' })
+  cut = false
+  const other = await s.create(null, true, { label: 'Journal', short: false, domainId: null })
+  assert.equal(other.reused, false)
+  assert.equal(count('POST /alias'), 2)
+  const same = await s.create(null, true, { label: 'Banque', short: false, domainId: null })
+  assert.equal(count('POST /alias'), 2)
+  assert.notEqual(same.alias.id, other.alias.id)
+})
+
+test('un alias en attente du site est repris au lieu d’en créer un second', async () => {
+  aliases = [row(1, { status: 'pending', sites: ['exemple.fr'] })]
+  const reply = await service().create('exemple.fr', false)
+  assert.equal(reply.alias.id, 1)
+  assert.equal(count('POST /alias'), 0)
+})
+
+test('en navigation privée, ni historique ni site masqué ne sont écrits sur le disque', async () => {
+  aliases = [row(1)]
+  const s = service(true)
+  await s.sync()
+  await s.used(1, 'exemple.fr')
+  await s.mute('www.secret.fr')
+  assert.doesNotMatch(JSON.stringify(disk.data), /secret\.fr|exemple\.fr/)
+  assert.deepEqual(disk.data.recents ?? [], [])
+  assert.equal(await s.muted('www.secret.fr'), true)
+  await s.unmute('www.secret.fr')
+  assert.equal(await s.muted('www.secret.fr'), false)
+})
+
+test('associer un site garde ceux ajoutés entre-temps sur un autre appareil', async () => {
+  aliases = [row(1, { sites: ['un.fr'] })]
+  const s = service()
+  await s.sync()
+  aliases = [row(1, { sites: ['un.fr', 'deux.fr'] })]
+  await s.used(1, 'trois.fr')
+  assert.deepEqual(aliases[0]!.sites, ['un.fr', 'deux.fr', 'trois.fr'])
+})
+
+test('un alias supprimé ailleurs disparaît de la liste dès qu’on tente de le modifier', async () => {
+  aliases = [row(1), row(2)]
+  const s = service()
+  await s.sync()
+  aliases = [row(2)]
+  intercept = (method, path) => (method === 'PATCH' && path.startsWith('/alias/1/') ? json({ detail: 'x' }, 404) : null)
+  await assert.rejects(s.setActive(1, false), { code: 'gone' })
+  assert.deepEqual((await s.refresh())!.aliases.map(alias => alias.id), [2])
+})
+
+test('la déconnexion oublie le domaine choisi', async () => {
+  disk.data.settings = { domainId: 7 }
+  await service().disconnect()
+  assert.equal((disk.data.settings as Json).domainId, null)
 })

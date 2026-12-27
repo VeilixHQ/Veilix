@@ -14,6 +14,8 @@ export type Events = {
   changed(): void
 }
 
+const DOUBT_MS = 30 * 60_000
+const LATE_MS = 2 * 60_000
 const DOUBT_TOLERANCE_MS = 5 * 60_000
 
 function createdNear(alias: Alias, moment: number): boolean {
@@ -21,6 +23,8 @@ function createdNear(alias: Alias, moment: number): boolean {
   const zoned = /(Z|[+-]\d\d:\d\d)$/.test(alias.createdAt) ? alias.createdAt : `${alias.createdAt}Z`
   return Math.abs(Date.parse(zoned) - moment) < DOUBT_TOLERANCE_MS
 }
+
+const wishOf = (choice?: Choice): string => (choice ? JSON.stringify([choice.label.trim(), choice.short, choice.domainId]) : '')
 
 const counted = (aliases: Alias[]): number => aliases.filter(alias => alias.status !== 'disabled').length
 
@@ -34,14 +38,17 @@ export class Service {
   private readonly send: Fetcher | undefined
   private readonly events: Events
   private readonly now: () => number
+  private readonly secret: boolean
   private syncing: Promise<Snapshot> | null = null
   private linking: Promise<unknown> = Promise.resolve()
   private problem: ErrorCode | null = null
   private working = false
+  private skew = 0
   private halted = false
   private readonly creating = new Map<string, Promise<Created>>()
 
-  constructor(store: Store, events: Events, send?: Fetcher, now: () => number = Date.now) {
+  constructor(store: Store, events: Events, send?: Fetcher, now: () => number = Date.now, secret = false) {
+    this.secret = secret
     this.store = store
     this.events = events
     this.send = send
@@ -52,7 +59,10 @@ export class Service {
     const session = await this.store.session()
     if (!session) throw new VeilixError(await this.store.ended() ? 'expired' : 'signed-out')
     try {
-      return await action(new Api(session.token, this.send))
+      const api = new Api(session.token, this.send)
+      const value = await action(api)
+      if (api.clock !== null) this.skew = api.clock - this.now()
+      return value
     } catch (error) {
       if (codeOf(error) === 'expired' && (await this.store.session())?.token === session.token) {
         await this.store.forget(true)
@@ -123,12 +133,20 @@ export class Service {
       const { domainId } = await this.store.settings()
       if (domains && domainId !== null && !domains.some(domain => domain.id === domainId)) await this.dropDomain(domainId)
       this.problem = null
-      if (previous && aliases.some(alias => needsCheck(alias) && previous.aliases.find(old => old.id === alias.id)?.leakAt === null)) this.events.leaked()
+      await this.alert(aliases)
       return snapshot
     } catch (error) {
       this.problem = codeOf(error)
       throw error
     }
+  }
+
+  private async alert(aliases: Alias[]): Promise<void> {
+    const seen = await this.store.alerted()
+    const current = Object.fromEntries(aliases.filter(needsCheck).map(alias => [alias.id, alias.leakAt!]))
+    if (JSON.stringify(seen) === JSON.stringify(current)) return
+    await this.store.setAlerted(current)
+    if (seen && Object.entries(current).some(([id, at]) => seen[id] !== at)) this.events.leaked()
   }
 
   private async dropDomain(id: number): Promise<void> {
@@ -140,18 +158,18 @@ export class Service {
     this.events.changed()
   }
 
-  private async recentEnough(): Promise<Snapshot> {
+  private async recentEnough(age = STALE_AFTER_MS): Promise<Snapshot> {
     const snapshot = await this.store.snapshot()
-    return snapshot && this.now() - snapshot.syncedAt < STALE_AFTER_MS ? snapshot : this.sync()
+    return snapshot && this.now() - snapshot.syncedAt < age ? snapshot : this.sync()
   }
 
   known(): Promise<Snapshot | null> {
     return this.store.snapshot()
   }
 
-  async refresh(): Promise<Snapshot | null> {
+  async refresh(age = STALE_AFTER_MS): Promise<Snapshot | null> {
     try {
-      return await this.recentEnough()
+      return await this.recentEnough(age)
     } catch {
       return this.store.snapshot()
     }
@@ -207,15 +225,16 @@ export class Service {
   }
 
   async search(query: string, all = false): Promise<Alias[]> {
-    const { aliases } = (await this.calm(await this.recentEnough()))!
+    const snapshot = await this.recentEnough().catch(async error => await this.store.snapshot() ?? Promise.reject(error))
+    const { aliases } = (await this.calm(snapshot))!
     const usable = aliases.filter(alias => (alias.status === 'active' || (all && alias.status === 'disabled')) && matchesQuery(alias, query))
     return sortAliases(usable, 'used', await this.store.recents()).slice(0, SEARCH_RESULTS)
   }
 
-  async generate(site: string, choice: Choice, former: number | null = null): Promise<Created> {
+  async generate(site: string, choice: Choice, former: number | null = null, secret = this.secret): Promise<Created> {
     const host = hostFromInput(site)
     if (site.trim() && !host) throw new VeilixError('site')
-    const created = await this.create(host, true, choice)
+    const created = await this.create(host, true, choice, secret)
     if (former !== null && former !== created.alias.id) await this.startSwap(former, created.alias.id)
     return created
   }
@@ -241,30 +260,31 @@ export class Service {
     await this.store.setSwaps((await this.store.swaps()).filter(swap => swap.former !== former))
   }
 
-  create(host: string | null, another: boolean, choice?: Choice): Promise<Created> {
+  create(host: string | null, another: boolean, choice?: Choice, secret = this.secret): Promise<Created> {
     const key = host ?? ''
     const running = this.creating.get(key)
     if (running) return running
-    const task = this.createOnce(host, another, choice).finally(() => { this.creating.delete(key) })
+    const task = this.createOnce(host, another, secret, choice).finally(() => { this.creating.delete(key) })
     this.creating.set(key, task)
     return task
   }
 
-  private async createOnce(host: string | null, another: boolean, choice?: Choice): Promise<Created> {
-    const recovered = await this.settleDoubt(host)
+  private async createOnce(host: string | null, another: boolean, secret: boolean, choice?: Choice): Promise<Created> {
+    const wish = wishOf(choice)
+    const recovered = await this.settleDoubt(host, wish, secret)
     if (recovered) return recovered
     const before = another ? await this.recentEnough() : await this.sync()
-    const existing = another ? undefined : forSite(before.aliases, host).find(alias => alias.status === 'active')
+    const existing = another ? undefined : forSite(before.aliases, host).find(alias => alias.status !== 'disabled')
     if (existing) return { alias: existing, reused: true, regenerable: false }
     const known = before.aliases.map(alias => alias.id)
     try {
-      return await this.created(await this.call(async api => api.create(await this.draft(host, choice))))
+      return await this.created(await this.call(async api => api.create(await this.draft(host, choice))), secret)
     } catch (error) {
       const used = choice ? choice.domainId : (await this.store.settings()).domainId
       if (codeOf(error) === 'domain' && used !== null) await this.dropDomain(used)
       if (!UNCERTAIN.has(codeOf(error))) throw error
-      await this.store.setDoubts([...(await this.store.doubts()).filter(doubt => doubt.host !== host), { host, known, at: this.now() }])
-      const found = await this.settleDoubt(host)
+      await this.store.setDoubts([...(await this.store.doubts()).filter(doubt => doubt.host !== host || doubt.wish !== wish), { host, known, wish, at: this.now() }])
+      const found = await this.settleDoubt(host, wish, secret)
       if (found) return found
       throw error
     }
@@ -281,27 +301,29 @@ export class Service {
     }
   }
 
-  private async created(alias: Alias): Promise<Created> {
+  private async created(alias: Alias, secret: boolean): Promise<Created> {
     await this.keep(alias)
-    await this.remember(alias.id, 'created')
+    await this.remember(alias.id, 'created', secret)
     await this.store.setFresh([...(await this.recentlyCreated()), { id: alias.id, at: this.now() }])
+    await this.store.setDoubts((await this.store.doubts()).map(doubt => ({ ...doubt, known: [...doubt.known, alias.id] })))
     return { alias, reused: false, regenerable: true }
   }
 
-  private async settleDoubt(host: string | null): Promise<Created | null> {
-    const doubts = await this.store.doubts()
-    const doubt = doubts.find(item => item.host === host)
+  private async settleDoubt(host: string | null, wish: string, secret: boolean): Promise<Created | null> {
+    const doubts = (await this.store.doubts()).filter(item => this.now() - item.at < DOUBT_MS)
+    const doubt = doubts.find(item => item.host === host && item.wish === wish)
     if (!doubt) return null
     let snapshot: Snapshot
     try {
+      await this.syncing?.catch(() => undefined)
       snapshot = await this.sync()
     } catch {
       throw new VeilixError('uncertain')
     }
-    await this.store.setDoubts(doubts.filter(item => item !== doubt))
-    const found = snapshot.aliases.find(alias => !doubt.known.includes(alias.id) && createdNear(alias, doubt.at) && (host ? forSite([alias], host).length > 0 : alias.sites.length === 0))
+    const found = snapshot.aliases.find(alias => !doubt.known.includes(alias.id) && createdNear(alias, doubt.at + this.skew) && (host ? forSite([alias], host).length > 0 : alias.sites.length === 0))
+    if (found || this.now() - doubt.at > LATE_MS) await this.store.setDoubts(doubts.filter(item => item !== doubt))
     if (!found) return null
-    await this.remember(found.id, 'created')
+    await this.remember(found.id, 'created', secret)
     return { alias: found, reused: false, regenerable: false }
   }
 
@@ -309,16 +331,16 @@ export class Service {
     return (await this.store.fresh()).filter(item => this.now() - item.at < REGENERATE_WINDOW_MS)
   }
 
-  async regenerate(id: number, host: string | null, choice?: Choice): Promise<Created> {
-    const replacement = await this.renew(id, host, choice)
+  async regenerate(id: number, host: string | null, choice?: Choice, secret = this.secret): Promise<Created> {
+    const replacement = await this.renew(id, host, choice, secret)
     if (replacement.alias.id === id) return replacement
     await this.store.setFresh((await this.store.fresh()).filter(item => item.id !== id))
     return { ...replacement, kept: !await this.removeUnused(id, host).catch(() => false) }
   }
 
-  async renew(id: number, host: string | null, choice?: Choice): Promise<Created> {
+  async renew(id: number, host: string | null, choice?: Choice, secret = this.secret): Promise<Created> {
     if (!(await this.recentlyCreated()).some(item => item.id === id)) throw new VeilixError('late')
-    return this.create(host, true, choice)
+    return this.create(host, true, choice, secret)
   }
 
   async discard(id: number, host: string | null): Promise<boolean> {
@@ -344,46 +366,60 @@ export class Service {
     return result
   }
 
-  used(id: number, host: string | null): Promise<Alias> {
-    return this.inOrder(() => this.linkSite(id, host))
+  used(id: number, host: string | null, secret = this.secret): Promise<Alias> {
+    return this.inOrder(() => this.linkSite(id, host, secret))
   }
 
   undone(id: number): Promise<void> {
     return this.inOrder(() => this.unlinkSite(id))
   }
 
-  private async linkSite(id: number, host: string | null): Promise<Alias> {
+  private async linkSite(id: number, host: string | null, secret: boolean): Promise<Alias> {
+    const seen = await this.find(id)
+    await this.remember(id, 'used', secret)
+    if (!host) return seen
+    await this.store.setLinks((await this.store.links()).filter(link => link.id !== id))
+    const settled = (alias: Alias): boolean => alias.sites.length >= MAX_SITES || alias.sites.some(site => belongsTo(host, site))
+    if (settled(seen)) return seen
+    await this.sync()
     const alias = await this.find(id)
-    await this.remember(id, 'used')
-    if (!host) return alias
-    await this.store.setLink(null)
-    if ( alias.sites.length >= MAX_SITES || alias.sites.some(site => belongsTo(host, site))) return alias
+    if (settled(alias)) return alias
     const linked = await this.setSites(id, [...alias.sites, host])
-    await this.store.setLink({ id, host })
+    await this.store.setLinks([...await this.store.links(), { id, host }])
     return linked
   }
 
   private async unlinkSite(id: number): Promise<void> {
     await this.store.setRecents((await this.store.recents()).filter(recent => recent.id !== id || recent.kind !== 'used'))
-    const link = await this.store.link()
-    if (link?.id !== id) return
-    await this.store.setLink(null)
+    const links = await this.store.links()
+    const link = links.find(item => item.id === id)
+    if (!link) return
+    await this.store.setLinks(links.filter(item => item !== link))
     const alias = await this.find(id)
     await this.setSites(id, alias.sites.filter(site => !belongsTo(link.host, site)))
   }
 
-  async setActive(id: number, active: boolean): Promise<Alias> {
-    return this.keep(await this.call(api => api.setActive(id, active)))
+  private async change(id: number, action: (api: Api) => Promise<Alias>): Promise<Alias> {
+    try {
+      return await this.keep(await this.call(action))
+    } catch (error) {
+      if (codeOf(error) === 'gone') await this.lose(id)
+      throw error
+    }
   }
 
-  async setLabel(id: number, label: string): Promise<Alias> {
-    return this.keep(await this.call(api => api.setLabel(id, label.trim())))
+  setActive(id: number, active: boolean): Promise<Alias> {
+    return this.change(id, api => api.setActive(id, active))
+  }
+
+  setLabel(id: number, label: string): Promise<Alias> {
+    return this.change(id, api => api.setLabel(id, label.trim()))
   }
 
   async setSites(id: number, sites: string[]): Promise<Alias> {
     const hosts = sites.map(hostFromInput)
     if (hosts.includes(null)) throw new VeilixError('site')
-    return this.keep(await this.call(api => api.setSites(id, hosts as string[])))
+    return this.change(id, api => api.setSites(id, hosts as string[]))
   }
 
   async remove(id: number): Promise<void> {
@@ -392,6 +428,10 @@ export class Service {
     } catch (error) {
       if (codeOf(error) !== 'gone') throw error
     }
+    await this.lose(id)
+  }
+
+  private async lose(id: number): Promise<void> {
     await this.syncing?.catch(() => undefined)
     const snapshot = await this.store.snapshot()
     if (snapshot) await this.store.setSnapshot(withAliases(snapshot, snapshot.aliases.filter(alias => alias.id !== id)))
@@ -413,7 +453,7 @@ export class Service {
       await this.store.setBatch({ gesture, ids, done, running: true, error })
       for (const id of ids) {
         if (gesture === 'remove') await this.remove(id)
-        else await this.setActive(id, gesture === 'on')
+        else await this.setActive(id, gesture === 'on').catch(failure => { if (codeOf(failure) !== 'gone') throw failure })
         done.push(id)
         if (this.halted || !await this.store.session()) break
         await this.store.setBatch({ gesture, ids, done, running: true, error })
@@ -433,8 +473,8 @@ export class Service {
     if (!this.working) await this.store.setBatch(null)
   }
 
-  private async remember(id: number, kind: Recent['kind']): Promise<void> {
-    if (!(await this.store.settings()).history || !await this.store.session()) return
+  private async remember(id: number, kind: Recent['kind'], secret: boolean): Promise<void> {
+    if (secret || !(await this.store.settings()).history || !await this.store.session()) return
     const others = (await this.store.recents()).filter(recent => recent.id !== id || recent.kind !== kind)
     await this.store.setRecents([{ id, at: this.now(), kind }, ...others].slice(0, MAX_RECENTS))
   }
@@ -466,12 +506,23 @@ export class Service {
     return DEFAULTS
   }
 
-  async mute(host: string): Promise<void> {
+  async muted(host: string): Promise<boolean> {
+    const { mutedSites } = await this.store.settings()
+    return [...mutedSites, ...await this.store.hushed()].some(site => belongsTo(host, site))
+  }
+
+  async mute(host: string, secret = this.secret): Promise<void> {
+    const site = displaySite(host, (await this.store.snapshot())?.aliases.flatMap(alias => alias.sites))
+    if (secret) {
+      await this.store.setHushed([...await this.store.hushed(), site])
+      return this.events.changed()
+    }
     const settings = await this.store.settings()
-    await this.saveSettings({ mutedSites: [...settings.mutedSites, displaySite(host)] })
+    await this.saveSettings({ mutedSites: [...settings.mutedSites, site] })
   }
 
   async unmute(host: string): Promise<void> {
+    await this.store.setHushed((await this.store.hushed()).filter(site => !belongsTo(host, site)))
     const settings = await this.store.settings()
     await this.saveSettings({ mutedSites: settings.mutedSites.filter(site => !belongsTo(host, site)) })
   }
@@ -489,7 +540,7 @@ export class Service {
   }
 
   async restoreHistory(recents: Recent[]): Promise<void> {
-    if (!(await this.store.settings()).history || !await this.store.session()) return
+    if (this.secret || !(await this.store.settings()).history || !await this.store.session()) return
     const newer = await this.store.recents()
     await this.store.setRecents([...newer, ...recents.filter(old => !newer.some(item => item.id === old.id && item.kind === old.kind))].slice(0, MAX_RECENTS))
   }

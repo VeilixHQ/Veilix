@@ -75,7 +75,7 @@ function noteForm(app: App, alias: Alias): HTMLElement {
     await app.load()
     await released()
     app.draw(document.activeElement === confirm || document.activeElement === document.body ? '#note' : undefined)
-    announce(label.trim() ? p.noteSaved : p.unnoted, { undo })
+    announce(label.trim() ? p.noteSaved : p.unnoted, { patient: true, undo })
   }
   const save = async () => { if (changed() && sent !== note.value) await write(note.value, () => write(alias.label ?? '')) }
   const confirm = button({ label: t.save, act: save })

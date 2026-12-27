@@ -41,6 +41,8 @@
 | « Ouvrir en grand » | L'onglet ouvert montre la même rubrique que la fenêtre |
 | Parcourir la fenêtre et les réglages au clavier et avec un lecteur d'écran | Tout est atteignable et nommé |
 | Thème sombre du système | Textes lisibles partout |
-| Navigation privée (extension autorisée) | La session est séparée dans Chrome |
+| Navigation privée (extension autorisée) | La session est séparée dans Chrome, et rien ne s'ajoute aux alias récents |
+| Bandeau de cookies par-dessus le panneau, puis clic sur « Créer » | Dans Chrome, le panneau demande de réessayer ; une fois le bandeau fermé, l'alias est créé |
+| Page assombrie par une extension de thème sombre | Le panneau reste lisible et utilisable |
 
 Sites utiles à vérifier : un formulaire HTML simple, un site React ou Vue, une page avec une politique de sécurité stricte, un formulaire de paiement (l'icône ne doit pas gêner).

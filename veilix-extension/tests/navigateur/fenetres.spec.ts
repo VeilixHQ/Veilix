@@ -1,5 +1,5 @@
 import { createServer } from 'node:http'
-import { expect, icon, onglet, panel, test } from './socle.ts'
+import { expect, icon, message as announced, onglet, panel, test } from './socle.ts'
 
 test('popup : créer pour le site courant, insérer dans la page, copier', async ({ api, connect, visit, popup }) => {
   await connect()
@@ -132,7 +132,8 @@ test('réglages : détection, thème, langue, historique et rétablissement', as
   await page.bringToFront()
   await icon(page).click()
   await expect(panel(page)).toContainText('Alias créé et inséré')
-  await expect(panel(page)).toHaveAttribute('data-theme', 'dark')
+  await expect(page.locator('[data-veilix="panneau"] .volet')).toHaveAttribute('data-theme', 'dark')
+  await expect(page.frameLocator('[data-veilix="panneau"] iframe').locator('html')).toHaveAttribute('data-theme', 'dark')
   expect(api.count('POST', '/alias')).toBe(1)
   await options.reload()
   await options.getByRole('button', { name: 'Effacer l’historique' }).click()
@@ -184,7 +185,7 @@ test('raccourcis : panneau, alias existants et copie d’un alias récent', asyn
   await expect(panel(page)).toContainText('Banque')
   await page.keyboard.press('Escape')
   await fire('copier-alias-recent')
-  await expect(page.getByText(/^Copié\u00a0: .*@alias/)).toBeVisible()
+  await expect(announced(page)).toHaveText(/^Copié\u00a0: .*@alias/)
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(alias.alias_email)
 })
 
@@ -233,4 +234,22 @@ test('la fenêtre insère l’alias du site en un clic', async ({ api, connect, 
   await view.locator('.bande').getByRole('button', { name: 'Insérer dans la page' }).click()
   await closed
   await expect(page.locator('#email')).toHaveValue(known.alias_email)
+})
+
+test('la question « Déconnecter ? » reste affichée pendant une actualisation', async ({ api, connect, context, extensionId }) => {
+  await connect()
+  const options = await context.newPage()
+  await options.goto(`chrome-extension://${extensionId}/options.html`)
+  await expect(options.locator('header')).not.toHaveAttribute('data-synchro')
+  api.add({ label: 'Nouveau' })
+  api.delay = 500
+  api.calls.length = 0
+  await options.evaluate(() => { dispatchEvent(new Event('online')) })
+  await options.getByRole('button', { name: 'Déconnecter cet appareil' }).click()
+  await expect(options.locator('.confirmation')).toBeVisible()
+  await expect.poll(() => api.calls.length).toBeGreaterThan(0)
+  await options.waitForTimeout(1500)
+  await expect(options.locator('.confirmation')).toBeVisible()
+  await options.locator('.confirmation').getByRole('button', { name: 'Déconnecter' }).click()
+  await expect(options.getByText('Appareil déconnecté')).toBeVisible()
 })

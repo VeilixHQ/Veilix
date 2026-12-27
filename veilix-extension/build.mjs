@@ -29,7 +29,7 @@ function manifest(target) {
     action: { default_popup: 'popup.html', default_title: 'Veilix', default_icon: { 16: 'icones/16.png', 32: 'icones/32.png', 48: 'icones/48.png' } },
     options_ui: { page: 'options.html', open_in_tab: true },
     background: target === 'firefox' ? { scripts: ['background.js'] } : { service_worker: 'background.js' },
-    permissions: ['storage', 'activeTab'],
+    permissions: ['storage', 'activeTab', 'alarms'],
     optional_permissions: ['notifications'],
     host_permissions: [pattern(api)],
     content_scripts: [
@@ -42,7 +42,8 @@ function manifest(target) {
       'alias-existants': { suggested_key: suggested('Alt+Shift+E'), description: '__MSG_existants__' },
       'copier-alias-recent': { suggested_key: suggested('Alt+Shift+L'), description: '__MSG_copier__' },
     },
-    content_security_policy: { extension_pages: `default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self' ${new URL(api).origin}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'` },
+    content_security_policy: { extension_pages: `default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self' ${new URL(api).origin}; base-uri 'none'; form-action 'none'; frame-ancestors http://*:* https://*:*` },
+    web_accessible_resources: [{ resources: ['cadre.html'], matches: ['https://*/*', 'http://*/*'], ...(target === 'firefox' ? {} : { use_dynamic_url: true }) }],
     ...(target === 'firefox'
       ? { browser_specific_settings: { gecko: { id: staging ? 'extension-staging@veilix.fr' : 'extension@veilix.fr', strict_min_version: '140.0', data_collection_permissions: { required: ['authenticationInfo', 'browsingActivity'] } } } }
       : { minimum_chrome_version: '120', incognito: 'split' }),
@@ -64,6 +65,7 @@ async function assemble(target) {
       content: join(root, 'src/content/index.ts'),
       connexion: join(root, 'src/connexion/index.ts'),
       popup: join(root, 'src/popup/popup.ts'),
+      cadre: join(root, 'src/cadre/index.ts'),
     },
     outdir: out,
     bundle: true,
@@ -81,6 +83,8 @@ async function assemble(target) {
   })
   const windowStyles = ['styles/polices.css', 'styles/jetons.css', 'styles/commun.css', 'styles/fenetre.css']
   await writeFile(join(out, 'popup.css'), await minify(await styles(...windowStyles, 'popup/popup.css')))
+  await writeFile(join(out, 'cadre.css'), await minify(await styles('styles/polices.css', 'styles/jetons.css', 'styles/commun.css', 'styles/cadre.css')))
+  await cp(join(root, 'src/cadre/cadre.html'), join(out, 'cadre.html'))
   await cp(join(root, 'src/popup/popup.html'), join(out, 'popup.html'))
   await cp(join(root, 'src/popup/options.html'), join(out, 'options.html'))
   await cp(join(root, 'src/_locales'), join(out, '_locales'), { recursive: true })
