@@ -2,10 +2,7 @@
 /.github/ @VeilixHQ
 /.github/CODEOWNERS @VeilixHQ
 /deploy/ @VeilixHQ
-/.claude/ @VeilixHQ
-/skills-lock.json @VeilixHQ
 /Backend/ @VeilixHQ
 /veilix-frontend/ @VeilixHQ
 /veilix-extension/ @VeilixHQ
 /docker-compose.yml @VeilixHQ
-/CLAUDE.md @VeilixHQ
