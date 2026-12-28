@@ -16,13 +16,13 @@ Il faut un compte développeur du Chrome Web Store (payant une fois), un compte 
 2. Envoyer `dist/veilix-chrome-<version>.zip` au Chrome Web Store, `dist/veilix-firefox-<version>.zip` et l'archive des sources à Mozilla (ordinateur seulement, pas Android).
 3. Donner aux examinateurs un accès de test, voir plus bas.
 4. Reprendre la fiche ci-dessous et les images de `docs/captures/` : `magasin-1` à `magasin-5` (1280 × 800) pour les captures, `magasin-tuile` (440 × 280) pour la petite vignette, `icones/128.png` pour l'icône.
-5. Une fois l'extension acceptée, renseigner `EXTENSION_CHROME_URL` et `EXTENSION_FIREFOX_URL` dans la configuration du serveur, puis reconstruire le site : la page `/extension` remplace le téléchargement manuel par le bouton du magasin.
+5. Une fois l'extension acceptée, renseigner `EXTENSION_CHROME_URL` et `EXTENSION_FIREFOX_URL` dans la configuration du serveur, puis reconstruire le site : la page `/extension` remplace « Bientôt disponible » par le bouton du magasin. Le lien Chrome fait aussi apparaître l'extension dans les offres Pro et Pack de lancement.
 
 ## Versions
 
-La version est celle de `package.json`. L'augmenter à chaque envoi, puis lancer `npm run build` et `npm run publier`. Les archives sont reproductibles : le même code donne le même fichier.
+La version est celle de `package.json`. L'augmenter à chaque envoi, puis lancer `npm run build`. Les archives sont reproductibles : le même code donne le même fichier.
 
-Les navigateurs mettent à jour seuls les extensions installées depuis un magasin. L'installation manuelle ne se met pas à jour : il faut remplacer le dossier et recharger l'extension.
+Les navigateurs mettent à jour seuls les extensions installées depuis un magasin.
 
 Demander une permission de plus désactive l'extension jusqu'à l'accord de l'utilisateur : à éviter, sinon à annoncer.
 

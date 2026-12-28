@@ -4,12 +4,10 @@ on:
   push:
     paths:
       - 'veilix-extension/**'
-      - 'veilix-frontend/public/extension/**'
       - '.github/workflows/extension.yml'
   pull_request:
     paths:
       - 'veilix-extension/**'
-      - 'veilix-frontend/public/extension/**'
       - '.github/workflows/extension.yml'
 
 permissions:
@@ -42,7 +40,7 @@ jobs:
           cache-dependency-path: veilix-extension/package-lock.json
 
       - name: Outil d'archive
-        run: apt-get update -qq && apt-get install -y -qq zip unzip
+        run: apt-get update -qq && apt-get install -y -qq zip
 
       - name: Dépendances
         run: npm ci --no-audit --no-fund
@@ -51,9 +49,3 @@ jobs:
         run: npm run verifier
         env:
           HOME: /root
-
-      - name: Archive du site identique au code
-        run: |
-          mkdir /tmp/publiee
-          unzip -q ../veilix-frontend/public/extension/veilix-chrome.zip -d /tmp/publiee
-          diff -r /tmp/publiee dist/chrome

@@ -1,6 +1,4 @@
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
-import { inflateRawSync } from 'node:zlib'
+import { createRequire } from 'node:module'
 import type { Page } from '@playwright/test'
 import { API_ORIGIN, expect, horizontalOverflow, signIn, test } from './fixtures'
 
@@ -26,7 +24,7 @@ async function installerFausseExtension(page: Page, { connectee = false, reponse
 
 const surOrdinateur = () => test.skip(test.info().project.name === 'mobile', 'extension sur ordinateur')
 
-test('après le paiement, la page invite à installer l’extension', async ({ page, api, pageErrors }) => {
+test('après le paiement, la page annonce l’extension et mène à l’espace', async ({ page, api, pageErrors }) => {
   surOrdinateur()
   void api
   await signIn(page)
@@ -34,12 +32,8 @@ test('après le paiement, la page invite à installer l’extension', async ({ p
   await expect(page).toHaveURL('/extension?abonnement=actif')
   await expect(page.getByText('Votre abonnement est en place.')).toBeVisible()
   await expect(page.getByRole('heading', { level: 1, name: 'Votre extension Veilix' })).toBeVisible()
-  const lien = page.getByRole('link', { name: 'Télécharger l’extension' })
-  await expect(lien).toHaveAttribute('href', '/extension/veilix-chrome.zip')
-  await expect(page.getByRole('listitem').filter({ hasText: 'chrome://extensions' })).toBeVisible()
-  const archive = await page.request.get('/extension/veilix-chrome.zip')
-  expect(archive.status()).toBe(200)
-  expect((await archive.body()).subarray(0, 2).toString()).toBe('PK')
+  await expect(page.getByText('Bientôt disponible')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Ouvrir mon espace' })).toHaveAttribute('href', '/dashboard')
   await page.goBack()
   await expect(page).not.toHaveURL(/paiement\/retour/)
   expect(pageErrors).toEqual([])
@@ -54,24 +48,48 @@ test('sans paiement, la page ne parle pas d’abonnement', async ({ page, api })
   await expect(page.getByText('3 appareils avec le Pro, 10 avec le Pack de lancement')).toBeVisible()
 })
 
-test('sur mobile, la page renvoie vers un ordinateur', async ({ page, api }) => {
-  test.skip(test.info().project.name !== 'mobile', 'mobile seulement')
-  void api
-  await page.addInitScript(() => Object.defineProperty(navigator, 'userAgent', { value: 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) Mobile/15E148 Safari/604.1' }))
-  await page.goto('/extension?abonnement=actif')
-  await expect(page.getByText('L’extension s’installe sur ordinateur')).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Télécharger l’extension' })).toHaveCount(0)
-  await expect(page.getByRole('link', { name: 'Ouvrir mon espace' })).toBeVisible()
-  expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0)
+for (const [navigateur, agent] of [
+  ['mobile', 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) Mobile/15E148 Safari/604.1'],
+  ['Firefox', 'Mozilla/5.0 (X11; Linux x86_64; rv:145.0) Gecko/20100101 Firefox/145.0'],
+  ['Chrome', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36'],
+]) {
+  test(`avant l’accord des magasins, ${navigateur} affiche « Bientôt disponible » sans rien à installer`, async ({ page, api, pageErrors }) => {
+    void api
+    await page.addInitScript(agent => Object.defineProperty(navigator, 'userAgent', { value: agent }), agent)
+    await page.goto('/extension?abonnement=actif')
+    await expect(page.getByText('Bientôt disponible')).toBeVisible()
+    await expect(page.getByText('L’extension arrive bientôt sur ordinateur.')).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Ouvrir mon espace' })).toBeVisible()
+    await expect(page.getByText(/chrome:\/\/extensions|mode développeur|Télécharger|Ajouter à/)).toHaveCount(0)
+    expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0)
+    expect(pageErrors).toEqual([])
+  })
+}
+
+test('l’ancienne archive à installer à la main n’est plus servie', async ({ page }) => {
+  expect((await page.request.get('/extension/veilix-chrome.zip')).status()).toBe(404)
 })
 
-test('Firefox et les autres navigateurs reçoivent une consigne exacte', async ({ page, api }) => {
-  surOrdinateur()
+test('les offres ne mentionnent l’extension qu’une fois acceptée par Chrome', async ({ page, api }) => {
   void api
-  await page.addInitScript(() => Object.defineProperty(navigator, 'userAgent', { value: 'Mozilla/5.0 (X11; Linux x86_64; rv:145.0) Gecko/20100101 Firefox/145.0' }))
-  await page.goto('/extension')
-  await expect(page.getByText('n’est pas encore disponible pour Firefox')).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Télécharger l’extension' })).toHaveCount(0)
+  const charger = createRequire(__filename)
+  const offres = (lien: string) => {
+    process.env.NEXT_PUBLIC_EXTENSION_CHROME_URL = lien
+    for (const chemin of ['../lib/offres', '../components/extension/navigateur']) delete charger.cache[charger.resolve(chemin)]
+    return (charger('../lib/offres') as typeof import('../lib/offres')).PLANS
+  }
+  const mentions = (lien: string) => Object.values(offres(lien)).flat().map(plan => plan.features.filter(texte => /extension/i.test(texte)))
+  expect(mentions('')).toEqual([[], [], [], []])
+  expect(mentions('https://chromewebstore.google.com/detail/veilix/abc')).toEqual([
+    ['Extension navigateur sur 3 appareils'],
+    ['Extension navigateur sur 10 appareils'],
+    ['Browser extension on 3 devices'],
+    ['Browser extension on 10 devices'],
+  ])
+  delete process.env.NEXT_PUBLIC_EXTENSION_CHROME_URL
+  await page.goto('/pricing')
+  await expect(page.locator('.plan')).toHaveCount(2)
+  await expect(page.locator('.plan').getByText(/extension/i)).toHaveCount(0)
 })
 
 test('extension déjà installée ou connectée : la page s’adapte', async ({ page, api }) => {
@@ -203,6 +221,7 @@ test('paramètres : liste des appareils et appareils en pause', async ({ page, a
   await page.goto('/settings?onglet=securite')
   const panneau = page.getByRole('region', { name: 'Extension navigateur' })
   await expect(panneau.getByText('4 appareils sur 3')).toBeVisible()
+  await expect(panneau.getByRole('link', { name: 'Découvrir l’extension' })).toHaveAttribute('href', '/extension')
   await expect(panneau.getByText('En pause')).toHaveCount(1)
   await expect(panneau.getByText('dernier usage le 22/12/2026')).toBeVisible()
   await panneau.getByRole('button', { name: 'Déconnecter Appareil 1' }).click()
@@ -216,23 +235,6 @@ test('tableau de bord : les sites associés s’affichent et se cherchent', asyn
   await signIn(page)
   await page.goto('/dashboard')
   await expect(page.getByText('Utilisé sur banque-exemple.fr')).toBeVisible()
-})
-
-test('la version proposée au téléchargement est celle du dépôt', () => {
-  const racine = join(__dirname, '..', '..')
-  const { version } = JSON.parse(readFileSync(join(racine, 'veilix-extension/package.json'), 'utf8')) as { version: string }
-  const archive = readFileSync(join(racine, 'veilix-frontend/public/extension/veilix-chrome.zip'))
-  let position = 0
-  let manifeste: { version: string; host_permissions: string[] } | null = null
-  while (archive.readUInt32LE(position) === 0x04034b50) {
-    const taille = archive.readUInt32LE(position + 18)
-    const nom = archive.readUInt16LE(position + 26)
-    const debut = position + 30 + nom + archive.readUInt16LE(position + 28)
-    if (archive.subarray(position + 30, position + 30 + nom).toString() === 'manifest.json') manifeste = JSON.parse(inflateRawSync(archive.subarray(debut, debut + taille)).toString())
-    position = debut + taille
-  }
-  expect(manifeste?.version).toBe(version)
-  expect(JSON.stringify(manifeste)).not.toMatch(/localhost|127\.0\.0\.1/)
 })
 
 test('la page Transparence liste les données de l’extension', async ({ page, api }) => {

@@ -4,6 +4,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { Button, ButtonLink } from '@/components/Button'
 import { Notice } from '@/components/ui'
 import { CadrePaiement } from '@/components/paiement/CadrePaiement'
+import { LIEN_CHROME } from '@/components/extension/navigateur'
 import { CLE_OFFRE, lireStockage, viderStockage } from '@/components/paiement/stockage'
 import { billing } from '@/lib/api'
 import { getIdentity } from '@/lib/crypto'
@@ -100,7 +101,7 @@ export default function RetourPaiement() {
         )}
         {courant === 'actif' && (
           <Notice tone="ok" role="status" title={t.returnActive} actions={<ButtonLink href={APRES_PAIEMENT} variant="primary" size="sm">{t.returnContinue}</ButtonLink>}>
-            <p>{t.returnActiveHelp}</p>
+            <p>{LIEN_CHROME ? t.returnActiveHelp : t.returnReadyHelp}</p>
           </Notice>
         )}
         {courant === 'lent' && (

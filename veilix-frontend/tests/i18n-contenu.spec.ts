@@ -7,7 +7,7 @@ const PAGES = [
   { fr: '/faits-verifies', en: '/en/verified-facts', title: 'Veilix: Open Source, PGP, hosted in the EU | Verified facts', h1: 'Veilix: Open Source, PGP encryption, hosted in the European Union', crumb: 'Verified facts', faq: true },
   { fr: '/feuille-de-route', en: '/en/roadmap', title: 'Roadmap: upcoming features | Veilix', h1: 'Roadmap', crumb: 'Roadmap', faq: false },
   { fr: '/kit-media', en: '/en/media-kit', title: 'Media kit: logos, colours and key facts | Veilix', h1: 'Media kit', crumb: 'Media kit', faq: false },
-  { fr: '/comparatif/meilleurs-alias-email', en: '/en/comparison/best-email-alias', title: 'Best email alias services 2026: comparison | Veilix', h1: 'Best email alias services in 2026: Veilix vs SimpleLogin, Proton Pass, addy.io, Firefox Relay and DuckDuckGo', crumb: 'Email alias comparison', faq: true },
+  { fr: '/comparatif/meilleurs-alias-email', en: '/en/comparison/best-email-alias', title: 'Best email alias service in 2026: 6 compared | Veilix', h1: 'Best email alias services in 2026: Veilix vs SimpleLogin, Proton Pass, addy.io, Firefox Relay and DuckDuckGo', crumb: 'Email alias comparison', faq: true },
   { fr: '/politique-anti-abus', en: '/en/anti-abuse-policy', title: 'Anti-abuse policy | Veilix', h1: 'Anti-abuse policy', crumb: 'Anti-abuse policy', faq: true },
   { fr: '/moyens-de-paiement', en: '/en/payment-methods', title: 'Accepted payment methods | Veilix', h1: 'Accepted payment methods', crumb: 'Payment methods', faq: true },
 ]
@@ -159,7 +159,7 @@ test('le comparatif anglais garde la structure du tableau, les offres et les con
   expect(en.plans).toEqual(['Contact address optional from the public beta', 'Unlimited with the Launch pack', 'From the Pro plan', 'Launch pack', 'Launch pack', 'Launch pack', 'Launch pack: €49/year'])
   await expect(page.locator('.compare-table--wide')).toContainText('Pro: €4.50/month or €36/year')
   await expect(page.locator('.compare-table--wide')).toContainText('Pass Plus: $35.88/year')
-  await expect(page).toHaveTitle(/^Best email alias services/)
+  await expect(page).toHaveTitle(/^Best email alias service in 2026/)
   await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', /best email alias services/i)
 })
 

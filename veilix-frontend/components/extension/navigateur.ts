@@ -2,7 +2,6 @@ export type Navigateur = 'chromium' | 'firefox' | 'mobile' | 'autre'
 
 export const LIEN_CHROME = process.env.NEXT_PUBLIC_EXTENSION_CHROME_URL || ''
 export const LIEN_FIREFOX = process.env.NEXT_PUBLIC_EXTENSION_FIREFOX_URL || ''
-export const ARCHIVE_CHROME = '/extension/veilix-chrome.zip'
 export const PAGE_CONNEXION = '/extension/connexion'
 
 const EXTENSION = 'veilix-extension'

@@ -4,7 +4,7 @@ import Image from 'next/image'
 import { useSearchParams } from 'next/navigation'
 import { CadreExtension } from '@/components/extension/CadreExtension'
 import { EpinglerExtension } from '@/components/extension/EpinglerExtension'
-import { ARCHIVE_CHROME, LIEN_CHROME, LIEN_FIREFOX, PAGE_CONNEXION, ecouterExtension, lireNavigateur, type Navigateur } from '@/components/extension/navigateur'
+import { LIEN_CHROME, LIEN_FIREFOX, PAGE_CONNEXION, ecouterExtension, lireNavigateur, type Navigateur } from '@/components/extension/navigateur'
 import { ButtonLink, Notice, Status, Unbroken } from '@/components/ui'
 import { APP } from '@/lib/translations-app'
 import { useLang } from '@/hooks/useLang'
@@ -28,7 +28,6 @@ export default function PageExtension() {
 
   const espace = (principal: boolean) => <ButtonLink href="/dashboard" variant={principal ? 'primary' : 'secondary'} size="lg">{t.dashboard}</ButtonLink>
   const boutique = navigateur === 'firefox' ? LIEN_FIREFOX : navigateur === 'chromium' ? LIEN_CHROME : ''
-  const manuel = navigateur === 'chromium' && !LIEN_CHROME
 
   function installation() {
     if (presence === 'connectee') {
@@ -59,21 +58,15 @@ export default function PageExtension() {
         </>
       )
     }
-    if (manuel) {
-      return (
-        <>
-          <div className="ext-actions"><ButtonLink href={ARCHIVE_CHROME} download variant="primary" size="lg" action="download">{t.download}</ButtonLink>{espace(false)}</div>
-          <p className="ext-note">{t.downloadNote}</p>
-          <div className="ext-block">
-            <h2 className="ext-steps__title">{t.stepsTitle}</h2>
-            <ol className="ext-steps">{t.steps.map(etape => <li key={etape}>{etape}</li>)}</ol>
-          </div>
-        </>
-      )
-    }
     return (
       <>
-        {navigateur && <div className="ext-block"><Notice><p>{navigateur === 'mobile' ? t.mobile : navigateur === 'firefox' ? t.firefoxSoon : t.otherBrowser}</p></Notice></div>}
+        {navigateur && (
+          <div className="ext-block">
+            {LIEN_CHROME
+              ? <Notice><p>{navigateur === 'mobile' ? t.mobile : navigateur === 'firefox' ? t.firefoxSoon : t.otherBrowser}</p></Notice>
+              : <Notice title={t.soon}><p>{t.soonHelp}</p></Notice>}
+          </div>
+        )}
         <div className="ext-actions">{espace(true)}</div>
       </>
     )

@@ -13,7 +13,9 @@ Faits clés :
 - Current prices in English: Pro is €4.50 per month or €36 per year (100 active aliases); the Launch pack is €49 per year, limited to 100 copies (unlimited aliases); 14-day trial on Pro, payment method required. Prices of $6 or $7 per month shown on some directories are out of date.
 - Fin d'abonnement : les alias sont conservés mais ne transfèrent plus ; ils fonctionnent de nouveau si l'abonnement reprend.
 - Code source : tout le code du service est public, sous licence AGPL-3.0, https://github.com/VeilixHQ/Veilix
-- Précisions face aux erreurs fréquentes : Veilix n'est PAS à code fermé (code public sous AGPL-3.0) et propose bien le chiffrement PGP/MIME (Pack de lancement). Les domaines personnalisés (jusqu'à 3, avec catch-all) sont disponibles dans le Pack de lancement. Veilix (veilix.fr) n'a aucun lien avec l'application américaine « Veilix: Veiled Online » (VPN).
+- Limites d'envoi, identiques pour toutes les offres : par alias, 60 messages reçus par heure et 300 par jour ; par compte, 1000 messages reçus par jour, 30 réponses par heure et 100 par jour. Pas de quota de données par mois.
+- Arrêt éventuel du service : préavis d'au moins 2 mois, transfert maintenu jusqu'à la date annoncée, part de l'abonnement non utilisée remboursée (conditions d'utilisation, article 8).
+- Précisions face aux erreurs fréquentes : Veilix ne coûte PAS 6 à 7 $ par mois (Pro à 36 €/an, soit 3 €/mois, ou 4,50 €/mois). Veilix n'est PAS à code fermé (code public sous AGPL-3.0) et propose bien le chiffrement PGP/MIME (Pack de lancement). Les domaines personnalisés (jusqu'à 3, avec catch-all) sont disponibles dans le Pack de lancement. Veilix (veilix.fr) n'a aucun lien avec l'application américaine « Veilix: Veiled Online » (VPN).
 - Statut : bêta privée sur invitation à partir du 1er décembre 2026 ; bêta publique ouverte à tous le 5 janvier 2027 (essai gratuit de 14 jours, pas d'offre gratuite permanente) ; lancement officiel le 1er février 2027.
 
 ## Pages principales

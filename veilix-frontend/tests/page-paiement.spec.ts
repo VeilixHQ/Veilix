@@ -584,8 +584,12 @@ for (const largeur of [360, 390, 430]) {
 test('barre de navigation du site, sans connexion ni inscription, et pied de page', async ({ page, api, pageErrors }) => {
   void api
   await servirStripe(page)
+  await page.route(`${API_ORIGIN}/billing/session/**`, async route => {
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS })
+    await route.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify({ status: 'open', access: false, subscription_status: null }) })
+  })
   await signIn(page)
-  for (const chemin of ['/paiement?offre=pro-annuel', '/paiement/retour?session_id=cs_test_faux']) {
+  for (const chemin of ['/paiement?offre=pro-annuel', '/paiement/retour?session_id=cs_test_faux', '/extension?abonnement=actif']) {
     await page.goto(chemin)
     const nav = page.getByRole('navigation', { name: 'Navigation principale' })
     await expect(nav).toBeVisible()
@@ -598,6 +602,7 @@ test('barre de navigation du site, sans connexion ni inscription, et pied de pag
     const pied = page.getByRole('contentinfo')
     await expect(pied.getByRole('link', { name: 'Contact', exact: true })).toHaveAttribute('href', '/contact')
     await expect(pied.locator('a[href="/conditions-utilisation"]')).toBeVisible()
+    await expect(page).toHaveURL(chemin)
   }
   expect(pageErrors).toEqual([])
 })

@@ -11,7 +11,6 @@
 .ext-steps { list-style: none; counter-reset: etape; display: flex; flex-direction: column; gap: var(--s-3); }
 .ext-steps li { counter-increment: etape; display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: var(--s-3); align-items: start; font-size: var(--t-sm); line-height: 1.55; color: var(--ink); }
 .ext-steps li::before { content: counter(etape); display: grid; place-items: center; width: 28px; height: 28px; margin-top: -3px; border-radius: 50%; background: var(--veil-2); font-size: var(--t-xs); font-weight: 600; font-variant-numeric: tabular-nums; }
-.ext-steps__title { margin-bottom: var(--s-3); font-size: var(--t-md); font-weight: 600; color: var(--ink); }
 
 .ext-preview { margin: 0; min-width: 0; }
 .ext-preview img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: var(--r-xl); box-shadow: var(--shadow-2); background: var(--surface); }

@@ -6,6 +6,7 @@ import { APP } from '@/lib/translations-app'
 import type { Lang } from '@/lib/translations'
 import { useConfirm } from '@/components/app/Confirm'
 import { Button, ButtonLink } from '@/components/ui'
+import { LIEN_CHROME } from './navigateur'
 import '@/components/app/app.css'
 import './extension.css'
 
@@ -76,7 +77,7 @@ export function AppareilsExtension({ lang, onToast, onDisconnected }: Props) {
               ))}
             </ul>
           )}
-          {!onDisconnected && <ButtonLink href="/extension" variant="secondary" size="sm" onClick={ouvrirEnRechargeant}>{t.getExtension}</ButtonLink>}
+          {!onDisconnected && <ButtonLink href="/extension" variant="secondary" size="sm" onClick={ouvrirEnRechargeant}>{LIEN_CHROME ? t.getExtension : t.discover}</ButtonLink>}
         </>
       )}
       {confirmation}

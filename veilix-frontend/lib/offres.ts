@@ -1,3 +1,4 @@
+import { LIEN_CHROME } from '@/components/extension/navigateur'
 import type { BillingInterval, BillingPlan } from '@/lib/api'
 import type { Lang } from '@/lib/translations'
 
@@ -38,6 +39,8 @@ export const DOMAINES: Record<Lang, string> = {
   en: 'Custom domains (up to 3) and catch-all',
 }
 
+const surExtension = (texte: string): string[] => LIEN_CHROME ? [texte] : []
+
 export type Price = { price: string; period: string; sub: string; then: string }
 
 export type PlanData = {
@@ -67,6 +70,7 @@ export const PLANS: Record<'fr' | 'en', PlanData[]> = {
         '3 boîtes de réception',
         "Réponse depuis l’alias, pièces jointes incluses",
         "Liens dans l’e-mail pour bloquer l’expéditeur ou couper l’alias",
+        ...surExtension('Extension navigateur sur 3 appareils'),
       ],
       cta: 'Essayer Pro 14 jours',
       href: '/access?mode=new&plan=pro',
@@ -80,6 +84,7 @@ export const PLANS: Record<'fr' | 'en', PlanData[]> = {
         'Alias illimités',
         '10 boîtes de réception',
         'Chiffrement PGP des e-mails transférés',
+        ...surExtension('Extension navigateur sur 10 appareils'),
         "API et clés d’accès",
         'Signalement des expéditeurs inhabituels',
         'Réponse prioritaire au support',
@@ -103,6 +108,7 @@ export const PLANS: Record<'fr' | 'en', PlanData[]> = {
         '3 inboxes',
         'Reply from the alias, attachments included',
         'Links in the email to block the sender or switch off the alias',
+        ...surExtension('Browser extension on 3 devices'),
       ],
       cta: 'Try Pro for 14 days',
       href: '/access?mode=new&plan=pro',
@@ -116,6 +122,7 @@ export const PLANS: Record<'fr' | 'en', PlanData[]> = {
         'Unlimited aliases',
         '10 inboxes',
         'PGP encryption of forwarded emails',
+        ...surExtension('Browser extension on 10 devices'),
         'API and access keys',
         'Unusual sender flags',
         'Priority support replies',

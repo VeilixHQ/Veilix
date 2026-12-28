@@ -8,6 +8,7 @@ import { ALIAS_EMAIL_ANONYME } from '../lib/content/alias-email-anonyme'
 import { ANTI_ABUSE } from '../lib/content/politique-anti-abus'
 import { TRANSPARENCE } from '../lib/content/transparence'
 import CONDITIONS from '../app/conditions-utilisation/conditions.json'
+import { FAQS } from '../lib/pricing-faq'
 
 const ROOT = join(__dirname, '..', '..')
 const read = (path: string) => readFileSync(join(ROOT, path), 'utf8').replace(/\\u00a0|&nbsp;/g, '\u00a0')
@@ -786,6 +787,29 @@ test('les tests des promesses tournent aussi quand le code ou le README changent
   for (const path of ['Backend/**', 'deploy/**', 'README.md', 'README.en.md']) {
     expect(triggers.split(`- '${path}'`), path).toHaveLength(3)
   }
+})
+
+test('les limites d’envoi annoncées sont celles du code', () => {
+  const config = read('Backend/app/core/config.py')
+  const limit = (name: string) => config.match(new RegExp(`^${name}\\s*= int\\(os\\.getenv\\("${name}", "(\\d+)"\\)\\)`, 'm'))?.[1]
+  const received = ['FORWARD_LIMIT_PER_ALIAS_HOUR', 'FORWARD_LIMIT_PER_ALIAS_DAY', 'FORWARD_LIMIT_PER_KEY_DAY', 'FORWARD_LIMIT_PER_SENDER_HOUR', 'FORWARD_LIMIT_PER_SENDER_DAY', 'REPLY_LIMIT_PER_KEY_HOUR', 'REPLY_LIMIT_PER_KEY_DAY'].map(limit)
+  expect(received).not.toContain(undefined)
+  const answer = (lang: 'fr' | 'en', question: RegExp) => FAQS[lang].find(item => question.test(item.q))?.a ?? ''
+  for (const text of [answer('fr', /limites d’envoi/), answer('en', /sending limits/)]) {
+    expect(text.match(/\d+/g)).toEqual(received)
+  }
+  const llms = read('veilix-frontend/public/llms.txt').split('\n').find(line => line.startsWith("- Limites d'envoi")) ?? ''
+  const [aliasHour, aliasDay, keyDay, , , replyHour, replyDay] = received
+  expect(llms.match(/\d+/g)).toEqual([aliasHour, aliasDay, keyDay, replyHour, replyDay])
+})
+
+test('la réponse sur l’arrêt du service reprend l’article 8 des conditions', () => {
+  const conditions = read('veilix-frontend/app/conditions-utilisation/conditions.json')
+  expect(conditions).toContain('8. Fin du service')
+  expect(conditions).toContain('vous êtes prévenu au moins 2 mois avant, sur le site, dans le tableau de bord et par e-mail')
+  expect(conditions).toContain('you are told at least 2 months before, on the website, in the dashboard and by email')
+  expect(FAQS.fr.find(item => /s’arrête/.test(item.q))?.a).toContain('au moins 2 mois avant')
+  expect(FAQS.en.find(item => /shuts down/.test(item.q))?.a).toContain('at least 2 months before')
 })
 
 test('les liens de preuve visent la ligne annoncée', () => {
