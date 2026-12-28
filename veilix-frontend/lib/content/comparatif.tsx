@@ -11,7 +11,7 @@ export const COMPARATIF_UPDATED = '2026-12-23'
 export type Cell = string | { text: string; plan: string }
 
 const fr = {
-  meta: { title: "Meilleurs services d’alias email 2026\u00a0: comparatif | Veilix", description: "Comparatif 2026 des services d’alias email\u00a0: Veilix, SimpleLogin, Proton Pass, addy.io, Firefox Relay et DuckDuckGo. Inscription, réponses, hébergement, prix." },
+  meta: { title: "Meilleur alias email en 2026\u00a0: 6 services comparés | Veilix", description: "Les services d’alias email comparés\u00a0: SimpleLogin, Proton Pass, addy.io, Firefox Relay, DuckDuckGo et Veilix. Prix, réponses, et ce que les autres font mieux." },
   articleTitle: "Meilleurs services d’alias email en 2026\u00a0: Veilix face à SimpleLogin, Proton Pass, addy.io, Firefox Relay et DuckDuckGo",
   breadcrumb: 'Comparatif des alias e-mail',
   ldBreadcrumb: 'Comparatif des alias email',
@@ -197,7 +197,7 @@ const eur = (amount: number) => price(amount, 'EUR')
 const usd = (amount: number) => price(amount, 'USD')
 
 const enContent: typeof fr = {
-  meta: { title: 'Best email alias services 2026: comparison | Veilix', description: 'The best email alias services of 2026 compared: Veilix, SimpleLogin, Proton Pass, addy.io, Firefox Relay and DuckDuckGo. Sign-up, replies, hosting, prices.' },
+  meta: { title: 'Best email alias service in 2026: 6 compared | Veilix', description: 'The best email alias services compared: SimpleLogin, Proton Pass, addy.io, Firefox Relay, DuckDuckGo and Veilix. Prices, replies, and what others do better.' },
   articleTitle: 'Best email alias services in 2026: Veilix vs SimpleLogin, Proton Pass, addy.io, Firefox Relay and DuckDuckGo',
   breadcrumb: 'Email alias comparison',
   ldBreadcrumb: 'Email alias comparison',

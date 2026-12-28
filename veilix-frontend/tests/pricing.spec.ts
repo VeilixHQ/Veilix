@@ -102,7 +102,7 @@ test('un pack complet n’annonce plus de prélèvement', async ({ page, api, pa
   expect(pageErrors).toEqual([])
 })
 
-test('la page tarifs reste courte : offres, garanties, prix TTC et cinq questions', async ({ page, api, pageErrors }) => {
+test('la page tarifs reste courte : offres, garanties, prix TTC et sept questions', async ({ page, api, pageErrors }) => {
   void api
   await page.goto('/pricing')
   await settle(page)
@@ -115,7 +115,7 @@ test('la page tarifs reste courte : offres, garanties, prix TTC et cinq question
   await expect(page.getByRole('heading', { name: 'Pourquoi Veilix est payant' })).toHaveCount(0)
   await expect(page.locator('main h2')).toHaveText(['Pro', 'Pack de lancement', 'Questions sur les tarifs'])
   const faq = page.locator('.pricing-faq')
-  await expect(faq.getByRole('button')).toHaveCount(5)
+  await expect(faq.getByRole('button')).toHaveCount(7)
   await faq.getByRole('button', { name: 'Pourquoi Veilix est-il payant ?' }).click()
   await expect(faq.getByText(/ni publicité, ni revente de données/)).toBeVisible()
   await expect(faq.getByRole('link', { name: 'support@veilix.fr' })).toHaveAttribute('href', 'mailto:support@veilix.fr')
@@ -133,7 +133,7 @@ test('la page tarifs s’affiche en anglais', async ({ page, api, pageErrors }) 
   await expect(page.locator('.plan__reassure').first()).toHaveText('14-day free trial, then €36 per year')
   await expect(page.locator('.plan[data-highlight] .plan__reassure')).toHaveText('Refundable for 14\u00a0days, paid when you subscribe')
   await expect(page.getByText('All prices include taxes. VAT not applicable, article 293 B of the French Tax Code.')).toBeVisible()
-  await expect(page.locator('.pricing-faq').getByRole('button')).toHaveCount(5)
+  await expect(page.locator('.pricing-faq').getByRole('button')).toHaveCount(7)
   expect(pageErrors).toEqual([])
 })
 

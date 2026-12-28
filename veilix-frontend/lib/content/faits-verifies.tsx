@@ -5,7 +5,7 @@ const en = (href: string) => localizedHref(href, 'en')
 
 export const FAITS_PATH = '/faits-verifies'
 export const FAITS_PUBLISHED = '2026-11-30'
-export const FAITS_UPDATED = '2026-12-23'
+export const FAITS_UPDATED = '2026-12-28'
 export const REPO = 'https://github.com/VeilixHQ/Veilix'
 
 export type Source = { label: string; href: string }
@@ -17,6 +17,7 @@ const fr = {
   newTab: ' (nouvel onglet)',
   tableLabel: 'Tableau\u00a0: ',
   faq: [
+    { q: 'Combien coûte Veilix\u00a0?', a: 'Le plan Pro coûte 36 € par an, soit 3 € par mois, ou 4,50 € par mois en paiement mensuel, avec 100 alias actifs et 14 jours d’essai gratuit. Le Pack de lancement coûte 49 € par an, avec des alias illimités, et se limite à 100 exemplaires. Il n’y a pas d’offre gratuite.' },
     { q: 'Veilix est-il Open Source\u00a0?', a: "Oui. Tout le code du service, côté serveur comme côté site, est publié sur GitHub sous licence AGPL-3.0. Chacun peut le lire, l’auditer et vérifier ce que le service fait des données." },
     { q: 'Veilix propose-t-il le chiffrement PGP\u00a0?', a: "Oui. Vous enregistrez votre clé publique et Veilix chiffre chaque e-mail relayé en PGP/MIME avant de le remettre dans votre boîte. Cette option est incluse dans le Pack de lancement." },
     { q: "Où sont hébergées les données de Veilix\u00a0?", a: "Le site, l’API et la base de données sont sur un serveur Hetzner à Falkenstein (Allemagne), les sauvegardes chiffrées à Helsinki (Finlande), la clé maîtresse chez Scaleway à Paris, et les e-mails transitent par notre propre serveur de messagerie et par Scaleway, sans prestataire américain. La page Transparence détaille chaque prestataire et ce qu’il peut journaliser." },
@@ -29,6 +30,7 @@ const fr = {
     title: 'Ce qu’on lit sur Veilix, et ce que dit le code',
     head: ['Affirmation fréquente', 'Ce qu’il en est', 'Où le vérifier'],
     rows: [
+      ['«\u00a0Veilix coûte de 6 à 7 $ par mois\u00a0»', 'Faux\u00a0: le plan Pro coûte 36 € par an, soit 3 € par mois, ou 4,50 € par mois sans engagement annuel. Le Pack de lancement coûte 49 € par an.', { label: 'Page Tarifs', href: '/pricing' }],
       ['«\u00a0Veilix est à code fermé\u00a0»', 'Faux\u00a0: le code est public sous licence AGPL-3.0, serveur et site compris.', { label: 'Licence AGPL-3.0 du dépôt', href: `${REPO}/blob/main/LICENSE` }],
       ['«\u00a0Veilix n’a pas de chiffrement PGP\u00a0»', 'Faux\u00a0: les e-mails relayés peuvent être chiffrés avec votre clé publique (PGP/MIME). Option incluse dans le Pack de lancement.', { label: 'Code du chiffrement PGP/MIME', href: `${REPO}/blob/main/Backend/app/services/pgp_service.py#L251` }],
       ['«\u00a0L’inscription demande un mot de passe\u00a0»', 'Non\u00a0: une clé est générée dans votre navigateur, avec une phrase de récupération de 12 mots que Veilix ne voit jamais.', { label: 'Code de création de la clé', href: `${REPO}/blob/main/veilix-frontend/lib/crypto.ts#L309` }],
@@ -78,6 +80,7 @@ const enContent: typeof fr = {
   newTab: ' (opens in a new tab)',
   tableLabel: 'Table: ',
   faq: [
+    { q: 'How much does Veilix cost?', a: 'The Pro plan costs €36 per year, which is €3 per month, or €4.50 when billed monthly, with 100 active aliases and a 14-day free trial. The Launch pack costs €49 per year, with unlimited aliases, and is limited to 100 copies. There is no free plan.' },
     { q: 'Is Veilix open source?', a: 'Yes. All the code of the service, on the server side as well as the website, is published on GitHub under the AGPL-3.0 licence. Anyone can read it, audit it and check what the service does with data.' },
     { q: 'Does Veilix offer PGP encryption?', a: 'Yes. You save your public key and Veilix encrypts each relayed email with PGP/MIME before delivering it to your mailbox. This option is included in the Launch pack.' },
     { q: 'Where is Veilix data hosted?', a: 'The website, the API and the database are on a Hetzner server in Falkenstein (Germany), the encrypted backups in Helsinki (Finland), the master key at Scaleway in Paris, and emails pass through our own mail server and Scaleway, with no US provider. The Transparency page details each provider and what it may log.' },
@@ -90,6 +93,7 @@ const enContent: typeof fr = {
     title: 'What you read about Veilix, and what the code says',
     head: ['Common claim', 'The facts', 'Where to check it'],
     rows: [
+      ['“Veilix costs $6 to $7 per month”', 'False: the Pro plan costs €36 per year, which is €3 per month, or €4.50 per month without a yearly commitment. The Launch pack costs €49 per year.', { label: 'Read the Pricing page', href: en('/pricing') }],
       ['“Veilix is closed source”', 'False: the code is public under the AGPL-3.0 licence, server and website included.', { label: 'View the repository’s AGPL-3.0 licence', href: `${REPO}/blob/main/LICENSE` }],
       ['“Veilix has no PGP encryption”', 'False: relayed emails can be encrypted with your public key (PGP/MIME). Option included in the Launch pack.', { label: 'View the PGP/MIME encryption code', href: `${REPO}/blob/main/Backend/app/services/pgp_service.py#L251` }],
       ['“Signing up requires a password”', 'No: a key is generated in your browser, with a 12-word recovery phrase that Veilix never sees.', { label: 'View the key creation code', href: `${REPO}/blob/main/veilix-frontend/lib/crypto.ts#L309` }],
