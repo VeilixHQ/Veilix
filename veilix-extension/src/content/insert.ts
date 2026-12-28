@@ -1,3 +1,5 @@
+import { release } from './quiet.ts'
+
 export type Insertion = {
   field: HTMLInputElement
   before: string
@@ -18,6 +20,7 @@ export async function insert(field: HTMLInputElement, address: string): Promise<
   if (!field.isConnected || field.disabled || field.readOnly || (field.type !== 'email' && field.type !== 'text')) return null
   if (field.maxLength > 0 && address.length > field.maxLength) return null
   const before = field.value
+  release()
   write(field, address)
   await settled()
   return field.value === address ? { field, before, address } : null

@@ -8,7 +8,8 @@
 | Connecter, puis suivre « Épinglez Veilix » | La page confirme d'elle-même dès que l'icône est dans la barre d'outils ; rien n'est demandé si elle y est déjà |
 | Connecter, puis ouvrir les paramètres du site | L'appareil est listé |
 | Cliquer dans le champ e-mail d'un formulaire d'inscription réel | La proposition s'affiche sous le champ, sans décaler la page ni gêner la saisie |
-| Le même champ, avec des adresses déjà enregistrées dans le navigateur | Les suggestions du navigateur peuvent recouvrir la proposition : vérifier qu'elle reste accessible par l'icône |
+| Le même champ, avec des adresses déjà enregistrées dans le navigateur | Seule la proposition s'affiche ; dès la première lettre tapée, elle laisse la place aux suggestions du navigateur |
+| Page de connexion d'un site dont le mot de passe est enregistré dans le navigateur, champ e-mail vidé | Le mot de passe enregistré s'affiche sous le champ, la proposition au-dessus |
 | Cliquer sur l'icône du champ | Le panneau complet s'ouvre |
 | Créer un alias | Il est inséré dans ce champ seulement, rien n'est envoyé |
 | Revenir sur le même site | Le même alias est proposé |

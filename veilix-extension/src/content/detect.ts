@@ -1,3 +1,5 @@
+import { purposeOf } from './quiet.ts'
+
 export type FieldHints = {
   type: string
   autocomplete: string
@@ -62,7 +64,7 @@ function labelsOf(field: HTMLInputElement): string[] {
 export function hintsOf(field: HTMLInputElement): FieldHints {
   return {
     type: field.type,
-    autocomplete: field.getAttribute('autocomplete') ?? '',
+    autocomplete: purposeOf(field),
     inputmode: field.getAttribute('inputmode') ?? '',
     names: [field.name, field.id, field.placeholder, field.getAttribute('aria-label') ?? ''].filter(Boolean),
     labels: field.type === 'text' ? labelsOf(field) : [],
@@ -92,6 +94,13 @@ export function signingIn(field: HTMLInputElement): boolean {
   if (!form) return false
   const passwords = [...form.querySelectorAll<HTMLInputElement>('input[type="password" i]')].map(input => (input.getAttribute('autocomplete') ?? '').toLowerCase())
   return looksLikeSignIn({ passwords, names: [form.id, form.getAttribute('name') ?? '', form.getAttribute('action') ?? '', location.pathname] })
+}
+
+const GECKO = globalThis.chrome?.runtime?.getURL('').startsWith('moz-') ?? false
+
+export function shared(field: HTMLInputElement): boolean {
+  if (field.form?.querySelector('input[type="password" i]:autofill')) return true
+  return GECKO && signingIn(field)
 }
 
 export function isVisible(field: HTMLInputElement): boolean {

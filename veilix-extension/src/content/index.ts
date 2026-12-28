@@ -5,10 +5,11 @@ import { hostOf } from '../lib/sites.ts'
 import { TEXTS, type Texts } from '../lib/texts.ts'
 import { onSystemTheme, resolveTheme } from '../lib/theme.ts'
 import type { SiteState } from '../lib/types.ts'
-import { emailFields, focused, inView, isEmailField, isVisible, openRoots, signingIn } from './detect.ts'
+import { emailFields, focused, inView, isEmailField, isVisible, openRoots, shared, signingIn } from './detect.ts'
 import { FieldIcon } from './icon.ts'
 import { announce, warn } from './notice.ts'
 import { Panel } from './panel.ts'
+import { hush, release } from './quiet.ts'
 
 const MAX_FIELDS = 12
 const SCAN_DELAY_MS = 120
@@ -40,6 +41,7 @@ function leave(): void {
   for (const field of [...icons.keys()]) drop(field)
   panel?.destroy()
   panel = null
+  release()
 }
 
 function say(pick: (texts: Texts) => string, tell: (state: SiteState, text: string, bare?: string) => void = announce, bare?: (texts: Texts) => string): void {
@@ -192,6 +194,11 @@ async function enter(field: Element | null): Promise<void> {
   lastField = field
   if (!icons.has(field)) await scan()
   if (icons.has(field)) await suggest(field)
+  if (!panel?.opened) release()
+}
+
+function reserve(field: HTMLInputElement | undefined): void {
+  if (field && field.value === '' && state?.suggest && state.session === 'connected' && isEmailField(field) && !shared(field)) hush(field)
 }
 
 async function apply(): Promise<void> {
@@ -273,6 +280,7 @@ document.addEventListener('click', event => {
   setTimeout(() => {
     const field = focused()
     if (field instanceof HTMLInputElement && within(field, press)) void enter(field)
+    else if (!panel?.opened) release()
   })
 }, always)
 
@@ -281,7 +289,15 @@ document.addEventListener('pointerdown', event => {
   const field = panel?.field
   dismissed = field && icons.get(field)?.owns(event) ? field : null
   if (panel?.opened && !panel.owns(event) && event.composedPath()[0] !== panel.field) panel.close(false, dismissed !== null)
+  if (!panel?.opened) release()
+  if (!event.isTrusted || panel?.owns(event) || [...icons.values()].some(icon => icon.owns(event))) return
+  const { clientX: x, clientY: y } = event
+  const hit = event.composedPath()[0]
+  reserve(hit instanceof HTMLInputElement ? hit : [...icons.keys()].find(known => within(known, { x, y })))
 }, always)
+
+document.addEventListener('pointercancel', () => { if (!panel?.opened) release() }, always)
+document.addEventListener('focusout', event => { if (!panel?.opened) release(event.composedPath()[0]) }, always)
 
 addEventListener('keydown', event => {
   if (!event.isTrusted) return
@@ -303,7 +319,9 @@ document.addEventListener('input', event => {
   const field = event.composedPath()[0]
   if (!event.isTrusted || !(field instanceof HTMLInputElement)) return
   if (panel?.opened && field === panel.field) panel.close()
-  if (field.value === '' && icons.has(field)) void suggest(field, true)
+  if (field.value !== '' || !icons.has(field)) return
+  reserve(field)
+  void suggest(field, true).then(() => { if (!panel?.opened) release() })
 }, always)
 
 document.addEventListener('submit', () => panel?.close(false, true), always)

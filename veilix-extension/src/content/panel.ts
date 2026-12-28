@@ -4,9 +4,10 @@ import { ask, type PageRequest, type Placed } from '../lib/messages.ts'
 import { TEXTS, notMade } from '../lib/texts.ts'
 import { resolveTheme } from '../lib/theme.ts'
 import type { Created, ErrorCode, Result, SiteState } from '../lib/types.ts'
-import { emailFields, inView, signingIn } from './detect.ts'
+import { emailFields, inView, shared, signingIn } from './detect.ts'
 import { insert, undo, type Insertion } from './insert.ts'
 import { Link } from './link.ts'
+import { release } from './quiet.ts'
 import { Surface, parentFor } from './surface.ts'
 
 const WIDTH = 340
@@ -31,6 +32,7 @@ export class Panel {
   returning = false
   private light = false
   private done = false
+  private shared = false
   private asked = false
   private height = 0
   private hiddenAt = -Infinity
@@ -93,6 +95,7 @@ export class Panel {
     this.light = light
     this.done = false
     this.over = false
+    this.shared = shared(field)
     this.dress(state)
     if (this.surface.attach(parentFor(field)) || !this.link?.alive) {
       this.link?.drop()
@@ -328,6 +331,7 @@ export class Panel {
     const { field } = this
     if (!field) return
     this.over = over
+    release()
     clearInterval(this.watch)
     clearTimeout(this.leaving)
     this.cover?.disconnect()
@@ -365,7 +369,7 @@ export class Panel {
     }
     const height = (this.height + EDGE) * scale
     const above = box.top - GAP - height >= 0
-    const below = !above || (!this.done && box.bottom + GAP + height <= innerHeight)
+    const below = !above || (!this.done && !this.shared && box.bottom + GAP + height <= innerHeight)
     const x = Math.max(GAP, Math.min(box.left, wide - own.width - GAP))
     this.surface.place(this.box, x, below ? box.bottom + GAP : box.top - GAP - height)
   }

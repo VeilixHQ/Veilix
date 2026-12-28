@@ -12,7 +12,7 @@
 | Scripts sur `http://*/*` et `https://*/*` | Afficher l'icône dans les champs e-mail, quel que soit le site |
 | Script sur `https://veilix.fr/extension` | Connecter l'extension à votre espace |
 
-L'accès à toutes les pages est la permission la plus forte. Elle est nécessaire à l'icône dans les champs. Le script lit les attributs et les libellés des champs, l'adresse d'envoi du formulaire et le chemin de la page pour distinguer une connexion d'une inscription. Il regarde si les champs e-mail sont vides, et ne remplit ou ne vide que celui où vous agissez. Rien de tout cela n'est envoyé. Pas d'accès à l'historique, aux cookies, aux onglets ni au presse-papiers en lecture.
+L'accès à toutes les pages est la permission la plus forte. Elle est nécessaire à l'icône dans les champs. Le script lit les attributs et les libellés des champs, l'adresse d'envoi du formulaire et le chemin de la page pour distinguer une connexion d'une inscription. Il regarde si les champs e-mail sont vides, et ne remplit ou ne vide que celui où vous agissez. Pendant que la proposition est ouverte, il change aussi l'attribut `autocomplete` de ce champ pour que les suggestions du navigateur ne la recouvrent pas. Rien de tout cela n'est envoyé. Pas d'accès à l'historique, aux cookies, aux onglets ni au presse-papiers en lecture.
 
 ## Connexion
 
