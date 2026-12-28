@@ -22,7 +22,7 @@
     "@fontsource/ibm-plex-mono": "5.3.2",
     "@playwright/test": "1.66.0",
     "@types/chrome": "0.3.10",
-    "@types/node": "^22",
+    "@types/node": "^26",
     "esbuild": "0.28.2",
     "react": "19.3.1",
     "react-dom": "19.3.1",
