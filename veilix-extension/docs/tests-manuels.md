@@ -24,7 +24,7 @@
 | Insérer un alias depuis la fenêtre dans un champ déjà rempli | La fenêtre se ferme, « Alias inséré » s'affiche sous le champ, « Retirer » rend l'ancienne valeur |
 | Alias à vérifier | L'icône du navigateur en porte le nombre ; la fiche demande si l'expéditeur est reconnu ; « Non » propose un autre alias pour le même site, « Oui » retire l'alias du nombre |
 | « Remplacer », puis cliquer aussitôt dans le champ suivant | La nouvelle adresse est insérée et l'ancienne est conservée |
-| Page de connexion d'un site connu, puis d'un site inconnu | Seul l'alias du site est proposé, puis rien ; l'icône ouvre le panneau complet |
+| Page de connexion d'un site connu, puis d'un site inconnu | L'alias du site est proposé en premier, puis la création ; sur le site inconnu, la création seule |
 | Page ouverte avant l'installation de l'extension | L'accueil propose de recharger la page, puis l'icône apparaît dans le champ |
 | Désactiver plusieurs alias, puis « Arrêter » | L'avancement s'affiche, l'opération s'arrête et « Annuler » rétablit les alias déjà traités |
 | Désactiver une dizaine d'alias, puis fermer la fenêtre aussitôt | Le traitement va jusqu'au bout, et la réouverture en donne le résultat avec « Annuler » |

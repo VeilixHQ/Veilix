@@ -16,6 +16,7 @@ const SCAN_SHARE = 10
 const LATE_MS = [1000, 3000]
 const TAB_MS = 500
 const PRESS_MS = 1000
+const FRESH_MS = 1000
 
 const icons = new Map<HTMLInputElement, FieldIcon>()
 const roots = new Set<ShadowRoot>()
@@ -179,11 +180,18 @@ async function suggest(field: HTMLInputElement, keyboard = false): Promise<void>
   if (panel?.opened || field.value !== '' || !state?.suggest) return
   let current = await loadState()
   if (current?.suggest && current.session === 'connected' && !current.known && signingIn(field)) {
-    const fresh = await ask({ type: 'site:refresh' })
-    if (fresh.ok) current = fresh.value
+    const fresh = await Promise.race([ask({ type: 'site:refresh' }), new Promise<null>(resolve => { setTimeout(() => resolve(null), FRESH_MS) })])
+    if (fresh?.ok) current = fresh.value
   }
   if (!current?.suggest || current.session !== 'connected' || panel?.opened || focused() !== field || field.value !== '') return
-  if (signingIn(field) ? current.matches.length > 0 : true) show(field, current, 'suggest', !keyboard)
+  show(field, current, 'suggest', !keyboard)
+}
+
+async function enter(field: Element | null): Promise<void> {
+  if (!isEmailField(field)) return
+  lastField = field
+  if (!icons.has(field)) await scan()
+  if (icons.has(field)) await suggest(field)
 }
 
 async function apply(): Promise<void> {
@@ -254,11 +262,18 @@ document.addEventListener('focusin', event => {
 }, always)
 
 document.addEventListener('click', event => {
-  const field = event.composedPath()[0]
-  if (!event.isTrusted || !(field instanceof HTMLInputElement) || !icons.has(field)) return
-  lastField = field
-  if (pressed && event.timeStamp - pressed.at < PRESS_MS && !within(field, pressed)) return
-  void suggest(field)
+  if (!event.isTrusted) return
+  const hit = event.composedPath()[0]
+  const press = pressed && event.timeStamp - pressed.at < PRESS_MS ? pressed : null
+  if (hit instanceof HTMLInputElement) {
+    if (!press || within(hit, press)) void enter(hit)
+    return
+  }
+  if (!press || [...icons.values()].some(icon => icon.owns(event))) return
+  setTimeout(() => {
+    const field = focused()
+    if (field instanceof HTMLInputElement && within(field, press)) void enter(field)
+  })
 }, always)
 
 document.addEventListener('pointerdown', event => {
@@ -285,7 +300,10 @@ addEventListener('keydown', event => {
 document.addEventListener('pointermove', event => { if (panel?.opened && !panel.owns(event)) panel.away(event.timeStamp) }, { ...always, passive: true })
 
 document.addEventListener('input', event => {
-  if (event.isTrusted && panel?.opened && event.composedPath()[0] === panel.field) panel.close()
+  const field = event.composedPath()[0]
+  if (!event.isTrusted || !(field instanceof HTMLInputElement)) return
+  if (panel?.opened && field === panel.field) panel.close()
+  if (field.value === '' && icons.has(field)) void suggest(field, true)
 }, always)
 
 document.addEventListener('submit', () => panel?.close(false, true), always)

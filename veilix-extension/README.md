@@ -87,7 +87,7 @@ Limite : 3 appareils avec le Pro, 10 avec le Pack de lancement. Elle est appliqu
 - Une alerte de fuite s'affiche dans l'extension mais s'ignore sur `veilix.fr` : l'API réserve cette action à la clé du compte. Le lien ouvre directement l'alias concerné. L'icône du navigateur porte le nombre d'alias à vérifier.
 - Les champs placés dans un cadre (`iframe`) ou dans le Shadow DOM d'une page ne sont pas repérés. L'alias peut être copié depuis la fenêtre de l'extension.
 - Un site peut refuser la valeur insérée : l'extension le signale et propose de copier l'adresse.
-- Sur une page de connexion, seuls les alias déjà associés au site sont proposés d'office. L'icône du champ donne accès à tous les autres et à la création.
+- Un clic dans un champ e-mail vide ouvre toujours la proposition : les alias du site, la création d'un nouveau et l'accès aux autres. Sur une page de connexion, les alias du site passent en premier.
 - Une page ouverte avant l'installation doit être rechargée : l'accueil le signale et propose de le faire.
 - L'icône n'entre pas dans l'ordre de tabulation des pages. Au clavier, entrer dans le champ avec Tab puis presser flèche bas pour atteindre la proposition et la parcourir, ou utiliser les raccourcis, modifiables dans `chrome://extensions/shortcuts`.
 - Après une déconnexion à distance, l'API refuse aussitôt l'appareil, mais la liste déjà chargée peut rester affichée jusqu'à la prochaine action ou synchronisation.
