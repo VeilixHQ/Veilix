@@ -537,7 +537,6 @@ test('écrire son adresse ou fermer pendant la création : l’alias est annonc�
   await page.locator('#email').fill('')
   await expect(message(page)).toHaveCount(0, { timeout: 12_000 })
   api.faults.push({ method: 'POST', path: /^\/alias$/, kind: 'status', status: 503, times: 1 })
-  await icon(page).click()
   await panel(page).getByRole('button', { name: /^Créer un autre alias/ }).click()
   await panel(page).getByRole('button', { name: 'Fermer' }).click()
   await expect(message(page)).toContainText('Alias non créé', { timeout: 12_000 })

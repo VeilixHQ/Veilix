@@ -687,8 +687,8 @@ test('insérer depuis la fenêtre se confirme dans la page et rend l’ancienne 
   await expect(panel(page)).toContainText('Alias inséré')
   await panel(page).getByRole('button', { name: 'Retirer', exact: true }).click()
   await expect(page.locator('#email')).toHaveValue('camille@exemple.test')
-  await expect(panel(page)).toContainText('L’alias reste dans votre liste')
-  await panel(page).getByRole('button', { name: 'Insérer de nouveau' }).click()
+  await expect(panel(page)).toContainText('Retiré du champ')
+  await panel(page).getByRole('button', { name: `${alias.alias_email}, Insérer` }).click()
   await expect(page.locator('#email')).toHaveValue(alias.alias_email)
 })
 
@@ -834,6 +834,7 @@ test('hors ligne : la fiche le dit et ne propose que ce qui marche', async ({ ap
   await view.close()
   api.faults.push({ method: 'GET', path: /^\/alias$/, kind: 'offline', times: 99 })
   view = await popup(page)
+  await expect(view.locator('.perime')).toBeVisible()
   await view.getByRole('button', { name: 'Actions pour Banque' }).click()
   await expect(view.locator('.menu').getByRole('button', { name: 'Désactiver' })).toBeDisabled()
   await expect(view.locator('.menu').getByRole('button', { name: 'Supprimer l’alias' })).toBeDisabled()

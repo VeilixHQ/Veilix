@@ -67,7 +67,7 @@ export class Panel {
     this.box.addEventListener('pointerdown', () => { this.box.dataset.souris = '' })
     this.box.addEventListener('mousedown', event => { if (this.light) event.preventDefault() })
     this.box.addEventListener('keydown', event => {
-      delete this.box.dataset.souris
+      if (event.key === 'Tab' || event.key.startsWith('Arrow')) delete this.box.dataset.souris
       if (event.key === 'Escape') {
         event.preventDefault()
         this.close(true)
@@ -296,6 +296,12 @@ export class Panel {
       h('span', { class: 'ligne__texte' }, h('span', { class: 'ligne__nom', text: name }), h('span', { class: 'ligne__detail', text: detail })), icon('plus'))
   }
 
+  private fresh(another: boolean): HTMLElement {
+    const { state, texts: { panel: t } } = this
+    const site = state?.site ?? null
+    return this.creation(another ? t.another : t.create, state?.full ? t.limit : site && (another || state?.others) ? t.reserved(site) : t.firstHelp, () => state?.full ? this.confirmFull(another) : this.create(another))
+  }
+
   private showList(notice: string | null = null): void {
     const { state, texts: t } = this
     if (!state) return
@@ -308,10 +314,9 @@ export class Panel {
       alias.status === 'pending' ? t.status.pending : needsCheck(alias) ? p.newSender : alias.label ? null : p.usedOn(site),
       alias.status === 'pending' || needsCheck(alias), () => this.useExisting(alias), alias.status === 'pending' ? t.popup.see : undefined))
     const stopped = usable.length || (!this.asked && !this.signing) ? [] : state.matches.slice(0, 1).map(alias => this.row(alias))
-    const create = this.creation(another ? p.another : p.create, state.full ? p.limit : state.site && (another || state.others) ? p.reserved(site) : p.firstHelp, () => state.full ? this.confirmFull(another) : this.create(another))
-    const back = !this.asked && known.length + stopped.length > 0 && this.signing
+    const create = this.fresh(another)
     const safe = shown.filter(alias => !needsCheck(alias)).length
-    const rows = back ? known : this.preferNew ? [create, ...known] : [...known.slice(0, safe), create, ...known.slice(safe)]
+    const rows = this.signing ? [...known, create] : this.preferNew ? [create, ...known] : [...known.slice(0, safe), create, ...known.slice(safe)]
     const lines = [...stopped, ...rows]
     lines.find(line => line.matches('button'))?.setAttribute('data-focus', '')
     this.done = false
@@ -603,7 +608,15 @@ export class Panel {
     if (this.insertion !== null) void this.page.undo(this.insertion)
     this.insertion = null
     void this.page.ask({ type: 'site:undone', id: created.alias.id })
-    this.tell(t.undone, button({ label: t.reinsert, kind: 'ghost', act: () => this.fill(created, t.inserted) }), created.regenerable ? button({ label: this.texts.popup.remove, kind: 'retrait', act: () => this.confirmDiscard(created) }) : null)
+    const { alias } = created
+    const again = this.line(alias.label, alias.address, null, false, () => this.fill(created, t.inserted))
+    again.dataset.focus = ''
+    this.done = false
+    this.render(true, [
+      this.told(t.undone),
+      h('div', { class: 'lignes' }, again, this.fresh(true)),
+      created.regenerable ? h('div', { class: 'panneau__barre' }, button({ label: this.texts.popup.remove, kind: 'retrait', act: () => this.confirmDiscard(created) })) : null,
+    ])
   }
 
   private confirmDiscard(created: Created): void {
@@ -618,14 +631,19 @@ export class Panel {
     const reply = await this.page.ask({ type: 'site:discard', id: created.alias.id })
     if (turn !== this.turn) return reply.ok ? undefined : this.say(this.texts.errors[reply.error])
     if (!reply.ok) return this.showError(reply.error, () => { void this.discard(created) })
-    this.tell(reply.value ? panel.discarded : panel.kept)
+    const another = !reply.value || (this.state?.matches.some(alias => alias.id !== created.alias.id) ?? false)
+    this.tell(reply.value ? panel.discarded : panel.kept, button({ label: another ? panel.another : panel.create, kind: 'ghost', act: () => this.create(another) }))
     this.fade()
+  }
+
+  private told(text: string): HTMLElement {
+    return h('div', { class: 'panneau__fait' }, h('p', { role: 'status', text }), this.closer())
   }
 
   private tell(text: string, ...actions: (HTMLButtonElement | null)[]): void {
     const ways = actions.filter(action => action !== null)
     ways[0]?.setAttribute('data-focus', '')
-    this.render(true, [h('div', { class: 'panneau__fait' }, h('p', { role: 'status', text }), this.closer()), ways.length ? h('div', { class: 'panneau__barre' }, ...ways) : null])
+    this.render(true, [this.told(text), ways.length ? h('div', { class: 'panneau__barre' }, ...ways) : null])
   }
 
   private async mute(): Promise<void> {

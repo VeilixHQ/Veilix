@@ -8,7 +8,8 @@
 | Connecter, puis suivre « Épinglez Veilix » | La page confirme d'elle-même dès que l'icône est dans la barre d'outils ; rien n'est demandé si elle y est déjà |
 | Connecter, puis ouvrir les paramètres du site | L'appareil est listé |
 | Cliquer dans le champ e-mail d'un formulaire d'inscription réel | La proposition s'affiche sous le champ, sans décaler la page ni gêner la saisie |
-| Le même champ, avec des adresses déjà enregistrées dans le navigateur | Les suggestions du navigateur peuvent recouvrir la proposition : vérifier qu'elle reste accessible par l'icône |
+| Le même champ, avec des adresses déjà enregistrées dans le navigateur | Seule la proposition s'affiche ; dès la première lettre tapée, elle laisse la place aux suggestions du navigateur |
+| Page de connexion d'un site dont le mot de passe est enregistré dans le navigateur, champ e-mail vidé | Le mot de passe enregistré s'affiche sous le champ, la proposition au-dessus |
 | Cliquer sur l'icône du champ | Le panneau complet s'ouvre |
 | Créer un alias | Il est inséré dans ce champ seulement, rien n'est envoyé |
 | Revenir sur le même site | Le même alias est proposé |
@@ -24,7 +25,7 @@
 | Insérer un alias depuis la fenêtre dans un champ déjà rempli | La fenêtre se ferme, « Alias inséré » s'affiche sous le champ, « Retirer » rend l'ancienne valeur |
 | Alias à vérifier | L'icône du navigateur en porte le nombre ; la fiche demande si l'expéditeur est reconnu ; « Non » propose un autre alias pour le même site, « Oui » retire l'alias du nombre |
 | « Remplacer », puis cliquer aussitôt dans le champ suivant | La nouvelle adresse est insérée et l'ancienne est conservée |
-| Page de connexion d'un site connu, puis d'un site inconnu | Seul l'alias du site est proposé, puis rien ; l'icône ouvre le panneau complet |
+| Page de connexion d'un site connu, puis d'un site inconnu | L'alias du site est proposé en premier, puis la création ; sur le site inconnu, la création seule |
 | Page ouverte avant l'installation de l'extension | L'accueil propose de recharger la page, puis l'icône apparaît dans le champ |
 | Désactiver plusieurs alias, puis « Arrêter » | L'avancement s'affiche, l'opération s'arrête et « Annuler » rétablit les alias déjà traités |
 | Désactiver une dizaine d'alias, puis fermer la fenêtre aussitôt | Le traitement va jusqu'au bout, et la réouverture en donne le résultat avec « Annuler » |
