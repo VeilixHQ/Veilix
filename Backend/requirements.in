@@ -1,6 +1,6 @@
-fastapi==0.168.0
-uvicorn==0.56.0
-starlette==1.10.0
+fastapi==0.168.4
+uvicorn==0.58.0
+starlette==1.11.2
 SQLAlchemy==2.1.10
 alembic==1.20.1
 psycopg2-binary==2.9.13
@@ -9,7 +9,7 @@ httpx==0.29.0
 cryptography==51.0.1
 email-validator==2.4.0
 dnspython==2.9.2
-python-multipart==0.0.34
+python-multipart==0.0.37
 pysequoia==0.1.37
 pydantic==2.14.4
 publicsuffixlist==1.1.2.20261220
