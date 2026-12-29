@@ -30,3 +30,13 @@ for (const fichier of TEXTES) {
     expect(texte).not.toMatch(/bloc(age|k)[^.'"]{0,40}(en un clic|(in|with) one click)|one-click block|en un clic depuis (l|chaque )[’'e]|in one click from (each|every|the) |(un clic|one click) (dans|in) (l|the )[’'e]/i)
   })
 }
+
+for (const { chemin, phrase } of [
+  { chemin: '/moyens-de-paiement', phrase: 'Pour ce paiement, Veilix conserve vos identifiants client et d’abonnement Stripe, l’état et les dates de l’abonnement.' },
+  { chemin: '/en/payment-methods', phrase: 'For this payment, Veilix keeps your Stripe customer and subscription identifiers, and the status and dates of the subscription.' },
+]) {
+  test(`${chemin} : les données conservées sont celles de la page Transparence`, async ({ page }) => {
+    await page.goto(chemin)
+    await expect(page.locator('main')).toContainText(phrase)
+  })
+}

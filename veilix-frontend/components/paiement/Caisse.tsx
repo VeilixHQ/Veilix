@@ -68,7 +68,7 @@ export function Caisse({ offre, lang, session, prix, places, avantages, email, o
     setErreurPaiement(null)
     const resultat = await caisse.confirmer(email.trim())
     if (resultat) {
-      setErreurPaiement({ cle, valeur: resultat })
+      if (resultat !== 'interrompu') setErreurPaiement({ cle, valeur: resultat })
       verrou.current = false
       setEnvoi(false)
     }

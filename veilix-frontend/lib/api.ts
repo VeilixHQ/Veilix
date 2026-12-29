@@ -361,7 +361,7 @@ async function billingRequest<T>(path: string, method: 'GET' | 'POST', body?: un
 
 export type OffreStripe = { id: 'pro-mensuel' | 'pro-annuel' | 'pack'; plan: BillingPlan; interval: BillingInterval; amount: number; currency: string }
 export type OffresStripe = { open: boolean; custom_domains: boolean; pack: PackAvailability; offers: OffreStripe[] }
-export type EtatSession = { status: 'open' | 'complete' | 'expired'; access: boolean; subscription_status: string | null }
+export type EtatSession = { status: 'open' | 'complete' | 'expired'; access: boolean; subscription_status: string | null; closed?: 'sold_out' | 'ended' | null }
 
 export type ChangementOffre = {
   current: OffreStripe['id'] | null

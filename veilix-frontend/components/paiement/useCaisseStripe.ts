@@ -1,7 +1,7 @@
 'use client'
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { loadStripe } from '@stripe/stripe-js/pure'
-import type { AvailablePaymentMethods, StripeCheckoutLoadActionsSuccess, StripeExpressCheckoutElementConfirmEvent } from '@stripe/stripe-js'
+import type { AvailablePaymentMethods, StripeCheckoutConfirmResult, StripeCheckoutLoadActionsSuccess, StripeExpressCheckoutElementConfirmEvent } from '@stripe/stripe-js'
 import type { Lang } from '@/lib/translations'
 import { apparenceStripe } from './apparence'
 import { resumer, type ResumeCaisse } from './format'
@@ -10,7 +10,8 @@ export type PhaseCaisse = 'chargement' | 'pret' | 'echec'
 export type ErreurPaiement = { message: string; refus: boolean }
 export type IssueExpress = { type: 'annule' } | { type: 'erreur'; erreur: ErreurPaiement }
 
-export type SessionCaisse = { cle: string; clientSecret: Promise<string>; publishableKey: string }
+export type ConfirmationCaisse = (payer: () => Promise<StripeCheckoutConfirmResult>) => Promise<StripeCheckoutConfirmResult | null>
+export type SessionCaisse = { cle: string; clientSecret: Promise<string>; publishableKey: string; confirmer: ConfirmationCaisse }
 type EtatExpress = 'attente' | 'oui' | 'non'
 
 const DELAI_EXPRESS = 8000
@@ -85,8 +86,9 @@ export function useCaisseStripe({ session, lang, hoteExpress, hoteCarte }: Optio
             const disponibles = actions.current
             if (!disponibles) return
             maj({ issueExpress: null })
-            disponibles.confirm({ expressCheckoutConfirmEvent: evenement }).then(resultat => {
-              if (resultat.type === 'success') versRetour(resultat.session.id)
+            session.confirmer(() => disponibles.confirm({ expressCheckoutConfirmEvent: evenement })).then(resultat => {
+              if (!resultat) evenement.paymentFailed({ reason: 'fail' })
+              else if (resultat.type === 'success') versRetour(resultat.session.id)
               else maj({ issueExpress: { type: 'erreur', erreur: erreurDe(resultat.error) } })
             })
           })
@@ -120,14 +122,15 @@ export function useCaisseStripe({ session, lang, hoteExpress, hoteCarte }: Optio
     }
   }, [cle, session, lang, hoteCarte, hoteExpress])
 
-  const confirmer = useCallback(async (email: string): Promise<ErreurPaiement | null> => {
+  const confirmer = useCallback(async (email: string): Promise<ErreurPaiement | 'interrompu' | null> => {
     const disponibles = actions.current
-    if (!disponibles) return null
-    const resultat = await disponibles.confirm({ email })
+    if (!disponibles || !session) return 'interrompu'
+    const resultat = await session.confirmer(() => disponibles.confirm({ email }))
+    if (!resultat) return 'interrompu'
     if (resultat.type === 'error') return erreurDe(resultat.error)
     versRetour(resultat.session.id)
     return null
-  }, [])
+  }, [session])
 
   const courant = etat.cle === cle ? etat : initial(cle)
   return { phase: courant.phase, resume: courant.resume, express: courant.express, issueExpress: courant.issueExpress, confirmer }

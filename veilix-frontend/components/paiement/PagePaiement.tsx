@@ -1,5 +1,5 @@
 'use client'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { Button, ButtonLink } from '@/components/Button'
 import { Notice } from '@/components/ui'
@@ -7,13 +7,14 @@ import { Caisse } from './Caisse'
 import { CadrePaiement } from './CadrePaiement'
 import { prixDepuis, type PrixOffres } from './montants'
 import { chargeeAilleurs } from './navigation'
-import type { SessionCaisse } from './useCaisseStripe'
+import type { ConfirmationCaisse, SessionCaisse } from './useCaisseStripe'
 import { CLE_EMAIL, CLE_OFFRE, ecrireStockage, lireStockage } from '@/lib/stockage-paiement'
 import { ApiError, billing, getOffres, type PackAvailability } from '@/lib/api'
-import { getIdentity } from '@/lib/crypto'
+import { getIdentity, onIdentityChange, onSessionChange } from '@/lib/crypto'
 import { avantages, lienInscription, lienPaiement, lireOffre, planEtIntervalle, type OffreId } from '@/lib/offres'
 import { APP } from '@/lib/translations-app'
 import { useLang } from '@/hooks/useLang'
+import { usePageRestored } from '@/hooks/usePageRestored'
 import '@/components/app/app.css'
 import './paiement.css'
 
@@ -32,6 +33,11 @@ function actif(statut: string | null) {
   return statut !== null && ABONNEMENTS_ACTIFS.includes(statut)
 }
 
+async function lireCompte() {
+  const identite = await getIdentity().catch(() => null)
+  return identite?.keyId ?? null
+}
+
 export function PagePaiement() {
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -41,11 +47,42 @@ export function PagePaiement() {
   const [choisie, setChoisie] = useState<{ depuis: OffreId; valeur: OffreId } | null>(null)
   const offre = choisie && choisie.depuis === offreUrl ? choisie.valeur : offreUrl
   const [tentative, setTentative] = useState(0)
-  const cle = `${offre}:${tentative}`
+  const [ouverture, setOuverture] = useState(0)
+  const cle = `${offre}:${tentative}:${ouverture}`
   const [etat, setEtat] = useState<{ cle: string; valeur: Etat } | null>(null)
   const [catalogue, setCatalogue] = useState<Catalogue>({ prix: {}, places: null, domaines: true })
   const [email, setEmail] = useState(() => lireStockage(CLE_EMAIL))
   const requete = useRef(0)
+  const compte = useRef<string | null>(null)
+  const confirmation = useRef(false)
+
+  const rouvrir = useCallback(() => {
+    compte.current = null
+    setEmail('')
+    ecrireStockage(CLE_EMAIL, '')
+    setOuverture(valeur => valeur + 1)
+  }, [])
+
+  const suivreCompte = useCallback(async () => {
+    const actuel = await lireCompte()
+    if (compte.current !== null && !confirmation.current && actuel !== compte.current) rouvrir()
+  }, [rouvrir])
+
+  usePageRestored(() => {
+    confirmation.current = false
+    suivreCompte()
+  })
+
+  useEffect(() => {
+    const oublierIdentite = onIdentityChange(suivreCompte)
+    const oublierSession = onSessionChange(changement => {
+      if (changement !== 'activity') suivreCompte()
+    })
+    return () => {
+      oublierIdentite()
+      oublierSession()
+    }
+  }, [suivreCompte])
 
   useEffect(() => {
     let actuel = true
@@ -80,6 +117,21 @@ export function PagePaiement() {
         router.replace(lienInscription(offre))
         return
       }
+      const titulaire = identite.keyId
+      compte.current = titulaire
+      const confirmer: ConfirmationCaisse = async payer => {
+        if ((await lireCompte()) !== titulaire) {
+          if (courant()) rouvrir()
+          return null
+        }
+        if (!courant()) return null
+        confirmation.current = true
+        const resultat = await payer().finally(() => {
+          confirmation.current = false
+        })
+        if (resultat.type === 'error') suivreCompte()
+        return resultat
+      }
       const { plan, interval } = planEtIntervalle(offre)
       const demande = billing.checkout(plan, interval, lang, tentative > 0)
       const clientSecret = new Promise<string>(resoudre => {
@@ -90,7 +142,7 @@ export function PagePaiement() {
         if (!courant()) return
         if (actif(statut.subscription_status)) return fixer({ type: 'abonne' })
         if (!statut.open || !statut.publishable_key) return fixer({ type: 'ferme' })
-        fixer({ type: 'pret', session: { cle: String(numero), clientSecret, publishableKey: statut.publishable_key } })
+        fixer({ type: 'pret', session: { cle: String(numero), clientSecret, publishableKey: statut.publishable_key, confirmer } })
         await demande
       } catch (error) {
         if (!courant()) return
@@ -104,7 +156,7 @@ export function PagePaiement() {
       }
     }
     lancer()
-  }, [cle, offre, router, lang, tentative])
+  }, [cle, offre, router, lang, tentative, rouvrir, suivreCompte])
 
   function changerOffre(suivante: OffreId) {
     if (suivante === offre) return

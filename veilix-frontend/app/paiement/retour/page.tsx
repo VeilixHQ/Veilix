@@ -18,7 +18,7 @@ const APRES_PAIEMENT = '/extension?abonnement=actif'
 const INTERVALLE = 2000
 const ESSAIS = 20
 
-type Etat = 'verification' | 'actif' | 'attente' | 'lent' | 'ouvert' | 'expire' | 'echec'
+type Etat = 'verification' | 'actif' | 'epuise' | 'termine' | 'attente' | 'lent' | 'ouvert' | 'expire' | 'echec'
 
 export default function RetourPaiement() {
   const router = useRouter()
@@ -45,6 +45,10 @@ export default function RetourPaiement() {
           fixer('actif')
           window.location.replace(APRES_PAIEMENT)
           return
+        }
+        if (reponse.closed) {
+          viderStockage()
+          return fixer(reponse.closed === 'sold_out' ? 'epuise' : 'termine')
         }
         if (reponse.status === 'complete') {
           if (essai >= ESSAIS) return fixer('lent')
@@ -84,6 +88,7 @@ export default function RetourPaiement() {
   }, [courant])
 
   const reprendre = <ButtonLink href={lienPaiement(lireOffre(lireStockage(CLE_OFFRE) || null))} variant="primary" size="sm" action="pay">{t.resume}</ButtonLink>
+  const offres = <ButtonLink href="/pricing" variant="primary" size="sm">{t.offers}</ButtonLink>
   const reverifier = <Button variant="secondary" size="sm" action="refresh" onClick={() => setTentative(valeur => valeur + 1)}>{t.checkAgain}</Button>
 
   return (
@@ -107,6 +112,16 @@ export default function RetourPaiement() {
         {courant === 'lent' && (
           <Notice tone="info" role="status" title={t.returnSlow} actions={reverifier}>
             <p>{t.returnSlowHelp}</p>
+          </Notice>
+        )}
+        {courant === 'epuise' && (
+          <Notice tone="warn" role="alert" title={t.returnSoldOut} actions={offres}>
+            <p>{t.returnSoldOutHelp}</p>
+          </Notice>
+        )}
+        {courant === 'termine' && (
+          <Notice tone="info" role="status" title={t.returnEnded} actions={offres}>
+            <p>{t.returnEndedHelp}</p>
           </Notice>
         )}
         {courant === 'ouvert' && (

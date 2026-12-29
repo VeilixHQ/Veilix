@@ -65,7 +65,7 @@ const fr = {
     title: 'Sécurité de vos données de paiement',
     body: (
       <>
-        <p>Veilix ne voit ni ne conserve votre numéro de carte. Il est saisi dans un formulaire de Stripe, certifié PCI DSS au plus haut niveau, et Veilix ne reçoit qu’une référence d’abonnement.</p>
+        <p>Veilix ne voit ni ne conserve votre numéro de carte. Il est saisi dans un formulaire de Stripe, certifié PCI DSS au plus haut niveau. Pour ce paiement, Veilix conserve vos identifiants client et d’abonnement Stripe, l’état et les dates de l’abonnement.</p>
         <p>Pour la liste complète de ce que Veilix conserve, consultez la page <Link href="/transparence">Transparence</Link>.</p>
       </>
     ),
@@ -128,7 +128,7 @@ const enContent: typeof fr = {
     title: 'Security of your payment details',
     body: (
       <>
-        <p>Veilix never sees or stores your card number. It is entered in a form from Stripe, certified PCI DSS at the highest level, and Veilix only receives a subscription reference.</p>
+        <p>Veilix never sees or stores your card number. It is entered in a form from Stripe, certified PCI DSS at the highest level. For this payment, Veilix keeps your Stripe customer and subscription identifiers, and the status and dates of the subscription.</p>
         <p>For the full list of what Veilix keeps, see the <Link href={en('/transparence')}>Transparency</Link> page.</p>
       </>
     ),

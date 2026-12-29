@@ -60,7 +60,7 @@ window.Stripe = function (cle, options) {
               bouton.setAttribute('data-faux-express', moyen)
               bouton.addEventListener('click', function () {
                 if (window.__expressAnnule) return emettre('cancel', { elementType: 'expressCheckout' })
-                emettre('confirm', { elementType: 'expressCheckout', expressPaymentType: moyen })
+                emettre('confirm', { elementType: 'expressCheckout', expressPaymentType: moyen, paymentFailed: function (motif) { window.__expressRefuse = motif } })
               })
               rangee.appendChild(bouton)
             })
@@ -358,6 +358,8 @@ test('un double clic ne lance qu’une confirmation', async ({ page, api }) => {
   await bouton(page).dblclick()
   await bouton(page).click({ force: true })
   await expect(bouton(page)).toContainText('Validation du paiement')
+  await expect.poll(async () => (await confirmations(page)).length).toBe(1)
+  await page.waitForTimeout(300)
   expect(await confirmations(page)).toHaveLength(1)
 })
 
@@ -373,7 +375,23 @@ test('revenir sur la page par le bouton précédent réactive le paiement', asyn
   await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })))
   await expect(bouton(page)).not.toContainText('Validation du paiement')
   await bouton(page).click()
-  expect(await confirmations(page)).toHaveLength(2)
+  await expect.poll(async () => (await confirmations(page)).length).toBe(2)
+})
+
+test('revenir en arrière après un changement de compte prépare un nouveau paiement', async ({ page, api }) => {
+  await servirStripe(page, { issue: 'attente' })
+  await signIn(page)
+  await page.goto('/paiement?offre=pack')
+  await pret(page)
+  await page.getByLabel('E-mail pour le reçu').fill('camille@exemple.fr')
+  await bouton(page).click()
+  await expect.poll(async () => (await confirmations(page)).length).toBe(1)
+  await connecter(page, AUTRE_CLE, true)
+  await page.waitForTimeout(300)
+  expect(appelsCaisse(api.calls)).toHaveLength(1)
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })))
+  await expect.poll(() => appelsCaisse(api.calls).length).toBe(2)
+  await expect(page.getByLabel('E-mail pour le reçu')).toHaveValue('')
 })
 
 test('Entrée dans le champ e-mail valide le paiement par carte', async ({ page, api }) => {
@@ -699,6 +717,33 @@ test.describe('page de retour', () => {
     await expect(page.getByRole('button', { name: 'Vérifier de nouveau' })).toBeVisible()
   })
 
+  for (const { langue, closed, titre, aide, offres } of [
+    { langue: 'fr', closed: 'sold_out', titre: 'Le Pack de lancement est épuisé.', aide: /dernière place a été prise pendant votre paiement.*remboursé en totalité/, offres: 'Voir les offres' },
+    { langue: 'fr', closed: 'ended', titre: 'Cet abonnement est terminé.', aide: /support@veilix\.fr/, offres: 'Voir les offres' },
+    { langue: 'en', closed: 'sold_out', titre: 'The Launch pack is sold out.', aide: /last seat was taken during your payment.*refunded in full/, offres: 'See plans' },
+    { langue: 'en', closed: 'ended', titre: 'This subscription has ended.', aide: /support@veilix\.fr/, offres: 'See plans' },
+  ]) {
+    test(`abonnement non actif (${closed}, ${langue}) : la page le dit et cesse de vérifier`, async ({ page, api, pageErrors }) => {
+      void api
+      const compteur = await session(page, [{ status: 'complete', access: false, subscription_status: null, closed: null }, { status: 'complete', access: false, subscription_status: 'canceled', closed }])
+      await signIn(page)
+      await page.evaluate(valeur => {
+        window.localStorage.setItem('veilix_lang', valeur)
+        sessionStorage.setItem('veilix_paiement_offre', 'pack')
+      }, langue)
+      await page.goto('/paiement/retour?session_id=cs_test_faux')
+      await expect(page.getByText(titre)).toBeVisible({ timeout: 8000 })
+      await expect(page.locator('main')).toContainText(aide)
+      await expect(page.getByRole('link', { name: offres })).toHaveAttribute('href', '/pricing')
+      await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
+      expect(await page.evaluate(() => sessionStorage.getItem('veilix_paiement_offre'))).toBeNull()
+      const appels = compteur.appel
+      await page.waitForTimeout(2500)
+      expect(compteur.appel).toBe(appels)
+      expect(pageErrors).toEqual([])
+    })
+  }
+
   test('paiement non finalisé : reprendre la même offre', async ({ page, api }) => {
     void api
     await session(page, [{ status: 'open', access: false, subscription_status: null }])
@@ -917,4 +962,101 @@ test('recharger un paiement expiré demande une session neuve', async ({ page, a
     { plan: 'pack', interval: 'yearly', lang: 'fr' },
     { plan: 'pack', interval: 'yearly', lang: 'fr', renew: true },
   ])
+})
+
+const AUTRE_CLE = 'b7e1d4c2a9f8463d8c1e6f3b5a2d4c3e'
+
+async function connecter(page: Page, keyId: string | null, annoncer: boolean) {
+  await page.evaluate(({ keyId, annoncer }) => new Promise<void>((resoudre, rejeter) => {
+    const ouverture = indexedDB.open('veilix', 1)
+    ouverture.onerror = () => rejeter(ouverture.error)
+    ouverture.onsuccess = () => {
+      const tx = ouverture.result.transaction('identity', 'readwrite')
+      if (keyId) tx.objectStore('identity').put({ keyId, createdAt: Date.now() }, 'current')
+      else tx.objectStore('identity').delete('current')
+      tx.oncomplete = () => {
+        ouverture.result.close()
+        if (annoncer) {
+          const canal = new BroadcastChannel('veilix-identity')
+          canal.postMessage({ keyId, tab: 'autre-onglet' })
+          canal.close()
+        }
+        resoudre()
+      }
+    }
+  }), { keyId, annoncer })
+}
+
+test('un autre compte ouvert dans un second onglet prépare un nouveau paiement, sans l’e-mail précédent', async ({ page, api, context, pageErrors }) => {
+  await servirStripe(page)
+  await signIn(page)
+  await page.goto('/paiement?offre=pack')
+  await pret(page)
+  await page.getByLabel('E-mail pour le reçu').fill('camille@exemple.fr')
+  const second = await context.newPage()
+  await second.goto('/robots.txt')
+  await connecter(second, AUTRE_CLE, true)
+  await expect.poll(() => api.calls.filter(appel => appel.path === '/billing/checkout').length).toBe(2)
+  await pret(page)
+  await expect(page.getByLabel('E-mail pour le reçu')).toHaveValue('')
+  expect(await confirmations(page)).toEqual([])
+  expect(pageErrors).toEqual([])
+})
+
+test('le même compte annoncé par un autre onglet ne recharge pas le paiement', async ({ page, api, context }) => {
+  await servirStripe(page)
+  await signIn(page)
+  await page.goto('/paiement?offre=pack')
+  await pret(page)
+  await page.getByLabel('E-mail pour le reçu').fill('camille@exemple.fr')
+  const second = await context.newPage()
+  await second.goto('/robots.txt')
+  await connecter(second, 'a3f9c2d1e8b7461c9d0e5f2a7b3c1c2d', true)
+  await page.waitForTimeout(500)
+  expect(appelsCaisse(api.calls)).toHaveLength(1)
+  await expect(page.getByLabel('E-mail pour le reçu')).toHaveValue('camille@exemple.fr')
+})
+
+test('se déconnecter dans un autre onglet ferme le paiement ouvert', async ({ page, api, context }) => {
+  void api
+  await servirStripe(page)
+  await signIn(page)
+  await page.goto('/paiement?offre=pack')
+  await pret(page)
+  const second = await context.newPage()
+  await second.goto('/robots.txt')
+  await connecter(second, null, true)
+  await expect(page).not.toHaveURL(/\/paiement/)
+  await expect(page.locator('[data-faux-stripe]')).toHaveCount(0)
+})
+
+test('au moment de payer, le compte est relu : un autre compte ne confirme rien, puis peut payer', async ({ page, api }) => {
+  await servirStripe(page, { issue: 'succes' })
+  await signIn(page)
+  await page.goto('/paiement?offre=pack')
+  await pret(page)
+  await page.getByLabel('E-mail pour le reçu').fill('camille@exemple.fr')
+  await connecter(page, AUTRE_CLE, false)
+  await bouton(page).click()
+  await expect.poll(() => appelsCaisse(api.calls).length).toBe(2)
+  await pret(page)
+  expect(await confirmations(page)).toEqual([])
+  await page.getByLabel('E-mail pour le reçu').fill('dominique@exemple.fr')
+  await expect(bouton(page)).toBeEnabled()
+  await bouton(page).click()
+  await expect(page).toHaveURL(/\/paiement\/retour|\/extension/)
+})
+
+test('avec Google Pay aussi, un autre compte ne confirme rien', async ({ page, api }) => {
+  await servirStripe(page, { express: ['google_pay'] })
+  await signIn(page)
+  await page.goto('/paiement?offre=pack')
+  await pret(page)
+  await connecter(page, AUTRE_CLE, false)
+  await page.locator('[data-faux-express="google_pay"]').click()
+  await expect.poll(() => appelsCaisse(api.calls).length).toBe(2)
+  await pret(page)
+  expect(await page.evaluate(() => (window as unknown as Record<string, unknown>).__expressRefuse)).toEqual({ reason: 'fail' })
+  expect(await confirmations(page)).toEqual([])
+  await expect(page).toHaveURL(/\/paiement\?offre=pack/)
 })
