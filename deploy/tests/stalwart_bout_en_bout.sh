@@ -112,6 +112,8 @@ securite="$("${cli[@]}" get Security singleton --json 2>/dev/null)"
 for duree in abuseBanPeriod authBanPeriod loiterBanPeriod scanBanPeriod; do
 	grep -qE "\"$duree\": ?2592000000" <<< "$securite" || fail "adresses IP bannies gardées plus de 30 jours ($duree) : $(grep -oE "\"$duree\": ?[^,}]*" <<< "$securite")"
 done
+quotas="$("${cli[@]}" query MtaQueueQuota --json 2>/dev/null)"
+grep -qF '"messages":20000,"size":5368709120' <<< "$quotas" || fail "file de Stalwart sans plafond global : $quotas"
 docker network connect "$mail_net" "$prefix-relay" --alias relay
 
 cat > "$tmp/tem.py" <<'PY'
@@ -326,6 +328,7 @@ cat > "$tmp/scenarios.py" <<'PY'
 import email
 import json
 import smtplib
+import ssl
 import sys
 import time
 import urllib.request
@@ -474,6 +477,14 @@ with smtplib.SMTP("stalwart", 25, local_hostname="mta.example.org", timeout=120)
     smtp.ehlo("mta.example.org")
     if smtp.has_extn("dsn"):
         echec("port 25 : extension DSN proposée aux expéditeurs extérieurs")
+with smtplib.SMTP("stalwart", 25, local_hostname="mta.example.org", timeout=120) as smtp:
+    smtp.starttls(context=ssl._create_unverified_context())
+    smtp.ehlo("mta.example.org")
+    if smtp.has_extn("requiretls"):
+        echec("port 25 : REQUIRETLS proposé alors que la remise à l'API se fait sans TLS, ces messages seraient perdus")
+    code = smtp.mail("jean@example.org", ["REQUIRETLS"])[0]
+    if code != 501:
+        echec(f"port 25 : MAIL avec REQUIRETLS : {code} au lieu de 501")
 if [a["Address"] for a in entre_piles["To"]] != [alias] or not entre_piles["ReturnPath"].endswith(f"@{domaine_staging}"):
     echec("message d'une autre pile remis sans passer par le relais sortant")
 
