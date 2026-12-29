@@ -6,7 +6,7 @@ import { DEFAULTS, readSettings } from '../lib/settings.ts'
 import { belongsTo, displaySite, hostFromInput } from '../lib/sites.ts'
 import { createToken, fingerprint } from '../lib/token.ts'
 import type { Alias, Batch, Choice, Created, Draft, ErrorCode, Gesture, Overview, Recent, SessionState, Settings, Snapshot } from '../lib/types.ts'
-import type { Pending, Store } from './store.ts'
+import type { Fresh, Pending, Store } from './store.ts'
 
 export type Events = {
   ended(): void
@@ -55,6 +55,7 @@ export class Service {
   private readonly joining = line()
   private readonly closing = line()
   private readonly settling = line()
+  private readonly freshening = line()
   private problem: ErrorCode | null = null
   private working = false
   private skew = 0
@@ -377,7 +378,7 @@ export class Service {
   private async created(alias: Alias, secret: boolean): Promise<Created> {
     await this.keep(alias)
     await this.remember(alias.id, 'created', secret)
-    await this.store.setFresh([...(await this.recentlyCreated()), { id: alias.id, at: this.now() }])
+    await this.freshen(fresh => [...fresh.filter(item => this.now() - item.at < REGENERATE_WINDOW_MS), { id: alias.id, at: this.now() }])
     await this.store.setDoubts((await this.store.doubts()).map(doubt => ({ ...doubt, known: [...doubt.known, alias.id] })))
     return { alias, reused: false, regenerable: true }
   }
@@ -400,6 +401,10 @@ export class Service {
     return { alias: found, reused: false, regenerable: false }
   }
 
+  private freshen(change: (fresh: Fresh[]) => Fresh[]): Promise<void> {
+    return this.freshening(async () => this.store.setFresh(change(await this.store.fresh())))
+  }
+
   private async recentlyCreated() {
     return (await this.store.fresh()).filter(item => this.now() - item.at < REGENERATE_WINDOW_MS)
   }
@@ -408,12 +413,12 @@ export class Service {
     const replacement = await this.renew(id, host, choice, secret)
     if (replacement.alias.id === id) return replacement
     const kept = !await this.removeUnused(id, host).catch(() => false)
-    await this.store.setFresh((await this.store.fresh()).filter(item => item.id !== id))
+    await this.freshen(fresh => fresh.filter(item => item.id !== id))
     return { ...replacement, kept }
   }
 
   async take(ids: number[]): Promise<void> {
-    await this.store.setFresh((await this.store.fresh()).map(item => (ids.includes(item.id) ? { ...item, taken: true } : item)))
+    await this.freshen(fresh => fresh.map(item => (ids.includes(item.id) ? { ...item, taken: true } : item)))
   }
 
   async renew(id: number, host: string | null, choice?: Choice, secret = this.secret): Promise<Created> {
@@ -424,7 +429,7 @@ export class Service {
   async discard(id: number, host: string | null): Promise<boolean> {
     if (!(await this.recentlyCreated()).some(item => item.id === id)) return false
     const removed = await this.removeUnused(id, host)
-    await this.store.setFresh((await this.store.fresh()).filter(item => item.id !== id))
+    await this.freshen(fresh => fresh.filter(item => item.id !== id))
     return removed
   }
 
@@ -433,6 +438,7 @@ export class Service {
     await this.syncing?.catch(() => undefined)
     const alias = (await this.sync()).aliases.find(item => item.id === id)
     if (!alias) return true
+    await this.freshening(async () => undefined)
     if ((await this.store.fresh()).some(item => item.id === id && item.taken)) return false
     if (alias.forwarded > 0 || alias.blocked > 0 || !alias.sites.every(site => host !== null && belongsTo(host, site))) return false
     await this.remove(id)

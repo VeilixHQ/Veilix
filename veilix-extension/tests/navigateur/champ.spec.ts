@@ -678,6 +678,22 @@ test('adresse copiée à la main dans le panneau : elle n’est plus remplaçabl
   await expect(panel(page).getByRole('button', { name: 'Remplacer par une autre' })).toHaveCount(0)
 })
 
+test('une adresse sélectionnée le reste quand la liste se met à jour', async ({ api, connect, visit, popup }) => {
+  await connect()
+  const page = await visit()
+  await icon(page).click()
+  await panel(page).getByRole('button', { name: /^Créer un alias/ }).click()
+  await expect(panel(page)).toContainText('Alias créé et inséré')
+  const first = await page.locator('#email').inputValue()
+  api.delay = 1000
+  const view = await popup(page)
+  await view.locator('.bande__adresse').click()
+  const before = await view.locator('.bande__adresse').elementHandle()
+  expect(await view.evaluate(() => getSelection()!.toString())).toBe(first)
+  await expect.poll(() => before!.evaluate(node => node.isConnected)).toBe(false)
+  expect(await view.evaluate(() => getSelection()!.toString())).toBe(first)
+})
+
 test('adresse copiée depuis l’extension : « Remplacer » dans la page la conserve', async ({ api, connect, visit, popup }) => {
   await connect()
   const page = await visit()

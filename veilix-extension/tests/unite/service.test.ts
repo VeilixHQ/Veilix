@@ -165,6 +165,25 @@ test('changer d’adresse crée puis supprime seulement un alias neuf et jamais 
   assert.equal(aliases.length, 2)
 })
 
+test('deux adresses copiées en même temps sont toutes les deux conservées', async () => {
+  const s = service()
+  const first = await s.create('exemple.fr', false)
+  const second = await s.create('exemple.fr', true)
+  await Promise.all([s.take([first.alias.id]), s.take([second.alias.id])])
+  assert.equal(await s.discard(first.alias.id, 'exemple.fr'), false)
+  assert.equal(await s.discard(second.alias.id, 'exemple.fr'), false)
+  assert.equal(aliases.length, 2)
+})
+
+test('une adresse copiée pendant la création d’une autre est conservée', async () => {
+  const s = service()
+  const first = await s.create('exemple.fr', false)
+  const created = s.create('exemple.fr', true)
+  while (aliases.length < 2) await new Promise(resolve => { setImmediate(resolve) })
+  await Promise.all([s.take([first.alias.id]), created])
+  assert.equal(await s.discard(first.alias.id, 'exemple.fr'), false)
+})
+
 test('un alias qui a déjà transmis un message n’est jamais supprimé par un changement d’adresse', async () => {
   const s = service()
   const first = await s.create('exemple.fr', false)

@@ -578,6 +578,7 @@ class Window implements App {
     const active = document.activeElement as HTMLInputElement | null
     const kept = active && active !== document.body && active.id && active !== this.search && (this.body.contains(active) || this.top.contains(active)) ? { id: active.id, at: active.matches('input[type="text"], input[type="search"]') ? active.selectionStart : null } : null
     const inside = active && (this.body.contains(active) || this.top.contains(active)) ? { alias: active.dataset.alias, actions: active.dataset.actions, tag: active.tagName, name: named(active) } : null
+    const chosen = move === 'none' && this.body.contains(getSelection()?.anchorNode ?? null) ? getSelection()!.toString() : ''
     const { scrollTop } = this.body
     const paneTop = this.body.querySelector('.volet')?.scrollTop ?? 0
     const blocked = FREE.includes(this.tab) ? null : this.gate()
@@ -610,6 +611,8 @@ class Window implements App {
       field?.focus({ preventScroll: true })
       if (field && kept.at !== null) field.setSelectionRange(kept.at, kept.at)
     } else if (inside) this.find(inside)?.focus({ preventScroll: true })
+    const same = chosen && [...this.body.querySelectorAll('span')].find(part => part.textContent === chosen)
+    if (same) getSelection()?.selectAllChildren(same)
   }
 
   private find({ alias, actions, tag, name }: { alias?: string; actions?: string; tag: string; name: string | null }): HTMLElement | null {
