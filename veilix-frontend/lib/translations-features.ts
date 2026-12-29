@@ -4,7 +4,7 @@ const fr = {
   errors: {
     DESTINATION_LIMIT: 'Limite de boîtes de réception atteinte pour votre offre. Retirez une boîte inutilisée dans Paramètres, ou passez à une offre à 10 boîtes.',
     NO_DESTINATION: "Ajoutez d’abord une boîte de réception.",
-    DESTINATION_IN_USE: 'Des alias utilisent encore cette boîte\u00a0: supprimez-les ou changez-les de boîte avant de la retirer.',
+    DESTINATION_IN_USE: 'Des alias ou un catch-all utilisent encore cette boîte\u00a0: déplacez-les vers une autre boîte avant de la retirer.',
     DESTINATION_NOT_FOUND: 'Boîte de réception introuvable.',
     DESTINATION_NOT_VERIFIED: 'Cette boîte n’est pas encore confirmée\u00a0: ouvrez d’abord le lien reçu par e-mail.',
     MOVE_LIMIT: 'Trop de déplacements d’alias en peu de temps. Réessayez plus tard.',
@@ -160,7 +160,7 @@ const en: Dict = {
   errors: {
     DESTINATION_LIMIT: 'Inbox limit reached for your plan. Remove an unused inbox in Settings, or switch to a plan with 10 inboxes.',
     NO_DESTINATION: 'Add an inbox first.',
-    DESTINATION_IN_USE: 'Some aliases still use this inbox: delete them or move them before removing it.',
+    DESTINATION_IN_USE: 'Aliases or a catch-all still use this inbox: move them to another inbox before removing it.',
     DESTINATION_NOT_FOUND: 'Inbox not found.',
     DESTINATION_NOT_VERIFIED: 'This inbox is not confirmed yet: open the link received by email first.',
     MOVE_LIMIT: 'Too many alias moves in a short time. Try again later.',
