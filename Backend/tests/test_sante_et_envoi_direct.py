@@ -263,3 +263,17 @@ def test_les_courriels_du_service_ne_prennent_que_leur_part_puis_passent_par_le_
 def test_un_alias_inonde_laisse_passer_les_autres_alias_de_la_meme_boite(stalwart):
     assert [_envoi_direct("inonde@alias.veilix-tests.fr", "titulaire@outlook.fr") for _ in range(80)].count(True) == 31
     assert all(_envoi_direct("autre@alias.veilix-tests.fr", "titulaire@outlook.fr") for _ in range(20))
+
+
+def test_des_etiquettes_d_une_meme_boite_ne_prennent_qu_une_part(stalwart):
+    envoyes = sum(_envoi_direct(f"a{numero}-{tour % 3}@alias.veilix-tests.fr", f"Mallory+{numero}@outlook.fr") for numero in range(30) for tour in range(9))
+    assert envoyes == 60
+    assert not _envoi_direct("encore@alias.veilix-tests.fr", "mallory@outlook.fr")
+    assert all(_envoi_direct(f"victime{numero}@alias.veilix-tests.fr", f"victime{numero}@outlook.fr") for numero in range(60))
+
+
+@pytest.mark.parametrize("adresse, boite", [("Alice+Banque@Outlook.fr", "alice@outlook.fr"), ("alice@outlook.fr", "alice@outlook.fr"), ("+33600000000@outlook.fr", "+33600000000@outlook.fr"), ("a+b+c@hotmail.com", "a@hotmail.com")])
+def test_boite_reconnue_malgre_son_etiquette(adresse, boite):
+    from app.services import stalwart_service
+
+    assert stalwart_service._mailbox(adresse) == boite

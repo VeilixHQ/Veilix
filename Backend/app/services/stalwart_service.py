@@ -281,12 +281,17 @@ def _reserve_all(wanted) -> list | None:
     return taken
 
 
+def _mailbox(address: str) -> str:
+    local, at, domain = _normalize(address).rpartition("@")
+    return f"{local.partition('+')[0] or local}{at}{domain}"
+
+
 def _direct_reservations(origin: str, recipient: str) -> list | None:
     limit = config.DIRECT_SEND_LIMIT_PER_HOUR
     everyone = (DIRECT_SCOPE, "all", limit)
     if _service_origin(origin):
         return _reserve_all([(DIRECT_SERVICE_SCOPE, "all", max(1, limit // 5)), everyone])
-    alias, box = _normalize(origin), _normalize(recipient)
+    alias, box = _normalize(origin), _mailbox(recipient)
     first = max(1, limit * DIRECT_FIRST_PER_HUNDRED // 100)
     share = max(1, limit // DIRECT_SHARES - first)
     protected = [
