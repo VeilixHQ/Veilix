@@ -129,6 +129,7 @@ test('le lien est présent en bas du site, au paiement et dans les paramètres',
   await signIn(page)
   await page.goto('/settings?onglet=abonnement')
   await expect(page.locator('main').getByRole('link', { name: 'Renoncer au contrat ici' })).toHaveAttribute('href', '/retractation')
+  await repondre(page, 'GET', 200, { open: true, subscription_status: null, period_end: null, can_manage: false, publishable_key: 'pk_test_veilix' }, '/billing/status')
   await page.goto('/paiement?offre=pro-annuel')
   await expect(page.getByRole('contentinfo').getByRole('link', { name: 'Renoncer au contrat ici' })).toBeVisible()
   await expect(page.locator('main').getByRole('link', { name: /Renoncer au contrat ici/ }).first()).toHaveAttribute('href', '/retractation')

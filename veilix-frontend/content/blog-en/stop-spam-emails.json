@@ -1,95 +1,118 @@
 {
   "slug": "stop-spam-emails",
   "translation_of": "arreter-le-spam",
-  "title": "How to stop getting spam emails: what works, what makes it worse",
-  "description": "How to stop getting spam emails: what works, what makes it worse, how an anti-spam filter decides, and how to cut unwanted mail off at the source.",
+  "title": "How to stop spam emails: what works and what makes it worse",
+  "description": "How to stop spam emails: block a sender in Gmail, Outlook, Yahoo or on iPhone, report spam and scams, and cut unwanted mail off at the source.",
   "published": "2026-11-28",
-  "updated": "2026-12-24",
+  "updated": "2026-12-29",
   "category": "guide",
-  "summary": "To stop getting spam: do not reply, report the message, mark it as junk, then give each site a different address. Your email service’s filter sorts what arrives; an alias cuts off the source.",
+  "summary": "To stop spam emails: do not reply, mark the message as spam, report it, then give each site a different address. Your email service’s filter sorts what arrives; an alias cuts off the source.",
   "sections": [
     {
       "heading": "What works, what makes it worse",
-      "body": "**What works**\n\n- Marking the message as spam: your email service learns and sorts the next ones better.\n- Reporting it, for example to Signal Spam in France.\n- Unsubscribing from brands you know: they must respect your request.\n- Giving each site a different address, and switching off the one that gets spam.\n\n**What makes it worse**\n\n- Replying, even to ask them to stop: you confirm that your address is active.\n- Clicking “unsubscribe” in a message from an unknown sender.\n- Opening an attachment or a link just to see.\n- Changing your address, then giving the new one to the same sites."
+      "body": "**What works**\n\n- Marking the message as spam: your email service learns and sorts the next ones better.\n- Reporting it to the anti-spam service of your country.\n- Unsubscribing from brands you know: they must respect your request.\n- Giving each site a different address, and switching off the one that gets spam.\n\n**What makes it worse**\n\n- Replying, even to ask them to stop: you confirm that your address is active.\n- Clicking “unsubscribe” in a message from an unknown sender.\n- Opening a suspicious message, an attachment or a link just to see: according to Apple, opening junk mail can already alert spammers that your account is active.\n- Changing your address, then giving the new one to the same sites."
     },
     {
-      "heading": "What does spam mean?",
-      "body": "**Spam**, or junk mail, is advertising email you did not ask for. The CNIL, the French data protection authority, distinguishes it from fraud attempts: **scams**, which promise a prize or an inheritance in exchange for an upfront fee, and **phishing**, where the fraudster poses as your bank, the tax office or a well-known organisation to obtain your data.\n\nThe first is a nuisance; the other two are dangerous. The method below deals with all three."
+      "heading": "Step 1: don’t reply, report the spam",
+      "body": "When you receive spam or a suspicious message, **do not reply** and **do not open attachments, images or links**. That is the advice of the CNIL, the French data protection authority.\n\nThen report it in the right place:\n\n| Where you live | Suspicious email | Unwanted text message |\n|---|---|---|\n| United Kingdom | Forward it to report@phishing.gov.uk | Forward it to 7726, free of charge |\n| France | [Signal Spam](https://www.signal-spam.fr/), after a free sign-up | Forward it to 33700, free of charge |\n\nElsewhere, use the “report spam” or “report phishing” button of your email service, and the reporting page of your national cybersecurity agency. If you have lost money, contact your bank first."
     },
     {
-      "heading": "Why you get so much spam",
-      "body": "Your address travels further than you think:\n\n- you have given it to many sites, newsletters and prize draws;\n- some of them have shared it with partners;\n- it may appear in a published data breach;\n- it is publicly visible on a website, a forum or an online CV.\n\nOnce your address is on these lists, removing it is almost impossible. That is why it pays to protect it upfront."
+      "heading": "Step 2: unsubscribe from legitimate mailings",
+      "body": "In the European Union, a company may not send you advertising by email without your **prior consent**, given through a deliberate action such as ticking a box that was not pre-ticked. There is an exception if you are already a customer and the advertising concerns similar products. In every case, each message must let you **object simply and free of charge** to further mailings.\n\nSo use the unsubscribe link, but **only for senders you know**: a brand you have ordered from, a newsletter you signed up to. On spam from an unknown source, clicking can confirm that your address is active.\n\nIn Gmail, the “Manage subscriptions” page (left menu, then “More”) gathers your newsletters, with a button to unsubscribe from each one."
+    },
+    {
+      "heading": "Step 3: block a sender in Gmail, Outlook, Yahoo or on iPhone",
+      "body": "First mark unwanted messages as **spam** rather than deleting them: that is what trains the filter. Then block the sender who keeps coming back from the same address.\n\n| Email service | How to block a sender | Where their messages go |\n|---|---|---|\n| Gmail | Open the message, “More” next to “Reply”, then “Block” | Spam folder |\n| Outlook | Settings, “Mail”, “Junk email”, then add the address to “Blocked senders” | Junk Email folder |\n| Yahoo Mail (classic version) | Settings, “More Settings”, “Security and Privacy”, then “Add” under “Blocked addresses” | Blocked, up to 1,000 addresses |\n| iPhone (Mail app) | Tap the contact at the top of the message, “View Contact Card”, then “Block this Contact” | Trash |\n\nBlocking has a limit: it targets one precise address, and spammers often change theirs. Blocking the whole domain, when your email service allows it, works better, except for a public domain such as gmail.com, which would also block your friends. Against spam whose sender changes every time, only step 4 works."
+    },
+    {
+      "heading": "Step 4: cut spam off at the source with one alias per site",
+      "body": "The lasting solution is to stop giving out your personal address. **Apple itself recommends using an email alias** to reduce spam. With an [email alias](/en/anonymous-email-alias), each site gets a different address that forwards messages to your inbox.\n\n- An alias is getting spam? **Disable it**: no more messages reach you, and your personal address stays untouched.\n- Only one sender is causing trouble? **Block it**, by address or by entire domain, without disabling the alias.\n- You can see **which site** leaked or sold your address, since each alias belongs to that site alone.\n\nVeilix adds its own filter in front of your aliases: messages that are probably junk are **blocked by default**, those whose sender is clearly spoofed, or that its domain asks to reject (DMARC “reject” policy), are **refused**, and each blocked message is counted in the alias’s statistics. A message whose sender cannot be verified, without being clearly fake, reaches you with “[Expéditeur non vérifié]” (unverified sender) in the subject. If you prefer to receive probable spam too, an option lets it through with “[Spam?]” in the subject.\n\nFor one-off use, a disposable address may be enough: the [disposable email or alias](/en/disposable-email) page compares the two approaches."
+    },
+    {
+      "heading": "Which anti-spam solution to choose for a personal inbox",
+      "body": "There is no single anti-spam solution: each one acts in a different place.\n\n| Solution | What it does | Its limit |\n|---|---|---|\n| Your email service’s filter | Sorts spam that has already arrived, free and on by default | Does not stop your address from circulating |\n| Anti-spam software on a computer | Adds a second sort in a desktop email program | Useless if you read your email on the web or on a phone |\n| Filtering gateway | Filters all mail for a domain before the mail server | Designed for businesses |\n| Disposable address | Receives a one-off message, then disappears | You lose invoices and password resets |\n| One alias per site | Cuts spam off at the source, without touching your address | You change your address site by site |\n\nFor a personal inbox, the most effective choice is to keep your email service’s filter and add one alias per site. The [comparison of alias services](/en/comparison/best-email-alias) details the available offers, free and paid."
+    },
+    {
+      "heading": "How to spot and stop scam emails",
+      "body": "A scam email tries to get information or money out of you. The CNIL suggests five checks:\n\n1. **Is the message really meant for you?** A case or an invoice you know nothing about is a bad sign.\n2. **Do you know the sender?** Be careful, a familiar address can also be spoofed.\n3. **Is the text correct?** Mistakes and odd phrases are still a clue, though less and less reliable.\n4. **Where does the link lead?** On a computer, hover over it without clicking to read the real address.\n5. **Is the request normal?** No organisation has the right to ask for your card PIN, your access codes or your passwords.\n\nIf in doubt, open nothing, report the message, delete it and contact the organisation through its official website. If you have already clicked or replied, follow our [hacked email address](/en/hacked-email-address) guide."
+    },
+    {
+      "heading": "How to get rid of spam you have already received",
+      "body": "The junk folder often empties itself: after **14 days** in Outlook and **30 days** in iCloud. You can also empty it by hand; in Gmail, open the “Spam” folder, then “Delete all spam messages now”.\n\nSkim the subjects before emptying it: a genuine message, such as an order confirmation, may have been filed there by mistake. Mark it as “not spam” so the next ones land in the right place.\n\nDeleting tidies up, but stops nothing: as long as your address circulates, new spam arrives."
     },
     {
       "heading": "How an anti-spam system works",
       "body": "An anti-spam system examines each message before filing it in your inbox or your junk folder. It usually combines three checks:\n\n- **sender authentication**: the SPF, DKIM and DMARC protocols check that the message really comes from servers authorised by the domain shown, which exposes spoofed addresses;\n- **content analysis**: words, links, attachments and formatting typical of spam raise a risk score;\n- **reputation**: servers and domains known for sending spam appear on lists shared between providers.\n\nAbove a certain score, the message is classed as junk or refused. This sorting has two limits: a genuine message can be misclassified, and a spammer who changes address or server starts again with a clean reputation. That is why no filter is enough on its own."
     },
     {
-      "heading": "Which anti-spam solution to choose for a personal inbox",
-      "body": "### Your email service’s filter\n\nGmail, Outlook and other email services already include an anti-spam system, free and on by default. It learns from your reports. It is the foundation, but it can do nothing about the messages your address keeps receiving.\n\n### A filtering gateway\n\nThe anti-spam solutions sold to businesses sit in front of the mail server and filter all the traffic for a domain. They are aimed at organisations that run their own email, not at a personal inbox.\n\n### A disposable address\n\nUseful for a one-off sign-up, it disappears after a few minutes or a few days. You can no longer receive the site’s useful messages, such as an invoice or a password reset.\n\n### One alias per site\n\nEach site gets a different address that forwards messages to your inbox. The alias that gets spam can be switched off in one click, without touching your personal address. It is the solution that acts at the source. The [comparison of alias services](/en/comparison/best-email-alias) details the available offers."
+      "heading": "Why you get so much spam",
+      "body": "Your address travels further than you think:\n\n- you have given it to many sites, newsletters and prize draws;\n- some of them have shared it with partners;\n- it may appear in a published data breach;\n- it is publicly visible on a website, a forum or an online CV.\n\nOnce your address is on these lists, removing it is almost impossible. That is why it pays to protect it upfront. To find out whether it has already leaked, follow our guide to [checking an email address](/en/hacked-email-address)."
     },
     {
-      "heading": "The 4-step method: 1. don’t reply, don’t click, report it",
-      "body": "When you receive spam or a suspicious message, the CNIL recommends that you **do not reply** and **do not open attachments, images or links**.\n\nThen report the message to [Signal Spam](https://www.signal-spam.fr/), the French reporting platform. It offers add-ons for Thunderbird, Outlook, Mail on Mac and web browsers that let you report in one click. Reports help identify spammers.\n\nFor a scam, the CNIL also points to the PHAROS platform, available at internet-signalement.gouv.fr."
-    },
-    {
-      "heading": "2. Unsubscribe from legitimate mailings",
-      "body": "A company may not send you advertising by email without your **prior consent**, given through a deliberate action such as ticking a box that was not pre-ticked. There is an exception if you are already a customer and the advertising concerns similar products. In every case, each message must let you **object simply and free of charge** to further mailings.\n\nSo use the unsubscribe link, but **only for senders you know**: a brand you have ordered from, a newsletter you signed up to. On spam from an unknown source, clicking can confirm that your address is active."
-    },
-    {
-      "heading": "3. Block and filter in your email service",
-      "body": "Your email service learns from what you do:\n\n- mark unwanted messages as **spam** rather than deleting them, to train the filter;\n- **block the sender** when they come back from the same address;\n- create **filters** to sort the newsletters you want to keep automatically.\n\nThese settings cut the noise, but spammers often change their sending address."
-    },
-    {
-      "heading": "4. Cut spam off at the source with one alias per site",
-      "body": "The lasting solution is to stop giving out your personal address. With an [email alias](/en/anonymous-email-alias), each site gets a different address that forwards messages to your inbox.\n\n- An alias is getting spam? **Disable it**: no more messages reach you, and your personal address stays untouched.\n- Only one sender is causing trouble? **Block it**, by address or by entire domain, without disabling the alias.\n- You can see **which site** leaked or sold your address, since each alias belongs to that site alone.\n\nVeilix adds its own filter in front of your aliases: messages that are probably junk are **blocked by default**, those whose sender is clearly spoofed, or that its domain asks to reject (DMARC “reject” policy), are **refused**, and each blocked message is counted in the alias’s statistics. A message whose sender cannot be verified, without being clearly fake, reaches you with “[Expéditeur non vérifié]” (unverified sender) in the subject. If you prefer to receive probable spam too, an option lets it through with “[Spam?]” in the subject.\n\nFor one-off use, a disposable address may be enough: the [disposable email or alias](/en/disposable-email) page compares the two approaches."
-    },
-    {
-      "heading": "What about unwanted text messages?",
-      "body": "For an unsolicited text message, the CNIL advises forwarding it to **33700**, the French mobile operators’ alert service, then sending the sender’s number when asked. It is free with Bouygues Telecom, Orange and SFR, and charged at the price of a standard text with other operators."
+      "heading": "What does spam mean?",
+      "body": "**Spam**, or junk mail, is advertising email you did not ask for. The CNIL distinguishes it from fraud attempts: **scams**, which promise a prize or an inheritance in exchange for an upfront fee, and **phishing**, where the fraudster poses as your bank, the tax office or a well-known organisation to obtain your data.\n\nThe first is a nuisance; the other two are dangerous. The 4-step method deals with all three."
     }
   ],
   "checklist": [
     "Never reply to spam, and never open its links or attachments.",
-    "Report spam and phishing to Signal Spam.",
+    "Mark the message as spam to train your email service’s filter.",
+    "Report spam and phishing to the service of your country.",
     "Only unsubscribe from senders you know.",
-    "Mark messages as spam to train your email service’s filter.",
     "Give each site a different alias so you can disable it."
   ],
   "faq": [
     {
-      "q": "How do I stop getting spam in my inbox?",
-      "a": "Report spam, unsubscribe from legitimate senders and filter the rest. To stop it happening again, give each site a different alias: you can disable it as soon as it receives spam."
+      "q": "How do I stop getting spam emails?",
+      "a": "Mark spam as junk, report it and unsubscribe from legitimate senders. To stop it happening again, give each site a [different alias](/en/anonymous-email-alias): you can disable it as soon as it receives spam."
+    },
+    {
+      "q": "How do I block spam emails?",
+      "a": "Open the message and use your email service’s block feature: “More” then “Block” in Gmail, “Blocked senders” in Outlook’s settings, “Block this Contact” on iPhone. If the sender changes address every time, blocking is not enough: you need to cut off the address that receives the spam, which is what an alias lets you do."
+    },
+    {
+      "q": "How do I stop scam emails?",
+      "a": "Never reply or click, report the message, then delete it. No setting blocks every scam, because fraudsters keep changing address. Giving each site its own alias helps you spot them: a message from “your bank” that arrives on the alias given to a shop is fake."
     },
     {
       "q": "What free anti-spam is there for a personal inbox?",
-      "a": "The filter built into your email service is free and already on: mark messages as spam to train it, and report them to Signal Spam, which is free too. To cut spam off at the source, add one alias per site: our comparison of alias services lists the offers and their prices."
-    },
-    {
-      "q": "Is there a French anti-spam solution?",
-      "a": "Signal Spam is the French reporting platform, backed by public authorities and internet companies. Veilix is a French email alias service, Open Source and hosted in Europe, which blocks probable junk mail by default before it reaches your inbox."
+      "a": "The filter built into your email service is free and already on: mark messages as spam to train it. To cut spam off at the source, add one alias per site: our [comparison of alias services](/en/comparison/best-email-alias) lists the free and paid offers."
     },
     {
       "q": "Should I click “unsubscribe”?",
-      "a": "Yes for a brand or a newsletter you know: the law requires them to respect your request. No for spam from an unknown source, because clicking can confirm that your address is active."
+      "a": "Yes for a brand or a newsletter you know: in the European Union, the law requires them to respect your request. No for spam from an unknown source, because clicking can confirm that your address is active."
     },
     {
       "q": "Where can I report spam?",
-      "a": "To Signal Spam, the French reporting platform, either directly or through its add-on for your email service. A scam can also be reported on the PHAROS platform."
+      "a": "In the United Kingdom, forward suspicious emails to report@phishing.gov.uk and texts to 7726. In France, use Signal Spam for emails and 33700 for texts. Everywhere, the “report spam” button of your email service trains its filter."
     },
     {
       "q": "Is changing my email address enough?",
-      "a": "Only for a while. If you give the new address to the same sites, the spam comes back. With one alias per site, you protect your personal address once and for all."
+      "a": "Only for a while. If you give the new address to the same sites, the spam comes back. With one alias per site, your personal address is no longer given to anyone but the people close to you."
     },
     {
-      "q": "What about a business?",
+      "q": "What anti-spam solution suits a business?",
       "a": "A business that runs its own email needs a filtering gateway placed in front of its mail server, with settings per domain and per user. This guide is aimed at personal inboxes."
     }
   ],
   "sources": [
     {
+      "title": "Report internet scams and phishing",
+      "url": "https://www.gov.uk/report-suspicious-emails-websites-phishing",
+      "publisher": "GOV.UK"
+    },
+    {
+      "title": "Report a scam email",
+      "url": "https://www.ncsc.gov.uk/collection/phishing-scams/report-scam-email",
+      "publisher": "UK National Cyber Security Centre"
+    },
+    {
       "title": "Spam, phishing and scams: report them to take action",
       "url": "https://www.cnil.fr/fr/spam-phishing-arnaques-signaler-pour-agir",
+      "publisher": "CNIL, in French"
+    },
+    {
+      "title": "Phishing: spotting a malicious message",
+      "url": "https://www.cnil.fr/fr/phishing-detecter-un-message-malveillant",
       "publisher": "CNIL, in French"
     },
     {
@@ -98,20 +121,46 @@
       "publisher": "CNIL, in French"
     },
     {
-      "title": "Signal Spam, reporting platform",
-      "url": "https://www.signal-spam.fr/",
-      "publisher": "Signal Spam, in French"
+      "title": "Spam calls and texts: what to do",
+      "url": "https://www.service-public.gouv.fr/particuliers/vosdroits/F33267",
+      "publisher": "Service-Public, in French"
     },
     {
-      "title": "RFC 7489: Domain-based Message Authentication, Reporting, and Conformance (DMARC)",
-      "url": "https://www.rfc-editor.org/rfc/rfc7489",
+      "title": "Block an email address in Gmail",
+      "url": "https://support.google.com/mail/answer/8151?hl=en",
+      "publisher": "Google"
+    },
+    {
+      "title": "Block or unblock senders in Outlook",
+      "url": "https://support.microsoft.com/en-us/outlook/mail/block-or-unblock-senders-in-outlook",
+      "publisher": "Microsoft"
+    },
+    {
+      "title": "Block and unblock email addresses in Yahoo Mail",
+      "url": "https://help.yahoo.com/kb/SLN28140.html",
+      "publisher": "Yahoo"
+    },
+    {
+      "title": "Report and reduce spam in iCloud Mail",
+      "url": "https://support.apple.com/en-us/102376",
+      "publisher": "Apple"
+    },
+    {
+      "title": "Block phone numbers, contacts, and emails on your iPhone",
+      "url": "https://support.apple.com/en-us/111104",
+      "publisher": "Apple"
+    },
+    {
+      "title": "RFC 9989: Domain-Based Message Authentication, Reporting, and Conformance (DMARC)",
+      "url": "https://www.rfc-editor.org/info/rfc9989",
       "publisher": "IETF"
     }
   ],
   "tags": [
     "stop spam emails",
-    "anti-spam solution",
     "block spam emails",
+    "stop scam emails",
+    "anti-spam solution",
     "email alias"
   ]
 }

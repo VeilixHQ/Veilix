@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import type { Lang } from '@/lib/translations'
 import { localizedHref } from '@/lib/i18n-routes'
 import { IN_LANGUAGE, OG_LOCALE, SITE_URL, languageAlternates } from '@/lib/seo'
+import { plainText } from '@/lib/markdown-text'
 
 type PageCopy = { title: string; description: string }
 
@@ -78,7 +79,7 @@ export function faqJsonLd(items: readonly { q: string; a: string }[], lang: Lang
     '@context': 'https://schema.org',
     '@type': 'FAQPage',
     inLanguage: IN_LANGUAGE[lang],
-    mainEntity: items.map(item => ({ '@type': 'Question', name: item.q, acceptedAnswer: { '@type': 'Answer', text: item.a } })),
+    mainEntity: items.map(item => ({ '@type': 'Question', name: item.q, acceptedAnswer: { '@type': 'Answer', text: plainText(item.a) } })),
   }
 }
 

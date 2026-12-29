@@ -27,7 +27,7 @@ export default async function BlogPostPage({ params }: { params: Promise<{ slug:
   const post = getPost((await params).slug)
   if (!post) notFound()
   const related = getAllPosts().filter(p => p.slug !== post.slug).slice(0, 3)
-  const jsonLd = articleJsonLd({ path: `/blog/${post.slug}`, title: post.title, description: post.description, published: post.published, modified: post.updated, breadcrumb: 'Blog', faq: post.faq })
+  const jsonLd = articleJsonLd({ path: `/blog/${post.slug}`, title: post.title, description: post.description, published: post.published, modified: post.updated, breadcrumb: post.title, parent: { name: 'Blog', path: '/blog' }, faq: post.faq })
   const english = getEnglishVersion(post.slug)
   return <BlogArticle post={post} lang="fr" related={related} alternateHref={english ? `/en/blog/${english.slug}` : undefined} jsonLd={jsonLd} />
 }
