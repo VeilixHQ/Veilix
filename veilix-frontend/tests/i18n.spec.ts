@@ -25,7 +25,7 @@ const TITLES = [
   { path: '/mentions-legales', fr: 'Mentions légales | Veilix', en: 'Legal notice: publisher and hosting | Veilix' },
   { path: '/conditions-utilisation', fr: /^Conditions d[’']utilisation \| Veilix$/, en: 'Terms of use and terms of sale | Veilix' },
   { path: '/confidentialite', fr: 'Politique de confidentialité | Veilix', en: 'Privacy policy: your data and GDPR rights | Veilix' },
-  { path: '/beta', fr: 'Liste d’attente\u00a0: bêta publique le 5 janvier 2027 | Veilix', en: 'Waitlist: public beta on 5 January 2027 | Veilix' },
+  { path: '/beta', fr: 'Bêta publique\u00a0: ouverte à tous le 5 janvier 2027 | Veilix', en: 'Public beta: open to everyone on 5 January 2027 | Veilix' },
   { path: '/confirm', fr: 'Veilix\u00a0: alias email, une adresse différente par site', en: 'Veilix: email aliases, a different address for each site' },
   { path: '/action', fr: 'Veilix\u00a0: alias email, une adresse différente par site', en: 'Veilix: email aliases, a different address for each site' },
   { path: '/access', fr: 'Veilix\u00a0: alias email, une adresse différente par site', en: 'Veilix: email aliases, a different address for each site' },

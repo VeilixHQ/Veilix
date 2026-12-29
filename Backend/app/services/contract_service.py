@@ -15,7 +15,7 @@ from app.models.alias import Alias
 from app.models.billing_notice import BillingNotice
 from app.models.key import Key
 from app.services import billing_service, digest_service, email_service, withdrawal_service
-from app.services.beta_service import readable
+from app.services.beta_service import mailbox, readable
 from app.services.email_service import ContractDetails, Seller
 
 logger = logging.getLogger("veilix.billing")
@@ -34,13 +34,14 @@ LONGEST_RETRY = timedelta(days=1)
 MAX_ATTEMPTS = 60
 MAX_CONSECUTIVE_FAILURES = 3
 DAILY_NOTICES = 3
-URGENT_NOTICES = 2 * DAILY_NOTICES
+URGENT_FACTOR = 2
+MAILBOX_NOTICES = 10
 DAY_SECONDS = 24 * 3600
 LIMITED_RETRY = timedelta(hours=1)
 LAST_DELAY = timedelta(days=1)
 ENDED_EARLY = timedelta(hours=1)
 REMIND_FROM = timedelta(days=75)
-REMIND_UNTIL = timedelta(days=32)
+REMIND_UNTIL = billing_service.REMIND_UNTIL
 LEGAL_LIMIT = timedelta(days=31)
 TRIAL_END_FROM = timedelta(days=7)
 TRIAL_END_UNTIL = timedelta(days=1)
@@ -104,7 +105,7 @@ def _price(subscription: dict, offer: str) -> tuple[int, str, bool] | None:
 def _details(key: Key, kind: str, subscription: dict, now: datetime) -> ContractDetails | None:
     contract = withdrawal_service.contract_of(subscription["id"], now)
     current = billing_service.offer_of(subscription)
-    offer = billing_service.billed_offer_of(subscription) if kind == RENEWAL else current
+    offer = billing_service.billed_offer_of(subscription) if kind in (RENEWAL, TRIAL_END) else current
     price = NO_PRICE if kind == CANCELLATION else _price(subscription, offer) if offer else None
     if contract is None or offer is None or price is None:
         logger.error("Avis de contrat sans prix lisible, compte %d.", key.id)
@@ -132,10 +133,6 @@ def _details(key: Key, kind: str, subscription: dict, now: datetime) -> Contract
     )
 
 
-def _renewal_reference(subscription_id: str, period_end: datetime) -> str:
-    return f"{subscription_id}:{period_end:%Y-%m-%d}"
-
-
 def _has_alias(db: Session, key: Key) -> bool:
     return db.query(Alias.id).filter(Alias.key_id == key.id).first() is not None
 
@@ -156,31 +153,37 @@ def _current(db: Session, notice: BillingNotice, key: Key, subscription: dict) -
         return False
     if notice.kind == FIRST_ALIAS and _has_alias(db, key):
         return False
-    return end is not None and billing_service.ends_at(subscription) is None and notice.reference == _renewal_reference(subscription["id"], end)
+    return end is not None and billing_service.ends_at(subscription) is None and notice.reference == billing_service.renewal_reference(subscription["id"], end)
 
 
 def _ending(notice: BillingNotice) -> datetime:
     return datetime.strptime(notice.reference.partition(":")[2], billing_service.ENDING_FORMAT)
 
 
-def _must_wait(notice: BillingNotice, key: Key, details: ContractDetails, now: datetime) -> bool:
-    urgent = notice.kind == RENEWAL and details.period_end - now < REMIND_UNTIL + LAST_DELAY
-    return rate_limit.count("contract-notice", str(key.id), DAY_SECONDS) >= (URGENT_NOTICES if urgent else DAILY_NOTICES)
+def _over(scope: str, identifier: str, limit: int, urgent: bool) -> bool:
+    return rate_limit.count(scope, identifier, DAY_SECONDS) >= limit * (URGENT_FACTOR if urgent else 1)
 
 
 def _send(db: Session, notice: BillingNotice, key: Key, now: datetime) -> str:
     subscription = billing_service.subscription(notice.reference.partition(":")[0])
-    if subscription is None or not _current(db, notice, key, subscription):
+    if subscription is None:
+        return OUTDATED
+    if not _current(db, notice, key, subscription):
+        if notice.kind == CANCELLATION:
+            billing_service.remind_resumed(db, key.id, subscription)
         return OUTDATED
     details = _details(key, notice.kind, subscription, now)
     if details is None:
         return WAITING
-    if _must_wait(notice, key, details, now):
+    urgent = notice.kind == RENEWAL and details.period_end - now < REMIND_UNTIL + LAST_DELAY
+    if _over("contract-notice", str(key.id), DAILY_NOTICES, urgent):
         return LIMITED
     address = _recipient(db, key)
     if address is None:
         logger.error("Avis de contrat sans adresse lisible, compte %d.", key.id)
         return WAITING
+    if _over("contract-mailbox", mailbox(address), MAILBOX_NOTICES, urgent):
+        return LIMITED
     if notice.kind == CONTRACT:
         email_service.send_contract(address, details, seller(), _conditions()["mediator"], terms_text())
     elif notice.kind == CANCELLATION:
@@ -195,6 +198,7 @@ def _send(db: Session, notice: BillingNotice, key: Key, now: datetime) -> str:
             logger.error("Rappel de renouvellement parti à moins d'un mois de l'échéance, compte %d.", key.id)
         email_service.send_renewal_notice(address, details)
         notice.reference = f"{notice.reference}:{details.offer}"
+    rate_limit.record("contract-mailbox", mailbox(address), DAY_SECONDS)
     return SENT
 
 
@@ -270,9 +274,8 @@ def _note(db: Session, kind: str, now: datetime, *window) -> int:
     noted = 0
     cancelled = db.query(BillingNotice.id).filter(BillingNotice.key_id == Key.id, BillingNotice.kind == CANCELLATION).exists()
     for key in billing_service.locked_keys(db, *window, ~cancelled):
-        reference = _renewal_reference(key.stripe_subscription_id, key.billing_period_end)
-        known = db.query(BillingNotice.id).filter(BillingNotice.key_id == key.id, BillingNotice.kind == kind, BillingNotice.reference.startswith(reference, autoescape=True)).first()
-        if known is None:
+        reference = billing_service.renewal_reference(key.stripe_subscription_id, key.billing_period_end)
+        if not billing_service.reminded(db, key.id, kind, reference):
             db.add(BillingNotice(key_id=key.id, kind=kind, reference=reference, created_at=now))
             noted += 1
         db.commit()

@@ -2,7 +2,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import Link from 'next/link'
 import { StatusShell, StatusBlock } from '@/components/content/StatusShell'
-import { LaunchWaitlist } from '@/components/LaunchWaitlist'
+import { LaunchLeaveCard, LaunchWaitlist, useLeaveToken } from '@/components/LaunchWaitlist'
 import { Button, ButtonLink } from '@/components/ui'
 import { useSignupOpen } from '@/hooks/useSignupOpen'
 import { Input } from '@/components/Input'
@@ -15,12 +15,13 @@ import { PAGE_FORMATS } from '@/lib/formats-pages'
 import { useLang } from '@/hooks/useLang'
 import { localizedHref } from '@/lib/i18n-routes'
 
-function subscribeToUrl() {
-  return () => {}
+function subscribeToUrl(listener: () => void) {
+  window.addEventListener('hashchange', listener)
+  return () => window.removeEventListener('hashchange', listener)
 }
 
 function readInvitation() {
-  return new URLSearchParams(window.location.search).get('invitation')
+  return new URLSearchParams(window.location.hash.slice(1)).get('invitation') ?? new URLSearchParams(window.location.search).get('invitation')
 }
 
 function noInvitationOnServer() {
@@ -32,6 +33,7 @@ export default function BetaPage() {
   const invitation = useSyncExternalStore(subscribeToUrl, readInvitation, noInvitationOnServer)
   const isPrivate = Boolean(invitation)
   const signupOpen = useSignupOpen()
+  const leaveToken = useLeaveToken()
   const [lang, setLang] = useLang()
   const t = T[lang]
   const b = PT[lang].beta
@@ -54,6 +56,7 @@ export default function BetaPage() {
   const view = betaView(status, failed, isPrivate)
   const shown = isPrivate ? 'private' : view === 'form' || view === 'closed' ? 'public' : null
   const phase = shown && status ? status[shown] : null
+  const showPrivate = isPrivate && (!signupOpen || (view === 'form' && !isPast(phase?.signups_close_at ?? null)))
   const launchLine = status?.public_beta_at && !isPast(status.public_beta_at)
     ? bf.launchPublic(formatDate(status.public_beta_at, lang))
     : status?.launch_at && !isPast(status.launch_at)
@@ -168,7 +171,12 @@ export default function BetaPage() {
 
   return (
     <StatusShell lang={lang} setLang={setLang}>
-      {isPrivate ? privateContent() : signupOpen ? (
+      {showPrivate ? privateContent() : signupOpen && leaveToken ? (
+        <>
+          <h1 className="sr-only">{t.waitlist.leaveTitle}</h1>
+          <LaunchLeaveCard lang={lang} token={leaveToken} />
+        </>
+      ) : signupOpen ? (
         <StatusBlock role="status" title={b.openTitle} actions={<ButtonLink href="/access?mode=new" size="lg">{t.cta1}</ButtonLink>}>
           <p>{b.openText}</p>
         </StatusBlock>

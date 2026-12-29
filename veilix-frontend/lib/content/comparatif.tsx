@@ -6,7 +6,7 @@ const en = (href: string) => localizedHref(href, 'en')
 
 export const COMPARATIF_PATH = '/comparatif/meilleurs-alias-email'
 export const COMPARATIF_PUBLISHED = '2026-11-25'
-export const COMPARATIF_UPDATED = '2026-12-24'
+export const COMPARATIF_UPDATED = '2026-12-29'
 
 export type Cell = string | { text: string; plan: string }
 
@@ -134,7 +134,7 @@ const fr = {
           <li><strong>Les extensions et applications</strong>&nbsp;: SimpleLogin, Proton Pass, addy.io et DuckDuckGo s’intègrent au navigateur ou au téléphone, et Relay est intégré à Firefox. Le générateur de Bitwarden sait créer des alias SimpleLogin, addy.io, Firefox Relay, Fastmail, Forward Email ou DuckDuckGo. Veilix s’utilise depuis son site web.</li>
           <li><strong>Écrire en premier depuis un alias</strong>&nbsp;: possible chez SimpleLogin (Premium), Proton Pass (Pass Plus), addy.io (dès Lite) et DuckDuckGo. Veilix permet de répondre, pas encore d’initier un nouvel échange.</li>
           <li><strong>La fin de l’abonnement</strong>&nbsp;: chez SimpleLogin, les alias déjà créés continuent de fonctionner. Chez Veilix, ils sont conservés mais ne transfèrent plus.</li>
-          <li><strong>L’ancienneté et la reconnaissance</strong>&nbsp;: ces services fonctionnent depuis plusieurs années, et Privacy Guides recommande addy.io et SimpleLogin. Veilix ouvre sa bêta publique le 5&nbsp;janvier 2027 et son lancement officiel est prévu le 1er&nbsp;février 2027&nbsp;: il n’a encore ni avis d’utilisateurs ni audit externe publié.</li>
+          <li><strong>L’ancienneté et la reconnaissance</strong>&nbsp;: ces services fonctionnent depuis plusieurs années, et Privacy Guides recommande addy.io et SimpleLogin. Veilix est un service récent, avec une bêta publique à partir du 5&nbsp;janvier 2027 et un lancement officiel le 1er&nbsp;février 2027&nbsp;: il n’a encore ni avis d’utilisateurs ni audit externe publié.</li>
         </ul>
       ),
     },
@@ -321,7 +321,7 @@ const enContent: typeof fr = {
           <li><strong>Extensions and apps</strong>: SimpleLogin, Proton Pass, addy.io and DuckDuckGo integrate with the browser or the phone, and Relay is built into Firefox. The Bitwarden generator can create SimpleLogin, addy.io, Firefox Relay, Fastmail, Forward Email or DuckDuckGo aliases. Veilix is used from its website.</li>
           <li><strong>Writing first from an alias</strong>: possible with SimpleLogin (Premium), Proton Pass (Pass Plus), addy.io (from Lite) and DuckDuckGo. Veilix lets you reply, but not yet start a new conversation.</li>
           <li><strong>When the subscription ends</strong>: at SimpleLogin, the aliases you already created keep working. At Veilix, they are kept but no longer forward.</li>
-          <li><strong>Track record and recognition</strong>: these services have been running for several years, and Privacy Guides recommends addy.io and SimpleLogin. Veilix opens its public beta on 5&nbsp;January 2027 and its official launch is planned for 1&nbsp;February 2027: it has no user reviews yet and no published external audit.</li>
+          <li><strong>Track record and recognition</strong>: these services have been running for several years, and Privacy Guides recommends addy.io and SimpleLogin. Veilix is a recent service, with a public beta from 5&nbsp;January 2027 and an official launch on 1&nbsp;February 2027: it has no user reviews yet and no published external audit.</li>
         </ul>
       ),
     },

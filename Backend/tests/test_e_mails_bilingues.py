@@ -18,6 +18,7 @@ ENVOIS = {
     "code_public": (lambda a: email_service.send_beta_code(a, "public", "VEILIX-PUB-AAAAA-BBBBB", LIEN, MOMENT), ["Launch pack"]),
     "liste_beta": (lambda a: email_service.send_beta_waitlist(a, "private", 3), ["position 3", "number 3"]),
     "code_expire": (lambda a: email_service.send_beta_code_expired(a, LIEN), []),
+    "code_expire_ouvert": (lambda a: email_service.send_beta_code_expired(a, LIEN, MOMENT), ["1er juillet 2027", "1 July 2027", "14-day free trial"]),
     "echeance": (lambda a: email_service.send_feedback_due(a, MOMENT, LIEN, False), ["1er juillet 2027 à 12:00", "1 July 2027 at 12:00"]),
     "echeance_finale": (lambda a: email_service.send_feedback_due(a, MOMENT, LIEN, True), ["final feedback"]),
     "rappel": (lambda a: email_service.send_feedback_reminder(a, MOMENT, LIEN), ["1 July 2027 at 12:00"]),

@@ -8,7 +8,9 @@ import { LIEN_CHROME, LIEN_FIREFOX, PAGE_CONNEXION, ecouterExtension, lireNaviga
 import { ButtonLink, Notice, Status, Unbroken } from '@/components/ui'
 import { APP } from '@/lib/translations-app'
 import { useLang } from '@/hooks/useLang'
+import { billing } from '@/lib/api'
 
+const ABONNEMENT_EN_PLACE = ['trialing', 'active']
 const sansAbonnement = () => () => {}
 
 function useNavigateur(): Navigateur | null {
@@ -18,9 +20,19 @@ function useNavigateur(): Navigateur | null {
 export default function PageExtension() {
   const [lang, setLang] = useLang()
   const t = APP[lang].extension
-  const paye = useSearchParams().get('abonnement') === 'actif'
+  const retourDePaiement = useSearchParams().get('abonnement') === 'actif'
+  const [paye, setPaye] = useState(false)
   const navigateur = useNavigateur()
   const [presence, setPresence] = useState<'connectee' | 'installee' | null>(null)
+
+  useEffect(() => {
+    if (!retourDePaiement) return
+    let actuel = true
+    billing.status().then(({ subscription_status: etat }) => {
+      if (actuel) setPaye(etat !== null && ABONNEMENT_EN_PLACE.includes(etat))
+    }, () => {})
+    return () => { actuel = false }
+  }, [retourDePaiement])
 
   useEffect(() => ecouterExtension(message => {
     if (message.type === 'present') setPresence(message.connected ? 'connectee' : 'installee')

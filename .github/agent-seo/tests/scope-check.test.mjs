@@ -40,6 +40,17 @@ function controler(fichiers, preparer = () => {}, env = process.env, args = []) 
   }
 }
 
+for (const dossier of [
+  'pricing', 'moyens-de-paiement', 'resiliation', 'retractation', 'confidentialite', 'extension', 'conditions-utilisation', 'mentions-legales',
+  'en/pricing', 'en/payment-methods', 'en/cancellation', 'en/withdrawal', 'en/privacy', 'en/terms', 'en/legal-notice', 'en/beta',
+]) {
+  test(`la page ${dossier}, contractuelle ou de paiement, est refusée`, () => {
+    const { code, sortie } = controler({ [`veilix-frontend/app/${dossier}/page.tsx`]: 'export default function Page() {\n  return <h1>Guide</h1>\n}\n' })
+    assert.equal(code, 1, sortie)
+    assert.match(sortie, /ÉCHEC DU CONTRÔLE DE PÉRIMÈTRE/)
+  })
+}
+
 test('une page de contenu ordinaire reste dans le périmètre', () => {
   const { code, sortie } = controler({ 'veilix-frontend/app/guide/page.tsx': 'export default function Page() {\n  return <h1>Guide</h1>\n}\n' })
   assert.equal(code, 0, sortie)

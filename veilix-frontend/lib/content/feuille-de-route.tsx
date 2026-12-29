@@ -4,14 +4,14 @@ import { localizedHref } from '@/lib/i18n-routes'
 const en = (href: string) => localizedHref(href, 'en')
 
 export const ROADMAP_PATH = '/feuille-de-route'
-export const ROADMAP_UPDATED = '2026-12-13'
+export const ROADMAP_UPDATED = '2026-12-29'
 
 const fr = {
   meta: { title: 'Feuille de route\u00a0: fonctions à venir | Veilix', description: 'Ce qui est disponible sur Veilix, ce qui arrive et comment proposer une idée. Bêta publique le 5 janvier 2027, lancement officiel le 1er février.' },
   articleTitle: 'Feuille de route de Veilix',
   breadcrumb: 'Feuille de route',
   h1: 'Feuille de route',
-  lead: 'Veilix est en bêta privée. Voici ce qui fonctionne déjà, ce que nous préparons et comment vous pouvez influencer la suite.',
+  lead: 'Veilix est ouvert à tous à partir du 5 janvier 2027, en bêta publique, avant son lancement officiel le 1er février 2027. Voici ce qui fonctionne déjà, le calendrier et comment vous pouvez influencer la suite.',
   available: {
     title: <>Disponible aujourd’hui</>,
     label: 'Disponible aujourd’hui',
@@ -36,10 +36,10 @@ const fr = {
     ],
   },
   next: {
-    title: 'En préparation',
-    label: 'En préparation',
+    title: 'Calendrier',
+    label: 'Calendrier',
     items: [
-      ['Paiement en ligne', 'Abonnements par carte, Apple Pay ou Google Pay via Stripe, avec 14 jours d’essai et résiliation en ligne, à l’ouverture de la bêta publique.'],
+      ['Paiement en ligne', 'Abonnements par carte, Apple Pay ou Google Pay via Stripe, avec 14 jours d’essai et résiliation en ligne, à partir du 5 janvier 2027.'],
       ['Bêta publique le 5 janvier 2027', 'Inscriptions ouvertes à tous, sans code, avec un essai gratuit de 14 jours.'],
       ['Lancement officiel le 1er février 2027', 'Fin de la bêta publique\u00a0: les abonnements continuent normalement.'],
     ],
@@ -66,7 +66,7 @@ const enContent: typeof fr = {
   articleTitle: 'Veilix roadmap',
   breadcrumb: 'Roadmap',
   h1: 'Roadmap',
-  lead: 'Veilix is in private beta. Here is what already works, what we are preparing and how you can shape what comes next.',
+  lead: 'Veilix is open to everyone from 5 January 2027, in public beta, before its official launch on 1 February 2027. Here is what already works, the schedule and how you can shape what comes next.',
   available: {
     title: <>Available today</>,
     label: 'Available today',
@@ -91,10 +91,10 @@ const enContent: typeof fr = {
     ],
   },
   next: {
-    title: 'In the works',
-    label: 'In the works',
+    title: 'Schedule',
+    label: 'Schedule',
     items: [
-      ['Online payment', 'Subscriptions by card, Apple Pay or Google Pay via Stripe, with a 14-day trial and online cancellation, when the public beta opens.'],
+      ['Online payment', 'Subscriptions by card, Apple Pay or Google Pay via Stripe, with a 14-day trial and online cancellation, from 5 January 2027.'],
       ['Public beta on 5 January 2027', 'Sign-ups open to everyone, with no code, with a 14-day free trial.'],
       ['Official launch on 1 February 2027', 'End of the public beta: subscriptions continue as normal.'],
     ],

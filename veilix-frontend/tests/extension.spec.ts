@@ -1,6 +1,6 @@
 import { createRequire } from 'node:module'
 import type { Page } from '@playwright/test'
-import { API_ORIGIN, expect, horizontalOverflow, signIn, test } from './fixtures'
+import { API_ORIGIN, expect, horizontalOverflow, settle, signIn, test } from './fixtures'
 
 const EMPREINTE = 'a'.repeat(64)
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }
@@ -22,11 +22,16 @@ async function installerFausseExtension(page: Page, { connectee = false, reponse
   }, { empreinte: EMPREINTE, connectee, reponse, epinglee })
 }
 
+async function etatDuPaiement(page: Page, etat: string | null) {
+  await page.route(`${API_ORIGIN}/billing/status`, route => route.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify({ open: true, subscription_status: etat, period_end: null, can_manage: etat !== null }) }))
+}
+
 const surOrdinateur = () => test.skip(test.info().project.name === 'mobile', 'extension sur ordinateur')
 
 test('après le paiement, la page annonce l’extension et mène à l’espace', async ({ page, api, pageErrors }) => {
   surOrdinateur()
   void api
+  await etatDuPaiement(page, 'trialing')
   await signIn(page)
   await page.goto('/paiement/retour?session_id=cs_test_faux')
   await expect(page).toHaveURL('/extension?abonnement=actif')
@@ -38,6 +43,19 @@ test('après le paiement, la page annonce l’extension et mène à l’espace',
   await expect(page).not.toHaveURL(/paiement\/retour/)
   expect(pageErrors).toEqual([])
 })
+
+for (const [cas, connecte, etat] of [['sans compte', false, 'active'], ['sans abonnement', true, null], ['après une résiliation', true, 'canceled']] as const) {
+  test(`une adresse recopiée n’annonce aucun abonnement (${cas})`, async ({ page, api, pageErrors }) => {
+    void api
+    await etatDuPaiement(page, etat)
+    if (connecte) await signIn(page)
+    await page.goto('/extension?abonnement=actif')
+    await settle(page)
+    await expect(page.getByRole('heading', { level: 1, name: 'Votre extension Veilix' })).toBeVisible()
+    await expect(page.getByText('Votre abonnement est en place.')).toHaveCount(0)
+    expect(pageErrors).toEqual([])
+  })
+}
 
 test('sans paiement, la page ne parle pas d’abonnement', async ({ page, api }) => {
   void api

@@ -286,6 +286,10 @@ test('sans bouton express disponible, ni section express ni séparateur', async 
   expect(espace).toBeLessThan(48)
 })
 
+async function etatDuPaiement(page: Page, etat: string | null) {
+  await page.route(`${API_ORIGIN}/billing/status`, route => route.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify({ open: true, subscription_status: etat, period_end: null, can_manage: etat !== null }) }))
+}
+
 test('avec Google Pay : prix et conditions avant le bouton, paiement puis page de retour', async ({ page, api, pageErrors }) => {
   void api
   await servirStripe(page, { express: ['google_pay'] })
@@ -303,6 +307,7 @@ test('avec Google Pay : prix et conditions avant le bouton, paiement puis page d
   const [hautInfo, hautConditions, hautBouton] = await Promise.all([info, conditions, googlePay].map(async cible => (await cible.boundingBox())?.y ?? 0))
   expect(hautInfo).toBeLessThan(hautBouton)
   expect(hautConditions).toBeLessThan(hautBouton)
+  await etatDuPaiement(page, 'trialing')
   await googlePay.click()
   await expect(page).toHaveURL('/extension?abonnement=actif')
   await expect(page.getByText('Votre abonnement est en place.')).toBeVisible()
@@ -378,6 +383,7 @@ test('Entrée dans le champ e-mail valide le paiement par carte', async ({ page,
   await page.goto('/paiement?offre=pro-annuel')
   await pret(page)
   await page.getByLabel('E-mail pour le reçu').fill('camille@exemple.fr')
+  await etatDuPaiement(page, 'trialing')
   await page.getByLabel('E-mail pour le reçu').press('Enter')
   await expect(page).toHaveURL(/\/paiement\/retour\?session_id=cs_test_faux$/)
   await expect(page.getByText('Votre abonnement est en place.')).toBeVisible()
@@ -665,6 +671,7 @@ test.describe('page de retour', () => {
   test('activation attendue puis confirmée par le webhook, stockage vidé', async ({ page, api }) => {
     void api
     await session(page, [{ status: 'complete', access: false, subscription_status: null }, { status: 'complete', access: true, subscription_status: 'trialing' }])
+    await etatDuPaiement(page, 'trialing')
     await signIn(page)
     await page.evaluate(() => {
       sessionStorage.setItem('veilix_paiement_email', 'camille@exemple.fr')
@@ -714,6 +721,7 @@ test.describe('page de retour', () => {
   test('erreur de vérification, puis nouvelle tentative réussie', async ({ page, api }) => {
     void api
     await session(page, [{ erreur: true }, { status: 'complete', access: true, subscription_status: 'active' }])
+    await etatDuPaiement(page, 'active')
     await signIn(page)
     await page.goto('/paiement/retour?session_id=cs_test_faux')
     await expect(page.getByText('Impossible de vérifier ce paiement pour le moment.')).toBeVisible()
@@ -736,6 +744,7 @@ test.describe('page de retour', () => {
 
   test('en anglais', async ({ page, api }) => {
     void api
+    await etatDuPaiement(page, 'trialing')
     await signIn(page)
     await page.evaluate(() => window.localStorage.setItem('veilix_lang', 'en'))
     await page.goto('/paiement/retour?session_id=cs_test_faux')
