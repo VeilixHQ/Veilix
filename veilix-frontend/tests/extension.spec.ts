@@ -89,23 +89,35 @@ test('l’ancienne archive à installer à la main n’est plus servie', async (
   expect((await page.request.get('/extension/veilix-chrome.zip')).status()).toBe(404)
 })
 
-test('les offres ne mentionnent l’extension qu’une fois acceptée par Chrome', async ({ page, api }) => {
+test('les offres ne mentionnent l’extension qu’une fois acceptée par un magasin', async ({ page, api }) => {
   void api
   const charger = createRequire(__filename)
-  const offres = (lien: string) => {
-    process.env.NEXT_PUBLIC_EXTENSION_CHROME_URL = lien
+  const mentions = (liens: { chrome?: string; firefox?: string }) => {
+    process.env.NEXT_PUBLIC_EXTENSION_CHROME_URL = liens.chrome ?? ''
+    process.env.NEXT_PUBLIC_EXTENSION_FIREFOX_URL = liens.firefox ?? ''
     for (const chemin of ['../lib/offres', '../components/extension/navigateur']) delete charger.cache[charger.resolve(chemin)]
-    return (charger('../lib/offres') as typeof import('../lib/offres')).PLANS
+    const { PLANS } = charger('../lib/offres') as typeof import('../lib/offres')
+    return Object.values(PLANS).flat().map(plan => plan.features.filter(texte => /extension/i.test(texte)))
   }
-  const mentions = (lien: string) => Object.values(offres(lien)).flat().map(plan => plan.features.filter(texte => /extension/i.test(texte)))
-  expect(mentions('')).toEqual([[], [], [], []])
-  expect(mentions('https://chromewebstore.google.com/detail/veilix/abc')).toEqual([
+  const chrome = 'https://chromewebstore.google.com/detail/veilix/abc'
+  const firefox = 'https://addons.mozilla.org/firefox/addon/veilix/'
+  const partout = [
     ['Extension navigateur sur 3 appareils'],
     ['Extension navigateur sur 10 appareils'],
     ['Browser extension on 3 devices'],
     ['Browser extension on 10 devices'],
+  ]
+  expect(mentions({})).toEqual([[], [], [], []])
+  expect(mentions({ firefox })).toEqual([
+    ['Extension Firefox sur 3 appareils'],
+    ['Extension Firefox sur 10 appareils'],
+    ['Firefox extension on 3 devices'],
+    ['Firefox extension on 10 devices'],
   ])
+  expect(mentions({ chrome })).toEqual(partout)
+  expect(mentions({ chrome, firefox })).toEqual(partout)
   delete process.env.NEXT_PUBLIC_EXTENSION_CHROME_URL
+  delete process.env.NEXT_PUBLIC_EXTENSION_FIREFOX_URL
   await page.goto('/pricing')
   await expect(page.locator('.plan')).toHaveCount(2)
   await expect(page.locator('.plan').getByText(/extension/i)).toHaveCount(0)

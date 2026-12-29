@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation'
 import { loadStripe } from '@stripe/stripe-js/pure'
 import { Check, Minus } from 'lucide-react'
 import { Button, ButtonLink } from '@/components/Button'
-import { LIEN_CHROME } from '@/components/extension/navigateur'
+import { LIEN_CHROME, LIEN_FIREFOX } from '@/components/extension/navigateur'
 import { Notice } from '@/components/ui'
 import { ApiError, billing, getOffres, type ChangementOffre as Changement } from '@/lib/api'
 import { getIdentity } from '@/lib/crypto'
@@ -213,7 +213,7 @@ export function ChangementOffre() {
     const montant = (centimes: number) => formatMontant(centimes, devis.currency, lang)
     const prochaine = jour(devis.next_charge_on, lang)
     const premier = versPack && devis.due === 0
-    const points = versPack ? avantages('pack', lang, domaines) : t.losses(domaines, Boolean(LIEN_CHROME))
+    const points = versPack ? avantages('pack', lang, domaines) : t.losses(domaines, Boolean(LIEN_CHROME || LIEN_FIREFOX))
     const remarques = versPack
       ? [devis.ends_trial && t.endsTrial, devis.resumes && t.resumes, devis.seat && t.sameSeat(devis.seat)]
       : [devis.seat && t.keepsSeat(devis.seat), devis.resumes && t.resumes]

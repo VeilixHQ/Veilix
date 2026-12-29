@@ -16,7 +16,7 @@ Il faut un compte développeur du Chrome Web Store (payant une fois), un compte 
 2. Envoyer `dist/veilix-chrome-<version>.zip` au Chrome Web Store, `dist/veilix-firefox-<version>.zip` et l'archive des sources à Mozilla (ordinateur seulement, pas Android).
 3. Donner aux examinateurs un accès de test, voir plus bas.
 4. Reprendre la fiche ci-dessous et les images de `docs/captures/` : `magasin-1` à `magasin-5` (1280 × 800) pour les captures, `magasin-tuile` (440 × 280) pour la petite vignette, `icones/128.png` pour l'icône.
-5. Une fois l'extension acceptée, renseigner `EXTENSION_CHROME_URL` et `EXTENSION_FIREFOX_URL` dans la configuration du serveur, puis reconstruire le site : la page `/extension` remplace « Bientôt disponible » par le bouton du magasin. Le lien Chrome fait aussi apparaître l'extension dans les offres Pro et Pack de lancement.
+5. Une fois l'extension acceptée, renseigner `EXTENSION_CHROME_URL` et `EXTENSION_FIREFOX_URL` dans la configuration du serveur, puis reconstruire le site : la page `/extension` remplace « Bientôt disponible » par le bouton du magasin. Le premier lien renseigné fait aussi apparaître l'extension dans les offres Pro et Pack de lancement : « Extension Firefox » tant que seul Firefox est prêt, « Extension navigateur » dès que Chrome l'est.
 
 ## Versions
 
