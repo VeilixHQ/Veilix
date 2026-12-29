@@ -129,7 +129,7 @@ function AccessContent() {
 
   useEffect(() => {
     getBetaStatus().then(status => {
-      setPrivateBetaRunning(!isPast(status.private?.ends_at ?? null))
+      setPrivateBetaRunning(Boolean(status.private) && !isPast(status.private.ends_at))
     }).catch(() => {})
     getPackAvailability().then(pack => {
       setPackLeft(pack.remaining > 0)
