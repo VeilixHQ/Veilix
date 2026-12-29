@@ -4,6 +4,7 @@ import { Accordion, ButtonLink, Container, Notice } from '@/components/ui'
 import { PageCta } from '@/components/content/PageCta'
 import { SiteNav } from '@/components/landing/SiteNav'
 import { SiteFooter } from '@/components/landing/SiteFooter'
+import { InlineMarkdown } from '@/lib/markdown'
 import { T } from '@/lib/translations'
 import { PT } from '@/lib/translations-pages'
 import { useLang } from '@/hooks/useLang'
@@ -33,7 +34,7 @@ export default function FAQPage() {
               {pt.categories.map((cat, ci) => (
                 <section key={ci} id={`faq-${ci}`} aria-labelledby={`faq-${ci}-title`}>
                   <h2 id={`faq-${ci}-title`} className="ui-h3">{cat.category}</h2>
-                  <Accordion items={cat.items} />
+                  <Accordion items={cat.items.map(({ q, a }) => ({ q, a: <p><InlineMarkdown source={a} /></p> }))} />
                 </section>
               ))}
               <Notice title={pt.notFound} actions={<ButtonLink href={localizedHref('/contact', lang)} size="sm" iconEnd={<ArrowRight />}>{pt.contactUs}</ButtonLink>} />

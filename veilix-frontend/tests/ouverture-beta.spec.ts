@@ -193,6 +193,14 @@ for (const [cas, fin, visible] of [['encore valable', '2999-01-15T23:00:00', tru
   })
 }
 
+test('sans information sur la bêta privée, le bouton du code reste masqué', async ({ page, api }) => {
+  void api
+  await page.goto('/access')
+  await settle(page)
+  await expect(page.getByRole('button', { name: /Générer ma clé/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'J’ai un code d’accès bêta' })).toHaveCount(0)
+})
+
 test('après l’ouverture, le lien reçu par e-mail permet encore de quitter la liste', async ({ page, api }) => {
   await servirStatut(page, () => OUVERTE)
   await page.goto('/beta#retrait=34.fedcba9876543210fedcba9876543210')

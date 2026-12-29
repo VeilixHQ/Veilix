@@ -1,5 +1,6 @@
 import type { Lang } from '@/lib/translations'
 import { counterpartRoute } from '@/lib/i18n-routes'
+import { plainText } from '@/lib/markdown-text'
 
 export const SITE_URL = 'https://veilix.fr'
 
@@ -16,7 +17,7 @@ export function languageAlternates(path: string, alternate?: string | null): Rec
   return { 'fr-FR': fr, en, 'x-default': fr }
 }
 
-export function articleJsonLd({ path, title, description, published, modified, breadcrumb, faq, lang = 'fr' }: { path: string; title: string; description: string; published: string; modified: string; breadcrumb: string; faq?: Faq[]; lang?: Lang }) {
+export function articleJsonLd({ path, title, description, published, modified, breadcrumb, parent, faq, lang = 'fr' }: { path: string; title: string; description: string; published: string; modified: string; breadcrumb: string; parent?: { name: string; path: string }; faq?: Faq[]; lang?: Lang }) {
   const url = `${SITE_URL}${path}`
   const graph: Record<string, unknown>[] = [
     {
@@ -36,14 +37,15 @@ export function articleJsonLd({ path, title, description, published, modified, b
       '@type': 'BreadcrumbList',
       itemListElement: [
         { '@type': 'ListItem', position: 1, name: HOME[lang], item: lang === 'en' ? `${SITE_URL}/en` : SITE_URL },
-        { '@type': 'ListItem', position: 2, name: breadcrumb, item: url },
+        ...(parent ? [{ '@type': 'ListItem', position: 2, name: parent.name, item: `${SITE_URL}${parent.path}` }] : []),
+        { '@type': 'ListItem', position: parent ? 3 : 2, name: breadcrumb, item: url },
       ],
     },
   ]
   if (faq?.length) {
     graph.push({
       '@type': 'FAQPage',
-      mainEntity: faq.map(item => ({ '@type': 'Question', name: item.q, acceptedAnswer: { '@type': 'Answer', text: item.a } })),
+      mainEntity: faq.map(item => ({ '@type': 'Question', name: item.q, acceptedAnswer: { '@type': 'Answer', text: plainText(item.a) } })),
     })
   }
   return { '@context': 'https://schema.org', '@graph': graph }
