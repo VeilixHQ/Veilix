@@ -36,6 +36,7 @@ MAX_CONSECUTIVE_FAILURES = 3
 DAILY_NOTICES = 3
 URGENT_FACTOR = 2
 MAILBOX_NOTICES = 10
+MAILBOX_LIMITS = {CONTRACT: 50, CANCELLATION: 50}
 DAY_SECONDS = 24 * 3600
 LIMITED_RETRY = timedelta(hours=1)
 LAST_DELAY = timedelta(days=1)
@@ -164,6 +165,10 @@ def _over(scope: str, identifier: str, limit: int, urgent: bool) -> bool:
     return rate_limit.count(scope, identifier, DAY_SECONDS) >= limit * (URGENT_FACTOR if urgent else 1)
 
 
+def _mailbox_limit(kind: str) -> int:
+    return MAILBOX_LIMITS.get(kind, MAILBOX_NOTICES)
+
+
 def _send(db: Session, notice: BillingNotice, key: Key, now: datetime) -> str:
     subscription = billing_service.subscription(notice.reference.partition(":")[0])
     if subscription is None:
@@ -182,7 +187,8 @@ def _send(db: Session, notice: BillingNotice, key: Key, now: datetime) -> str:
     if address is None:
         logger.error("Avis de contrat sans adresse lisible, compte %d.", key.id)
         return WAITING
-    if _over("contract-mailbox", mailbox(address), MAILBOX_NOTICES, urgent):
+    box = f"{notice.kind}:{mailbox(address)}"
+    if _over("contract-mailbox", box, _mailbox_limit(notice.kind), urgent):
         return LIMITED
     if notice.kind == CONTRACT:
         email_service.send_contract(address, details, seller(), _conditions()["mediator"], terms_text())
@@ -198,7 +204,7 @@ def _send(db: Session, notice: BillingNotice, key: Key, now: datetime) -> str:
             logger.error("Rappel de renouvellement parti à moins d'un mois de l'échéance, compte %d.", key.id)
         email_service.send_renewal_notice(address, details)
         notice.reference = f"{notice.reference}:{details.offer}"
-    rate_limit.record("contract-mailbox", mailbox(address), DAY_SECONDS)
+    rate_limit.record("contract-mailbox", box, DAY_SECONDS)
     return SENT
 
 

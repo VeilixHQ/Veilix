@@ -12,7 +12,7 @@ logger = logging.getLogger("veilix.billing")
 
 OVERDUE = timedelta(hours=2)
 REFUND_LOOKBACK = timedelta(days=1)
-EVENT_LOOKBACK = timedelta(days=1)
+EVENT_LOOKBACK = timedelta(days=7)
 HOUR_SECONDS = 3600
 RECHECK_SECONDS = 6 * HOUR_SECONDS
 ALERT_ONCE_SECONDS = 2 * 24 * HOUR_SECONDS
@@ -85,7 +85,7 @@ def catch_ended(db: Session, now: datetime) -> int:
     refreshed = 0
     complete = True
     try:
-        events = billing_service._list("events", type="customer.subscription.deleted", **{"created[gte]": str(since)})
+        events = billing_service._list_pages("events", type="customer.subscription.deleted", **{"created[gte]": str(since)})
     except HTTPException:
         logger.error("Lecture des abonnements terminés impossible : à reprendre.")
         return 0

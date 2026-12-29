@@ -1,6 +1,8 @@
 import re
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
 from datetime import timedelta
 
 import pytest
@@ -159,6 +161,26 @@ def test_deux_retractations_liees_au_meme_instant_ne_remboursent_qu_une_fois(cli
     for fil in fils:
         fil.join(10)
     assert sorted(issues) == ["done", "received"] and len(stripe.remboursements) == 1
+
+
+def test_une_retractation_recente_reste_connue_apres_un_redemarrage(client, db, stripe, monkeypatch):
+    (premiere, _, client_1), (seconde, _, client_2) = (client_abonne(client, db, stripe, nom, adresse="camille@example.com") for nom in ("sub_1", "sub_2"))
+    monkeypatch.setattr(billing_service, "_search", lambda *a, **k: [])
+    assert se_retracter(client, premiere)["status"] == "done"
+    monkeypatch.setattr(billing_service, "_RECENT_WITHDRAWALS", {}, raising=False)
+    assert [billing_service.withdrawn_before(client_1, "sub_1"), billing_service.withdrawn_before(client_2, "sub_2")] == [False, True]
+    assert se_retracter(client, seconde)["status"] == "received" and len(stripe.remboursements) == 1
+
+
+def test_deux_serveurs_ne_remboursent_pas_deux_fois_la_meme_boite(client, db, stripe, monkeypatch):
+    clients = [client_abonne(client, db, stripe, nom, adresse="camille@example.com")[2] for nom in ("sub_1", "sub_2")]
+    db.commit()
+    rendez_vous = threading.Barrier(2)
+    monkeypatch.setattr(billing_service, "_held", lambda verrou: nullcontext())
+    monkeypatch.setattr(billing_service, "withdrawn_before", lambda *_: rendez_vous.wait(5) < 0)
+    with ThreadPoolExecutor(2) as fils:
+        accords = list(fils.map(billing_service.claim_withdrawal, clients, ("sub_1", "sub_2")))
+    assert sorted(accords) == [False, True]
 
 
 def test_une_verification_qui_attend_trop_passe_au_support(client, db, stripe, monkeypatch):
@@ -341,7 +363,7 @@ def test_l_attente_d_un_client_n_en_bloque_pas_un_autre(client, db, stripe, monk
     identifiant = compte_de(db, cle).id
     db.commit()
     monkeypatch.setattr(billing_service, "CHECKOUT_WAIT_SECONDS", 0.05)
-    with place_prise(identifiant + 64):
+    with place_prise(identifiant + 64), billing_service._turn(identifiant + 1):
         assert payer(client, cle).status_code == 200
 
 
@@ -362,6 +384,26 @@ def test_une_fin_d_abonnement_perdue_en_cours_de_periode_est_rattrapee(client, d
     assert billing_watch_service.catch_ended(db, maintenant()) == 0 and stripe.appels == []
 
 
+def fin_d_abonnement(numero, abonnement, age):
+    return {"id": f"evt_{numero}", "type": "customer.subscription.deleted", "created": int(time.time()) - age, "data": {"object": {"id": abonnement}}}
+
+
+def test_une_fin_d_abonnement_est_rattrapee_derriere_beaucoup_d_autres(client, db, stripe):
+    cle, *_ = client_abonne(client, db, stripe, "sub_1")
+    stripe.abonnements["sub_1"]["status"] = "canceled"
+    stripe.evenements = [*(fin_d_abonnement(n, f"sub_inconnu_{n}", 60) for n in range(230)), fin_d_abonnement(230, "sub_1", 3600)]
+    assert billing_watch_service.catch_ended(db, maintenant()) == 1
+    assert compte_de(db, cle).status == "pending_payment"
+
+
+@pytest.mark.parametrize("jours, rattrapes", [(6, 1), (8, 0)])
+def test_une_fin_d_abonnement_est_rattrapee_apres_plusieurs_jours_d_arret(client, db, stripe, jours, rattrapes):
+    client_abonne(client, db, stripe, "sub_1")
+    stripe.abonnements["sub_1"]["status"] = "canceled"
+    stripe.evenements = [fin_d_abonnement(1, "sub_1", jours * JOUR)]
+    assert billing_watch_service.catch_ended(db, maintenant()) == rattrapes
+
+
 def test_une_panne_pendant_le_rattrapage_des_fins_est_reprise(client, db, stripe):
     cle, *_ = client_abonne(client, db, stripe, "sub_1")
     stripe.abonnements["sub_1"]["status"] = "canceled"
@@ -375,7 +417,7 @@ def test_une_panne_pendant_le_rattrapage_des_fins_est_reprise(client, db, stripe
 
 
 def test_une_meme_boite_n_est_pas_inondee_par_plusieurs_comptes(client, db, stripe, emails, monkeypatch):
-    monkeypatch.setattr(contract_service, "MAILBOX_NOTICES", 2)
+    monkeypatch.setitem(contract_service.MAILBOX_LIMITS, contract_service.CONTRACT, 2)
     adresses = ["victime@gmail.com", "vic.time@gmail.com", "victime+a@googlemail.com", "voisin@example.com"]
     for n, adresse in enumerate(adresses):
         client_abonne(client, db, stripe, f"sub_{n}", contact=adresse)
@@ -383,6 +425,35 @@ def test_une_meme_boite_n_est_pas_inondee_par_plusieurs_comptes(client, db, stri
     assert contract_service.send_notices(db, maintenant()) == 3
     assert sorted(message["to"] for message in emails) == sorted([*adresses[:2], adresses[3]])
     assert db.query(BillingNotice).filter(BillingNotice.sent_at.is_(None)).one().attempts == 0
+
+
+@pytest.mark.parametrize("nature", ["contrat", "résiliation"])
+def test_des_comptes_ouverts_avec_l_adresse_d_un_client_ne_retardent_pas_ses_avis(client, db, stripe, emails, nature):
+    comptes = [client_abonne(client, db, stripe, f"sub_{n}", contact="victime@example.com") for n in range(12)]
+    if nature == "résiliation":
+        contract_service.send_notices(db, maintenant())
+        for n, (_, identifiant, client_stripe) in enumerate(comptes):
+            stripe.abonnements[f"sub_{n}"].update(cancel_at_period_end=True)
+            changer_statut(client, stripe, f"sub_{n}", identifiant, client_stripe, "active")
+    emails.clear()
+    assert contract_service.send_notices(db, maintenant()) == 12
+    assert [message["to"] for message in emails] == ["victime@example.com"] * 12
+    assert db.query(BillingNotice).filter(BillingNotice.sent_at.is_(None)).count() == 0
+
+
+def test_des_contrats_en_nombre_ne_retardent_pas_une_confirmation_de_resiliation(client, db, stripe, emails, monkeypatch):
+    monkeypatch.setattr(contract_service, "MAILBOX_LIMITS", {contract_service.CONTRACT: 2, contract_service.CANCELLATION: 2})
+    comptes = [client_abonne(client, db, stripe, f"sub_{n}", contact="victime@example.com") for n in range(2)]
+    contract_service.send_notices(db, maintenant())
+    _, identifiant, client_stripe = comptes[0]
+    stripe.abonnements["sub_0"].update(cancel_at_period_end=True)
+    changer_statut(client, stripe, "sub_0", identifiant, client_stripe, "active")
+    assert contract_service.send_notices(db, maintenant()) == 1
+
+
+def test_chaque_type_d_avis_a_son_plafond_par_boite():
+    limites = [contract_service._mailbox_limit(nature) for nature in (contract_service.CONTRACT, contract_service.CANCELLATION, contract_service.RENEWAL, contract_service.TRIAL_END, contract_service.FIRST_ALIAS)]
+    assert limites == [50, 50, 10, 10, 10]
 
 
 @pytest.mark.parametrize("connue", [True, False])
@@ -452,7 +523,7 @@ def test_une_facture_a_zero_ne_donne_pas_de_place_dans_le_pack(client, db, strip
     payer(client, cle, "pack")
     compte = compte_de(db, cle)
     stripe.abonnement("sub_1", compte.stripe_customer_id, PRIX["pack"], statut="active")
-    stripe.factures["in_auto_sub_1"]["amount_paid"] = 0
+    stripe.factures["in_auto_sub_1"].update(amount_paid=0, lines={"data": [{"amount": 4900, "pricing": {"price_details": {"price": PRIX["pack"]}}}]})
     envoyer_evenement(client, "checkout.session.completed", {"client_reference_id": str(compte.id), "customer": compte.stripe_customer_id, "subscription": "sub_1"})
     compte = compte_de(db, cle)
     assert (compte.plan, compte.founder_number) == ("pro", None)
