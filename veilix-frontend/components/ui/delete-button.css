@@ -25,12 +25,15 @@
 @keyframes vx-delete-shake { 0%, 100% { rotate: 0deg; } 25% { rotate: -12deg; } 50% { rotate: 10deg; } 75% { rotate: -6deg; } }
 .vx-delete:disabled:not([data-state='pending']) { background: var(--disabled-fill); color: var(--disabled-ink); box-shadow: none; cursor: not-allowed; }
 .vx-delete:disabled:not([data-state='pending']) .vx-delete__text { color: var(--disabled-ink); }
-.vx-delete[data-state='pending'] { width: var(--open-w, 136px); background: var(--err); cursor: progress; }
+.vx-delete[data-state='pending'] { background: var(--err); cursor: progress; }
+.vx-delete[data-state='pending']:not([data-open='true']) { width: var(--open-w, 136px); }
 .vx-delete[data-state='pending'] .vx-delete__icon { display: none; }
 .vx-delete__spinner { position: absolute; right: 14px; }
+.vx-delete[data-open='true'] .vx-delete__spinner { position: static; order: -1; }
 @media (any-hover: none) {
   .vx-delete.vx-delete:not(.vx-delete--icon-only) { width: auto; padding: 0 16px 0 14px; gap: 8px; background: var(--err); }
   .vx-delete.vx-delete:not(.vx-delete--icon-only):disabled:not([data-state='pending']) { background: var(--disabled-fill); }
   .vx-delete.vx-delete:not(.vx-delete--icon-only) .vx-delete__icon { width: 15px; height: 15px; transform: none; }
+  .vx-delete.vx-delete:not(.vx-delete--icon-only) .vx-delete__spinner { position: static; order: -1; }
   .vx-delete.vx-delete:not(.vx-delete--icon-only) .vx-delete__text { position: static; font-size: var(--t-xs); transform: none; }
 }

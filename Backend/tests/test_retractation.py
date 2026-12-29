@@ -346,3 +346,46 @@ def test_une_demande_non_verifiee_ne_promet_pas_le_remboursement(client, stripe,
     client.post("/billing/retractation/demande", json=DEMANDE)
     accuse = next(e for e in emails if e["to"] == "camille@example.com")
     assert "dans le délai" in accuse["text"] and "within the withdrawal period" in accuse["text"]
+
+
+def supprimer(client, cle):
+    return client.delete("/key/me", headers=entetes(cle)).status_code
+
+
+def test_se_retracter_puis_supprimer_son_compte_rembourse_une_seule_fois(client, stripe, emails, abonne):
+    reponses = [client.post("/billing/retractation", headers=entetes(abonne), json=DECLARATION).json() for _ in range(2)]
+    assert supprimer(client, abonne) == 204
+    assert reponses[0]["refunded"] == 4800 and len(stripe.remboursements) == 1
+    assert client.post("/billing/retractation", headers=entetes(abonne), json=DECLARATION).status_code == 401
+    assert stripe.abonnements["sub_1"]["status"] == "canceled" and "cus_1" not in stripe.clients_supprimes
+    assert [e["to"] for e in emails].count(DECLARATION["email"]) == 1
+
+
+def test_supprimer_sans_se_retracter_ne_rembourse_rien(client, stripe, abonne):
+    assert supprimer(client, abonne) == 204
+    assert stripe.remboursements == [] and stripe.abonnements["sub_1"]["status"] == "canceled"
+
+
+def test_une_retractation_transmise_au_support_survit_a_la_suppression(client, stripe, emails, abonne):
+    stripe.refus.add("pi_auto_sub_1")
+    assert client.post("/billing/retractation", headers=entetes(abonne), json=DECLARATION).json()["status"] == "received"
+    assert supprimer(client, abonne) == 204
+    alerte = next(e for e in emails if e["to"] == "support@veilix.fr")
+    assert DECLARATION["email"] in alerte["text"] and "sub_1" in alerte["text"]
+    assert stripe.abonnements["sub_1"]["metadata"][billing_service.WITHDRAWAL_MARK] == billing_service.HANDED_TO_SUPPORT
+    assert "cus_1" not in stripe.clients_supprimes
+
+
+def test_apres_le_delai_supprimer_son_compte_ne_rembourse_rien(client, stripe, abonne):
+    dater(stripe, "sub_1", jours=40)
+    assert client.post("/billing/retractation", headers=entetes(abonne), json=DECLARATION).status_code == 409
+    assert supprimer(client, abonne) == 204 and stripe.remboursements == []
+
+
+def test_deux_onglets_a_la_fois_ne_remboursent_qu_une_fois(client, stripe, abonne):
+    from concurrent.futures import ThreadPoolExecutor
+
+    with ThreadPoolExecutor(2) as fils:
+        codes = list(fils.map(lambda _: client.post("/billing/retractation", headers=entetes(abonne), json=DECLARATION).status_code, range(2)))
+    assert set(codes) <= {200, 409} and 200 in codes and sum(int(r["amount"]) for r in stripe.remboursements) == 4800
+    assert supprimer(client, abonne) == 204
