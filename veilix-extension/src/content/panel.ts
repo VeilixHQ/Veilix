@@ -329,6 +329,11 @@ export class Panel {
     for (const insertion of this.insertions) if (insertion.field.value === insertion.address) insertion.sent = true
   }
 
+  lift(source: EventTarget | undefined): void {
+    const text = getSelection()?.toString() ?? ''
+    for (const insertion of this.insertions) if (insertion.field === source || text.includes(insertion.address)) insertion.sent = true
+  }
+
   away(now: number): void {
     if (!this.opened) return
     clearTimeout(this.leaving)

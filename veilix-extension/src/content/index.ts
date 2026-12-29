@@ -193,6 +193,12 @@ function onIcon(event: Event): boolean {
   return [...icons.values()].some(icon => icon.owns(event))
 }
 
+function inFrame(): boolean {
+  const active = focused()
+  const root = active?.getRootNode()
+  return active instanceof HTMLIFrameElement && !(root instanceof ShadowRoot && root.host.hasAttribute('data-veilix'))
+}
+
 function ours(event: Event): boolean {
   return panel?.owns(event) === true || onIcon(event)
 }
@@ -298,6 +304,7 @@ document.addEventListener('pointerdown', event => {
   pressed = { x: event.clientX, y: event.clientY, at: event.timeStamp }
   const field = panel?.field
   dismissed = field && icons.get(field)?.owns(event) ? field : null
+  if (panel && event.pointerType !== 'touch' && !ours(event) && sends(event.composedPath()[0])) panel.leave()
   if (panel?.opened && !panel.owns(event) && event.composedPath()[0] !== panel.field) panel.close(false, dismissed !== null)
   if (!panel?.opened) release()
   if (ours(event)) return
@@ -338,6 +345,12 @@ document.addEventListener('input', event => {
 document.addEventListener('submit', event => {
   panel?.leave()
   if (event.isTrusted) panel?.close(false, true)
+}, always)
+for (const type of ['copy', 'cut', 'dragstart'] as const) document.addEventListener(type, event => {
+  if (event.isTrusted && panel && !ours(event)) panel.lift(event.composedPath()[0])
+}, always)
+addEventListener('blur', event => {
+  if (event.isTrusted && event.target === window) setTimeout(() => { if (inFrame()) panel?.leave() })
 }, always)
 for (const type of ['transitionend', 'animationend'] as const) document.addEventListener(type, () => { if (icons.size) draw() }, always)
 addEventListener('scroll', () => { if (icons.size || panel?.opened) draw() }, { ...always, passive: true })

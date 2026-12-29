@@ -15,6 +15,7 @@ export type Fresh = { id: number; at: number; taken?: boolean }
 export type Link = { id: number; host: string }
 
 const MAX_LINKS = 20
+const MAX_CLOSING = 5
 
 type Kind = 'string' | 'number' | 'boolean' | 'object' | 'list' | 'text?' | 'number?' | 'object?'
 type Shape = Record<string, Kind>
@@ -89,6 +90,15 @@ export class Store {
 
   dropPending(): Promise<void> {
     return this.vault.remove('pending')
+  }
+
+  async closing(): Promise<string[]> {
+    const value = await this.raw(this.vault, 'closing')
+    return Array.isArray(value) ? value.filter(token => typeof token === 'string') : []
+  }
+
+  setClosing(tokens: string[]): Promise<void> {
+    return tokens.length ? this.vault.set({ closing: tokens.slice(-MAX_CLOSING) }) : this.vault.remove('closing')
   }
 
   async ended(): Promise<boolean> {

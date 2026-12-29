@@ -33,6 +33,15 @@ function withAliases(snapshot: Snapshot, aliases: Alias[]): Snapshot {
   return { ...snapshot, aliases, account: account && { ...account, used: Math.max(0, account.used + counted(aliases) - counted(snapshot.aliases)) } }
 }
 
+function line(): <T>(task: () => Promise<T>) => Promise<T> {
+  let last: Promise<unknown> = Promise.resolve()
+  return task => {
+    const result = last.then(task)
+    last = result.catch(() => undefined)
+    return result
+  }
+}
+
 export class Service {
   private readonly store: Store
   private readonly send: Fetcher | undefined
@@ -41,7 +50,9 @@ export class Service {
   private readonly secret: boolean
   private offering: Promise<string> | null = null
   private syncing: Promise<Snapshot> | null = null
-  private linking: Promise<unknown> = Promise.resolve()
+  private readonly linking = line()
+  private readonly joining = line()
+  private readonly closing = line()
   private problem: ErrorCode | null = null
   private working = false
   private skew = 0
@@ -99,29 +110,63 @@ export class Service {
     return hash
   }
 
-  private async release(token: string): Promise<boolean> {
-    return new Api(token, this.send).close().then(() => true, () => false)
+  private release(token: string): Promise<boolean> {
+    return new Api(token, this.send).close().then(() => true, error => codeOf(error) === 'expired')
+  }
+
+  private async refuse(token: string): Promise<void> {
+    await this.closing(async () => this.store.setClosing([...(await this.store.closing()).filter(item => item !== token), token]))
+    this.events.changed()
+    void this.settle()
+  }
+
+  async owing(): Promise<boolean> {
+    return (await this.store.closing()).length > 0
+  }
+
+  async settle(): Promise<void> {
+    const tokens = await this.store.closing()
+    if (!tokens.length) return
+    for (const token of tokens) {
+      if (token === (await this.store.session())?.token || await this.release(token)) await this.closing(async () => this.store.setClosing((await this.store.closing()).filter(item => item !== token)))
+    }
+    this.events.changed()
   }
 
   async withdraw(): Promise<void> {
-    const pending = await this.store.pending()
-    if (!pending) return
-    await this.store.setPending({ ...pending, withdrawn: true })
-    this.events.changed()
-    void this.release(pending.token)
+    const pending = await this.joining(async () => {
+      const waiting = await this.store.pending()
+      if (waiting) await this.store.setPending({ ...waiting, withdrawn: true })
+      return waiting
+    })
+    if (pending) await this.refuse(pending.token)
+  }
+
+  private async join(pending: Pending): Promise<'opened' | 'known' | 'refused'> {
+    if ((await this.store.session())?.token === pending.token) return 'known'
+    const current = await this.store.pending()
+    if ((await this.awaited())?.hash === pending.hash) {
+      await this.store.setSession({ token: pending.token, connectedAt: this.now() })
+      await this.store.dropPending()
+      return 'opened'
+    }
+    if (current?.hash === pending.hash) await this.store.dropPending()
+    return 'refused'
   }
 
   async confirmConnection(): Promise<void> {
     const pending = await this.store.pending()
-    if (!pending) throw new VeilixError('signed-out')
-    if (await this.awaited()) await new Api(pending.token, this.send).account()
-    if ((await this.awaited())?.hash !== pending.hash) {
-      if ((await this.store.pending())?.hash === pending.hash) await this.store.dropPending()
-      await this.release(pending.token)
+    if (!pending) {
+      if (await this.store.session()) return
       throw new VeilixError('signed-out')
     }
-    await this.store.setSession({ token: pending.token, connectedAt: this.now() })
-    await this.store.dropPending()
+    if (await this.awaited()) await new Api(pending.token, this.send).account()
+    const outcome = await this.joining(() => this.join(pending))
+    if (outcome === 'known') return
+    if (outcome === 'refused') {
+      await this.refuse(pending.token)
+      throw new VeilixError('signed-out')
+    }
     this.events.changed()
     await this.sync().catch(() => undefined)
   }
@@ -378,7 +423,7 @@ export class Service {
   }
 
   private async removeUnused(id: number, host: string | null): Promise<boolean> {
-    await this.linking
+    await this.linking(async () => undefined)
     await this.syncing?.catch(() => undefined)
     const alias = (await this.sync()).aliases.find(item => item.id === id)
     if (!alias) return true
@@ -388,18 +433,12 @@ export class Service {
     return true
   }
 
-  private inOrder<T>(task: () => Promise<T>): Promise<T> {
-    const result = this.linking.then(task)
-    this.linking = result.catch(() => undefined)
-    return result
-  }
-
   used(id: number, host: string | null, secret = this.secret): Promise<Alias> {
-    return this.inOrder(() => this.linkSite(id, host, secret))
+    return this.linking(() => this.linkSite(id, host, secret))
   }
 
   undone(id: number): Promise<void> {
-    return this.inOrder(() => this.unlinkSite(id))
+    return this.linking(() => this.unlinkSite(id))
   }
 
   private async linkSite(id: number, host: string | null, secret: boolean): Promise<Alias> {

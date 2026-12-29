@@ -60,17 +60,12 @@ test('la démo de l’accueil n’affiche pas « Copié » si la copie échoue',
 
 test('le compte se recharge après une coupure réseau', async ({ page, api, pageErrors }) => {
   void api
-  let cut = 1
-  await page.route(url => url.origin === API_ORIGIN && url.pathname === '/account', route => {
-    if (cut > 0) {
-      cut -= 1
-      return route.abort('internetdisconnected')
-    }
-    return route.fallback()
-  })
+  let coupe = true
+  await page.route(url => url.origin === API_ORIGIN && url.pathname === '/key/me', route => coupe ? route.abort('internetdisconnected') : route.fallback())
   await signIn(page)
   await page.goto('/dashboard')
   await expect(page.locator('.quota--loading')).toBeVisible()
+  coupe = false
   await page.evaluate(() => window.dispatchEvent(new Event('online')))
   await expect(page.locator('.quota--loading')).toHaveCount(0)
   expect(pageErrors.filter(message => !/ERR_INTERNET_DISCONNECTED|Failed to fetch|internetdisconnected/i.test(message))).toEqual([])

@@ -18,6 +18,9 @@ void local.setAccessLevel?.({ accessLevel: 'TRUSTED_CONTEXTS' })?.catch(() => un
 const BADGE = '#8a5a00'
 const ROUND = 'veille'
 const ROUND_MIN = 60
+const CLOSING = 'liberation'
+const CLOSING_MIN = 15
+const OPENING_MS = 10_000
 const INTRODUCTION_MS = 4000
 const tickets = new Map<string, number>()
 let hint: Hint | null = null
@@ -44,13 +47,20 @@ async function follow(kind: string): Promise<void> {
   else await chrome.tabs.create({ url: chrome.runtime.getURL('options.html#protection') })
 }
 
-async function patrol(): Promise<void> {
-  const wanted = (await service.settings()).notifications && await service.sessionState() === 'connected'
-  if (!wanted) await chrome.alarms.clear(ROUND)
-  else if (!await chrome.alarms.get(ROUND)) await chrome.alarms.create(ROUND, { periodInMinutes: ROUND_MIN })
+async function keepAlarm(name: string, wanted: boolean, periodInMinutes: number): Promise<void> {
+  if (!wanted) await chrome.alarms.clear(name)
+  else if (!await chrome.alarms.get(name)) await chrome.alarms.create(name, { periodInMinutes })
 }
 
-chrome.alarms.onAlarm.addListener(({ name }) => { if (name === ROUND) void service.refresh() })
+async function patrol(): Promise<void> {
+  await keepAlarm(ROUND, (await service.settings()).notifications && await service.sessionState() === 'connected', ROUND_MIN)
+  await keepAlarm(CLOSING, await service.owing(), CLOSING_MIN)
+}
+
+chrome.alarms.onAlarm.addListener(({ name }) => {
+  if (name === ROUND) void service.refresh()
+  if (name === CLOSING) void service.settle()
+})
 
 const followed = (kind: string): void => { void follow(kind) }
 
@@ -127,7 +137,7 @@ async function fromPage(message: PageRequest, sender: chrome.runtime.MessageSend
   const secret = sender.tab!.incognito
   switch (message.type) {
     case 'site:state': return siteState(sender.url, await service.known(), secret)
-    case 'site:refresh': return siteState(sender.url, await service.refresh(), secret)
+    case 'site:refresh': return siteState(sender.url, await service.refresh(OPENING_MS), secret)
     case 'site:verify': return siteState(sender.url, await service.refresh(CERTAIN_MS), secret)
     case 'site:search': return service.search(message.query, message.all)
     case 'site:create': return service.create(siteOrNull(sender), message.another, undefined, secret)
@@ -157,7 +167,7 @@ async function overview(host: string | null, sync: boolean, secret: boolean): Pr
 }
 
 async function fromPanel(message: PanelRequest & { secret?: unknown }): Promise<unknown> {
-  const secret = message.secret === true
+  const secret = message.secret === true || chrome.extension.inIncognitoContext
   switch (message.type) {
     case 'overview': return overview(message.host, message.sync, secret)
     case 'create': return service.create(message.host, message.another, undefined, secret)
@@ -272,5 +282,8 @@ chrome.permissions.onAdded.addListener(({ permissions }) => {
 })
 chrome.notifications?.onClicked.addListener(followed)
 
-chrome.runtime.onStartup.addListener(() => { void service.refresh() })
+chrome.runtime.onStartup.addListener(() => {
+  void service.refresh()
+  void service.settle()
+})
 void patrol()

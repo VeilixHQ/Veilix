@@ -255,6 +255,31 @@ for (const chemin of ['/dashboard', '/faq']) {
   })
 }
 
+for (const [cas, pannes, essais] of [['une panne passagère est rattrapée', 2, 3], ['une panne durable n’est pas retentée sans fin', 9, 3]] as const) {
+  test(`appareil partagé : ${cas} en libérant l’extension`, async ({ page, api }) => {
+    await installerFausseExtension(page)
+    await page.clock.install()
+    await signInShared(page)
+    await page.goto('/extension/connexion')
+    await page.clock.runFor(1000)
+    await page.getByRole('button', { name: 'Connecter l’extension' }).click()
+    await expect.poll(() => api.devices.length).toBe(1)
+    const chemin = `/extension/devices/${api.devices[0]!.id}`
+    const demandes = () => api.calls.filter(call => call.method === 'DELETE' && call.path === chemin).length
+    api.failures.set(chemin, pannes)
+    await page.goto('/faq')
+    await page.clock.runFor(16 * 60 * 1000)
+    await expect.poll(async () => {
+      await page.clock.runFor(10_000)
+      return demandes()
+    }).toBe(essais)
+    await page.clock.runFor(60_000)
+    expect(demandes()).toBe(essais)
+    expect(api.devices).toHaveLength(pannes < essais ? 0 : 1)
+    expect(await page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }))).not.toContain(SAMPLE_KEY_ID)
+  })
+}
+
 test('appareil personnel : se déconnecter du site laisse l’extension connectée, sans avertissement', async ({ page, api }) => {
   await installerFausseExtension(page)
   await signIn(page)
@@ -267,6 +292,26 @@ test('appareil personnel : se déconnecter du site laisse l’extension connect�
   await page.getByRole('menuitem', { name: 'Se déconnecter' }).click()
   await page.getByRole('button', { name: /me déconnecter/ }).click()
   await expect(page).toHaveURL(/\/$/)
+  expect(api.devices).toHaveLength(1)
+})
+
+test('appareil redevenu personnel : se déconnecter d’un onglet resté ouvert ne libère pas l’extension', async ({ page, api }) => {
+  await installerFausseExtension(page)
+  await signIn(page)
+  await page.goto('/extension/connexion')
+  await page.getByRole('button', { name: 'Connecter l’extension' }).click()
+  await expect(page.getByText('L’extension est connectée.')).toBeVisible()
+  await page.goto('/dashboard')
+  await page.evaluate(keyId => {
+    window.localStorage.setItem('veilix_extension', '90')
+    window.sessionStorage.setItem('veilix_identity', JSON.stringify({ keyId, createdAt: Date.now(), savedAt: Date.now() }))
+  }, SAMPLE_KEY_ID)
+  await page.getByRole('button', { name: 'Mon compte' }).click()
+  await page.getByRole('menuitem', { name: 'Se déconnecter' }).click()
+  await page.getByRole('button', { name: /me déconnecter/ }).click()
+  await expect(page).toHaveURL(/\/$/)
+  expect(await storedKeyIds(page)).toEqual({ indexedDb: null, tab: null })
+  expect(api.calls.filter(call => call.method === 'DELETE' && call.path.startsWith('/extension/'))).toEqual([])
   expect(api.devices).toHaveLength(1)
 })
 

@@ -1,4 +1,5 @@
 import { build } from 'esbuild'
+import type { Page } from '@playwright/test'
 import { FORM, expect, icon, message, panel, test } from './socle.ts'
 
 test('créer un alias depuis le champ, sans soumettre ni toucher aux autres champs', async ({ api, connect, visit }) => {
@@ -540,6 +541,83 @@ for (const [name, body, send] of [
   await expect(panel(page)).toContainText('la première est conservée')
   expect(api.aliases.map(alias => alias.alias_email)).toContain(first)
   expect(api.aliases).toHaveLength(2)
+})
+
+const FRAME = '<!doctype html><button onclick="parent.postMessage(1, \'*\')">Je ne suis pas un robot</button>'
+const LOOSE = FORM.replace(/<\/?form[^>]*>/g, '')
+
+for (const [name, body, act] of [
+  ['un envoi avec la touche Entrée, sans formulaire', LOOSE, async page => { await page.locator('[name=mdp]').press('Enter') }],
+  ['un envoi lancé par le site', FORM.replace('<form ', '<form onsubmit="event.preventDefault()" '), async page => { await page.evaluate(() => document.querySelector('form')!.requestSubmit()) }],
+  ['un bouton retiré dès l’appui', LOOSE.replace('<button>', '<button type="button" onpointerdown="this.replaceWith(\'Envoyé\')">'), async page => { await page.getByRole('button', { name: 'S’inscrire' }).click({ noWaitAfter: true }).catch(() => undefined) }],
+  ['un clic dans un cadre d’un autre site', FORM.replace('</body>', '<iframe src="https://verification.test/cadre" style="position:absolute;top:60px;left:600px"></iframe></body>'), async page => { await page.frameLocator('iframe[src*="verification"]').getByRole('button').click() }],
+  ['une copie de l’adresse depuis le champ', FORM, async page => {
+    await page.locator('#email').click({ clickCount: 3 })
+    await page.keyboard.press('Control+c')
+  }],
+] as [string, string, (page: Page) => Promise<void>][]) test(`${name} : « Remplacer » garde l’adresse`, async ({ api, pages, connect, visit }) => {
+  pages.set('/envoi', body)
+  pages.set('/cadre', FRAME)
+  await connect()
+  const page = await visit('https://www.boutique.test/envoi')
+  await icon(page).click()
+  await panel(page).getByRole('button', { name: /^Créer un alias/ }).click()
+  await expect(panel(page)).toContainText('Alias créé et inséré')
+  const first = await page.locator('#email').inputValue()
+  await act(page)
+  await page.waitForTimeout(100)
+  await page.locator('[name=mdp]').click()
+  await expect(panel(page)).toHaveCount(0)
+  await icon(page).click()
+  await panel(page).getByRole('button', { name: 'Remplacer par une autre' }).click()
+  await expect(page.locator('#email')).not.toHaveValue(first)
+  await expect(panel(page)).toContainText('la première est conservée')
+  expect(api.aliases.map(alias => alias.alias_email)).toContain(first)
+})
+
+test('une adresse copiée dans le panneau n’est plus supprimée par un remplacement', async ({ api, connect, context, visit, message, worker }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await connect()
+  await worker.evaluate(() => chrome.storage.local.set({ settings: { lang: 'fr', insert: 'ask' } }))
+  const page = await visit()
+  await icon(page).click()
+  await panel(page).getByRole('button', { name: /^Créer un alias/ }).click()
+  await panel(page).getByRole('button', { name: 'Copier' }).click()
+  await expect(panel(page).getByRole('button', { name: 'Remplacer par une autre' })).toHaveCount(0)
+  const { id } = api.aliases[0]!
+  await expect.poll(async () => (await message(page, { type: 'regenerate', id, host: 'www.boutique.test', choice: null }) as { value?: { kept?: boolean } }).value?.kept).toBe(true)
+  expect(api.aliases.map(alias => alias.id)).toContain(id)
+})
+
+test('après un envoi, « Retirer » ne propose plus de supprimer l’alias', async ({ api, pages, connect, visit }) => {
+  pages.set('/envoi', FORM.replace('<form ', '<form onsubmit="event.preventDefault()" '))
+  await connect()
+  const page = await visit('https://www.boutique.test/envoi')
+  await icon(page).click()
+  await panel(page).getByRole('button', { name: /^Créer un alias/ }).click()
+  await expect(panel(page)).toContainText('Alias créé et inséré')
+  await page.getByRole('button', { name: 'S’inscrire' }).click()
+  await icon(page).click()
+  await panel(page).getByRole('button', { name: 'Retirer', exact: true }).click()
+  await expect(panel(page)).toContainText('Retiré du champ')
+  await expect(panel(page).getByRole('button', { name: 'Supprimer l’alias' })).toHaveCount(0)
+  expect(api.aliases).toHaveLength(1)
+})
+
+test('extension révoquée depuis le site : l’alias d’un autre site n’est plus inséré', async ({ api, connect, visit, message }) => {
+  api.add({ label: 'Banque', sites: ['banque.test'] })
+  const hash = await connect()
+  await message(await visit(), { type: 'overview', host: null, sync: true })
+  const page = await visit()
+  await icon(page).click()
+  await panel(page).getByRole('button', { name: 'Mes autres alias' }).click()
+  const choice = panel(page).getByRole('button', { name: /^Banque/ })
+  await expect(choice).toBeVisible()
+  await page.waitForTimeout(2100)
+  api.hashes.delete(hash)
+  await choice.click()
+  await expect(panel(page)).toContainText('Appareil déconnecté')
+  await expect(page.locator('#email')).toHaveValue('')
 })
 
 test('panneau fermé puis rouvert sans rien envoyer : « Remplacer » supprime encore l’ancienne adresse', async ({ api, connect, visit }) => {

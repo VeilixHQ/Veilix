@@ -46,6 +46,8 @@
 | Navigation privée : commencer un alias dans « Créer », ouvrir une note, masquer un site, puis revenir en fenêtre normale | Rien de ce qui a été commencé n'apparaît, le site n'y est pas masqué |
 | « Remplacer » après avoir envoyé un formulaire resté affiché | La première adresse est conservée, et Veilix le dit |
 | Copier la nouvelle adresse au clavier ou par le menu du navigateur | « Remplacer par une autre » disparaît |
+| Glisser la nouvelle adresse vers une autre fenêtre | « Remplacer par une autre » disparaît |
+| « Connecter l'extension », couper le réseau, « Ne pas connecter », rétablir le réseau et attendre 15 minutes | L'appareil disparaît des paramètres du site |
 | « Connecter l'extension », annuler dans l'extension, puis confirmer sur la page restée ouverte | Aucun appareil de trop dans les paramètres du site |
 | Extension reliée à un espace, autre espace ouvert sur veilix.fr/extension | La page prévient ; les réglages, « Cet appareil », montrent l'espace relié |
 | Appareil partagé : connecter l'extension, puis « Se déconnecter » du site | L'extension est déconnectée aussi |

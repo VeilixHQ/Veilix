@@ -16,9 +16,10 @@ Visiter un autre site ne provoque aucune requête. L'extension contacte Veilix :
 - au démarrage du navigateur, après une mise à jour de l'extension, quand vous l'ouvrez et quand vous agissez ;
 - quand vous ouvrez `veilix.fr/extension` ;
 - quand vous entrez dans le champ e-mail d'une page de connexion, si votre liste d'alias n'est pas encore chargée ;
-- une fois par heure si vous avez activé les notifications.
+- une fois par heure si vous avez activé les notifications ;
+- toutes les 15 minutes après une connexion refusée, tant que l'appareil n'a pas pu être retiré de votre espace.
 
-Ces lectures demandent votre liste d'alias, vos domaines et l'état de votre offre, sans jamais nommer le site.
+Sauf le retrait d'un appareil, ces lectures demandent votre liste d'alias, vos domaines et l'état de votre offre, sans jamais nommer le site.
 
 En navigation privée, aucun alias n'est ajouté à l'historique des alias récents.
 

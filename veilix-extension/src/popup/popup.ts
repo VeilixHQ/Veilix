@@ -743,7 +743,7 @@ class Window implements App {
     if (this.own) this.host = null
     document.getElementById('application')?.replaceChildren(this.top, this.body, this.nav)
     document.addEventListener('keydown', event => this.command(event))
-    document.addEventListener('copy', () => this.picked())
+    for (const type of ['copy', 'dragstart']) document.addEventListener(type, () => this.picked())
     if (this.large) {
       this.tab = this.fromHash()
       this.carried()

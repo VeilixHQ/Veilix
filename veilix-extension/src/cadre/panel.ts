@@ -76,7 +76,7 @@ export class Panel {
       }
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') this.walk(event)
     })
-    document.addEventListener('copy', () => { if (this.shown && getSelection()?.toString().includes(this.shown.address)) this.spare(this.shown) })
+    for (const type of ['copy', 'dragstart']) document.addEventListener(type, () => { if (this.shown && getSelection()?.toString().includes(this.shown.address)) this.spare(this.shown) })
     new ResizeObserver(() => this.place()).observe(this.box)
   }
 
@@ -444,8 +444,8 @@ export class Panel {
     const t = this.texts.panel
     const here = this.state?.matches.some(item => item.id === alias.id) ?? false
     let chosen = alias
+    if (!await this.verify()) return
     if (here && !this.signing) {
-      if (!await this.verify()) return
       const now = this.state?.matches.find(item => item.id === alias.id)
       if (now?.status !== 'active' && now?.status !== 'pending') return this.showList(now ? t.stopped : t.unavailable)
       chosen = now
@@ -621,19 +621,22 @@ export class Panel {
     this.shown = alias
   }
 
-  private revert(created: Created): void {
+  private async revert(created: Created): Promise<void> {
     const t = this.texts.panel
-    if (this.insertion !== null) void this.page.undo(this.insertion)
-    this.insertion = null
-    void this.page.ask({ type: 'site:undone', id: created.alias.id })
+    const { turn, field, insertion } = this
     const { alias } = created
+    this.insertion = null
+    void this.page.ask({ type: 'site:undone', id: alias.id })
+    if (insertion !== null) await this.page.undo(insertion)
+    const spent = !this.renewable(created) || (field !== null && await this.page.holds(field, alias.address))
+    if (turn !== this.turn) return
     const again = this.line(alias.label, alias.address, null, false, () => this.fill(created, t.inserted))
     again.dataset.focus = ''
     this.done = false
     this.render(true, [
       this.told(t.undone),
       h('div', { class: 'lignes' }, again, this.fresh(true)),
-      created.regenerable ? h('div', { class: 'panneau__barre' }, button({ label: this.texts.popup.remove, kind: 'retrait', act: () => this.confirmDiscard(created) })) : null,
+      !spent ? h('div', { class: 'panneau__barre' }, button({ label: this.texts.popup.remove, kind: 'retrait', act: () => this.confirmDiscard(created) })) : null,
     ])
   }
 

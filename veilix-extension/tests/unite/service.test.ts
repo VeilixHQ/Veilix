@@ -63,6 +63,11 @@ async function send(url: string, init: RequestInit): Promise<Response> {
 const service = (secret = false) => new Service(new Store(disk, memory), { ended: () => { ended++ }, leaked: () => { leaked++ }, changed: () => undefined }, send, () => now, secret)
 const count = (call: string) => calls.filter(item => item === call).length
 
+async function freed(s: Service): Promise<void> {
+  for (let tries = 0; tries < 200 && await s.owing(); tries++) await new Promise(resolve => { setTimeout(resolve, 2) })
+  assert.equal(await s.owing(), false)
+}
+
 beforeEach(() => {
   disk = area()
   memory = area()
@@ -244,10 +249,12 @@ test('une connexion annulée puis confirmée sur la page est refusée et l’app
   const s = service()
   await s.offer()
   await s.withdraw()
+  await freed(s)
   assert.equal(await s.sessionState(), 'signed-out')
   assert.equal(count('DELETE /extension/session'), 1)
   calls = []
   await assert.rejects(s.confirmConnection(), { code: 'signed-out' })
+  await freed(s)
   assert.equal(await s.sessionState(), 'signed-out')
   assert.equal(count('DELETE /extension/session'), 1)
   assert.equal(count('GET /key/me'), 0)
@@ -260,6 +267,7 @@ test('annuler pendant la vérification l’emporte sur la confirmation', async (
   await s.offer()
   intercept = (method, path) => (path === '/key/me' && method === 'GET' ? s.withdraw().then(() => json({ plan: 'pro', aliases_used: 0 })) : null)
   await assert.rejects(s.confirmConnection(), { code: 'signed-out' })
+  await freed(s)
   assert.equal(disk.data.session, undefined)
   assert.equal(calls.at(-1), 'DELETE /extension/session')
 })
@@ -270,8 +278,71 @@ test('une demande de plus de 30 minutes n’est plus confirmée, et l’appareil
   await s.offer()
   now += 31 * 60_000
   await assert.rejects(s.confirmConnection(), { code: 'signed-out' })
+  await freed(s)
   assert.equal(disk.data.session, undefined)
   assert.equal(count('DELETE /extension/session'), 1)
+})
+
+test('deux confirmations qui se chevauchent ne ferment pas la connexion ouverte', async () => {
+  delete disk.data.session
+  const s = service()
+  await s.offer()
+  let answers = 0
+  intercept = (method, path) => (path === '/key/me' && method === 'GET' && answers++ < 2 ? new Promise(resolve => { setTimeout(() => resolve(json({ plan: 'pro', aliases_used: 0 })), answers * 15) }) : null)
+  await Promise.all([s.confirmConnection(), s.confirmConnection()])
+  assert.equal(await s.sessionState(), 'connected')
+  await s.confirmConnection()
+  assert.equal(await s.sessionState(), 'connected')
+  assert.equal(count('DELETE /extension/session'), 0)
+  assert.equal(ended, 0)
+})
+
+test('annuler juste après la connexion ne ferme pas la session ouverte', async () => {
+  delete disk.data.session
+  const s = service()
+  await s.offer()
+  const { set } = disk
+  let cancelled: Promise<void> | undefined
+  disk.set = async items => {
+    if ('session' in items) cancelled = s.withdraw()
+    await set(items)
+  }
+  await s.confirmConnection()
+  await cancelled
+  assert.equal(await s.owing(), false)
+  assert.equal(await s.sessionState(), 'connected')
+  assert.equal(count('DELETE /extension/session'), 0)
+})
+
+test('une libération refusée est gardée puis refaite, jusqu’à ce que le serveur réponde', async () => {
+  delete disk.data.session
+  const s = service()
+  await s.offer()
+  const { token } = disk.data.pending as { token: string }
+  intercept = method => (method === 'DELETE' ? json({ detail: 'x' }, 503) : null)
+  await s.withdraw()
+  await s.settle()
+  assert.deepEqual(disk.data.closing, [token])
+  assert.equal(await s.owing(), true)
+  await s.offer()
+  intercept = method => (method === 'DELETE' ? json({ detail: 'x' }, 429) : null)
+  await s.settle()
+  assert.deepEqual(disk.data.closing, [token])
+  intercept = () => null
+  await service().settle()
+  assert.equal(await s.owing(), false)
+  calls = []
+  await s.settle()
+  assert.deepEqual(calls, [])
+})
+
+test('un appareil que le serveur ne connaît plus n’est pas libéré sans fin', async () => {
+  delete disk.data.session
+  const s = service()
+  await s.offer()
+  intercept = method => (method === 'DELETE' ? json({ detail: 'x' }, 401) : null)
+  await s.withdraw()
+  await freed(s)
 })
 
 test('après une annulation, une nouvelle demande utilise un autre jeton', async () => {

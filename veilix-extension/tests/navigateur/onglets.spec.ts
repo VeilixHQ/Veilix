@@ -678,6 +678,23 @@ test('grand format : une adresse copiée à la main n’est plus remplaçable', 
   expect(await view.evaluate(() => navigator.clipboard.readText())).toBe(api.aliases[0]!.alias_email)
 })
 
+test('grand format : une adresse glissée ailleurs n’est plus remplaçable', async ({ api, connect, context, extensionId }) => {
+  await connect()
+  const view = await context.newPage()
+  await view.goto(`chrome-extension://${extensionId}/options.html#generate`)
+  await view.getByRole('button', { name: 'Créer un alias', exact: true }).click()
+  await expect(view.getByRole('button', { name: 'Remplacer par une autre' })).toBeVisible()
+  const address = view.locator('.bande__adresse')
+  await address.click({ clickCount: 3 })
+  const box = (await address.boundingBox())!
+  await view.mouse.move(box.x + 20, box.y + box.height / 2)
+  await view.mouse.down()
+  await view.mouse.move(box.x + 60, box.y + 60, { steps: 8 })
+  await view.mouse.up()
+  await expect(view.getByRole('button', { name: 'Remplacer par une autre' })).toHaveCount(0)
+  expect(api.aliases).toHaveLength(1)
+})
+
 test('copier autre chose laisse le remplacement possible', async ({ connect, context, extensionId }) => {
   await connect()
   const view = await context.newPage()
@@ -687,6 +704,31 @@ test('copier autre chose laisse le remplacement possible', async ({ connect, con
   await view.evaluate(() => getSelection()!.selectAllChildren(document.querySelector('.remplacer p')!))
   await view.keyboard.press('Control+c')
   await expect(view.getByRole('button', { name: 'Remplacer par une autre' })).toBeVisible()
+})
+
+test('fenêtre : une adresse copiée puis insérée ne se remplace plus dans la page', async ({ api, connect, context, visit, popup, worker }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await connect()
+  await worker.evaluate(() => chrome.storage.local.set({ settings: { lang: 'fr', insert: 'ask' } }))
+  const page = await visit()
+  for (const copied of [false, true]) {
+    await page.locator('#email').fill('')
+    api.aliases = []
+    const view = await popup(page)
+    await view.getByRole('button', { name: 'Créer un alias', exact: true }).click()
+    const result = view.locator('[data-resultat]')
+    await expect(result.getByRole('button', { name: 'Remplacer par une autre' })).toBeVisible()
+    if (copied) {
+      await result.getByRole('button', { name: /^Copier/ }).click()
+      await expect(result.getByRole('button', { name: 'Remplacer par une autre' })).toHaveCount(0)
+    }
+    const closed = view.waitForEvent('close')
+    await result.getByRole('button', { name: 'Insérer dans la page' }).click()
+    await closed
+    await expect(panel(page)).toContainText('inséré')
+    await expect(panel(page).getByRole('button', { name: /^Remplacer/ })).toHaveCount(copied ? 0 : 1)
+    await panel(page).getByRole('button', { name: 'Fermer' }).click()
+  }
 })
 
 test('navigation privée : le formulaire commencé ne passe pas dans la fenêtre normale', async ({ connect, visit, popup, worker }) => {
@@ -724,6 +766,27 @@ test('une connexion commencée s’annule', async ({ visit, popup, worker }) => 
   await expect(view.getByRole('heading', { name: 'Terminez la connexion' })).toBeVisible()
   await view.getByRole('button', { name: 'Ne pas connecter' }).click()
   await expect(view.getByRole('button', { name: 'Connecter l’extension' })).toBeVisible()
+})
+
+test('un appareil refusé pendant une panne est libéré plus tard, sans action', async ({ api, visit, popup, worker }) => {
+  const token = `vlx_${'B'.repeat(43)}`
+  api.faults.push({ method: 'DELETE', path: /^\/extension\/session$/, kind: 'offline', times: 1 })
+  const page = await visit()
+  api.hashes.add(await worker.evaluate(async token => {
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token))
+    const hash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('')
+    await chrome.storage.local.set({ pending: { token, hash, createdAt: Date.now() } })
+    return hash
+  }, token))
+  const view = await popup(page)
+  await view.getByRole('button', { name: 'Ne pas connecter' }).click()
+  await expect(view.getByRole('button', { name: 'Connecter l’extension' })).toBeVisible()
+  await expect.poll(() => worker.evaluate(() => chrome.alarms.get('liberation').then(Boolean))).toBe(true)
+  expect(api.hashes.size).toBe(1)
+  await worker.evaluate(() => chrome.alarms.create('liberation', { when: Date.now() + 200 }))
+  await expect.poll(() => api.hashes.size).toBe(0)
+  await expect.poll(() => worker.evaluate(() => chrome.alarms.get('liberation').then(Boolean))).toBe(false)
+  expect(await worker.evaluate(() => chrome.storage.local.get('closing'))).toEqual({})
 })
 
 test('insérer depuis la fenêtre se confirme dans la page et rend l’ancienne valeur', async ({ api, connect, visit, popup }) => {
