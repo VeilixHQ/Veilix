@@ -54,7 +54,7 @@ def overview(admin: Key = Depends(require_admin), db: Session = Depends(get_db))
         "stage": launch_service.stage(now),
         "waitlist": launch_service.count(db),
         "notify_enabled": config.LAUNCH_NOTIFY_ENABLED,
-        "billing_ready": billing_service.configured(),
+        "billing_ready": billing_service.sales_open(),
         "signup_open": launch_service.signup_open(now),
     }
     open_keys = (

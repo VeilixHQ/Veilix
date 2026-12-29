@@ -8,7 +8,7 @@ import time
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlencode
 
@@ -50,6 +50,11 @@ MAILBOX_MARK = "veilix_boite"
 PACK_UNTIL_MARK = "veilix_pack_until"
 SUSPENSION_MARK = "veilix_suspension"
 RELATED_CUSTOMERS_MAX = 20
+PAGE_SIZE = 100
+SEARCH_PAGES = 10
+TIMESTAMP_LENGTH = 12
+REMIND_UNTIL = timedelta(days=32)
+RECENT_WITHDRAWAL_SECONDS = 3600
 CONTRACT_NOTICE = "contract"
 CANCELLATION_NOTICE = "cancellation"
 RENEWAL_NOTICE = "renewal"
@@ -61,11 +66,11 @@ FINAL_REFUND_REFUSALS = ("charge_disputed", "charge_already_refunded")
 LOCK_WAIT_MS = 10000
 ALERT_WINDOW_SECONDS = 24 * 3600
 OFFERS = (("pro-mensuel", "pro", "monthly"), ("pro-annuel", "pro", "yearly"), ("pack", "pack", "yearly"))
+YEARLY_OFFERS = tuple(identifier for identifier, _, interval in OFFERS if interval == "yearly")
 STRIPE_INTERVALS = {"monthly": "month", "yearly": "year"}
 PRICE_CACHE_SECONDS = 600
 EXPIRY_WORKERS = 4
 PREPARED_SECONDS = 600
-CHECKOUT_LOCKS = 64
 CHECKOUT_WAIT_SECONDS = 10
 CHECKOUT_QUEUE = 4
 SESSION_ID = re.compile(r"^cs_[A-Za-z0-9_]{1,250}$")
@@ -109,6 +114,12 @@ def configured() -> bool:
         config.STRIPE_PRICE_PACK_YEARLY,
         config.STRIPE_PUBLISHABLE_KEY,
     ))
+
+
+def sales_open() -> bool:
+    from app.services.contract_service import seller
+
+    return configured() and (config.APP_ENV != "production" or seller() is not None)
 
 
 def _prices() -> dict[tuple[str, str], str]:
@@ -219,7 +230,7 @@ def has_access(key: Key, now: datetime | None = None) -> bool:
 
 
 def payment_due(now: datetime) -> bool:
-    return configured() and config.LAUNCH_AT is not None and now >= config.LAUNCH_AT
+    return sales_open() and config.LAUNCH_AT is not None and now >= config.LAUNCH_AT
 
 
 def _is_admin(key: Key) -> bool:
@@ -260,8 +271,18 @@ def _customer(db: Session, key: Key) -> str:
     return key.stripe_customer_id
 
 
+def _subscribed_before(db: Session, key: Key) -> bool:
+    if not key.stripe_subscription_id:
+        return False
+    if key.subscription_status not in NEVER_PAID_STATUSES or not key.stripe_customer_id:
+        return True
+    customer = key.stripe_customer_id
+    db.commit()
+    return any(item.get("status") not in NEVER_PAID_STATUSES for item in _list("subscriptions", customer=customer, status="all"))
+
+
 def _trial(db: Session, key: Key, plan: str, now: datetime) -> dict:
-    if key.stripe_subscription_id:
+    if _subscribed_before(db, key):
         return {}
     if is_beta_tester(db, key) and config.BETA_TESTER_FREE_DAYS > 0:
         start = max(now, config.LAUNCH_AT) if config.LAUNCH_AT else now
@@ -273,8 +294,18 @@ def _trial(db: Session, key: Key, plan: str, now: datetime) -> dict:
 
 
 _PREPARED: dict[int, tuple[float, tuple, str]] = {}
-_CHECKOUT_LOCKS = tuple(threading.Lock() for _ in range(CHECKOUT_LOCKS))
-_CHECKOUT_QUEUES = tuple(threading.BoundedSemaphore(CHECKOUT_QUEUE) for _ in range(CHECKOUT_LOCKS))
+
+
+@dataclass
+class Turn:
+    lock: threading.Lock = field(default_factory=threading.Lock)
+    waiting: int = 0
+
+
+_TURNS: dict[int, Turn] = {}
+_TURNS_GUARD = threading.Lock()
+WITHDRAWAL_TURN = threading.Lock()
+_RECENT_WITHDRAWALS: dict[str, tuple[float, str]] = {}
 
 
 def forget_prepared(key_id: int) -> None:
@@ -297,25 +328,41 @@ def _remember(key_id: int, signature: tuple, secret: str) -> None:
 
 
 @contextmanager
+def _held(lock: threading.Lock) -> Iterator[None]:
+    if not lock.acquire(timeout=CHECKOUT_WAIT_SECONDS):
+        raise HTTPException(status_code=502, detail=UNAVAILABLE)
+    try:
+        yield
+    finally:
+        lock.release()
+
+
+@contextmanager
+def _turn(key_id: int) -> Iterator[None]:
+    with _TURNS_GUARD:
+        turn = _TURNS.setdefault(key_id, Turn())
+        if turn.waiting >= CHECKOUT_QUEUE:
+            raise HTTPException(status_code=429, detail=BUSY)
+        turn.waiting += 1
+    try:
+        with _held(turn.lock):
+            yield
+    finally:
+        with _TURNS_GUARD:
+            turn.waiting -= 1
+            if not turn.waiting and _TURNS.get(key_id) is turn:
+                del _TURNS[key_id]
+
+
+@contextmanager
 def exclusive(db: Session, key: Key) -> Iterator[Key]:
     key_id = key.id
-    slot = key_id % CHECKOUT_LOCKS
-    lock, queue = _CHECKOUT_LOCKS[slot], _CHECKOUT_QUEUES[slot]
     db.commit()
-    if not queue.acquire(blocking=False):
-        raise HTTPException(status_code=429, detail=BUSY)
-    try:
-        if not lock.acquire(timeout=CHECKOUT_WAIT_SECONDS):
-            raise HTTPException(status_code=502, detail=UNAVAILABLE)
-        try:
-            current = db.get(Key, key_id, populate_existing=True)
-            if current is None:
-                raise HTTPException(status_code=401, detail="Clé inconnue")
-            yield current
-        finally:
-            lock.release()
-    finally:
-        queue.release()
+    with _turn(key_id):
+        current = db.get(Key, key_id, populate_existing=True)
+        if current is None:
+            raise HTTPException(status_code=401, detail="Clé inconnue")
+        yield current
 
 
 def checkout_session(
@@ -333,7 +380,7 @@ def checkout_session(
 
 
 def _checkout_session(db: Session, key: Key, plan: str, interval: str, now: datetime, lang: str, renew: bool, before_creation: Callable[[], None] | None) -> dict[str, str]:
-    if not configured():
+    if not sales_open():
         raise HTTPException(status_code=503, detail=CLOSED)
     if key.status == "suspended":
         raise HTTPException(status_code=403, detail="Clé suspendue")
@@ -413,8 +460,26 @@ def portal_url(key: Key, cancel: bool = False) -> str:
 
 
 def _list(path: str, missing_ok: bool = False, **filters: str) -> list[dict]:
-    listing = _request("GET", f"{path}?{urlencode({**filters, 'limit': '100'})}", missing_ok=missing_ok) or {}
+    listing = _request("GET", f"{path}?{urlencode({**filters, 'limit': str(PAGE_SIZE)})}", missing_ok=missing_ok) or {}
+    return _items(listing)
+
+
+def _items(listing: dict) -> list[dict]:
     return [item for item in listing.get("data") or [] if isinstance(item, dict) and item.get("id")]
+
+
+def _search(path: str, query: str, **filters: str) -> list[dict]:
+    found: list[dict] = []
+    page: dict[str, str] = {}
+    for _ in range(SEARCH_PAGES):
+        listing = _request("GET", f"{path}?{urlencode({'query': query, **filters, **page, 'limit': str(PAGE_SIZE)})}") or {}
+        found += _items(listing)
+        if not listing.get("has_more") or not listing.get("next_page"):
+            break
+        page = {"page": listing["next_page"]}
+    else:
+        logger.error("Recherche Stripe interrompue après %d pages.", SEARCH_PAGES)
+    return found
 
 
 def open_sessions(customer: str) -> list[dict]:
@@ -547,7 +612,7 @@ def payment_under_way(key: Key) -> bool:
         return False
     if open_sessions(key.stripe_customer_id):
         return True
-    listed = _list("subscriptions", customer=key.stripe_customer_id, status="all")
+    listed = _list("subscriptions", missing_ok=True, customer=key.stripe_customer_id, status="all")
     return any(item.get("status") not in ENDED_STATUSES + NEVER_PAID_STATUSES for item in listed)
 
 
@@ -574,7 +639,7 @@ def erase_customer(key: Key) -> None:
     if not key.stripe_customer_id or not config.STRIPE_SECRET_KEY:
         return
     customer = key.stripe_customer_id
-    if any(int(invoice.get("amount_paid") or 0) > 0 for invoice in _list("invoices", customer=customer, status="paid")):
+    if any(int(invoice.get("amount_paid") or 0) > 0 for invoice in _list("invoices", missing_ok=True, customer=customer, status="paid")):
         _detach_cards(customer)
         return
     _request("DELETE", f"customers/{customer}", missing_ok=True)
@@ -584,9 +649,17 @@ def _quoted(value: str) -> str:
     return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
-def customers_by_email(address: str) -> list[str]:
-    found = _list("customers/search", query=f"email:{_quoted(address)}")
-    return [item["id"] for item in found if str(item.get("email") or "").lower() == address.lower()]
+def customers_by_email(address: str, **filters: str) -> list[dict]:
+    found = _search("customers/search", f"email:{_quoted(address)}", **filters)
+    return [item for item in found if str(item.get("email") or "").lower() == address.lower()]
+
+
+def running_subscriptions(address: str) -> list[dict]:
+    running = []
+    for customer in customers_by_email(address, **{"expand[]": "data.subscriptions"}):
+        listed = customer.get("subscriptions") or {}
+        running += _list("subscriptions", missing_ok=True, customer=customer["id"], status="all") if listed.get("has_more") else _items(listed)
+    return [item for item in running if item.get("status") not in ENDED_STATUSES + NEVER_PAID_STATUSES]
 
 
 def customer_email(customer: str | None) -> str:
@@ -598,32 +671,39 @@ def _mailbox_mark(address: str) -> str:
     return hash_email(f"retractation:{mailbox(address)}")
 
 
-def _related_customers(customer: str, address: str) -> set[str]:
+def _customers_by_card(customer: str) -> set[str]:
     charges = _list("charges", customer=customer)
     cards = {((charge.get("payment_method_details") or {}).get("card") or {}).get("fingerprint") for charge in charges} - {None}
     found = {customer}
-    if address:
-        found.update(customers_by_email(address))
     for card in cards:
-        found.update(_identifier(charge.get("customer")) for charge in _list("charges/search", query=f"payment_method_details.card.fingerprint:{_quoted(card)}"))
+        found.update(_identifier(charge.get("customer")) for charge in _search("charges/search", f"payment_method_details.card.fingerprint:{_quoted(card)}"))
     return found - {None}
 
 
 def _marked(name: str, value: str, condition: str = "") -> list[dict]:
-    found = _list("subscriptions/search", query=f'metadata["{name}"]:{_quoted(value)}{condition}')
+    found = _search("subscriptions/search", f'metadata["{name}"]:{_quoted(value)}{condition}')
     return [item for item in found if (item.get("metadata") or {}).get(name) == value]
+
+
+def _box_used(box: str, subscription_id: str) -> bool:
+    moment, recent = _RECENT_WITHDRAWALS.get(box, (0.0, subscription_id))
+    if recent != subscription_id and time.monotonic() - moment < RECENT_WITHDRAWAL_SECONDS:
+        return True
+    return any(item["id"] != subscription_id for item in _marked(MAILBOX_MARK, box))
 
 
 def withdrawn_before(customer: str | None, subscription_id: str) -> bool:
     if not customer:
         return False
     address = customer_email(customer)
-    if address and any(item["id"] != subscription_id for item in _marked(MAILBOX_MARK, _mailbox_mark(address))):
+    if address and _box_used(_mailbox_mark(address), subscription_id):
         return True
-    related = _related_customers(customer, address)
+    related = _customers_by_card(customer)
     if len(related) > RELATED_CUSTOMERS_MAX:
         return True
-    listed = (item for known in sorted(related) for item in _list("subscriptions", customer=known, status="all"))
+    if address:
+        related.update(item["id"] for item in customers_by_email(address)[:RELATED_CUSTOMERS_MAX])
+    listed = (item for known in sorted(related) for item in _list("subscriptions", missing_ok=True, customer=known, status="all"))
     return any(item["id"] != subscription_id and (item.get("metadata") or {}).get(WITHDRAWAL_MARK) for item in listed)
 
 
@@ -633,14 +713,32 @@ def mark_withdrawn(subscription_id: str, customer: str | None, value: str = "1")
     except HTTPException:
         logger.error("Rétractation notée sans l'adresse du client.")
         address = ""
-    box = {f"metadata[{MAILBOX_MARK}]": _mailbox_mark(address)} if address else {}
-    _request("POST", f"subscriptions/{subscription_id}", {f"metadata[{WITHDRAWAL_MARK}]": value, **box})
+    box = _mailbox_mark(address) if address else None
+    _request("POST", f"subscriptions/{subscription_id}", {f"metadata[{WITHDRAWAL_MARK}]": value, **({f"metadata[{MAILBOX_MARK}]": box} if box else {})})
+    if box:
+        _remember_withdrawal(box, subscription_id)
+
+
+def _remember_withdrawal(box: str, subscription_id: str) -> None:
+    moment = time.monotonic()
+    for known, (noted, _) in list(_RECENT_WITHDRAWALS.items()):
+        if moment - noted >= RECENT_WITHDRAWAL_SECONDS:
+            _RECENT_WITHDRAWALS.pop(known, None)
+    _RECENT_WITHDRAWALS[box] = (moment, subscription_id)
+
+
+def claim_withdrawal(customer: str | None, subscription_id: str) -> bool:
+    with _held(WITHDRAWAL_TURN):
+        if withdrawn_before(customer, subscription_id):
+            return False
+        mark_withdrawn(subscription_id, customer)
+        return True
 
 
 def cancel_subscription(key: Key) -> None:
     subscriptions = [key.stripe_subscription_id] if key.stripe_subscription_id else []
     if key.stripe_customer_id and config.STRIPE_SECRET_KEY:
-        listed = _list("subscriptions", customer=key.stripe_customer_id, status="all")
+        listed = _list("subscriptions", missing_ok=True, customer=key.stripe_customer_id, status="all")
         subscriptions += [item["id"] for item in listed if item.get("status") not in ENDED_STATUSES]
     for subscription_id in dict.fromkeys(subscriptions):
         _cancel(subscription_id)
@@ -657,7 +755,7 @@ def verify_event(payload: bytes, header: str | None, now: float | None = None) -
             timestamp = value
         elif name == "v1":
             signatures.append(value)
-    if not timestamp or not (timestamp.isascii() and timestamp.isdigit()) or not signatures:
+    if not timestamp or len(timestamp) > TIMESTAMP_LENGTH or not (timestamp.isascii() and timestamp.isdigit()) or not signatures:
         raise HTTPException(status_code=400, detail="Signature invalide")
     if abs((now if now is not None else time.time()) - int(timestamp)) > SIGNATURE_TOLERANCE_SECONDS:
         raise HTTPException(status_code=400, detail="Signature expirée")
@@ -953,8 +1051,11 @@ def note_resumed(db: Session, key_id: int, subscription_id: str) -> None:
 def settle_resumed(db: Session, subscription_id: str) -> None:
     for key in locked_keys(db, Key.stripe_subscription_id == subscription_id):
         pending = db.query(BillingNotice).filter(BillingNotice.key_id == key.id, BillingNotice.kind == CANCELLATION_NOTICE, BillingNotice.reference.startswith(f"{subscription_id}:", autoescape=True))
-        if pending.delete(synchronize_session=False):
+        current = subscription(subscription_id) if pending.first() else None
+        if current and current.get("status") not in ENDED_STATUSES and not ends_at(current):
+            pending.delete(synchronize_session=False)
             note_resumed(db, key.id, subscription_id)
+            remind_resumed(db, key.id, current)
         db.commit()
 
 
@@ -966,12 +1067,31 @@ def changed_since(db: Session, subscription_id: str, moment: datetime) -> bool:
     return db.query(BillingNotice.id).filter(known, BillingNotice.created_at > moment).first() is not None
 
 
+def renewal_reference(subscription_id: str, period_end: datetime) -> str:
+    return f"{subscription_id}:{period_end:%Y-%m-%d}"
+
+
+def reminded(db: Session, key_id: int, kind: str, reference: str) -> bool:
+    known = BillingNotice.reference.startswith(reference, autoescape=True)
+    return db.query(BillingNotice.id).filter(BillingNotice.key_id == key_id, BillingNotice.kind == kind, known).first() is not None
+
+
+def remind_resumed(db: Session, key_id: int, subscription: dict) -> None:
+    end = _period_end(subscription)
+    if billed_offer_of(subscription) not in YEARLY_OFFERS or subscription.get("status") != "active" or ends_at(subscription) or end is None or end > _now() + REMIND_UNTIL:
+        return
+    reference = renewal_reference(subscription["id"], end)
+    if not reminded(db, key_id, RENEWAL_NOTICE, reference):
+        db.add(BillingNotice(key_id=key_id, kind=RENEWAL_NOTICE, reference=reference, created_at=_now()))
+
+
 def _note_cancellation(db: Session, key: Key, subscription: dict) -> None:
     cancellations = db.query(BillingNotice).filter_by(key_id=key.id, kind=CANCELLATION_NOTICE)
     reference = cancellation_reference(subscription)
     if reference is None:
         if cancellations.delete(synchronize_session=False):
             note_resumed(db, key.id, subscription["id"])
+            remind_resumed(db, key.id, subscription)
     elif cancellations.filter_by(reference=reference).first() is None:
         db.add(BillingNotice(key_id=key.id, kind=CANCELLATION_NOTICE, reference=reference, created_at=_now()))
 
@@ -981,6 +1101,7 @@ def _forget_outdated_reminder(db: Session, key: Key, subscription: dict) -> None
     for reminder in db.query(BillingNotice).filter(BillingNotice.key_id == key.id, BillingNotice.kind == RENEWAL_NOTICE, BillingNotice.sent_at.isnot(None)):
         if reminder.reference.rpartition(":")[2] != billed:
             db.delete(reminder)
+    db.flush()
 
 
 def apply_subscription(db: Session, key: Key, subscription: dict) -> None:
@@ -1002,8 +1123,8 @@ def apply_subscription(db: Session, key: Key, subscription: dict) -> None:
         if key.status == "pending_payment":
             key.status = "active"
         _note_contract(db, key, subscription)
-        _note_cancellation(db, key, subscription)
         _forget_outdated_reminder(db, key, subscription)
+        _note_cancellation(db, key, subscription)
     else:
         if status in SEAT_RELEASE_STATUSES or has_access(key):
             pack_service.release(db, key)
@@ -1126,7 +1247,7 @@ def handle_event(db: Session, event: dict) -> str:
 
 
 def require_payment_after_launch(db: Session, now: datetime) -> int:
-    if not configured() or not config.LAUNCH_AT or now < config.LAUNCH_AT:
+    if not payment_due(now):
         return 0
     from app.services.beta_service import _with_contact
 

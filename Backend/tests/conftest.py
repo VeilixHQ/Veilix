@@ -280,4 +280,5 @@ def stripe(monkeypatch):
     monkeypatch.setattr(billing_service._CLIENT, "request", faux.request)
     monkeypatch.setattr(billing_service, "_PRICE_CACHE", {})
     monkeypatch.setattr(billing_service, "_PREPARED", {}, raising=False)
+    monkeypatch.setattr(billing_service, "_RECENT_WITHDRAWALS", {})
     return faux

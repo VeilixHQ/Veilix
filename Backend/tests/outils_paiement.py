@@ -3,6 +3,7 @@ import hmac
 import json
 import re
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from urllib.parse import parse_qs
 
@@ -30,6 +31,8 @@ class FauxStripe:
     clients: int = 0
     cles_clients: list[str] = field(default_factory=list)
     clients_supprimes: set[str] = field(default_factory=set)
+    clients_inconnus: set[str] = field(default_factory=set)
+    evenements: list[dict] = field(default_factory=list)
     cartes: dict[str, str] = field(default_factory=dict)
     pannes: set[str] = field(default_factory=set)
     refus: set[str] = field(default_factory=set)
@@ -61,10 +64,17 @@ class FauxStripe:
         code = next((code for debut, code in self.codes.items() if f"{method} {chemin}?{requete}".startswith(debut)), None)
         if code:
             return httpx.Response(code, json={"error": {"code": "erreur_simulee"}})
+        inconnu = chemin.split("/")[1] if chemin.startswith("customers/") else filtres.get("customer")
+        if inconnu in self.clients_inconnus:
+            return httpx.Response(400, json={"error": {"code": "resource_missing"}})
+        if chemin == "events":
+            trouves = [e for e in self.evenements if e["type"] == filtres["type"] and e["created"] >= int(filtres.get("created[gte]", 0))]
+            return httpx.Response(200, json={"object": "list", "data": trouves, "has_more": False})
         if chemin == "customers/search":
-            return self._recherche(requete, "email", self.adresses, lambda client: {"id": client, "email": self.adresses[client]})
+            complet = filtres.get("expand[]") == "data.subscriptions"
+            return self._recherche(filtres, "email", self.adresses, lambda client: self._fiche(client, complet))
         if chemin == "charges/search":
-            return self._recherche(requete, "payment_method_details.card.fingerprint", self.empreintes, self._paiement)
+            return self._recherche(filtres, "payment_method_details.card.fingerprint", self.empreintes, self._paiement)
         if chemin == "charges":
             client = filtres.get("customer")
             return httpx.Response(200, json={"object": "list", "data": [self._paiement(client)] if client in self.empreintes else [], "has_more": False})
@@ -165,8 +175,8 @@ class FauxStripe:
             return httpx.Response(200, json=remboursement)
         if chemin == "subscriptions/search":
             nom, valeur, exclu = re.fullmatch(r'metadata\["([^"]+)"\]:"([^"]+)"(?: AND -status:"([a-z]+)")?', filtres["query"]).groups()
-            trouves = [self.presenter_abonnement(a) for a in self.abonnements.values() if a["metadata"].get(nom) == valeur and a["status"] != exclu][:100]
-            return httpx.Response(200, json={"object": "search_result", "data": trouves, "has_more": False})
+            trouves = [self.presenter_abonnement(a) for a in self.abonnements.values() if a["metadata"].get(nom) == valeur and a["status"] != exclu]
+            return self._page(filtres, trouves)
         if chemin == "subscriptions":
             trouves = [a for a in self.abonnements.values() if a["customer"] == filtres.get("customer")]
             return httpx.Response(200, json={"object": "list", "data": trouves, "has_more": False})
@@ -185,10 +195,22 @@ class FauxStripe:
     def _paiement(self, client):
         return {"id": f"ch_{client}", "customer": client, "payment_method_details": {"card": {"fingerprint": self.empreintes[client]}}}
 
-    def _recherche(self, requete, champ, valeurs, presenter):
-        demande = parse_qs(requete)["query"][0]
+    def _fiche(self, client, complet):
+        fiche = {"id": client, "email": self.adresses[client]}
+        if complet:
+            siens = [self.presenter_abonnement(a) for a in self.abonnements.values() if a["customer"] == client and a["status"] not in ("canceled", "incomplete_expired")]
+            fiche["subscriptions"] = {"object": "list", "data": siens, "has_more": False}
+        return fiche
+
+    def _page(self, filtres, trouves):
+        debut, taille = int(filtres.get("page", 0)), int(filtres["limit"])
+        suite = debut + taille < len(trouves)
+        return httpx.Response(200, json={"object": "search_result", "data": trouves[debut:debut + taille], "has_more": suite, "next_page": str(debut + taille) if suite else None})
+
+    def _recherche(self, filtres, champ, valeurs, presenter):
+        demande = filtres["query"]
         trouves = [presenter(client) for client, valeur in valeurs.items() if demande.lower() == f'{champ}:"{valeur}"'.lower()]
-        return httpx.Response(200, json={"object": "search_result", "data": trouves, "has_more": False})
+        return self._page(filtres, trouves)
 
     def presenter_abonnement(self, abonnement):
         articles = [{**article, "price": {**self.prix.get(article["price"]["id"], {}), **article["price"]}} for article in abonnement["items"]["data"]]
@@ -356,3 +378,16 @@ def rendre_admin(db, cle):
 
     db.query(Key).filter(Key.key_id == stored_key_id(cle)).update({Key.is_admin: True})
     db.commit()
+
+
+@contextmanager
+def place_prise(identifiant):
+    from app.services import billing_service
+
+    with billing_service._TURNS_GUARD:
+        verrou = billing_service._TURNS.setdefault(identifiant, billing_service.Turn()).lock
+    try:
+        with verrou:
+            yield
+    finally:
+        billing_service._TURNS.pop(identifiant, None)

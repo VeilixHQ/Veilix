@@ -207,13 +207,17 @@ def test_un_contrat_fini_ou_jamais_paye_ne_figure_pas_dans_le_message(client, st
 
 
 def test_un_resultat_de_recherche_approchant_ne_recoit_rien(client, stripe, emails, abonne, monkeypatch):
-    lister = billing_service._list
+    chercher, vus = billing_service._search, []
 
     def approchant(chemin, *args, **filtres):
-        return [{"id": abonne[2], "email": "un.paiement@example.com"}] if chemin == "customers/search" else lister(chemin, *args, **filtres)
+        if chemin != "customers/search":
+            return chercher(chemin, *args, **filtres)
+        vus.append(chemin)
+        return [{"id": abonne[2], "email": "un.paiement@example.com", "subscriptions": {"data": list(stripe.abonnements.values()), "has_more": False}}]
 
-    monkeypatch.setattr(billing_service, "_list", approchant)
+    monkeypatch.setattr(billing_service, "_search", approchant)
     demander(client)
+    assert vus
     assert "#t=" not in "".join(e["text"] for e in emails)
 
 

@@ -350,7 +350,7 @@ def test_les_derniers_jours_du_rappel_restent_limites(client, db, stripe, emails
         changer_statut(client, stripe, "sub_1", identifiant, client_stripe, "active")
         contract_service.note_renewals(db, proche)
         contract_service.send_notices(db, proche)
-    assert len(emails) == contract_service.URGENT_NOTICES
+    assert len(emails) == contract_service.DAILY_NOTICES * contract_service.URGENT_FACTOR
 
 
 @pytest.mark.parametrize("jours, envoye", [(60, False), (34, False), (32, True)])

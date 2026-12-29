@@ -108,7 +108,7 @@ def test_code_expire_libere_la_place_pour_le_suivant(client, beta, emails, db):
     rapport = beta_service.tick(db, plus_tard)
     assert rapport["expired"] == 2
     assert "a expiré" in envoyes_a(emails, "a@example.com")[-1]["text"]
-    assert f"/beta?invitation={INVITATION}" in envoyes_a(emails, "a@example.com")[-1]["text"]
+    assert f"/beta#invitation={INVITATION}" in envoyes_a(emails, "a@example.com")[-1]["text"]
     assert "VEILIX-PRIV-" in envoyes_a(emails, "c@example.com")[-1]["text"]
 
 
@@ -236,7 +236,7 @@ def test_administration_reservee_aux_admins(client, beta, emails, db):
 
     vue = client.get("/admin/beta", headers=entetes(admin)).json()
     assert vue["phases"]["private"]["seats_taken"] == 1
-    assert vue["phases"]["private"]["invite_url"].endswith(f"/beta?invitation={INVITATION}")
+    assert vue["phases"]["private"]["invite_url"].endswith(f"/beta#invitation={INVITATION}")
     assert list(vue["phases"]) == ["private"]
     assert vue["launch"] == {"at": None, "opens_at": None, "stage": "closed", "waitlist": 0, "notify_enabled": True, "billing_ready": False, "signup_open": False}
     assert vue["public_beta"]["signups"] == 0 and vue["public_beta"]["open"] is False

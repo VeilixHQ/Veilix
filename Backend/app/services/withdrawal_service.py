@@ -1,4 +1,5 @@
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 
@@ -201,11 +202,10 @@ def _refund(invoice: dict, due: int, progress: Progress) -> None:
 
 def _refund_all(contract: Contract, customer: str | None, dues: list[tuple[dict, int]], progress: Progress) -> None:
     try:
-        if billing_service.withdrawn_before(customer, contract.subscription_id):
+        if not billing_service.claim_withdrawal(customer, contract.subscription_id):
             progress.repeated = True
             progress.failed = [invoice["id"] for invoice, due in dues if _payment(invoice, due).remaining]
             return
-        billing_service.mark_withdrawn(contract.subscription_id, customer)
     except HTTPException:
         progress.failed = [invoice["id"] for invoice, _ in dues]
         return
@@ -295,12 +295,26 @@ def withdraw(db: Session, key: Key, name: str, email: str) -> dict:
     return _result("received", declaration, _acknowledge(declaration, None, "eur"))
 
 
-def request_without_key(name: str, email: str, payment_email: str, offer: str, subscribed_on: date, acknowledge: bool = True) -> dict:
+def _acknowledge_payer(declaration: Declaration) -> None:
+    try:
+        known = bool(billing_service.customers_by_email(declaration.email))
+    except HTTPException:
+        known = False
+    if known:
+        _acknowledge(declaration, None, "eur")
+
+
+def request_without_key(name: str, email: str, payment_email: str, offer: str, subscribed_on: date, later: Callable | None = None) -> dict:
     _require_open()
     declaration = Declaration(name=name, email=email, submitted_at=billing_service._now(), offer=offer, subscribed_on=subscribed_on)
     reference = f"E-mail utilisé pour le paiement : {payment_email}\n    Demande envoyée sans clé : identité non vérifiée"
-    if not acknowledge:
+    same_address = email.lower() == payment_email.lower()
+    if later and same_address:
+        reference += "\n    Accusé de réception envoyé automatiquement si un client Stripe porte cette adresse : sinon, à envoyer au client"
+    elif later:
         reference += "\n    Accusé de réception non envoyé : à envoyer au client"
     if not _alert_support(declaration, reference):
         raise HTTPException(status_code=502, detail=NOT_SENT)
-    return _result("received", declaration, acknowledge and _acknowledge(declaration, None, "eur"))
+    if later and same_address:
+        later(_acknowledge_payer, declaration)
+    return _result("received", declaration, not later and _acknowledge(declaration, None, "eur"))
