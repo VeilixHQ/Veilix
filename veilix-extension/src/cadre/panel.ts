@@ -341,6 +341,7 @@ export class Panel {
     ].filter(link => link !== null)
     this.render(true, [
       notice ? h('p', { class: 'avis avis--attention panneau__avis', role: 'alert' }, icon('warn'), h('span', { text: notice })) : null,
+      !notice && state.exposed && shown.length ? h('p', { class: 'avis avis--attention panneau__avis' }, icon('warn'), h('span', { text: p.exposed })) : null,
       h('div', { class: 'lignes' }, ...lines),
       h('div', { class: 'panneau__barre' },
         h('span', { class: 'panneau__signe', title: 'Veilix' }, mark()),
@@ -433,6 +434,7 @@ export class Panel {
   private async actDirectly(): Promise<void> {
     const active = this.state?.matches.filter(alias => alias.status === 'active') ?? []
     const existing = active.find(alias => !needsCheck(alias))
+    if (existing && this.state?.exposed) return this.showList()
     if (existing && this.state?.prefer === 'existing') return this.useExisting(existing)
     if (active.length > 0 && !existing || this.signing) return this.showList()
     return this.create(this.state?.prefer === 'new')
@@ -531,7 +533,7 @@ export class Panel {
   private async fill(created: Created, success: string): Promise<void> {
     const { field, turn } = this
     if (field === null) return
-    const foreign = created.alias.sites.length > 0 && !created.regenerable && !(this.state?.matches.some(alias => alias.id === created.alias.id) ?? false)
+    const foreign = !created.regenerable && !(this.state?.matches.some(alias => alias.id === created.alias.id) ?? false)
     const inserted = await this.page.insert(field, created.alias.address, { foreign })
     if (turn !== this.turn) return this.conclude(created, inserted, success)
     if (inserted.placed === 'covered' && !created.regenerable) return this.showError('covered', () => { void this.fill(created, success) })

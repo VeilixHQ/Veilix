@@ -765,7 +765,7 @@ class Window implements App {
   private async begin(): Promise<void> {
     if (!await this.load()) return this.stuck()
     chrome.storage.onChanged.addListener((changes, area) => {
-      if (area === 'local' && ('session' in changes || 'ended' in changes)) void this.load().then(() => this.draw())
+      if (area === 'local' && ['session', 'linkedAt', 'ended'].some(key => key in changes)) void this.load().then(() => this.draw())
       if (area === 'session' && 'batch' in changes) this.follow((changes.batch!.newValue as Batch | undefined) ?? null)
     })
     addEventListener('online', () => { if (this.usable && !this.busy && !this.working) void this.refresh() })

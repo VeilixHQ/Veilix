@@ -412,3 +412,124 @@ test('tant que le panneau n’est pas visible, Échap reste au site', async ({ c
   await page.keyboard.press('Escape')
   expect(await page.evaluate(() => (window as unknown as { heard: string[] }).heard)).toEqual(['Escape'])
 })
+
+test('création directe par l’icône : rien n’est créé si la page recouvre aussitôt le panneau', async ({ api, connect, visit, worker }) => {
+  await connect()
+  await worker.evaluate(() => chrome.storage.local.set({ settings: { lang: 'fr', iconClick: 'direct' } }))
+  const page = await visit()
+  await expect(icon(page)).toBeVisible()
+  await page.evaluate(cover => {
+    const poll = () => {
+      if (document.querySelector('[data-veilix="panneau"]')?.matches(':popover-open')) return (0, eval)(cover)
+      requestAnimationFrame(poll)
+    }
+    poll()
+  }, COVER)
+  await icon(page).click()
+  await expect(panel(page)).toContainText('La page recouvre', { timeout: 5000 })
+  expect(api.count('POST', '/alias')).toBe(0)
+  await expect(page.locator('#email')).toHaveValue('')
+})
+
+test('un calque posé sur le panneau empêche aussi de livrer un alias sans site', async ({ api, connect, visit }) => {
+  api.add({ label: 'Banque' })
+  await connect()
+  const page = await visit()
+  await icon(page).click()
+  await panel(page).getByRole('button', { name: 'Mes autres alias' }).click()
+  await expect(panel(page).locator('.ligne')).toHaveCount(1)
+  await page.evaluate(COVER)
+  await page.waitForTimeout(700)
+  await panel(page).locator('.ligne').click()
+  await expect(panel(page)).toContainText('La page recouvre ou déplace ce panneau')
+  await expect(page.locator('#email')).toHaveValue('')
+})
+
+test('un champ masqué par la page pendant la création ne reçoit pas l’adresse', async ({ api, connect, visit }) => {
+  await connect()
+  const page = await visit()
+  await icon(page).click()
+  await expect(panel(page).getByRole('button', { name: /^Créer un alias/ })).toBeVisible()
+  await page.evaluate(() => { document.querySelector<HTMLElement>('#email')!.style.visibility = 'hidden' })
+  await panel(page).getByRole('button', { name: /^Créer un alias/ }).click()
+  await expect.poll(() => api.count('POST', '/alias')).toBe(1)
+  await expect(panel(page)).toContainText('@alias')
+  await expect(page.locator('#email')).toHaveValue('')
+})
+
+test('la liste des autres alias garde la même hauteur quel que soit leur nombre', async ({ api, connect, visit }) => {
+  for (let index = 0; index < 6; index++) api.add({ label: `Site ${index}`, sites: [`site${index}.test`] })
+  await connect()
+  const page = await visit()
+  await icon(page).click()
+  await panel(page).getByRole('button', { name: 'Mes autres alias' }).click()
+  await expect(panel(page).locator('.ligne')).toHaveCount(6)
+  const { height } = (await panel(page).boundingBox())!
+  await panel(page).getByRole('searchbox').fill('Site 3')
+  await expect(panel(page).locator('.ligne')).toHaveCount(1)
+  await page.waitForTimeout(200)
+  expect((await panel(page).boundingBox())!.height).toBe(height)
+})
+
+test('une page non sécurisée est signalée avant de proposer un alias déjà utilisé', async ({ api, connect, visit }) => {
+  api.add({ label: 'Boutique', sites: ['boutique.test'] })
+  await connect()
+  const plain = await visit('http://www.boutique.test/')
+  await icon(plain).click()
+  await expect(panel(plain)).toContainText('Cette page n’est pas sécurisée')
+  await plain.close()
+  const safe = await visit()
+  await icon(safe).click()
+  await expect(panel(safe)).toContainText('@alias')
+  await expect(panel(safe)).not.toContainText('sécurisée')
+})
+
+test('des événements fabriqués par la page ne ferment pas la proposition', async ({ connect, visit }) => {
+  await connect()
+  const page = await visit()
+  await icon(page).click()
+  await expect(panel(page).getByRole('button', { name: /^Créer un alias/ })).toBeVisible()
+  await page.evaluate(() => {
+    document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, composed: true }))
+    document.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+  })
+  await page.waitForTimeout(400)
+  await expect(panel(page).getByRole('button', { name: /^Créer un alias/ })).toBeVisible()
+})
+
+test('un panneau que la page déplace pendant le clic ne crée rien', async ({ api, connect, visit }) => {
+  await connect()
+  const page = await visit()
+  await icon(page).click()
+  const create = panel(page).getByRole('button', { name: /^Créer un alias/ })
+  await expect(create).toBeVisible()
+  await page.waitForTimeout(700)
+  const box = (await create.boundingBox())!
+  await page.evaluate(() => {
+    let step = 0
+    const shift = () => { document.body.style.paddingTop = `${60 + 9 * (step++ % 5)}px` }
+    Object.assign(window, { shaking: setInterval(shift, 100) })
+  })
+  await page.waitForTimeout(400)
+  await page.mouse.click(box.x + 40, box.y + 40)
+  await page.waitForTimeout(700)
+  expect(api.count('POST', '/alias')).toBe(0)
+  await page.evaluate(() => { clearInterval((window as unknown as { shaking: number }).shaking) })
+  await page.waitForTimeout(700)
+  await panel(page).getByRole('button', { name: /^(Réessayer|Créer un alias)/ }).click()
+  await expect(page.locator('#email')).toHaveValue(/@alias/)
+})
+
+test('sur une page non sécurisée, l’icône propose l’alias déjà utilisé au lieu de l’insérer', async ({ api, connect, visit, worker }) => {
+  api.add({ label: 'Boutique', sites: ['boutique.test'] })
+  await connect()
+  await worker.evaluate(() => chrome.storage.local.set({ settings: { lang: 'fr', iconClick: 'direct' } }))
+  const plain = await visit('http://www.boutique.test/')
+  await icon(plain).click()
+  await expect(panel(plain)).toContainText('Cette page n’est pas sécurisée')
+  await expect(plain.locator('#email')).toHaveValue('')
+  await plain.close()
+  const safe = await visit()
+  await icon(safe).click()
+  await expect(safe.locator('#email')).toHaveValue(/@alias/)
+})

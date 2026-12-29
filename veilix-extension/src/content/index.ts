@@ -294,12 +294,13 @@ document.addEventListener('click', event => {
 }, always)
 
 document.addEventListener('pointerdown', event => {
-  if (event.isTrusted) pressed = { x: event.clientX, y: event.clientY, at: event.timeStamp }
+  if (!event.isTrusted) return
+  pressed = { x: event.clientX, y: event.clientY, at: event.timeStamp }
   const field = panel?.field
   dismissed = field && icons.get(field)?.owns(event) ? field : null
   if (panel?.opened && !panel.owns(event) && event.composedPath()[0] !== panel.field) panel.close(false, dismissed !== null)
   if (!panel?.opened) release()
-  if (!event.isTrusted || ours(event)) return
+  if (ours(event)) return
   const { clientX: x, clientY: y } = event
   const hit = event.composedPath()[0]
   reserve(hit instanceof HTMLInputElement ? hit : [...icons.keys()].find(known => within(known, { x, y })))
@@ -323,7 +324,7 @@ addEventListener('keydown', event => {
   }
 }, always)
 
-document.addEventListener('pointermove', event => { if (panel?.opened && !panel.owns(event)) panel.away(event.timeStamp) }, { ...always, passive: true })
+document.addEventListener('pointermove', event => { if (event.isTrusted && panel?.opened && !panel.owns(event)) panel.away(event.timeStamp) }, { ...always, passive: true })
 
 document.addEventListener('input', event => {
   const field = event.composedPath()[0]
@@ -334,9 +335,9 @@ document.addEventListener('input', event => {
   void suggest(field, true).then(() => { if (!panel?.opened) release() })
 }, always)
 
-document.addEventListener('submit', () => {
+document.addEventListener('submit', event => {
   panel?.leave()
-  panel?.close(false, true)
+  if (event.isTrusted) panel?.close(false, true)
 }, always)
 for (const type of ['transitionend', 'animationend'] as const) document.addEventListener(type, () => { if (icons.size) draw() }, always)
 addEventListener('scroll', () => { if (icons.size || panel?.opened) draw() }, { ...always, passive: true })

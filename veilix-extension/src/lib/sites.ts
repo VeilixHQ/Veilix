@@ -11,6 +11,10 @@ export function hostOf(url: string | undefined | null): string | null {
   }
 }
 
+export function exposed(url: string | undefined): boolean {
+  return url?.toLowerCase().startsWith('http:') ?? false
+}
+
 export function normalizeHost(value: string): string | null {
   const host = value.trim().toLowerCase().replace(/\.$/, '')
   if (host.length > 253) return null

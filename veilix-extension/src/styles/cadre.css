@@ -33,7 +33,7 @@ body { font-family: var(--font-sans); font-size: var(--t-sm); line-height: 1.45;
 .actions { display: flex; flex-direction: column; gap: var(--s-1); }
 .lignes { display: flex; flex-direction: column; }
 .panneau:not(.panneau--leger) .lignes { margin: 0 calc(-1 * var(--s-3)); }
-.lignes--defilantes { max-height: clamp(136px, calc(var(--place) - 128px), 260px); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+.lignes--defilantes { height: clamp(136px, calc(var(--place) - 128px), 212px); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 .lignes > .attente, .lignes > .panneau__aide { padding: var(--s-2) var(--s-3); }
 .ligne { flex: none; display: flex; align-items: center; gap: var(--s-3); width: 100%; min-height: 52px; padding: var(--s-2) var(--s-3); border: 0; border-radius: var(--r-sm); background: transparent; text-align: start; cursor: pointer; transition: background-color var(--dur-1) var(--ease); }
 .ligne[data-focus], .ligne:hover { background: var(--veil-1); }

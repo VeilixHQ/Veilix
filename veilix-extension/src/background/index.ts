@@ -3,13 +3,14 @@ import { API_URL, CERTAIN_MS, CONNECT_URL, SITE_URL } from '../lib/config.ts'
 import { VeilixError, codeOf } from '../lib/errors.ts'
 import { resolveLang } from '../lib/lang.ts'
 import { BRIDGE_CHECKS, FRAME_CHECKS, PAGE_CHECKS, PANEL_CHECKS, accepts, askTab, type BridgeRequest, type FrameRequest, type PageRequest, type PanelRequest, type TabRequest } from '../lib/messages.ts'
-import { displaySite, hostOf } from '../lib/sites.ts'
+import { displaySite, exposed, hostOf } from '../lib/sites.ts'
 import { TEXTS } from '../lib/texts.ts'
 import type { Hint, Overview, Result, SiteState, Snapshot } from '../lib/types.ts'
 import { createToken } from '../lib/token.ts'
 import { deviceName } from './device.ts'
 import { Service } from './service.ts'
 import { Store, type Area } from './store.ts'
+import { Vault } from './vault.ts'
 
 const local = chrome.storage.local as typeof chrome.storage.local & { setAccessLevel?: typeof chrome.storage.session.setAccessLevel }
 void local.setAccessLevel?.({ accessLevel: 'TRUSTED_CONTEXTS' })?.catch(() => undefined)
@@ -21,7 +22,7 @@ const INTRODUCTION_MS = 4000
 const tickets = new Map<string, number>()
 let hint: Hint | null = null
 
-const service = new Service(new Store(chrome.storage.local as Area, chrome.storage.session as Area), {
+const service = new Service(new Store(local as Area, chrome.storage.session as Area, 'setAccessLevel' in local ? local as Area : new Vault(local as Area)), {
   ended: () => { void notify('ended') },
   leaked: () => { void notify('leaked') },
   changed: () => {
@@ -86,7 +87,8 @@ function siteOf(sender: chrome.runtime.MessageSender): string {
   return host
 }
 
-async function siteState(host: string | null, raw: Snapshot | null, secret: boolean): Promise<SiteState> {
+async function siteState(url: string | undefined, raw: Snapshot | null, secret: boolean): Promise<SiteState> {
+  const host = hostOf(url)
   const snapshot = await service.calm(raw)
   const settings = await service.settings()
   const muted = host !== null && await service.muted(host, secret)
@@ -94,6 +96,7 @@ async function siteState(host: string | null, raw: Snapshot | null, secret: bool
   return {
     session: await service.sessionState(),
     site: host ? displaySite(host, matches.flatMap(alias => alias.sites)) : null,
+    exposed: exposed(url),
     known: snapshot !== null,
     others: snapshot === null || snapshot.aliases.some(alias => alias.status === 'active' && !matches.includes(alias)),
     full: fullness(snapshot?.account),
@@ -123,9 +126,9 @@ function claim({ token }: FrameRequest, tab: number): boolean {
 async function fromPage(message: PageRequest, sender: chrome.runtime.MessageSender): Promise<unknown> {
   const secret = sender.tab!.incognito
   switch (message.type) {
-    case 'site:state': return siteState(hostOf(sender.url), await service.known(), secret)
-    case 'site:refresh': return siteState(hostOf(sender.url), await service.refresh(), secret)
-    case 'site:verify': return siteState(hostOf(sender.url), await service.refresh(CERTAIN_MS), secret)
+    case 'site:state': return siteState(sender.url, await service.known(), secret)
+    case 'site:refresh': return siteState(sender.url, await service.refresh(), secret)
+    case 'site:verify': return siteState(sender.url, await service.refresh(CERTAIN_MS), secret)
     case 'site:search': return service.search(message.query, message.all)
     case 'site:create': return service.create(siteOrNull(sender), message.another, undefined, secret)
     case 'site:regenerate': return service.renew(message.id, siteOrNull(sender), undefined, secret)

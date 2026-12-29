@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
 import { Service } from '../../src/background/service.ts'
 import { Store, type Area } from '../../src/background/store.ts'
+import { Vault } from '../../src/background/vault.ts'
 
 type Json = Record<string, unknown>
 
@@ -625,4 +626,27 @@ test('la déconnexion oublie le domaine choisi', async () => {
   disk.data.settings = { domainId: 7 }
   await service().disconnect()
   assert.equal((disk.data.settings as Json).domainId, null)
+})
+
+test('avec un coffre à part, le jeton n’est jamais écrit dans le stockage commun', async () => {
+  delete disk.data.session
+  const vault = area()
+  const store = new Store(disk, memory, vault)
+  await store.setPending({ token: 'vlx_secret', hash: 'h', createdAt: 1 })
+  await store.setSession({ token: 'vlx_secret', connectedAt: 2 })
+  assert.doesNotMatch(JSON.stringify([disk.data, memory.data]), /vlx_secret/)
+  assert.equal((await store.session())?.token, 'vlx_secret')
+  assert.equal((await store.pending())?.token, 'vlx_secret')
+  await store.forget(false)
+  assert.deepEqual(vault.data, {})
+})
+
+test('quand le navigateur refuse le coffre, la connexion passe par le stockage habituel', async () => {
+  delete disk.data.session
+  const store = new Store(disk, memory, new Vault(disk))
+  await store.setSession({ token: 'vlx_secret', connectedAt: 2 })
+  assert.equal((await store.session())?.token, 'vlx_secret')
+  await store.forget(false)
+  assert.equal(await store.session(), null)
+  assert.doesNotMatch(JSON.stringify(disk.data), /vlx_secret/)
 })

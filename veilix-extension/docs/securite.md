@@ -12,7 +12,7 @@
 | Scripts sur `http://*/*` et `https://*/*` | Afficher l'icône dans les champs e-mail, quel que soit le site |
 | Script sur `https://veilix.fr/extension` | Connecter l'extension à votre espace |
 
-L'accès à toutes les pages est la permission la plus forte. Elle est nécessaire à l'icône dans les champs. Le script lit les attributs et les libellés des champs, l'adresse d'envoi du formulaire et le chemin de la page pour distinguer une connexion d'une inscription. Il regarde si les champs e-mail sont vides, et ne remplit ou ne vide que celui où vous agissez. Pendant que la proposition est ouverte, il change aussi l'attribut `autocomplete` de ce champ pour que les suggestions du navigateur ne la recouvrent pas. Rien de tout cela n'est envoyé. Pas d'accès à l'historique, aux cookies, aux onglets ni au presse-papiers en lecture.
+L'accès à toutes les pages est la permission la plus forte. Elle est nécessaire à l'icône dans les champs. Le script lit les attributs et les libellés des champs, l'adresse d'envoi du formulaire et le chemin de la page pour distinguer une connexion d'une inscription. Il regarde si les champs e-mail sont vides, et ne remplit ou ne vide que celui où vous agissez. Pendant que la proposition est ouverte, il change aussi l'attribut `autocomplete` de ce champ pour que les suggestions du navigateur ne la recouvrent pas. Rien de tout cela n'est envoyé. La page peut voir ce changement d'attribut. Les champs placés dans un cadre (`iframe`) ne sont pas pris en charge. Pas d'accès à l'historique, aux cookies, aux onglets ni au presse-papiers en lecture.
 
 ## Connexion
 
@@ -28,8 +28,8 @@ Le jeton expire après 90 jours sans usage. Il ne donne accès qu'aux alias, à 
 
 | Donnée | Où | Durée |
 |---|---|---|
-| Jeton de l'appareil | `storage.local`, fermé aux scripts des pages | Jusqu'à la déconnexion |
-| Demande de connexion en cours | `storage.local` | Jusqu'à la connexion ; après une annulation ou 30 minutes, elle ne peut plus servir et la demande suivante la remplace |
+| Jeton de l'appareil | Chrome, Edge, Brave, Opera : `storage.local`, réservé aux pages de l'extension. Firefox : base IndexedDB de l'extension, hors de portée des scripts qu'elle place dans les sites | Jusqu'à la déconnexion |
+| Demande de connexion en cours | Au même endroit que le jeton | Jusqu'à la connexion ; après une annulation ou 30 minutes, elle ne peut plus servir et la demande suivante la remplace |
 | Réglages, sites où l'icône est masquée | `storage.local` | Jusqu'au rétablissement ou à la désinstallation |
 | Derniers alias : numéro, date, « créé » ou « utilisé » | `storage.local` | Jusqu'à l'effacement ou la déconnexion ; désactivable |
 | Remplacements à terminer : numéros de l'ancien et du nouvel alias | `storage.local` | Jusqu'à la déconnexion, ou jusqu'à « Garder les deux » |
@@ -38,21 +38,23 @@ Le jeton expire après 90 jours sans usage. Il ne donne accès qu'aux alias, à 
 | Domaine personnalisé devenu indisponible : oui ou non | `storage.local` | Jusqu'au prochain choix de domaine ou à la déconnexion |
 | Liste des alias, sites associés, opérations en cours, sites masqués en navigation privée (sans effet dans les fenêtres normales), avancement d'un traitement groupé, formulaire « Créer » et notes non enregistrés (jamais en navigation privée), alerte en cours d'examen | `storage.session`, en mémoire | Fermeture du navigateur |
 
-Le navigateur ne chiffre pas `storage.local` : une personne ou un logiciel qui lit votre profil peut y prendre le jeton. C'est pourquoi il est limité et révocable.
+Quand Firefox est réglé pour ne jamais conserver l'historique, il refuse IndexedDB : le jeton est alors gardé dans `storage.local`, que les scripts placés dans les sites par l'extension pourraient techniquement lire. Les pages elles-mêmes n'y ont accès dans aucun cas.
+
+Le navigateur ne chiffre aucun de ces stockages : une personne ou un logiciel qui lit votre profil peut y prendre le jeton. C'est pourquoi il est limité et révocable.
 
 ## Modèle de menace
 
 | Menace | Réponse |
 |---|---|
 | Une page lit les alias ou commande l'extension | Le panneau est une page de l'extension, affichée dans un cadre isolé que le site ne peut ni lire ni commander. Ce cadre ne s'active qu'avec un jeton à usage unique, lié à l'onglet. Clics réels exigés, messages contrôlés champ par champ |
-| Une page cache le panneau pour détourner des clics | Les actions sont refusées si le panneau est transparent, masqué ou sorti du premier plan, ou s'il l'était moins de 0,4 seconde plus tôt. Un alias lié à un autre site n'est pas inséré si la page vient de déplacer le panneau. Chrome, Edge, Brave et Opera détectent aussi un calque posé par-dessus. Firefox ne le permet pas encore : au pire, la page obtient une adresse d'alias, jamais le jeton |
+| Une page cache le panneau pour détourner des clics | Les actions sont refusées si le panneau est transparent, masqué ou sorti du premier plan, ou s'il l'était moins de 0,4 seconde plus tôt. Créer, remplacer ou insérer un alias d'un autre site est aussi refusé si la page vient de déplacer le panneau. Chrome, Edge, Brave et Opera détectent un calque posé par-dessus. Firefox ne le permet pas : l'insertion d'un alias qui n'est pas associé au site y est refusée dès que la page affiche un autre élément au premier plan. Dans Firefox, une page qui cache le panneau peut encore détourner un clic sur « Créer » ou sur un alias déjà associé à ce site. Elle obtient au pire une adresse destinée à ce site, jamais le jeton |
 | Une page imite le panneau | Possible, mais l'imitation n'obtient aucune donnée |
-| Un site devine que vous utilisez Veilix, ou que vous avez déjà un alias chez lui | Il peut voir l'icône et la proposition s'afficher. La proposition ne s'ouvre que si vous cliquez dans le champ ou y entrez au clavier, jamais quand c'est la page qui le sélectionne. Elle se désactive dans les réglages |
+| Un site devine que vous utilisez Veilix, ou que vous avez déjà un alias chez lui | Il peut voir l'icône et la proposition s'afficher, et déduire de sa hauteur combien d'alias lui sont associés, jusqu'à trois. La liste « Mes autres alias » garde la même hauteur quel que soit leur nombre. La proposition ne s'ouvre que si vous cliquez dans le champ ou y entrez au clavier, jamais quand c'est la page qui le sélectionne. Elle se désactive dans les réglages |
 | Une page pousse à créer un alias | Rien n'est créé sans un clic réel ou une touche dans Veilix : « Créer », « Remplacer », ou l'icône si vous avez choisi la création directe |
 | Suppression d'un alias utile par « Remplacer par une autre » | N'est plus proposé dès que l'adresse a été copiée, par Veilix ou à la main. L'ancienne adresse n'est jamais supprimée tant qu'elle est encore dans le champ, ni après un envoi ou un clic dans la page qui a pu la transmettre, même si le formulaire reste affiché. Réservé aux alias créés par l'extension depuis moins de 30 minutes, sans message reçu et sans autre site, vérifiés auprès de l'API juste avant |
 | Injection de code par une réponse de l'API | Réponses validées, aucun HTML interprété, politique de sécurité sans code distant |
 | Création en double | Une création à la fois par site, vérification de la liste après une réponse perdue, puis de nouveau avant chaque reprise |
-| Alias proposé au mauvais site | Comparaison de domaines entiers ; le domaine principal est calculé par l'API avec la liste des suffixes publics |
+| Alias proposé au mauvais site | Comparaison de domaines entiers ; le domaine principal est calculé par l'API avec la liste des suffixes publics. Un site est reconnu à son nom, sans tenir compte du port ni de `https` : sur une page `http`, le panneau prévient avant de proposer un alias déjà associé, et l'icône n'insère rien sans choix |
 | Vol du jeton | Portée réduite, liste des appareils, révocation à distance, expiration |
 | Appareils connectés sans limite | Limite appliquée par l'API |
 | Extension reliée à l'espace de quelqu'un d'autre | Les réglages montrent l'offre, la date d'ouverture et les boîtes de réception masquées de l'espace relié. La page `veilix.fr/extension` reçoit la date d'ouverture, la compare à celle de l'espace ouvert et prévient si elle diffère |

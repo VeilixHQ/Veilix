@@ -43,10 +43,12 @@ const numbers = (value: unknown): boolean => Array.isArray(value) && value.every
 export class Store {
   private readonly disk: Area
   private readonly memory: Area
+  private readonly vault: Area
 
-  constructor(disk: Area, memory: Area) {
+  constructor(disk: Area, memory: Area, vault = disk) {
     this.disk = disk
     this.memory = memory
+    this.vault = vault
   }
 
   private async raw(area: Area, key: string): Promise<unknown> {
@@ -69,23 +71,24 @@ export class Store {
   }
 
   session(): Promise<Session | null> {
-    return this.one(this.disk, 'session', { token: 'string', connectedAt: 'number' })
+    return this.one(this.vault, 'session', { token: 'string', connectedAt: 'number' })
   }
 
-  setSession(session: Session): Promise<void> {
-    return this.disk.set({ session, ended: false })
+  async setSession(session: Session): Promise<void> {
+    await this.vault.set({ session })
+    await this.disk.set({ linkedAt: session.connectedAt, ended: false })
   }
 
   pending(): Promise<Pending | null> {
-    return this.one(this.disk, 'pending', { token: 'string', hash: 'string', createdAt: 'number' })
+    return this.one(this.vault, 'pending', { token: 'string', hash: 'string', createdAt: 'number' })
   }
 
   setPending(pending: Pending): Promise<void> {
-    return this.disk.set({ pending })
+    return this.vault.set({ pending })
   }
 
   dropPending(): Promise<void> {
-    return this.disk.remove('pending')
+    return this.vault.remove('pending')
   }
 
   async ended(): Promise<boolean> {
@@ -206,7 +209,8 @@ export class Store {
   }
 
   async forget(ended: boolean): Promise<void> {
-    await this.disk.remove(['session', 'pending', 'recents', 'swaps', 'domainLost', 'recognised', 'alerted'])
+    await this.vault.remove(['session', 'pending'])
+    await this.disk.remove(['linkedAt', 'recents', 'swaps', 'domainLost', 'recognised', 'alerted'])
     await this.memory.remove(['snapshot', 'doubts', 'fresh', 'links', 'draft', 'jotted', 'batch', 'hushed'])
     const settings = await this.settings()
     if (!ended && settings.domainId !== null) await this.setSettings({ ...settings, domainId: null })

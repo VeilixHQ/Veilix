@@ -497,7 +497,7 @@ test('remplacer puis passer au champ suivant : l’adresse du champ existe toujo
   await expect(page.locator('input[type="password"]')).toBeFocused()
 })
 
-test('un formulaire envoyé pendant un remplacement garde une adresse qui fonctionne', async ({ api, connect, visit }) => {
+for (const [name, forged] of [['envoyé', false], ['envoyé par un script', true]] as const) test(`un formulaire ${name} pendant un remplacement garde une adresse qui fonctionne`, async ({ api, connect, visit }) => {
   await connect()
   const page = await visit()
   await icon(page).click()
@@ -506,9 +506,18 @@ test('un formulaire envoyé pendant un remplacement garde une adresse qui foncti
   const first = await page.locator('#email').inputValue()
   api.delay = 500
   await panel(page).getByRole('button', { name: 'Remplacer par une autre' }).click()
-  await page.evaluate(() => document.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })))
-  await expect(message(page)).toContainText('Alias créé, mais pas inséré', { timeout: 12_000 })
-  await expect(page.locator('#email')).toHaveValue(first)
+  await page.evaluate(forged => {
+    const form = document.querySelector('form')!
+    form.addEventListener('submit', event => event.preventDefault())
+    if (forged) form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    else form.requestSubmit()
+  }, forged)
+  if (!forged) {
+    await expect(message(page)).toContainText('Alias créé, mais pas inséré', { timeout: 12_000 })
+    await expect(page.locator('#email')).toHaveValue(first)
+  }
+  await expect.poll(() => api.aliases.length).toBe(2)
+  await page.waitForTimeout(900)
   expect(api.aliases.some(alias => alias.alias_email === first)).toBe(true)
 })
 

@@ -4,11 +4,11 @@ import { ask, type PageRequest, type Placed } from '../lib/messages.ts'
 import { TEXTS, notMade } from '../lib/texts.ts'
 import { resolveTheme } from '../lib/theme.ts'
 import type { Created, ErrorCode, Result, SiteState } from '../lib/types.ts'
-import { emailFields, inView, shared, signingIn } from './detect.ts'
+import { emailFields, inView, isVisible, shared, signingIn } from './detect.ts'
 import { insert, undo, type Insertion } from './insert.ts'
 import { Link } from './link.ts'
 import { release } from './quiet.ts'
-import { Surface, parentFor } from './surface.ts'
+import { Surface, crowded, dialogsAround, parentFor } from './surface.ts'
 
 const WIDTH = 340
 const EDGE = 2
@@ -18,6 +18,7 @@ const WATCH_MS = 100
 const STEADY_MS = 400
 const PATIENCE_MS = 1500
 const DRIFT = 8
+const JOLT_MS = 250
 const MAKING: ReadonlySet<PageRequest['type']> = new Set<PageRequest['type']>(['site:create', 'site:regenerate'])
 const GUARDED: ReadonlySet<PageRequest['type']> = new Set<PageRequest['type']>(['site:create', 'site:regenerate', 'site:discard', 'site:mute'])
 
@@ -40,6 +41,13 @@ export class Panel {
   private seen = false
   private clear = true
   private clearedAt = -Infinity
+  private crowdedAt = -Infinity
+  private around: HTMLDialogElement[] = []
+  private beats = 0
+  private readonly reopened = new MutationObserver(() => {
+    this.surface.raise()
+    this.crowdedAt = performance.now()
+  })
   private over = false
   private spot = { x: 0, y: 0 }
   private movedAt = -Infinity
@@ -123,10 +131,15 @@ export class Panel {
     this.seen = false
     this.clear = true
     this.clearedAt = -Infinity
+    this.crowdedAt = -Infinity
     this.movedAt = -Infinity
+    this.reopened.disconnect()
+    this.around = this.cover ? [] : dialogsAround(this.surface.host)
+    for (const dialog of this.around) this.reopened.observe(dialog, { attributeFilter: ['open'] })
     this.watch = setInterval(() => {
       this.place()
       this.follow()
+      if (!this.cover && !this.light && ++this.beats % 2 === 0) this.alone()
       if (this.surface.shown) return
       this.hiddenAt = performance.now()
       if (!this.surface.front) this.surface.raise()
@@ -148,9 +161,9 @@ export class Panel {
     this.spot = { x, y }
   }
 
-  private still(): boolean {
+  private still(since = STEADY_MS): boolean {
     this.follow()
-    return performance.now() - this.movedAt > STEADY_MS
+    return performance.now() - this.movedAt > since
   }
 
   private look(clear: boolean): void {
@@ -169,6 +182,11 @@ export class Panel {
     const until = performance.now() + PATIENCE_MS
     while (!this.seen && this.opened && performance.now() < until) await new Promise(resolve => { setTimeout(resolve, WATCH_MS) })
     return this.seen
+  }
+
+  private alone(): boolean {
+    if (crowded(this.around)) this.crowdedAt = performance.now()
+    return performance.now() - this.crowdedAt > STEADY_MS
   }
 
   private safe(): boolean {
@@ -255,7 +273,7 @@ export class Panel {
   private async replace(field: HTMLInputElement, address: string): Promise<boolean> {
     const former = this.insertions.findLast(insertion => insertion.field === field && field.value === insertion.address)
     if (former && !await undo(former)) return false
-    if (field.value !== '') return false
+    if (field.value !== '' || !isVisible(field)) return false
     const done = await insert(field, address)
     if (done) this.insertions.push(done)
     return done !== null
@@ -287,7 +305,8 @@ export class Panel {
     if (task.kind === 'undo') return undo(this.insertions[task.insertion]!)
     if (task.kind === 'holds') return this.fields[task.field]?.value === task.address || this.insertions.some(({ address, sent }) => sent && address === task.address)
     if (task.kind === 'insert') return this.insert(task)
-    if (GUARDED.has(task.message.type) && !this.safe()) return { ok: false, error: 'covered' satisfies ErrorCode }
+    if (this.cover && task.message.type === 'site:create') await this.checked()
+    if (GUARDED.has(task.message.type) && !(this.safe() && this.still(JOLT_MS))) return { ok: false, error: 'covered' satisfies ErrorCode }
     const reply = await ask(task.message)
     if (reply.ok && (task.message.type === 'site:refresh' || task.message.type === 'site:verify')) this.hooks.learned(reply.value as SiteState)
     return reply
@@ -297,8 +316,9 @@ export class Panel {
     const field = this.fields[key]
     if (!field) return { placed: 'gone' }
     if (vacant && field.value !== '') return { placed: 'taken' }
-    const known = !foreign || !this.cover || await this.checked()
+    const known = !foreign || (this.cover ? await this.checked() : this.alone())
     if (!vacant && this.opened && !(known && this.safe() && (!foreign || this.still()))) return { placed: 'covered' }
+    if (field.isConnected && !isVisible(field)) return { placed: 'refused' }
     const done = await insert(field, address)
     if (field.isConnected) return done ? { placed: 'done', insertion: this.insertions.push(done) - 1 } : { placed: this.refusal(field, address) }
     const heir = emailFields([field.ownerDocument]).find(item => item.value === address)
@@ -337,6 +357,7 @@ export class Panel {
     this.over = over
     release()
     clearInterval(this.watch)
+    this.reopened.disconnect()
     clearTimeout(this.leaving)
     this.cover?.disconnect()
     if (focusField && field.isConnected) this.refocus()

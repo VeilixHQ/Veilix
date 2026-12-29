@@ -32,6 +32,29 @@ export function holds(ancestor: Element, element: Element): boolean {
   return false
 }
 
+const TOP = ':popover-open, dialog:modal, :fullscreen'
+const hosts = new WeakSet<Element>()
+
+function inside(element: Element): ShadowRoot | null {
+  return (element as Element & { openOrClosedShadowRoot?: ShadowRoot | null }).openOrClosedShadowRoot ?? element.shadowRoot
+}
+
+export function dialogsAround(host: Element): HTMLDialogElement[] {
+  const around: HTMLDialogElement[] = []
+  for (let step = above(host); step; step = above(step)) if (step.matches('dialog:modal')) around.push(step as HTMLDialogElement)
+  return around
+}
+
+export function crowded(around: Element[], root: Document | ShadowRoot = document): boolean {
+  if (root === document && CSS.supports('selector(:active-view-transition)') && document.documentElement.matches(':active-view-transition')) return true
+  for (const element of root.querySelectorAll(TOP)) if (!hosts.has(element) && !around.includes(element)) return true
+  for (const element of root.querySelectorAll('*')) {
+    const shadow = hosts.has(element) ? null : inside(element)
+    if (shadow && crowded(around, shadow)) return true
+  }
+  return false
+}
+
 const RAISED = ['dialog:modal', ':popover-open', ':fullscreen']
 
 export function parentFor(field: Element | null): Element {
@@ -59,6 +82,7 @@ export class Surface {
     this.raised = kind !== 'icone'
     this.host = document.createElement('div')
     this.host.setAttribute('data-veilix', kind)
+    hosts.add(this.host)
     if (this.raised) this.host.setAttribute('popover', 'manual')
     const style: Record<string, string> = { 'all': 'initial', 'position': 'absolute', 'top': '0', 'left': '0', 'width': '0', 'height': '0', 'z-index': '2147483647', 'display': 'block' }
     for (const [name, value] of Object.entries(style)) this.host.style.setProperty(name, value, 'important')

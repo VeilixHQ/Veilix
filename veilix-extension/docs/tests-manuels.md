@@ -50,6 +50,8 @@
 | Extension reliée à un espace, autre espace ouvert sur veilix.fr/extension | La page prévient ; les réglages, « Cet appareil », montrent l'espace relié |
 | Appareil partagé : connecter l'extension, puis « Se déconnecter » du site | L'extension est déconnectée aussi |
 | Bandeau de cookies par-dessus le panneau, puis clic sur « Créer » | Dans Chrome, le panneau demande de réessayer ; une fois le bandeau fermé, l'alias est créé |
+| Firefox, réglé pour ne jamais conserver l'historique : connecter, puis redémarrer le navigateur | L'extension reste connectée |
+| Page en `http` d'un site connu | Le panneau prévient avant de proposer l'alias |
 | Page assombrie par une extension de thème sombre | Le panneau reste lisible et utilisable |
 
 Sites utiles à vérifier : un formulaire HTML simple, un site React ou Vue, une page avec une politique de sécurité stricte, un formulaire de paiement (l'icône ne doit pas gêner).

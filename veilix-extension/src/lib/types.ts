@@ -117,6 +117,7 @@ export type Hint = 'noField' | 'notCopied'
 export type SiteState = {
   session: SessionState
   site: string | null
+  exposed: boolean
   known: boolean
   others: boolean
   full: 'quota' | 'quota-pro' | null
