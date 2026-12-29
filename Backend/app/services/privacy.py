@@ -16,6 +16,7 @@ import zlib
 from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar
 from email import message_from_bytes, policy as email_policy
+from itertools import islice
 from urllib.parse import quote, unquote
 
 import idna
@@ -87,7 +88,10 @@ MEMORY: ContextVar = ContextVar("inspection_memory", default=None)
 INSPECTION_WAIT_SECONDS = 45
 CARD_TYPES = ("text/vcard", "text/x-vcard", "text/directory")
 CARD_EXTENSIONS = (".vcf",)
-COMMENT_DEPTH = 4
+COMMENT_WORK = 6
+CODE_WORK = 12
+PARAMETER_FIELDS = ("content-type", "content-disposition")
+RTF_MAGIC = b"{\\rtf"
 UNFOLD_WINDOW = 1024 * 1024
 UNFOLD_OVERLAP = 4096
 SPACING_WINDOW = 1024 * 1024
@@ -160,13 +164,28 @@ ZLIB_PROBE_OUTPUT = 1024
 TAR_MAGIC_OFFSET = 257
 TAR_MAGIC = b"ustar"
 _FOLDING = re.compile(rb"\r?\n[ \t]")
-_FOLDING_START = re.compile(rb"[\r\n]*+[ \t]?")
+_HARD_FOLDING = re.compile(rb"(=[ \t]*+\r*+\n[ \t])|(?<!\r)\r*+\n[ \t]")
+_FOLDING_START = re.compile(rb"[ \t]*+[\r\n]*+[ \t]?")
 _LINE_ENDS = dict.fromkeys(map(ord, "\r\v\f\x1c\x1d\x1e\x85\u2028\u2029"), "\n")
-_ANY_FOLDING = re.compile(rb"(?:\r\n|\n|\r)[ \t]")
+_ANY_FOLDING = re.compile(rb"[\r\n](?<![\r\n]{2})[\r\n]*+[ \t]")
 _SOFT_BREAK = re.compile(rb"=[ \t]*+(?:\r\n|\n|\r)(?:[ \t](?=[^\r\n]))?")
 _QP_CODE = re.compile(rb"=(?:[2-7][0-9A-Fa-f])")
 _RTF_CODE = re.compile(rb"\\'(?=[0-9A-Fa-f]{2})")
-_HEADER_COMMENT = re.compile(r"\([^()]*+\)")
+_RTF_LETTER = re.compile(rb"\\u(-?[0-9]{1,7}) ?")
+_RTF_REPLACED_LETTER = re.compile(rb"\\u(-?[0-9]{1,7}) ?(?:\\'[0-9A-Fa-f]{2}|[^\\{}])?")
+_RTF_CONTROL = re.compile(rb"\\([\\{}])|\\[A-Za-z]++(?:-?[0-9]++)? ?|\\[^A-Za-z]|[{}]", re.S)
+_CODED_LETTER = re.compile(rb"\\(?:u([0-9A-Fa-f]{4})|x([0-9A-Fa-f]{2})|u\{([0-9A-Fa-f]{1,6})\}|U([0-9A-Fa-f]{8}))")
+_STRICT_MARK = re.compile(r'\\.|[()"]', re.S)
+_LOOSE_MARK = re.compile(r"[()]")
+_FIELD_END = rb"(?:\r\n|\r|\n|\Z)"
+_HEAD = re.compile(rb"[\r\n]*+(?:From [^\r\n]*+(?:\r\n|\r|\n))?((?:[!-9;-~]++[ \t]*+:[^\r\n]*+%s(?:[ \t][^\r\n]*+%s)*+)++)" % (_FIELD_END, _FIELD_END))
+_HEAD_START = re.compile(rb"[\r\n]*+(From )?")
+_KNOWN_FIELD = re.compile(
+    rb"(?i)(?<![^\r\n])(?:from|to|cc|bcc|subject|date|sender|reply-to|message-id|in-reply-to|references|received|return-path|delivered-to"
+    rb"|mime-version|resent-[a-z-]++|content-[a-z-]++)[ \t]*+:"
+)
+_MIME_FIELD = re.compile(rb"(?i)(?<![^\r\n])content-type:")
+_SPACED_NAME = re.compile(rb"(?<![^\r\n])([!-9;-~]++)[ \t]++:")
 _HEADER_FILLING = re.compile(r"[\s\"\\]++")
 _BLOCK_END = re.compile(r"(?i)<br\s*+/?>|</(p|div|li|tr|h[1-6]|blockquote)>")
 _TAG = (
@@ -234,12 +253,12 @@ def _rewritten_body(pattern: re.Pattern, replacement, value: str) -> str:
         raise BodyTooLarge() from None
 
 
-def _without_folding(value: bytes) -> bytes:
+def _without_folding(value: bytes, folding: re.Pattern = _FOLDING, kept: bytes = b"") -> bytes:
     parts = []
     position = 0
     while position < len(value):
         end = _FOLDING_START.match(value, min(position + UNFOLD_WINDOW, len(value))).end()
-        parts.append(_FOLDING.sub(b"", value[position:end]))
+        parts.append(folding.sub(kept, value[position:end]))
         position = end
     return b"".join(parts)
 
@@ -525,24 +544,82 @@ def _container(value: bytes) -> bool:
     return _mime_head(value) or _prefixed_zip(value)
 
 
-def _plain_header(value: str) -> str:
-    unfolded = _FOLDS.sub(" ", str(value))
-    joined = _BETWEEN_WORDS.sub("", unfolded)
-    return _ENCODED_WORD.sub(_header_word, joined)
+def _without_comments(value: str, marks: re.Pattern) -> str:
+    if "(" not in value or ")" not in value:
+        return value
+    kept: list[str] = []
+    opened: list[int] = []
+    quoted = False
+    position = 0
+    for match in marks.finditer(value):
+        mark = match.group()
+        kept.append(value[position:match.start()])
+        position = match.end()
+        if mark == ")" and opened:
+            del kept[opened.pop():]
+            continue
+        if mark == "(" and not quoted:
+            opened.append(len(kept))
+        elif mark == '"' and not opened:
+            quoted = not quoted
+        kept.append(mark)
+    kept.append(value[position:])
+    return "".join(kept)
+
+
+def _comment_marks(value: str) -> int:
+    return value.count("(") + value.count(")") + value.count('"') + value.count("\\") if "(" in value else 0
 
 
 def _header_views(value: str) -> tuple[str, ...]:
-    plain = _plain_header(value)
-    bare = plain
-    for _ in range(COMMENT_DEPTH):
-        reduced = _HEADER_COMMENT.sub("", bare)
-        if reduced == bare:
-            break
-        bare = reduced
-    return plain, _HEADER_FILLING.sub("", plain), _HEADER_FILLING.sub("", bare)
+    joined = _BETWEEN_WORDS.sub("", _FOLDS.sub(" ", str(value)))
+    plain = _ENCODED_WORD.sub(_header_word, joined)
+    bare = [_without_comments(plain, marks) for marks in (_STRICT_MARK, _LOOSE_MARK)]
+    if plain != joined:
+        bare += [_ENCODED_WORD.sub(_header_word, _without_comments(joined, marks)) for marks in (_STRICT_MARK, _LOOSE_MARK)]
+    return tuple(dict.fromkeys((plain, *(_HEADER_FILLING.sub("", view) for view in (plain, *bare)))))
+
+
+def _message_head(value: bytes) -> tuple[bytes, bytes] | None:
+    opening = _HEAD_START.match(value)
+    if opening.group(1) is None:
+        line = value.find(b"\n", opening.end())
+        if value.find(b":", opening.end(), len(value) if line < 0 else line) < 0:
+            return None
+    found = _HEAD.match(value)
+    if found is None or _KNOWN_FIELD.search(value, *found.span(1)) is None:
+        return None
+    start, end = found.span(1)
+    if end - start > mime_service.MAX_HEAD_BYTES:
+        raise _TooLarge()
+    fields = _SPACED_NAME.sub(rb"\1:", value[start:end])
+    return fields, value if not start and len(fields) == end else fields + value[end:]
+
+
+def _is_rtf(value: bytes) -> bool:
+    return value[:SNIFF_BYTES].lstrip().startswith(RTF_MAGIC)
+
+
+def _rtf_letter(match: re.Match) -> bytes:
+    letter = chr(int(match.group(1)) % 65536)
+    return b"=3D" if letter == "=" else letter.encode("utf-8", "replace")
+
+
+def _rtf_text(value: bytes, replaced: bool) -> bytes:
+    text = value.translate(None, b"\r\n").replace(b"=", b"=3D")
+    if b"\\u" in text:
+        text = (_RTF_REPLACED_LETTER if replaced else _RTF_LETTER).sub(_rtf_letter, text)
+    return binascii.a2b_qp(_RTF_CONTROL.sub(rb"\1", _RTF_CODE.sub(b"=", text)))
+
+
+def _coded_letter(match: re.Match) -> bytes:
+    code = int(match.group(match.lastindex), 16)
+    return chr(code).encode("utf-8", "replace") if code < 0x110000 else b""
 
 
 def _unfolded(value: bytes):
+    rtf = _is_rtf(value)
+    bare = rtf and b"\\uc0" in value
     for start in range(0, len(value), UNFOLD_WINDOW):
         window = value[max(0, start - UNFOLD_OVERLAP):start + UNFOLD_WINDOW]
         text = window.replace(b"\x00", b"") if b"\x00" in window[:4096] else window
@@ -550,8 +627,17 @@ def _unfolded(value: bytes):
             yield _ANY_FOLDING.sub(b"", text)
         if b"=" in text and (_SOFT_BREAK.search(text) or _QP_CODE.search(text)):
             yield binascii.a2b_qp(_ANY_FOLDING.sub(b"", _SOFT_BREAK.sub(b"", text)))
+        if rtf:
+            yield _rtf_text(text, True)
+            if bare:
+                yield _rtf_text(text, False)
+            continue
+        if b"\\" not in text:
+            continue
         if b"\\'" in text and _RTF_CODE.search(text):
             yield binascii.a2b_qp(_RTF_CODE.sub(b"=", _ANY_FOLDING.sub(b"", text).replace(b"=", b"=3D")))
+        if _CODED_LETTER.search(text):
+            yield _CODED_LETTER.sub(_coded_letter, text)
 
 
 def _header_word(match: re.Match) -> str:
@@ -1030,12 +1116,19 @@ class Scrubber:
         if budget[0] < 0:
             raise _TooLarge()
         self._spend((value.count(b"=\n") + value.count(b"=\r")) * SOFT_BREAK_WORK)
+        if b"\\" in value:
+            self._spend((value.count(b"\\u") + value.count(b"\\x") + value.count(b"\\U")) * CODE_WORK)
         if self._found_bytes(value) or any(self._found_bytes(view) for view in _unfolded(value)):
             return True
         if _opaque(value, whole):
             raise _Opaque()
+        fields, message = _message_head(value) or (b"", value)
+        plain = _mime_head(value)
+        mime = plain or _MIME_FIELD.search(fields) is not None
+        if fields and not mime and self._inspect_mime(fields, budget, depth):
+            return True
         if depth > MAX_DEPTH:
-            if _container(value):
+            if mime or _container(value):
                 raise _Opaque()
             return self._inspect_encoded(value, budget, depth)
         if value.startswith(ZIP_MAGIC):
@@ -1051,9 +1144,9 @@ class Scrubber:
                 return True
         if PNG_MAGIC in value and self._inspect_png(value, budget, depth):
             return True
-        if _mime_head(value):
-            found = self._inspect_mime(value, budget, depth)
-            if found is not None:
+        if mime:
+            found = self._inspect_mime(message, budget, depth)
+            if found or (plain and message is value and found is not None):
                 return found
         if _prefixed_zip(value) and self._inspect_zip(value, budget, depth):
             return True
@@ -1277,10 +1370,18 @@ class Scrubber:
             self._spend((value.count(b"\n--") + value.count(b"\r--")) * PART_WORK)
         try:
             parsed = message_from_bytes(value, policy=email_policy.default)
-            fields = [field for _, field in parsed.raw_items()]
+        except Exception:
+            return None
+        parts = list(islice(parsed.walk(), MAX_ARCHIVE_ENTRIES + 1))
+        if len(parts) > MAX_ARCHIVE_ENTRIES:
+            raise _TooLarge()
+        try:
+            named = [item for part in parts for item in part.raw_items()]
+            fields = [field for _, field in named]
             if any(len(field) > MAX_HEADER_BYTES for field in fields):
                 raise _TooLarge()
-            self._spend(len(fields) * HEADER_WORK + sum(field.count("=?") for field in fields) * WORD_WORK)
+            self._spend(len(fields) * HEADER_WORK + sum(field.count("=?") for field in fields) * WORD_WORK + sum(map(_comment_marks, fields)) * COMMENT_WORK)
+            fields += [parameter for name, field in named for parameter in self._parameters(name, field)]
             headers = [view for field in fields for view in _header_views(field)]
         except _TooLarge:
             raise
@@ -1288,10 +1389,16 @@ class Scrubber:
             return None
         if any(self._found_text(header) for header in headers):
             return True
+        aside = [text for part in parts for text in (part.preamble, part.epilogue)]
+        aside.append("\n".join(line for part in parts for defect in part.defects if (line := getattr(defect, "line", None))))
+        texts = [text.encode("utf-8", "replace") for text in aside if text]
+        self._spend(len(texts) * PART_WORK)
+        if any(self._inspect(data, budget, depth + 1, whole=False) for text in texts for data in _text_decoded(text, budget)):
+            return True
+        if self._inspect_encoded(b"\n:".join([*(field.encode("utf-8", "replace") for field in fields), *texts]), budget, depth):
+            return True
         delegated = None
-        for count, part in enumerate(parsed.walk(), start=1):
-            if count > MAX_ARCHIVE_ENTRIES:
-                raise _TooLarge()
+        for part in parts:
             if part.is_multipart():
                 continue
             try:
@@ -1304,6 +1411,15 @@ class Scrubber:
             if self._inspect(payload, budget, depth + 1):
                 return True
         return delegated
+
+    def _parameters(self, name: str, field: str) -> list[str]:
+        if "*" not in field or name.lower() not in PARAMETER_FIELDS:
+            return []
+        self._spend(_field_work(field.encode("utf-8", "replace")))
+        try:
+            return [str(parameter) for parameter in email_policy.default.header_fetch_parse(name, field).params.values()]
+        except Exception:
+            return []
 
     def _assess_light(self, value: bytes, allowance: int) -> tuple[str | None, int] | None:
         if len(value) > LIGHT_INSPECTED_BYTES or allowance < LIGHT_INSPECTED_BYTES:
@@ -1408,7 +1524,7 @@ class Scrubber:
             return self._found_markup_bytes(content)
 
     def _readable_card(self, content: bytes) -> bytes:
-        unfolded = _without_folding(content)
+        unfolded = _without_folding(content, _HARD_FOLDING, rb"\1")
         return unfolded if len(unfolded) < len(content) and self._found_bytes(unfolded) and not self._found_bytes(content) else content
 
     def screen(self, item: tuple[str, bytes, str], index: int, budget: list[int] | None = None) -> tuple[tuple[str, bytes, str] | None, str | None]:
@@ -1428,7 +1544,7 @@ class Scrubber:
         if is_signature(filename, content, content_type):
             return None, SIGNATURE
         if is_calendar(filename, content_type):
-            content = _without_folding(content)
+            content = _without_folding(content, _HARD_FOLDING, rb"\1")
         elif is_card(filename, content_type):
             content = self._readable_card(content)
         if is_text_like(filename, content_type):
