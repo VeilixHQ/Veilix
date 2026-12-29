@@ -371,8 +371,14 @@ def add_destination(db: Session, key_id: int, email: str, limit: int | None) -> 
     return email_hmac
 
 
+def _in_use(db: Session, key_id: int, email_hmac: str) -> bool:
+    aliases = db.query(Alias.id).filter(Alias.key_id == key_id, Alias.email_hmac == email_hmac)
+    catch_alls = db.query(CustomDomain.id).filter(CustomDomain.key_id == key_id, CustomDomain.catch_all_destination_hmac == email_hmac)
+    return aliases.first() is not None or catch_alls.first() is not None
+
+
 def remove_destination(db: Session, key_id: int, email_hmac: str) -> None:
-    if db.query(Alias.id).filter(Alias.key_id == key_id, Alias.email_hmac == email_hmac).first():
+    if _in_use(db, key_id, email_hmac):
         raise HTTPException(status_code=409, detail="DESTINATION_IN_USE")
     record = _find(db, key_id, email_hmac)
     if not record:

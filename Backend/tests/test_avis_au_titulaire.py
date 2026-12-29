@@ -371,3 +371,25 @@ def test_recreer_un_alias_supprime_previent(client, compte, emails, dns, domaine
     assert creer(NOUVELLE).status_code == 200
     sujet = "Un alias supprimé d'un de vos domaines"
     assert _boites_prevenues(emails, sujet) == [ANCIENNE, NOUVELLE] and len(_contact(emails, sujet)) == 1
+
+
+def test_une_boite_qui_recoit_encore_un_catch_all_ne_se_retire_pas(client, compte, emails, dns, domaines_actifs):
+    cle = compte["cle"]
+    domaine = domaine_verifie(client, cle, dns)
+    regler = lambda boite, actif=True: client.patch(f"/domains/{domaine['id']}/catch-all", headers=entetes(cle), json={"enabled": actif, "destination_email": boite})
+    assert regler(ANCIENNE).status_code == 200
+    _ajouter(client, cle, emails, VOLEUR)
+    assert client.post("/alias", headers=entetes(cle), json={"destination_email": VOLEUR}).status_code == 200
+    boites = _boites(client, cle)
+    for alias in compte["alias"]:
+        assert client.patch(f"/alias/{alias['id']}/destination", headers=entetes(cle), json={"destination_id": boites[NOUVELLE]["id"]}).status_code == 200
+    retirer = lambda: client.delete(f"/destinations/{boites[ANCIENNE]['id']}", headers=entetes(cle))
+    refus = retirer()
+    assert refus.status_code == 409 and refus.json()["detail"] == "DESTINATION_IN_USE"
+    assert regler(ANCIENNE, False).status_code == 200 and retirer().status_code == 409
+    emails.clear()
+    assert regler(VOLEUR).status_code == 200
+    assert _annuler(client, _lien_de(emails, ANCIENNE))["count"] == 1
+    assert client.get("/domains", headers=entetes(cle)).json()[0]["catch_all_destination"] == ANCIENNE
+    assert regler(ANCIENNE, False).status_code == 200 and regler(NOUVELLE).status_code == 200
+    assert retirer().status_code == 200 and ANCIENNE not in _boites(client, cle)
