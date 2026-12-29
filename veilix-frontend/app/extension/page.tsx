@@ -5,6 +5,7 @@ import { useSearchParams } from 'next/navigation'
 import { CadreExtension } from '@/components/extension/CadreExtension'
 import { EpinglerExtension } from '@/components/extension/EpinglerExtension'
 import { LIEN_CHROME, LIEN_FIREFOX, PAGE_CONNEXION, ecouterExtension, lireNavigateur, type Navigateur } from '@/components/extension/navigateur'
+import { comparerEspace, type EspaceRelie } from '@/components/extension/espace'
 import { ButtonLink, Notice, Status, Unbroken } from '@/components/ui'
 import { APP } from '@/lib/translations-app'
 import { useLang } from '@/hooks/useLang'
@@ -20,17 +21,27 @@ export default function PageExtension() {
   const t = APP[lang].extension
   const paye = useSearchParams().get('abonnement') === 'actif'
   const navigateur = useNavigateur()
-  const [presence, setPresence] = useState<'connectee' | 'installee' | null>(null)
+  const [presence, setPresence] = useState<'installee' | EspaceRelie | null>(null)
 
   useEffect(() => ecouterExtension(message => {
-    if (message.type === 'present') setPresence(message.connected ? 'connectee' : 'installee')
+    if (message.type !== 'present') return
+    if (message.connected) void comparerEspace(message.account).then(setPresence)
+    else setPresence('installee')
   }), [])
 
   const espace = (principal: boolean) => <ButtonLink href="/dashboard" variant={principal ? 'primary' : 'secondary'} size="lg">{t.dashboard}</ButtonLink>
   const boutique = navigateur === 'firefox' ? LIEN_FIREFOX : navigateur === 'chromium' ? LIEN_CHROME : ''
 
   function installation() {
-    if (presence === 'connectee') {
+    if (presence === 'autre') {
+      return (
+        <>
+          <div className="ext-block"><Notice tone="warn" role="alert" title={t.otherSpace}><p>{t.otherSpaceHelp}</p></Notice></div>
+          <div className="ext-actions">{espace(true)}</div>
+        </>
+      )
+    }
+    if (presence === 'meme' || presence === 'inconnu') {
       return (
         <>
           <div className="ext-block"><Notice tone="ok" role="status" title={t.ready}><p>{t.readyHelp}</p></Notice></div>

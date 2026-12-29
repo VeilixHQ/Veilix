@@ -1,4 +1,5 @@
 import * as bip39 from 'bip39'
+import { libererExtension } from './extension-partagee'
 
 const DB_NAME = 'veilix'
 const DB_VERSION = 1
@@ -182,11 +183,17 @@ function writeTabIdentity(identity: StoredIdentity): void {
   window.sessionStorage.setItem(TAB_IDENTITY_KEY, JSON.stringify({ keyId: identity.keyId, createdAt: identity.createdAt, savedAt: Date.now() }))
 }
 
-export function clearTabIdentity(): void {
+function removeTabIdentity(): void {
   try {
     window.sessionStorage.removeItem(TAB_IDENTITY_KEY)
   } catch {
   }
+}
+
+export function clearTabIdentity(): void {
+  const keyId = getDeviceMode() === 'shared' ? readTabIdentity()?.keyId : undefined
+  removeTabIdentity()
+  if (keyId) libererExtension(keyId)
 }
 
 export interface StoredIdentity {
@@ -344,7 +351,7 @@ async function storeIdentity(identity: StoredIdentity, mode: DeviceMode): Promis
     await idbDelete(RECORD_KEY)
   } else {
     await idbSet(RECORD_KEY, stored)
-    clearTabIdentity()
+    removeTabIdentity()
   }
 }
 

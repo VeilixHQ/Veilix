@@ -1,20 +1,24 @@
 'use client'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { AppareilsExtension } from '@/components/extension/AppareilsExtension'
 import { CadreExtension } from '@/components/extension/CadreExtension'
 import { EpinglerExtension } from '@/components/extension/EpinglerExtension'
-import { ecouterExtension, prevenirExtension } from '@/components/extension/navigateur'
+import { comparerEspace, type EspaceRelie } from '@/components/extension/espace'
+import { demanderOffre, ecouterExtension, prevenirExtension } from '@/components/extension/navigateur'
 import { Button, ButtonLink, Notice, Toast, useToast } from '@/components/ui'
 import { ApiError, connectExtension } from '@/lib/api'
-import { getIdentity, onIdentityChange } from '@/lib/crypto'
+import { getDeviceMode, getIdentity, onDeviceModeChange, onIdentityChange } from '@/lib/crypto'
 import { APP } from '@/lib/translations-app'
 import { useLang } from '@/hooks/useLang'
 
 const DELAI_EXTENSION = 2500
 const DELAI_CONFIRMATION = 25_000
 
-type Etat = 'attente' | 'connexion' | 'connectee' | 'limite' | 'paiement' | 'echec'
+type Etat = 'attente' | 'connexion' | 'verification' | EspaceRelie | 'limite' | 'paiement' | 'echec'
 type Offre = { tokenHash: string; name: string }
+
+const lirePartage = () => getDeviceMode() === 'shared'
+const partageServeur = () => false
 
 export default function ConnexionExtension() {
   const [lang, setLang] = useLang()
@@ -25,6 +29,7 @@ export default function ConnexionExtension() {
   const [absente, setAbsente] = useState(false)
   const [etat, setEtat] = useState<Etat>('attente')
   const confirmation = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const partage = useSyncExternalStore(onDeviceModeChange, lirePartage, partageServeur)
 
   const verifierIdentite = useCallback(() => {
     getIdentity().then(identite => setIdentifie(identite !== null), () => setIdentifie(false))
@@ -47,9 +52,14 @@ export default function ConnexionExtension() {
       setAbsente(false)
       if (message.type === 'offer') return setOffre({ tokenHash: message.tokenHash, name: message.name })
       if (message.type === 'toolbar') return
-      if (message.type === 'present') return message.connected ? setEtat('connectee') : undefined
+      if (message.type === 'present') {
+        if (!message.connected) return
+        setEtat('verification')
+        void comparerEspace(message.account).then(setEtat)
+        return
+      }
       clearTimeout(confirmation.current)
-      setEtat(message.type === 'confirmed' ? 'connectee' : 'echec')
+      setEtat(message.type === 'confirmed' ? 'meme' : 'echec')
     })
     return () => {
       clearTimeout(delai)
@@ -61,8 +71,11 @@ export default function ConnexionExtension() {
   async function connecter() {
     if (!offre || etat === 'connexion') return
     setEtat('connexion')
+    const recente = await demanderOffre()
+    if (recente?.type === 'present' && recente.connected) return
+    if (recente?.type !== 'offer') return setEtat('echec')
     try {
-      await connectExtension(offre.tokenHash, offre.name)
+      await connectExtension(recente.tokenHash, recente.name)
       confirmation.current = setTimeout(() => setEtat('echec'), DELAI_CONFIRMATION)
       prevenirExtension('connected')
     } catch (error) {
@@ -71,11 +84,15 @@ export default function ConnexionExtension() {
     }
   }
 
+  const rappel = partage && <Notice tone="warn" title={t.shared}><p>{t.sharedHelp}</p></Notice>
+
   function contenu() {
-    if (etat === 'connectee') {
+    if (etat === 'autre') return <Notice tone="warn" role="alert" title={t.otherSpace}><p>{t.otherSpaceHelp}</p></Notice>
+    if (etat === 'meme' || etat === 'inconnu') {
       return (
         <>
-          <Notice tone="ok" role="status" title={t.connected} actions={<ButtonLink href="/dashboard" variant="secondary" size="sm">{t.dashboard}</ButtonLink>}><p>{t.connectedHelp}</p></Notice>
+          <Notice tone="ok" role="status" title={t.connected} actions={<ButtonLink href="/dashboard" variant="secondary" size="sm">{t.dashboard}</ButtonLink>}><p>{etat === 'meme' ? t.connectedHelp : t.unknownSpace}</p></Notice>
+          {rappel}
           <EpinglerExtension lang={lang} />
         </>
       )
@@ -87,7 +104,7 @@ export default function ConnexionExtension() {
         </Notice>
       )
     }
-    if (!offre || identifie === null) {
+    if (etat === 'verification' || !offre || identifie === null) {
       return <div className="ext-wait" role="status"><span className="ui-spinner" aria-hidden />{t.looking}</div>
     }
     if (!identifie) {
@@ -111,6 +128,7 @@ export default function ConnexionExtension() {
     return (
       <>
         {etat === 'echec' && <Notice tone="err" role="alert" title={t.failed}><p>{t.failedHelp}</p></Notice>}
+        {rappel}
         <div className="ext-card">
           <div>
             <p className="ext-card__label">{t.thisDevice}</p>

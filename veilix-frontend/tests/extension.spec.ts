@@ -1,25 +1,26 @@
 import { createRequire } from 'node:module'
 import type { Page } from '@playwright/test'
-import { API_ORIGIN, expect, horizontalOverflow, signIn, test } from './fixtures'
+import { API_ORIGIN, SAMPLE_KEY_ID, expect, horizontalOverflow, signIn, signInShared, storedKeyIds, test } from './fixtures'
 
 const EMPREINTE = 'a'.repeat(64)
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }
 
-async function installerFausseExtension(page: Page, { connectee = false, reponse = 'confirmed', epinglee }: { connectee?: boolean; reponse?: string; epinglee?: boolean } = {}) {
-  await page.addInitScript(({ empreinte, connectee, reponse, epinglee }) => {
+async function installerFausseExtension(page: Page, { connectee = false, reponse = 'confirmed', epinglee, espace = null }: { connectee?: boolean; reponse?: string; epinglee?: boolean; espace?: string | null } = {}) {
+  await page.addInitScript(({ empreinte, connectee, reponse, epinglee, espace }) => {
     Object.assign(window, { epinglee })
     const envoyer = (message: object) => window.postMessage({ from: 'veilix-extension', ...message }, window.location.origin)
     window.addEventListener('message', event => {
-      if (event.data?.from !== 'veilix-site') return
+      const { muette, empreinteNeuve } = window as unknown as { muette?: boolean; empreinteNeuve?: string }
+      if (event.data?.from !== 'veilix-site' || muette) return
       if (event.data.type === 'toolbar') {
         const { epinglee } = window as unknown as { epinglee?: boolean }
         return epinglee === undefined ? undefined : envoyer({ type: 'toolbar', pinned: epinglee })
       }
       if (event.data.type === 'connected') return envoyer({ type: reponse })
-      if (connectee || !window.location.pathname.endsWith('/connexion')) return envoyer({ type: 'present', connected: connectee })
-      envoyer({ type: 'offer', tokenHash: empreinte, name: 'Chrome sur Windows' })
+      if (connectee || !window.location.pathname.endsWith('/connexion')) return envoyer({ type: 'present', connected: connectee, account: espace })
+      envoyer({ type: 'offer', tokenHash: empreinteNeuve ?? empreinte, name: 'Chrome sur Windows' })
     })
-  }, { empreinte: EMPREINTE, connectee, reponse, epinglee })
+  }, { empreinte: EMPREINTE, connectee, reponse, epinglee, espace })
 }
 
 const surOrdinateur = () => test.skip(test.info().project.name === 'mobile', 'extension sur ordinateur')
@@ -163,6 +164,110 @@ test('connexion sans extension, puis sans accès au compte', async ({ page, api 
   await page.reload()
   await expect(page.getByText('Ouvrez d’abord votre espace Veilix.')).toBeVisible()
   await expect(page.getByRole('link', { name: 'Restaurer mon accès (nouvel onglet)' })).toHaveAttribute('href', '/access?mode=restore')
+})
+
+test('déjà reliée au même espace : la page le confirme', async ({ page, api }) => {
+  void api
+  await installerFausseExtension(page, { connectee: true, espace: '2026-11-01' })
+  await signIn(page)
+  await page.goto('/extension/connexion')
+  await expect(page.getByText('L’extension est connectée.')).toBeVisible()
+  await expect(page.getByText('Dans un formulaire, cliquez dans le champ e-mail')).toBeVisible()
+})
+
+for (const chemin of ['/extension', '/extension/connexion']) {
+  test(`reliée à un autre espace : ${chemin} prévient et dit quoi faire`, async ({ page, api, pageErrors }) => {
+    void api
+    await installerFausseExtension(page, { connectee: true, espace: '2026-10-02T08:00:00.123456' })
+    await signIn(page)
+    await page.goto(chemin)
+    await expect(page.getByText('L’extension est reliée à un autre espace.')).toBeVisible()
+    await expect(page.getByText('Déconnecter cet appareil')).toBeVisible()
+    await expect(page.getByText(/L’extension est (installée et )?connectée\./)).toHaveCount(0)
+    expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0)
+    expect(pageErrors).toEqual([])
+  })
+}
+
+test('espace impossible à comparer : la page n’affirme rien et dit où regarder', async ({ page, api }) => {
+  void api
+  await installerFausseExtension(page, { connectee: true, espace: '2026-11-01' })
+  await page.goto('/extension/connexion')
+  await expect(page.getByText('L’extension est connectée.')).toBeVisible()
+  await expect(page.getByText('Pour savoir à quel espace, ouvrez ses réglages')).toBeVisible()
+})
+
+test('demande annulée dans l’extension : la page connecte avec la nouvelle empreinte, jamais l’ancienne', async ({ page, api }) => {
+  await installerFausseExtension(page)
+  await signIn(page)
+  await page.goto('/extension/connexion')
+  await expect(page.getByText('Chrome sur Windows')).toBeVisible()
+  await page.evaluate(() => Object.assign(window, { empreinteNeuve: 'b'.repeat(64) }))
+  await page.getByRole('button', { name: 'Connecter l’extension' }).click()
+  await expect(page.getByText('L’extension est connectée.')).toBeVisible()
+  expect(api.calls.filter(appel => appel.method === 'POST' && appel.path === '/extension/devices').map(appel => (appel.body as { token_hash: string }).token_hash)).toEqual(['b'.repeat(64)])
+})
+
+test('extension retirée entre-temps : aucun appareil n’est enregistré', async ({ page, api }) => {
+  await installerFausseExtension(page)
+  await signIn(page)
+  await page.goto('/extension/connexion')
+  await expect(page.getByText('Chrome sur Windows')).toBeVisible()
+  await page.evaluate(() => Object.assign(window, { muette: true }))
+  await page.getByRole('button', { name: 'Connecter l’extension' }).click()
+  await expect(page.getByText('La connexion n’a pas abouti.')).toBeVisible({ timeout: 8000 })
+  expect(api.devices).toEqual([])
+})
+
+test('appareil partagé : la page prévient, et se déconnecter libère aussi l’extension', async ({ page, api }) => {
+  await installerFausseExtension(page)
+  await signInShared(page)
+  await page.goto('/extension/connexion')
+  await expect(page.getByText('Cet appareil est partagé.')).toBeVisible()
+  await page.getByRole('button', { name: 'Connecter l’extension' }).click()
+  await expect(page.getByText('L’extension est connectée.')).toBeVisible()
+  await expect(page.getByText('Cet appareil est partagé.')).toBeVisible()
+  expect(api.devices).toHaveLength(1)
+  await page.goto('/dashboard')
+  await page.getByRole('button', { name: 'Mon compte' }).click()
+  await page.getByRole('menuitem', { name: 'Se déconnecter' }).click()
+  await page.getByRole('button', { name: /me déconnecter/ }).click()
+  await expect(page).toHaveURL(/\/$/)
+  await expect.poll(() => api.devices).toEqual([])
+  expect(await storedKeyIds(page)).toEqual({ indexedDb: null, tab: null })
+  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain(SAMPLE_KEY_ID)
+})
+
+for (const chemin of ['/dashboard', '/faq']) {
+  test(`appareil partagé : quinze minutes sans activité sur ${chemin} libèrent aussi l’extension`, async ({ page, api }) => {
+    await installerFausseExtension(page)
+    await page.clock.install()
+    await signInShared(page)
+    await page.goto('/extension/connexion')
+    await page.clock.runFor(1000)
+    await page.getByRole('button', { name: 'Connecter l’extension' }).click()
+    await expect.poll(() => api.devices.length).toBe(1)
+    await expect(page.getByText('L’extension est connectée.')).toBeVisible()
+    await page.goto(chemin)
+    await page.clock.runFor(16 * 60 * 1000)
+    await expect.poll(() => api.devices).toEqual([])
+    expect(await storedKeyIds(page)).toEqual({ indexedDb: null, tab: null })
+  })
+}
+
+test('appareil personnel : se déconnecter du site laisse l’extension connectée, sans avertissement', async ({ page, api }) => {
+  await installerFausseExtension(page)
+  await signIn(page)
+  await page.goto('/extension/connexion')
+  await page.getByRole('button', { name: 'Connecter l’extension' }).click()
+  await expect(page.getByText('L’extension est connectée.')).toBeVisible()
+  await expect(page.getByText('Cet appareil est partagé.')).toHaveCount(0)
+  await page.goto('/dashboard')
+  await page.getByRole('button', { name: 'Mon compte' }).click()
+  await page.getByRole('menuitem', { name: 'Se déconnecter' }).click()
+  await page.getByRole('button', { name: /me déconnecter/ }).click()
+  await expect(page).toHaveURL(/\/$/)
+  expect(api.devices).toHaveLength(1)
 })
 
 test('limite d’appareils : en déconnecter un permet de connecter celui-ci', async ({ page, api }) => {

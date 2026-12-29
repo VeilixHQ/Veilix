@@ -1,5 +1,6 @@
 import { getIdentity } from './crypto'
 import { getChannel } from './channel'
+import { retenirExtension } from './extension-partagee'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:8000'
 
@@ -554,7 +555,8 @@ export async function getExtensionDevices(): Promise<ExtensionDevices> {
 }
 
 export async function connectExtension(tokenHash: string, name: string): Promise<void> {
-  await jsonOrThrow(await fetchWithAuth('/extension/devices', { method: 'POST', body: JSON.stringify({ token_hash: tokenHash, name }) }), 'Connexion impossible')
+  const appareil = await jsonOrThrow<ExtensionDevice>(await fetchWithAuth('/extension/devices', { method: 'POST', body: JSON.stringify({ token_hash: tokenHash, name }) }), 'Connexion impossible')
+  retenirExtension(appareil.id)
 }
 
 export async function disconnectExtension(id: number): Promise<void> {

@@ -841,6 +841,9 @@ test('la politique cite les préférences gardées dans le navigateur et le dél
   expect(section('en', '9.')).toContain('the site language')
   expect(section('en', '9.')).toContain('the getting started panel')
   expect(section('en', '9.')).toContain('about one hour during a key renewal')
+  expect(read('veilix-frontend/lib/extension-partagee.ts')).toContain("'veilix_extension'")
+  expect(section('fr', '9.')).toContain('si vous avez connecté l’extension, le numéro de cet appareil')
+  expect(section('en', '9.')).toContain('if you connected the extension, the number of this device')
 })
 
 const cgv = (lang: 'fr' | 'en', prefix: string) => CONDITIONS[lang].sections.cgv.find(item => item.title.startsWith(prefix))?.content?.replace(/\s/g, ' ') ?? ''
