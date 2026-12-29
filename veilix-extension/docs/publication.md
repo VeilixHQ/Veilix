@@ -95,10 +95,10 @@ Supprimer ce compte après l'examen.
 |---|---|
 | `storage` | Keeps the device token and the user's settings on this device. |
 | `activeTab` | Reads the current site name and inserts the chosen alias when the user opens the extension. |
-| `alarms` | Checks the session and new alerts once an hour, only when the user has turned notifications on. |
+| `alarms` | Checks the session and new alerts once an hour, only when the user has turned notifications on. Retries every 15 minutes to revoke a refused device, only if Veilix did not answer. |
 | `notifications` (optional) | Warns about an ended session or a leaked alias, only if the user turns it on. |
 | `https://api.veilix.fr/*` | The Veilix API, the only server contacted, to list and manage the user's aliases. |
-| All sites | Shows the Veilix icon inside email fields on any site where the user may sign up. The script reads field attributes and labels, the form address and the page path to tell a sign-in from a sign-up, checks whether email fields are empty, and only changes the field the user acts on. None of this is sent. |
+| All sites | Shows the Veilix icon inside email fields on any site where the user may sign up. The script reads field attributes and labels, the form address and the page path to tell a sign-in from a sign-up, checks whether email fields are empty and whether copied text contains the alias it inserted, and only changes the field the user acts on. None of this is sent. |
 
 **Code distant** : aucun, tout le code est dans le paquet.
 

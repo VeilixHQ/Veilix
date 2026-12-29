@@ -322,18 +322,77 @@ test('une libération refusée est gardée puis refaite, jusqu’à ce que le se
   intercept = method => (method === 'DELETE' ? json({ detail: 'x' }, 503) : null)
   await s.withdraw()
   await s.settle()
-  assert.deepEqual(disk.data.closing, [token])
+  assert.deepEqual((disk.data.closing as { token: string }[]).map(item => item.token), [token])
   assert.equal(await s.owing(), true)
   await s.offer()
   intercept = method => (method === 'DELETE' ? json({ detail: 'x' }, 429) : null)
   await s.settle()
-  assert.deepEqual(disk.data.closing, [token])
+  assert.deepEqual((disk.data.closing as { token: string }[]).map(item => item.token), [token])
   intercept = () => null
   await service().settle()
   assert.equal(await s.owing(), false)
   calls = []
   await s.settle()
   assert.deepEqual(calls, [])
+})
+
+test('deux passages simultanés ne libèrent chaque appareil qu’une fois', async () => {
+  delete disk.data.session
+  const s = service()
+  await s.offer()
+  intercept = method => (method === 'DELETE' ? json({ detail: 'x' }, 503) : null)
+  await s.withdraw()
+  await s.settle()
+  intercept = () => null
+  calls = []
+  await Promise.all([s.settle(), s.settle(), s.settle()])
+  assert.equal(count('DELETE /extension/session'), 1)
+  assert.equal(await s.owing(), false)
+})
+
+test('un jeton refusé n’est jamais gardé plus de 30 jours', async () => {
+  delete disk.data.session
+  const s = service()
+  await s.offer()
+  intercept = method => (method === 'DELETE' ? json({ detail: 'x' }, 503) : null)
+  await s.withdraw()
+  now += 29 * 86_400_000
+  await s.settle()
+  assert.equal(await s.owing(), true)
+  now += 2 * 86_400_000
+  await s.settle()
+  assert.equal(await s.owing(), false)
+  assert.equal(disk.data.closing, undefined)
+})
+
+test('six demandes annulées pendant une panne sont toutes révoquées ensuite', async () => {
+  delete disk.data.session
+  const s = service()
+  intercept = method => (method === 'DELETE' ? json({ detail: 'x' }, 503) : null)
+  for (let turn = 0; turn < 6; turn++) {
+    await s.offer()
+    await s.withdraw()
+  }
+  await s.settle()
+  intercept = () => null
+  calls = []
+  await s.settle()
+  assert.equal(count('DELETE /extension/session'), 6)
+  assert.equal(await s.owing(), false)
+})
+
+test('se déconnecter révoque aussi les appareils refusés en attente', async () => {
+  const s = service()
+  await s.offer()
+  intercept = method => (method === 'DELETE' ? json({ detail: 'x' }, 503) : null)
+  await s.withdraw()
+  await s.settle()
+  intercept = () => null
+  calls = []
+  assert.equal(await s.disconnect(), true)
+  await freed(s)
+  assert.equal(count('DELETE /extension/session'), 2)
+  assert.deepEqual(Object.keys(disk.data), ['ended'])
 })
 
 test('un appareil que le serveur ne connaît plus n’est pas libéré sans fin', async () => {

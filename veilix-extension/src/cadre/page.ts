@@ -1,4 +1,4 @@
-import type { FromFrame, Inserted, Task, ToFrame } from '../lib/frame.ts'
+import type { FromFrame, Inserted, Stake, Task, ToFrame } from '../lib/frame.ts'
 import type { PageRequest, Replies } from '../lib/messages.ts'
 import type { Result } from '../lib/types.ts'
 
@@ -31,6 +31,10 @@ export class Page {
 
   ask<T extends PageRequest>(message: T): Promise<Result<Replies[T['type']]>> {
     return this.run({ kind: 'ask', message })
+  }
+
+  clear(stake: Stake): Promise<boolean> {
+    return this.run({ kind: 'clear', stake })
   }
 
   insert(field: number, address: string, { vacant = false, foreign = false } = {}): Promise<Inserted> {

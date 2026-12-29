@@ -187,6 +187,53 @@ for (const wait of [0, 150, 250]) test(`un calque retiré ${wait} ms avant le cl
   await expect(page.locator('#email')).toHaveValue('')
 })
 
+for (const [when, before, after, delay] of [['250 ms avant le clic', 250, 0, 250], ['au moment du clic', 0, 0, 900], ['juste après le clic', null, 60, 600]] as const) test(`un calque retiré ${when} ne livre pas l’alias d’un autre site, même si l’API est lente`, async ({ api, connect, visit }) => {
+  api.add({ label: 'Banque', sites: ['banque.test'] })
+  await connect()
+  const page = await visit()
+  await icon(page).click()
+  await panel(page).getByRole('button', { name: 'Mes autres alias' }).click()
+  await expect(panel(page).locator('.ligne')).toHaveCount(1)
+  await page.evaluate(COVER)
+  await page.waitForTimeout(2200)
+  const box = (await panel(page).locator('.ligne').boundingBox())!
+  await page.mouse.move(box.x + 40, box.y + 20)
+  api.delay = delay
+  const lift = (): Promise<void> => page.evaluate(() => document.getElementById('calque')!.remove())
+  if (before !== null) {
+    await lift()
+    await page.waitForTimeout(before)
+  }
+  await page.mouse.click(box.x + 40, box.y + 20)
+  if (before === null) {
+    await page.waitForTimeout(after)
+    await lift()
+  }
+  await page.waitForTimeout(delay + 1200)
+  await expect(page.locator('#email')).toHaveValue('')
+  await expect(panel(page).getByRole('alert')).toContainText('La page recouvre ou déplace ce panneau')
+})
+
+test('un calque retiré pendant la vérification de la limite ne laisse rien créer', async ({ api, connect, visit }) => {
+  api.quota = 1
+  api.add({ label: 'Banque', sites: ['banque.test'] })
+  await connect()
+  const page = await visit()
+  await icon(page).click()
+  const create = panel(page).getByRole('button', { name: /^Créer un alias/ })
+  await expect(create).toBeVisible()
+  await page.evaluate(COVER)
+  await page.waitForTimeout(2200)
+  const box = (await create.boundingBox())!
+  await page.mouse.move(box.x + 40, box.y + 20)
+  api.quota = 100
+  api.delay = 900
+  await page.evaluate(() => document.getElementById('calque')!.remove())
+  await page.mouse.click(box.x + 40, box.y + 20)
+  await page.waitForTimeout(2400)
+  expect(api.count('POST', '/alias')).toBe(0)
+})
+
 test('une page assombrie par un filtre garde un panneau utilisable', async ({ api, connect, visit }) => {
   api.add({ label: 'Banque', sites: ['banque.test'] })
   await connect()

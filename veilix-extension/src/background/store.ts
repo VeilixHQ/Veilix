@@ -10,12 +10,13 @@ export type Area = {
 
 export type Session = { token: string; connectedAt: number }
 export type Pending = { token: string; hash: string; createdAt: number; withdrawn?: boolean }
+export type Refused = { token: string; since: number }
 export type Doubt = { host: string | null; known: number[]; wish: string; at: number }
 export type Fresh = { id: number; at: number; taken?: boolean }
 export type Link = { id: number; host: string }
 
 const MAX_LINKS = 20
-const MAX_CLOSING = 5
+const MAX_CLOSING = 20
 
 type Kind = 'string' | 'number' | 'boolean' | 'object' | 'list' | 'text?' | 'number?' | 'object?'
 type Shape = Record<string, Kind>
@@ -92,13 +93,12 @@ export class Store {
     return this.vault.remove('pending')
   }
 
-  async closing(): Promise<string[]> {
-    const value = await this.raw(this.vault, 'closing')
-    return Array.isArray(value) ? value.filter(token => typeof token === 'string') : []
+  closing(): Promise<Refused[]> {
+    return this.many(this.vault, 'closing', { token: 'string', since: 'number' })
   }
 
-  setClosing(tokens: string[]): Promise<void> {
-    return tokens.length ? this.vault.set({ closing: tokens.slice(-MAX_CLOSING) }) : this.vault.remove('closing')
+  setClosing(refused: Refused[]): Promise<void> {
+    return refused.length ? this.vault.set({ closing: refused.slice(-MAX_CLOSING) }) : this.vault.remove('closing')
   }
 
   async ended(): Promise<boolean> {

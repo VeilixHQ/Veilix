@@ -28,8 +28,11 @@ export type ToFrame =
 
 export type Inserted = { placed: 'done'; insertion: number } | { placed: Exclude<Placed, 'done'> | 'taken' | 'covered' }
 
+export type Stake = 'own' | 'new' | 'foreign'
+
 export type Task =
   | { kind: 'ask'; message: PageRequest }
+  | { kind: 'clear'; stake: Stake }
   | { kind: 'insert'; field: number; address: string; vacant: boolean; foreign: boolean }
   | { kind: 'undo'; insertion: number }
   | { kind: 'holds'; field: number; address: string }

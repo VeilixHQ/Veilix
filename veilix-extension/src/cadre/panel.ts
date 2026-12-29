@@ -2,7 +2,7 @@ import { needsCheck } from '../lib/aliases.ts'
 import { copy } from '../lib/clipboard.ts'
 import { ALIAS_DOMAIN, MAX_SITES, SEARCH_RESULTS, SITE_URL } from '../lib/config.ts'
 import { address, addressBox, button, copyButton, h, icon, mark, spinner, success } from '../lib/dom.ts'
-import type { Delivery, Inserted, Opening, ToFrame } from '../lib/frame.ts'
+import type { Delivery, Inserted, Opening, Stake, ToFrame } from '../lib/frame.ts'
 import { LASTING, remedyFor } from '../lib/remedies.ts'
 import { TEXTS, notMade, type Texts } from '../lib/texts.ts'
 import { released } from '../lib/press.ts'
@@ -197,9 +197,15 @@ export class Panel {
     void this.associate(created, created.regenerable ? this.texts.panel.created : this.placed(created.alias))
   }
 
-  private async verify(): Promise<boolean> {
+  private async verify(stake: Stake, again: () => void): Promise<boolean> {
     if (this.checked) return true
     const { turn } = this
+    const clear = await this.page.clear(stake)
+    if (turn !== this.turn) return false
+    if (!clear) {
+      this.showError('covered', again)
+      return false
+    }
     this.wait(this.texts.panel.checking)
     const fresh = await Promise.race([this.page.ask({ type: 'site:verify' }), pause(CHECK_MS)])
     if (turn !== this.turn) return false
@@ -356,7 +362,7 @@ export class Panel {
   }
 
   private async confirmFull(another: boolean): Promise<void> {
-    if (!await this.verify()) return
+    if (!await this.verify('new', () => { void this.confirmFull(another) })) return
     const full = this.state?.full
     if (full) return this.showError(full, () => this.showList())
     await this.create(another)
@@ -444,7 +450,7 @@ export class Panel {
     const t = this.texts.panel
     const here = this.state?.matches.some(item => item.id === alias.id) ?? false
     let chosen = alias
-    if (!await this.verify()) return
+    if (!await this.verify(here ? 'own' : 'foreign', () => { void this.useExisting(alias) })) return
     if (here && !this.signing) {
       const now = this.state?.matches.find(item => item.id === alias.id)
       if (now?.status !== 'active' && now?.status !== 'pending') return this.showList(now ? t.stopped : t.unavailable)

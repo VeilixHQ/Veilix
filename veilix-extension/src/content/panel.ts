@@ -1,5 +1,5 @@
 import { h } from '../lib/dom.ts'
-import type { FromFrame, Inserted, Task, ToFrame, View } from '../lib/frame.ts'
+import type { FromFrame, Inserted, Stake, Task, ToFrame, View } from '../lib/frame.ts'
 import { ask, type PageRequest, type Placed } from '../lib/messages.ts'
 import { TEXTS, notMade } from '../lib/texts.ts'
 import { resolveTheme } from '../lib/theme.ts'
@@ -194,6 +194,12 @@ export class Panel {
     return this.surface.shown && this.clear && now - Math.max(this.hiddenAt, this.clearedAt) > STEADY_MS
   }
 
+  private async exposed(stake: Stake): Promise<boolean> {
+    if (stake === 'own') return this.safe()
+    const known = this.cover ? await this.checked() : stake === 'new' || this.alone()
+    return (known || stake === 'new') && this.safe() && this.still(stake === 'new' ? JOLT_MS : STEADY_MS)
+  }
+
   open(field: HTMLInputElement, state: SiteState, view: View, pointer = false): void {
     const { box } = this
     const kept = this.insertions.findLastIndex(insertion => insertion.field === field && field.value === insertion.address)
@@ -304,9 +310,9 @@ export class Panel {
   private async run(task: Task): Promise<unknown> {
     if (task.kind === 'undo') return undo(this.insertions[task.insertion]!)
     if (task.kind === 'holds') return this.fields[task.field]?.value === task.address || this.insertions.some(({ address, sent }) => sent && address === task.address)
+    if (task.kind === 'clear') return this.exposed(task.stake)
     if (task.kind === 'insert') return this.insert(task)
-    if (this.cover && task.message.type === 'site:create') await this.checked()
-    if (GUARDED.has(task.message.type) && !(this.safe() && this.still(JOLT_MS))) return { ok: false, error: 'covered' satisfies ErrorCode }
+    if (GUARDED.has(task.message.type) && !(task.message.type === 'site:create' ? await this.exposed('new') : this.safe() && this.still(JOLT_MS))) return { ok: false, error: 'covered' satisfies ErrorCode }
     const reply = await ask(task.message)
     if (reply.ok && (task.message.type === 'site:refresh' || task.message.type === 'site:verify')) this.hooks.learned(reply.value as SiteState)
     return reply
@@ -316,8 +322,7 @@ export class Panel {
     const field = this.fields[key]
     if (!field) return { placed: 'gone' }
     if (vacant && field.value !== '') return { placed: 'taken' }
-    const known = !foreign || (this.cover ? await this.checked() : this.alone())
-    if (!vacant && this.opened && !(known && this.safe() && (!foreign || this.still()))) return { placed: 'covered' }
+    if (!vacant && this.opened && !await this.exposed(foreign ? 'foreign' : 'own')) return { placed: 'covered' }
     if (field.isConnected && !isVisible(field)) return { placed: 'refused' }
     const done = await insert(field, address)
     if (field.isConnected) return done ? { placed: 'done', insertion: this.insertions.push(done) - 1 } : { placed: this.refusal(field, address) }

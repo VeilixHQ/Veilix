@@ -555,6 +555,19 @@ for (const [name, body, act] of [
     await page.locator('#email').click({ clickCount: 3 })
     await page.keyboard.press('Control+c')
   }],
+  ['une coupe suivie d’un collage dans le champ', FORM, async page => {
+    await page.locator('#email').click({ clickCount: 3 })
+    await page.keyboard.press('Control+x')
+    await page.keyboard.press('Control+v')
+  }],
+  ['un glisser de l’adresse hors du champ', FORM.replace('type="email"', 'type="text" inputmode="email"'), async page => {
+    await page.locator('#email').click({ clickCount: 3 })
+    const box = (await page.locator('#email').boundingBox())!
+    await page.mouse.move(box.x + 30, box.y + 22)
+    await page.mouse.down()
+    await page.mouse.move(box.x + 120, box.y + 260, { steps: 12 })
+    await page.mouse.up()
+  }],
 ] as [string, string, (page: Page) => Promise<void>][]) test(`${name} : « Remplacer » garde l’adresse`, async ({ api, pages, connect, visit }) => {
   pages.set('/envoi', body)
   pages.set('/cadre', FRAME)
@@ -632,6 +645,19 @@ test('panneau fermé puis rouvert sans rien envoyer : « Remplacer » supprime e
   await panel(page).getByRole('button', { name: 'Remplacer par une autre' }).click()
   await expect(panel(page)).toContainText('la première est supprimée')
   expect(api.aliases).toHaveLength(1)
+})
+
+test('un événement fabriqué par la page ne passe pas pour une copie', async ({ api, connect, visit }) => {
+  await connect()
+  const page = await visit()
+  await icon(page).click()
+  await panel(page).getByRole('button', { name: /^Créer un alias/ }).click()
+  await expect(panel(page)).toContainText('Alias créé et inséré')
+  const first = await page.locator('#email').inputValue()
+  await page.evaluate(() => { for (const type of ['copy', 'cut', 'dragstart']) document.querySelector('#email')!.dispatchEvent(new Event(type, { bubbles: true, composed: true })) })
+  await panel(page).getByRole('button', { name: 'Remplacer par une autre' }).click()
+  await expect(page.locator('#email')).not.toHaveValue(first)
+  await expect.poll(() => api.aliases.map(alias => alias.alias_email)).not.toContain(first)
 })
 
 test('adresse copiée à la main dans le panneau : elle n’est plus remplaçable, même après l’insertion', async ({ api, connect, visit, worker, context }) => {

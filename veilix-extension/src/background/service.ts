@@ -14,6 +14,7 @@ export type Events = {
   changed(): void
 }
 
+const REFUSED_MS = 30 * 86_400_000
 const DOUBT_MS = 30 * 60_000
 const LATE_MS = 2 * 60_000
 const DOUBT_TOLERANCE_MS = 5 * 60_000
@@ -53,6 +54,7 @@ export class Service {
   private readonly linking = line()
   private readonly joining = line()
   private readonly closing = line()
+  private readonly settling = line()
   private problem: ErrorCode | null = null
   private working = false
   private skew = 0
@@ -115,7 +117,7 @@ export class Service {
   }
 
   private async refuse(token: string): Promise<void> {
-    await this.closing(async () => this.store.setClosing([...(await this.store.closing()).filter(item => item !== token), token]))
+    await this.closing(async () => this.store.setClosing([...(await this.store.closing()).filter(item => item.token !== token), { token, since: this.now() }]))
     this.events.changed()
     void this.settle()
   }
@@ -124,13 +126,16 @@ export class Service {
     return (await this.store.closing()).length > 0
   }
 
-  async settle(): Promise<void> {
-    const tokens = await this.store.closing()
-    if (!tokens.length) return
-    for (const token of tokens) {
-      if (token === (await this.store.session())?.token || await this.release(token)) await this.closing(async () => this.store.setClosing((await this.store.closing()).filter(item => item !== token)))
-    }
-    this.events.changed()
+  settle(): Promise<void> {
+    return this.settling(async () => {
+      const refused = await this.store.closing()
+      if (!refused.length) return
+      for (const { token, since } of refused) {
+        const settled = token === (await this.store.session())?.token || await this.release(token) || this.now() - since > REFUSED_MS
+        if (settled) await this.closing(async () => this.store.setClosing((await this.store.closing()).filter(item => item.token !== token)))
+      }
+      this.events.changed()
+    })
   }
 
   async withdraw(): Promise<void> {
@@ -176,6 +181,7 @@ export class Service {
     await this.store.forget(false)
     this.problem = null
     this.events.changed()
+    void this.settle()
     if (!session) return true
     return this.release(session.token)
   }
