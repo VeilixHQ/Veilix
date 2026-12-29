@@ -1,0 +1,24 @@
+[Unit]
+Description=Contrôle du remplissage de la boîte postmaster
+After=docker.service
+OnFailure=veilix-alerte@%n.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/veilix/deploy/host/postmaster.sh
+TimeoutStartSec=5min
+Nice=10
+ProtectSystem=strict
+ProtectHome=yes
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+LockPersonality=yes
+UnsetEnvironment=BASH_ENV ENV VEILIX_MAIL VEILIX_POSTMASTER_SEUIL

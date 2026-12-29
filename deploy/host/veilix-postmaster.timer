@@ -1,0 +1,9 @@
+[Unit]
+Description=Contrôle du remplissage de la boîte postmaster, toutes les heures
+
+[Timer]
+OnBootSec=10min
+OnUnitActiveSec=1h
+
+[Install]
+WantedBy=timers.target

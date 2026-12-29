@@ -75,6 +75,7 @@ jobs:
       - run: ./deploy/tests/restauration_pile.sh
       - run: ./deploy/tests/mise_a_jour.sh
       - run: ./deploy/tests/indexnow.sh
+      - run: ./deploy/tests/postmaster.sh
       - run: sudo ./deploy/tests/code_verifie.sh
       - run: ./deploy/tests/signature.sh
       - run: sudo ./deploy/tests/staging_separe.sh
