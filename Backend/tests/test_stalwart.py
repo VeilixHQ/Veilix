@@ -723,7 +723,7 @@ def test_avis_de_non_remise(client_stalwart, stalwart, alias, db, smtp):
 
 
 def test_avis_de_non_remise_au_format_de_stalwart(client_stalwart, stalwart, alias, db, smtp):
-    _rebond(smtp, stalwart, alias, statut="5.1.0", mta_rapporteur=AUTHSERV_ID, message_complet=True)
+    _rebond(smtp, stalwart, alias, statut="5.1.1", mta_rapporteur=AUTHSERV_ID, message_complet=True)
     assert statut_alias(db, alias) == "pending"
     assert sante(db).reason == "hard_bounce"
 

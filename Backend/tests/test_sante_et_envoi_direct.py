@@ -181,6 +181,8 @@ def test_un_refus_qui_ne_vise_pas_la_boite_ne_degrade_rien(client_stalwart, stal
 @pytest.mark.parametrize("statut, etat, attendu", [
     ("5.2.1", "degraded", "active"), ("5.2.2", "degraded", "active"), ("4.2.2", "degraded", "active"), ("4.1.1", "degraded", "active"),
     ("5.1.1", "suspended", "pending"), ("5.1.10", "suspended", "pending"),
+    ("5.1.0", "degraded", "active"), ("5.1.5", "degraded", "active"), ("5.1.9", "degraded", "active"),
+    ("5.1.2", "suspended", "pending"), ("5.1.3", "suspended", "pending"), ("5.1.4", "suspended", "pending"), ("5.1.6", "suspended", "pending"),
 ])
 def test_un_refus_qui_vise_la_boite_est_compte(client_stalwart, stalwart, alias, smtp, db, statut, etat, attendu):
     _envoi_direct_refuse(smtp, stalwart, alias, 0, statut)
@@ -277,3 +279,20 @@ def test_boite_reconnue_malgre_son_etiquette(adresse, boite):
     from app.services import stalwart_service
 
     assert stalwart_service._mailbox(adresse) == boite
+
+
+@pytest.mark.parametrize("rapporteur", [AUTHSERV_ID, "mx.exemple.net"])
+def test_un_refus_sans_motif_precis_recu_par_le_relais_ne_suspend_pas(client_stalwart, stalwart, alias, smtp, db, rapporteur):
+    assert livrer(smtp, livraison(alias["alias_email"], message_brut(alias["alias_email"]))).code == ACCEPTE
+    remise = stalwart.remises[-1]
+    avis = avis_de_non_remise(remise.expediteur, remise.destinataires[0], remise.message["From"], statut="5.1.0", mta_rapporteur=rapporteur, message_id=remise.message["Message-ID"])
+    assert livrer(smtp, livraison(remise.expediteur, avis, enveloppe="", resultats=RESULTATS_NEUTRES)).code == ACCEPTE
+    assert (_sante(db).state, _sante(db).reason, _statut(db, alias)) == ("degraded", None, "active")
+
+
+def test_des_refus_sans_motif_precis_qui_durent_suspendent(client_stalwart, stalwart, alias, smtp, db, horloge):
+    depart = horloge["maintenant"]
+    for numero in range(5):
+        horloge["maintenant"] = depart + timedelta(hours=18.5 * numero)
+        _envoi_direct_refuse(smtp, stalwart, alias, numero, "5.1.0")
+    assert (_sante(db).state, _sante(db).reason, _statut(db, alias)) == ("suspended", "soft_bounces", "pending")
