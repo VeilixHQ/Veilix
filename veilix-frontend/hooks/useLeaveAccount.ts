@@ -14,9 +14,22 @@ const STATE_TIMEOUT_MS = 10_000
 export type LeaveStep = 'closed' | 'checking' | 'open' | 'deleted'
 export type LeaveChoice = 'refund' | 'delete'
 
+const NO_CONTRACT: EtatRetractation = { eligible: false, reason: 'none', offer: null, subscribed_on: null, last_day: null, refundable: 0, currency: 'eur' }
+
+async function readContract(account?: string): Promise<EtatRetractation | null> {
+  try {
+    return await billing.retractation(account)
+  } catch (cause) {
+    if (cause instanceof RevokedKeyError) throw cause
+    if (!(cause instanceof ApiError) || cause.status !== 503) return null
+    const status = await billing.status().catch(() => null)
+    return status?.open === false ? NO_CONTRACT : null
+  }
+}
+
 function withdrawalState(account?: string): Promise<EtatRetractation | null> {
   const late = new Promise<null>(resolve => setTimeout(() => resolve(null), STATE_TIMEOUT_MS))
-  return Promise.race([billing.retractation(account).catch(() => null), late])
+  return Promise.race([readContract(account), late])
 }
 
 export function useLeaveAccount(lang: Lang, keyId: string | null) {
@@ -30,6 +43,7 @@ export function useLeaveAccount(lang: Lang, keyId: string | null) {
   const [error, setError] = useState('')
   const [withdrawalError, setWithdrawalError] = useState<ErreurRetractation | null>(null)
   const [refused, setRefused] = useState(false)
+  const [keyGone, setKeyGone] = useState(false)
   const busy = useRef(false)
   const interrupted = useRef(false)
   const reload = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -45,6 +59,7 @@ export function useLeaveAccount(lang: Lang, keyId: string | null) {
     choose(null)
     setError('')
     setRefused(false)
+    setKeyGone(false)
   }
 
   function close() {
@@ -55,8 +70,13 @@ export function useLeaveAccount(lang: Lang, keyId: string | null) {
   async function open() {
     setStep('checking')
     reset()
-    setContract(await withdrawalState(keyId ?? undefined))
-    setStep('open')
+    try {
+      setContract(await withdrawalState(keyId ?? undefined))
+      setStep('open')
+    } catch {
+      setKeyGone(true)
+      setStep('closed')
+    }
   }
 
   async function erase(account: string, stay: boolean) {
@@ -81,6 +101,7 @@ export function useLeaveAccount(lang: Lang, keyId: string | null) {
     setWorking(true)
     setError('')
     setWithdrawalError(null)
+    setKeyGone(false)
     try {
       if ((await getIdentity())?.keyId !== keyId) {
         setError(text.accountChanged)
@@ -89,8 +110,9 @@ export function useLeaveAccount(lang: Lang, keyId: string | null) {
       }
       await action(keyId)
     } catch (cause) {
-      if (cause instanceof ApiError) setError(cause.status === 502 ? text.deleteLater : cause.message)
-      else setError(cause instanceof RevokedKeyError ? cause.message : text.deleteUnknown)
+      if (cause instanceof RevokedKeyError) setKeyGone(true)
+      else if (cause instanceof ApiError) setError(cause.status === 502 ? text.deleteLater : cause.message)
+      else setError(text.deleteUnknown)
     } finally {
       busy.current = false
       setWorking(false)
@@ -103,6 +125,7 @@ export function useLeaveAccount(lang: Lang, keyId: string | null) {
       try {
         resultat = await billing.seRetracter(declaration, account)
       } catch (cause) {
+        if (cause instanceof RevokedKeyError) throw cause
         const reason = erreurDe(cause)
         if (reason !== 'expired') return setWithdrawalError(reason)
         setContract(await withdrawalState(account))
@@ -115,10 +138,10 @@ export function useLeaveAccount(lang: Lang, keyId: string | null) {
     })
   }
 
-  const failed = error !== '' || withdrawalError !== null || refused
+  const failed = error !== '' || withdrawalError !== null || refused || keyGone
 
   return {
-    failed, step, contract, choice, receipt, working, error, withdrawalError, refused,
+    failed, step, contract, choice, receipt, working, error, withdrawalError, refused, keyGone,
     open, close, choose, withdraw,
     remove: () => run(account => erase(account, receipt !== null)),
   }

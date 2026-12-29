@@ -34,8 +34,10 @@ function Refusal({ leave, lang }: { leave: LeaveAccount; lang: Lang }) {
 export function AccountLeft({ leave, lang }: { leave: LeaveAccount; lang: Lang }) {
   const text = APP[lang].beta
   const legal = RETRACTATION[lang]
-  const { receipt } = leave
+  const { receipt, keyGone } = leave
   const deleted = leave.step === 'deleted'
+  const heading = deleted ? text.deletedTitle : keyGone ? text.leaveKeyGone : receipt ? legal.receiptTitle : text.leaveStopped
+  const explanation = deleted ? text.deletedText : keyGone ? text.leaveKeyGoneText : leave.failed ? text.leaveReopen : `${text.leaveNotDeleted} ${text.leaveReopen}`
   const title = useRef<HTMLHeadingElement>(null)
 
   useEffect(() => { title.current?.focus() }, [])
@@ -43,10 +45,10 @@ export function AccountLeft({ leave, lang }: { leave: LeaveAccount; lang: Lang }
   return (
     <div className="retract">
       <div>
-        <h1 className="ui-h1 leave-title" ref={title} tabIndex={-1}>{deleted ? text.deletedTitle : receipt ? legal.receiptTitle : text.leaveStopped}</h1>
-        <p className="leave-title__text">{deleted ? text.deletedText : leave.failed ? text.leaveReopen : `${text.leaveNotDeleted} ${text.leaveReopen}`}</p>
+        <h1 className="ui-h1 leave-title" ref={title} tabIndex={-1}>{heading}</h1>
+        <p className="leave-title__text">{explanation}</p>
       </div>
-      {!deleted && leave.failed && <Refusal leave={leave} lang={lang} />}
+      {!deleted && !keyGone && leave.failed && <Refusal leave={leave} lang={lang} />}
       {receipt && <Outcome receipt={receipt} lang={lang} />}
       <div><ButtonLink href={localizedHref('/', lang)} variant="secondary">{text.backHome}</ButtonLink></div>
     </div>
@@ -83,7 +85,7 @@ function SubscriptionNote({ leave, lang }: { leave: LeaveAccount; lang: Lang }) 
   const text = APP[lang].beta
   const legal = RETRACTATION[lang]
   const reason = leave.contract?.reason
-  if (leave.receipt) return leave.error ? null : <p className="leave-confirm__note">{text.leaveAfterWithdrawal}</p>
+  if (leave.receipt) return leave.error || leave.keyGone ? null : <p className="leave-confirm__note">{text.leaveAfterWithdrawal}</p>
   if (reason === 'received') {
     return (
       <>
@@ -97,7 +99,12 @@ function SubscriptionNote({ leave, lang }: { leave: LeaveAccount; lang: Lang }) 
   }
   return (
     <>
-      {leave.refused && <Notice tone="err" role="alert">{legal.errors.expired}</Notice>}
+      {leave.refused && leave.contract && <Notice tone="err" role="alert">{legal.errors.expired}</Notice>}
+      {!leave.contract && (
+        <Notice tone="warn" role="status" title={text.leaveUnchecked} actions={<Button size="sm" variant="secondary" action="refresh" disabled={leave.working} onClick={leave.open}>{APP[lang].common.retry}</Button>}>
+          {text.leaveUncheckedText}
+        </Notice>
+      )}
       <p className="leave-confirm__note">{text.leaveSubscription} <Link href={localizedHref('/retractation', lang)} className="ui-link">{text.leaveWithdrawal}</Link></p>
     </>
   )
@@ -106,7 +113,7 @@ function SubscriptionNote({ leave, lang }: { leave: LeaveAccount; lang: Lang }) 
 export function DeleteAccount({ leave, lang = 'fr' }: { leave: LeaveAccount; lang?: Lang }) {
   const text = APP[lang].beta
   const legal = RETRACTATION[lang]
-  const { step, contract, choice, receipt, working, error, refused } = leave
+  const { step, contract, choice, receipt, working, error, refused, keyGone } = leave
   const panel = useRef<HTMLDivElement>(null)
   const result = useRef<HTMLDivElement>(null)
   const opener = useRef<HTMLButtonElement>(null)
@@ -154,6 +161,7 @@ export function DeleteAccount({ leave, lang = 'fr' }: { leave: LeaveAccount; lan
           {(!refund || choice === 'delete') && <DeleteButton size="sm" label={text.deleteForever} openWidth={210} open loading={working} onClick={leave.remove} />}
         </div>
       )}
+      {keyGone && <div className="leave-error"><Notice tone="err" role="alert" title={text.leaveKeyGone}>{text.leaveKeyGoneText}</Notice></div>}
       {error && <div className="leave-error"><Notice tone="err" role="alert">{error}</Notice></div>}
     </Panel>
   )

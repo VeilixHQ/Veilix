@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { SAMPLE_KEY_ID, expect, horizontalOverflow, signIn, storedKeyIds, test } from './fixtures'
+import { SAMPLE_KEY_ID, expect, horizontalOverflow, signIn, signInShared, storedKeyIds, test } from './fixtures'
 import type { ApiState } from './fixtures'
 
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }
@@ -423,4 +423,193 @@ test('annuler après un échec efface l’erreur', async ({ page, api }) => {
   await page.getByRole('button', { name: 'Annuler' }).click()
   await expect(page.getByRole('button', { name: 'Supprimer mon compte et mes données' })).toBeVisible()
   await expect(page.getByText('notre prestataire de paiement ne répond pas')).toHaveCount(0)
+})
+
+const SANS_VERIFICATION = 'Nous n’avons pas pu vérifier si un remboursement est possible'
+const CLE_SANS_COMPTE = 'Cette clé n’ouvre plus de compte'
+
+for (const [langue, texte, bouton] of [['fr', SANS_VERIFICATION, 'Réessayer'], ['en', 'We could not check whether a refund is possible', 'Try again']] as const) {
+  test(`un remboursement non vérifié est annoncé et peut être vérifié à nouveau (${langue})`, async ({ page, api }) => {
+    await repondre(page, 'GET', RETRACTATION, 429, { detail: 'Trop de demandes' }, 1)
+    await ouvrir(page, langue)
+    const panneau = page.locator('.leave-confirm')
+    await expect(panneau).toContainText(texte)
+    await expect(panneau.getByRole('button', { name: langue === 'fr' ? 'Supprimer définitivement' : 'Delete permanently' })).toBeVisible()
+    expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0)
+    await panneau.getByRole('button', { name: bouton }).click()
+    await expect(panneau.getByRole('radio')).toHaveCount(2)
+    await expect(panneau).not.toContainText(texte)
+    await expect(panneau).toBeFocused()
+    expect(envois(api)).toEqual([])
+  })
+}
+
+test('une vérification sans réponse au bout de dix secondes laisse la main', async ({ page, api }) => {
+  void api
+  await page.clock.install()
+  const liberer = await retenir(page, 'GET')
+  await ouvrir(page)
+  await page.clock.runFor(9_000)
+  await expect(page.locator('.leave-confirm')).toHaveCount(0)
+  await page.clock.runFor(1_500)
+  await expect(page.locator('.leave-confirm')).toContainText(SANS_VERIFICATION)
+  liberer()
+})
+
+test('avant l’ouverture des paiements, la suppression reste simple', async ({ page, api }) => {
+  void api
+  await repondre(page, 'GET', RETRACTATION, 503, { detail: 'Le paiement en ligne n’est pas encore ouvert.' })
+  await repondre(page, 'GET', '/billing/status', 200, { open: false, subscription_status: null, period_end: null, can_manage: false, publishable_key: null })
+  await ouvrir(page)
+  await expect(page.locator('.leave-confirm')).toContainText('Si vous avez un abonnement')
+  await expect(page.locator('.leave-confirm')).not.toContainText(SANS_VERIFICATION)
+})
+
+test('un serveur occupé après l’ouverture des paiements n’est pas pris pour une absence d’abonnement', async ({ page, api }) => {
+  void api
+  await repondre(page, 'GET', RETRACTATION, 503, { detail: 'SERVER_BUSY' })
+  await ouvrir(page)
+  await expect(page.locator('.leave-confirm')).toContainText(SANS_VERIFICATION)
+})
+
+test('un compte déjà supprimé dans un autre onglet n’est pas présenté comme encore ouvert', async ({ page, api }) => {
+  await repondre(page, 'DELETE', '/key/me', 401, { detail: 'Unauthorized' })
+  const liberer = await retenir(page, 'DELETE', '/key/me')
+  await ouvrir(page)
+  await page.getByRole('radio', { name: 'Supprimer sans remboursement' }).check({ force: true })
+  const envoi = page.waitForRequest(requete => requete.method() === 'DELETE')
+  await page.getByRole('button', { name: 'Supprimer définitivement' }).click()
+  await envoi
+  await changerDeCle(page)
+  liberer()
+  await expect(page.getByRole('heading', { level: 1, name: CLE_SANS_COMPTE })).toBeFocused()
+  await expect(page.locator('main')).toContainText('Le compte a été supprimé, par exemple dans un autre onglet, ou sa clé a été remplacée.')
+  await expect(page.locator('main')).not.toContainText('rouvrez ce compte avec sa clé')
+  await expect(page.locator('main')).not.toContainText('Votre compte est supprimé')
+  expect(envois(api)).toEqual([])
+})
+
+test('une rétractation envoyée avec une clé qui n’ouvre plus de compte est expliquée', async ({ page, api }) => {
+  await repondre(page, 'POST', RETRACTATION, 401, { detail: 'Unauthorized' })
+  await ouvrir(page)
+  await seRetracter(page)
+  await expect(page.locator('main')).toContainText(CLE_SANS_COMPTE)
+  await expect(page.locator('main')).not.toContainText('La réponse n’est pas arrivée')
+  expect(envois(api)).toEqual([])
+})
+
+test('un remboursement accepté puis une clé sans compte gardent l’accusé', async ({ page, api }) => {
+  void api
+  await repondre(page, 'DELETE', '/key/me', 401, { detail: 'Unauthorized' })
+  const liberer = await retenir(page, 'DELETE', '/key/me')
+  await ouvrir(page)
+  const envoi = page.waitForRequest(requete => requete.method() === 'DELETE')
+  await seRetracter(page)
+  await envoi
+  await changerDeCle(page)
+  liberer()
+  await expect(page.getByRole('heading', { level: 1, name: CLE_SANS_COMPTE })).toBeVisible()
+  await expect(page.locator('main')).toContainText('camille@exemple.fr')
+  await expect(page.getByRole('button', { name: 'Télécharger l’accusé' })).toBeVisible()
+})
+
+test('une clé sans compte est annoncée dès l’ouverture, sans proposer de réessayer', async ({ page, api }) => {
+  await repondre(page, 'GET', RETRACTATION, 401, { detail: 'Unauthorized' })
+  await ouvrir(page)
+  await expect(page.getByRole('alert').filter({ hasText: CLE_SANS_COMPTE })).toBeVisible()
+  await expect(page.locator('main')).not.toContainText(SANS_VERIFICATION)
+  await expect(page.getByRole('button', { name: 'Supprimer définitivement' })).toHaveCount(0)
+  expect(envois(api)).toEqual([])
+})
+
+test('un refus suivi d’une vérification impossible propose de réessayer', async ({ page, api }) => {
+  void api
+  await repondre(page, 'POST', RETRACTATION, 409, { detail: 'Déjà reçue' })
+  await ouvrir(page)
+  await expect(page.getByRole('radio')).toHaveCount(2)
+  await repondre(page, 'GET', RETRACTATION, 200, { eligible: false, reason: 'received' })
+  await repondre(page, 'GET', RETRACTATION, 502, { detail: 'Indisponible' }, 1)
+  await seRetracter(page)
+  await expect(page.locator('.leave-confirm')).toContainText(SANS_VERIFICATION)
+  await expect(page.locator('.leave-confirm')).not.toContainText('n’est plus possible')
+  await page.locator('.leave-confirm').getByRole('button', { name: 'Réessayer' }).click()
+  await expect(page.locator('.leave-confirm')).toContainText('Votre rétractation est déjà reçue')
+})
+
+for (const statut of [409, 429]) {
+  test(`après un refus (${statut}), une clé sans compte n’annonce pas une suppression réussie`, async ({ page, api }) => {
+    void api
+    await repondre(page, 'GET', RETRACTATION, 200, RIEN)
+    await repondre(page, 'DELETE', '/key/me', 401, { detail: 'Unauthorized' })
+    await repondre(page, 'DELETE', '/key/me', statut, { detail: 'Refus du serveur' }, 1)
+    await ouvrir(page)
+    await page.getByRole('button', { name: 'Supprimer définitivement' }).click()
+    await expect(page.getByText('Refus du serveur')).toBeVisible()
+    await page.getByRole('button', { name: 'Supprimer définitivement' }).click()
+    await expect(page.locator('main')).toContainText(CLE_SANS_COMPTE)
+    await expect(page).toHaveURL(/settings/)
+  })
+}
+
+test('deux validations immédiates du formulaire n’envoient qu’une rétractation', async ({ page, api }) => {
+  await ouvrir(page)
+  await page.getByRole('radio', { name: 'Me rétracter et être remboursé, puis supprimer mon compte' }).check({ force: true })
+  await page.getByLabel('Nom et prénom').fill('Camille Martin')
+  await page.getByLabel('E-mail pour recevoir l’accusé de réception').fill('camille@exemple.fr')
+  await page.locator('.leave-confirm__form').evaluate((formulaire: HTMLFormElement) => { formulaire.requestSubmit(); formulaire.requestSubmit() })
+  await expect(page.getByText('Votre compte est supprimé')).toBeVisible()
+  expect(envois(api)).toEqual([`POST ${RETRACTATION}`, 'DELETE /key/me'])
+})
+
+test('hors délai, aucun choix de remboursement n’est proposé', async ({ page, api }) => {
+  void api
+  await repondre(page, 'GET', RETRACTATION, 200, { ...CONTRAT, eligible: false, reason: 'expired' })
+  await ouvrir(page)
+  await expect(page.getByRole('button', { name: 'Supprimer définitivement' })).toBeVisible()
+  await expect(page.getByRole('radio')).toHaveCount(0)
+})
+
+test('pendant l’envoi, le choix, l’annulation et l’onglet restent en place', async ({ page, api }) => {
+  void api
+  const liberer = await retenir(page)
+  await ouvrir(page)
+  const envoi = page.waitForRequest(requete => requete.method() === 'POST' && requete.url().endsWith(RETRACTATION))
+  await seRetracter(page)
+  await envoi
+  for (const option of await page.getByRole('radio').all()) await expect(option).toBeDisabled()
+  await expect(page.locator('.leave-confirm').getByRole('button', { name: 'Annuler' })).toBeDisabled()
+  await page.evaluate(() => window.history.pushState(null, '', '/settings?onglet=boites'))
+  await expect(page).toHaveURL(/onglet=boites/)
+  await page.waitForTimeout(300)
+  await expect(page.locator('.leave-confirm')).toBeVisible()
+  liberer()
+  await expect(page.getByRole('heading', { name: 'Votre compte est supprimé' })).toBeVisible()
+})
+
+test('sur un appareil partagé, l’accusé disparaît après l’inactivité', async ({ page, api }) => {
+  void api
+  await page.clock.install()
+  await repondre(page, 'POST', RETRACTATION, 200, { ...FAIT, status: 'received', refunded: 0 })
+  await signInShared(page)
+  await page.goto('/settings?onglet=donnees')
+  await page.getByRole('button', { name: 'Supprimer mon compte et mes données' }).click()
+  await seRetracter(page)
+  await expect(page.getByText('camille@exemple.fr').first()).toBeVisible()
+  await page.clock.runFor(15 * 60 * 1000)
+  await page.clock.runFor(31 * 1000)
+  await expect(page.getByRole('heading', { name: 'Session expirée' })).toBeVisible()
+  await expect(page.locator('body')).not.toContainText('camille@exemple.fr')
+  await expect(page.locator('body')).not.toContainText('Camille Martin')
+})
+
+test('un compte sans accès arrive directement sur l’onglet de ses données', async ({ page, api }) => {
+  void api
+  await page.route(url => url.pathname === '/key/me', route => route.request().method() === 'GET' ? route.fulfill({ status: 402, json: { detail: 'PAYMENT_REQUIRED' }, headers: CORS }) : route.fallback())
+  await signIn(page)
+  const refus = page.waitForResponse(reponse => reponse.url().endsWith('/key/me') && reponse.status() === 402)
+  await page.goto('/settings?onglet=donnees')
+  await refus
+  await page.waitForTimeout(500)
+  await expect(page).toHaveURL(/settings\?onglet=donnees/)
+  await expect(page.getByRole('button', { name: 'Supprimer mon compte et mes données' })).toBeVisible()
 })
