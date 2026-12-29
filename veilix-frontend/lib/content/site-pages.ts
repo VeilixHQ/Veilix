@@ -27,8 +27,8 @@ const SITE_PAGES = {
     en: { title: 'Contact: support, security and partnerships', description: 'Contact Veilix: support, security, legal and GDPR questions, or partnerships.' },
   },
   '/beta': {
-    fr: { title: 'Liste d’attente\u00a0: bêta publique le 5 janvier 2027', description: 'Veilix, service d’alias email Open Source hébergé en Europe, ouvre à tous le 5 janvier 2027\u00a0: bêta publique, 14 jours d’essai. Inscrivez-vous pour être prévenu.' },
-    en: { title: 'Waitlist: public beta on 5 January 2027', description: 'Veilix, the Open Source email alias service hosted in Europe, opens to everyone on 5 January 2027: public beta, 14-day trial. Sign up to be notified.' },
+    fr: { title: 'Bêta publique\u00a0: ouverte à tous le 5 janvier 2027', description: 'Veilix, service d’alias email Open Source hébergé en Europe, est ouvert à tous à partir du 5 janvier 2027\u00a0: bêta publique, avec 14 jours d’essai gratuit.' },
+    en: { title: 'Public beta: open to everyone on 5 January 2027', description: 'Veilix, the Open Source email alias service hosted in Europe, is open to everyone from 5 January 2027: public beta, with a 14-day free trial.' },
   },
   '/pas-encore-decide': {
     fr: { title: 'Pas encore décidé\u00a0?', description: 'Trois messages en dix jours pour comprendre Veilix, puis votre adresse est effacée.' },

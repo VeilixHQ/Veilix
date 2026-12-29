@@ -29,7 +29,7 @@ import { usePageRestored } from '@/hooks/usePageRestored'
 import { detailsOffre, lienPaiement, offreDepuisInscription, planEtIntervalle, type OffreId } from '@/lib/offres'
 import { useSignupOpen } from '@/hooks/useSignupOpen'
 import { T } from '@/lib/translations'
-import { EMAIL_PATTERN, betaRhythm, betaRights, betaTerms } from '@/lib/beta'
+import { EMAIL_PATTERN, betaRhythm, betaRights, betaTerms, isPast } from '@/lib/beta'
 import { useLang } from '@/hooks/useLang'
 import { useInAppBrowser } from '@/lib/inapp'
 
@@ -68,7 +68,8 @@ function AccessContent() {
   const [sharedChoice, setSharedDevice] = useState<boolean | null>(null)
   const sharedDevice = sharedChoice ?? deviceAlreadyShared
   const [packLeft, setPackLeft] = useState<boolean | null>(null)
-  const [privateBetaOpen, setPrivateBetaOpen] = useState(false)
+  const [privateBetaRunning, setPrivateBetaRunning] = useState(false)
+  const [codeRequested, setCodeRequested] = useState(mode === 'code')
   const [showAllMethods, setShowAllMethods] = useState(false)
   const signupOpen = useSignupOpen()
   const [openSignup, setOpenSignup] = useState(false)
@@ -124,13 +125,11 @@ function AccessContent() {
     if (step === 'restore' && canPasskey) void prepareRecoveryChallenge()
   }, [step, canPasskey])
   const restoreFileRef = useRef<HTMLInputElement | null>(null)
-  const [publicBetaOpen, setPublicBetaOpen] = useState(false)
-  const termsPhase = publicBetaOpen || accessCode.startsWith('VEILIX-PUB') ? 'public' : 'private'
+  const termsPhase = accessCode.startsWith('VEILIX-PUB') ? 'public' : 'private'
 
   useEffect(() => {
     getBetaStatus().then(status => {
-      setPublicBetaOpen(status.public.open)
-      setPrivateBetaOpen(status.private.open)
+      setPrivateBetaRunning(!isPast(status.private?.ends_at ?? null))
     }).catch(() => {})
     getPackAvailability().then(pack => {
       setPackLeft(pack.remaining > 0)
@@ -145,8 +144,13 @@ function AccessContent() {
   if (mode !== seenMode) {
     setSeenMode(mode)
     if (mode === 'restore') setStep('restore')
-    if (mode === 'code') setStep('code')
+    if (mode === 'code') {
+      setCodeRequested(true)
+      setStep('code')
+    }
   }
+
+  if (step === 'code' && signupOpen && !codeRequested && !accessCode) setStep('open')
 
   if (phraseIdle && step === 'confirm') {
     setConfirmWords({})
@@ -544,8 +548,8 @@ function AccessContent() {
                     {t.access.restoreBtn}
                   </Button>
                 </div>
-                {signupOpen && privateBetaOpen && (
-                  <button type="button" className="access-text-btn" onClick={() => setStep('code')}>
+                {signupOpen && privateBetaRunning && (
+                  <button type="button" className="access-text-btn" onClick={() => { setCodeRequested(true); setStep('code') }}>
                     {lang === 'fr' ? 'J’ai un code d’accès bêta' : 'I have a beta access code'}
                   </button>
                 )}
@@ -634,8 +638,8 @@ function AccessContent() {
                 </h1>
                 <p className="access-sub pre-line">
                   {lang === 'fr'
-                    ? 'Veilix est en bêta. Saisissez le code personnel reçu avec votre invitation.'
-                    : 'Veilix is in beta. Enter the personal code you received with your invitation.'}
+                    ? 'Saisissez le code personnel reçu avec votre invitation.'
+                    : 'Enter the personal code you received with your invitation.'}
                 </p>
               </div>
 
@@ -673,7 +677,7 @@ function AccessContent() {
                 <p className="access-note access-note--center">
                   {lang === 'fr' ? 'Pas encore de code\u00a0? ' : 'No code yet? '}
                   <a href="/beta" className="access-strong-link">
-                    {publicBetaOpen ? (lang === 'fr' ? 'Rejoindre la bêta' : 'Join the beta') : (lang === 'fr' ? 'Être prévenu du lancement' : 'Get notified at launch')}
+                    {signupOpen ? (lang === 'fr' ? 'Rejoindre la bêta' : 'Join the beta') : (lang === 'fr' ? 'Être prévenu du lancement' : 'Get notified at launch')}
                   </a>
                 </p>
 

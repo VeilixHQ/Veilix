@@ -2,7 +2,7 @@
   "fr": {
     "kicker": "Légal",
     "title": "Conditions d’utilisation",
-    "updated": "Mis à jour le 24 décembre 2026",
+    "updated": "Mis à jour le 29 décembre 2026",
     "tabs": {
       "cgu": "CGU",
       "cgv": "CGV",
@@ -120,7 +120,7 @@
         },
         {
           "title": "7. Changement d’offre et résiliation",
-          "content": "Passer de Pro au Pack de lancement\u00a0: le changement est immédiat, dans la limite des exemplaires disponibles. Une nouvelle année commence, et la part de l’offre Pro déjà payée et non utilisée est déduite du prix. Un essai gratuit en cours s’arrête, sauf la période offerte aux testeurs. Passer du Pack de lancement à Pro\u00a0: le changement prend effet à la fin de la période déjà payée, au prix annuel de Pro, et s’annule sans frais jusque-là. Les avantages propres au Pack s’arrêtent alors. Votre numéro d’exemplaire vous reste réservé tant que l’abonnement est actif\u00a0; revenir au Pack se fait au prix alors en vigueur. Les abonnements sont sans engagement. Vous pouvez résilier à tout moment avec le lien «\u00a0Résilier votre contrat\u00a0» en bas de chaque page (veilix.fr/resiliation), ou depuis Paramètres, Abonnement. Si vous n’avez plus votre clé, indiquez sur cette page l’e-mail utilisé pour le paiement\u00a0: un lien de confirmation, valable 7 jours, vous est envoyé à cette adresse. La résiliation est sans frais. Elle prend effet à la fin de la période déjà payée, ou à la fin de l’essai, et un e-mail vous confirme la date."
+          "content": "Passer de Pro au Pack de lancement\u00a0: le changement est immédiat, dans la limite des exemplaires disponibles. Une nouvelle année commence, et la part de l’offre Pro déjà payée et non utilisée est déduite du prix. Un essai gratuit en cours s’arrête, sauf la période offerte aux testeurs. Passer du Pack de lancement à Pro\u00a0: le changement prend effet à la fin de la période déjà payée, au prix annuel de Pro, et s’annule sans frais jusque-là. Les avantages propres au Pack s’arrêtent alors\u00a0: vos alias actifs au-delà de 100 continuent de recevoir vos messages, mais vous ne pouvez ni en créer ni en réactiver tant que vous dépassez cette limite. Votre numéro d’exemplaire vous reste réservé tant que l’abonnement est actif\u00a0; revenir au Pack se fait au prix alors en vigueur. Les abonnements sont sans engagement. Vous pouvez résilier à tout moment avec le lien «\u00a0Résilier votre contrat\u00a0» en bas de chaque page (veilix.fr/resiliation), ou depuis Paramètres, Abonnement. Si vous n’avez plus votre clé, indiquez sur cette page l’e-mail utilisé pour le paiement\u00a0: un lien de confirmation, valable 7 jours, vous est envoyé à cette adresse. La résiliation est sans frais. Elle prend effet à la fin de la période déjà payée, ou à la fin de l’essai, et un e-mail vous confirme la date."
         },
         {
           "title": "8. Paiement contesté auprès de votre banque",
@@ -212,7 +212,7 @@
   "en": {
     "kicker": "Legal",
     "title": "Terms of use",
-    "updated": "Updated 24 December 2026",
+    "updated": "Updated 29 December 2026",
     "tabs": {
       "cgu": "Terms of service",
       "cgv": "Terms of sale",
@@ -331,7 +331,7 @@
         },
         {
           "title": "7. Changing plan and cancellation",
-          "content": "Switching from Pro to the Launch pack: the change is immediate, as long as copies are available. A new year starts, and the part of Pro already paid and not used is deducted from the price. A free trial in progress ends, except the free period granted to testers. Switching from the Launch pack to Pro: the change takes effect at the end of the period already paid, at the yearly Pro price, and can be undone free of charge until then. The benefits specific to the pack then stop. Your copy number stays reserved for you as long as the subscription is active; returning to the pack is at the price then in force. Subscriptions have no commitment. You can cancel at any time with the “Cancel your contract” link at the bottom of every page (veilix.fr/en/cancellation), or from Settings, Subscription. If you no longer have your key, enter the email used for the payment on that page: a confirmation link, valid for 7 days, is sent to that address. Cancellation is free of charge. It takes effect at the end of the period already paid, or at the end of the trial, and an email confirms the date."
+          "content": "Switching from Pro to the Launch pack: the change is immediate, as long as copies are available. A new year starts, and the part of Pro already paid and not used is deducted from the price. A free trial in progress ends, except the free period granted to testers. Switching from the Launch pack to Pro: the change takes effect at the end of the period already paid, at the yearly Pro price, and can be undone free of charge until then. The benefits specific to the pack then stop: your active aliases beyond 100 keep receiving your messages, but you cannot create or re-enable any while you are over this limit. Your copy number stays reserved for you as long as the subscription is active; returning to the pack is at the price then in force. Subscriptions have no commitment. You can cancel at any time with the “Cancel your contract” link at the bottom of every page (veilix.fr/en/cancellation), or from Settings, Subscription. If you no longer have your key, enter the email used for the payment on that page: a confirmation link, valid for 7 days, is sent to that address. Cancellation is free of charge. It takes effect at the end of the period already paid, or at the end of the trial, and an email confirms the date."
         },
         {
           "title": "8. Payment disputed with your bank",

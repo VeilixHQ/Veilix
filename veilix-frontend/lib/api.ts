@@ -247,7 +247,7 @@ export type BetaPublicStatus = {
 }
 
 export async function getBetaStatus(): Promise<BetaPublicStatus> {
-  const res = await fetch(`${API_URL}/beta/status`)
+  const res = await fetch(`${API_URL}/beta/status`, { signal: requestSignal() })
   if (!res.ok) throw new ApiError(res.status, await errorDetail(res, 'Statut de la bêta indisponible'))
   return res.json()
 }

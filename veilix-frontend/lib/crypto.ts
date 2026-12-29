@@ -1,4 +1,5 @@
 import * as bip39 from 'bip39'
+import { viderStockage } from '@/lib/stockage-paiement'
 
 const DB_NAME = 'veilix'
 const DB_VERSION = 1
@@ -183,6 +184,7 @@ function writeTabIdentity(identity: StoredIdentity): void {
 }
 
 export function clearTabIdentity(): void {
+  viderStockage()
   try {
     window.sessionStorage.removeItem(TAB_IDENTITY_KEY)
   } catch {
