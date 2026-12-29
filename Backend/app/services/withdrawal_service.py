@@ -191,7 +191,7 @@ def _refund(invoice: dict, due: int, progress: Progress) -> None:
         if not payment.remaining:
             return
         reference = f"veilix-retractation-{payment.invoice_id}-{payment.remaining}-{payment.attempts}"
-        done = payment.intent and billing_service.refund(payment.intent, payment.remaining, idempotency=reference)
+        done = payment.intent and billing_service.refund(payment.intent, payment.remaining, idempotency=reference, waits=billing_service.REFUND_IN_PROGRESS_WAITS)
     except HTTPException:
         done = False
     if done:

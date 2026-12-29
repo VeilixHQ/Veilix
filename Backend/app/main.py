@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import PlainTextResponse
+from fastapi.responses import PlainTextResponse, Response
 from starlette.middleware.base import BaseHTTPMiddleware
 from app.routes import action, admin, alias, beta, billing, destination, domain, export, extension, interest, key, launch, mail_hook, pack, pgp, preferences, recovery, stats, tools
 from app.core import config, scheduler
@@ -71,6 +71,8 @@ def with_security_headers(request: Request, response):
 
 
 async def add_security_headers(request: Request, call_next):
+    if request.method == "HEAD":
+        return with_security_headers(request, Response(status_code=405, headers={"Allow": "GET"}))
     return with_security_headers(request, await call_next(request))
 
 

@@ -76,6 +76,8 @@ CHECKOUT_QUEUE = 4
 SESSION_ID = re.compile(r"^cs_[A-Za-z0-9_]{1,250}$")
 SESSION_STATUSES = ("open", "complete", "expired")
 LOCALES = ("fr", "en")
+REFUND_IN_PROGRESS = ("idempotency_key_in_use", "lock_timeout")
+REFUND_IN_PROGRESS_WAITS = (1, 2, 4)
 CLOSED = "Le paiement en ligne n'est pas encore ouvert."
 BUSY = "Trop de demandes en même temps. Réessayez dans un instant."
 UNAVAILABLE = "Paiement indisponible pour le moment. Réessayez plus tard."
@@ -903,8 +905,20 @@ def refunds_of(intent: str) -> list[dict]:
     return _list("refunds", payment_intent=intent)
 
 
-def refund(intent: str, amount: int, idempotency: str) -> bool:
-    created = _request("POST", "refunds", {"payment_intent": intent, "amount": str(amount)}, idempotency=idempotency)
+def _create_refund(intent: str, amount: int, idempotency: str, waits: tuple[int, ...]) -> dict:
+    data = {"payment_intent": intent, "amount": str(amount)}
+    for wait in waits:
+        try:
+            return _request("POST", "refunds", data, idempotency=idempotency)
+        except StripeRefused as exc:
+            if exc.code not in REFUND_IN_PROGRESS:
+                raise
+        time.sleep(wait)
+    return _request("POST", "refunds", data, idempotency=idempotency)
+
+
+def refund(intent: str, amount: int, idempotency: str, waits: tuple[int, ...] = ()) -> bool:
+    created = _create_refund(intent, amount, idempotency, waits)
     return created.get("status") not in FAILED_REFUNDS
 
 

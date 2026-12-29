@@ -382,10 +382,40 @@ def test_apres_le_delai_supprimer_son_compte_ne_rembourse_rien(client, stripe, a
     assert supprimer(client, abonne) == 204 and stripe.remboursements == []
 
 
-def test_deux_onglets_a_la_fois_ne_remboursent_qu_une_fois(client, stripe, abonne):
+def deux_a_la_fois(client, cle):
     from concurrent.futures import ThreadPoolExecutor
 
     with ThreadPoolExecutor(2) as fils:
-        codes = list(fils.map(lambda _: client.post("/billing/retractation", headers=entetes(abonne), json=DECLARATION).status_code, range(2)))
-    assert set(codes) <= {200, 409} and 200 in codes and sum(int(r["amount"]) for r in stripe.remboursements) == 4800
+        return list(fils.map(lambda _: client.post("/billing/retractation", headers=entetes(cle), json=DECLARATION), range(2)))
+
+
+def test_deux_onglets_a_la_fois_ne_remboursent_qu_une_fois(client, stripe, emails, abonne):
+    stripe.remboursements_attendus = 2
+    reponses = deux_a_la_fois(client, abonne)
+    assert [(r.status_code, r.json().get("status"), r.json().get("refunded")) for r in reponses] == [(200, "done", 4800)] * 2
+    assert len(stripe.cles_remboursements) >= 2 and len(set(stripe.cles_remboursements)) == 1 and stripe.cles_remboursements[0]
+    assert [int(r["amount"]) for r in stripe.remboursements] == [4800]
+    assert not [e for e in emails if e["to"] == "support@veilix.fr"]
     assert supprimer(client, abonne) == 204
+
+
+@pytest.mark.parametrize("motif", ["idempotency_key_in_use", "lock_timeout"])
+def test_un_remboursement_occupe_un_instant_est_repris_avec_la_meme_reference(client, stripe, emails, abonne, monkeypatch, motif):
+    monkeypatch.setattr(billing_service, "REFUND_IN_PROGRESS_WAITS", (0, 0))
+    stripe.remboursement_bloque, stripe.essais_bloques = motif, 2
+    assert client.post("/billing/retractation", headers=entetes(abonne), json=DECLARATION).json()["status"] == "done"
+    assert len(stripe.cles_remboursements) == 3 and len(set(stripe.cles_remboursements)) == 1 and len(stripe.remboursements) == 1
+
+
+def test_un_remboursement_bloque_trop_longtemps_passe_au_support(client, stripe, emails, abonne, monkeypatch):
+    monkeypatch.setattr(billing_service, "REFUND_IN_PROGRESS_WAITS", (0, 0))
+    stripe.remboursement_bloque = "idempotency_key_in_use"
+    assert client.post("/billing/retractation", headers=entetes(abonne), json=DECLARATION).json()["status"] == "received"
+    assert len(stripe.cles_remboursements) == 3 and stripe.remboursements == []
+    assert len([e for e in emails if e["to"] == "support@veilix.fr"]) == 1
+
+
+def test_les_demandes_de_suppression_sont_limitees_par_adresse(client, stripe, abonne):
+    assert [client.delete("/key/me", headers={"X-Veilix-Key-Id": "f" * 64}).status_code for _ in range(11)] == [401] * 10 + [429]
+    assert supprimer(client, abonne) == 429
+    assert client.get("/key/me", headers=entetes(abonne)).status_code != 401

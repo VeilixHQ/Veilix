@@ -30,6 +30,12 @@ class FauxStripe:
     factures: dict[str, dict] = field(default_factory=dict)
     remboursements: list[dict] = field(default_factory=list)
     verrou_remboursement: threading.Lock = field(default_factory=threading.Lock)
+    remboursements_attendus: int = 0
+    remboursement_recu: threading.Condition = field(default_factory=threading.Condition)
+    remboursement_bloque: str = ""
+    essais_bloques: float = float("inf")
+    remboursements_en_cours: set[str] = field(default_factory=set)
+    cles_remboursements: list[str | None] = field(default_factory=list)
     clients: int = 0
     cles_clients: list[str] = field(default_factory=list)
     clients_supprimes: set[str] = field(default_factory=set)
@@ -176,6 +182,19 @@ class FauxStripe:
                 return httpx.Response(400, json={"error": {"code": self.motif_refus}})
             cle = (headers or {}).get("Idempotency-Key")
             with self.verrou_remboursement:
+                self.cles_remboursements.append(cle)
+                with self.remboursement_recu:
+                    self.remboursement_recu.notify_all()
+                if self.remboursement_bloque and len(self.cles_remboursements) <= self.essais_bloques:
+                    return httpx.Response(429 if self.remboursement_bloque == "lock_timeout" else 409, json={"error": {"code": self.remboursement_bloque}})
+                if cle in self.remboursements_en_cours:
+                    return httpx.Response(409, json={"error": {"type": "idempotency_error", "code": "idempotency_key_in_use"}})
+                if cle:
+                    self.remboursements_en_cours.add(cle)
+            with self.remboursement_recu:
+                self.remboursement_recu.wait_for(lambda: len(self.cles_remboursements) >= self.remboursements_attendus, timeout=10)
+            with self.verrou_remboursement:
+                self.remboursements_en_cours.discard(cle)
                 remboursement = next((r for r in self.remboursements if cle and r.get("idempotence") == cle), None)
                 if remboursement is None:
                     remboursement = {"id": f"re_{len(self.remboursements) + 1}", "status": self.statut_remboursement, **dict(data or {}), "created": int(time.time()), "idempotence": cle}

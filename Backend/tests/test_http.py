@@ -5,6 +5,8 @@ import pytest
 import sys
 from pathlib import Path
 
+from tests.conftest import entetes, inscrire
+
 BACKEND = Path(__file__).resolve().parent.parent
 DEPLOY = BACKEND.parent / "deploy" / "app"
 CLE_MAITRESSE_SCALEWAY = {"KEK_PROVIDER": "scaleway", "KEK_SCALEWAY_KEY_ID": "cle-de-test", "KEK_SCALEWAY_SECRET_KEY": "secret-de-test"}
@@ -26,6 +28,16 @@ def test_en_tetes_de_securite(client):
     assert reponse.headers["referrer-policy"] == "no-referrer"
     assert reponse.headers["cache-control"] == "no-store"
     assert "strict-transport-security" not in reponse.headers
+
+
+def test_seul_get_lit_une_donnee(client, emails):
+    cle = inscrire(client)
+    emails.clear()
+    for chemin in ("/", "/beta/status", "/billing/retractation", "/account/export"):
+        reponse = client.head(chemin, headers=entetes(cle))
+        assert (reponse.status_code, reponse.headers["allow"], reponse.content) == (405, "GET", b"")
+        assert reponse.headers["x-content-type-options"] == "nosniff"
+    assert emails == []
 
 
 def test_cors_refuse_une_origine_etrangere(client):
