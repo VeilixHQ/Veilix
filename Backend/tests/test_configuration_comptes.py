@@ -24,3 +24,32 @@ def test_production_refuse_une_configuration_des_comptes_incomplete(reglages, me
     resultat = demarrer(**reglages)
     assert resultat.returncode != 0
     assert message in resultat.stderr
+
+
+@pytest.mark.parametrize("environnement, reglages, message", [
+    ("production", {"STRIPE_SECRET_KEY": "sk_test_" + "x" * 8}, "STRIPE_SECRET_KEY"),
+    ("production", {"STRIPE_SECRET_KEY": "rk_test_" + "x" * 8}, "STRIPE_SECRET_KEY"),
+    ("production", {"STRIPE_PUBLISHABLE_KEY": "pk_test_" + "x" * 8}, "STRIPE_PUBLISHABLE_KEY"),
+    ("production", {"STRIPE_SECRET_KEY": "pk_live_" + "x" * 8}, "STRIPE_SECRET_KEY"),
+    ("staging", {"STRIPE_SECRET_KEY": "rk_live_" + "x" * 8}, "STRIPE_SECRET_KEY"),
+    ("staging", {"STRIPE_PUBLISHABLE_KEY": "pk_live_" + "x" * 8}, "STRIPE_PUBLISHABLE_KEY"),
+])
+def test_chaque_environnement_garde_ses_propres_cles_de_paiement(environnement, reglages, message):
+    resultat = demarrer(APP_ENV=environnement, **reglages)
+    assert resultat.returncode != 0
+    assert message in resultat.stderr
+    assert "x" * 8 not in resultat.stderr
+
+
+@pytest.mark.parametrize("environnement, secrete, publique", [
+    ("production", "", ""),
+    ("staging", "", ""),
+    ("production", "sk_live_", "pk_live_"),
+    ("production", "rk_live_", "pk_live_"),
+    ("staging", "sk_test_", "pk_test_"),
+    ("staging", "rk_test_", "pk_test_"),
+    ("development", "sk_test_", "pk_test_"),
+])
+def test_les_cles_de_paiement_attendues_sont_acceptees(environnement, secrete, publique):
+    resultat = demarrer(APP_ENV=environnement, STRIPE_SECRET_KEY=secrete and secrete + "x" * 8, STRIPE_PUBLISHABLE_KEY=publique and publique + "x" * 8)
+    assert resultat.returncode == 0, resultat.stderr

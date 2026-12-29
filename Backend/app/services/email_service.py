@@ -819,7 +819,7 @@ def _declaration(declaration) -> tuple[str, str]:
     )
 
 
-def send_withdrawal_receipt(declaration, refunded: int | None, currency: str) -> None:
+def send_withdrawal_receipt(declaration, refunded: int | None, currency: str, to_email: str | None = None) -> None:
     content, content_en = _declaration(declaration)
     if refunded is None:
         outcome = "Notre équipe termine le traitement. Si votre déclaration est dans le délai de rétractation, tout montant payé vous est remboursé au plus tard 14 jours après son envoi."
@@ -831,7 +831,7 @@ def send_withdrawal_receipt(declaration, refunded: int | None, currency: str) ->
         amount, amount_en = _amount(refunded, currency)
         outcome = f"Votre abonnement est résilié et {amount} vous sont remboursés sur le moyen de paiement utilisé. Le délai d'affichage dépend de votre banque, en général 5 à 10 jours."
         outcome_en = f"Your subscription is cancelled and {amount_en} is being refunded to the payment method you used. How soon it appears depends on your bank, usually 5 to 10 days."
-    _send_text(declaration.email, "Accusé de réception de votre rétractation", _bilingual(
+    _send_text(to_email or declaration.email, "Accusé de réception de votre rétractation", _bilingual(
         f"Nous avons bien reçu votre déclaration de rétractation. En voici le contenu :\n\n{content}\n\n{outcome}\n\n"
         "Conservez ce message. Si vous n'êtes pas à l'origine de cette demande, répondez-nous.",
         f"We have received your withdrawal statement. Here is its content:\n\n{content_en}\n\n{outcome_en}\n\n"
@@ -872,6 +872,13 @@ def send_unlinked_customer_to_support(customer: str, account: int) -> None:
     _send_text(SUPPORT_EMAIL, "Client Stripe à rattacher", (
         f"Stripe a envoyé un événement pour un client qui n'est pas celui du compte indiqué :\n\n    Client Stripe : {customer}\n    Compte Veilix : {account}\n\n"
         "Aucun accès n'a été modifié. À faire : vérifier dans Stripe si ce client a un abonnement en cours, puis le rattacher au bon compte, ou le résilier et le rembourser."
+    ))
+
+
+def send_unknown_price_to_support(subscription_id: str, price_id: str | None, account: int) -> None:
+    _send_text(SUPPORT_EMAIL, "Prix Stripe à reconnaître", (
+        f"Un abonnement en cours utilise un prix que Veilix ne connaît pas :\n\n    Abonnement Stripe : {subscription_id}\n    Prix Stripe : {price_id or 'aucun'}\n    Compte Veilix : {account}\n\n"
+        "L'offre, la place et l'accès du compte n'ont pas été modifiés. À faire : ouvrir cet abonnement dans Stripe. S'il s'agit d'un ancien tarif de Veilix, ajouter ce prix dans la configuration du serveur, à STRIPE_PRICE_PRO_MONTHLY_FORMER, STRIPE_PRICE_PRO_YEARLY_FORMER ou STRIPE_PRICE_PACK_YEARLY_FORMER selon l'offre. Sinon, corriger l'abonnement."
     ))
 
 

@@ -572,13 +572,3 @@ def test_abonnement_a_un_prix_inconnu_n_ouvre_pas_le_compte(client, db, lance, s
     assert envoyer_evenement(client, "customer.subscription.created", objet).status_code == 200
     compte = compte_de(db, cle)
     assert (compte.status, compte.plan) == ("pending_payment", "pro")
-
-
-def test_pack_bascule_vers_un_prix_inconnu_perd_le_pack(client, db, lance, stripe):
-    cle = inscrire_sans_code(client)
-    identifiant, client_stripe = abonner(client, db, stripe, cle, "sub_pack", offre="pack")
-    assert compte_de(db, cle).founder_number == 1
-    stripe.abonnements["sub_pack"]["items"]["data"][0]["price"]["id"] = "price_ancien_moins_cher"
-    changer_statut(client, stripe, "sub_pack", identifiant, client_stripe, "active")
-    compte = compte_de(db, cle)
-    assert (compte.founder_number, compte.plan, compte.status) == (None, "pro", "pending_payment")

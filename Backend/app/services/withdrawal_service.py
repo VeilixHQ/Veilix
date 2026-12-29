@@ -7,8 +7,10 @@ from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from app.core.dates import paris
+from app.core.envelope import contact_of
 from app.models.key import Key
 from app.services import billing_service, email_service
+from app.services.key_service import lock_presented_key
 
 logger = logging.getLogger("veilix.billing")
 
@@ -231,13 +233,29 @@ def _refresh(db: Session, key: Key, subscription_id: str) -> None:
         logger.error("Compte non actualisé après une rétractation : %s", type(exc).__name__)
 
 
-def _acknowledge(declaration: Declaration, refunded: int | None, currency: str) -> bool:
+def _acknowledge(declaration: Declaration, refunded: int | None, currency: str, to_email: str | None = None) -> bool:
     try:
-        email_service.send_withdrawal_receipt(declaration, refunded, currency)
+        email_service.send_withdrawal_receipt(declaration, refunded, currency, to_email)
     except Exception as exc:
         logger.error("Envoi de l'accusé de réception de rétractation impossible : %s", type(exc).__name__)
         return False
     return True
+
+
+def _holder_address(key: Key, customer: str | None) -> str:
+    try:
+        return (contact_of(key) if key.contact_email else None) or billing_service.customer_email(customer)
+    except Exception as exc:
+        logger.error("Adresse du titulaire illisible pour une rétractation : %s", type(exc).__name__)
+        return ""
+
+
+def _acknowledge_all(db: Session, key: Key, customer: str | None, declaration: Declaration, refunded: int | None, currency: str) -> bool:
+    holder = _holder_address(key, customer)
+    db.commit()
+    if holder and holder.lower() != declaration.email.lower():
+        _acknowledge(declaration, refunded, currency, holder)
+    return _acknowledge(declaration, refunded, currency)
 
 
 def _alert_support(declaration: Declaration, reference: str, progress: Progress | None = None) -> bool:
@@ -263,7 +281,7 @@ def _result(status: str, declaration: Declaration, receipt_sent: bool, refunded:
 def withdraw(db: Session, key: Key, name: str, email: str) -> dict:
     _require_open()
     now = billing_service._now()
-    key_id, subscription_id, customer = key.id, key.stripe_subscription_id, key.stripe_customer_id
+    key_id, presented, subscription_id, customer = key.id, key.key_id, key.stripe_subscription_id, key.stripe_customer_id
     db.commit()
     declaration = Declaration(name=name, email=email, submitted_at=now)
     progress = Progress()
@@ -274,10 +292,12 @@ def withdraw(db: Session, key: Key, name: str, email: str) -> dict:
         if reason:
             raise HTTPException(status_code=409, detail=REFUSALS.get(reason, NOTHING))
         declaration = Declaration(name=name, email=email, submitted_at=now, offer=contract.offer, subscribed_on=contract.subscribed_on)
+        lock_presented_key(db, key, presented)
+        db.commit()
         _end(contract, key_id, customer, progress)
         complete = not progress.failed
     except HTTPException as exc:
-        if exc.status_code == 409:
+        if exc.status_code in (401, 409):
             raise
     except Exception as exc:
         logger.error("Rétractation interrompue : %s", type(exc).__name__)
@@ -285,14 +305,14 @@ def withdraw(db: Session, key: Key, name: str, email: str) -> dict:
         _refresh(db, key, subscription_id)
         db.commit()
     if complete:
-        receipt = _acknowledge(declaration, progress.refunded, progress.currency)
+        receipt = _acknowledge_all(db, key, customer, declaration, progress.refunded, progress.currency)
         return _result("done", declaration, receipt, progress.refunded, progress.currency)
     logger.error("Rétractation reçue mais non terminée : à traiter à la main.")
     if not _alert_support(declaration, f"Abonnement Stripe : {subscription_id}", progress):
         raise HTTPException(status_code=502, detail=NOT_SENT)
     if progress.canceled:
         _hand_over(subscription_id, customer)
-    return _result("received", declaration, _acknowledge(declaration, None, "eur"))
+    return _result("received", declaration, _acknowledge_all(db, key, customer, declaration, None, "eur"))
 
 
 def _acknowledge_payer(declaration: Declaration) -> None:

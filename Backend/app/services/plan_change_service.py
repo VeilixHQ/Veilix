@@ -177,8 +177,14 @@ def _update(subscription: dict, price: str, idempotency: str | None = None, **de
     }, idempotency=idempotency)
 
 
-def _reprice_at_renewal(subscription: dict, price: str, pack_until: str) -> None:
-    _update(subscription, price, proration_behavior="none", **{f"metadata[{billing_service.PACK_UNTIL_MARK}]": pack_until})
+def _reprice_at_renewal(subscription: dict, price: str, pack_until: str, pack_price: str) -> None:
+    marks = {billing_service.PACK_UNTIL_MARK: pack_until, billing_service.PACK_PRICE_MARK: pack_price}
+    _update(subscription, price, proration_behavior="none", **{f"metadata[{name}]": value for name, value in marks.items()})
+
+
+def _kept_pack_price(subscription: dict) -> str:
+    kept = (subscription.get("metadata") or {}).get(billing_service.PACK_PRICE_MARK)
+    return kept if billing_service.plan_of_price(kept) == PACK else config.STRIPE_PRICE_PACK_YEARLY
 
 
 def _payment_state(updated: dict) -> dict:
@@ -228,11 +234,11 @@ def change(db: Session, key: Key, target: str, amount: int) -> dict:
             _refresh(db, current, subscription["id"])
         result = {"status": "done"}
         if target == PACK and known.scheduled:
-            _reprice_at_renewal(subscription, config.STRIPE_PRICE_PACK_YEARLY, "")
+            _reprice_at_renewal(subscription, _kept_pack_price(subscription), "", "")
         elif target != known.target:
             raise HTTPException(status_code=409, detail=NOTHING)
         elif target == PRO:
-            _reprice_at_renewal(subscription, config.STRIPE_PRICE_PRO_YEARLY, str(int(_item(subscription)["current_period_end"])))
+            _reprice_at_renewal(subscription, config.STRIPE_PRICE_PRO_YEARLY, str(int(_item(subscription)["current_period_end"])), billing_service._price_of(subscription) or "")
         elif amount != known.due:
             raise HTTPException(status_code=409, detail=AMOUNT_CHANGED)
         elif not billing_service.sales_open():

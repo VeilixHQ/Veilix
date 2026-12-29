@@ -48,6 +48,7 @@ WITHDRAWAL_MARK = "veilix_retractation"
 HANDED_TO_SUPPORT = "support"
 MAILBOX_MARK = "veilix_boite"
 PACK_UNTIL_MARK = "veilix_pack_until"
+PACK_PRICE_MARK = "veilix_pack_price"
 SUSPENSION_MARK = "veilix_suspension"
 RELATED_CUSTOMERS_MAX = 20
 PAGE_SIZE = 100
@@ -69,6 +70,9 @@ OFFERS = (("pro-mensuel", "pro", "monthly"), ("pro-annuel", "pro", "yearly"), ("
 YEARLY_OFFERS = tuple(identifier for identifier, _, interval in OFFERS if interval == "yearly")
 STRIPE_INTERVALS = {"monthly": "month", "yearly": "year"}
 PRICE_CACHE_SECONDS = 600
+PRICE_RETRY_SECONDS = 60
+PRICE_TIMEOUT_SECONDS = 5
+PRICE_WAIT_SECONDS = 3
 EXPIRY_WORKERS = 4
 PREPARED_SECONDS = 600
 CHECKOUT_WAIT_SECONDS = 10
@@ -133,10 +137,11 @@ def _prices() -> dict[tuple[str, str], str]:
 
 
 _PRICE_CACHE: dict[str, tuple[float, list[dict]]] = {}
+_PRICE_TURN = threading.Lock()
 
 
 def _price_details(price_id: str, interval: str) -> dict | None:
-    price = _request("GET", f"prices/{price_id}", missing_ok=True)
+    price = _request("GET", f"prices/{price_id}", missing_ok=True, timeout=PRICE_TIMEOUT_SECONDS)
     if not isinstance(price, dict) or price.get("active") is False:
         return None
     recurring = price.get("recurring") or {}
@@ -149,13 +154,33 @@ def _price_details(price_id: str, interval: str) -> dict | None:
     return {"amount": amount, "currency": currency}
 
 
+def _since(entry: str) -> float:
+    known = _PRICE_CACHE.get(entry)
+    return time.monotonic() - known[0] if known else float("inf")
+
+
+def _offers_settled() -> bool:
+    return _since("offers") < PRICE_CACHE_SECONDS or _since("failure") < PRICE_RETRY_SECONDS
+
+
+def _known_offers() -> list[dict]:
+    return _PRICE_CACHE["offers"][1] if "offers" in _PRICE_CACHE else []
+
+
 def offers() -> list[dict]:
     if not configured():
         return []
-    moment = time.monotonic()
-    cached = _PRICE_CACHE.get("offers")
-    if cached and moment - cached[0] < PRICE_CACHE_SECONDS:
-        return cached[1]
+    if _offers_settled() or not _PRICE_TURN.acquire(timeout=0 if "offers" in _PRICE_CACHE else PRICE_WAIT_SECONDS):
+        return _known_offers()
+    try:
+        if not _offers_settled():
+            _refresh_offers()
+    finally:
+        _PRICE_TURN.release()
+    return _known_offers()
+
+
+def _refresh_offers() -> None:
     found = []
     try:
         for identifier, plan, interval in OFFERS:
@@ -163,16 +188,26 @@ def offers() -> list[dict]:
             if details:
                 found.append({"id": identifier, "plan": plan, "interval": interval, **details})
     except HTTPException:
-        return cached[1] if cached else []
-    _PRICE_CACHE["offers"] = (moment, found)
-    return found
+        _PRICE_CACHE["failure"] = (time.monotonic(), [])
+        return
+    _PRICE_CACHE["offers"] = (time.monotonic(), found)
+
+
+def _offer_of_price(price_id: str | None) -> tuple[str, str] | None:
+    if not price_id:
+        return None
+    former = config.STRIPE_FORMER_PRICES
+    known = {
+        ("pro", "monthly"): former["STRIPE_PRICE_PRO_MONTHLY"],
+        ("pro", "yearly"): former["STRIPE_PRICE_PRO_YEARLY"],
+        ("pack", "yearly"): former["STRIPE_PRICE_PACK_YEARLY"],
+    }
+    return next((offer for offer, price in _prices().items() if price_id == price or price_id in known[offer]), None)
 
 
 def plan_of_price(price_id: str | None) -> str | None:
-    for (plan, _), price in _prices().items():
-        if price and price == price_id:
-            return plan
-    return None
+    offer = _offer_of_price(price_id)
+    return offer[0] if offer else None
 
 
 _CLIENT = httpx.Client(
@@ -193,7 +228,7 @@ def _missing(response: httpx.Response) -> bool:
     return response.status_code == 404 or (response.status_code < 500 and _error_code(response) == "resource_missing")
 
 
-def _request(method: str, path: str, data: dict | None = None, idempotency: str | None = None, missing_ok: bool = False) -> dict | None:
+def _request(method: str, path: str, data: dict | None = None, idempotency: str | None = None, missing_ok: bool = False, timeout: float | None = None) -> dict | None:
     headers = {"Stripe-Version": config.STRIPE_API_VERSION}
     if idempotency:
         headers["Idempotency-Key"] = idempotency
@@ -204,6 +239,7 @@ def _request(method: str, path: str, data: dict | None = None, idempotency: str 
             auth=(config.STRIPE_SECRET_KEY, ""),
             data=data,
             headers=headers,
+            timeout=timeout or httpx.USE_CLIENT_DEFAULT,
         )
     except httpx.HTTPError as exc:
         logger.error("Stripe injoignable : %s", type(exc).__name__)
@@ -244,13 +280,15 @@ def _private_tester(db: Session, key: Key) -> bool:
     return query.first() is not None
 
 
+def _free_period(db: Session, key: Key, now: datetime) -> bool:
+    return not payment_due(now) and _private_tester(db, key)
+
+
 def status_after_suspension(db: Session, key: Key, now: datetime | None = None) -> str:
     now = now or _now()
     if _is_admin(key) or has_access(key, now):
         return "active"
-    if _private_tester(db, key) and not payment_due(now):
-        return "active"
-    return "pending_payment"
+    return "active" if _free_period(db, key, now) else "pending_payment"
 
 
 def _invoice_footer() -> str:
@@ -283,10 +321,20 @@ def _subscribed_before(db: Session, key: Key) -> bool:
     return any(item.get("status") not in NEVER_PAID_STATUSES for item in _list("subscriptions", customer=customer, status="all"))
 
 
+def _ended_before_launch(db: Session, key: Key) -> bool:
+    if config.LAUNCH_AT is None or not key.stripe_customer_id:
+        return False
+    customer, launch = key.stripe_customer_id, int(config.LAUNCH_AT.replace(tzinfo=timezone.utc).timestamp())
+    db.commit()
+    known = _list("subscriptions", customer=customer, status="all")
+    return all(item.get("status") in NEVER_PAID_STATUSES or 0 < int(item.get("ended_at") or 0) < launch for item in known)
+
+
 def _trial(db: Session, key: Key, plan: str, now: datetime) -> dict:
-    if _subscribed_before(db, key):
+    tester = config.BETA_TESTER_FREE_DAYS > 0 and is_beta_tester(db, key)
+    if _subscribed_before(db, key) and not (tester and _ended_before_launch(db, key)):
         return {}
-    if is_beta_tester(db, key) and config.BETA_TESTER_FREE_DAYS > 0:
+    if tester:
         start = max(now, config.LAUNCH_AT) if config.LAUNCH_AT else now
         end = start + timedelta(days=config.BETA_TESTER_FREE_DAYS)
         return {"subscription_data[trial_end]": str(int(end.replace(tzinfo=timezone.utc).timestamp()))}
@@ -438,7 +486,19 @@ def session_state(key: Key, session_id: str) -> dict:
     status = session.get("status") if session.get("status") in SESSION_STATUSES else "open"
     if status != "open":
         forget_prepared(key.id)
-    return {"status": status, "access": has_access(key), "subscription_status": key.subscription_status}
+    access = has_access(key) and key.status != "pending_payment"
+    closed = _closing(key, session) if status == "complete" and not access else None
+    return {"status": status, "access": access, "subscription_status": key.subscription_status, "closed": closed}
+
+
+def _closing(key: Key, session: dict) -> str | None:
+    subscription_id = _identifier(session.get("subscription"))
+    if key.subscription_status != "canceled" or subscription_id is None or subscription_id != key.stripe_subscription_id:
+        return None
+    found = subscription(subscription_id)
+    if found is None or offer_of(found) != "pack" or (found.get("metadata") or {}).get(WITHDRAWAL_MARK) or not _already_refunded(found):
+        return "ended"
+    return "sold_out"
 
 
 def _portal(customer: str, **details: str) -> str:
@@ -888,9 +948,8 @@ def _plan_of(key: Key, subscription: dict) -> str | None:
 
 
 def billed_offer_of(subscription: dict) -> str | None:
-    price = _price_of(subscription)
-    prices = _prices()
-    return next((identifier for identifier, plan, interval in OFFERS if price and prices[(plan, interval)] == price), None)
+    offer = _offer_of_price(_price_of(subscription))
+    return next((identifier for identifier, *known in OFFERS if offer == tuple(known)), None)
 
 
 def offer_of(subscription: dict) -> str | None:
@@ -935,7 +994,7 @@ def _charges_pack(invoice: dict) -> bool:
     for line in (invoice.get("lines") or {}).get("data") or []:
         details = (line.get("pricing") or {}).get("price_details") or {}
         price = _identifier(line.get("price")) or _identifier(details.get("price"))
-        if price and price == config.STRIPE_PRICE_PACK_YEARLY and int(line.get("amount") or 0) > 0:
+        if plan_of_price(price) == "pack" and int(line.get("amount") or 0) > 0:
             return True
     return False
 
@@ -1010,11 +1069,16 @@ def _already_refunded(subscription: dict) -> bool:
     return bool(intent) and any(item.get("status") not in FAILED_REFUNDS for item in refunds_of(intent))
 
 
+def _pack_owed(key: Key, subscription: dict) -> bool:
+    status = subscription.get("status")
+    if key.founder_number is None:
+        return status == "active" and _invoice_paid(subscription)
+    return key.plan == "pack" or status == "trialing" or _invoice_paid(subscription)
+
+
 def _apply_pack(db: Session, key: Key, subscription: dict) -> bool:
-    paid = subscription.get("status") == "active" and (key.founder_number is not None or _invoice_paid(subscription))
-    if not paid and key.founder_number is None:
-        if key.plan == "pack":
-            key.plan = "pro"
+    if not _pack_owed(key, subscription):
+        key.plan = "pro"
         return True
     if key.founder_number is None and _already_refunded(subscription):
         return False
@@ -1032,7 +1096,7 @@ def _refuse_sold_out_pack(db: Session, key: Key, subscription_id: str) -> None:
     if key.plan == "pack":
         key.plan = "pro"
     if key.status == "active":
-        key.status = "pending_payment"
+        key.status = status_after_suspension(db, key)
     db.commit()
     if not key.contact_email:
         return
@@ -1131,16 +1195,39 @@ def _forget_outdated_reminder(db: Session, key: Key, subscription: dict) -> None
     db.flush()
 
 
+def _alert_unknown_price(key: Key, subscription: dict) -> None:
+    logger.error("Abonnement Stripe à un prix inconnu : compte %d laissé en l'état.", key.id)
+    reference = str(subscription.get("id") or key.id)
+    if rate_limit.count("stripe-unknown-price", reference, ALERT_WINDOW_SECONDS):
+        return
+    try:
+        email_service.send_unknown_price_to_support(reference, _price_of(subscription), key.id)
+    except Exception as exc:
+        logger.error("Prix Stripe inconnu non signalé au support : %s", type(exc).__name__)
+        return
+    rate_limit.record("stripe-unknown-price", reference, ALERT_WINDOW_SECONDS)
+
+
+def _close_access(db: Session, key: Key, status: str, now: datetime) -> None:
+    if _free_period(db, key, now):
+        if key.founder_number is not None:
+            key.plan = "pack"
+    elif status in SEAT_RELEASE_STATUSES:
+        pack_service.release(db, key)
+    if key.status == "active":
+        key.status = status_after_suspension(db, key, now)
+
+
 def apply_subscription(db: Session, key: Key, subscription: dict) -> None:
     status = str(subscription.get("status") or "")
     key.stripe_subscription_id = subscription.get("id") or key.stripe_subscription_id
     key.stripe_customer_id = key.stripe_customer_id or subscription.get("customer")
     key.subscription_status = status
     key.billing_period_end = _period_end(subscription)
-    key.past_due_since = _past_due_since(key, subscription, _now())
-    plan = _plan_of(key, subscription) if has_access(key) else None
-    if has_access(key) and plan is None:
-        logger.error("Abonnement Stripe à un prix inconnu : accès non accordé au compte %d.", key.id)
+    now = _now()
+    key.past_due_since = _past_due_since(key, subscription, now)
+    access = has_access(key, now)
+    plan = _plan_of(key, subscription) if access else None
     if plan is not None:
         if plan == "pack" and not _apply_pack(db, key, subscription):
             _refuse_sold_out_pack(db, key, key.stripe_subscription_id)
@@ -1153,10 +1240,10 @@ def apply_subscription(db: Session, key: Key, subscription: dict) -> None:
         _forget_outdated_reminder(db, key, subscription)
         _note_cancellation(db, key, subscription)
     else:
-        if status in SEAT_RELEASE_STATUSES or has_access(key):
-            pack_service.release(db, key)
-        if key.status == "active":
-            key.status = "pending_payment"
+        if access:
+            _alert_unknown_price(key, subscription)
+        else:
+            _close_access(db, key, status, now)
         planned_end = status == "canceled" and ends_at(subscription) is not None
         if planned_end or status not in (*ENDED_STATUSES, *NEVER_PAID_STATUSES):
             _note_cancellation(db, key, subscription)
@@ -1229,8 +1316,15 @@ def _end_disputed(db: Session, dispute: dict) -> str:
     return result
 
 
+def live_mode() -> bool:
+    return "_live_" in config.STRIPE_SECRET_KEY[:len("sk_live_")]
+
+
 def handle_event(db: Session, event: dict) -> str:
     kind = event.get("type")
+    if bool(event.get("livemode")) != live_mode():
+        logger.error("Événement Stripe ignoré : il ne vient pas du mode attendu.")
+        return "ignored"
     payload = (event.get("data") or {}).get("object") or {}
     if kind == "checkout.session.completed":
         key = _key_for(db, payload.get("client_reference_id"), payload.get("customer"))

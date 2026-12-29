@@ -75,8 +75,7 @@ def test_la_retractation_resilie_rembourse_et_accuse_reception(client, db, strip
     assert [r["payment_intent"] for r in stripe.remboursements] == ["pi_auto_sub_1"]
     compte = compte_de(db, abonne)
     assert (compte.subscription_status, compte.status) == ("canceled", "pending_payment")
-    [accuse] = emails
-    assert accuse["to"] == "camille@example.com"
+    [accuse] = [e for e in emails if e["to"] == DECLARATION["email"]]
     francais, _, anglais = accuse["text"].partition("\n\n--\n\n")
     for attendu in ("Camille Martin", "camille@example.com", "Pro mensuel", "heure de Paris", "48,00 €"):
         assert attendu in francais
@@ -168,9 +167,9 @@ def test_une_panne_de_stripe_ne_perd_pas_la_declaration(client, stripe, emails, 
     reponse = client.post("/billing/retractation", headers=entetes(abonne), json=DECLARATION)
     assert reponse.status_code == 200, reponse.text
     assert reponse.json()["status"] == "received" and reponse.json()["receipt_sent"] is True
-    accuse, alerte = sorted(emails, key=lambda e: e["to"] != "camille@example.com")
+    accuse, alerte = (next(e for e in emails if e["to"] == destinataire) for destinataire in (DECLARATION["email"], "support@veilix.fr"))
     assert "Camille Martin" in accuse["text"] and "14 jours" in accuse["text"]
-    assert alerte["to"] == "support@veilix.fr" and "sub_1" in alerte["text"]
+    assert "sub_1" in alerte["text"]
 
 
 def test_une_panne_d_e_mail_n_empeche_pas_la_retractation(client, stripe, abonne, monkeypatch):

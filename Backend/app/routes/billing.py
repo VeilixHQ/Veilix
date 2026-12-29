@@ -132,6 +132,7 @@ class SessionState(BaseModel):
     status: Literal["open", "complete", "expired"]
     access: bool
     subscription_status: str | None = None
+    closed: Literal["sold_out", "ended"] | None = None
 
 
 class BillingStatus(BaseModel):
@@ -182,11 +183,12 @@ def status(key: Key = Depends(get_existing_key)):
 
 @router.get("/offres", response_model=Offers, dependencies=[Depends(ip_limit("billing-offers", 120, 60))])
 def offres(db: Session = Depends(get_db)):
+    offers = [Offer(**offre) for offre in billing_service.offers()]
     return Offers(
         open=billing_service.sales_open(),
         custom_domains=config.CUSTOM_DOMAINS_ENABLED,
         pack=PackSeats(**pack_service.availability(db)),
-        offers=[Offer(**offre) for offre in billing_service.offers()],
+        offers=offers,
     )
 
 

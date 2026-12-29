@@ -2,6 +2,7 @@ import logging
 from datetime import datetime, timedelta, timezone
 
 from fastapi import HTTPException
+from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session
 
 from app.core import rate_limit
@@ -43,8 +44,9 @@ def reconcile(db: Session, now: datetime) -> int:
     if not billing_service.configured():
         return 0
     checked = 0
-    overdue = (Key.subscription_status.in_(billing_service.ACCESS_STATUSES), Key.stripe_subscription_id.isnot(None), Key.billing_period_end <= now - OVERDUE)
-    for key in billing_service.locked_keys(db, *overdue):
+    overdue = and_(Key.subscription_status.in_(billing_service.ACCESS_STATUSES), Key.billing_period_end <= now - OVERDUE)
+    paid_but_closed = and_(Key.status == "pending_payment", Key.subscription_status.in_(("active", "trialing")))
+    for key in billing_service.locked_keys(db, Key.stripe_subscription_id.isnot(None), or_(overdue, paid_but_closed)):
         account, subscription_id = str(key.id), key.stripe_subscription_id
         if rate_limit.count("billing-check", account, RECHECK_SECONDS):
             db.commit()

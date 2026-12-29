@@ -40,8 +40,8 @@ def require_active_key(db: Session, key_id: str) -> Key:
     return key
 
 
-def lock_presented_key(db: Session, key: Key) -> Key:
-    presented = key.key_id
+def lock_presented_key(db: Session, key: Key, presented: str | None = None) -> Key:
+    presented = presented or key.key_id
     locked = db.query(Key).filter(Key.id == key.id, Key.key_id == presented).populate_existing().with_for_update().first()
     if locked is None:
         db.rollback()

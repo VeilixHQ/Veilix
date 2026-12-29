@@ -351,8 +351,8 @@ def signer(corps: bytes, horodatage: int | None = None, secret: str = SECRET_WEB
     return f"t={horodatage},v1={signature}"
 
 
-def envoyer_evenement(client, type_, objet, **options):
-    corps = json.dumps({"id": "evt_1", "type": type_, "data": {"object": objet}}).encode()
+def envoyer_evenement(client, type_, objet, livemode=False, **options):
+    corps = json.dumps({"id": "evt_1", "type": type_, "livemode": livemode, "data": {"object": objet}}).encode()
     return client.post("/billing/webhook", content=corps, headers={"Stripe-Signature": signer(corps, **options), "Content-Type": "application/json"})
 
 

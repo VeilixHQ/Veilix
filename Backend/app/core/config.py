@@ -194,6 +194,10 @@ if IS_PRODUCTION and not _public_https(WEBAUTHN_ORIGIN):
     raise RuntimeError("Configuration de production incomplète : WEBAUTHN_ORIGIN doit être une adresse https publique.")
 
 
+def price_list(value: str) -> frozenset[str]:
+    return frozenset(price.strip() for price in value.split(",") if price.strip())
+
+
 def _env_datetime(name: str, default: str = ""):
     from datetime import datetime, timezone
     raw = os.getenv(name)
@@ -232,12 +236,22 @@ STRIPE_PRICE_PRO_MONTHLY     = os.getenv("STRIPE_PRICE_PRO_MONTHLY", "").strip()
 STRIPE_PRICE_PRO_YEARLY      = os.getenv("STRIPE_PRICE_PRO_YEARLY", "").strip()
 STRIPE_PRICE_PACK_YEARLY     = os.getenv("STRIPE_PRICE_PACK_YEARLY", "").strip()
 STRIPE_PUBLISHABLE_KEY       = os.getenv("STRIPE_PUBLISHABLE_KEY", "").strip()
+STRIPE_FORMER_PRICES         = {
+    name: price_list(os.getenv(f"{name}_FORMER", ""))
+    for name in ("STRIPE_PRICE_PRO_MONTHLY", "STRIPE_PRICE_PRO_YEARLY", "STRIPE_PRICE_PACK_YEARLY")
+}
 INVOICE_FOOTER               = os.getenv("INVOICE_FOOTER", "").strip() or "TVA non applicable, art. 293 B du CGI"
 
 if IS_PRODUCTION and len(HMAC_SECRET) < SHARED_SECRET_MIN_LENGTH:
     raise RuntimeError(f"Configuration de production incomplète : HMAC_SECRET doit contenir au moins {SHARED_SECRET_MIN_LENGTH} caractères.")
 if IS_PRODUCTION and PASSKEY_LEGACY_ACCEPTED_UNTIL is None:
     raise RuntimeError("Configuration de production incomplète : PASSKEY_LEGACY_ACCEPTED_UNTIL doit être une date.")
+
+if IS_PRODUCTION:
+    _mode = "live" if APP_ENV == "production" else "test"
+    for _name, _value, _kinds in (("STRIPE_SECRET_KEY", STRIPE_SECRET_KEY, ("sk", "rk")), ("STRIPE_PUBLISHABLE_KEY", STRIPE_PUBLISHABLE_KEY, ("pk",))):
+        if _value and not _value.startswith(tuple(f"{kind}_{_mode}_" for kind in _kinds)):
+            raise RuntimeError(f"Configuration de production incomplète : {_name} doit être une clé Stripe « {_mode} » en {APP_ENV}.")
 
 for _name, _secret in (("STRIPE_WEBHOOK_SECRET", STRIPE_WEBHOOK_SECRET), ("STATS_API_TOKEN", STATS_API_TOKEN)):
     if IS_PRODUCTION and _secret and len(_secret) < SHARED_SECRET_MIN_LENGTH:

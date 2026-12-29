@@ -371,7 +371,7 @@ test('les usages de l’adresse de contact sont ceux du code', () => {
     .filter(file => /\bcontact_of\(/.test(read(join('Backend/app', file)).split('\n').filter(line => !line.includes('import') && !line.includes('def contact_of')).join('\n')))
     .map(file => file.replaceAll('\\', '/'))
     .sort()
-  expect(users).toEqual(['routes/admin.py', 'routes/export.py', 'services/beta_service.py', 'services/billing_service.py', 'services/contract_service.py', 'services/domain_service.py', 'services/key_service.py', 'services/notice_service.py'])
+  expect(users).toEqual(['routes/admin.py', 'routes/export.py', 'services/beta_service.py', 'services/billing_service.py', 'services/contract_service.py', 'services/domain_service.py', 'services/key_service.py', 'services/notice_service.py', 'services/withdrawal_service.py'])
   const access = read('veilix-frontend/app/access/page.tsx')
   expect(access).toContain('pour l’export de vos données et, pendant la bêta, pour la liste des testeurs consultée par l’équipe Veilix')
   expect(access).toContain('for the export of your data and, during the beta, for the list of testers viewed by the Veilix team')
@@ -490,6 +490,7 @@ const CONTACT_USES: Record<string, [string, string] | null> = {
   'services/domain_service.py': ['les alertes sur vos domaines personnalisés', 'alerts about your custom domains'],
   'services/key_service.py': ['le renouvellement de votre clé', 'the renewal of your key'],
   'services/notice_service.py': ['les avis de sécurité', 'security notices'],
+  'services/withdrawal_service.py': ['votre contrat', 'your contract'],
 }
 
 test('les conditions de la bêta donnent tous les usages de l’adresse de contact', () => {

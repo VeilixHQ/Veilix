@@ -102,14 +102,14 @@ def test_etat_de_la_session_pour_la_page_de_retour(client, db, lance, stripe):
     client.post("/billing/checkout", headers=entetes(cle), json={"plan": "pro", "interval": "monthly"})
     reponse = client.get("/billing/session/cs_1", headers=entetes(cle))
     assert reponse.status_code == 200
-    assert reponse.json() == {"status": "open", "access": False, "subscription_status": None}
+    assert reponse.json() == {"status": "open", "access": False, "subscription_status": None, "closed": None}
 
     compte = compte_de(db, cle)
     stripe.sessions["cs_1"]["status"] = "complete"
     stripe.abonnement("sub_1", compte.stripe_customer_id, PRIX["pro_mensuel"], statut="trialing")
     assert client.get("/billing/session/cs_1", headers=entetes(cle)).json()["access"] is False
     envoyer_evenement(client, "checkout.session.completed", {"client_reference_id": str(compte.id), "customer": compte.stripe_customer_id, "subscription": "sub_1"})
-    assert client.get("/billing/session/cs_1", headers=entetes(cle)).json() == {"status": "complete", "access": True, "subscription_status": "trialing"}
+    assert client.get("/billing/session/cs_1", headers=entetes(cle)).json() == {"status": "complete", "access": True, "subscription_status": "trialing", "closed": None}
 
 
 def test_etat_de_la_session_ne_donne_jamais_l_acces_sans_webhook(client, db, lance, stripe):
