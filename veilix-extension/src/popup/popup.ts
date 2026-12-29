@@ -1,6 +1,6 @@
 import { forSite, sortAliases, waits } from '../lib/aliases.ts'
 import { copy } from '../lib/clipboard.ts'
-import { CLOSED_HOSTS, API_URL, MAX_JOTTED, RESUME_MS, SITE_URL } from '../lib/config.ts'
+import { CLOSED_HOSTS, API_URL, MAX_BATCH, MAX_JOTTED, RESUME_MS, SITE_URL } from '../lib/config.ts'
 import { button, h, icon, mark, spinner } from '../lib/dom.ts'
 import { ask, keepSecret, askTab, type Placed, type Replies, type Request } from '../lib/messages.ts'
 import { released } from '../lib/press.ts'
@@ -259,10 +259,9 @@ class Window implements App {
     const done = await copy(address)
     const status = this.aliases().find(alias => alias.address === address)?.status
     const used = done && this.aliases().find(alias => alias.address === address)
-    if (used) void ask({ type: 'used', id: used.id, host: null })
-    if (done && this.made?.value.alias.address === address) {
-      this.made.taken = true
-      this.body.querySelector('.remplacer')?.remove()
+    if (used) {
+      this.take([used])
+      void ask({ type: 'used', id: used.id, host: null })
     }
     if (done) announce(status === 'disabled' ? this.t.popup.copiedDisabled : status === 'pending' ? this.t.popup.copiedPending : this.t.panel.copied, { aside: true })
     else alarm(this.t.panel.copyFailed)
@@ -270,8 +269,23 @@ class Window implements App {
   }
 
   async copyAll(aliases: Alias[]): Promise<void> {
-    if (await copy(aliases.map(alias => alias.address).join('\n'))) announce(this.t.popup.copiedMany(aliases.length), { aside: true })
-    else alarm(this.t.panel.copyFailed)
+    if (!await copy(aliases.map(alias => alias.address).join('\n'))) return alarm(this.t.panel.copyFailed)
+    this.take(aliases)
+    announce(this.t.popup.copiedMany(aliases.length), { aside: true })
+  }
+
+  private take(aliases: Alias[]): void {
+    for (let at = 0; at < aliases.length; at += MAX_BATCH) void ask({ type: 'taken', ids: aliases.slice(at, at + MAX_BATCH).map(alias => alias.id) })
+    if (!this.made || !aliases.some(alias => alias.id === this.made?.value.alias.id)) return
+    this.made.taken = true
+    this.body.querySelector('.remplacer')?.remove()
+  }
+
+  private picked(): void {
+    const text = getSelection()?.toString() ?? ''
+    const known = this.made ? [...this.aliases(), this.made.value.alias] : this.aliases()
+    const aliases = known.filter(alias => text.includes(alias.address))
+    if (aliases.length) this.take(aliases)
   }
 
   batch(gesture: Gesture, ids: number[]): void {
@@ -349,7 +363,7 @@ class Window implements App {
 
   async insert(alias: Alias, regenerable = false): Promise<void> {
     const { panel, popup } = this.t
-    const placed = this.tabId === null ? null : await askTab<Placed>(this.tabId, { type: 'tab:insert', host: this.host, created: { alias, reused: false, regenerable } })
+    const placed = this.tabId === null ? null : await askTab<Placed>(this.tabId, { type: 'tab:insert', host: this.host, created: { alias, reused: false, regenerable: regenerable && !this.made?.taken } })
     if (placed === 'done') return window.close()
     if (!placed && this.page === 'closed') return alarm(popup.closed)
     if (!placed) return alarm(popup.asleep, { action: { label: popup.reload, act: () => this.reload() } })
@@ -729,6 +743,7 @@ class Window implements App {
     if (this.own) this.host = null
     document.getElementById('application')?.replaceChildren(this.top, this.body, this.nav)
     document.addEventListener('keydown', event => this.command(event))
+    document.addEventListener('copy', () => this.picked())
     if (this.large) {
       this.tab = this.fromHash()
       this.carried()

@@ -285,7 +285,7 @@ export class Panel {
 
   private async run(task: Task): Promise<unknown> {
     if (task.kind === 'undo') return undo(this.insertions[task.insertion]!)
-    if (task.kind === 'holds') return this.fields[task.field]?.value === task.address
+    if (task.kind === 'holds') return this.fields[task.field]?.value === task.address || this.insertions.some(({ address, sent }) => sent && address === task.address)
     if (task.kind === 'insert') return this.insert(task)
     if (GUARDED.has(task.message.type) && !this.safe()) return { ok: false, error: 'covered' satisfies ErrorCode }
     const reply = await ask(task.message)
@@ -303,6 +303,10 @@ export class Panel {
     if (field.isConnected) return done ? { placed: 'done', insertion: this.insertions.push(done) - 1 } : { placed: this.refusal(field, address) }
     const heir = emailFields([field.ownerDocument]).find(item => item.value === address)
     return heir ? { placed: 'done', insertion: this.insertions.push({ field: heir, before: '', address }) - 1 } : { placed: 'gone' }
+  }
+
+  leave(): void {
+    for (const insertion of this.insertions) if (insertion.field.value === insertion.address) insertion.sent = true
   }
 
   away(now: number): void {

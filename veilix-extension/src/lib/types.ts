@@ -17,6 +17,7 @@ export type Account = {
   plan: string
   used: number
   quota: number | null
+  openedAt: string | null
 }
 
 export type Domain = {

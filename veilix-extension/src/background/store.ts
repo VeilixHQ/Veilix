@@ -9,9 +9,9 @@ export type Area = {
 }
 
 export type Session = { token: string; connectedAt: number }
-export type Pending = { token: string; hash: string; createdAt: number }
+export type Pending = { token: string; hash: string; createdAt: number; withdrawn?: boolean }
 export type Doubt = { host: string | null; known: number[]; wish: string; at: number }
-export type Fresh = { id: number; at: number }
+export type Fresh = { id: number; at: number; taken?: boolean }
 export type Link = { id: number; host: string }
 
 const MAX_LINKS = 20

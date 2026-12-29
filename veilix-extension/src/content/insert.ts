@@ -4,6 +4,7 @@ export type Insertion = {
   field: HTMLInputElement
   before: string
   address: string
+  sent?: boolean
 }
 
 function write(field: HTMLInputElement, value: string): void {

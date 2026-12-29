@@ -18,7 +18,7 @@ L'accès à toutes les pages est la permission la plus forte. Elle est nécessai
 
 1. L'extension tire un jeton de 256 bits et n'en donne que l'empreinte SHA-256 à la page `veilix.fr/extension/connexion`.
 2. Vous confirmez sur cette page. Le site enregistre l'empreinte avec votre clé.
-3. L'extension vérifie son jeton auprès de l'API avant de s'en servir.
+3. L'extension vérifie son jeton auprès de l'API avant de s'en servir. Si la demande a été annulée ou date de plus de 30 minutes, elle refuse la connexion et révoque l'appareil.
 
 La clé de votre compte n'est jamais transmise à l'extension, et le jeton n'est jamais transmis à la page. Rien ne passe par l'adresse de la page. Un avis est envoyé par e-mail à chaque nouvel appareil.
 
@@ -29,14 +29,14 @@ Le jeton expire après 90 jours sans usage. Il ne donne accès qu'aux alias, à 
 | Donnée | Où | Durée |
 |---|---|---|
 | Jeton de l'appareil | `storage.local`, fermé aux scripts des pages | Jusqu'à la déconnexion |
-| Demande de connexion en cours | `storage.local` | Jusqu'à la connexion ou l'annulation ; remplacée si elle a plus de 30 minutes |
+| Demande de connexion en cours | `storage.local` | Jusqu'à la connexion ; après une annulation ou 30 minutes, elle ne peut plus servir et la demande suivante la remplace |
 | Réglages, sites où l'icône est masquée | `storage.local` | Jusqu'au rétablissement ou à la désinstallation |
 | Derniers alias : numéro, date, « créé » ou « utilisé » | `storage.local` | Jusqu'à l'effacement ou la déconnexion ; désactivable |
 | Remplacements à terminer : numéros de l'ancien et du nouvel alias | `storage.local` | Jusqu'à la déconnexion, ou jusqu'à « Garder les deux » |
 | Alertes dont vous avez reconnu l'expéditeur : numéro de l'alias et date de l'alerte | `storage.local` | Jusqu'à la déconnexion |
 | Alertes déjà notifiées : numéro de l'alias et date de l'alerte | `storage.local` | Jusqu'à la déconnexion |
 | Domaine personnalisé devenu indisponible : oui ou non | `storage.local` | Jusqu'au prochain choix de domaine ou à la déconnexion |
-| Liste des alias, sites associés, opérations en cours, sites masqués en navigation privée, avancement d'un traitement groupé, formulaire « Créer » et notes non enregistrés, alerte en cours d'examen | `storage.session`, en mémoire | Fermeture du navigateur |
+| Liste des alias, sites associés, opérations en cours, sites masqués en navigation privée (sans effet dans les fenêtres normales), avancement d'un traitement groupé, formulaire « Créer » et notes non enregistrés (jamais en navigation privée), alerte en cours d'examen | `storage.session`, en mémoire | Fermeture du navigateur |
 
 Le navigateur ne chiffre pas `storage.local` : une personne ou un logiciel qui lit votre profil peut y prendre le jeton. C'est pourquoi il est limité et révocable.
 
@@ -49,12 +49,14 @@ Le navigateur ne chiffre pas `storage.local` : une personne ou un logiciel qui l
 | Une page imite le panneau | Possible, mais l'imitation n'obtient aucune donnée |
 | Un site devine que vous utilisez Veilix, ou que vous avez déjà un alias chez lui | Il peut voir l'icône et la proposition s'afficher. La proposition ne s'ouvre que si vous cliquez dans le champ ou y entrez au clavier, jamais quand c'est la page qui le sélectionne. Elle se désactive dans les réglages |
 | Une page pousse à créer un alias | Rien n'est créé sans un clic réel ou une touche dans Veilix : « Créer », « Remplacer », ou l'icône si vous avez choisi la création directe |
-| Suppression d'un alias utile par « Remplacer par une autre » | N'est plus proposé dès que l'adresse a été copiée. L'ancienne adresse n'est jamais supprimée tant qu'elle est encore dans le champ ; si le panneau s'est fermé ou si le formulaire est parti entre-temps, elle est conservée. Réservé aux alias créés par l'extension depuis moins de 30 minutes, sans message reçu et sans autre site, vérifiés auprès de l'API juste avant |
+| Suppression d'un alias utile par « Remplacer par une autre » | N'est plus proposé dès que l'adresse a été copiée, par Veilix ou à la main. L'ancienne adresse n'est jamais supprimée tant qu'elle est encore dans le champ, ni après un envoi ou un clic dans la page qui a pu la transmettre, même si le formulaire reste affiché. Réservé aux alias créés par l'extension depuis moins de 30 minutes, sans message reçu et sans autre site, vérifiés auprès de l'API juste avant |
 | Injection de code par une réponse de l'API | Réponses validées, aucun HTML interprété, politique de sécurité sans code distant |
 | Création en double | Une création à la fois par site, vérification de la liste après une réponse perdue, puis de nouveau avant chaque reprise |
 | Alias proposé au mauvais site | Comparaison de domaines entiers ; le domaine principal est calculé par l'API avec la liste des suffixes publics |
 | Vol du jeton | Portée réduite, liste des appareils, révocation à distance, expiration |
 | Appareils connectés sans limite | Limite appliquée par l'API |
+| Extension reliée à l'espace de quelqu'un d'autre | Les réglages montrent l'offre, la date d'ouverture et les boîtes de réception masquées de l'espace relié. La page `veilix.fr/extension` reçoit la date d'ouverture, la compare à celle de l'espace ouvert et prévient si elle diffère |
+| Extension oubliée sur un ordinateur partagé | Quand l'appareil est déclaré partagé sur le site, « Se déconnecter » et les 15 minutes d'inactivité révoquent aussi l'extension connectée depuis ce navigateur. Fermer la fenêtre ne suffit pas : la page de connexion le dit |
 
 Hors de portée : un navigateur ou un ordinateur compromis, une autre extension ayant accès aux mêmes pages, et un site qui lit l'alias une fois inséré, ce qui est son but.
 

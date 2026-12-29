@@ -61,7 +61,7 @@ export function parseAlias(value: unknown): Alias {
 
 export function parseAccount(value: unknown): Account {
   const data = record(value)
-  return { plan: text(data.plan), used: whole(data.aliases_used), quota: data.alias_quota === null || data.alias_quota === undefined ? null : whole(data.alias_quota) }
+  return { plan: text(data.plan), used: whole(data.aliases_used), quota: data.alias_quota === null || data.alias_quota === undefined ? null : whole(data.alias_quota), openedAt: typeof data.created_at === 'string' ? data.created_at : null }
 }
 
 export function parseDomains(value: unknown): Domain[] {

@@ -35,6 +35,8 @@ export class Panel {
   private turn = 0
   private step = 0
   private light = false
+  private shown: Alias | null = null
+  private readonly taken = new Set<number>()
   private asked = false
   private hoveredAt = -Infinity
   private hovered = false
@@ -74,7 +76,18 @@ export class Panel {
       }
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') this.walk(event)
     })
+    document.addEventListener('copy', () => { if (this.shown && getSelection()?.toString().includes(this.shown.address)) this.spare(this.shown) })
     new ResizeObserver(() => this.place()).observe(this.box)
+  }
+
+  private spare(alias: Alias): void {
+    this.taken.add(alias.id)
+    this.body.querySelectorAll('.remplacement').forEach(part => part.remove())
+    void this.page.ask({ type: 'site:taken', id: alias.id })
+  }
+
+  private renewable({ alias, regenerable }: Created): boolean {
+    return regenerable && !this.taken.has(alias.id)
   }
 
   receive(message: Exclude<ToFrame, { type: 'tell' | 'answer' }>): void {
@@ -256,6 +269,7 @@ export class Panel {
 
   private render(light: boolean, content: (Node | null)[]): void {
     this.step++
+    this.shown = null
     clearTimeout(this.fading)
     this.light = light
     this.box.classList.toggle('panneau--leger', light)
@@ -555,6 +569,7 @@ export class Panel {
     const { inside } = this
     const withdraw = button({ label: t.undo, kind: 'ghost', act: () => this.revert(created) })
     const brief = message === t.created
+    const renewable = this.renewable(created)
     const renew = button({ label: brief ? t.renew : t.regenerate, name: t.regenerate, kind: 'ghost', act: () => this.regenerate(created) })
     renew.title = this.texts.popup.replaceHelp
     const told = success(message)
@@ -562,8 +577,8 @@ export class Panel {
     this.done = true
     if (this.insertion !== null) this.past = { created, insertion: this.insertion }
     this.render(true, [
-      h('div', { class: 'panneau__fait' }, told, created.regenerable && !brief ? null : withdraw, created.regenerable && brief ? renew : null, this.closer()),
-      created.regenerable && !brief ? h('div', { class: 'panneau__barre' }, withdraw, renew) : null,
+      h('div', { class: 'panneau__fait' }, told, renewable && !brief ? null : withdraw, renewable && brief ? renew : null, this.closer()),
+      renewable && !brief ? h('div', { class: 'panneau__barre' }, withdraw, renew) : null,
     ])
     if (inside) this.refocus()
     if (this.byKeyboard) this.speak(t.reach)
@@ -584,7 +599,7 @@ export class Panel {
     const problem = inserted && this.obstacle(inserted)
     const control = copyButton(t.copy, t.copied, async () => {
       const done = await copy(alias.address)
-      if (done) renewal.forEach(part => part.remove())
+      if (done) this.spare(alias)
       if (!done && !this.body.querySelector('.avis--copie')) this.body.querySelector('.boite')?.after(h('p', { class: 'avis avis--erreur avis--copie', role: 'alert' }, icon('warn'), h('span', { text: t.copyFailed })))
       return done
     })
@@ -593,14 +608,15 @@ export class Panel {
     const place = problem && inserted?.placed !== 'covered' ? null : button({ label: pending ? t.anyway : t.confirmInsert, kind: pending ? 'secondary' : 'primary', block: true, act: () => this.fill(created, this.placed(alias)) })
     const main = confirm ?? place
     ;(main ?? control).dataset.focus = ''
-    const renewal = created.regenerable ? [button({ label: t.regenerate, kind: 'ghost', block: true, act: () => this.regenerate(created) }), h('p', { class: 'panneau__mention', text: this.texts.popup.replaceHelp })] : []
+    const renewal = this.renewable(created) ? h('div', { class: 'actions remplacement' }, button({ label: t.regenerate, kind: 'ghost', block: true, act: () => this.regenerate(created) }), h('p', { class: 'panneau__mention', text: this.texts.popup.replaceHelp })) : null
     this.show(
       message,
       addressBox(alias.address, control),
       problem ? h('p', { class: 'avis avis--erreur', role: 'alert' }, icon('warn'), h('span', { text: problem })) : null,
       pending ? h('p', { class: 'avis avis--attention' }, icon('warn'), h('span', { text: t.pending })) : null,
-      main || renewal.length ? h('div', { class: 'actions' }, confirm, place, ...renewal) : null,
+      main || renewal ? h('div', { class: 'actions' }, confirm, place, renewal) : null,
     )
+    this.shown = alias
   }
 
   private revert(created: Created): void {

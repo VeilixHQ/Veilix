@@ -225,6 +225,51 @@ test('connexion : le jeton ne passe jamais par la page', async ({ api, context, 
   }
 })
 
+test('connexion annulée dans l’extension puis confirmée sur la page : l’appareil est libéré', async ({ api, context, visit, popup, worker }) => {
+  const site = createServer((_, response) => {
+    response.setHeader('content-type', 'text/html; charset=utf-8')
+    response.end(`<!doctype html><title>Connexion</title><script>window.journal=[];addEventListener('message',e=>journal.push(e.data));postMessage({from:'veilix-site',type:'ready'},location.origin)</script>`)
+  })
+  await new Promise<void>(resolve => { site.listen(8792, 'localhost', resolve) })
+  try {
+    const page = await context.newPage()
+    await page.goto('http://localhost:8792/extension/connexion')
+    const journal = () => page.evaluate(() => (window as unknown as { journal: Record<string, unknown>[] }).journal)
+    await expect.poll(async () => (await journal()).find(item => item.type === 'offer')?.tokenHash).toMatch(/^[0-9a-f]{64}$/)
+    const hash = String((await journal()).find(item => item.type === 'offer')!.tokenHash)
+    const view = await popup(await visit())
+    await view.getByRole('button', { name: 'Ne pas connecter' }).click()
+    await expect(view.getByRole('button', { name: 'Connecter l’extension' })).toBeVisible()
+    api.hashes.add(hash)
+    await page.evaluate(() => window.postMessage({ from: 'veilix-site', type: 'connected' }, location.origin))
+    await expect.poll(async () => (await journal()).some(item => item.type === 'failed')).toBe(true)
+    expect(api.hashes.has(hash)).toBe(false)
+    expect(await worker.evaluate(async () => (await chrome.storage.local.get('session')).session)).toBeUndefined()
+  } finally {
+    site.closeAllConnections()
+    site.close()
+  }
+})
+
+test('déjà connectée, l’extension dit à la page de quel espace il s’agit, sans rien de secret', async ({ api, connect, context }) => {
+  await connect()
+  const site = createServer((_, response) => {
+    response.setHeader('content-type', 'text/html; charset=utf-8')
+    response.end(`<!doctype html><title>Connexion</title><script>window.journal=[];addEventListener('message',e=>journal.push(e.data));postMessage({from:'veilix-site',type:'ready'},location.origin)</script>`)
+  })
+  await new Promise<void>(resolve => { site.listen(8792, 'localhost', resolve) })
+  try {
+    for (const path of ['/extension', '/extension/connexion']) {
+      const page = await context.newPage()
+      await page.goto(`http://localhost:8792${path}`)
+      await expect.poll(() => page.evaluate(() => (window as unknown as { journal: Record<string, unknown>[] }).journal.find(item => item.type === 'present'))).toEqual({ from: 'veilix-extension', type: 'present', connected: true, account: api.opened })
+    }
+  } finally {
+    site.closeAllConnections()
+    site.close()
+  }
+})
+
 test('la fenêtre insère l’alias du site en un clic', async ({ api, connect, visit, popup }) => {
   await connect()
   const known = api.add({ sites: ['boutique.test'] })

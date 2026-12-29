@@ -42,7 +42,13 @@
 | « Ouvrir en grand » | L'onglet ouvert montre la même rubrique que la fenêtre |
 | Parcourir la fenêtre et les réglages au clavier et avec un lecteur d'écran | Tout est atteignable et nommé |
 | Thème sombre du système | Textes lisibles partout |
-| Navigation privée (extension autorisée) | La session est séparée dans Chrome, et rien ne s'ajoute aux alias récents |
+| Navigation privée (extension autorisée) | L'appareil reste connecté, comme en fenêtre normale. Rien ne s'ajoute aux alias récents |
+| Navigation privée : commencer un alias dans « Créer », ouvrir une note, masquer un site, puis revenir en fenêtre normale | Rien de ce qui a été commencé n'apparaît, le site n'y est pas masqué |
+| « Remplacer » après avoir envoyé un formulaire resté affiché | La première adresse est conservée, et Veilix le dit |
+| Copier la nouvelle adresse au clavier ou par le menu du navigateur | « Remplacer par une autre » disparaît |
+| « Connecter l'extension », annuler dans l'extension, puis confirmer sur la page restée ouverte | Aucun appareil de trop dans les paramètres du site |
+| Extension reliée à un espace, autre espace ouvert sur veilix.fr/extension | La page prévient ; les réglages, « Cet appareil », montrent l'espace relié |
+| Appareil partagé : connecter l'extension, puis « Se déconnecter » du site | L'extension est déconnectée aussi |
 | Bandeau de cookies par-dessus le panneau, puis clic sur « Créer » | Dans Chrome, le panneau demande de réessayer ; une fois le bandeau fermé, l'alias est créé |
 | Page assombrie par une extension de thème sombre | Le panneau reste lisible et utilisable |
 

@@ -10,12 +10,12 @@ function post(message: Record<string, unknown>): void {
 async function introduce(): Promise<void> {
   if (location.pathname !== CONNECT_PATH) {
     const present = await ask({ type: 'bridge:present' })
-    if (present.ok) post({ type: 'present', connected: present.value })
+    if (present.ok) post({ type: 'present', ...present.value })
     return
   }
   const offer = await ask({ type: 'bridge:offer' })
   if (!offer.ok) return
-  if (offer.value.connected) post({ type: 'present', connected: true })
+  if (offer.value.connected) post({ type: 'present', ...offer.value })
   else post({ type: 'offer', tokenHash: offer.value.hash, name: offer.value.name })
 }
 

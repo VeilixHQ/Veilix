@@ -6,7 +6,7 @@ import { DEFAULTS, readSettings } from '../lib/settings.ts'
 import { belongsTo, displaySite, hostFromInput } from '../lib/sites.ts'
 import { createToken, fingerprint } from '../lib/token.ts'
 import type { Alias, Batch, Choice, Created, Draft, ErrorCode, Gesture, Overview, Recent, SessionState, Settings, Snapshot } from '../lib/types.ts'
-import type { Store } from './store.ts'
+import type { Pending, Store } from './store.ts'
 
 export type Events = {
   ended(): void
@@ -39,6 +39,7 @@ export class Service {
   private readonly events: Events
   private readonly now: () => number
   private readonly secret: boolean
+  private offering: Promise<string> | null = null
   private syncing: Promise<Snapshot> | null = null
   private linking: Promise<unknown> = Promise.resolve()
   private problem: ErrorCode | null = null
@@ -75,29 +76,50 @@ export class Service {
 
   async sessionState(): Promise<SessionState> {
     if (await this.store.session()) return 'connected'
-    const pending = await this.store.pending()
-    if (pending && this.now() - pending.createdAt < PENDING_LIFETIME_MS) return 'pending'
+    if (await this.awaited()) return 'pending'
     return await this.store.ended() ? 'expired' : 'signed-out'
   }
 
-  async offer(): Promise<string> {
-    const current = await this.store.pending()
-    if (current && this.now() - current.createdAt < PENDING_LIFETIME_MS) return current.hash
+  private async awaited(): Promise<Pending | null> {
+    const pending = await this.store.pending()
+    return pending && !pending.withdrawn && this.now() - pending.createdAt < PENDING_LIFETIME_MS ? pending : null
+  }
+
+  offer(): Promise<string> {
+    this.offering ??= this.propose().finally(() => { this.offering = null })
+    return this.offering
+  }
+
+  private async propose(): Promise<string> {
+    const current = await this.awaited()
+    if (current) return current.hash
     const token = createToken()
     const hash = await fingerprint(token)
     await this.store.setPending({ token, hash, createdAt: this.now() })
     return hash
   }
 
+  private async release(token: string): Promise<boolean> {
+    return new Api(token, this.send).close().then(() => true, () => false)
+  }
+
   async withdraw(): Promise<void> {
-    await this.store.dropPending()
+    const pending = await this.store.pending()
+    if (!pending) return
+    await this.store.setPending({ ...pending, withdrawn: true })
     this.events.changed()
+    void this.release(pending.token)
   }
 
   async confirmConnection(): Promise<void> {
     const pending = await this.store.pending()
     if (!pending) throw new VeilixError('signed-out')
-    await new Api(pending.token, this.send).account()
+    if (await this.awaited()) await new Api(pending.token, this.send).account()
+    if ((await this.awaited())?.hash !== pending.hash) {
+      if ((await this.store.pending())?.hash === pending.hash) await this.store.dropPending()
+      await this.release(pending.token)
+      throw new VeilixError('signed-out')
+    }
     await this.store.setSession({ token: pending.token, connectedAt: this.now() })
     await this.store.dropPending()
     this.events.changed()
@@ -110,7 +132,7 @@ export class Service {
     this.problem = null
     this.events.changed()
     if (!session) return true
-    return new Api(session.token, this.send).close().then(() => true, () => false)
+    return this.release(session.token)
   }
 
   sync(): Promise<Snapshot> {
@@ -175,7 +197,7 @@ export class Service {
     }
   }
 
-  async overview(host: string | null, sync: boolean, permitted: boolean): Promise<Overview> {
+  async overview(host: string | null, sync: boolean, permitted: boolean, secret = this.secret): Promise<Overview> {
     let snapshot = await this.store.snapshot()
     if (sync && await this.store.session()) {
       try {
@@ -195,8 +217,8 @@ export class Service {
       recents: await this.store.recents(),
       settings: await this.store.settings(),
       problem: session === 'connected' ? this.problem : null,
-      draft: await this.store.draft(),
-      jotted: await this.store.jotted(),
+      draft: secret ? null : await this.store.draft(),
+      jotted: secret ? {} : await this.store.jotted(),
       hint: null,
       swaps,
       domainLost: await this.store.domainLost(),
@@ -334,8 +356,13 @@ export class Service {
   async regenerate(id: number, host: string | null, choice?: Choice, secret = this.secret): Promise<Created> {
     const replacement = await this.renew(id, host, choice, secret)
     if (replacement.alias.id === id) return replacement
+    const kept = !await this.removeUnused(id, host).catch(() => false)
     await this.store.setFresh((await this.store.fresh()).filter(item => item.id !== id))
-    return { ...replacement, kept: !await this.removeUnused(id, host).catch(() => false) }
+    return { ...replacement, kept }
+  }
+
+  async take(ids: number[]): Promise<void> {
+    await this.store.setFresh((await this.store.fresh()).map(item => (ids.includes(item.id) ? { ...item, taken: true } : item)))
   }
 
   async renew(id: number, host: string | null, choice?: Choice, secret = this.secret): Promise<Created> {
@@ -355,6 +382,7 @@ export class Service {
     await this.syncing?.catch(() => undefined)
     const alias = (await this.sync()).aliases.find(item => item.id === id)
     if (!alias) return true
+    if ((await this.store.fresh()).some(item => item.id === id && item.taken)) return false
     if (alias.forwarded > 0 || alias.blocked > 0 || !alias.sites.every(site => host !== null && belongsTo(host, site))) return false
     await this.remove(id)
     return true
@@ -506,9 +534,9 @@ export class Service {
     return DEFAULTS
   }
 
-  async muted(host: string): Promise<boolean> {
+  async muted(host: string, secret = this.secret): Promise<boolean> {
     const { mutedSites } = await this.store.settings()
-    return [...mutedSites, ...await this.store.hushed()].some(site => belongsTo(host, site))
+    return [...mutedSites, ...(secret ? await this.store.hushed() : [])].some(site => belongsTo(host, site))
   }
 
   async mute(host: string, secret = this.secret): Promise<void> {
@@ -521,18 +549,18 @@ export class Service {
     await this.saveSettings({ mutedSites: [...settings.mutedSites, site] })
   }
 
-  async unmute(host: string): Promise<void> {
-    await this.store.setHushed((await this.store.hushed()).filter(site => !belongsTo(host, site)))
+  async unmute(host: string, secret = this.secret): Promise<void> {
+    if (secret) await this.store.setHushed((await this.store.hushed()).filter(site => !belongsTo(host, site)))
     const settings = await this.store.settings()
     await this.saveSettings({ mutedSites: settings.mutedSites.filter(site => !belongsTo(host, site)) })
   }
 
-  async saveDraft(draft: Draft | null): Promise<void> {
-    if (await this.store.session()) await this.store.setDraft(draft)
+  async saveDraft(draft: Draft | null, secret = this.secret): Promise<void> {
+    if (!secret && await this.store.session()) await this.store.setDraft(draft)
   }
 
-  async saveJotted(jotted: Record<string, string>): Promise<void> {
-    if (await this.store.session()) await this.store.setJotted(jotted)
+  async saveJotted(jotted: Record<string, string>, secret = this.secret): Promise<void> {
+    if (!secret && await this.store.session()) await this.store.setJotted(jotted)
   }
 
   clearHistory(): Promise<void> {

@@ -11,6 +11,7 @@ export type PageRequest =
   | { type: 'site:used'; id: number }
   | { type: 'site:undone'; id: number }
   | { type: 'site:discard'; id: number }
+  | { type: 'site:taken'; id: number }
   | { type: 'site:mute' }
   | { type: 'site:unmute' }
   | { type: 'site:frame' }
@@ -27,6 +28,7 @@ export type PanelRequest =
   | { type: 'alert:judge'; id: number; known: boolean }
   | { type: 'regenerate'; id: number; host: string | null; choice: Choice | null }
   | { type: 'used'; id: number; host: string | null }
+  | { type: 'taken'; ids: number[] }
   | { type: 'alias:active'; id: number; active: boolean }
   | { type: 'alias:label'; id: number; label: string }
   | { type: 'alias:sites'; id: number; sites: string[] }
@@ -59,7 +61,8 @@ export type TabRequest =
 
 export type Placed = 'done' | 'gone' | 'long' | 'refused'
 
-export type Offer = { connected: true } | { connected: false; hash: string; name: string }
+export type Presence = { connected: boolean; account: string | null }
+export type Offer = { connected: true; account: string | null } | { connected: false; hash: string; name: string }
 
 export type Replies = {
   'site:state': SiteState
@@ -71,6 +74,7 @@ export type Replies = {
   'site:used': Alias
   'site:undone': null
   'site:discard': boolean
+  'site:taken': null
   'site:mute': null
   'site:unmute': null
   'site:frame': string
@@ -86,6 +90,7 @@ export type Replies = {
   'alert:judge': null
   'regenerate': Created
   'used': Alias
+  'taken': null
   'alias:active': Alias
   'alias:label': Alias
   'alias:sites': Alias
@@ -102,7 +107,7 @@ export type Replies = {
   'connect': null
   'connect:cancel': null
   'disconnect': boolean
-  'bridge:present': boolean
+  'bridge:present': Presence
   'bridge:offer': Offer
   'bridge:connected': null
   'bridge:pinned': boolean | null
@@ -119,6 +124,7 @@ const none: Check = () => true
 const id: Check = fields => typeof fields.id === 'number' && Number.isSafeInteger(fields.id) && fields.id > 0
 const former = (value: unknown): boolean => value === null || id({ id: value })
 const host: Check = fields => fields.host === null || (typeof fields.host === 'string' && fields.host.length <= 253)
+const ids = (value: unknown): boolean => Array.isArray(value) && value.length > 0 && value.length <= MAX_BATCH && value.every(item => id({ id: item }))
 const short = (value: unknown, max: number) => typeof value === 'string' && value.length <= max
 const choice = (value: unknown): boolean => {
   if (typeof value !== 'object' || value === null) return false
@@ -148,6 +154,7 @@ export const PAGE_CHECKS: Record<PageRequest['type'], Check> = {
   'site:used': id,
   'site:undone': id,
   'site:discard': id,
+  'site:taken': id,
   'site:mute': none,
   'site:unmute': none,
   'site:frame': none,
@@ -165,11 +172,12 @@ export const PANEL_CHECKS: Record<PanelRequest['type'], Check> = {
   'alert:judge': fields => id(fields) && typeof fields.known === 'boolean',
   'regenerate': fields => id(fields) && host(fields) && (fields.choice === null || choice(fields.choice)),
   'used': fields => id(fields) && host(fields),
+  'taken': fields => ids(fields.ids),
   'alias:active': fields => id(fields) && typeof fields.active === 'boolean',
   'alias:label': fields => id(fields) && short(fields.label, LABEL_MAX),
   'alias:sites': fields => id(fields) && Array.isArray(fields.sites) && fields.sites.length <= 10 && fields.sites.every(site => short(site, 253)),
   'alias:remove': id,
-  'batch:start': fields => ['on', 'off', 'remove'].includes(fields.gesture as string) && Array.isArray(fields.ids) && fields.ids.length > 0 && fields.ids.length <= MAX_BATCH && fields.ids.every(item => id({ id: item })),
+  'batch:start': fields => ['on', 'off', 'remove'].includes(fields.gesture as string) && ids(fields.ids),
   'batch:halt': none,
   'batch:seen': none,
   'settings:save': fields => typeof fields.changes === 'object' && fields.changes !== null && !Array.isArray(fields.changes),

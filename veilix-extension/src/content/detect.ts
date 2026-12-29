@@ -98,6 +98,12 @@ export function signingIn(field: HTMLInputElement): boolean {
 
 const GECKO = globalThis.chrome?.runtime?.getURL('').startsWith('moz-') ?? false
 
+const QUIET = 'html, body, form, label, label :not(button), textarea, select, option, input:not([type="submit"], [type="button"], [type="image"])'
+
+export function sends(hit: unknown): boolean {
+  return hit instanceof Element && !hit.matches(QUIET)
+}
+
 export function shared(field: HTMLInputElement): boolean {
   if (field.form?.querySelector('input[type="password" i]:autofill')) return true
   return GECKO && signingIn(field)

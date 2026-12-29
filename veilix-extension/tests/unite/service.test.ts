@@ -230,6 +230,59 @@ test('une demande de connexion oubliée expire', async () => {
   assert.notEqual(await s.offer(), hash)
 })
 
+test('deux demandes de connexion simultanées donnent la même empreinte', async () => {
+  delete disk.data.session
+  const s = service()
+  const [first, second] = await Promise.all([s.offer(), s.offer()])
+  assert.equal(first, second)
+  assert.equal((disk.data.pending as Json).hash, first)
+})
+
+test('une connexion annulée puis confirmée sur la page est refusée et l’appareil libéré', async () => {
+  delete disk.data.session
+  const s = service()
+  await s.offer()
+  await s.withdraw()
+  assert.equal(await s.sessionState(), 'signed-out')
+  assert.equal(count('DELETE /extension/session'), 1)
+  calls = []
+  await assert.rejects(s.confirmConnection(), { code: 'signed-out' })
+  assert.equal(await s.sessionState(), 'signed-out')
+  assert.equal(count('DELETE /extension/session'), 1)
+  assert.equal(count('GET /key/me'), 0)
+  assert.equal(disk.data.pending, undefined)
+})
+
+test('annuler pendant la vérification l’emporte sur la confirmation', async () => {
+  delete disk.data.session
+  const s = service()
+  await s.offer()
+  intercept = (method, path) => (path === '/key/me' && method === 'GET' ? s.withdraw().then(() => json({ plan: 'pro', aliases_used: 0 })) : null)
+  await assert.rejects(s.confirmConnection(), { code: 'signed-out' })
+  assert.equal(disk.data.session, undefined)
+  assert.equal(calls.at(-1), 'DELETE /extension/session')
+})
+
+test('une demande de plus de 30 minutes n’est plus confirmée, et l’appareil est libéré', async () => {
+  delete disk.data.session
+  const s = service()
+  await s.offer()
+  now += 31 * 60_000
+  await assert.rejects(s.confirmConnection(), { code: 'signed-out' })
+  assert.equal(disk.data.session, undefined)
+  assert.equal(count('DELETE /extension/session'), 1)
+})
+
+test('après une annulation, une nouvelle demande utilise un autre jeton', async () => {
+  delete disk.data.session
+  const s = service()
+  const hash = await s.offer()
+  await s.withdraw()
+  assert.notEqual(await s.offer(), hash)
+  await s.confirmConnection()
+  assert.equal(await s.sessionState(), 'connected')
+})
+
 test('l’historique ne garde qu’un numéro, une date et une nature, et s’efface', async () => {
   aliases = [row(1)]
   const s = service()
@@ -425,6 +478,34 @@ test('seul un alias tout juste créé et jamais servi peut être supprimé depui
   assert.equal(aliases.length, 2)
 })
 
+test('une adresse copiée n’est plus supprimée par un remplacement, d’où qu’il vienne', async () => {
+  const work = service()
+  const first = await work.create('site.fr', true)
+  await work.take([first.alias.id])
+  const second = await work.regenerate(first.alias.id, 'site.fr')
+  assert.equal(second.kept, true)
+  await work.take([second.alias.id])
+  assert.equal(await work.discard(second.alias.id, 'site.fr'), false)
+  assert.deepEqual(aliases.map(item => item.id), [first.alias.id, second.alias.id])
+  const third = await work.create('site.fr', true)
+  assert.equal((await work.regenerate(third.alias.id, 'site.fr')).kept, false)
+})
+
+test('une adresse copiée pendant son remplacement est conservée', async () => {
+  const work = service()
+  const { alias } = await work.create('site.fr', true)
+  let copied = false
+  intercept = (method, path) => {
+    if (method === 'POST' && path === '/alias' && !copied) {
+      copied = true
+      void work.take([alias.id])
+    }
+    return null
+  }
+  assert.equal((await work.regenerate(alias.id, 'site.fr')).kept, true)
+  assert.ok(aliases.some(item => item.id === alias.id))
+})
+
 test('un traitement groupé rend compte de son avancement et garde ce qui est fait en cas d’erreur', async () => {
   aliases = [row(1), row(2), row(3)]
   const s = service()
@@ -493,6 +574,32 @@ test('en navigation privée, ni historique ni site masqué ne sont écrits sur l
   assert.equal(await s.muted('www.secret.fr'), true)
   await s.unmute('www.secret.fr')
   assert.equal(await s.muted('www.secret.fr'), false)
+})
+
+test('la fenêtre normale ne montre rien de ce qui a été commencé en navigation privée', async () => {
+  const s = service()
+  const draft = { label: 'secret', short: false, domainId: null, site: 'secret.fr', host: 'secret.fr', at: now, former: null }
+  await s.saveDraft(draft, true)
+  await s.saveJotted({ 'note:1': 'secret' }, true)
+  await s.mute('secret.fr', true)
+  assert.doesNotMatch(JSON.stringify([disk.data, memory.data.draft, memory.data.jotted]), /secret/)
+  const seen = await s.overview(null, false, true)
+  assert.deepEqual([seen.draft, seen.jotted], [null, {}])
+  assert.equal(await s.muted('secret.fr'), false)
+  assert.equal(await s.muted('secret.fr', true), true)
+})
+
+test('une fenêtre privée ne montre ni n’efface le brouillon de la fenêtre normale', async () => {
+  const s = service()
+  const draft = { label: 'travail', short: false, domainId: null, site: '', host: null, at: now, former: null }
+  await s.saveDraft(draft)
+  await s.saveJotted({ 'note:1': 'travail' })
+  const seen = await s.overview(null, false, true, true)
+  assert.deepEqual([seen.draft, seen.jotted], [null, {}])
+  await s.saveDraft(null, true)
+  await s.saveJotted({}, true)
+  const kept = await s.overview(null, false, true)
+  assert.deepEqual([kept.draft?.label, kept.jotted], ['travail', { 'note:1': 'travail' }])
 })
 
 test('associer un site garde ceux ajoutés entre-temps sur un autre appareil', async () => {

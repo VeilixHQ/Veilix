@@ -27,6 +27,7 @@ export class FakeApi {
   hashes = new Set<string>()
   delay = 0
   quota = 100
+  opened = '2026-12-12T09:30:15.123456'
   domains: { id: number; domain: string; verified: boolean }[] = []
   created: FakeAlias['status'] = 'active'
   private pending = new Set<number>()
@@ -93,7 +94,7 @@ export class FakeApi {
   }
 
   private handle(method: string, path: string, body: Record<string, unknown> | null): [number, unknown] {
-    if (path === '/key/me') return [200, { plan: 'pro', status: 'active', credits: 0, aliases_used: this.aliases.filter(alias => alias.status !== 'disabled').length, alias_quota: this.quota }]
+    if (path === '/key/me') return [200, { plan: 'pro', status: 'active', credits: 0, aliases_used: this.aliases.filter(alias => alias.status !== 'disabled').length, alias_quota: this.quota, created_at: this.opened }]
     if (path === '/domains') return [200, this.domains]
     if (path === '/alias' && method === 'GET') return [200, this.aliases]
     if (path === '/alias' && method === 'POST') return [200, this.add({ sites: typeof body?.site === 'string' ? [registrable(body.site)] : [], label: typeof body?.label === 'string' ? body.label : null, domain_id: typeof body?.domain_id === 'number' ? body.domain_id : null, status: this.created })]

@@ -86,10 +86,10 @@ function siteOf(sender: chrome.runtime.MessageSender): string {
   return host
 }
 
-async function siteState(host: string | null, raw: Snapshot | null): Promise<SiteState> {
+async function siteState(host: string | null, raw: Snapshot | null, secret: boolean): Promise<SiteState> {
   const snapshot = await service.calm(raw)
   const settings = await service.settings()
-  const muted = host !== null && await service.muted(host)
+  const muted = host !== null && await service.muted(host, secret)
   const matches = forSite(snapshot?.aliases ?? [], host)
   return {
     session: await service.sessionState(),
@@ -123,17 +123,18 @@ function claim({ token }: FrameRequest, tab: number): boolean {
 async function fromPage(message: PageRequest, sender: chrome.runtime.MessageSender): Promise<unknown> {
   const secret = sender.tab!.incognito
   switch (message.type) {
-    case 'site:state': return siteState(hostOf(sender.url), await service.known())
-    case 'site:refresh': return siteState(hostOf(sender.url), await service.refresh())
-    case 'site:verify': return siteState(hostOf(sender.url), await service.refresh(CERTAIN_MS))
+    case 'site:state': return siteState(hostOf(sender.url), await service.known(), secret)
+    case 'site:refresh': return siteState(hostOf(sender.url), await service.refresh(), secret)
+    case 'site:verify': return siteState(hostOf(sender.url), await service.refresh(CERTAIN_MS), secret)
     case 'site:search': return service.search(message.query, message.all)
     case 'site:create': return service.create(siteOrNull(sender), message.another, undefined, secret)
     case 'site:regenerate': return service.renew(message.id, siteOrNull(sender), undefined, secret)
     case 'site:used': return service.used(message.id, siteOrNull(sender), secret)
     case 'site:undone': await service.undone(message.id); return null
     case 'site:discard': return service.discard(message.id, siteOrNull(sender))
+    case 'site:taken': await service.take([message.id]); return null
     case 'site:mute': await service.mute(siteOf(sender), secret); return null
-    case 'site:unmute': await service.unmute(siteOf(sender)); return null
+    case 'site:unmute': await service.unmute(siteOf(sender), secret); return null
     case 'site:frame': return ticket(sender.tab!.id!)
     case 'open:connect': return openConnection()
     case 'open:settings': await chrome.runtime.openOptionsPage(); return null
@@ -145,17 +146,17 @@ function siteOrNull(sender: chrome.runtime.MessageSender): string | null {
   return hostOf(sender.url)
 }
 
-async function overview(host: string | null, sync: boolean): Promise<Overview> {
+async function overview(host: string | null, sync: boolean, secret: boolean): Promise<Overview> {
   const told = hint
   hint = null
-  const seen = await service.overview(host, sync, await chrome.permissions.contains({ origins: [`${API_URL.replace(/:\d+$/, '')}/*`] }))
+  const seen = await service.overview(host, sync, await chrome.permissions.contains({ origins: [`${API_URL.replace(/:\d+$/, '')}/*`] }), secret)
   return { ...seen, hint: told, device: await deviceName(resolveLang(seen.settings.lang)) }
 }
 
 async function fromPanel(message: PanelRequest & { secret?: unknown }): Promise<unknown> {
   const secret = message.secret === true
   switch (message.type) {
-    case 'overview': return overview(message.host, message.sync)
+    case 'overview': return overview(message.host, message.sync, secret)
     case 'create': return service.create(message.host, message.another, undefined, secret)
     case 'generate': return service.generate(message.site, message.choice, message.former, secret)
     case 'swap:end': await service.endSwap(message.id); return null
@@ -163,6 +164,7 @@ async function fromPanel(message: PanelRequest & { secret?: unknown }): Promise<
     case 'alert:judge': await service.judge(message.id, message.known); return null
     case 'regenerate': return service.regenerate(message.id, message.host, message.choice ?? undefined, secret)
     case 'used': return service.used(message.id, message.host, secret)
+    case 'taken': await service.take(message.ids); return null
     case 'alias:active': return service.setActive(message.id, message.active)
     case 'alias:label': return service.setLabel(message.id, message.label)
     case 'alias:sites': return service.setSites(message.id, message.sites)
@@ -174,8 +176,8 @@ async function fromPanel(message: PanelRequest & { secret?: unknown }): Promise<
     case 'settings:reset': return service.resetSettings()
     case 'history:clear': await service.clearHistory(); return null
     case 'history:restore': await service.restoreHistory(message.recents); return null
-    case 'draft:save': await service.saveDraft(message.draft); return null
-    case 'jotted:save': await service.saveJotted(message.jotted); return null
+    case 'draft:save': await service.saveDraft(message.draft, secret); return null
+    case 'jotted:save': await service.saveJotted(message.jotted, secret); return null
     case 'connect': return openConnection()
     case 'connect:cancel': await service.withdraw(); return null
     case 'disconnect': return service.disconnect()
@@ -192,9 +194,10 @@ async function fromBridge(message: BridgeRequest): Promise<unknown> {
   if (message.type === 'bridge:pinned') return pinned()
   if (message.type !== 'bridge:connected' && await service.sessionState() === 'connected') await Promise.race([service.sync().catch(() => null), new Promise(resolve => { setTimeout(resolve, INTRODUCTION_MS) })])
   const connected = await service.sessionState() === 'connected'
+  const account = connected ? (await service.known())?.account?.openedAt ?? null : null
   switch (message.type) {
-    case 'bridge:present': return connected
-    case 'bridge:offer': return connected ? { connected } : { connected, hash: await service.offer(), name: await deviceName(resolveLang((await service.settings()).lang)) }
+    case 'bridge:present': return { connected, account }
+    case 'bridge:offer': return connected ? { connected, account } : { connected, hash: await service.offer(), name: await deviceName(resolveLang((await service.settings()).lang)) }
     case 'bridge:connected': await service.confirmConnection(); return null
   }
 }
@@ -247,7 +250,10 @@ async function runCommand(command: string, tabId: number | undefined, secret: bo
   }
   const request = await requests[command]?.()
   const done = request && tabId !== undefined ? await askTab<boolean>(tabId, request) : false
-  if (done && copied !== null) await service.used(copied, null, secret)
+  if (done && copied !== null) {
+    await service.take([copied])
+    await service.used(copied, null, secret)
+  }
   if (!done) await openPopup(!request || await service.sessionState() !== 'connected' ? null : copied === null ? 'noField' : 'notCopied')
 }
 

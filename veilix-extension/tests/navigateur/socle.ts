@@ -22,7 +22,7 @@ export type Tools = {
   pages: Map<string, string>
   connect: () => Promise<string>
   visit: (url?: string) => Promise<Page>
-  popup: (over: Page) => Promise<Page>
+  popup: (over: Page, incognito?: boolean) => Promise<Page>
   message: (page: Page, payload: Record<string, unknown>) => Promise<unknown>
 }
 
@@ -83,12 +83,12 @@ export const test = base.extend<Tools>({
     })
   },
   popup: async ({ context, worker, extensionId }, use) => {
-    await use(async over => {
+    await use(async (over, incognito = false) => {
       await over.bringToFront()
       const id = await worker.evaluate(async () => (await chrome.tabs.query({ active: true, lastFocusedWindow: true }))[0]?.id)
       const page = await context.newPage()
       await page.setViewportSize({ width: 480, height: 600 })
-      await page.addInitScript(tab => { Object.defineProperty(chrome.tabs, 'query', { value: async () => [tab] }) }, { id, url: over.url() })
+      await page.addInitScript(tab => { Object.defineProperty(chrome.tabs, 'query', { value: async () => [tab] }) }, { id, url: over.url(), incognito })
       await page.goto(`chrome-extension://${extensionId}/popup.html`)
       return page
     })

@@ -5,7 +5,7 @@ import { hostOf } from '../lib/sites.ts'
 import { TEXTS, type Texts } from '../lib/texts.ts'
 import { onSystemTheme, resolveTheme } from '../lib/theme.ts'
 import type { SiteState } from '../lib/types.ts'
-import { emailFields, focused, inView, isEmailField, isVisible, openRoots, shared, signingIn } from './detect.ts'
+import { emailFields, focused, inView, isEmailField, isVisible, openRoots, shared, sends, signingIn } from './detect.ts'
 import { FieldIcon } from './icon.ts'
 import { announce, warn } from './notice.ts'
 import { Panel } from './panel.ts'
@@ -189,6 +189,14 @@ async function suggest(field: HTMLInputElement, keyboard = false): Promise<void>
   show(field, current, 'suggest', !keyboard)
 }
 
+function onIcon(event: Event): boolean {
+  return [...icons.values()].some(icon => icon.owns(event))
+}
+
+function ours(event: Event): boolean {
+  return panel?.owns(event) === true || onIcon(event)
+}
+
 async function enter(field: Element | null): Promise<void> {
   if (!isEmailField(field)) return
   lastField = field
@@ -271,12 +279,13 @@ document.addEventListener('focusin', event => {
 document.addEventListener('click', event => {
   if (!event.isTrusted) return
   const hit = event.composedPath()[0]
+  if (panel && !ours(event) && sends(hit)) panel.leave()
   const press = pressed && event.timeStamp - pressed.at < PRESS_MS ? pressed : null
   if (hit instanceof HTMLInputElement) {
     if (!press || within(hit, press)) void enter(hit)
     return
   }
-  if (!press || [...icons.values()].some(icon => icon.owns(event))) return
+  if (!press || onIcon(event)) return
   setTimeout(() => {
     const field = focused()
     if (field instanceof HTMLInputElement && within(field, press)) void enter(field)
@@ -290,7 +299,7 @@ document.addEventListener('pointerdown', event => {
   dismissed = field && icons.get(field)?.owns(event) ? field : null
   if (panel?.opened && !panel.owns(event) && event.composedPath()[0] !== panel.field) panel.close(false, dismissed !== null)
   if (!panel?.opened) release()
-  if (!event.isTrusted || panel?.owns(event) || [...icons.values()].some(icon => icon.owns(event))) return
+  if (!event.isTrusted || ours(event)) return
   const { clientX: x, clientY: y } = event
   const hit = event.composedPath()[0]
   reserve(hit instanceof HTMLInputElement ? hit : [...icons.keys()].find(known => within(known, { x, y })))
@@ -302,6 +311,7 @@ document.addEventListener('focusout', event => { if (!panel?.opened) release(eve
 addEventListener('keydown', event => {
   if (!event.isTrusted) return
   if (event.key === 'Tab') tabbedAt = event.timeStamp
+  if (event.key === 'Enter' && panel && !ours(event)) panel.leave()
   if (!panel?.opened || panel.owns(event)) return
   const inField = event.composedPath()[0] === panel.field
   if (event.key === 'Escape' && !panel.visible) return panel.close()
@@ -324,7 +334,10 @@ document.addEventListener('input', event => {
   void suggest(field, true).then(() => { if (!panel?.opened) release() })
 }, always)
 
-document.addEventListener('submit', () => panel?.close(false, true), always)
+document.addEventListener('submit', () => {
+  panel?.leave()
+  panel?.close(false, true)
+}, always)
 for (const type of ['transitionend', 'animationend'] as const) document.addEventListener(type, () => { if (icons.size) draw() }, always)
 addEventListener('scroll', () => { if (icons.size || panel?.opened) draw() }, { ...always, passive: true })
 addEventListener('resize', () => { if (icons.size || panel?.opened) draw() }, { ...always, passive: true })

@@ -14,6 +14,7 @@ const REDRAWN: (keyof Settings)[] = ['lang', 'detect', 'mutedSites', 'notificati
 type Flag = 'detect' | 'suggest'
 
 const SAVED_MS = 1800
+const INBOXES = 2
 let unfolded = false
 
 function keys(app: App, ...shortcuts: string[]): HTMLElement {
@@ -49,6 +50,19 @@ function departure(app: App): HTMLElement {
   }
   offer()
   return zone
+}
+
+function space(app: App): HTMLElement | null {
+  const { snapshot } = app.data
+  if (!snapshot?.account) return null
+  const o = app.t.options
+  const { plan, openedAt } = snapshot.account
+  const inboxes = [...new Set(snapshot.aliases.map(alias => alias.destination).filter(Boolean))]
+  const opened = formatDate(openedAt)
+  return h('div', { class: 'reglage reglage--seul' }, h('div', {},
+    h('p', { class: 'appareil', text: o.space(o.offers[plan] ?? plan) }),
+    opened ? h('p', { text: o.opened(opened) }) : null,
+    inboxes.length ? h('p', { text: o.arrives(inboxes.slice(0, INBOXES), Math.max(0, inboxes.length - INBOXES)) }) : null))
 }
 
 function summary(app: App, parts: HTMLElement[]): HTMLElement {
@@ -195,6 +209,7 @@ export const settings: View = app => {
       h('div', { class: 'rangee' }, aide(app, 'privacy'))),
     connected ? section(o.connection, null,
       data.device ? h('div', { class: 'reglage reglage--seul' }, h('div', {}, h('p', { class: 'appareil', text: data.device }), data.since ? h('p', { text: o.since(formatDate(data.since) ?? '') }) : null)) : null,
+      space(app),
       h('ul', { class: 'acces' },
         h('li', {}, site(app, t.popup.dashboard, '/dashboard')),
         h('li', {}, site(app, o.devices, '/settings?onglet=securite')),

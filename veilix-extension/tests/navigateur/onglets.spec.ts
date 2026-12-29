@@ -665,6 +665,58 @@ test('l’aide est accessible sans connexion', async ({ visit, popup }) => {
   await expect(view.getByRole('heading', { name: 'Terminez la connexion' })).toBeVisible()
 })
 
+test('grand format : une adresse copiée à la main n’est plus remplaçable', async ({ api, connect, context, extensionId }) => {
+  await context.grantPermissions(['clipboard-read'])
+  await connect()
+  const view = await context.newPage()
+  await view.goto(`chrome-extension://${extensionId}/options.html#generate`)
+  await view.getByRole('button', { name: 'Créer un alias', exact: true }).click()
+  await expect(view.getByRole('button', { name: 'Remplacer par une autre' })).toBeVisible()
+  await view.locator('.bande__adresse').click()
+  await view.keyboard.press('Control+c')
+  await expect(view.getByRole('button', { name: 'Remplacer par une autre' })).toHaveCount(0)
+  expect(await view.evaluate(() => navigator.clipboard.readText())).toBe(api.aliases[0]!.alias_email)
+})
+
+test('copier autre chose laisse le remplacement possible', async ({ connect, context, extensionId }) => {
+  await connect()
+  const view = await context.newPage()
+  await view.goto(`chrome-extension://${extensionId}/options.html#generate`)
+  await view.getByRole('button', { name: 'Créer un alias', exact: true }).click()
+  await expect(view.getByRole('button', { name: 'Remplacer par une autre' })).toBeVisible()
+  await view.evaluate(() => getSelection()!.selectAllChildren(document.querySelector('.remplacer p')!))
+  await view.keyboard.press('Control+c')
+  await expect(view.getByRole('button', { name: 'Remplacer par une autre' })).toBeVisible()
+})
+
+test('navigation privée : le formulaire commencé ne passe pas dans la fenêtre normale', async ({ connect, visit, popup, worker }) => {
+  await connect()
+  const page = await visit()
+  const secret = await popup(page, true)
+  await onglet(secret, 'Créer').click()
+  await secret.getByRole('textbox', { name: 'Note' }).fill('Rendez-vous discret')
+  await expect(secret.getByRole('textbox', { name: 'Note' })).toHaveValue('Rendez-vous discret')
+  await secret.waitForTimeout(300)
+  await secret.close()
+  expect(await worker.evaluate(async () => JSON.stringify([await chrome.storage.local.get(null), await chrome.storage.session.get(null)]))).not.toContain('discret')
+  const view = await popup(page)
+  await onglet(view, 'Créer').click()
+  await expect(view.getByRole('textbox', { name: 'Note' })).toHaveValue('')
+})
+
+test('les réglages montrent le compte relié : offre, date d’ouverture et boîte', async ({ api, connect, visit, popup }) => {
+  await connect()
+  api.add({ destination_email: 'c•••@exemple.fr' })
+  api.add({ destination_email: 'c•••@exemple.fr' })
+  api.add({ destination_email: 'p•••@travail.fr' })
+  const view = await popup(await visit())
+  await onglet(view, 'Réglages').click()
+  const device = view.locator('section', { has: view.getByRole('heading', { name: 'Cet appareil' }) })
+  await expect(device).toContainText('Espace relié\u00a0: offre Pro')
+  await expect(device).toContainText('12 décembre 2026')
+  await expect(device).toContainText('c•••@exemple.fr, p•••@travail.fr')
+})
+
 test('une connexion commencée s’annule', async ({ visit, popup, worker }) => {
   const page = await visit()
   await worker.evaluate(() => chrome.storage.local.set({ pending: { token: 'x', hash: 'x', createdAt: Date.now() } }))
