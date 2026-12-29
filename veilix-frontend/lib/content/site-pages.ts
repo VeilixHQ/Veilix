@@ -36,23 +36,23 @@ const SITE_PAGES = {
   },
   '/confidentialite': {
     fr: { title: 'Politique de confidentialité', description: 'Quelles données Veilix traite, pourquoi, où elles sont hébergées et comment exercer vos droits RGPD.' },
-    en: { title: 'Privacy policy', description: 'What data Veilix processes, why, where it is hosted and how to exercise your GDPR rights.' },
+    en: { title: 'Privacy policy: your data and GDPR rights', description: 'What data Veilix processes, why, where it is hosted and how to exercise your GDPR rights.' },
   },
   '/conditions-utilisation': {
     fr: { title: 'Conditions d’utilisation', description: 'Conditions générales d’utilisation et de vente du service d’alias email Veilix.' },
-    en: { title: 'Terms of use', description: 'Terms of use and terms of sale of the Veilix email alias service, including the beta terms.' },
+    en: { title: 'Terms of use and terms of sale', description: 'Terms of use and terms of sale of the Veilix email alias service, including the beta terms.' },
   },
   '/mentions-legales': {
     fr: { title: 'Mentions légales', description: 'Mentions légales du site veilix.fr\u00a0: éditeur, hébergeurs et propriété intellectuelle.' },
-    en: { title: 'Legal notice', description: 'Legal notice of the veilix.fr website: publisher, hosting providers and intellectual property.' },
+    en: { title: 'Legal notice: publisher and hosting', description: 'Legal notice of the veilix.fr website: publisher, hosting providers and intellectual property.' },
   },
   '/retractation': {
-    fr: { title: 'Rétractation', description: 'Exercez en ligne votre droit de rétractation sur un abonnement Veilix\u00a0: résiliation immédiate, remboursement intégral et accusé de réception par e-mail.' },
-    en: { title: 'Withdrawal', description: 'Exercise your right of withdrawal from a Veilix subscription online: immediate cancellation, full refund and acknowledgement by email.' },
+    fr: { title: 'Rétractation\u00a0: exercer votre droit en ligne', description: 'Exercez en ligne votre droit de rétractation sur un abonnement Veilix\u00a0: résiliation immédiate, remboursement intégral et accusé de réception par e-mail.' },
+    en: { title: 'Withdrawal: exercise your right online', description: 'Exercise your right of withdrawal from a Veilix subscription online: immediate cancellation, full refund and acknowledgement by email.' },
   },
   '/resiliation': {
-    fr: { title: 'Résiliation', description: 'Résiliez votre abonnement Veilix en ligne, même sans votre clé\u00a0: sans frais, avec effet à la fin de la période déjà payée et confirmation par e-mail.' },
-    en: { title: 'Cancellation', description: 'Cancel your Veilix subscription online, even without your key: free of charge, effective at the end of the period already paid and confirmed by email.' },
+    fr: { title: 'Résiliation\u00a0: arrêter votre abonnement en ligne', description: 'Résiliez votre abonnement Veilix en ligne, même sans votre clé\u00a0: sans frais, avec effet à la fin de la période déjà payée et confirmation par e-mail.' },
+    en: { title: 'Cancellation: end your subscription online', description: 'Cancel your Veilix subscription online, even without your key: free of charge, effective at the end of the period already paid and confirmed by email.' },
   },
 } satisfies Record<string, Record<Lang, PageCopy>>
 

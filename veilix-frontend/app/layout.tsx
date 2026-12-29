@@ -17,6 +17,7 @@ const sans = localFont({
   style: 'normal',
   display: 'swap',
   preload: false,
+  adjustFontFallback: false,
   variable: '--font-instrument',
 })
 
