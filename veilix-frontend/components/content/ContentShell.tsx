@@ -12,6 +12,7 @@ import { useLang } from '@/hooks/useLang'
 
 type ContentShellProps = {
   breadcrumb: string
+  breadcrumbHref?: string
   children: React.ReactNode
   lang?: Lang
   setLang?: (lang: Lang) => void
@@ -24,7 +25,7 @@ const CRUMBS: Record<Lang, { label: string; home: string }> = {
   en: { label: 'Breadcrumb', home: 'Home' },
 }
 
-export function ContentShell({ breadcrumb, children, lang: langProp, setLang, article = true, alternateHref }: ContentShellProps) {
+export function ContentShell({ breadcrumb, breadcrumbHref, children, lang: langProp, setLang, article = true, alternateHref }: ContentShellProps) {
   const pathname = usePathname() ?? '/'
   const [siteLang, setSiteLang] = useLang()
   const lang = langProp ?? routeLang(pathname) ?? siteLang
@@ -43,7 +44,7 @@ export function ContentShell({ breadcrumb, children, lang: langProp, setLang, ar
           <nav aria-label={crumbs.label} className="content-crumbs" lang={lang}>
             <Link href={localizedHref('/', lang)}>{crumbs.home}</Link>
             <ChevronRight aria-hidden />
-            <span aria-current="page">{breadcrumb}</span>
+            {breadcrumbHref ? <Link href={breadcrumbHref}>{breadcrumb}</Link> : <span aria-current="page">{breadcrumb}</span>}
           </nav>
           {article ? <article className="content-article" lang={lang}>{children}</article> : <div className="content-doc">{children}</div>}
         </Container>

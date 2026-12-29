@@ -2,7 +2,8 @@ import Link from 'next/link'
 import { StartLink } from '@/components/content/PageCta'
 import { ContentShell } from '@/components/content/ContentShell'
 import { CATEGORY_LABELS, CATEGORY_LABELS_EN, formatDate, type BlogLang, type BlogPost } from '@/lib/blog'
-import { Markdown } from '@/lib/markdown'
+import { InlineMarkdown, Markdown } from '@/lib/markdown'
+import { anchorId } from '@/lib/markdown-text'
 import { JsonLd } from '@/components/JsonLd'
 import { localizedHref } from '@/lib/i18n-routes'
 
@@ -11,13 +12,13 @@ const TEXT = {
     blog: 'Blog', blogHref: '/blog', published: 'Publié le', updated: 'mis à jour le', by: "par l’équipe Veilix", essential: 'L’essentiel',
     todo: 'Que faire maintenant\u00a0?', aliasTitle: "Limiter l’impact de la prochaine fuite",
     alias: "Une adresse e-mail utilisée partout est exposée à chaque fuite d’un site où elle a servi. Avec un alias différent pour chaque site, une fuite n’expose que l’alias concerné\u00a0: vous le désactivez, et votre adresse personnelle reste privée. C’est exactement ce que fait",
-    faq: 'Questions fréquentes', sources: 'Sources', related: 'À lire aussi', other: 'Read in English',
+    faq: 'Questions fréquentes', sources: 'Sources', related: 'À lire aussi', other: 'Read in English', contents: 'Sommaire',
   },
   en: {
     blog: 'Blog', blogHref: '/en/blog', published: 'Published on', updated: 'updated', by: 'by the Veilix team', essential: 'Key points',
     todo: 'What to do now', aliasTitle: 'Limit the damage of the next breach',
     alias: 'An email address used everywhere is exposed every time a site where it was used gets breached. With a different alias for each site, a breach only exposes that alias: you switch it off and your personal address stays private. That is exactly what',
-    faq: 'Frequently asked questions', sources: 'Sources', related: 'Read next', other: 'Lire en français',
+    faq: 'Frequently asked questions', sources: 'Sources', related: 'Read next', other: 'Lire en français', contents: 'Contents',
   },
 } as const
 
@@ -25,7 +26,7 @@ export function BlogArticle({ post, lang, related, alternateHref, jsonLd }: { po
   const t = TEXT[lang]
   const labels = lang === 'en' ? CATEGORY_LABELS_EN : CATEGORY_LABELS
   return (
-    <ContentShell breadcrumb={t.blog} lang={lang} alternateHref={alternateHref}>
+    <ContentShell breadcrumb={t.blog} breadcrumbHref={t.blogHref} lang={lang} alternateHref={alternateHref}>
       <JsonLd data={jsonLd} />
       <h1>{post.title}</h1>
       <p className="updated">
@@ -40,9 +41,17 @@ export function BlogArticle({ post, lang, related, alternateHref, jsonLd }: { po
         <p className="lead">{post.summary}</p>
       </div>
 
+      <details className="article-toc">
+        <summary>{t.contents}</summary>
+        <ul>
+          {post.sections.map(section => <li key={section.heading}><a href={`#${anchorId(section.heading)}`}>{section.heading}</a></li>)}
+          {post.faq.length > 0 && <li><a href="#faq">{t.faq}</a></li>}
+        </ul>
+      </details>
+
       {post.sections.map((section, i) => (
         <section key={i}>
-          <h2>{section.heading}</h2>
+          <h2 id={anchorId(section.heading)}>{section.heading}</h2>
           <Markdown source={section.body} />
         </section>
       ))}
@@ -69,7 +78,7 @@ export function BlogArticle({ post, lang, related, alternateHref, jsonLd }: { po
           {post.faq.map(item => (
             <details key={item.q}>
               <summary>{item.q}</summary>
-              <p>{item.a}</p>
+              <p><InlineMarkdown source={item.a} /></p>
             </details>
           ))}
         </>

@@ -27,12 +27,7 @@ export default async function EnglishBlogPostPage({ params }: { params: Promise<
   const post = getPost((await params).slug, 'en')
   if (!post) notFound()
   const related = getAllPosts('en').filter(p => p.slug !== post.slug).slice(0, 3)
-  const jsonLd = articleJsonLd({ path: `/en/blog/${post.slug}`, title: post.title, description: post.description, published: post.published, modified: post.updated, breadcrumb: 'Blog', faq: post.faq })
-  const graph = jsonLd['@graph'].map(node => {
-    if (node['@type'] === 'Article') return { ...node, inLanguage: 'en' }
-    if (node['@type'] === 'BreadcrumbList') return { ...node, itemListElement: [{ '@type': 'ListItem', position: 1, name: 'Home', item: 'https://veilix.fr' }, { '@type': 'ListItem', position: 2, name: 'Blog', item: `https://veilix.fr/en/blog/${post.slug}` }] }
-    return node
-  })
+  const jsonLd = articleJsonLd({ path: `/en/blog/${post.slug}`, title: post.title, description: post.description, published: post.published, modified: post.updated, breadcrumb: post.title, parent: { name: 'Blog', path: '/en/blog' }, faq: post.faq, lang: 'en' })
   const original = getFrenchOriginal(post)
-  return <BlogArticle post={post} lang="en" related={related} alternateHref={original ? `/blog/${original.slug}` : undefined} jsonLd={{ ...jsonLd, '@graph': graph }} />
+  return <BlogArticle post={post} lang="en" related={related} alternateHref={original ? `/blog/${original.slug}` : undefined} jsonLd={jsonLd} />
 }

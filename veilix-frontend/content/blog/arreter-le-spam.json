@@ -1,76 +1,92 @@
 {
   "slug": "arreter-le-spam",
   "title": "Anti-spam français : comment ne plus recevoir de spam",
-  "description": "Ne plus recevoir de spam dans sa boîte mail : ce qui marche, ce qui aggrave, où signaler en France et comment bloquer les mails indésirables à la source.",
+  "description": "Ne plus recevoir de spam dans sa boîte mail : bloquer un expéditeur sur Gmail, Outlook, Orange, Yahoo ou iPhone, signaler, et couper le spam à la source.",
   "published": "2026-11-28",
-  "updated": "2026-12-24",
+  "updated": "2026-12-29",
   "category": "guide",
-  "summary": "Pour ne plus recevoir de spam : ne répondez pas, signalez le message sur Signal Spam, marquez-le comme indésirable, puis donnez une adresse différente à chaque site. Le filtre de votre messagerie trie ce qui arrive, l’alias coupe la source.",
+  "summary": "Pour ne plus recevoir de spam : ne répondez pas, marquez le message comme indésirable, signalez-le sur Signal Spam, puis donnez une adresse différente à chaque site. Le filtre de votre messagerie trie ce qui arrive, l’alias coupe la source.",
   "sections": [
     {
       "heading": "Ce qui marche, ce qui aggrave",
-      "body": "**Ce qui marche**\n\n- Marquer le message comme spam : votre messagerie apprend et trie mieux les suivants.\n- Signaler sur Signal Spam, la plateforme française.\n- Vous désinscrire des marques que vous connaissez : elles doivent respecter votre demande.\n- Donner une adresse différente à chaque site, et couper celle qui reçoit du spam.\n\n**Ce qui aggrave**\n\n- Répondre, même pour demander d’arrêter : vous confirmez que votre adresse est active.\n- Cliquer sur « se désinscrire » dans un message d’origine inconnue.\n- Ouvrir une pièce jointe ou un lien pour voir.\n- Changer d’adresse, puis redonner la nouvelle aux mêmes sites."
+      "body": "**Ce qui marche**\n\n- Marquer le message comme spam : votre messagerie apprend et trie mieux les suivants.\n- Signaler sur Signal Spam, la plateforme française.\n- Vous désinscrire des marques que vous connaissez : elles doivent respecter votre demande.\n- Donner une adresse différente à chaque site, et couper celle qui reçoit du spam.\n\n**Ce qui aggrave**\n\n- Répondre, même pour demander d’arrêter : vous confirmez que votre adresse est active.\n- Cliquer sur « se désinscrire » dans un message d’origine inconnue.\n- Ouvrir un message suspect, une pièce jointe ou un lien pour voir : selon Apple, ouvrir un e-mail indésirable peut déjà indiquer au spammeur que votre adresse est active.\n- Changer d’adresse, puis redonner la nouvelle aux mêmes sites."
     },
     {
-      "heading": "Que veut dire spam ?",
-      "body": "Un **spam**, ou pourriel, est un courrier publicitaire que vous n’avez pas demandé. La CNIL le distingue des tentatives d’escroquerie : le **scam**, qui promet un gain ou un héritage contre une avance de frais, et le **phishing** (hameçonnage), où le fraudeur se fait passer pour votre banque, les impôts ou un organisme connu pour récupérer vos données.\n\nLe premier est pénible, les deux autres sont dangereux. La méthode ci-dessous traite les trois."
+      "heading": "Étape 1 : ne pas répondre et signaler le spam",
+      "body": "Face à un spam ou à un message suspect, la CNIL recommande de **ne pas répondre** et de **ne pas ouvrir les pièces jointes, les images ou les liens**.\n\nSignalez-le ensuite au bon endroit :\n\n| Ce que vous avez reçu | Où le signaler |\n|---|---|\n| Un spam ou un phishing par e-mail | [Signal Spam](https://www.signal-spam.fr/), après une inscription gratuite |\n| Une escroquerie en ligne | PHAROS, sur internet-signalement.gouv.fr |\n| Un SMS indésirable | Le 33700, en transférant le message |\n\nSignal Spam propose des modules pour Thunderbird, Outlook, Mail sur Mac et les navigateurs, qui permettent de signaler en un clic. Ces signalements servent à identifier les spammeurs, et la CNIL s’en sert pour déclencher des contrôles."
     },
     {
-      "heading": "Pourquoi vous recevez autant de spams",
-      "body": "Votre adresse circule plus que vous ne le pensez :\n\n- vous l’avez donnée à de nombreux sites, newsletters et jeux-concours ;\n- certains l’ont partagée avec des partenaires ;\n- elle figure peut-être dans une fuite de données publiée ;\n- elle apparaît publiquement sur un site, un forum ou un CV en ligne.\n\nUne fois votre adresse dans ces listes, la supprimer est presque impossible. D’où l’intérêt de la protéger en amont."
+      "heading": "Étape 2 : se désinscrire des envois légitimes",
+      "body": "Une entreprise ne peut pas vous envoyer de publicité par e-mail sans votre **consentement préalable**, donné par une action volontaire comme une case à cocher non pré-cochée. Il existe une exception si vous êtes déjà client et que la publicité porte sur des produits similaires. Dans tous les cas, chaque message doit vous permettre de **vous opposer simplement et gratuitement** à de nouveaux envois.\n\nUtilisez donc le lien de désinscription, mais **seulement pour les expéditeurs que vous connaissez** : une marque chez qui vous avez commandé, une newsletter à laquelle vous vous êtes inscrit. Sur un spam d’origine inconnue, cliquer peut confirmer que votre adresse est active.\n\nDans Gmail, la page « Gérer les abonnements » (menu de gauche, puis « Plus ») rassemble vos newsletters avec un bouton pour vous désabonner de chacune."
+    },
+    {
+      "heading": "Étape 3 : bloquer un expéditeur dans Gmail, Outlook, Orange, Yahoo ou sur iPhone",
+      "body": "Marquez d’abord les messages indésirables comme **spam** plutôt que de les supprimer : c’est ce qui entraîne le filtre. Bloquez ensuite l’expéditeur qui revient toujours sous la même adresse.\n\n| Messagerie | Comment bloquer un expéditeur | Où vont ses messages |\n|---|---|---|\n| Gmail | Ouvrez le message, « Plus » à côté de « Répondre », puis « Bloquer » | Dossier Spam |\n| Outlook | Paramètres, « Courrier », « Courrier indésirable », puis ajoutez l’adresse aux expéditeurs bloqués | Courrier indésirable |\n| Orange Mail | Paramètres, « tous les paramètres », « sécurité », « expéditeurs bloqués », puis ajoutez l’adresse ou le domaine | Dossier spam ou suppression immédiate, au choix |\n| Yahoo Mail (version classique) | Ouvrez le message, icône « Plus », puis « Bloquer les expéditeurs » | Bloqués, jusqu’à 1 000 adresses |\n| iPhone (app Mail) | Touchez le contact en haut du message, « Voir la fiche de contact », puis « Bloquer ce contact » | Corbeille |\n\nLe blocage a une limite : il vise une adresse précise, et les spammeurs en changent souvent. Bloquer le domaine entier, quand la messagerie le permet, est plus efficace, sauf pour un domaine grand public comme gmail.com, qui bloquerait aussi vos proches. Contre un spam dont l’expéditeur change à chaque envoi, seule l’étape 4 agit."
+    },
+    {
+      "heading": "Étape 4 : couper le spam à la source avec un alias par site",
+      "body": "La solution durable est de ne plus donner votre adresse personnelle. **Apple recommande d’ailleurs d’utiliser un alias de messagerie** pour réduire le spam. Avec un [alias email](/alias-email-anonyme), chaque site reçoit une adresse différente qui relaie les messages vers votre boîte.\n\n- Un alias reçoit du spam ? **Désactivez-le** : plus aucun message ne vous parvient, votre adresse personnelle reste intacte.\n- Un seul expéditeur pose problème ? **Bloquez-le**, par adresse ou par domaine entier, sans couper l’alias.\n- Vous voyez **quel site** a laissé fuiter ou revendu votre adresse, puisque chaque alias lui est propre.\n\nVeilix ajoute son propre filtre devant vos alias : les messages probablement indésirables sont **bloqués par défaut**, ceux dont l’expéditeur est manifestement usurpé, ou que son domaine demande de rejeter (politique DMARC « reject »), sont **refusés**, et chaque message bloqué est compté dans les statistiques de l’alias. Un message dont l’expéditeur ne peut pas être vérifié, sans être manifestement faux, vous parvient avec la mention « [Expéditeur non vérifié] » dans l’objet. Si vous préférez recevoir aussi le spam probable, une option le laisse passer avec la mention « [Spam ?] » dans l’objet.\n\nPour un usage ponctuel, une adresse jetable peut suffire : la page [email jetable ou alias](/email-jetable) compare les deux approches."
+    },
+    {
+      "heading": "Quel anti-spam français utiliser ?",
+      "body": "Trois outils français se complètent :\n\n- **[Signal Spam](https://www.signal-spam.fr/)** sert à signaler. Il ne filtre pas votre boîte, il aide à identifier les expéditeurs de spam.\n- **Le 33700** reçoit les signalements de SMS et d’appels indésirables.\n- **[Veilix](/alias-email-anonyme)**, notre service, donne une adresse différente à chaque site et bloque par défaut les messages probablement indésirables. Il est payant : 36 € par an, après 14 jours d’essai.\n\nLe filtre de votre messagerie reste la base, quel que soit son pays."
+    },
+    {
+      "heading": "Quelle solution anti-spam choisir pour une boîte mail personnelle",
+      "body": "Il n’existe pas un anti-spam unique : chaque solution agit à un endroit différent.\n\n| Solution | Ce qu’elle fait | Sa limite |\n|---|---|---|\n| Filtre de votre messagerie | Trie le spam déjà arrivé, gratuit et actif par défaut | N’empêche pas votre adresse de circuler |\n| Logiciel anti-spam sur ordinateur | Ajoute un second tri dans un logiciel de messagerie | Inutile si vous lisez vos mails sur le web ou au téléphone |\n| Passerelle de filtrage | Filtre tout le courrier d’un domaine avant le serveur mail | Conçue pour les entreprises |\n| Adresse jetable | Reçoit un message ponctuel, puis disparaît | Vous perdez factures et réinitialisations de mot de passe |\n| Alias par site | Coupe le spam à la source, sans toucher à votre adresse | Demande de changer d’adresse site par site |\n\nPour une boîte personnelle, le plus efficace est de garder le filtre de votre messagerie et d’ajouter un alias par site. Le [comparatif des services d’alias](/comparatif/meilleurs-alias-email) détaille les offres existantes, gratuites et payantes."
+    },
+    {
+      "heading": "Mail frauduleux : comment le reconnaître et le bloquer",
+      "body": "Un mail frauduleux cherche à vous faire donner des informations ou de l’argent. La CNIL donne cinq vérifications :\n\n1. **Le message vous est-il destiné ?** Un dossier ou une facture qui ne vous dit rien est un mauvais signe.\n2. **Connaissez-vous l’expéditeur ?** Attention, une adresse connue peut aussi être usurpée.\n3. **Le texte est-il correct ?** Les fautes et les formules étranges restent un indice, de moins en moins fiable.\n4. **Où mène le lien ?** Sur ordinateur, passez la souris dessus sans cliquer pour lire la vraie adresse.\n5. **La demande est-elle normale ?** Aucun organisme n’a le droit de vous demander votre code de carte, vos codes d’accès ou vos mots de passe.\n\nEn cas de doute, n’ouvrez rien, signalez le message, supprimez-le et contactez l’organisme par son site officiel. Si vous avez déjà cliqué ou répondu, suivez notre guide [adresse mail piratée](/adresse-mail-piratee)."
+    },
+    {
+      "heading": "Comment supprimer les spams déjà reçus",
+      "body": "Le dossier des indésirables se vide souvent tout seul : au bout de **7 jours** par défaut chez Orange, **14 jours** sur Outlook et **30 jours** sur iCloud. Vous pouvez aussi le vider à la main ; dans Gmail, ouvrez le dossier « Spam », puis « Supprimer tous les messages de spam ».\n\nParcourez les objets avant de vider : un vrai message, comme une confirmation de commande, peut y être classé par erreur. Marquez-le alors comme « non-spam » pour que les suivants arrivent au bon endroit.\n\nSupprimer nettoie, mais n’arrête rien : tant que votre adresse circule, de nouveaux spams arrivent."
     },
     {
       "heading": "Comment fonctionne un système anti-spam",
       "body": "Un système anti-spam examine chaque message avant de le ranger dans votre boîte de réception ou dans les indésirables. Il combine en général trois contrôles :\n\n- **l’authentification de l’expéditeur** : les protocoles SPF, DKIM et DMARC vérifient que le message vient bien des serveurs autorisés par le domaine affiché, ce qui démasque les usurpations d’adresse ;\n- **l’analyse du contenu** : mots, liens, pièces jointes et mise en forme typiques du spam font monter une note de risque ;\n- **la réputation** : les serveurs et les domaines connus pour envoyer du spam figurent sur des listes partagées entre fournisseurs.\n\nAu-delà d’un certain score, le message est classé comme indésirable ou refusé. Ce tri a deux limites : un vrai message peut être classé à tort, et un spammeur qui change d’adresse ou de serveur repart avec une réputation vierge. C’est pourquoi aucun filtre ne suffit seul."
     },
     {
-      "heading": "Quelle solution anti-spam choisir pour une boîte mail personnelle",
-      "body": "### Le filtre de votre messagerie\n\nGmail, Outlook et les autres messageries intègrent déjà un système anti-spam, gratuit et actif par défaut. Il apprend de vos signalements. C’est la base, mais il ne peut rien contre les messages que votre adresse continue de recevoir.\n\n### Une passerelle de filtrage\n\nLes solutions anti-spam vendues aux entreprises se placent devant le serveur mail et filtrent tout le trafic d’un domaine. Elles visent les organisations qui gèrent leur propre messagerie, pas une boîte personnelle.\n\n### Une adresse jetable\n\nUtile pour une inscription ponctuelle, elle disparaît au bout de quelques minutes ou de quelques jours. Vous ne pouvez plus recevoir les messages utiles du site, comme une facture ou une réinitialisation de mot de passe.\n\n### Un alias par site\n\nChaque site reçoit une adresse différente qui relaie les messages vers votre boîte. L’alias qui reçoit du spam se coupe en un clic, sans toucher à votre adresse personnelle. C’est la solution qui agit à la source. Le [comparatif des services d’alias](/comparatif/meilleurs-alias-email) détaille les offres existantes."
+      "heading": "Pourquoi vous recevez autant de spams",
+      "body": "Votre adresse circule plus que vous ne le pensez :\n\n- vous l’avez donnée à de nombreux sites, newsletters et jeux-concours ;\n- certains l’ont partagée avec des partenaires ;\n- elle figure peut-être dans une fuite de données publiée ;\n- elle apparaît publiquement sur un site, un forum ou un CV en ligne.\n\nUne fois votre adresse dans ces listes, la supprimer est presque impossible. D’où l’intérêt de la protéger en amont. Pour savoir si elle a déjà fuité, suivez notre guide pour [vérifier une adresse mail](/adresse-mail-piratee)."
     },
     {
-      "heading": "Quel anti-spam français utiliser ?",
-      "body": "Trois outils français se complètent :\n\n- **[Signal Spam](https://www.signal-spam.fr/)** sert à signaler. Il ne filtre pas votre boîte, il aide à identifier les expéditeurs de spam.\n- **Le 33700** reçoit les SMS indésirables.\n- **[Veilix](/alias-email-anonyme)**, notre service, donne une adresse différente à chaque site et bloque par défaut les messages probablement indésirables. Il est payant : 36 € par an, après 14 jours d’essai.\n\nLe filtre de votre messagerie reste la base, quel que soit son pays."
-    },
-    {
-      "heading": "La méthode en 4 étapes : 1. ne pas répondre, ne pas cliquer, signaler",
-      "body": "Face à un spam ou à un message suspect, la CNIL recommande de **ne pas répondre** et de **ne pas ouvrir les pièces jointes, les images ou les liens**.\n\nSignalez ensuite le message sur [Signal Spam](https://www.signal-spam.fr/), la plateforme française de signalement. Elle propose des modules pour Thunderbird, Outlook, Mail sur Mac et les navigateurs, qui permettent de signaler en un clic. Les signalements aident à identifier les spammeurs.\n\nPour une escroquerie, la CNIL indique aussi la plateforme PHAROS, accessible sur internet-signalement.gouv.fr."
-    },
-    {
-      "heading": "2. Se désinscrire des envois légitimes",
-      "body": "Une entreprise ne peut pas vous envoyer de publicité par e-mail sans votre **consentement préalable**, donné par une action volontaire comme une case à cocher non pré-cochée. Il existe une exception si vous êtes déjà client et que la publicité porte sur des produits similaires. Dans tous les cas, chaque message doit vous permettre de **vous opposer simplement et gratuitement** à de nouveaux envois.\n\nUtilisez donc le lien de désinscription, mais **seulement pour les expéditeurs que vous connaissez** : une marque chez qui vous avez commandé, une newsletter à laquelle vous vous êtes inscrit. Sur un spam d’origine inconnue, cliquer peut confirmer que votre adresse est active."
-    },
-    {
-      "heading": "3. Bloquer et filtrer dans votre messagerie",
-      "body": "Votre messagerie apprend de vos actions :\n\n- marquez les messages indésirables comme **spam** plutôt que de les supprimer, pour entraîner le filtre ;\n- **bloquez l’expéditeur** quand il revient sous la même adresse ;\n- créez des **filtres** pour ranger automatiquement les newsletters que vous voulez garder.\n\nCes réglages réduisent le bruit, mais les spammeurs changent souvent d’adresse d’envoi."
-    },
-    {
-      "heading": "4. Couper le spam à la source avec un alias par site",
-      "body": "La solution durable est de ne plus donner votre adresse personnelle. Avec un [alias email](/alias-email-anonyme), chaque site reçoit une adresse différente qui relaie les messages vers votre boîte.\n\n- Un alias reçoit du spam ? **Désactivez-le** : plus aucun message ne vous parvient, votre adresse personnelle reste intacte.\n- Un seul expéditeur pose problème ? **Bloquez-le**, par adresse ou par domaine entier, sans couper l’alias.\n- Vous voyez **quel site** a laissé fuiter ou revendu votre adresse, puisque chaque alias lui est propre.\n\nVeilix ajoute son propre filtre devant vos alias : les messages probablement indésirables sont **bloqués par défaut**, ceux dont l’expéditeur est manifestement usurpé, ou que son domaine demande de rejeter (politique DMARC « reject »), sont **refusés**, et chaque message bloqué est compté dans les statistiques de l’alias. Un message dont l’expéditeur ne peut pas être vérifié, sans être manifestement faux, vous parvient avec la mention « [Expéditeur non vérifié] » dans l’objet. Si vous préférez recevoir aussi le spam probable, une option le laisse passer avec la mention « [Spam ?] » dans l’objet.\n\nPour un usage ponctuel, une adresse jetable peut suffire : la page [email jetable ou alias](/email-jetable) compare les deux approches."
+      "heading": "Que veut dire spam ?",
+      "body": "Un **spam**, ou pourriel, est un courrier publicitaire que vous n’avez pas demandé. La CNIL le distingue des tentatives d’escroquerie : le **scam**, qui promet un gain ou un héritage contre une avance de frais, et le **phishing** (hameçonnage), où le fraudeur se fait passer pour votre banque, les impôts ou un organisme connu pour récupérer vos données.\n\nLe premier est pénible, les deux autres sont dangereux. La méthode en 4 étapes traite les trois."
     },
     {
       "heading": "Et les SMS indésirables ?",
-      "body": "Pour un SMS non sollicité, la CNIL indique de le transférer au **33700**, le dispositif d’alerte des opérateurs, puis d’envoyer le numéro de l’expéditeur quand il vous est demandé. L’envoi est gratuit chez Bouygues Telecom, Orange et SFR, et facturé au prix d’un SMS normal chez les autres opérateurs."
+      "body": "Transférez le SMS au **33700**, la plateforme officielle de lutte contre les spams par SMS et par appel, sans ajouter de commentaire. Vous pouvez aussi le signaler en ligne sur 33700.fr. D’après Service-Public, **le signalement est gratuit**, et il est transmis aux opérateurs, qui peuvent agir contre les numéros utilisés."
     }
   ],
   "checklist": [
     "Ne répondez jamais à un spam et n’ouvrez ni lien ni pièce jointe.",
-    "Signalez les spams et le phishing sur Signal Spam.",
+    "Marquez le message comme spam pour entraîner le filtre de votre messagerie.",
+    "Signalez les spams et le phishing sur Signal Spam, les SMS au 33700.",
     "Désinscrivez-vous uniquement des expéditeurs que vous connaissez.",
-    "Marquez les messages comme spam pour entraîner le filtre de votre messagerie.",
     "Donnez un alias différent à chaque site pour pouvoir le couper."
   ],
   "faq": [
     {
       "q": "Comment ne plus recevoir de spam sur ma boîte mail ?",
-      "a": "Signalez les spams, désinscrivez-vous des expéditeurs légitimes et filtrez le reste. Pour que cela ne recommence pas, donnez un alias différent à chaque site : vous pourrez le désactiver dès qu’il reçoit du spam."
+      "a": "Marquez les spams comme indésirables, signalez-les sur Signal Spam et désinscrivez-vous des expéditeurs légitimes. Pour que cela ne recommence pas, donnez un [alias différent à chaque site](/alias-email-anonyme) : vous pourrez le désactiver dès qu’il reçoit du spam."
+    },
+    {
+      "q": "Comment bloquer les mails indésirables ?",
+      "a": "Ouvrez le message et utilisez la fonction de blocage de votre messagerie : « Plus » puis « Bloquer » dans Gmail, « Expéditeurs bloqués » dans les paramètres d’Outlook ou d’Orange, « Bloquer ce contact » sur iPhone. Si l’expéditeur change d’adresse à chaque envoi, le blocage ne suffit pas : il faut couper l’adresse qui reçoit le spam, ce que permet un alias."
+    },
+    {
+      "q": "Comment ne plus recevoir de mail d’un site ?",
+      "a": "Utilisez d’abord son lien de désinscription : la loi oblige l’entreprise à respecter votre refus. Si les messages continuent, bloquez son domaine et signalez-la sur Signal Spam. Si vous lui aviez donné un alias, désactivez-le : plus rien ne vous parvient."
     },
     {
       "q": "Quel anti-spam gratuit pour une boîte mail personnelle ?",
-      "a": "Le filtre intégré à votre messagerie est gratuit et déjà actif : marquez les messages comme spam pour l’entraîner, et signalez-les sur Signal Spam, gratuit lui aussi. Pour couper le spam à la source, ajoutez un alias par site : notre comparatif des services d’alias indique les offres et leurs prix."
+      "a": "Le filtre intégré à votre messagerie est gratuit et déjà actif : marquez les messages comme spam pour l’entraîner, et signalez-les sur Signal Spam, gratuit lui aussi. Pour couper le spam à la source, ajoutez un alias par site : notre [comparatif des services d’alias](/comparatif/meilleurs-alias-email) indique les offres gratuites et payantes."
     },
     {
       "q": "Existe-t-il un anti-spam français ?",
-      "a": "Signal Spam est la plateforme française de signalement, soutenue par les pouvoirs publics et des acteurs de l’Internet. Veilix est un service français d’alias email, Open Source et hébergé en Europe, qui bloque par défaut les messages probablement indésirables avant qu’ils n’atteignent votre boîte."
+      "a": "Oui. Signal Spam est la plateforme française de signalement, un partenariat entre acteurs publics et privés. Veilix est un service français d’alias email, Open Source et hébergé en Europe, qui bloque par défaut les messages probablement indésirables avant qu’ils n’atteignent votre boîte."
     },
     {
       "q": "Faut-il cliquer sur « se désinscrire » ?",
@@ -78,21 +94,26 @@
     },
     {
       "q": "Où signaler un spam ?",
-      "a": "Sur Signal Spam, la plateforme française de signalement, directement ou avec son module pour votre messagerie. Une escroquerie peut aussi être signalée sur la plateforme PHAROS."
+      "a": "Un e-mail se signale sur Signal Spam, directement ou avec son module pour votre messagerie. Un SMS se transfère au 33700, gratuitement. Une escroquerie se signale sur la plateforme PHAROS, à l’adresse internet-signalement.gouv.fr."
     },
     {
       "q": "Changer d’adresse mail suffit-il ?",
-      "a": "Temporairement. Si vous redonnez la nouvelle adresse aux mêmes sites, le spam revient. Avec un alias par site, vous protégez votre adresse personnelle une fois pour toutes."
+      "a": "Temporairement. Si vous redonnez la nouvelle adresse aux mêmes sites, le spam revient. Avec un alias par site, votre adresse personnelle n’est plus donnée à personne d’autre que vos proches."
     },
     {
-      "q": "Et pour une entreprise ?",
+      "q": "Quel anti-spam pour une entreprise ?",
       "a": "Une entreprise qui gère sa propre messagerie a besoin d’une passerelle de filtrage placée devant son serveur mail, avec des réglages par domaine et par utilisateur. Ce guide vise les boîtes mail personnelles."
     }
   ],
   "sources": [
     {
-      "title": "Spam, phishing, arnaques : signaler pour agir",
+      "title": "Spam, hameçonnage, arnaques : signaler pour agir",
       "url": "https://www.cnil.fr/fr/spam-phishing-arnaques-signaler-pour-agir",
+      "publisher": "CNIL"
+    },
+    {
+      "title": "Phishing, hameçonnage : détecter un message malveillant",
+      "url": "https://www.cnil.fr/fr/phishing-detecter-un-message-malveillant",
       "publisher": "CNIL"
     },
     {
@@ -101,13 +122,48 @@
       "publisher": "CNIL"
     },
     {
+      "title": "Démarchage téléphonique abusif, spam vocal ou par SMS : que faire ?",
+      "url": "https://www.service-public.gouv.fr/particuliers/vosdroits/F33267",
+      "publisher": "Service-Public"
+    },
+    {
       "title": "Signal Spam, plateforme de signalement",
       "url": "https://www.signal-spam.fr/",
       "publisher": "Signal Spam"
     },
     {
-      "title": "RFC 7489 : Domain-based Message Authentication, Reporting, and Conformance (DMARC)",
-      "url": "https://www.rfc-editor.org/rfc/rfc7489",
+      "title": "Bloquer une adresse e-mail dans Gmail",
+      "url": "https://support.google.com/mail/answer/8151?hl=fr",
+      "publisher": "Google"
+    },
+    {
+      "title": "Bloquer ou débloquer des expéditeurs dans Outlook",
+      "url": "https://support.microsoft.com/fr-fr/office/bloquer-des-exp%C3%A9diteurs-ou-marquer-un-courrier-comme-ind%C3%A9sirable-dans-outlook-com-a3ece97b-82f8-4a5e-9ac3-e92fa6427ae4",
+      "publisher": "Microsoft"
+    },
+    {
+      "title": "Mail Orange : paramétrer les options de sécurité",
+      "url": "https://assistance.orange.fr/ordinateurs-peripheriques/installer-et-utiliser/l-utilisation-du-mail-et-du-cloud/mail-orange/le-mail-orange-nouvelle-version/parametrer-la-boite-mail/mail-orange-parametrer-les-options-de-securite_237863-734091",
+      "publisher": "Orange"
+    },
+    {
+      "title": "Bloquer et débloquer des adresses mail dans Yahoo Mail",
+      "url": "https://fr.aide.yahoo.com/kb/SLN28140.html",
+      "publisher": "Yahoo"
+    },
+    {
+      "title": "Signaler les e-mails indésirables et réduire leur nombre dans Mail iCloud",
+      "url": "https://support.apple.com/fr-fr/102376",
+      "publisher": "Apple"
+    },
+    {
+      "title": "Bloquer des numéros de téléphone, des contacts et des e-mails sur iPhone",
+      "url": "https://support.apple.com/fr-fr/111104",
+      "publisher": "Apple"
+    },
+    {
+      "title": "RFC 9989 : Domain-Based Message Authentication, Reporting, and Conformance (DMARC)",
+      "url": "https://www.rfc-editor.org/info/rfc9989",
       "publisher": "IETF"
     }
   ],
@@ -115,6 +171,7 @@
     "anti-spam français",
     "ne plus recevoir de spam",
     "bloquer les mails indésirables",
+    "mail frauduleux",
     "alias email"
   ]
 }

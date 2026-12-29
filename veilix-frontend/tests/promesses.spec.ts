@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, expect } from './fixtures'
+import { plainText } from '../lib/markdown-text'
 import { PT } from '../lib/translations-pages'
 import { HOME } from '../lib/translations-home'
 import { APP } from '../lib/translations-app'
@@ -592,10 +593,19 @@ test('la politique de confidentialité et la FAQ citent les données gardées pa
     for (const words of [/expéditeurs? bloqués?|expéditeur\u00a0:/, /clés API/, /domaines? personnalisés?/, /moyens? de récupération/, /signal/]) expect(section('fr', prefix), prefix).toMatch(words)
     for (const words of [/block(ed)? (a )?senders?/i, /API keys/, /custom domains?/i, /recovery methods?/i, /report/]) expect(section('en', prefix), prefix).toMatch(words)
   }
-  const fr = answer('fr', 'Que contient la base de données')
-  const en = answer('en', "What does Veilix's database contain")
+  const fr = plainText(answer('fr', 'Que contient la base de données'))
+  const en = plainText(answer('en', "What does Veilix's database contain"))
   for (const words of ['adresse de contact', 'clé PGP', 'moyens de récupération', 'clés API', 'domaines personnalisés', 'Le détail est sur la page Transparence']) expect(fr).toContain(words)
   for (const words of ['contact address', 'PGP key', 'recovery methods', 'API keys', 'custom domains', 'Details are on the Transparency page']) expect(en).toContain(words)
+})
+
+test('la FAQ annonce les vraies limites des pièces jointes', () => {
+  const service = read('Backend/app/services/inbound_service.py')
+  expect(service).toContain('MAX_ATTACHMENTS = 10\n')
+  expect(service).toContain('MAX_ATTACHMENTS_BYTES = 14 * 1024 * 1024\n')
+  expect(service).toContain('"exe"')
+  expect(answer('fr', 'Les pièces jointes')).toContain('jusqu’à 10 pièces jointes et 14 Mo par message')
+  expect(answer('en', 'Are attachments')).toContain('up to 10 attachments and 14 MB per message')
 })
 
 test('chaque réponse sur le stockage des e-mails cite la file d’attente de 2 jours', () => {
