@@ -1,4 +1,5 @@
 staging.veilix.fr {
+	import erreurs same-origin
 	@outside not remote_ip {$STAGING_ALLOWED_IPS:127.0.0.1/8 ::1}
 	abort @outside
 	header X-Robots-Tag "noindex, nofollow, noarchive, nosnippet"

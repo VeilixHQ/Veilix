@@ -27,16 +27,35 @@
 	}
 }
 
-(site) {
+(entetes) {
 	header -Server
 	header >Strict-Transport-Security "max-age=31536000; includeSubDomains"
 	header ?Content-Security-Policy "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
-	header ?Cross-Origin-Resource-Policy "same-origin"
-	header ?Cross-Origin-Opener-Policy "same-origin"
-	header ?Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=(), display-capture=(), browsing-topics=()"
+	header ?Cross-Origin-Resource-Policy {args[0]}
 	header ?Referrer-Policy "no-referrer"
 	header ?X-Content-Type-Options "nosniff"
 	header ?X-Frame-Options "DENY"
+}
+
+(erreurs) {
+	handle_errors {
+		header -Server
+		header Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		header Content-Security-Policy "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+		header Cross-Origin-Resource-Policy {args[0]}
+		header Referrer-Policy "no-referrer"
+		header X-Content-Type-Options "nosniff"
+		header X-Frame-Options "DENY"
+		@panne expression `{err.status_code} >= 500`
+		error @panne "{err.message}" {err.status_code}
+		respond "" {err.status_code}
+	}
+}
+
+(site) {
+	import entetes same-origin
+	header ?Cross-Origin-Opener-Policy "same-origin"
+	header ?Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=(), display-capture=(), browsing-topics=()"
 	request_body {
 		max_size 1MiB
 	}
@@ -57,6 +76,7 @@
 	tls {
 		alpn http/1.1
 	}
+	import erreurs same-site
 	import api_routes {args[0]}
 }
 
@@ -69,8 +89,7 @@
 	}
 	respond @admin_outside 404
 	import body_limit
-	header -Server
-	header >Strict-Transport-Security "max-age=31536000; includeSubDomains"
+	import entetes same-site
 	reverse_proxy 127.0.0.1:{args[0]} {
 		request_buffers 512KiB
 		header_up X-Real-IP {remote_host}

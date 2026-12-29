@@ -21,10 +21,12 @@ fail() {
 mkdir -p "$tmp/sites-enabled" "$tmp/auth"
 cat > "$tmp/sites-enabled/test.caddy" <<'CADDY'
 http://:8080 {
+	import erreurs same-site
 	import api_routes 18999
 }
 
 http://:8081 {
+	import erreurs same-site
 	import api_routes 18998
 }
 
@@ -33,7 +35,13 @@ http://:8083 {
 	respond "prive" 200
 }
 
+http://www.essai.test:8084 {
+	import entetes same-origin
+	redir https://essai.test{uri} 308
+}
+
 http://:8084 {
+	import erreurs same-origin
 	import site 18999
 }
 
@@ -339,6 +347,18 @@ grep -qixF "Content-Security-Policy: script-src 'nonce-essai'" <<< "$propres" ||
 grep -qixF "Cross-Origin-Resource-Policy: cross-origin" <<< "$propres" || fail "CORP du site remplacé par le repli"
 grep -qixF "Permissions-Policy: camera=(self)" <<< "$propres" || fail "Permissions-Policy du site remplacée par le repli"
 
+erreur_protegee() {
+	local attendu="$1" ressource="$2" recus
+	shift 2
+	recus="$(curl -s -D - -o /dev/null "$@" | tr -d '\r')"
+	head -1 <<< "$recus" | grep -q " $attendu" || fail "réponse de Caddy : $(head -1 <<< "$recus") au lieu de $attendu"
+	for ligne in "$expected_hsts" "Content-Security-Policy: default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'" \
+		"Cross-Origin-Resource-Policy: $ressource" "Referrer-Policy: no-referrer" "X-Content-Type-Options: nosniff" "X-Frame-Options: DENY"; do
+		[ "$(grep -cixF "$ligne" <<< "$recus")" = 1 ] || fail "réponse $attendu de Caddy sans « $ligne »"
+	done
+	if [ "$attendu" -lt 500 ] && grep -qi '^server:' <<< "$recus"; then fail "réponse $attendu de Caddy avec l'en-tête Server"; fi
+}
+
 hsts() {
 	curl -s -D - -o /dev/null -X POST --data-binary 'petit' "$1" | tr -d '\r' | grep -i '^strict-transport-security:' || true
 }
@@ -346,6 +366,13 @@ expected_hsts="Strict-Transport-Security: max-age=31536000; includeSubDomains"
 for url in http://127.0.0.1:28080/email/inbound http://127.0.0.1:28080/email/inbound/stalwart http://127.0.0.1:28084/; do
 	[ "$(hsts "$url")" = "$expected_hsts" ] || fail "HSTS inattendu sur $url : $(hsts "$url" | tr '\n' '|')"
 done
+erreur_protegee 404 same-site http://127.0.0.1:28080/email/inbound/stalwart
+erreur_protegee 413 same-site -X POST --data-binary @"$tmp/3mio" http://127.0.0.1:28080/alias
+erreur_protegee 413 same-origin -X POST --data-binary @"$tmp/3mio" http://127.0.0.1:28084/
+erreur_protegee 502 same-site http://127.0.0.1:28081/alias
+erreur_protegee 308 same-origin -H 'Host: www.essai.test' http://127.0.0.1:28084/page
+[ "$(grep -c "import erreurs same-origin" "$here/edge/sites/prod.caddy" "$here/edge/sites/staging.caddy" | grep -c ":1$")" = 2 ] || fail "site sans en-têtes sur les erreurs de Caddy"
+grep -qF 'import entetes same-origin' <<< "$(sed -n '/^www\.veilix\.fr {/,/^}/p' "$here/edge/sites/prod.caddy")" || fail "redirection de www sans en-têtes de sécurité"
 if grep -qi preload <<< "$(hsts http://127.0.0.1:28080/email/inbound)"; then fail "HSTS en preload"; fi
 [ "$(status -H 'Host: mx.veilix.fr' http://127.0.0.1:28082/)" = "404" ] || fail "site mx.veilix.fr ouvert au-delà du défi ACME"
 [ "$(status -H 'Host: mx.veilix.fr' http://127.0.0.1:28082/.well-known/acme-challenge/jeton)" != "404" ] || fail "défi ACME de mx.veilix.fr non transmis à Stalwart"

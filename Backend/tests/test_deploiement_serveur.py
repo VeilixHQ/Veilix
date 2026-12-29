@@ -152,7 +152,10 @@ def test_le_site_borne_les_corps_et_l_api_filtre_l_administration():
 
 
 def test_le_site_pose_des_en_tetes_de_repli_sans_ecraser_ceux_de_l_application():
-    site = _bloc_caddy((DEPLOY / "edge" / "Caddyfile").read_text(), "(site)")
+    caddyfile = (DEPLOY / "edge" / "Caddyfile").read_text()
+    site = _bloc_caddy(caddyfile, "(site)")
+    inclusion = re.search(r"^\s*import entetes (\S+)$", site, re.M)
+    site = site.replace(inclusion.group(), _bloc_caddy(caddyfile, "(entetes)").replace("{args[0]}", inclusion.group(1)))
     poses = dict(re.findall(r'^\s*header \?([A-Za-z-]+) "?([^"\n]*)"?$', site, re.M))
     attendus = {
         "Content-Security-Policy",

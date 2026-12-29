@@ -1,8 +1,10 @@
 veilix.fr {
+	import erreurs same-origin
 	import site 3000
 }
 
 www.veilix.fr {
+	import entetes same-origin
 	redir https://veilix.fr{uri} 308
 }
 
