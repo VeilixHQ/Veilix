@@ -14,6 +14,7 @@ compose() {
 
 cleanup() {
 	compose down -v --rmi local > /dev/null 2>&1 || true
+	BUILDX_CONFIG="$tmp/travail/buildx" docker buildx rm veilix-mtest-construction > /dev/null 2>&1 || true
 	rm -rf "$tmp"
 }
 trap cleanup EXIT
@@ -112,7 +113,7 @@ echo ancienne > "$tmp/travail/mtest-avant-migration.dump.age"
 touch -d '8 days ago' "$tmp/travail/mtest-avant-migration.dump.age"
 
 update() {
-	UPDATE_WORKDIR="$tmp/travail" VEILIX_DEPLOY="$root/deploy" "$here/host/update-images.sh" mtest "$api_port" "$web_port"
+	VEILIX_CONSTRUCTEUR=veilix-mtest-construction UPDATE_WORKDIR="$tmp/travail" VEILIX_DEPLOY="$root/deploy" "$here/host/update-images.sh" mtest "$api_port" "$web_port"
 }
 
 release() {
@@ -145,6 +146,7 @@ grep -q "^Commit déployé : " "$tmp/echec.log" || fail "commit déployé absent
 [ "$(sql "select to_regclass('public.nouvelle') is null")" = t ] || fail "table de la migration conservée"
 [ "$(sql "select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and pg_get_userbyid(c.relowner) <> 'veilix_app'")" = 0 ] || fail "objets restaurés hors de veilix_app"
 [ "$(docker inspect -f '{{.Image}}' "$project-api-1")" = "$before_image" ] || fail "image précédente non remise"
+[ "$(docker inspect -f '{{.HostConfig.Memory}} {{.HostConfig.MemorySwap}} {{.State.Running}}' buildx_buildkit_veilix-mtest-construction0)" = "1610612736 3221225472 false" ] || fail "constructeur sans plafond de mémoire ou laissé en marche"
 curl -sf -o /dev/null "http://127.0.0.1:$api_port/" || fail "API absente après le retour arrière"
 [ "$(sql "select has_table_privilege('veilix_api', 'public.alembic_version', 'UPDATE') or has_table_privilege('veilix_api', 'public.alembic_version', 'DELETE') or has_table_privilege('veilix_api', 'public.alembic_version', 'INSERT')")" = f ] || fail "veilix_api peut changer la version du schéma après le retour arrière"
 

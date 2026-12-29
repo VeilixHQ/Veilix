@@ -1,0 +1,8 @@
+[worker.oci]
+  gc = true
+
+[[worker.oci.gcpolicy]]
+  all = true
+  reservedSpace = "2GB"
+  maxUsedSpace = "8GB"
+  minFreeSpace = "15GB"

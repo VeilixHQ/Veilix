@@ -6,6 +6,9 @@ deploy="${VEILIX_DEPLOY:-/opt/veilix/deploy}"
 workdir="${UPDATE_WORKDIR:-/var/lib/veilix-update}"
 recipient="$(sed -n 's/^AGE_RECIPIENT=["'\'']\{0,1\}\([^"'\'']*\).*/\1/p' "$deploy/backup/backup.env" 2>/dev/null || true)"
 libre_construction="${VEILIX_LIBRE_CONSTRUCTION:-$((4 * 1024 * 1024 * 1024))}"
+constructeur="${VEILIX_CONSTRUCTEUR:-veilix-construction-1}"
+image_construction="moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c"
+reglages_construction="$(cd "$(dirname "$0")" && pwd)/buildkitd.toml"
 construction=""
 copie=""
 declare -A previous=()
@@ -82,9 +85,19 @@ arreter_construction() {
 	[ -z "$construction" ] || kill -TERM -- "-$construction" 2> /dev/null || true
 }
 
+preparer_constructeur() {
+	export BUILDX_CONFIG="$workdir/buildx"
+	mkdir -p -m 700 "$workdir" "$BUILDX_CONFIG"
+	docker buildx inspect "$constructeur" > /dev/null 2>&1 && return 0
+	docker buildx create --name "$constructeur" --driver docker-container \
+		--driver-opt "image=$image_construction" --driver-opt memory=1536m --driver-opt memory-swap=3g \
+		--buildkitd-config "$reglages_construction" > /dev/null
+}
+
 build_images() {
 	local plein="" code=0
-	setsid docker compose --env-file "$stack.env" build -q &
+	preparer_constructeur || { restore; forget; echo "Constructeur d'images indisponible : $stack non construite. La version en place continue de tourner." >&2; return 1; }
+	setsid docker compose --env-file "$stack.env" build --builder "$constructeur" -q &
 	construction=$!
 	trap 'arreter_construction; exit 143' TERM INT
 	while kill -0 "$construction" 2> /dev/null; do
@@ -97,7 +110,8 @@ build_images() {
 	wait "$construction" || code=$?
 	construction=""
 	trap - TERM INT
-	[ -z "$plein" ] || docker builder prune -af > /dev/null 2>&1 || true
+	[ -z "$plein" ] || docker buildx prune --builder "$constructeur" -af > /dev/null 2>&1 || true
+	docker buildx stop "$constructeur" > /dev/null 2>&1 || true
 	[ -z "$plein" ] && [ "$code" = 0 ] && return 0
 	restore
 	forget
