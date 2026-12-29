@@ -20,12 +20,12 @@ const TITLES = [
   { path: '/faq', fr: 'Questions fréquentes sur les alias email | Veilix', en: 'Frequently asked questions about email aliases | Veilix' },
   { path: '/a-propos', fr: 'À propos du service d’alias email | Veilix', en: 'About the email alias service | Veilix' },
   { path: '/contact', fr: 'Contact\u00a0: assistance, sécurité et partenariats | Veilix', en: 'Contact: support, security and partnerships | Veilix' },
-  { path: '/retractation', fr: 'Rétractation | Veilix', en: 'Withdrawal | Veilix' },
-  { path: '/resiliation', fr: 'Résiliation | Veilix', en: 'Cancellation | Veilix' },
-  { path: '/mentions-legales', fr: 'Mentions légales | Veilix', en: 'Legal notice | Veilix' },
-  { path: '/conditions-utilisation', fr: /^Conditions d[’']utilisation \| Veilix$/, en: 'Terms of use | Veilix' },
-  { path: '/confidentialite', fr: 'Politique de confidentialité | Veilix', en: 'Privacy policy | Veilix' },
-  { path: '/beta', fr: 'Liste d’attente\u00a0: bêta publique le 5 janvier 2027 | Veilix', en: 'Waitlist: public beta on 5 January 2027 | Veilix' },
+  { path: '/retractation', fr: 'Rétractation\u00a0: exercer votre droit en ligne | Veilix', en: 'Withdrawal: exercise your right online | Veilix' },
+  { path: '/resiliation', fr: 'Résiliation\u00a0: arrêter votre abonnement en ligne | Veilix', en: 'Cancellation: end your subscription online | Veilix' },
+  { path: '/mentions-legales', fr: 'Mentions légales | Veilix', en: 'Legal notice: publisher and hosting | Veilix' },
+  { path: '/conditions-utilisation', fr: /^Conditions d[’']utilisation \| Veilix$/, en: 'Terms of use and terms of sale | Veilix' },
+  { path: '/confidentialite', fr: 'Politique de confidentialité | Veilix', en: 'Privacy policy: your data and GDPR rights | Veilix' },
+  { path: '/beta', fr: 'Bêta publique\u00a0: ouverte à tous le 5 janvier 2027 | Veilix', en: 'Public beta: open to everyone on 5 January 2027 | Veilix' },
   { path: '/confirm', fr: 'Veilix\u00a0: alias email, une adresse différente par site', en: 'Veilix: email aliases, a different address for each site' },
   { path: '/action', fr: 'Veilix\u00a0: alias email, une adresse différente par site', en: 'Veilix: email aliases, a different address for each site' },
   { path: '/access', fr: 'Veilix\u00a0: alias email, une adresse différente par site', en: 'Veilix: email aliases, a different address for each site' },
@@ -381,4 +381,32 @@ test('le sélecteur du haut propose un vrai lien vers la traduction', async ({ p
   await page.locator('.site-nav__lang').click()
   await expect(page.getByRole('menuitem', { name: 'English' })).toHaveAttribute('href', '/en/temp-mail')
   await expect(page.getByRole('menuitem', { name: 'Français' })).not.toHaveAttribute('href', /./)
+})
+
+test('chaque article de blog reçoit un lien depuis au moins deux guides', async ({ request }) => {
+  const articles = [
+    { fr: '/blog/arreter-le-spam', en: '/en/blog/stop-spam-emails' },
+    { fr: '/blog/envoyer-un-mail-anonyme', en: '/en/blog/send-anonymous-email' },
+  ]
+  for (const lang of ['fr', 'en'] as const) {
+    const pages = await Promise.all(GUIDES.map(async guide => (await request.get(guide[lang])).text()))
+    for (const article of articles) {
+      expect(pages.filter(html => html.includes(`href="${article[lang]}"`)).length, article[lang]).toBeGreaterThanOrEqual(2)
+    }
+  }
+})
+
+test('les titres et descriptions du sitemap ont une longueur affichable', async ({ request }) => {
+  const sitemap = await (await request.get('/sitemap.xml')).text()
+  const paths = [...sitemap.matchAll(/<loc>https:\/\/veilix\.fr([^<]*)<\/loc>/g)].map(match => match[1] || '/')
+  expect(paths.length).toBeGreaterThan(50)
+  for (const path of paths) {
+    const html = await (await request.get(path)).text()
+    const title = html.match(/<title>([^<]*)<\/title>/)?.[1].replace(/&[^;]+;/g, '_') ?? ''
+    const description = html.match(/<meta name="description" content="([^"]*)"/)?.[1].replace(/&[^;]+;/g, '_') ?? ''
+    expect(title.length, `titre de ${path}`).toBeGreaterThanOrEqual(25)
+    expect(title.length, `titre de ${path}`).toBeLessThanOrEqual(65)
+    expect(description.length, `description de ${path}`).toBeGreaterThanOrEqual(70)
+    expect(description.length, `description de ${path}`).toBeLessThanOrEqual(165)
+  }
 })

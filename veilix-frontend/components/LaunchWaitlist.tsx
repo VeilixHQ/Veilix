@@ -19,9 +19,17 @@ function noTokenOnServer() {
   return null
 }
 
+export function useLeaveToken() {
+  return useSyncExternalStore(subscribeToUrl, readLeaveToken, noTokenOnServer)
+}
+
+export function LaunchLeaveCard({ lang, token }: { lang: Lang; token: string }) {
+  return <LeaveCard token={token} text={T[lang].waitlist} leave={leaveLaunchList} />
+}
+
 export function LaunchWaitlist({ lang = 'fr' }: { lang?: Lang }) {
   const w = T[lang].waitlist
-  const leaveToken = useSyncExternalStore(subscribeToUrl, readLeaveToken, noTokenOnServer)
+  const leaveToken = useLeaveToken()
   const confirmToken = useSyncExternalStore(subscribeToUrl, readConfirmToken, noTokenOnServer)
   const signup = useLaunchSignup(w, joinLaunchList)
 
@@ -32,7 +40,7 @@ export function LaunchWaitlist({ lang = 'fr' }: { lang?: Lang }) {
       </StatusBlock>
 
       {leaveToken ? (
-        <LeaveCard token={leaveToken} text={w} leave={leaveLaunchList} />
+        <LaunchLeaveCard token={leaveToken} lang={lang} />
       ) : confirmToken ? (
         <ConfirmCard token={confirmToken} text={w} confirm={confirmLaunchList} />
       ) : signup.sent ? (

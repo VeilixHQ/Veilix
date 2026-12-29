@@ -172,7 +172,7 @@ class PlanChangeResult(BaseModel):
 @router.get("/status", response_model=BillingStatus, dependencies=[Depends(ip_limit("billing-status", 60, 60))])
 def status(key: Key = Depends(get_existing_key)):
     return BillingStatus(
-        open=billing_service.configured(),
+        open=billing_service.sales_open(),
         subscription_status=key.subscription_status,
         period_end=key.billing_period_end.isoformat() if key.billing_period_end else None,
         can_manage=bool(key.stripe_customer_id) and billing_service.configured(),
@@ -183,7 +183,7 @@ def status(key: Key = Depends(get_existing_key)):
 @router.get("/offres", response_model=Offers, dependencies=[Depends(ip_limit("billing-offers", 120, 60))])
 def offres(db: Session = Depends(get_db)):
     return Offers(
-        open=billing_service.configured(),
+        open=billing_service.sales_open(),
         custom_domains=config.CUSTOM_DOMAINS_ENABLED,
         pack=PackSeats(**pack_service.availability(db)),
         offers=[Offer(**offre) for offre in billing_service.offers()],
@@ -226,11 +226,11 @@ def withdraw(body: WithdrawalStatement, key: Key = Depends(get_existing_key), db
 
 
 @router.post("/retractation/demande", response_model=WithdrawalResult, dependencies=[Depends(ip_limit("withdraw-form", 5, 3600)), Depends(ip_limit("withdraw-form-day", WITHDRAWAL_FORMS_PER_ADDRESS, 24 * 3600))])
-def withdraw_without_key(body: WithdrawalRequest):
+def withdraw_without_key(body: WithdrawalRequest, background: BackgroundTasks):
     rate_limit.hit("withdraw-email", mailbox(str(body.email)), 3, 24 * 3600, "Une demande a déjà été envoyée pour cette adresse. Écrivez à support@veilix.fr.")
     rate_limit.hit("withdraw-all", "all", WITHDRAWAL_FORMS_PER_DAY, 24 * 3600, "Trop de demandes aujourd'hui. Écrivez à support@veilix.fr : votre demande sera traitée.")
-    acknowledge = rate_limit.record("withdraw-receipts", "all", 24 * 3600) <= WITHDRAWAL_RECEIPTS_PER_DAY
-    return withdrawal_service.request_without_key(body.name, str(body.email), str(body.payment_email), body.offer, body.subscribed_on, acknowledge)
+    later = background.add_task if rate_limit.record("withdraw-receipts", "all", 24 * 3600) > WITHDRAWAL_RECEIPTS_PER_DAY else None
+    return withdrawal_service.request_without_key(body.name, str(body.email), str(body.payment_email), body.offer, body.subscribed_on, later)
 
 
 @router.post("/resiliation/demande", response_model=CancellationReceived, dependencies=[Depends(ip_limit("cancel-form", 5, 3600)), Depends(ip_limit("cancel-form-day", 20, 24 * 3600))])

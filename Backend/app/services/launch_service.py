@@ -8,7 +8,7 @@ from fastapi import BackgroundTasks, HTTPException
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core import config
+from app.core import config, rate_limit
 from app.core.encryption import hash_email
 from app.core.envelope import LAUNCH_SIGNUP_EMAIL, seal_service
 from app.models.launch import LaunchSignup
@@ -20,6 +20,9 @@ logger = logging.getLogger("veilix.launch")
 BATCH_SIZE = 300
 LEAVE_TOKEN_PATTERN = re.compile(r"([0-9]{1,12})\.[0-9a-f]{32}")
 CONFIRM_TTL = timedelta(days=7)
+WATCH_FROM = timedelta(hours=12)
+WATCH_UNTIL = timedelta(days=30)
+DAY_SECONDS = 24 * 3600
 
 
 def opens_at() -> datetime | None:
@@ -31,7 +34,7 @@ def signup_open(now: datetime) -> bool:
     from app.services import billing_service
 
     start = opens_at()
-    return start is not None and now >= start and billing_service.configured()
+    return start is not None and now >= start and billing_service.sales_open()
 
 
 def stage(now: datetime) -> str:
@@ -52,6 +55,24 @@ def in_public_beta_window(moment: datetime | None) -> bool:
 
 def is_open(now: datetime) -> bool:
     return not signup_open(now)
+
+
+def watch_opening(db: Session, now: datetime) -> int:
+    from app.services import billing_service
+
+    start = opens_at()
+    if start is None or not start - WATCH_FROM <= now < start + WATCH_UNTIL or billing_service.sales_open():
+        return 0
+    day = now.date().isoformat()
+    if rate_limit.count("opening-blocked", day, DAY_SECONDS):
+        return 0
+    try:
+        email_service.send_opening_blocked_to_support(start, now >= start)
+    except Exception as exc:
+        logger.error("Alerte d'ouverture bloquée non envoyée : %s", type(exc).__name__)
+        return 0
+    rate_limit.record("opening-blocked", day, DAY_SECONDS)
+    return 1
 
 
 def signed_token(purpose: str, record) -> str:

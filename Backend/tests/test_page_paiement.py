@@ -8,7 +8,7 @@ import pytest
 from app.core import config
 from app.services import beta_service, billing_service
 from tests.conftest import entetes
-from tests.outils_paiement import PRIX, abonner, compte_de, envoyer_evenement, inscrire_sans_code
+from tests.outils_paiement import PRIX, abonner, compte_de, envoyer_evenement, inscrire_sans_code, place_prise
 
 
 @pytest.fixture
@@ -366,12 +366,11 @@ def test_une_demande_en_attente_ne_retient_pas_la_base(client, db, lance, stripe
     from app.db.session import engine
 
     compte = compte_de(db, inscrire_sans_code(client))
-    db.commit()
-    verrou = billing_service._CHECKOUT_LOCKS[compte.id % billing_service.CHECKOUT_LOCKS]
+    identifiant = compte.id
     db.commit()
     occupees = engine.pool.checkedout()
     resultat = []
-    with verrou:
+    with place_prise(identifiant):
         attente = threading.Thread(target=lambda: resultat.append(billing_service.checkout_session(db, compte, "pro", "yearly")))
         compte.id
         attente.start()
@@ -398,7 +397,7 @@ def test_une_attente_trop_longue_est_refusee(client, db, lance, stripe, monkeypa
     identifiant = compte_de(db, cle).id
     db.commit()
     monkeypatch.setattr(billing_service, "CHECKOUT_WAIT_SECONDS", 0.05)
-    with billing_service._CHECKOUT_LOCKS[identifiant % billing_service.CHECKOUT_LOCKS]:
+    with place_prise(identifiant):
         assert caisse(client, cle).status_code == 502
     assert caisse(client, cle).status_code == 200
 
@@ -408,7 +407,7 @@ def test_un_compte_supprime_pendant_l_attente_est_refuse(client, db, lance, stri
     identifiant = compte_de(db, cle).id
     db.commit()
     reponses = []
-    with billing_service._CHECKOUT_LOCKS[identifiant % billing_service.CHECKOUT_LOCKS]:
+    with place_prise(identifiant):
         attente = threading.Thread(target=lambda: reponses.append(caisse(client, cle)))
         attente.start()
         threading.Event().wait(0.4)
@@ -452,7 +451,7 @@ def test_un_compte_ne_peut_pas_accumuler_les_demandes_en_attente(client, db, lan
     identifiant = compte_de(db, cle).id
     db.commit()
     codes = []
-    with billing_service._CHECKOUT_LOCKS[identifiant % billing_service.CHECKOUT_LOCKS]:
+    with place_prise(identifiant):
         attentes = [threading.Thread(target=lambda: codes.append(caisse(client, cle).status_code)) for _ in range(8)]
         for attente in attentes:
             attente.start()

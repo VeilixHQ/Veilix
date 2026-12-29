@@ -91,7 +91,7 @@ const fr: GuideContent = {
       title: '5. Éviter que la prochaine fuite expose votre vraie adresse',
       body: (
         <>
-          <p>Une adresse donnée partout finit dans plusieurs fuites, puis dans les listes de spam et d’hameçonnage. La parade est de ne plus la donner&nbsp;: un <Link href="/alias-email-anonyme">alias email</Link> différent pour chaque site, relayé vers votre boîte.</p>
+          <p>Une adresse donnée partout finit dans plusieurs fuites, puis dans les listes de spam et d’hameçonnage. Si c’est déjà le cas, notre guide explique comment <Link href="/blog/arreter-le-spam">arrêter le spam</Link>. La parade est de ne plus la donner&nbsp;: un <Link href="/alias-email-anonyme">alias email</Link> différent pour chaque site, relayé vers votre boîte.</p>
           <ul>
             <li>Si un site fuite, seul son alias est exposé&nbsp;: vous le <strong>désactivez</strong> et le spam s’arrête.</li>
             <li>Vous savez <strong>quel site</strong> a laissé fuiter l’adresse.</li>
@@ -206,7 +206,7 @@ const english: GuideContent = {
       title: '5. Keep the next breach from exposing your real address',
       body: (
         <>
-          <p>An address given out everywhere ends up in several breaches, then in spam and phishing lists. The answer is to stop giving it out: a different <Link href={en('/alias-email-anonyme')}>email alias</Link> for each site, forwarded to your inbox.</p>
+          <p>An address given out everywhere ends up in several breaches, then in spam and phishing lists. If that has already happened, our guide explains how to <Link href="/en/blog/stop-spam-emails">stop spam emails</Link>. The answer is to stop giving it out: a different <Link href={en('/alias-email-anonyme')}>email alias</Link> for each site, forwarded to your inbox.</p>
           <ul>
             <li>If a site leaks, only its alias is exposed: you <strong>switch it off</strong> and the spam stops.</li>
             <li>You know <strong>which site</strong> leaked the address.</li>

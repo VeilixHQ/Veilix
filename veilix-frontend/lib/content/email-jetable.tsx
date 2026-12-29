@@ -64,7 +64,7 @@ const fr: GuideContent = {
           <p>Un <Link href="/alias-email-anonyme">alias email</Link> garde l’avantage principal de l’adresse jetable (le site ne connaît pas votre adresse) sans ses inconvénients&nbsp;:</p>
           <ul>
             <li>il reste actif tant que vous le souhaitez et relaie les messages vers <strong>votre propre boîte</strong>, que vous seul lisez&nbsp;;</li>
-            <li>vous pouvez <strong>répondre</strong> depuis l’alias sans révéler votre adresse&nbsp;;</li>
+            <li>vous pouvez <strong>répondre</strong> depuis l’alias <Link href="/blog/envoyer-un-mail-anonyme">sans révéler votre adresse</Link>&nbsp;;</li>
             <li>vous le <strong>désactivez</strong> en un clic s’il reçoit du spam ou s’il fuite&nbsp;;</li>
             <li>un alias par site vous montre <strong>qui a revendu ou laissé fuiter</strong> votre adresse.</li>
           </ul>
@@ -177,7 +177,7 @@ const english: GuideContent = {
           <p>An <Link href={en('/alias-email-anonyme')}>email alias</Link> keeps the main advantage of a disposable address (the site does not know your address) without its drawbacks:</p>
           <ul>
             <li>it stays active for as long as you want and forwards messages to <strong>your own inbox</strong>, which only you read;</li>
-            <li>you can <strong>reply</strong> from the alias without revealing your address;</li>
+            <li>you can <strong>reply</strong> from the alias <Link href="/en/blog/send-anonymous-email">without revealing your address</Link>;</li>
             <li>you <strong>switch it off</strong> in one click if it receives spam or leaks;</li>
             <li>one alias per site shows you <strong>who sold or leaked</strong> your address.</li>
           </ul>

@@ -120,7 +120,15 @@ def send_beta_waitlist(to_email: str, phase: str, position: int) -> None:
     ))
 
 
-def send_beta_code_expired(to_email: str, signup_url: str) -> None:
+def send_beta_code_expired(to_email: str, signup_url: str, opening: datetime | None = None) -> None:
+    if opening is not None:
+        _send_text(to_email, "Votre code d'accès Veilix a expiré", _bilingual(
+            "Votre code d'accès à la bêta privée n'a pas été utilisé à temps : il a expiré.\n\n"
+            f"Vous n'en avez plus besoin : Veilix est ouvert à tous à partir du {day_fr(opening)}, sans code, avec {config.TRIAL_DAYS} jours d'essai gratuit de l'offre Pro :\n{signup_url}",
+            "Your private beta access code was not used in time: it has expired.\n\n"
+            f"You no longer need it: Veilix is open to everyone from {day_en(opening)}, with no code and a {config.TRIAL_DAYS}-day free trial of the Pro plan:\n{signup_url}",
+        ))
+        return
     _send_text(to_email, "Votre code d'accès Veilix a expiré", _bilingual(
         "Votre code d'accès à la bêta n'a pas été utilisé à temps : il a expiré et votre place a été proposée à la personne suivante.\n\n"
         f"Vous pouvez vous réinscrire ici pour reprendre une place dans la liste d'attente :\n{signup_url}",
@@ -668,9 +676,13 @@ def send_contract(to_email: str, details: ContractDetails, seller: Seller | None
 
 def _after_cancellation(details: ContractDetails, over: bool, erased: bool) -> tuple[str, str]:
     if erased:
+        right = right_en = ""
+        if details.withdraw_until and not details.trial:
+            right = f"Cette suppression ne rembourse pas votre abonnement. Jusqu'au {day_fr(_noon(details.withdraw_until))} inclus, vous pouvez encore vous rétracter et être remboursé, même sans votre clé :\n{config.FRONTEND_URL}/retractation\n\n"
+            right_en = f"This deletion does not refund your subscription. Until {day_en(_noon(details.withdraw_until))} inclusive, you can still withdraw and be refunded, even without your key:\n{config.FRONTEND_URL}/en/withdrawal\n\n"
         return (
-            "Votre contrat est terminé. Votre compte et vos alias ont été supprimés, comme vous l'avez demandé. Aucun nouveau paiement ne sera prélevé.\n\n",
-            "Your contract has ended. Your account and your aliases have been deleted, as you requested. No further payment will be taken.\n\n",
+            f"Votre contrat est terminé. Votre compte et vos alias ont été supprimés, comme vous l'avez demandé. Aucun nouveau paiement ne sera prélevé.\n\n{right}",
+            f"Your contract has ended. Your account and your aliases have been deleted, as you requested. No further payment will be taken.\n\n{right_en}",
         )
     pack = details.offer == "pack"
     if over:
@@ -923,6 +935,15 @@ def send_refunded_subscription_to_support(subscription_id: str, invoice_id: str,
     _send_text(SUPPORT_EMAIL, "Paiement remboursé, abonnement toujours actif", (
         f"Un paiement a été remboursé en totalité, mais l'abonnement continue :\n\n    Montant : {_amount(amount, currency)[0]}\n    Facture Stripe : {invoice_id}\n    Abonnement Stripe : {subscription_id}\n\n"
         "Si c'est un geste commercial, il n'y a rien à faire. Sinon, résiliez cet abonnement dans Stripe : le client garde son accès jusque-là, et sera prélevé à la prochaine échéance."
+    ))
+
+
+def send_opening_blocked_to_support(start: datetime, started: bool) -> None:
+    situation = "Les inscriptions sont fermées" if started else "Sans correction, les inscriptions resteront fermées"
+    _send_text(SUPPORT_EMAIL, "Ouverture de Veilix bloquée : les paiements sont fermés", (
+        f"L'ouverture à tous est fixée au {date_fr(start)}, heure de Paris, mais les paiements ne sont pas ouverts sur le serveur.\n\n"
+        f"{situation} et le site continuera d'afficher la liste d'attente.\n\n"
+        "Vérifiez les réglages Stripe et les mentions légales du serveur, puis ouvrez les paiements. Cet avis est renvoyé chaque jour tant que l'ouverture est bloquée."
     ))
 
 

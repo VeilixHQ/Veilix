@@ -48,7 +48,7 @@ const fr: GuideContent = {
       title: <>Pourquoi utiliser un alias email&nbsp;?</>,
       body: (
         <ul>
-          <li><strong>Moins de spam</strong>&nbsp;: si un alias reçoit des messages indésirables, vous le désactivez sans toucher à votre adresse personnelle.</li>
+          <li><strong>Moins de spam</strong>&nbsp;: si un alias reçoit des messages indésirables, vous le désactivez sans toucher à votre adresse personnelle. Pour les adresses déjà touchées, voyez comment <Link href="/blog/arreter-le-spam">ne plus recevoir de spam</Link>.</li>
           <li><strong>Savoir qui revend votre adresse</strong>&nbsp;: un alias par site permet d’identifier immédiatement l’origine d’une fuite ou d’une revente.</li>
           <li><strong>Limiter l’impact des fuites de données</strong>&nbsp;: si un site est piraté, seul l’alias est exposé. Pour savoir si votre adresse actuelle a déjà fuité, suivez notre guide <Link href="/adresse-mail-piratee">adresse mail piratée</Link>.</li>
           <li><strong>Écrire sans révéler votre adresse</strong>&nbsp;: notre guide détaille comment <Link href="/blog/envoyer-un-mail-anonyme">envoyer un mail anonyme</Link> et ce qui peut encore vous identifier.</li>
@@ -201,7 +201,7 @@ const english: GuideContent = {
       title: 'Why use an email alias?',
       body: (
         <ul>
-          <li><strong>Less spam</strong>: if an alias receives unwanted messages, you switch it off without touching your personal address.</li>
+          <li><strong>Less spam</strong>: if an alias receives unwanted messages, you switch it off without touching your personal address. For addresses already affected, see how to <Link href="/en/blog/stop-spam-emails">stop getting spam emails</Link>.</li>
           <li><strong>Knowing who sells your address</strong>: one alias per site lets you identify straight away where a leak or a resale came from.</li>
           <li><strong>Limiting the impact of data breaches</strong>: if a site is hacked, only the alias is exposed. To find out whether your current address has already leaked, follow our <Link href={en('/adresse-mail-piratee')}>hacked email address</Link> guide.</li>
           <li><strong>Writing without revealing your address</strong>: our guide explains how to <Link href="/en/blog/send-anonymous-email">send an anonymous email</Link> and what can still identify you.</li>

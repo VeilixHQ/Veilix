@@ -119,15 +119,8 @@ def confirm(db: Session, token: str) -> dict:
     return _state(subscription_id, changed)
 
 
-def _contracts(address: str) -> list[dict]:
-    customers = billing_service.customers_by_email(address)[:billing_service.RELATED_CUSTOMERS_MAX]
-    listed = [item for customer in customers for item in billing_service._list("subscriptions", customer=customer, status="all")]
-    skipped = billing_service.ENDED_STATUSES + billing_service.NEVER_PAID_STATUSES
-    return [item for item in listed if item.get("status") not in skipped]
-
-
 def _send_links(address: str) -> bool:
-    contracts = _contracts(address)
+    contracts = billing_service.running_subscriptions(address)
     if contracts:
         states = [_state(item["id"], item) for item in contracts]
         with SessionLocal() as db:

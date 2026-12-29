@@ -103,7 +103,7 @@ const fr: GuideContent = {
           <p>Si vous utilisez un temp mail pour ne pas donner votre adresse à un site que vous comptez garder, l’<Link href="/alias-email-anonyme">alias email</Link> est la solution durable&nbsp;:</p>
           <ul>
             <li>une adresse différente pour chaque site, qui transfère les messages vers <strong>votre boîte habituelle</strong>&nbsp;;</li>
-            <li>vous pouvez <strong>répondre</strong> depuis l’alias sans révéler votre adresse&nbsp;;</li>
+            <li>vous pouvez <strong>répondre</strong> depuis l’alias <Link href="/blog/envoyer-un-mail-anonyme">sans révéler votre adresse</Link>&nbsp;;</li>
             <li>vous le <strong>désactivez</strong> s’il reçoit du spam ou s’il fuite, sans toucher aux autres&nbsp;;</li>
             <li>un alias par site vous montre <strong>quel site a laissé fuiter</strong> votre adresse.</li>
           </ul>
@@ -227,7 +227,7 @@ const english: GuideContent = {
           <p>If you use a temp mail so as not to give your address to a site you intend to keep using, an <Link href={en('/alias-email-anonyme')}>email alias</Link> is the lasting solution:</p>
           <ul>
             <li>a different address for each site, which forwards messages to <strong>your usual inbox</strong>;</li>
-            <li>you can <strong>reply</strong> from the alias without revealing your address;</li>
+            <li>you can <strong>reply</strong> from the alias <Link href="/en/blog/send-anonymous-email">without revealing your address</Link>;</li>
             <li>you <strong>switch it off</strong> if it receives spam or leaks, without affecting the others;</li>
             <li>one alias per site shows you <strong>which site leaked</strong> your address.</li>
           </ul>

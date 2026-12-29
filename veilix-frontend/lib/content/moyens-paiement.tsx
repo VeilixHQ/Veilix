@@ -30,7 +30,7 @@ export function brandSrc(id: string) {
 }
 
 const fr = {
-  meta: { title: 'Moyens de paiement acceptés | Veilix', description: "Cartes Visa, Mastercard, American Express, Discover, JCB, Diners Club, UnionPay, Apple Pay et Google Pay\u00a0: les moyens de paiement acceptés par Veilix et le déroulé d’un paiement sécurisé par Stripe." },
+  meta: { title: 'Moyens de paiement acceptés | Veilix', description: "Visa, Mastercard, American Express, Apple Pay, Google Pay et autres\u00a0: les moyens de paiement acceptés par Veilix et le déroulé d’un paiement par Stripe." },
   articleTitle: 'Moyens de paiement acceptés par Veilix',
   breadcrumb: 'Moyens de paiement',
   h1: 'Moyens de paiement acceptés',
@@ -93,7 +93,7 @@ const fr = {
 }
 
 const enContent: typeof fr = {
-  meta: { title: 'Accepted payment methods | Veilix', description: 'Visa, Mastercard, American Express, Discover, JCB, Diners Club and UnionPay cards, Apple Pay and Google Pay: the payment methods Veilix accepts and how a payment secured by Stripe works.' },
+  meta: { title: 'Accepted payment methods | Veilix', description: 'Visa, Mastercard, American Express, Apple Pay, Google Pay and more: the payment methods Veilix accepts and how a payment through Stripe works.' },
   articleTitle: 'Payment methods accepted by Veilix',
   breadcrumb: 'Payment methods',
   h1: 'Accepted payment methods',

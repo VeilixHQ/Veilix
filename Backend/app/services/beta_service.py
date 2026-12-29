@@ -98,7 +98,7 @@ def _frontend(path: str) -> str:
 
 def signup_url(phase: str) -> str:
     if phase == "private" and config.BETA_PRIVATE_INVITE_TOKEN:
-        return _frontend(f"/beta?invitation={quote(config.BETA_PRIVATE_INVITE_TOKEN, safe='')}")
+        return _frontend(f"/beta#invitation={quote(config.BETA_PRIVATE_INVITE_TOKEN, safe='')}")
     return _frontend("/beta")
 
 
@@ -119,6 +119,10 @@ def signups_close_at(phase: str) -> datetime | None:
 def phase_running(phase: str, now: datetime) -> bool:
     ends = phase_ends_at(phase)
     return ends is None or now < ends
+
+
+def _finished_phases(now: datetime) -> list[str]:
+    return [phase for phase in PHASES if not phase_running(phase, now)]
 
 
 def capacity(phase: str, now: datetime) -> int | None:
@@ -446,7 +450,10 @@ def expire_unused_codes(db: Session, now: datetime) -> int:
         if address is None:
             continue
         try:
-            email_service.send_beta_code_expired(address, signup_url(record.phase))
+            if capacity(record.phase, now) is None and config.PUBLIC_BETA_AT:
+                email_service.send_beta_code_expired(address, _frontend("/beta"), config.PUBLIC_BETA_AT)
+            else:
+                email_service.send_beta_code_expired(address, signup_url(record.phase))
         except Exception as exc:
             logger.error("Envoi de l'expiration impossible : %s", type(exc).__name__)
     return released
@@ -500,6 +507,7 @@ def notify_due(db: Session, now: datetime) -> int:
     upcoming = (
         _beta_keys(db)
         .filter(
+            AccessCode.phase.notin_(_finished_phases(now)),
             Key.status == "active",
             Key.feedback_due_at.isnot(None),
             Key.feedback_due_at > now,
@@ -530,6 +538,7 @@ def send_reminders(db: Session, now: datetime) -> int:
     due = (
         _beta_keys(db)
         .filter(
+            AccessCode.phase.notin_(_finished_phases(now)),
             Key.status == "active",
             Key.feedback_due_at.isnot(None),
             Key.feedback_due_at < now,
@@ -557,6 +566,7 @@ def suspend_overdue(db: Session, now: datetime) -> int:
     overdue = (
         _beta_keys(db)
         .filter(
+            AccessCode.phase.notin_(_finished_phases(now)),
             Key.status == "active",
             Key.feedback_reminded_at.isnot(None),
             Key.feedback_reminded_at <= now - REMINDER_GRACE,
@@ -601,7 +611,7 @@ def notify_closing(db: Session, now: datetime) -> int:
 
 
 def purge_finished_signups(db: Session, now: datetime) -> int:
-    finished = [phase for phase in PHASES if not phase_running(phase, now)]
+    finished = _finished_phases(now)
     if not finished:
         return 0
     purged = db.query(BetaSignup).filter(BetaSignup.phase.in_(finished)).delete(synchronize_session=False)
@@ -622,9 +632,11 @@ def _steps(db: Session, now: datetime) -> tuple:
         ("closing", lambda: notify_closing(db, now)),
         ("purged_signups", lambda: purge_finished_signups(db, now)),
         ("invited", lambda: sum(process_queue(db, phase, now) for phase in PHASES)),
+        ("opening_watched", lambda: launch_service.watch_opening(db, now)),
         ("launch_notified", lambda: launch_service.notify_launch(db, now)),
         ("payment_requested", lambda: billing_service.require_payment_after_launch(db, now)),
         ("subscriptions_checked", lambda: billing_watch_service.reconcile(db, now)),
+        ("subscriptions_ended", lambda: billing_watch_service.catch_ended(db, now)),
         ("collections_paused", lambda: billing_watch_service.pause_suspended(db, now)),
         ("collections_resumed", lambda: billing_watch_service.resume_active(db, now)),
         ("refunds_flagged", lambda: billing_watch_service.alert_refunds(db, now)),

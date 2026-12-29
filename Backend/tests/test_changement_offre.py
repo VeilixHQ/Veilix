@@ -8,7 +8,7 @@ from app.core.keys import stored_key_id
 from app.models.key import Key
 from app.services import beta_service, billing_service, pack_service, plan_change_service, withdrawal_service
 from tests.conftest import entetes, nouvelle_cle
-from tests.outils_paiement import PRIX, abonner, compte_de, envoyer_evenement, inscrire_sans_code, resilier
+from tests.outils_paiement import PRIX, abonner, compte_de, envoyer_evenement, inscrire_sans_code, place_prise, resilier
 
 JOUR = 86400
 DECLARATION = {"name": "Camille Martin", "email": "camille@example.com"}
@@ -430,8 +430,7 @@ def test_les_changements_d_offre_sont_limites_par_adresse(client, stripe, pro, m
 def test_deux_demandes_en_meme_temps_attendent_leur_tour(client, db, stripe, pro, monkeypatch):
     compte = compte_de(db, pro)
     monkeypatch.setattr(billing_service, "CHECKOUT_WAIT_SECONDS", 0.05)
-    verrou = billing_service._CHECKOUT_LOCKS[compte.id % billing_service.CHECKOUT_LOCKS]
-    with verrou:
+    with place_prise(compte.id):
         assert changer(client, pro, "pack", 3095).status_code == 502
         assert modifications(stripe) == []
     assert changer(client, pro, "pack", 3095).json()["status"] == "done"

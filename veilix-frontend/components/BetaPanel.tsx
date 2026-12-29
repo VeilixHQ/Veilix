@@ -1,11 +1,13 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Button, ButtonLink, DeleteButton, Dialog, Notice, Panel, Textarea } from '@/components/ui'
 import { ApiError, BetaFeedback, BetaKeyStatus, deleteMyAccount, getMyBetaStatus, sendBetaFeedback } from '@/lib/api'
 import { TRUSTPILOT_REVIEW_URL, formatDate, isPast } from '@/lib/beta'
 import { clearCopiedSecret } from '@/lib/clipboard'
 import { forgetIdentity, getIdentity } from '@/lib/crypto'
+import { localizedHref } from '@/lib/i18n-routes'
 import { APP } from '@/lib/translations-app'
 import type { Lang } from '@/lib/translations'
 
@@ -238,6 +240,7 @@ export function DeleteAccount({ lang = 'fr' }: { lang?: Lang }) {
     >
       {confirming ? (
         <div className="leave-confirm">
+          <p className="leave-confirm__note">{text.leaveSubscription} <Link href={localizedHref('/retractation', lang)} className="ui-link">{text.leaveWithdrawal}</Link></p>
           <span className="leave-confirm__warning">{text.irreversible}</span>
           <Button variant="ghost" size="sm" onClick={() => setConfirming(false)}>{APP[lang].common.cancel}</Button>
           <DeleteButton size="sm" label={text.deleteForever} openWidth={210} open loading={deleting} onClick={remove} />

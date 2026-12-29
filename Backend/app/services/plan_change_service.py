@@ -235,6 +235,8 @@ def change(db: Session, key: Key, target: str, amount: int) -> dict:
             _reprice_at_renewal(subscription, config.STRIPE_PRICE_PRO_YEARLY, str(int(_item(subscription)["current_period_end"])))
         elif amount != known.due:
             raise HTTPException(status_code=409, detail=AMOUNT_CHANGED)
+        elif not billing_service.sales_open():
+            raise HTTPException(status_code=503, detail=billing_service.CLOSED)
         else:
             result = _upgrade(account, subscription, known.due)
         if result["status"] == "done":

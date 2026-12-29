@@ -8,7 +8,9 @@ import { ChannelCapture } from '@/components/ChannelCapture'
 import { SharedDeviceGuard } from '@/components/SharedDeviceGuard'
 import { SkipLink } from '@/components/SkipLink'
 import { JsonLd } from '@/components/JsonLd'
+import { SignupOpenProvider } from '@/components/SignupOpenProvider'
 import { localizedHref } from '@/lib/i18n-routes'
+import { readSignupOpen } from '@/lib/signup-server'
 import type { Lang } from '@/lib/translations'
 
 const sans = localFont({
@@ -17,6 +19,7 @@ const sans = localFont({
   style: 'normal',
   display: 'swap',
   preload: false,
+  adjustFontFallback: false,
   variable: '--font-instrument',
 })
 
@@ -186,6 +189,7 @@ function structuredData(lang: Lang) {
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   await connection()
+  const signupOpen = await readSignupOpen()
   const lang: Lang = (await headers()).get('x-veilix-lang') === 'en' ? 'en' : 'fr'
   return (
     <html lang={lang} data-scroll-behavior="smooth" className={`${sans.variable} ${mono.variable}`}>
@@ -194,7 +198,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <JsonLd data={structuredData(lang)} />
         <ChannelCapture />
         <SharedDeviceGuard />
-        {children}
+        <SignupOpenProvider open={signupOpen}>{children}</SignupOpenProvider>
       </body>
     </html>
   )

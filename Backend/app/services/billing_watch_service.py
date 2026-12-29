@@ -12,6 +12,7 @@ logger = logging.getLogger("veilix.billing")
 
 OVERDUE = timedelta(hours=2)
 REFUND_LOOKBACK = timedelta(days=1)
+EVENT_LOOKBACK = timedelta(days=1)
 HOUR_SECONDS = 3600
 RECHECK_SECONDS = 6 * HOUR_SECONDS
 ALERT_ONCE_SECONDS = 2 * 24 * HOUR_SECONDS
@@ -66,6 +67,40 @@ def reconcile(db: Session, now: datetime) -> int:
             checked += 1
         rate_limit.record("billing-check", account, RECHECK_SECONDS)
     return checked
+
+
+def _refresh_ended(db: Session, subscription_id: str) -> int:
+    refreshed = 0
+    live = (Key.stripe_subscription_id == subscription_id, Key.subscription_status.notin_(billing_service.ENDED_STATUSES))
+    for key in billing_service.locked_keys(db, *live):
+        refreshed += billing_service._refresh_subscription(db, key, subscription_id) == "updated"
+        db.commit()
+    return refreshed
+
+
+def catch_ended(db: Session, now: datetime) -> int:
+    if not billing_service.configured() or rate_limit.count("ended-watch", "all", HOUR_SECONDS):
+        return 0
+    since = int((now - EVENT_LOOKBACK).replace(tzinfo=timezone.utc).timestamp())
+    refreshed = 0
+    complete = True
+    try:
+        events = billing_service._list("events", type="customer.subscription.deleted", **{"created[gte]": str(since)})
+    except HTTPException:
+        logger.error("Lecture des abonnements terminés impossible : à reprendre.")
+        return 0
+    for subscription_id in dict.fromkeys(billing_service._identifier((event.get("data") or {}).get("object")) for event in events):
+        try:
+            refreshed += _refresh_ended(db, subscription_id) if subscription_id else 0
+        except Exception as exc:
+            db.rollback()
+            complete = False
+            logger.error("Fin d'abonnement non rattrapée : %s", type(exc).__name__)
+            if _stripe_down(exc):
+                break
+    if complete:
+        rate_limit.record("ended-watch", "all", HOUR_SECONDS)
+    return refreshed
 
 
 def _still_active(refund: dict) -> tuple[dict, dict] | None:
