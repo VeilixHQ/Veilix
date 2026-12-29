@@ -1094,14 +1094,14 @@ def send_key_rotated(to_email: str, rotated_at: datetime) -> None:
 ALIASES_MOVED_SUBJECT = "Vos alias Veilix changent de boîte / Your Veilix aliases moved to another inbox"
 
 
-def send_aliases_moved(to_email: str, moved_at: datetime, source: str, target: str, count: int, undo_url: str | None = None, catch_all: bool = False, settled: bool = False) -> None:
+def send_aliases_moved(to_email: str, moved_at: datetime, source: str, target: str, count: int, undo_url: str | None = None, catch_all: bool = False, settled: bool = False, home: str | None = None) -> None:
     french = f"{count} alias de votre compte Veilix ont été déplacés" if count > 1 else "Un alias de votre compte Veilix a été déplacé"
     english = f"{count} aliases of your Veilix account were moved" if count > 1 else "One alias of your Veilix account was moved"
     if catch_all:
         french = "La réception de toutes les adresses d'un de vos domaines Veilix a été déplacée"
         english = "The catch-all of one of your Veilix domains was moved"
-    undo_fr = f"Pour annuler et tout remettre dans la boîte {source}, ouvrez ce lien, valable 7 jours :\n{undo_url}\n\n" if undo_url else ""
-    undo_en = f"To undo this and move everything back to the inbox {source}, open this link, valid for 7 days:\n{undo_url}\n\n" if undo_url else ""
+    undo_fr = f"Pour annuler et tout remettre dans la boîte {home or source}, ouvrez ce lien, valable 7 jours :\n{undo_url}\n\n" if undo_url else ""
+    undo_en = f"To undo this and move everything back to the inbox {home or source}, open this link, valid for 7 days:\n{undo_url}\n\n" if undo_url else ""
     if settled and not undo_url:
         undo_fr = "Un déplacement a déjà été annulé depuis cette boîte et la clé du compte a été renouvelée : cet avis ne contient donc plus de lien d'annulation. Si ce déplacement ne vient pas de vous, écrivez tout de suite à support@veilix.fr depuis cette adresse.\n\n"
         undo_en = "A move was already undone from this inbox and the account key was renewed: this notice therefore no longer contains an undo link. If you did not make this move, write to support@veilix.fr from this address right away.\n\n"

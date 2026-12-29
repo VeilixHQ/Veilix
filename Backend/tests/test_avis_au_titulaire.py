@@ -393,3 +393,90 @@ def test_une_boite_qui_recoit_encore_un_catch_all_ne_se_retire_pas(client, compt
     assert client.get("/domains", headers=entetes(cle)).json()[0]["catch_all_destination"] == ANCIENNE
     assert regler(ANCIENNE, False).status_code == 200 and regler(NOUVELLE).status_code == 200
     assert retirer().status_code == 200 and ANCIENNE not in _boites(client, cle)
+
+
+def _avis_pour(emails, adresse):
+    return [e for e in _avis(emails) if e["to"] == adresse]
+
+
+@pytest.mark.parametrize("contact", [False, True], ids=["sans contact", "contact"])
+def test_un_detour_par_une_boite_du_titulaire_laisse_un_lien(client, compte, emails, db, contact):
+    cle = compte["cle"]
+    if not contact:
+        db.query(Key).update({Key.contact_email: None, Key.contact_email_hmac: None})
+        db.commit()
+    _ajouter(client, cle, emails, VOLEUR)
+    assert _deplacer_tout(client, cle, ANCIENNE, NOUVELLE).status_code == 200
+    emails.clear()
+    assert _deplacer_tout(client, cle, NOUVELLE, VOLEUR).status_code == 200
+    assert _lien_de(emails, NOUVELLE) is None and _lien_de(emails, VOLEUR) is None
+    [avis] = _avis_pour(emails, ANCIENNE)
+    assert "de la boîte n•••@example.com vers la boîte v•••@example.org" in avis["text"]
+    assert "tout remettre dans la boîte a•••@example.com" in avis["text"]
+    assert _annuler(client, _lien(avis))["count"] == 3
+    assert _destinations(client, cle) == [ANCIENNE] * 3
+
+
+def test_un_aller_retour_avant_le_vol_laisse_un_lien(client, sans_contact, emails):
+    cle = sans_contact
+    _ajouter(client, cle, emails, VOLEUR)
+    for _ in range(2):
+        assert client.post("/alias", headers=entetes(cle), json={"destination_email": NOUVELLE}).status_code == 200
+    assert _deplacer_tout(client, cle, NOUVELLE, ANCIENNE).status_code == 200
+    assert _deplacer_tout(client, cle, ANCIENNE, NOUVELLE).status_code == 200
+    emails.clear()
+    assert _deplacer_tout(client, cle, NOUVELLE, VOLEUR).status_code == 200
+    assert _lien_de(emails, NOUVELLE) is None
+    assert _annuler(client, _lien_de(emails, ANCIENNE))["count"] == 5
+    assert _destinations(client, cle) == [ANCIENNE] * 5
+
+
+def test_un_detour_par_deux_boites_remonte_a_la_premiere(client, sans_contact, emails):
+    cle = sans_contact
+    for adresse in ("etape@example.net", VOLEUR):
+        _ajouter(client, cle, emails, adresse)
+    assert _deplacer_tout(client, cle, ANCIENNE, NOUVELLE).status_code == 200
+    assert _deplacer_tout(client, cle, NOUVELLE, "etape@example.net").status_code == 200
+    emails.clear()
+    assert _deplacer_tout(client, cle, "etape@example.net", VOLEUR).status_code == 200
+    assert _boites_prevenues(emails) == sorted([ANCIENNE, "etape@example.net", VOLEUR])
+    assert _lien_de(emails, "etape@example.net") is None
+    assert _annuler(client, _lien_de(emails, ANCIENNE))["count"] == 3
+    assert _destinations(client, cle) == [ANCIENNE] * 3
+
+
+def test_une_boite_qui_ne_peut_plus_annuler_n_est_pas_prevenue_des_suites(client, compte, emails):
+    cle = compte["cle"]
+    _ajouter(client, cle, emails, VOLEUR)
+    assert _deplacer_tout(client, cle, ANCIENNE, NOUVELLE).status_code == 200
+    assert _annuler(client, _lien_de(emails, ANCIENNE))["count"] == 3
+    assert _deplacer_tout(client, cle, ANCIENNE, NOUVELLE).status_code == 200
+    emails.clear()
+    assert _deplacer_tout(client, cle, NOUVELLE, VOLEUR).status_code == 200
+    assert _avis_pour(emails, ANCIENNE) == [] and _lien(_contact(emails)[0])
+
+
+def test_un_retour_vers_la_boite_d_origine_ne_donne_qu_un_avis(client, compte, emails):
+    cle = compte["cle"]
+    assert _deplacer_tout(client, cle, ANCIENNE, NOUVELLE).status_code == 200
+    emails.clear()
+    assert _deplacer_tout(client, cle, NOUVELLE, ANCIENNE).status_code == 200
+    assert len(_avis_pour(emails, ANCIENNE)) == 1 and _lien_de(emails, ANCIENNE) is None
+
+
+def test_une_boite_confirmee_de_nouveau_ne_donne_pas_de_lien_a_une_boite_plus_recente(client, vol, emails, db):
+    from datetime import datetime, timezone
+
+    from app.core.encryption import hash_email
+
+    db.query(AliasMove).update({AliasMove.expires_at: AliasMove.created_at})
+    db.commit()
+    emails.clear()
+    assert _deplacer_tout(client, vol, VOLEUR, NOUVELLE).status_code == 200
+    assert _lien_de(emails, VOLEUR) is None
+    db.query(DestinationVerification).filter(DestinationVerification.email_hmac == hash_email(NOUVELLE)).update({DestinationVerification.verified_at: datetime.now(timezone.utc).replace(tzinfo=None)})
+    db.commit()
+    emails.clear()
+    assert _deplacer_tout(client, vol, NOUVELLE, ANCIENNE).status_code == 200
+    assert _avis_pour(emails, VOLEUR) == []
+    assert _destinations(client, vol) == [ANCIENNE] * 3

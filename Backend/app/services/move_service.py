@@ -103,19 +103,40 @@ def _items(db: Session, move: AliasMove) -> tuple[list[int], list[int]]:
     return [item.alias_id for item in items if item.alias_id is not None], [item.domain_id for item in items if item.domain_id is not None]
 
 
-def _source_items(db: Session, move: AliasMove) -> tuple[list[int], list[int]]:
+def _givers(db: Session, move: AliasMove):
     older = AliasMove.source_verified_at.is_(None)
     if move.source_verified_at is not None:
         older = or_(older, AliasMove.source_verified_at < move.source_verified_at)
-    received = (
-        db.query(AliasMoveItem.alias_id, AliasMoveItem.domain_id)
-        .join(AliasMove, AliasMove.id == AliasMoveItem.move_id)
-        .filter(AliasMove.key_id == move.key_id, AliasMove.id != move.id, AliasMove.target_hmac == move.source_hmac, AliasMove.undone_at.is_(None), AliasMove.expires_at > _now(), older)
-        .all()
-    )
+    return db.query(AliasMove).filter(AliasMove.key_id == move.key_id, AliasMove.id != move.id, AliasMove.target_hmac == move.source_hmac, AliasMove.undone_at.is_(None), AliasMove.expires_at > _now(), older)
+
+
+def _source_items(db: Session, move: AliasMove) -> tuple[list[int], list[int]]:
+    received = db.query(AliasMoveItem.alias_id, AliasMoveItem.domain_id).filter(AliasMoveItem.move_id.in_(_givers(db, move).with_entities(AliasMove.id))).all()
     aliases, domains = {row[0] for row in received}, {row[1] for row in received}
     alias_ids, domain_ids = _items(db, move)
     return [number for number in alias_ids if number not in aliases], [number for number in domain_ids if number not in domains]
+
+
+def _pairs(items: tuple[list[int], list[int]]) -> set[tuple[str, int]]:
+    return {("alias", number) for number in items[0]} | {("domain", number) for number in items[1]}
+
+
+def earlier_holders(db: Session, move: AliasMove, arbiter) -> list[AliasMove]:
+    wanted = _pairs(_items(db, move))
+    found, seen, waiting = [], {move.id}, [move]
+    while waiting:
+        for giver in _givers(db, waiting.pop()).order_by(AliasMove.id.desc()).all():
+            if giver.id in seen:
+                continue
+            seen.add(giver.id)
+            shared = wanted & _pairs(_items(db, giver))
+            own = shared & _pairs(_source_items(db, giver))
+            since = _verified_at(db, giver.key_id, giver.target_hmac)
+            if own and since is not None and since < giver.created_at and source_may_undo(db, giver, arbiter(giver)):
+                found.append(giver)
+            if shared - own:
+                waiting.append(giver)
+    return found
 
 
 def _sign(payload: str, holder: str) -> str:
