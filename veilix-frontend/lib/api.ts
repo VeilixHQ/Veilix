@@ -21,6 +21,7 @@ async function authHeaders(): Promise<Record<string, string>> {
 const REQUEST_TIMEOUT_MS = 20_000
 
 const WITHDRAWAL_TIMEOUT_MS = 90_000
+const ACCOUNT_DELETION_TIMEOUT_MS = 90_000
 const PLAN_CHANGE_TIMEOUT_MS = 60000
 
 export function requestSignal(signal?: AbortSignal | null, timeoutMs = REQUEST_TIMEOUT_MS): AbortSignal | undefined {
@@ -30,8 +31,14 @@ export function requestSignal(signal?: AbortSignal | null, timeoutMs = REQUEST_T
   return typeof AbortSignal.any === 'function' ? AbortSignal.any([signal, timeout]) : signal
 }
 
-async function fetchWithAuth(url: string, options: RequestInit = {}, timeoutMs?: number) {
-  const headers = await authHeaders()
+export class RevokedKeyError extends Error {
+  constructor() {
+    super('Clé invalide ou révoquée')
+  }
+}
+
+async function fetchWithAuth(url: string, options: RequestInit = {}, timeoutMs?: number, keyId?: string) {
+  const headers = keyId ? { 'X-Veilix-Key-Id': keyId } : await authHeaders()
   if (!headers['X-Veilix-Key-Id']) {
     throw new Error('Aucune identité locale')
   }
@@ -46,7 +53,7 @@ async function fetchWithAuth(url: string, options: RequestInit = {}, timeoutMs?:
     },
   })
   if (res.status === 401) {
-    throw new Error('Clé invalide ou révoquée')
+    throw new RevokedKeyError()
   }
   return res
 }
@@ -331,8 +338,8 @@ export async function sendBetaFeedback(feedback: BetaFeedback): Promise<BetaKeyS
   return res.json()
 }
 
-export async function deleteMyAccount(): Promise<void> {
-  const res = await fetchWithAuth('/key/me', { method: 'DELETE' })
+export async function deleteMyAccount(keyId: string): Promise<void> {
+  const res = await fetchWithAuth('/key/me', { method: 'DELETE' }, ACCOUNT_DELETION_TIMEOUT_MS, keyId)
   if (!res.ok) throw new ApiError(res.status, await errorDetail(res, 'Suppression impossible'))
 }
 
@@ -346,8 +353,8 @@ export type BillingPlan = 'pro' | 'pack'
 export type BillingInterval = 'monthly' | 'yearly'
 export type BillingStatus = { open: boolean; subscription_status: string | null; period_end: string | null; can_manage: boolean; publishable_key?: string | null }
 
-async function billingRequest<T>(path: string, method: 'GET' | 'POST', body?: unknown, options: RequestInit = {}, timeoutMs?: number): Promise<T> {
-  const res = await fetchWithAuth(`/billing${path}`, { ...options, method, body: body === undefined ? undefined : JSON.stringify(body) }, timeoutMs)
+async function billingRequest<T>(path: string, method: 'GET' | 'POST', body?: unknown, options: RequestInit = {}, timeoutMs?: number, keyId?: string): Promise<T> {
+  const res = await fetchWithAuth(`/billing${path}`, { ...options, method, body: body === undefined ? undefined : JSON.stringify(body) }, timeoutMs, keyId)
   if (!res.ok) throw new ApiError(res.status, await errorDetail(res, 'Paiement indisponible pour le moment'))
   return res.json()
 }
@@ -422,8 +429,8 @@ export const billing = {
   portal: (cancel = false) => billingRequest<{ url: string }>('/portal', 'POST', cancel ? { cancel } : undefined),
   changement: () => billingRequest<ChangementOffre>('/changement', 'GET'),
   changer: (target: 'pack' | 'pro-annuel', amount: number) => billingRequest<ResultatChangement>('/changement', 'POST', { target, amount }, {}, PLAN_CHANGE_TIMEOUT_MS),
-  retractation: () => billingRequest<EtatRetractation>('/retractation', 'GET', undefined, {}, WITHDRAWAL_TIMEOUT_MS),
-  seRetracter: (declaration: DeclarationRetractation) => billingRequest<ResultatRetractation>('/retractation', 'POST', declaration, {}, WITHDRAWAL_TIMEOUT_MS),
+  retractation: (keyId?: string) => billingRequest<EtatRetractation>('/retractation', 'GET', undefined, {}, WITHDRAWAL_TIMEOUT_MS, keyId),
+  seRetracter: (declaration: DeclarationRetractation, keyId?: string) => billingRequest<ResultatRetractation>('/retractation', 'POST', declaration, {}, WITHDRAWAL_TIMEOUT_MS, keyId),
   demanderRetractation,
 }
 

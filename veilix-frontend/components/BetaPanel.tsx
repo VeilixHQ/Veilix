@@ -1,17 +1,10 @@
 'use client'
-import { useEffect, useRef, useState } from 'react'
-import Link from 'next/link'
-import { useRouter } from 'next/navigation'
-import { Button, ButtonLink, DeleteButton, Dialog, Notice, Panel, Textarea } from '@/components/ui'
-import { ApiError, BetaFeedback, BetaKeyStatus, deleteMyAccount, getMyBetaStatus, sendBetaFeedback } from '@/lib/api'
+import { useEffect, useState } from 'react'
+import { Button, ButtonLink, Dialog, Notice, Textarea } from '@/components/ui'
+import { BetaFeedback, BetaKeyStatus, getMyBetaStatus, sendBetaFeedback } from '@/lib/api'
 import { TRUSTPILOT_REVIEW_URL, formatDate, isPast } from '@/lib/beta'
-import { clearCopiedSecret } from '@/lib/clipboard'
-import { forgetIdentity, getIdentity } from '@/lib/crypto'
-import { localizedHref } from '@/lib/i18n-routes'
 import { APP } from '@/lib/translations-app'
 import type { Lang } from '@/lib/translations'
-
-const RELOAD_DELAY_MS = 3000
 
 const FEATURES = ['creation', 'transfert', 'reponse', 'desactivation', 'suppression', 'tags', 'tableau_de_bord']
 
@@ -196,59 +189,5 @@ export function BetaPanel({ onFeedbackSent, onboarding = false, lang = 'fr' }: {
         />
       )}
     </>
-  )
-}
-
-export function DeleteAccount({ lang = 'fr' }: { lang?: Lang }) {
-  const text = APP[lang].beta
-  const router = useRouter()
-  const [confirming, setConfirming] = useState(false)
-  const [deleting, setDeleting] = useState(false)
-  const [error, setError] = useState('')
-  const shown = useRef<ReturnType<typeof getIdentity> | null>(null)
-  const reload = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-
-  useEffect(() => {
-    shown.current = getIdentity()
-    return () => clearTimeout(reload.current)
-  }, [])
-
-  async function remove() {
-    setDeleting(true)
-    setError('')
-    try {
-      const [opened, current] = await Promise.all([shown.current, getIdentity()])
-      if (!opened || opened.keyId !== current?.keyId) {
-        setError(text.accountChanged)
-        reload.current = setTimeout(() => { void clearCopiedSecret().finally(() => window.location.reload()) }, RELOAD_DELAY_MS)
-        return
-      }
-      await deleteMyAccount()
-      await forgetIdentity()
-      router.push('/')
-    } catch (err) {
-      setError(err instanceof ApiError && err.status === 502 ? text.deleteLater : err instanceof Error ? err.message : text.deleteFailed)
-      setDeleting(false)
-    }
-  }
-
-  return (
-    <Panel
-      tone="danger"
-      title={text.leaveTitle}
-      description={text.leaveText}
-    >
-      {confirming ? (
-        <div className="leave-confirm">
-          <p className="leave-confirm__note">{text.leaveSubscription} <Link href={localizedHref('/retractation', lang)} className="ui-link">{text.leaveWithdrawal}</Link></p>
-          <span className="leave-confirm__warning">{text.irreversible}</span>
-          <Button variant="ghost" size="sm" onClick={() => setConfirming(false)}>{APP[lang].common.cancel}</Button>
-          <DeleteButton size="sm" label={text.deleteForever} openWidth={210} open loading={deleting} onClick={remove} />
-        </div>
-      ) : (
-        <DeleteButton label={text.deleteAll} openWidth={lang === 'fr' ? 300 : 250} onClick={() => setConfirming(true)} />
-      )}
-      {error && <div className="leave-error"><Notice tone="err" role="alert">{error}</Notice></div>}
-    </Panel>
   )
 }

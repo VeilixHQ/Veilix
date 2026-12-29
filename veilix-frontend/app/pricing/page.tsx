@@ -1,4 +1,5 @@
 'use client'
+import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { ArrowRight, CalendarCheck, Check, CircleX, Lock, RotateCcw } from 'lucide-react'
 import { UndecidedForm } from '@/components/UndecidedForm'
@@ -167,6 +168,7 @@ export default function Pricing() {
                   {lang === 'fr'
                     ? "Votre clé est prête. Choisissez une offre et enregistrez votre moyen de paiement pour activer votre compte. Le montant à payer aujourd’hui s’affiche avant de valider."
                     : 'Your key is ready. Pick a plan and add your payment method to activate your account. The amount due today is shown before you confirm.'}
+                  {' '}{lang === 'fr' ? 'Vous ne voulez plus de ce compte\u00a0?' : 'No longer want this account?'} <Link href="/settings?onglet=donnees" className="ui-link">{lang === 'fr' ? 'Supprimer mon compte' : 'Delete my account'}</Link>
                 </Notice>
               )}
               {subscribed && (

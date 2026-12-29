@@ -67,6 +67,7 @@ test('supprimer son compte efface l’adresse saisie pour le paiement', async ({
   await page.goto('/settings?onglet=donnees')
   await remplir(page)
   await page.getByRole('button', { name: 'Supprimer mon compte et mes données' }).click()
+  await page.getByRole('radio', { name: 'Supprimer sans remboursement' }).check({ force: true })
   await page.getByRole('button', { name: 'Supprimer définitivement' }).click()
   await expect(page).toHaveURL(/\/$/)
   expect(await restes(page)).toEqual([])

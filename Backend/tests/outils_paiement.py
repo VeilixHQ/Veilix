@@ -2,6 +2,7 @@ import hashlib
 import hmac
 import json
 import re
+import threading
 import time
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -28,6 +29,7 @@ class FauxStripe:
     sessions: dict[str, dict] = field(default_factory=dict)
     factures: dict[str, dict] = field(default_factory=dict)
     remboursements: list[dict] = field(default_factory=list)
+    verrou_remboursement: threading.Lock = field(default_factory=threading.Lock)
     clients: int = 0
     cles_clients: list[str] = field(default_factory=list)
     clients_supprimes: set[str] = field(default_factory=set)
@@ -69,7 +71,9 @@ class FauxStripe:
             return httpx.Response(400, json={"error": {"code": "resource_missing"}})
         if chemin == "events":
             trouves = [e for e in self.evenements if e["type"] == filtres["type"] and e["created"] >= int(filtres.get("created[gte]", 0))]
-            return httpx.Response(200, json={"object": "list", "data": trouves, "has_more": False})
+            debut = next((rang for rang, e in enumerate(trouves, 1) if e["id"] == filtres.get("starting_after")), 0)
+            fin = debut + int(filtres["limit"])
+            return httpx.Response(200, json={"object": "list", "data": trouves[debut:fin], "has_more": fin < len(trouves)})
         if chemin == "customers/search":
             complet = filtres.get("expand[]") == "data.subscriptions"
             return self._recherche(filtres, "email", self.adresses, lambda client: self._fiche(client, complet))
@@ -170,8 +174,12 @@ class FauxStripe:
         if chemin == "refunds" and method == "POST":
             if dict(data or {}).get("payment_intent") in self.refus:
                 return httpx.Response(400, json={"error": {"code": self.motif_refus}})
-            remboursement = {"id": f"re_{len(self.remboursements) + 1}", "status": self.statut_remboursement, **dict(data or {}), "created": int(time.time()), "idempotence": (headers or {}).get("Idempotency-Key")}
-            self.remboursements.append(remboursement)
+            cle = (headers or {}).get("Idempotency-Key")
+            with self.verrou_remboursement:
+                remboursement = next((r for r in self.remboursements if cle and r.get("idempotence") == cle), None)
+                if remboursement is None:
+                    remboursement = {"id": f"re_{len(self.remboursements) + 1}", "status": self.statut_remboursement, **dict(data or {}), "created": int(time.time()), "idempotence": cle}
+                    self.remboursements.append(remboursement)
             return httpx.Response(200, json=remboursement)
         if chemin == "subscriptions/search":
             nom, valeur, exclu = re.fullmatch(r'metadata\["([^"]+)"\]:"([^"]+)"(?: AND -status:"([a-z]+)")?', filtres["query"]).groups()

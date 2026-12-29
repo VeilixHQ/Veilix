@@ -20,6 +20,8 @@
 .settings-nav button:active { background: var(--veil-2); color: var(--ink); }
 .settings-nav button[aria-selected='true'] { background: var(--veil-2); color: var(--ink); }
 .settings-nav button[data-tone='danger'] { color: var(--err); }
+.settings-nav button:disabled { color: var(--ink-3); cursor: default; }
+.settings-nav button:disabled:not([aria-selected='true']) { background: transparent; }
 .settings-body { display: flex; flex-direction: column; gap: var(--s-5); min-width: 0; }
 @media (max-width: 860px) {
   .settings-layout { grid-template-columns: minmax(0, 1fr); gap: var(--s-4); }

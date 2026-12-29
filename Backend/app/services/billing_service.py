@@ -54,7 +54,7 @@ PAGE_SIZE = 100
 SEARCH_PAGES = 10
 TIMESTAMP_LENGTH = 12
 REMIND_UNTIL = timedelta(days=32)
-RECENT_WITHDRAWAL_SECONDS = 3600
+RECENT_WITHDRAWAL_SECONDS = 24 * 3600
 CONTRACT_NOTICE = "contract"
 CANCELLATION_NOTICE = "cancellation"
 RENEWAL_NOTICE = "renewal"
@@ -305,7 +305,6 @@ class Turn:
 _TURNS: dict[int, Turn] = {}
 _TURNS_GUARD = threading.Lock()
 WITHDRAWAL_TURN = threading.Lock()
-_RECENT_WITHDRAWALS: dict[str, tuple[float, str]] = {}
 
 
 def forget_prepared(key_id: int) -> None:
@@ -462,6 +461,21 @@ def portal_url(key: Key, cancel: bool = False) -> str:
 def _list(path: str, missing_ok: bool = False, **filters: str) -> list[dict]:
     listing = _request("GET", f"{path}?{urlencode({**filters, 'limit': str(PAGE_SIZE)})}", missing_ok=missing_ok) or {}
     return _items(listing)
+
+
+def _list_pages(path: str, **filters: str) -> list[dict]:
+    found: list[dict] = []
+    page: dict[str, str] = {}
+    for _ in range(SEARCH_PAGES):
+        listing = _request("GET", f"{path}?{urlencode({**filters, **page, 'limit': str(PAGE_SIZE)})}") or {}
+        items = _items(listing)
+        found += items
+        if not listing.get("has_more") or not items:
+            break
+        page = {"starting_after": items[-1]["id"]}
+    else:
+        logger.error("Liste Stripe interrompue après %d pages.", SEARCH_PAGES)
+    return found
 
 
 def _items(listing: dict) -> list[dict]:
@@ -686,8 +700,7 @@ def _marked(name: str, value: str, condition: str = "") -> list[dict]:
 
 
 def _box_used(box: str, subscription_id: str) -> bool:
-    moment, recent = _RECENT_WITHDRAWALS.get(box, (0.0, subscription_id))
-    if recent != subscription_id and time.monotonic() - moment < RECENT_WITHDRAWAL_SECONDS:
+    if _recent_withdrawals(box) > _recent_withdrawals(f"{box}:{subscription_id}"):
         return True
     return any(item["id"] != subscription_id for item in _marked(MAILBOX_MARK, box))
 
@@ -707,32 +720,32 @@ def withdrawn_before(customer: str | None, subscription_id: str) -> bool:
     return any(item["id"] != subscription_id and (item.get("metadata") or {}).get(WITHDRAWAL_MARK) for item in listed)
 
 
-def mark_withdrawn(subscription_id: str, customer: str | None, value: str = "1") -> None:
+def mark_withdrawn(subscription_id: str, customer: str | None, value: str = "1") -> bool:
     try:
         address = customer_email(customer)
     except HTTPException:
         logger.error("Rétractation notée sans l'adresse du client.")
         address = ""
     box = _mailbox_mark(address) if address else None
+    first = _note_withdrawal(box, subscription_id) if box else True
     _request("POST", f"subscriptions/{subscription_id}", {f"metadata[{WITHDRAWAL_MARK}]": value, **({f"metadata[{MAILBOX_MARK}]": box} if box else {})})
-    if box:
-        _remember_withdrawal(box, subscription_id)
+    return first
 
 
-def _remember_withdrawal(box: str, subscription_id: str) -> None:
-    moment = time.monotonic()
-    for known, (noted, _) in list(_RECENT_WITHDRAWALS.items()):
-        if moment - noted >= RECENT_WITHDRAWAL_SECONDS:
-            _RECENT_WITHDRAWALS.pop(known, None)
-    _RECENT_WITHDRAWALS[box] = (moment, subscription_id)
+def _recent_withdrawals(identifier: str) -> int:
+    return rate_limit.count("withdrawn-mailbox", identifier, RECENT_WITHDRAWAL_SECONDS)
+
+
+def _note_withdrawal(box: str, subscription_id: str) -> bool:
+    total, own = (rate_limit.record("withdrawn-mailbox", identifier, RECENT_WITHDRAWAL_SECONDS) for identifier in (box, f"{box}:{subscription_id}"))
+    return total <= own
 
 
 def claim_withdrawal(customer: str | None, subscription_id: str) -> bool:
     with _held(WITHDRAWAL_TURN):
         if withdrawn_before(customer, subscription_id):
             return False
-        mark_withdrawn(subscription_id, customer)
-        return True
+        return mark_withdrawn(subscription_id, customer)
 
 
 def cancel_subscription(key: Key) -> None:

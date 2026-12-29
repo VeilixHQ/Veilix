@@ -33,7 +33,8 @@ import { MailboxesPanel } from '@/components/settings/MailboxesPanel'
 import { Container, CopyButton, Spinner } from '@/components/ui'
 import { useConfirm } from '@/components/app/Confirm'
 import '@/components/app/app.css'
-import { DeleteAccount } from '@/components/BetaPanel'
+import { AccountLeft, DeleteAccount } from '@/components/settings/DeleteAccount'
+import { useLeaveAccount } from '@/hooks/useLeaveAccount'
 import { usePageRestored } from '@/hooks/usePageRestored'
 import { parseServerDate } from '@/lib/dates'
 
@@ -79,12 +80,14 @@ export default function SettingsPage() {
   const initialTab = useSyncExternalStore(subscribeNothing, readTab, () => 'boites' as TabType)
   const [chosenTab, setChosenTab] = useState<TabType | null>(null)
   const activeTab = chosenTab ?? initialTab
-  const followAddress = useCallback(() => setChosenTab(readTab()), [])
+  const tabsHeld = useRef(false)
+  const followAddress = useCallback(() => { if (!tabsHeld.current) setChosenTab(readTab()) }, [])
   const pageLifetime = useRef(new AbortController())
   const [keyId, setKeyId] = useState<string | null>(null)
   const [account, setAccount] = useState<Account | null>(null)
   const [billingStatus, setBillingStatus] = useState<BillingStatus | null>(null)
   const [unpaid, setUnpaid] = useState(false)
+  const [dataOnly, setDataOnly] = useState(false)
   const [changement, setChangement] = useState<ChangementOffre | null>(null)
   const [openingPortal, setOpeningPortal] = useState<'manage' | 'cancel' | null>(null)
   usePageRestored(() => setOpeningPortal(null))
@@ -93,6 +96,14 @@ export default function SettingsPage() {
   const [showKey, setShowKey] = useState(false)
   const [confirm, confirmation] = useConfirm(lang)
   const [recoveryVersion, setRecoveryVersion] = useState(0)
+  const leave = useLeaveAccount(lang, keyId)
+  const leaving = leave.working || leave.receipt !== null
+  const holdTabs = leave.working || (leave.receipt !== null && (dataOnly || unpaid))
+  const leavingNow = useRef(false)
+  useEffect(() => {
+    leavingNow.current = leaving
+    tabsHeld.current = holdTabs
+  }, [leaving, holdTabs])
   const { showWarning, countdown, stayConnected, sessionExpired, endReason } = useInactivityTimeout({
     shared: device === 'shared',
     onExpire: () => {
@@ -117,6 +128,7 @@ export default function SettingsPage() {
         const status = await statusRequest.catch(() => null)
         if (!alive) return
         if (status?.can_manage && UNPAID_STATUSES.includes(status.subscription_status ?? '')) setUnpaid(true)
+        else if (readTab() === 'donnees') setDataOnly(true)
         else router.push('/pricing?paiement=requis')
       }
       const loadAccount = (attempt: number) => getAccount().then(setAccount).catch(error => {
@@ -156,9 +168,10 @@ export default function SettingsPage() {
       if (!alive || !current || current.keyId === keyId) return
       setShowKey(false)
       setKeyId(null)
+      const stay = leavingNow.current
       const signal = pageLifetime.current.signal
       await clearCopiedSecretBeforeReload(signal)
-      if (!signal.aborted) window.location.reload()
+      if (!stay && !signal.aborted) window.location.reload()
     })
     return () => {
       alive = false
@@ -230,8 +243,24 @@ export default function SettingsPage() {
   }
 
   useEffect(() => {
-    if (unpaid && activeTab !== 'abonnement') router.push('/pricing?paiement=requis')
-  }, [unpaid, activeTab, router])
+    if (activeTab === 'donnees' || (unpaid && activeTab === 'abonnement')) return
+    if (unpaid || dataOnly) router.push('/pricing?paiement=requis')
+  }, [unpaid, dataOnly, activeTab, router])
+
+  const signedOut = sessionExpired || !keyId
+  const stopped = leave.receipt !== null || (leave.failed && !sessionExpired)
+  const left = endReason !== 'idle' && (leave.step === 'deleted' || (signedOut && stopped && !leave.working))
+  if (left) {
+    return (
+      <div className="app-shell app-shell--flex">
+        <SiteNav t={t} lang={lang} setLang={setLang} />
+        <main id="contenu" className="app-main">
+          <Container size="narrow"><AccountLeft leave={leave} lang={lang} /></Container>
+        </main>
+        <SiteFooter t={t} compact />
+      </div>
+    )
+  }
 
   if (sessionExpired) {
     return <div className="app-shell set-loading"><SessionExpiredModal reason={endReason} lang={lang} /></div>
@@ -272,6 +301,7 @@ export default function SettingsPage() {
               aria-selected={activeTab === tab}
               aria-controls={`panel-${tab}`}
               tabIndex={activeTab === tab ? 0 : -1}
+              disabled={holdTabs}
               onClick={() => selectTab(tab)}
               onKeyDown={e => {
                 const index = TABS.indexOf(tab)
@@ -383,7 +413,7 @@ export default function SettingsPage() {
                 <P>{text.exportText}</P>
                 <Button variant="secondary" size="sm" action="download" loading={exporting} pendingLabel={text.preparing} onClick={handleExport}>{text.exportButton}</Button>
               </section>
-              <DeleteAccount lang={lang} />
+              <DeleteAccount leave={leave} lang={lang} />
               <p className="set-desc set-desc--flush">
                 {text.transparencyBefore}<Link href={localizedHref('/transparence', lang)} className="ui-link">{text.transparencyLink}</Link>.
               </p>

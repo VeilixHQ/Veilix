@@ -3,74 +3,16 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { ContentShell } from '@/components/content/ContentShell'
 import { Button, ButtonLink, Input, Notice, Select } from '@/components/ui'
 import { useLang } from '@/hooks/useLang'
-import { ApiError, billing, checkAuth, type EtatRetractation, type ResultatRetractation } from '@/lib/api'
-import { RETRACTATION, type OffreId, type TextesRetractation } from '@/lib/retractation'
-import '@/components/retractation/retractation.css'
+import { AccuseRecu, Faits, erreurDe, issueDe, jour, montant, type Accuse, type ErreurRetractation } from '@/components/retractation/AccuseRecu'
+import { ApiError, billing, checkAuth, type EtatRetractation } from '@/lib/api'
+import { RETRACTATION, type OffreId } from '@/lib/retractation'
 
 type Vue = 'chargement' | 'contrat' | 'expire' | 'termine' | 'recue' | 'aucun' | 'indisponible' | 'sans-cle'
-type Erreur = keyof TextesRetractation['errors']
 type Refus = NonNullable<EtatRetractation['reason']>
-type Accuse = { resultat: ResultatRetractation; nom: string; email: string; offre: OffreId | null; souscrit: string | null }
 
 const VUES: Record<Refus, Vue> = { none: 'aucun', ended: 'termine', expired: 'expire', received: 'recue' }
 const SANS_FORMULAIRE: Vue[] = ['expire', 'termine', 'recue']
 const OFFRES: OffreId[] = ['pro-mensuel', 'pro-annuel', 'pack']
-
-function jour(iso: string, t: TextesRetractation) {
-  return new Date(`${iso}T12:00:00Z`).toLocaleDateString(t.locale, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
-}
-
-function moment(iso: string, t: TextesRetractation) {
-  return `${new Date(iso).toLocaleString(t.locale, { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' })} (${t.parisTime})`
-}
-
-function montant(centimes: number, devise: string, t: TextesRetractation) {
-  return new Intl.NumberFormat(t.locale, { style: 'currency', currency: devise }).format(centimes / 100)
-}
-
-function erreurDe(cause: unknown): Erreur {
-  if (!(cause instanceof ApiError)) return 'unknown'
-  const statut = cause.status
-  if (statut === 409) return 'expired'
-  if (statut === 422) return 'invalid'
-  if (statut === 429) return 'limited'
-  return 'failed'
-}
-
-function lignesDe(accuse: Accuse, t: TextesRetractation): [string, string][] {
-  const offre = accuse.offre ? t.offers[accuse.offre] : t.unknownOffer
-  return [
-    [t.name, accuse.nom],
-    [t.contract, accuse.souscrit ? `${offre}, ${t.subscribedOn.toLowerCase()} ${jour(accuse.souscrit, t)}` : offre],
-    [t.sentOn, moment(accuse.resultat.submitted_at, t)],
-    [t.email, accuse.email],
-  ]
-}
-
-function issueDe({ resultat }: Accuse, t: TextesRetractation) {
-  if (resultat.status === 'received') return t.received
-  return resultat.refunded > 0 ? t.doneRefund(montant(resultat.refunded, resultat.currency, t)) : t.doneNoRefund
-}
-
-function telecharger(accuse: Accuse, t: TextesRetractation) {
-  const contenu = [`Veilix, ${t.receiptTitle}`, '', t.statement, '', ...lignesDe(accuse, t).map(([nom, valeur]) => `${nom}${t.colon}${valeur}`), '', issueDe(accuse, t), ''].join('\n')
-  const url = URL.createObjectURL(new Blob([contenu], { type: 'text/plain;charset=utf-8' }))
-  const lien = document.createElement('a')
-  lien.href = url
-  lien.download = `${t.fileName}-${accuse.resultat.submitted_at.slice(0, 10)}.txt`
-  document.body.append(lien)
-  lien.click()
-  lien.remove()
-  URL.revokeObjectURL(url)
-}
-
-function Faits({ lignes }: { lignes: [string, string][] }) {
-  return (
-    <dl className="retract__facts">
-      {lignes.map(([nom, valeur]) => <div key={nom}><dt>{nom}</dt><dd>{valeur}</dd></div>)}
-    </dl>
-  )
-}
 
 export default function Retractation() {
   const [lang, setLang] = useLang()
@@ -78,7 +20,7 @@ export default function Retractation() {
   const [vue, setVue] = useState<Vue>('chargement')
   const [etat, setEtat] = useState<EtatRetractation | null>(null)
   const [accuse, setAccuse] = useState<Accuse | null>(null)
-  const [erreur, setErreur] = useState<Erreur | null>(null)
+  const [erreur, setErreur] = useState<ErreurRetractation | null>(null)
   const [envoi, setEnvoi] = useState(false)
   const nom = useRef<HTMLInputElement>(null)
   const email = useRef<HTMLInputElement>(null)
@@ -152,13 +94,7 @@ export default function Retractation() {
           <Notice tone="ok" role="status" title={accuse.resultat.status === 'done' ? t.doneTitle : t.receivedTitle}>
             <p>{issueDe(accuse, t)}</p>
           </Notice>
-          {!accuse.resultat.receipt_sent && <Notice tone="warn">{t.receiptFailed}</Notice>}
-          <section className="doc-card">
-            <h2 className="doc-card__title">{t.receiptTitle}</h2>
-            <Faits lignes={lignesDe(accuse, t)} />
-            {accuse.resultat.receipt_sent && <p className="retract__privacy">{t.receiptSent(accuse.email)}</p>}
-            <Button variant="secondary" action="download" onClick={() => telecharger(accuse, t)}>{t.download}</Button>
-          </section>
+          <AccuseRecu accuse={accuse} t={t} />
         </div>
       ) : vue !== 'chargement' && (
         <div className="retract">

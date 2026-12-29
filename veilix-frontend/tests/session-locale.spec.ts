@@ -991,6 +991,7 @@ test('un onglet dont le mode partagé est périmé n’efface pas la clé enregi
 
 for (const lang of ['fr', 'en']) {
   test(`supprimer son compte n’envoie rien si la clé a changé depuis l’ouverture (${lang})`, async ({ page, api }) => {
+    await page.route(url => url.pathname === '/billing/retractation', route => route.fulfill({ json: { eligible: false, reason: 'none' }, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } }))
     await signIn(page)
     await page.evaluate(value => window.localStorage.setItem('veilix_lang', value), lang)
     await page.goto('/settings?onglet=donnees')
@@ -1010,6 +1011,7 @@ for (const lang of ['fr', 'en']) {
 }
 
 test('supprimer son compte reste possible quand la clé n’a pas changé', async ({ page, api }) => {
+  await page.route(url => url.pathname === '/billing/retractation', route => route.fulfill({ json: { eligible: false, reason: 'none' }, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } }))
   await signIn(page)
   await page.goto('/settings?onglet=donnees')
   await page.getByRole('button', { name: /^Supprimer/ }).click()
