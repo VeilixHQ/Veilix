@@ -163,12 +163,13 @@ export default function SettingsPage() {
     if (!keyId) return
     let alive = true
     const stopListening = onIdentityChange(async () => {
+      const leavingOnArrival = leavingNow.current
       while (alive && sessionHeld()) await new Promise(resolve => setTimeout(resolve, HELD_RECHECK_MS))
       const current = await getIdentity()
       if (!alive || !current || current.keyId === keyId) return
       setShowKey(false)
       setKeyId(null)
-      const stay = leavingNow.current
+      const stay = leavingOnArrival || leavingNow.current
       const signal = pageLifetime.current.signal
       await clearCopiedSecretBeforeReload(signal)
       if (!stay && !signal.aborted) window.location.reload()

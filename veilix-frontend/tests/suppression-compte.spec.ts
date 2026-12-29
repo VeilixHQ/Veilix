@@ -489,6 +489,33 @@ test('un compte déjà supprimé dans un autre onglet n’est pas présenté com
   expect(envois(api)).toEqual([])
 })
 
+test('l’explication reste à l’écran si la réponse arrive avant la lecture de la nouvelle clé', async ({ page, api }) => {
+  void api
+  await repondre(page, 'DELETE', '/key/me', 401, { detail: 'Unauthorized' })
+  const liberer = await retenir(page, 'DELETE', '/key/me')
+  await ouvrir(page)
+  await page.getByRole('radio', { name: 'Supprimer sans remboursement' }).check({ force: true })
+  const envoi = page.waitForRequest(requete => requete.method() === 'DELETE')
+  await page.getByRole('button', { name: 'Supprimer définitivement' }).click()
+  await envoi
+  await page.evaluate(() => {
+    const lire = IDBObjectStore.prototype.get
+    IDBObjectStore.prototype.get = function (cle) {
+      const demande = lire.call(this, cle)
+      let rappel: ((evenement: Event) => void) | null = null
+      demande.addEventListener('success', evenement => setTimeout(() => rappel?.call(demande, evenement), 1500))
+      Object.defineProperty(demande, 'onsuccess', { set: valeur => { rappel = valeur }, get: () => rappel })
+      return demande
+    }
+  })
+  await changerDeCle(page)
+  liberer()
+  const titre = page.getByRole('heading', { level: 1, name: CLE_SANS_COMPTE })
+  await expect(titre).toBeVisible()
+  await page.waitForTimeout(3000)
+  await expect(titre).toBeVisible()
+})
+
 test('une rétractation envoyée avec une clé qui n’ouvre plus de compte est expliquée', async ({ page, api }) => {
   await repondre(page, 'POST', RETRACTATION, 401, { detail: 'Unauthorized' })
   await ouvrir(page)
