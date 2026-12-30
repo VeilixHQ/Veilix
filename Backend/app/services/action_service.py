@@ -24,6 +24,7 @@ RAW_TEXT_OPENING = re.compile(rf"<({'|'.join(RAW_TEXT_ELEMENTS)})(?![a-z0-9])", 
 OPEN_STATE_CLOSER = "<!--'\"]]>-->"
 BODY_CLOSING = re.compile(r"</body(?![a-z0-9])", re.I | re.A)
 DOCUMENT_END = re.compile(r"</body[ \t\r\n]{0,64}>[ \t\r\n]*(?:</html[ \t\r\n]{0,64}>[ \t\r\n]*)?", re.I | re.A)
+LINK_BREAK = re.compile(r"<wbr[ \t\r\n]{0,8}/?>|&(?:shy|ZeroWidthSpace|#173|#8203|#xad|#x200b);|[\u00ad\u200b]", re.I)
 ACTION_DOTS = ("·", "&middot;", "&#183;", "&#xb7;")
 ACTION_HTML_FILLERS = (" ", "\t", "\r", "\n", "&nbsp;", "&#160;", *ACTION_DOTS)
 ACTION_TEXT_FILLERS = (" ", "\t", "\r", "\n", ">", "·")
@@ -129,6 +130,9 @@ def _without_actions(value: str) -> str:
 def strip_links(value: str | None) -> str | None:
     if not value:
         return value
+    joined = LINK_BREAK.sub("", value)
+    if joined != value and TOKEN_PATTERN.search(joined):
+        value = joined
     pattern = re.escape(config.FRONTEND_URL) + r"/action#t=[A-Za-z0-9._-]+"
     return TOKEN_PATTERN.sub("", re.sub(pattern, config.FRONTEND_URL, _without_actions(value)))
 

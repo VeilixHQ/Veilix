@@ -3,6 +3,7 @@ import time
 import pytest
 
 from app.core import config
+from app.services import action_service
 from app.services.action_service import strip_links
 from tests.outils_stalwart import ADRESSE_REELLE, RESULTATS_OK, livraison, livrer, message_brut
 from tests.test_stalwart import ACCEPTE, alias, client_stalwart, smtp, stalwart, transferer
@@ -80,3 +81,24 @@ def test_reponse_reelle_sans_boutons_avec_mention(client_stalwart, stalwart, ali
     assert f"Reçu par Veilix via {alias['alias_email']}" in texte
     assert "Bloquer cet expéditeur" not in texte and "Désactiver cet alias" not in texte
     assert "/action#t=" not in texte
+
+
+COUPURES = ["<wbr>", "<wbr/>", "<WBR />", "\u200b", "&#8203;", "&shy;", "\u00ad"]
+
+
+@pytest.mark.parametrize("coupure", COUPURES)
+@pytest.mark.parametrize("nature, route", [("block", "a" * 32), ("off", None)])
+def test_un_lien_coupe_par_la_messagerie_ne_laisse_aucun_morceau(coupure, nature, route):
+    jeton = action_service.make_token(nature, 31, route)
+    adresse = f"{config.FRONTEND_URL}/action#t={jeton}"
+    visible = coupure.join(adresse[rang:rang + 30] for rang in range(0, len(adresse), 30))
+    nettoye = strip_links(f'<p>Merci</p><blockquote>Bloquer cet expéditeur : <a href="{adresse}">{visible}</a></blockquote>')
+    colle = nettoye.replace(coupure, "")
+    assert jeton[-20:] not in colle
+    assert jeton.split(".")[-2] not in colle
+    assert "Merci" in nettoye
+
+
+def test_les_coupures_restent_quand_aucun_lien_n_est_cite():
+    texte = "<p>anticonstitu<wbr>tionnellement, co\u00adopération</p>"
+    assert strip_links(texte) == texte
