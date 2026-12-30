@@ -198,8 +198,8 @@ def checkout(body: CheckoutRequest, request: Request, key: Key = Depends(get_exi
 
 
 @router.get("/session/{session_id}", response_model=SessionState, dependencies=[Depends(ip_limit("billing-session", 60, 60))])
-def session_state(session_id: str, key: Key = Depends(get_existing_key)):
-    return billing_service.session_state(key, session_id)
+def session_state(session_id: str, key: Key = Depends(get_existing_key), db: Session = Depends(get_db)):
+    return billing_service.session_state(db, key, session_id)
 
 
 @router.post("/portal", dependencies=[Depends(ip_limit("billing-portal", 20, 3600))])

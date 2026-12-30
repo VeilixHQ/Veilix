@@ -62,6 +62,23 @@ def test_seuls_les_evenements_du_bon_mode_sont_traites(client, db, stripe, lance
     assert compte_de(db, cle).subscription_status == ("active" if attendu == "ignored" else "canceled")
 
 
+def test_un_evenement_du_mauvais_mode_previent_le_support_une_fois(client, db, stripe, lance, emails, monkeypatch):
+    envoyer = email_service.send_wrong_mode_to_support
+
+    def panne(*_):
+        raise OSError("envoi impossible")
+
+    monkeypatch.setattr(email_service, "send_wrong_mode_to_support", panne)
+    assert envoyer_evenement(client, "invoice.paid", {"id": "in_1"}, livemode=True).json() == {"status": "ignored"}
+    assert emails == []
+    monkeypatch.setattr(email_service, "send_wrong_mode_to_support", envoyer)
+    for _ in range(2):
+        assert envoyer_evenement(client, "invoice.paid", {"id": "in_1"}, livemode=True).json() == {"status": "ignored"}
+    [alerte] = emails
+    assert (alerte["to"], alerte["subject"]) == (email_service.SUPPORT_EMAIL, "Message Stripe du mauvais mode")
+    assert "invoice.paid" in alerte["text"]
+
+
 @pytest.mark.parametrize("offre, reglage, numero", [("pack", "STRIPE_PRICE_PACK_YEARLY", 1), ("pro", "STRIPE_PRICE_PRO_MONTHLY", None)])
 def test_un_ancien_prix_declare_garde_l_offre(client, db, stripe, lance, emails, monkeypatch, offre, reglage, numero):
     cle = inscrire_sans_code(client)
@@ -142,6 +159,68 @@ def test_un_paiement_a_un_prix_ajoute_ensuite_ouvre_le_compte(client, db, stripe
     assert billing_watch_service.reconcile(db, beta_service.now_utc()) == 1
     assert (compte_de(db, cle).status, compte_de(db, cle).plan) == ("active", "pro")
     assert lire_session(client, cle, session)["access"] is True
+
+
+@pytest.mark.parametrize("offre, numero", [("pro", None), ("pack", 1)])
+def test_un_impaye_regle_a_un_prix_non_declare_rouvre_le_compte(client, db, stripe, lance, emails, offre, numero):
+    cle = inscrire_sans_code(client)
+    abonner(client, db, stripe, cle, "sub_1", offre=offre)
+    changer_de_prix(client, db, stripe, cle, ANCIEN, statut="unpaid")
+    assert (compte_de(db, cle).status, compte_de(db, cle).founder_number) == ("pending_payment", None)
+    emails.clear()
+    changer_de_prix(client, db, stripe, cle, ANCIEN)
+    compte = compte_de(db, cle)
+    assert (compte.plan, compte.founder_number, compte.status) == (offre, numero, "active")
+    assert sujets(emails, email_service.SUPPORT_EMAIL) == ["Prix Stripe à reconnaître"]
+
+
+def test_la_relecture_reguliere_rouvre_aussi_un_impaye_regle(client, db, stripe, lance, emails):
+    cle = inscrire_sans_code(client)
+    abonner(client, db, stripe, cle, "sub_1")
+    changer_de_prix(client, db, stripe, cle, ANCIEN)
+    compte = compte_de(db, cle)
+    compte.status = "pending_payment"
+    db.commit()
+    assert billing_watch_service.reconcile(db, beta_service.now_utc()) == 1
+    assert compte_de(db, cle).status == "active"
+
+
+def test_un_pack_regle_apres_epuisement_est_rembourse(client, db, stripe, lance, emails):
+    cle = inscrire_sans_code(client)
+    abonner(client, db, stripe, cle, "sub_1", offre="pack")
+    changer_de_prix(client, db, stripe, cle, ANCIEN, statut="unpaid")
+    db.add_all([Key(key_id=stored_key_id(nouvelle_cle()), plan="pack", status="active", founder_number=numero) for numero in range(1, pack_service.PACK_TOTAL + 1)])
+    db.commit()
+    changer_de_prix(client, db, stripe, cle, ANCIEN)
+    compte = compte_de(db, cle)
+    assert (compte.plan, compte.founder_number, compte.status, compte.subscription_status) == ("pro", None, "pending_payment", "canceled")
+    assert stripe.abonnements["sub_1"]["status"] == "canceled" and len(stripe.remboursements) == 1
+
+
+@pytest.mark.parametrize("cas", ["annulee", "remboursee"])
+def test_un_pack_non_regle_a_un_prix_non_declare_reste_ferme(client, db, stripe, lance, emails, cas):
+    cle = inscrire_sans_code(client)
+    abonner(client, db, stripe, cle, "sub_1", offre="pack")
+    changer_de_prix(client, db, stripe, cle, ANCIEN, statut="unpaid")
+    if cas == "annulee":
+        stripe.factures["in_auto_sub_1"].update(status="void", amount_paid=0)
+    else:
+        stripe.remboursements.append({"id": "re_support", "status": "succeeded", "payment_intent": "pi_auto_sub_1", "created": int(time.time())})
+    emails.clear()
+    changer_de_prix(client, db, stripe, cle, ANCIEN)
+    compte = compte_de(db, cle)
+    assert (compte.founder_number, compte.status) == (None, "pending_payment")
+    assert sujets(emails, email_service.SUPPORT_EMAIL) == ["Prix Stripe à reconnaître"]
+
+
+def test_un_compte_suspendu_reste_suspendu_a_un_prix_non_declare(client, db, stripe, lance, emails):
+    cle = inscrire_sans_code(client)
+    abonner(client, db, stripe, cle, "sub_1")
+    compte = compte_de(db, cle)
+    compte.status = "suspended"
+    db.commit()
+    changer_de_prix(client, db, stripe, cle, ANCIEN)
+    assert compte_de(db, cle).status == "suspended"
 
 
 @pytest.mark.parametrize("declare, attendu", [(True, ANCIEN), (False, PRIX["pack"])])
@@ -293,6 +372,16 @@ def test_la_page_de_retour_dit_qu_un_abonnement_a_pris_fin(client, db, stripe, e
         assert stripe.remboursements
     else:
         resilier(client, stripe, "sub_1", identifiant, client_stripe)
+    assert lire_session(client, cle, session)["closed"] == "ended"
+
+
+def test_un_pack_rembourse_par_le_support_n_est_pas_dit_epuise(client, db, stripe, emails, lance):
+    cle = inscrire_sans_code(client)
+    identifiant, client_stripe = abonner(client, db, stripe, cle, "sub_1", offre="pack")
+    session = terminer_session(stripe, "sub_1")
+    assert billing_service.cancel_and_refund("sub_1") is True
+    resilier(client, stripe, "sub_1", identifiant, client_stripe)
+    assert stripe.remboursements
     assert lire_session(client, cle, session)["closed"] == "ended"
 
 

@@ -878,7 +878,15 @@ def send_unlinked_customer_to_support(customer: str, account: int) -> None:
 def send_unknown_price_to_support(subscription_id: str, price_id: str | None, account: int) -> None:
     _send_text(SUPPORT_EMAIL, "Prix Stripe à reconnaître", (
         f"Un abonnement en cours utilise un prix que Veilix ne connaît pas :\n\n    Abonnement Stripe : {subscription_id}\n    Prix Stripe : {price_id or 'aucun'}\n    Compte Veilix : {account}\n\n"
-        "L'offre, la place et l'accès du compte n'ont pas été modifiés. À faire : ouvrir cet abonnement dans Stripe. S'il s'agit d'un ancien tarif de Veilix, ajouter ce prix dans la configuration du serveur, à STRIPE_PRICE_PRO_MONTHLY_FORMER, STRIPE_PRICE_PRO_YEARLY_FORMER ou STRIPE_PRICE_PACK_YEARLY_FORMER selon l'offre. Sinon, corriger l'abonnement."
+        "Le compte garde la dernière offre reconnue pour cet abonnement. Si aucune offre n'a encore été reconnue, ou si un Pack de lancement n'est pas réglé, il reste fermé. À faire : ouvrir cet abonnement dans Stripe. S'il s'agit d'un ancien tarif de Veilix, ajouter ce prix dans la configuration du serveur, à STRIPE_PRICE_PRO_MONTHLY_FORMER, STRIPE_PRICE_PRO_YEARLY_FORMER ou STRIPE_PRICE_PACK_YEARLY_FORMER selon l'offre. Sinon, corriger l'abonnement."
+    ))
+
+
+def send_wrong_mode_to_support(kind: str, live: bool) -> None:
+    expected, received = ("réel", "test") if live else ("test", "réel")
+    _send_text(SUPPORT_EMAIL, "Message Stripe du mauvais mode", (
+        f"Veilix fonctionne avec le Stripe {expected}, mais a reçu un message du Stripe {received}. Il a été ignoré.\n\n    Type de message : {kind}\n\n"
+        "À faire : vérifier dans Stripe l'adresse du webhook de chaque mode, puis la clé et le secret du webhook dans la configuration du serveur. Ils doivent venir du même mode."
     ))
 
 

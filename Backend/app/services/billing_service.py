@@ -66,6 +66,8 @@ FINAL_STATUSES = (400, 402, 403, 404)
 FINAL_REFUND_REFUSALS = ("charge_disputed", "charge_already_refunded")
 LOCK_WAIT_MS = 10000
 ALERT_WINDOW_SECONDS = 24 * 3600
+UNKNOWN_PRICE_SCOPE = "stripe-unknown-price"
+WRONG_MODE_SCOPE = "stripe-wrong-mode"
 OFFERS = (("pro-mensuel", "pro", "monthly"), ("pro-annuel", "pro", "yearly"), ("pack", "pack", "yearly"))
 YEARLY_OFFERS = tuple(identifier for identifier, _, interval in OFFERS if interval == "yearly")
 STRIPE_INTERVALS = {"monthly": "month", "yearly": "year"}
@@ -475,7 +477,7 @@ def _checkout_session(db: Session, key: Key, plan: str, interval: str, now: date
     return {"client_secret": session["client_secret"], "publishable_key": config.STRIPE_PUBLISHABLE_KEY}
 
 
-def session_state(key: Key, session_id: str) -> dict:
+def session_state(db: Session, key: Key, session_id: str) -> dict:
     if not configured():
         raise HTTPException(status_code=503, detail=CLOSED)
     if not SESSION_ID.match(session_id) or not key.stripe_customer_id:
@@ -487,14 +489,16 @@ def session_state(key: Key, session_id: str) -> dict:
     if status != "open":
         forget_prepared(key.id)
     access = has_access(key) and key.status != "pending_payment"
-    closed = _closing(key, session) if status == "complete" and not access else None
+    closed = _closing(db, key, session) if status == "complete" and not access else None
     return {"status": status, "access": access, "subscription_status": key.subscription_status, "closed": closed}
 
 
-def _closing(key: Key, session: dict) -> str | None:
+def _closing(db: Session, key: Key, session: dict) -> str | None:
     subscription_id = _identifier(session.get("subscription"))
     if key.subscription_status != "canceled" or subscription_id is None or subscription_id != key.stripe_subscription_id:
         return None
+    if _noted_offer(db, key, subscription_id) == "pack":
+        return "ended"
     found = subscription(subscription_id)
     if found is None or offer_of(found) != "pack" or (found.get("metadata") or {}).get(WITHDRAWAL_MARK) or not _already_refunded(found):
         return "ended"
@@ -1052,15 +1056,16 @@ def _latest_invoice(subscription: dict) -> dict | None:
     return invoice if isinstance(invoice, dict) else None
 
 
-def _invoice_paid(subscription: dict) -> bool:
-    invoice = _latest_invoice(subscription)
-    if invoice is None:
-        return False
+def _settled(invoice: dict | None) -> bool:
     try:
-        amount = int(invoice.get("amount_paid") or 0)
+        return invoice is not None and invoice.get("status") == "paid" and int(invoice.get("amount_paid") or 0) > 0
     except (TypeError, ValueError):
         return False
-    return invoice.get("status") == "paid" and amount > 0 and _charges_pack(invoice)
+
+
+def _invoice_paid(subscription: dict) -> bool:
+    invoice = _latest_invoice(subscription)
+    return _settled(invoice) and _charges_pack(invoice)
 
 
 def _already_refunded(subscription: dict) -> bool:
@@ -1134,6 +1139,12 @@ def _note_contract(db: Session, key: Key, subscription: dict) -> None:
         db.add(BillingNotice(key_id=key.id, kind=CONTRACT_NOTICE, reference=reference, created_at=_now()))
 
 
+def _noted_offer(db: Session, key: Key, subscription_id: str) -> str | None:
+    known = BillingNotice.reference.startswith(f"{subscription_id}:", autoescape=True)
+    noted = db.query(BillingNotice.reference).filter(BillingNotice.key_id == key.id, BillingNotice.kind == CONTRACT_NOTICE, known).order_by(BillingNotice.id.desc()).first()
+    return noted[0].partition(":")[2] if noted else None
+
+
 def note_resumed(db: Session, key_id: int, subscription_id: str) -> None:
     db.query(BillingNotice).filter_by(key_id=key_id, kind=RESUMED_NOTICE).delete(synchronize_session=False)
     db.add(BillingNotice(key_id=key_id, kind=RESUMED_NOTICE, reference=subscription_id, created_at=_now(), sent_at=_now()))
@@ -1195,17 +1206,36 @@ def _forget_outdated_reminder(db: Session, key: Key, subscription: dict) -> None
     db.flush()
 
 
-def _alert_unknown_price(key: Key, subscription: dict) -> None:
-    logger.error("Abonnement Stripe à un prix inconnu : compte %d laissé en l'état.", key.id)
-    reference = str(subscription.get("id") or key.id)
-    if rate_limit.count("stripe-unknown-price", reference, ALERT_WINDOW_SECONDS):
+def _warn_support(scope: str, reference: str, send: Callable[[], None]) -> None:
+    if rate_limit.count(scope, reference, ALERT_WINDOW_SECONDS):
         return
     try:
-        email_service.send_unknown_price_to_support(reference, _price_of(subscription), key.id)
+        send()
     except Exception as exc:
-        logger.error("Prix Stripe inconnu non signalé au support : %s", type(exc).__name__)
+        logger.error("Alerte Stripe non envoyée au support : %s", type(exc).__name__)
         return
-    rate_limit.record("stripe-unknown-price", reference, ALERT_WINDOW_SECONDS)
+    rate_limit.record(scope, reference, ALERT_WINDOW_SECONDS)
+
+
+def _alert_unknown_price(key: Key, subscription: dict) -> None:
+    logger.error("Abonnement Stripe à un prix inconnu : compte %d, dernière offre connue gardée.", key.id)
+    reference = str(subscription.get("id") or key.id)
+    _warn_support(UNKNOWN_PRICE_SCOPE, reference, lambda: email_service.send_unknown_price_to_support(reference, _price_of(subscription), key.id))
+
+
+def _resume_noted(db: Session, key: Key, subscription: dict) -> bool:
+    noted = _noted_offer(db, key, key.stripe_subscription_id) if key.status == "pending_payment" else None
+    if noted is None:
+        return True
+    if noted == "pack":
+        if not _settled(_latest_invoice(subscription)) or _already_refunded(subscription):
+            return True
+        try:
+            pack_service.grant_pack(db, key)
+        except pack_service.PackSoldOut:
+            return False
+    key.status = "active"
+    return True
 
 
 def _close_access(db: Session, key: Key, status: str, now: datetime) -> None:
@@ -1242,6 +1272,9 @@ def apply_subscription(db: Session, key: Key, subscription: dict) -> None:
     else:
         if access:
             _alert_unknown_price(key, subscription)
+            if not _resume_noted(db, key, subscription):
+                _refuse_sold_out_pack(db, key, key.stripe_subscription_id)
+                return
         else:
             _close_access(db, key, status, now)
         planned_end = status == "canceled" and ends_at(subscription) is not None
@@ -1324,6 +1357,7 @@ def handle_event(db: Session, event: dict) -> str:
     kind = event.get("type")
     if bool(event.get("livemode")) != live_mode():
         logger.error("Événement Stripe ignoré : il ne vient pas du mode attendu.")
+        _warn_support(WRONG_MODE_SCOPE, "all", lambda: email_service.send_wrong_mode_to_support(str(kind), live_mode()))
         return "ignored"
     payload = (event.get("data") or {}).get("object") or {}
     if kind == "checkout.session.completed":
