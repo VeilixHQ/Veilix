@@ -1,5 +1,4 @@
-import { execFileSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, expect } from './fixtures'
 import { PLANS } from '../lib/offres'
@@ -19,10 +18,17 @@ type Offre = {
   priceSpecification: { '@type': string; price: string; priceCurrency: string; billingDuration: string; unitCode: string }
 }
 
+const PUBLICS = ['README.md', 'README.en.md', 'veilix-extension', 'veilix-frontend/app', 'veilix-frontend/components', 'veilix-frontend/content', 'veilix-frontend/lib', 'veilix-frontend/public', 'Backend/app']
+
+function fichiers(path: string): string[] {
+  if (!statSync(join(ROOT, path)).isDirectory()) return [path]
+  return readdirSync(join(ROOT, path))
+    .filter(name => !name.startsWith('.') && name !== 'node_modules')
+    .flatMap(name => fichiers(`${path}/${name}`))
+}
+
 function sourcesPubliques(): string[] {
-  return execFileSync('git', ['ls-files', '--', 'README.md', 'README.en.md', 'veilix-extension', 'veilix-frontend/app', 'veilix-frontend/components', 'veilix-frontend/content', 'veilix-frontend/lib', 'veilix-frontend/public', 'Backend/app'], { cwd: ROOT, encoding: 'utf8' })
-    .split('\n')
-    .filter(path => /\.(tsx?|jsx?|mjs|json|md|txt|py|html)$/.test(path))
+  return PUBLICS.flatMap(fichiers).filter(path => /\.(tsx?|jsx?|mjs|json|md|txt|py|html)$/.test(path))
 }
 
 async function offres(html: string): Promise<Offre[]> {
