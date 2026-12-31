@@ -91,9 +91,10 @@ const STRUCTURED_COPY: Record<Lang, {
       'Alias email aléatoires, un par site',
       "Réponse depuis l’alias sans révéler votre adresse",
       "Blocage d’expéditeurs par adresse ou par domaine",
-      'Alertes de fuite',
+      'Signalement des expéditeurs inhabituels',
       'Chiffrement PGP des e-mails relayés',
       'Clés API',
+      'Domaines personnalisés et adresse attrape-tout',
       "Connexion sans e-mail ni mot de passe",
       'Hébergement dans l’Union européenne',
     ],
@@ -111,9 +112,10 @@ const STRUCTURED_COPY: Record<Lang, {
       'Random email aliases, one per website',
       'Reply from the alias without revealing your address',
       'Block senders by address or by domain',
-      'Leak alerts',
+      'Unusual sender flags',
       'PGP encryption of forwarded emails',
       'API keys',
+      'Custom domains and catch-all',
       'Sign in with no email and no password',
       'Hosted in the European Union',
     ],
@@ -121,6 +123,12 @@ const STRUCTURED_COPY: Record<Lang, {
     websiteName: 'Veilix email alias',
   },
 }
+
+const TARIFS: { price: string; billingDuration: string; unitCode: string }[] = [
+  { price: '4.50', billingDuration: 'P1M', unitCode: 'MON' },
+  { price: '36.00', billingDuration: 'P1Y', unitCode: 'ANN' },
+  { price: '49.00', billingDuration: 'P1Y', unitCode: 'ANN' },
+]
 
 function structuredData(lang: Lang) {
   const copy = STRUCTURED_COPY[lang]
@@ -156,11 +164,14 @@ function structuredData(lang: Lang) {
         isAccessibleForFree: false,
         license: 'https://www.gnu.org/licenses/agpl-3.0.html',
         featureList: copy.features,
-        offers: [
-          { '@type': 'Offer', name: copy.offers[0], price: '4.50', priceCurrency: 'EUR', url: pricing },
-          { '@type': 'Offer', name: copy.offers[1], price: '36.00', priceCurrency: 'EUR', url: pricing },
-          { '@type': 'Offer', name: copy.offers[2], price: '49.00', priceCurrency: 'EUR', url: pricing },
-        ],
+        offers: TARIFS.map((tarif, index) => ({
+          '@type': 'Offer',
+          name: copy.offers[index],
+          price: tarif.price,
+          priceCurrency: 'EUR',
+          priceSpecification: { '@type': 'UnitPriceSpecification', priceCurrency: 'EUR', ...tarif },
+          url: pricing,
+        })),
         publisher: { '@id': `${SITE_URL}/#organization` },
       },
       {

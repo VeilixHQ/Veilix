@@ -6,7 +6,7 @@ import { SITE_URL } from '@/lib/seo'
 const ENGLISH_ADDED = '2026-12-20'
 
 const PAGES: { path: string; lastModified: string; priority: number; changeFrequency: MetadataRoute.Sitemap[number]['changeFrequency'] }[] = [
-  { path: '', lastModified: '2026-12-29', priority: 1, changeFrequency: 'weekly' },
+  { path: '', lastModified: '2026-12-31', priority: 1, changeFrequency: 'weekly' },
   { path: '/pricing', lastModified: '2026-12-29', priority: 0.9, changeFrequency: 'monthly' },
   { path: '/alias-email-anonyme', lastModified: '2026-12-29', priority: 0.9, changeFrequency: 'monthly' },
   { path: '/transparence', lastModified: '2026-12-24', priority: 0.8, changeFrequency: 'monthly' },
@@ -17,7 +17,7 @@ const PAGES: { path: string; lastModified: string; priority: number; changeFrequ
   { path: '/comparatif/meilleurs-alias-email', lastModified: '2026-12-29', priority: 0.8, changeFrequency: 'monthly' },
   { path: '/comparatif/alternative-simplelogin', lastModified: '2026-12-24', priority: 0.8, changeFrequency: 'monthly' },
   { path: '/securite', lastModified: '2026-12-24', priority: 0.8, changeFrequency: 'monthly' },
-  { path: '/faits-verifies', lastModified: '2026-12-29', priority: 0.8, changeFrequency: 'monthly' },
+  { path: '/faits-verifies', lastModified: '2026-12-31', priority: 0.8, changeFrequency: 'monthly' },
   { path: '/blog', lastModified: '2026-12-24', priority: 0.8, changeFrequency: 'daily' },
   { path: '/faq', lastModified: '2026-12-29', priority: 0.8, changeFrequency: 'monthly' },
   { path: '/beta', lastModified: '2026-12-29', priority: 0.7, changeFrequency: 'weekly' },

@@ -52,7 +52,7 @@ All prices include all taxes. VAT not applicable, article 293 B of the French Ge
 
 | Plan | Price | Includes |
 |---|---|---|
-| **Pro** | €4.50 per month or €36 per year | 100 active aliases, 3 inboxes, reply from the alias |
+| **Pro** | €4.50 per month or €36 per year (€3 per month) | 100 active aliases, 3 inboxes, reply from the alias |
 | **Launch pack** | €49 per year, limited to 100 copies | Everything in Pro, unlimited aliases, 10 inboxes, PGP, API, custom domains (up to 3) and catch-all, price locked while subscribed |
 
 14-day free trial, payment method required. There is no permanent free plan: Veilix is funded only by its subscribers.

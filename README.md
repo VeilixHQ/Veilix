@@ -52,7 +52,7 @@ Tous les prix sont TTC. TVA non applicable, article 293 B du CGI.
 
 | Offre | Prix | Contenu |
 |---|---|---|
-| **Pro** | 4,50 € par mois ou 36 € par an | 100 alias actifs, 3 boîtes de réception, réponse depuis l'alias |
+| **Pro** | 4,50 € par mois ou 36 € par an (soit 3 € par mois) | 100 alias actifs, 3 boîtes de réception, réponse depuis l'alias |
 | **Pack de lancement** | 49 € par an, limité à 100 exemplaires | Tout le Pro, alias illimités, 10 boîtes, PGP, API, domaines personnalisés (jusqu'à 3) et catch-all, prix garanti tant que l'abonnement reste actif |
 
 Essai gratuit de 14 jours, moyen de paiement requis. Il n'y a pas d'offre gratuite permanente : Veilix est financé uniquement par ses abonnés.

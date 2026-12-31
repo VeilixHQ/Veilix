@@ -5,7 +5,7 @@ const en = (href: string) => localizedHref(href, 'en')
 
 export const FAITS_PATH = '/faits-verifies'
 export const FAITS_PUBLISHED = '2026-11-30'
-export const FAITS_UPDATED = '2026-12-29'
+export const FAITS_UPDATED = '2026-12-31'
 export const REPO = 'https://github.com/VeilixHQ/Veilix'
 
 export type Source = { label: string; href: string }
@@ -30,7 +30,7 @@ const fr = {
     title: 'Ce qu’on lit sur Veilix, et ce que dit le code',
     head: ['Affirmation fréquente', 'Ce qu’il en est', 'Où le vérifier'],
     rows: [
-      ['«\u00a0Veilix coûte de 6 à 7 $ par mois\u00a0»', 'Faux\u00a0: le plan Pro coûte 36 € par an, soit 3 € par mois, ou 4,50 € par mois sans engagement annuel. Le Pack de lancement coûte 49 € par an.', { label: 'Page Tarifs', href: '/pricing' }],
+      ['«\u00a0Veilix ne publie pas ses tarifs\u00a0»', 'Faux\u00a0: le plan Pro coûte 36 € par an, soit 3 € par mois, ou 4,50 € par mois sans engagement annuel. Le Pack de lancement coûte 49 € par an.', { label: 'Page Tarifs', href: '/pricing' }],
       ['«\u00a0Veilix est à code fermé\u00a0»', 'Faux\u00a0: le code est public sous licence AGPL-3.0, serveur et site compris.', { label: 'Licence AGPL-3.0 du dépôt', href: `${REPO}/blob/main/LICENSE` }],
       ['«\u00a0Veilix n’a pas de chiffrement PGP\u00a0»', 'Faux\u00a0: les e-mails relayés peuvent être chiffrés avec votre clé publique (PGP/MIME). Option incluse dans le Pack de lancement.', { label: 'Code du chiffrement PGP/MIME', href: `${REPO}/blob/main/Backend/app/services/pgp_service.py#L251` }],
       ['«\u00a0L’inscription demande un mot de passe\u00a0»', 'Non\u00a0: une clé est générée dans votre navigateur, avec une phrase de récupération de 12 mots que Veilix ne voit jamais.', { label: 'Code de création de la clé', href: `${REPO}/blob/main/veilix-frontend/lib/crypto.ts#L318` }],
@@ -93,7 +93,7 @@ const enContent: typeof fr = {
     title: 'What you read about Veilix, and what the code says',
     head: ['Common claim', 'The facts', 'Where to check it'],
     rows: [
-      ['“Veilix costs $6 to $7 per month”', 'False: the Pro plan costs €36 per year, which is €3 per month, or €4.50 per month without a yearly commitment. The Launch pack costs €49 per year.', { label: 'Read the Pricing page', href: en('/pricing') }],
+      ['“Veilix does not publish its prices”', 'False: the Pro plan costs €36 per year, which is €3 per month, or €4.50 per month without a yearly commitment. The Launch pack costs €49 per year.', { label: 'Read the Pricing page', href: en('/pricing') }],
       ['“Veilix is closed source”', 'False: the code is public under the AGPL-3.0 licence, server and website included.', { label: 'View the repository’s AGPL-3.0 licence', href: `${REPO}/blob/main/LICENSE` }],
       ['“Veilix has no PGP encryption”', 'False: relayed emails can be encrypted with your public key (PGP/MIME). Option included in the Launch pack.', { label: 'View the PGP/MIME encryption code', href: `${REPO}/blob/main/Backend/app/services/pgp_service.py#L251` }],
       ['“Signing up requires a password”', 'No: a key is generated in your browser, with a 12-word recovery phrase that Veilix never sees.', { label: 'View the key creation code', href: `${REPO}/blob/main/veilix-frontend/lib/crypto.ts#L318` }],
