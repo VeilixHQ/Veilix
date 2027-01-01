@@ -16,7 +16,8 @@ from app.services.destination_service import is_verified
 from app.services import domain_service, site_service, trace_service
 
 ALIAS_LOCAL_PART_BYTES = 6
-SHORT_ALIAS_LOCAL_PART_BYTES = 4
+SHORT_ALIAS_LENGTH = 8
+SHORT_ALIAS_ALPHABET = "23456789abcdefghijkmnpqrstuvwxyz"
 ALIAS_GENERATION_ATTEMPTS = 5
 CATCH_ALL_LABEL = "catch-all"
 DAY_SECONDS = 24 * 3600
@@ -63,10 +64,14 @@ def _reserve_slot(db: Session, key_obj: Key) -> None:
     if allowance.uses_credit:
         key_obj.credits -= 1
 
+def _random_local_part(short: bool) -> str:
+    if short:
+        return "".join(secrets.choice(SHORT_ALIAS_ALPHABET) for _ in range(SHORT_ALIAS_LENGTH))
+    return secrets.token_hex(ALIAS_LOCAL_PART_BYTES)
+
 def _generate_alias_email(db: Session, domain: str = DOMAIN, short: bool = False) -> str:
-    size = SHORT_ALIAS_LOCAL_PART_BYTES if short else ALIAS_LOCAL_PART_BYTES
     for _ in range(ALIAS_GENERATION_ATTEMPTS):
-        candidate = f"{secrets.token_hex(size)}@{domain}"
+        candidate = f"{_random_local_part(short)}@{domain}"
         if not db.query(Alias).filter(Alias.alias_email == candidate).first():
             return candidate
     raise HTTPException(status_code=503, detail="Génération de l'alias impossible, réessayez.")
