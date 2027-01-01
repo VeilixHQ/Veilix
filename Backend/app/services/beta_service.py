@@ -353,6 +353,11 @@ def delete_account(db: Session, key: Key) -> None:
     billing_service.forget_prepared(key.id)
     billing_service.cancel_subscription(key)
     billing_service.erase_customer(key)
+    owner_id = key.id
+    key = db.query(Key).filter(Key.id == owner_id).populate_existing().with_for_update().first()
+    if key is None:
+        db.rollback()
+        return
     access = db.query(AccessCode).filter(AccessCode.key_id == key.id).first()
     phase = access.phase if access else None
     banned = access is not None and key.status == "suspended" and key.suspension_reason == "fraud"
@@ -377,7 +382,6 @@ def delete_account(db: Session, key: Key) -> None:
             _ban_address(db, phase, signup_id, banned_contact)
         elif signup_id:
             db.query(BetaSignup).filter(BetaSignup.id == signup_id).delete(synchronize_session=False)
-    owner_id = key.id
     db.delete(key)
     db.commit()
     forget(owner_id)
