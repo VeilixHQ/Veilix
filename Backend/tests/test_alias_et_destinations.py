@@ -10,7 +10,10 @@ from app.core.rate_limit import DAILY_LIMIT, enforce_daily_limit
 from app.models.alias import Alias
 from app.models.destination import DestinationVerification
 from app.models.key import Key
+from app.services.alias_service import _generate_alias_email
 from tests.conftest import entetes, inscrire, jeton_de, lien_de_confirmation
+
+SIGNES_COURTS = "23456789abcdefghijkmnpqrstuvwxyz"
 
 
 def creer_alias(client, cle, destination="alice@example.com"):
@@ -52,9 +55,17 @@ def test_alias_court_sur_demande(client, db):
     adresse = reponse.json()["alias_email"]
     local, _, domaine = adresse.partition("@")
     assert len(local) == 8
-    assert set(local) <= set("0123456789abcdef")
+    assert set(local) <= set(SIGNES_COURTS)
     assert domaine == "alias.veilix-tests.fr"
     assert db.query(Alias).filter(Alias.alias_email == adresse).count() == 1
+
+
+def test_adresses_courtes_tirees_parmi_trente_deux_signes_sans_ambiguite(db):
+    tirages = {_generate_alias_email(db, short=True).split("@")[0] for _ in range(300)}
+    assert len(tirages) == 300
+    assert {len(local) for local in tirages} == {8}
+    assert set("".join(tirages)) == set(SIGNES_COURTS)
+    assert len(SIGNES_COURTS) == 32
 
 
 def test_alias_court_recoit_et_se_retrouve_comme_un_alias_normal(client):
