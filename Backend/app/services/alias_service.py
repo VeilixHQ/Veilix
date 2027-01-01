@@ -1,5 +1,6 @@
 import secrets
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from fastapi import HTTPException
 from app.models.alias import Alias
@@ -109,7 +110,11 @@ def create_alias(db: Session, key_arg, destination_email: str, label: str | None
         status="active" if is_verified(db, key_obj.id, email_hmac) else "pending"
     )
     db.add(alias)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="ALIAS_TAKEN")
     db.refresh(alias)
     return alias
 
