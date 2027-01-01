@@ -117,3 +117,47 @@ def test_un_compte_suspendu_ne_peut_pas_ajouter_de_moyen(client, db):
     cle = inscrire(client)
     _passer_au_statut(db, cle, "suspended", "abuse")
     assert client.post("/recovery", headers=entetes(cle), json=moyen("file")).status_code == 403
+
+
+def _ancienne_passkey(db, cle):
+    from app.core.keys import stored_key_id
+    from app.models.key import Key
+    from app.services import recovery_service
+
+    compte = db.query(Key).filter(Key.key_id == stored_key_id(cle)).one()
+    ancienne = secrets.token_urlsafe(32)
+    db.add(RecoveryMethod(key_id=compte.id, kind="passkey", lookup_hash=recovery_service.lookup_hash(ancienne), sealed_secret="vrk1:" + "b" * 60))
+    db.commit()
+    return ancienne
+
+
+def test_ancienne_passkey_deverrouillable_avant_la_date_limite(client, db, monkeypatch):
+    from datetime import datetime
+
+    from app.core import config
+    from app.schemas.recovery import UnlockRequest
+    from app.services import recovery_service
+
+    cle = inscrire(client)
+    ancienne = _ancienne_passkey(db, cle)
+    monkeypatch.setattr(config, "PASSKEY_LEGACY_ACCEPTED_UNTIL", datetime(2100, 1, 1))
+    record = recovery_service.unlock(db, UnlockRequest(lookup_id=ancienne))
+    assert record.sealed_secret.startswith("vrk1:")
+
+
+def test_ancienne_passkey_refusee_apres_la_date_limite(client, db, monkeypatch):
+    from datetime import datetime
+
+    import pytest
+    from fastapi import HTTPException
+
+    from app.core import config
+    from app.schemas.recovery import UnlockRequest
+    from app.services import recovery_service
+
+    cle = inscrire(client)
+    ancienne = _ancienne_passkey(db, cle)
+    monkeypatch.setattr(config, "PASSKEY_LEGACY_ACCEPTED_UNTIL", datetime(2000, 1, 1))
+    with pytest.raises(HTTPException) as exc:
+        recovery_service.unlock(db, UnlockRequest(lookup_id=ancienne))
+    assert exc.value.status_code == 410
