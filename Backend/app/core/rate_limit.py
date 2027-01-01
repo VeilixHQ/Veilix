@@ -240,6 +240,11 @@ def _wide_ipv6_bucket(bucket: str) -> str | None:
     return str(network.supernet(new_prefix=WIDE_IPV6_PREFIX))
 
 
+def network_of(request: Request) -> str:
+    bucket = rate_bucket(request)
+    return _wide_ipv6_bucket(bucket) or bucket
+
+
 def ip_limit(scope: str, limit: int, window_seconds: int):
     def dependency(request: Request) -> None:
         bucket = rate_bucket(request)

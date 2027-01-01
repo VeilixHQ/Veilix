@@ -8,6 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import plans
+from app.core import config, rate_limit
 from app.core.config import HMAC_SECRET
 from app.core.encryption import hash_email
 from app.core.envelope import CONTACT_EMAIL, seal
@@ -29,6 +30,9 @@ OPEN_TERMS_VERSION = "cgu-2027-01-01"
 MAX_CODE_LENGTH = 40
 
 INVALID_CODE = "Code d'accès invalide, expiré ou déjà utilisé."
+TOO_MANY_REGISTRATIONS = "Trop d'inscriptions en ce moment. Réessayez dans une heure."
+HOUR_SECONDS = 3600
+DAY_SECONDS = 24 * HOUR_SECONDS
 
 
 def _now() -> datetime:
@@ -197,6 +201,19 @@ def register_with_code(db: Session, key_id: str, code: str, contact_email: str |
         raise HTTPException(status_code=409, detail="Inscription impossible : clé ou code déjà utilisés.")
     db.refresh(key)
     return key
+
+
+def reserve_registration(network: str) -> list:
+    limit = config.REGISTER_GLOBAL_PER_HOUR
+    places = [rate_limit.reserve("register-first", network, 1, DAY_SECONDS)]
+    try:
+        if places[0] is None:
+            places.append(rate_limit.reserve_or_refuse("register-again", "all", max(limit // 2, 1), HOUR_SECONDS, TOO_MANY_REGISTRATIONS))
+        places.append(rate_limit.reserve_or_refuse("register-global", "all", limit, HOUR_SECONDS, TOO_MANY_REGISTRATIONS))
+    except HTTPException:
+        rate_limit.release(places)
+        raise
+    return places
 
 
 def register_open(db: Session, key_id: str, contact_email: str | None, accept_terms: bool) -> Key:

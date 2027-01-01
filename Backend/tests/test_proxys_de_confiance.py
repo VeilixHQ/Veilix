@@ -109,3 +109,46 @@ def test_plafond_global_des_inscriptions_par_heure(client, derriere_le_proxy, mo
         for numero in range(3)
     ]
     assert codes == [200, 200, 429]
+
+
+def _inscrire_depuis(client, adresse):
+    from tests.conftest import corps_d_inscription, nouvelle_cle
+
+    corps = {**corps_d_inscription(nouvelle_cle(), None), "contact_email": "nouveau@example.com"}
+    corps.pop("access_code", None)
+    return client.post("/key/register", json=corps, headers={"X-Real-IP": adresse}).status_code
+
+
+@pytest.fixture
+def inscriptions_ouvertes(monkeypatch, stripe):
+    from datetime import timedelta
+
+    from app.services import beta_service
+
+    monkeypatch.setattr(config, "PUBLIC_BETA_AT", beta_service.now_utc() - timedelta(days=2))
+    monkeypatch.setattr(config, "REGISTER_GLOBAL_PER_HOUR", 10)
+    return _derriere_caddy()
+
+
+def test_quelques_adresses_ne_bloquent_pas_les_nouveaux_inscrits(client, derriere_le_proxy, inscriptions_ouvertes):
+    codes = [_inscrire_depuis(inscriptions_ouvertes, f"198.51.100.{rang % 3}") for rang in range(30)]
+    assert codes.count(200) == 3 + 5
+    assert _inscrire_depuis(inscriptions_ouvertes, "203.0.113.7") == 200
+
+
+def test_un_grand_reseau_ipv6_ne_compte_pas_comme_autant_de_nouveaux_inscrits(client, derriere_le_proxy, inscriptions_ouvertes):
+    codes = [_inscrire_depuis(inscriptions_ouvertes, f"2001:db8:1:{rang:x}::1") for rang in range(20)]
+    assert codes.count(200) == 1 + 5
+    assert _inscrire_depuis(inscriptions_ouvertes, "2001:db8:2::1") == 200
+
+
+def test_plafond_des_inscriptions_conserve_pour_les_nouveaux_inscrits(client, derriere_le_proxy, inscriptions_ouvertes):
+    codes = [_inscrire_depuis(inscriptions_ouvertes, f"198.51.100.{rang}") for rang in range(12)]
+    assert codes == [200] * 10 + [429] * 2
+
+
+def test_inscription_refusee_ne_prend_aucune_place(client, derriere_le_proxy, inscriptions_ouvertes):
+    refus = {"key_id": "a" * 64, "access_code": "VEILIX-PRIV-AAAAA-BBBBB", "accept_terms": True}
+    assert inscriptions_ouvertes.post("/key/register", json=refus, headers={"X-Real-IP": "198.51.100.1"}).status_code == 403
+    codes = [_inscrire_depuis(inscriptions_ouvertes, "198.51.100.1") for _ in range(8)]
+    assert codes == [200] * 6 + [429] * 2
