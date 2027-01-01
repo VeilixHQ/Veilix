@@ -17,7 +17,7 @@ from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar
 from email import message_from_bytes, policy as email_policy
 from itertools import islice
-from urllib.parse import quote, unquote
+from urllib.parse import quote, unquote, unquote_to_bytes
 
 import idna
 
@@ -200,9 +200,20 @@ _CHARREF = re.compile(r"&(?:#[0-9]+;?|#[xX][0-9a-fA-F]+;?|[^\t\n\f <&#;]{1,32};?
 _OPEN_CHARREF = re.compile(r"&(?:#(?:[0-9]*+|[xX][0-9a-fA-F]*+)|[^\t\n\f <&#;]{0,32})")
 _CHARREF_ZEROS = re.compile(r"&#(?:([xX])0++(?=[0-9a-fA-F])|0++(?=[0-9]))")
 _CHARREF_HUGE = re.compile(r"&#(?:[xX][0-9a-fA-F]{9,}+|[0-9]{9,}+);?")
-_INVISIBLE_LETTERS = "\u00ad\u200b\u200c\u200d\u200e\u200f\u2060\ufeff"
+_INVISIBLE_LETTERS = "\u00ad\u034f\u180e\u200b\u200c\u200d\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2060\u2061\u2062\u2063\u2064\u2066\u2067\u2068\u2069\ufeff"
 _INVISIBLE = dict.fromkeys(map(ord, _INVISIBLE_LETTERS))
 _INVISIBLES = re.compile(f"[{_INVISIBLE_LETTERS}]++")
+_LINK_RUN = re.compile(r"[^\s<>\"]++")
+_RUN_END = re.compile(r"[\s<>\"]")
+_DASHED_ESCAPE = re.compile(r"-([0-9A-Fa-f]{2})")
+_DASHED_ESCAPE_BYTES = re.compile(rb"-([0-9A-Fa-f]{2})")
+_ESCAPE_BYTES = re.compile(rb"[%-][0-9A-Fa-f]{2}")
+GATEWAY = "urldefense"
+_DISGUISED = re.compile(f"%[0-9A-Fa-f]{{2}}|(?i:{GATEWAY})|[{_INVISIBLE_LETTERS}]")
+DECODE_WINDOW = 1024 * 1024
+DISGUISE_WINDOW = 64 * 1024
+REMOVED_LINK = "[lien retiré]"
+MAX_ENCODED_LAYERS = 6
 _LONG_CHARREF = re.compile(r"&#([xX]?)(0*+)([0-9a-fA-F]*+)")
 _HUGE_HEADER = re.compile(rb"(?m)^[!-9;-~]++:[^\r\n]{%d}" % MAX_HEADER_BYTES)
 _FOLDS = re.compile(r"[\r\n]++[ \t]*+")
@@ -234,6 +245,48 @@ class Busy(Exception):
 
 class BodyTooLarge(Exception):
     pass
+
+
+def _found_in_layers(value, decode, found) -> bool:
+    for _ in range(MAX_ENCODED_LAYERS):
+        decoded = decode(value)
+        if decoded == value:
+            return False
+        if found(decoded):
+            return True
+        value = decoded
+    return decode(value) != value
+
+
+def _by_windows(value: bytes, decode) -> bytes:
+    output = io.BytesIO()
+    start = 0
+    while start < len(value):
+        end = start + DECODE_WINDOW
+        for cut in (_ESCAPE_BYTES.match(value, end - 2), _ESCAPE_BYTES.match(value, end - 1)):
+            if cut:
+                end = cut.end()
+                break
+        output.write(decode(value[start:end]))
+        start = end
+    return output.getvalue()
+
+
+def _unquoted_bytes(value: bytes) -> bytes:
+    return _by_windows(value, unquote_to_bytes)
+
+
+def _undashed_bytes(value: bytes) -> bytes:
+    return _by_windows(value, lambda part: _DASHED_ESCAPE_BYTES.sub(rb"%\1", part))
+
+
+def _runs(value: str):
+    start = 0
+    while start < len(value):
+        cut = _RUN_END.search(value, start + DISGUISE_WINDOW)
+        end = cut.end() if cut else len(value)
+        yield value[start:end]
+        start = end
 
 
 def _substituted(pattern: re.Pattern, replacement, value, limit: int | None = None):
@@ -1051,6 +1104,37 @@ class Scrubber:
         return list(dict.fromkeys(needles))
 
     def text(self, value: str) -> str:
+        return self._without_disguised(self._rewritten(value))
+
+    def _without_disguised(self, value: str) -> str:
+        if not self._guarded or not _DISGUISED.search(value):
+            return value
+        shortest = min(map(len, self._guarded))
+        return "".join(
+            _rewritten_body(_LINK_RUN, lambda match: self._undisguised(match.group()) if len(match.group()) >= shortest else match.group(), part)
+            if self._found_disguised(part) else part
+            for part in _runs(value)
+        )
+
+    def _found_disguised(self, value: str) -> bool:
+        if not _DISGUISED.search(value):
+            return False
+        bare = _INVISIBLES.sub("", value)
+        return (bare != value and self._found_text(bare)) or self._found_encoded(bare)
+
+    def _undisguised(self, run: str) -> str:
+        bare = _INVISIBLES.sub("", run)
+        if bare != run and self._found_text(bare):
+            run = bare = self._rewritten(bare)
+        if self._found_encoded(bare):
+            return REMOVED_LINK
+        return run
+
+    def _found_encoded(self, value: str) -> bool:
+        views = [value, _DASHED_ESCAPE.sub(r"%\1", value)] if GATEWAY in value.lower() else [value]
+        return any("%" in view and _found_in_layers(view, unquote, lambda layer: self._found_text(_INVISIBLES.sub("", layer))) for view in views)
+
+    def _rewritten(self, value: str) -> str:
         if not value or not self._text:
             return value or ""
         if self._guarded and _may_hold_action(value.lower()):
@@ -1114,13 +1198,13 @@ class Scrubber:
             bare += _INVISIBLES.sub("", view)
             if self._found_text(seen) or (bare != seen and self._found_text(bare)):
                 return True
-            if quoted and "%" in seen and self._found_text(unquote(seen)):
+            if quoted and ("%" in seen or GATEWAY in seen.lower()) and self._found_encoded(seen):
                 return True
             seen, bare = seen[-MARKUP_OVERLAP:], bare[-MARKUP_OVERLAP:]
         return False
 
     def html(self, value: str) -> tuple[str, str]:
-        scrubbed = self.text(value)
+        scrubbed = self._rewritten(value)
         if not scrubbed:
             return "", ""
         if not self._found_markup(scrubbed):
@@ -1130,12 +1214,34 @@ class Scrubber:
     def _found_bytes(self, value: bytes) -> bool:
         if not value:
             return False
+        if self._found_plain(value):
+            return True
+        if b"%25" in value and self._found_layers(value):
+            return True
+        if not self._guarded or GATEWAY.encode() not in value.lower():
+            return False
+        self._spend(value.count(b"-") * PERCENT_WORK)
+        return self._found_layers(_undashed_bytes(value))
+
+    def _found_plain(self, value: bytes) -> bool:
         lowered = value.lower()
         if any(needle in lowered for needle in self._needles):
             return True
         if self._guarded and _holds_action(lowered):
             return True
         return self._tagged_bytes.found(lowered)
+
+    def _found_layers(self, value: bytes) -> bool:
+        def decode(layer: bytes) -> bytes:
+            self._spend(layer.count(b"%") * PERCENT_WORK)
+            return _unquoted_bytes(layer)
+
+        return _found_in_layers(value, decode, self._found_plain)
+
+    def _hides_address(self, content: bytes) -> bool:
+        letters = content.decode("utf-8", "ignore")
+        bare = _INVISIBLES.sub("", letters)
+        return len(bare) < len(letters) and self._found_text(bare)
 
     def _inspect(self, value: bytes, budget: list[int], depth: int = 0, whole: bool = True) -> bool:
         budget[0] -= len(value)
@@ -1575,6 +1681,8 @@ class Scrubber:
             content = self._readable_card(content)
         if is_text_like(filename, content_type):
             content = self.content(content)
+            if self._guarded and self._hides_address(content):
+                return None, REVEALS
         elif is_office(filename, content):
             try:
                 content = self._rewrite_office(content, budget)
