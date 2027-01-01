@@ -52,7 +52,10 @@ def lock_presented_key(db: Session, key: Key, presented: str | None = None) -> K
 
 
 def lock_account(db: Session, key_id: int) -> Key:
-    locked = db.query(Key).filter(Key.id == key_id).populate_existing().with_for_update().one()
+    locked = db.query(Key).filter(Key.id == key_id).populate_existing().with_for_update().first()
+    if locked is None:
+        db.rollback()
+        raise HTTPException(status_code=401, detail="Clé inconnue")
     presented = db.info.get(PRESENTED_KEY)
     token = db.info.get(PRESENTED_TOKEN)
     replaced = presented is not None and locked.key_id != presented
