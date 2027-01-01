@@ -8,6 +8,7 @@ from app import plans
 from app.models.alias import Alias
 from app.models.alias_move import AliasMove
 from app.models.api_token import ApiToken
+from app.models.billing_notice import CONTRACT_NOTICE, BillingNotice
 from app.models.custom_domain import CustomDomain
 from app.models.destination import DestinationVerification
 from app.models.key import Key
@@ -106,14 +107,16 @@ def reserve_rotation(key: Key):
     return rate_limit.reserve_or_refuse("key-rotate-account", str(key.id), ROTATIONS_PER_DAY, 24 * 3600, "Trop de renouvellements. Réessayez demain.")
 
 
-def contact_may_be_written(key: Key) -> bool:
+def contact_may_be_written(db: Session, key: Key) -> bool:
     if key.status != "pending_payment" or key.payment_requested_at is not None:
         return True
+    if key.subscription_status == "canceled":
+        return db.query(BillingNotice.id).filter_by(key_id=key.id, kind=CONTRACT_NOTICE).first() is not None
     return key.subscription_status not in NEVER_PAID
 
 
 def rotation_notice_recipients(db: Session, key: Key) -> list[str]:
-    addresses = [contact_of(key) if contact_may_be_written(key) else None] + [item["email"] for item in list_destinations(db, key.id) if item["verified"]]
+    addresses = [contact_of(key) if contact_may_be_written(db, key) else None] + [item["email"] for item in list_destinations(db, key.id) if item["verified"]]
     unique: dict[str, str] = {}
     for address in addresses:
         if address and address.strip().lower() not in unique:

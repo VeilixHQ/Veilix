@@ -443,10 +443,10 @@ def send_payment_required(to_email: str, pricing_url: str, free_days: int) -> No
 
 def send_trial_already_used(to_email: str, pricing_url: str) -> None:
     _send_text(to_email, "Votre carte a déjà servi à un essai gratuit", _bilingual(
-        "L'essai gratuit du plan Pro est limité à une fois par carte, et celle que vous avez enregistrée a déjà servi à un essai. "
+        "L'essai gratuit du plan Pro est limité à une fois par carte, et celle que vous avez enregistrée a déjà servi à un essai ou n'a pas pu être vérifiée. "
         "Cet abonnement a donc été annulé. Rien n'a été débité.\n\n"
         f"Votre clé existe toujours. Pour l'utiliser, choisissez une offre, payée dès la souscription et remboursable pendant 14 jours :\n{pricing_url}",
-        "The Pro free trial is limited to one per card, and the card you added has already been used for a trial. "
+        "The Pro free trial is limited to one per card, and the card you added has already been used for a trial or could not be verified. "
         "This subscription has therefore been cancelled. Nothing was charged.\n\n"
         f"Your key still exists. To use it, choose a plan, paid when you subscribe and refundable for 14 days:\n{pricing_url}",
     ))

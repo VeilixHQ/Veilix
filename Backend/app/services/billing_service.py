@@ -23,7 +23,7 @@ from app.core import config, rate_limit
 from app.core.encryption import hash_email
 from app.core.envelope import contact_of
 from app.models.access_code import AccessCode
-from app.models.billing_notice import BillingNotice
+from app.models.billing_notice import CONTRACT_NOTICE, BillingNotice
 from app.models.key import Key
 from app.services import email_service, pack_service, trial_service
 from app.services.beta_service import mailbox
@@ -51,13 +51,14 @@ PACK_UNTIL_MARK = "veilix_pack_until"
 PACK_PRICE_MARK = "veilix_pack_price"
 SUSPENSION_MARK = "veilix_suspension"
 TRIAL_REFUSED_MARK = "veilix_essai_refuse"
+CARD_READING_DELAY = 10 * 60
+TRIAL_NOTICE_WINDOW = 24 * 3600
 RELATED_CUSTOMERS_MAX = 20
 PAGE_SIZE = 100
 SEARCH_PAGES = 10
 TIMESTAMP_LENGTH = 12
 REMIND_UNTIL = timedelta(days=32)
 RECENT_WITHDRAWAL_SECONDS = 24 * 3600
-CONTRACT_NOTICE = "contract"
 CANCELLATION_NOTICE = "cancellation"
 RENEWAL_NOTICE = "renewal"
 RESUMED_NOTICE = "resumed"
@@ -101,6 +102,11 @@ class StripeRefused(HTTPException):
         self.code = code
         self.temporary = status not in FINAL_STATUSES
         self.overloaded = status == 429
+
+
+class CardNotReady(HTTPException):
+    def __init__(self):
+        super().__init__(status_code=502, detail=UNAVAILABLE)
 
 
 @dataclass(frozen=True)
@@ -463,6 +469,7 @@ def _checkout_session(db: Session, key: Key, plan: str, interval: str, now: date
         "line_items[0][price]": _prices()[(plan, interval)],
         "line_items[0][quantity]": "1",
         "payment_method_collection": "always",
+        "allowed_payment_method_types[0]": "card",
         "subscription_data[metadata][veilix_key]": str(key.id),
         "locale": lang,
         "ui_mode": "elements",
@@ -1127,24 +1134,27 @@ def _trial_allowed(db: Session, key: Key, subscription: dict, now: datetime) -> 
     if subscription.get("status") != "trialing" or trial_service.recorded(db, subscription["id"]):
         return True
     fingerprint = _card_fingerprint(subscription)
-    if fingerprint is None:
-        logger.warning("Essai commencé sans carte identifiable.")
+    first = fingerprint is not None and trial_service.claim(db, fingerprint, subscription["id"], now)
+    if first or is_beta_tester(db, key) or _noted_offer(db, key, subscription["id"]) is not None:
         return True
-    first = trial_service.claim(db, fingerprint, subscription["id"], now)
-    return first or is_beta_tester(db, key) or _noted_offer(db, key, subscription["id"]) is not None
+    if fingerprint is None and time.time() - int(subscription.get("created") or 0) < CARD_READING_DELAY:
+        logger.warning("Essai commencé sans carte identifiable : décision remise à plus tard.")
+        raise CardNotReady()
+    return False
 
 
 def _refuse_used_trial(db: Session, key: Key, subscription_id: str, now: datetime) -> None:
-    logger.info("Essai refusé : la carte a déjà servi à un essai.")
+    logger.info("Essai refusé : la carte a déjà servi à un essai ou n'est pas identifiable.")
     _request("POST", f"subscriptions/{subscription_id}", {f"metadata[{TRIAL_REFUSED_MARK}]": "1"})
     _cancel(subscription_id)
     key.subscription_status = "canceled"
     _close_access(db, key, "canceled", now)
     db.commit()
-    if not key.contact_email:
+    contact = contact_of(key)
+    if not contact or not rate_limit.allow("trial-refused", contact.strip().lower(), 1, TRIAL_NOTICE_WINDOW):
         return
     try:
-        email_service.send_trial_already_used(contact_of(key), f"{config.FRONTEND_URL}/pricing")
+        email_service.send_trial_already_used(contact, f"{config.FRONTEND_URL}/pricing")
     except Exception as exc:
         logger.error("Envoi de l'avis d'essai déjà utilisé impossible : %s", type(exc).__name__)
 

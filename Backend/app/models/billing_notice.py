@@ -2,6 +2,8 @@ from sqlalchemy import Column, DateTime, ForeignKey, Integer, String
 
 from app.db.base import Base
 
+CONTRACT_NOTICE = "contract"
+
 
 class BillingNotice(Base):
     __tablename__ = "billing_notices"

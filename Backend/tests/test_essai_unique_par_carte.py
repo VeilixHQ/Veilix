@@ -128,11 +128,49 @@ def test_essai_deja_confirme_par_contrat_conserve(client, db, stripe):
         assert compte_de(db, cle).status == "active"
 
 
-def test_carte_illisible_n_empeche_pas_l_essai(client, db, stripe):
-    cle = inscrire_sans_code(client)
-    abonner(client, db, stripe, cle, "sub_1", statut="trialing")
+def _essayer_sans_carte_lisible(client, db, stripe, age=timedelta(0), cle=None):
+    cle = cle or inscrire_sans_code(client)
+    assert _demander(client, cle).status_code == 200
+    compte = compte_de(db, cle)
+    stripe.cartes["pm_illisible"] = compte.stripe_customer_id
+    stripe.abonnement("sub_1", compte.stripe_customer_id, "price_pro_m", statut="trialing")["created"] -= int(age.total_seconds())
+    evenement = {"client_reference_id": str(compte.id), "customer": compte.stripe_customer_id, "subscription": "sub_1"}
+    return cle, envoyer_evenement(client, "checkout.session.completed", evenement)
+
+
+def test_seule_la_carte_est_acceptee_au_paiement(client, db, stripe):
+    assert _demander(client, inscrire_sans_code(client)).status_code == 200
+    session = stripe.derniere_session()
+    assert session["allowed_payment_method_types[0]"] == "card"
+    assert "allowed_payment_method_types[1]" not in session
+
+
+def test_carte_pas_encore_lisible_remet_la_decision_a_plus_tard(client, db, stripe):
+    cle, reponse = _essayer_sans_carte_lisible(client, db, stripe)
+    assert reponse.status_code == 502
+    assert compte_de(db, cle).status == "pending_payment"
+    assert stripe.abonnements["sub_1"]["status"] == "trialing"
+    compte = compte_de(db, cle)
+    stripe.empreintes[compte.stripe_customer_id] = CARTE
+    assert changer_statut(client, stripe, "sub_1", compte.id, compte.stripe_customer_id, "trialing").status_code == 200
     assert compte_de(db, cle).status == "active"
-    assert db.query(TrialCard).count() == 0
+
+
+def test_essai_refuse_sans_debit_si_la_carte_reste_illisible(client, db, stripe, emails):
+    cle, reponse = _essayer_sans_carte_lisible(client, db, stripe, age=timedelta(hours=1))
+    assert reponse.status_code == 200
+    compte = compte_de(db, cle)
+    assert (compte.status, compte.subscription_status) == ("pending_payment", "canceled")
+    assert stripe.abonnements["sub_1"]["status"] == "canceled"
+    assert stripe.factures == {} and stripe.remboursements == []
+    [avis] = [email for email in emails if email["to"] == "nouveau@example.com"]
+    assert "n'a pas pu être vérifiée" in avis["text"] and "could not be verified" in avis["text"]
+
+
+def test_testeur_prive_garde_sa_periode_meme_sans_carte_lisible(client, db, stripe):
+    cle, reponse = _essayer_sans_carte_lisible(client, db, stripe, age=timedelta(hours=1), cle=inscrire(client, plan=None))
+    assert reponse.status_code == 200
+    assert compte_de(db, cle).subscription_status == "trialing"
 
 
 def test_stripe_injoignable_remet_la_decision_a_plus_tard(client, db, stripe):

@@ -82,7 +82,7 @@ def test_session_suit_la_langue_et_revient_sur_la_page_de_retour(client, lance, 
     envoyee = stripe.derniere_session()
     assert envoyee["locale"] == langue
     assert envoyee["return_url"] == f"{config.FRONTEND_URL}/paiement/retour?session_id={{CHECKOUT_SESSION_ID}}"
-    assert "payment_method_types" not in " ".join(envoyee)
+    assert not [champ for champ in envoyee if champ.startswith("payment_method_types")]
 
 
 def test_session_en_francais_par_defaut(client, lance, stripe):

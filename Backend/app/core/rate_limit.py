@@ -65,7 +65,7 @@ ACCOUNT_SCOPES = {
     "catch-all-sender-day": "domain",
     "catch-all-domain-day": "domain",
 }
-ADDRESS_SCOPES = ("direct-send-origin", "direct-first-origin")
+ADDRESS_SCOPES = ("direct-send-origin", "direct-first-origin", "trial-refused")
 
 _START = "CASE WHEN :grain > 0 THEN to_timestamp(floor(extract(epoch FROM now()) / NULLIF(:grain, 0)) * :grain) ELSE now() END"
 _EXPIRED = "rate_limits.window_start <= now() - make_interval(secs => :window)"

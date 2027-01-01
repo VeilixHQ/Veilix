@@ -333,9 +333,13 @@ class FauxStripe:
             "id": identifiant,
             "customer": client,
             "status": statut,
+            "created": int(time.time()),
             "metadata": {},
             "items": {"data": [{"id": f"si_{identifiant}", "price": {"id": prix}, "current_period_end": fin or int(time.time()) + 14 * 86400}]},
         }
+        if statut == "trialing" and client not in self.cartes.values():
+            self.cartes[f"pm_{identifiant}"] = client
+            self.empreintes.setdefault(client, f"empreinte_{client}")
         if statut == "active":
             facture = f"in_auto_{identifiant}"
             self.factures[facture] = {"id": facture, "amount_paid": 4800, "payment_intent": f"pi_auto_{identifiant}", "status": "paid", "subscription": identifiant, "customer": client, "currency": "eur", "prix": prix}
