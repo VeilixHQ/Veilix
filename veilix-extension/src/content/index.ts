@@ -179,7 +179,7 @@ function within(field: HTMLInputElement, { x, y }: { x: number; y: number }): bo
 
 async function suggest(field: HTMLInputElement, keyboard = false): Promise<void> {
   if (orphaned()) return retire(false)
-  if (panel?.opened || field.value !== '' || !state?.suggest) return
+  if (panel?.opened || field.value !== '' || !state?.suggest || !isVisible(field)) return
   let current = await loadState()
   if (current?.suggest && current.session === 'connected' && !current.known && signingIn(field)) {
     const fresh = await Promise.race([ask({ type: 'site:refresh' }), new Promise<null>(resolve => { setTimeout(() => resolve(null), FRESH_MS) })])

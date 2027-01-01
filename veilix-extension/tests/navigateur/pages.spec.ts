@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { FORM, expect, icon, message, onglet, panel, test } from './socle.ts'
+import { FORM, confirmForeign, expect, icon, message, onglet, panel, test } from './socle.ts'
 
 const FIELD = '<input type="email" id="email">'
 const html = (body: string, style = '', attributes = '') => `<!doctype html><html lang="fr" ${attributes}><head><meta charset="utf-8"><title>Essai</title>
@@ -253,6 +253,9 @@ for (const theme of ['light', 'dark'] as const) test(`le panneau et l’annonce 
   await expect(panel(page).locator('input[type="search"]')).toBeVisible()
   expect(await weakest('.panneau')).toBeGreaterThan(4.5)
   await panel(page).locator('.ligne').first().click()
+  await expect(panel(page).getByRole('button', { name: /^Insérer sur/ })).toBeEnabled()
+  expect(await weakest('.panneau')).toBeGreaterThan(4.5)
+  await confirmForeign(page)
   await expect(page.locator('#email')).toHaveValue(/@alias/)
   expect(await weakest('.panneau')).toBeGreaterThan(4.5)
   await page.keyboard.press('Escape')
@@ -318,6 +321,7 @@ test('sur une adresse locale, rien n’est promis qui ne sera pas fait', async (
   await expect(panel(page).getByRole('button', { name: 'Masquer sur ce site' })).toHaveCount(0)
   await panel(page).getByRole('button', { name: 'Mes autres alias' }).click()
   await panel(page).locator('.ligne').first().click()
+  await confirmForeign(page)
   await expect(page.locator('#email')).toHaveValue(/@alias/)
   await expect(panel(page)).toContainText('Alias inséré')
   await expect(panel(page)).not.toContainText('associé')

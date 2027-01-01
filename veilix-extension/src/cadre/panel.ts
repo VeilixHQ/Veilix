@@ -15,6 +15,7 @@ const SPEAK_MS = 150
 const DONE_MS = 8000
 const KEYBOARD_MS = 20_000
 const CHECK_MS = 2500
+const ARM_MS = 1000
 export const REMEASURE_MS = 16
 const LIMITS: ReadonlySet<ErrorCode> = new Set<ErrorCode>(['quota', 'quota-pro', 'credits', 'rate'])
 const FULL: ReadonlySet<ErrorCode> = new Set<ErrorCode>(['quota', 'quota-pro'])
@@ -50,6 +51,7 @@ export class Panel {
   private past: { created: Created; insertion: number } | null = null
   private fading: ReturnType<typeof setTimeout> | undefined
   private measuring: ReturnType<typeof setTimeout> | undefined
+  private arming: ReturnType<typeof setTimeout> | undefined
   private readonly page: Page
   private readonly body = h('div', { class: 'panneau__corps' })
   private readonly title = h('p', { class: 'panneau__titre', role: 'status' })
@@ -239,6 +241,7 @@ export class Panel {
     this.over = over
     this.turn++
     clearTimeout(this.fading)
+    clearTimeout(this.arming)
     this.field = null
     this.box.remove()
     this.body.replaceChildren()
@@ -277,6 +280,7 @@ export class Panel {
     this.step++
     this.shown = null
     clearTimeout(this.fading)
+    clearTimeout(this.arming)
     this.light = light
     this.box.classList.toggle('panneau--leger', light)
     const { inside } = this
@@ -448,7 +452,7 @@ export class Panel {
 
   private async useExisting(alias: Alias): Promise<void> {
     const t = this.texts.panel
-    const here = this.state?.matches.some(item => item.id === alias.id) ?? false
+    const here = this.linked(alias)
     let chosen = alias
     if (!await this.verify(here ? 'own' : 'foreign', () => { void this.useExisting(alias) })) return
     if (here && !this.signing) {
@@ -456,6 +460,34 @@ export class Panel {
       if (now?.status !== 'active' && now?.status !== 'pending') return this.showList(now ? t.stopped : t.unavailable)
       chosen = now
     }
+    if (!this.linked(chosen)) return this.confirmForeign(chosen)
+    await this.settle(chosen)
+  }
+
+  private linked(alias: Alias): boolean {
+    return this.state?.matches.some(item => item.id === alias.id) ?? false
+  }
+
+  private confirmForeign(alias: Alias): void {
+    const t = this.texts.panel
+    const site = this.state?.site ?? this.host
+    const confirm = button({ label: t.foreignInsert(site), kind: 'primary', block: true, disabled: true, act: () => this.settle(alias) })
+    this.show(
+      t.foreignAsk,
+      h('div', { class: 'boite' }, h('span', { class: 'ligne__texte' }, alias.label ? h('span', { class: 'ligne__nom', text: alias.label }) : null, address(alias.address, 'ligne__adresse'))),
+      h('p', { class: 'panneau__aide', text: alias.sites[0] ? t.foreignElsewhere(alias.sites[0], site) : t.foreignUnlinked(site) }),
+      h('div', { class: 'actions' }, confirm),
+    )
+    this.previous.hidden = false
+    this.arming = setTimeout(() => {
+      confirm.disabled = false
+      confirm.dataset.focus = ''
+      if (this.inside && document.activeElement === this.box) confirm.focus({ preventScroll: true })
+    }, ARM_MS)
+  }
+
+  private async settle(chosen: Alias): Promise<void> {
+    const t = this.texts.panel
     if (chosen.status === 'pending') {
       this.showResult({ alias: chosen, reused: false, regenerable: false }, t.known(this.state?.site ?? ''))
       this.previous.hidden = false

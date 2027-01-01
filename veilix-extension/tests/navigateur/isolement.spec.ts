@@ -1,4 +1,4 @@
-import { FORM, expect, icon, message, panel, test } from './socle.ts'
+import { FORM, confirmForeign, expect, icon, message, panel, test } from './socle.ts'
 
 const PROBE = `<script>
 const letters = 'abcdefghijklmnopqrstuvwxyz0123456789@.'
@@ -82,6 +82,7 @@ test('un calque posé sur le panneau empêche de livrer l’alias d’un autre s
   await page.evaluate(() => document.body.lastElementChild!.remove())
   await page.waitForTimeout(700)
   await panel(page).getByRole('button', { name: 'Réessayer' }).click()
+  await confirmForeign(page)
   await expect(page.locator('#email')).toHaveValue(/@alias/)
 })
 
@@ -243,6 +244,7 @@ test('une page assombrie par un filtre garde un panneau utilisable', async ({ ap
   await page.waitForTimeout(700)
   await panel(page).getByRole('button', { name: 'Mes autres alias' }).click()
   await panel(page).locator('.ligne').click()
+  await confirmForeign(page)
   await expect(page.locator('#email')).toHaveValue(/@alias/)
 })
 
@@ -347,6 +349,7 @@ test('un panneau déplacé sous le curseur juste avant le clic ne livre pas l’
   await expect(page.locator('#email')).toHaveValue('')
   await page.waitForTimeout(600)
   await panel(page).getByRole('button', { name: 'Réessayer' }).click()
+  await confirmForeign(page)
   await expect(page.locator('#email')).toHaveValue(/@alias/)
 })
 
@@ -406,6 +409,7 @@ test('un alias existant est associé même si le site remplace son champ', async
   await panel(page).getByRole('button', { name: 'Mes autres alias' }).click()
   await page.waitForTimeout(700)
   await panel(page).locator('.ligne').click()
+  await confirmForeign(page)
   await expect(page.locator('#email')).toHaveValue(known.alias_email)
   await expect.poll(() => api.aliases[0]!.sites).toContain('boutique.test')
   await expect(message(page)).toContainText('Alias inséré et associé à ce site')
@@ -579,4 +583,68 @@ test('sur une page non sécurisée, l’icône propose l’alias déjà utilisé
   const safe = await visit()
   await icon(safe).click()
   await expect(safe.locator('#email')).toHaveValue(/@alias/)
+})
+
+test('l’alias d’un autre site n’est donné qu’après une confirmation qui nomme les deux sites', async ({ api, connect, visit }) => {
+  const bank = api.add({ label: 'Banque', sites: ['banque.test'] })
+  await connect()
+  const page = await visit()
+  await icon(page).click()
+  await panel(page).getByRole('button', { name: 'Mes autres alias' }).click()
+  await panel(page).locator('.ligne').click()
+  const confirm = panel(page).getByRole('button', { name: 'Insérer sur boutique.test' })
+  await expect(confirm).toBeDisabled()
+  await expect(panel(page)).toContainText('Cet alias sert déjà sur banque.test')
+  await expect(panel(page)).toContainText(bank.alias_email)
+  const box = (await confirm.boundingBox())!
+  await page.mouse.click(box.x + 40, box.y + 20)
+  await page.waitForTimeout(200)
+  await expect(page.locator('#email')).toHaveValue('')
+  await confirm.click()
+  await expect(page.locator('#email')).toHaveValue(bank.alias_email)
+})
+
+test('la confirmation se fait au clavier et se quitte sans rien donner', async ({ api, connect, visit }) => {
+  const bank = api.add({ label: 'Banque', sites: ['banque.test'] })
+  await connect()
+  const page = await visit()
+  await icon(page).click()
+  await panel(page).getByRole('button', { name: 'Mes autres alias' }).click()
+  await panel(page).locator('.ligne').press('Enter')
+  const confirm = panel(page).getByRole('button', { name: 'Insérer sur boutique.test' })
+  await expect(confirm).toBeFocused()
+  await panel(page).getByRole('button', { name: 'Retour' }).click()
+  await expect(panel(page).getByRole('searchbox')).toBeVisible()
+  await expect(page.locator('#email')).toHaveValue('')
+  await panel(page).locator('.ligne').press('Enter')
+  await expect(confirm).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('#email')).toHaveValue(bank.alias_email)
+})
+
+for (const [name, style] of [['une opacité presque nulle', 'opacity:0.01'], ['un filtre presque transparent', 'filter:opacity(2%)']] as const) {
+  test(`un champ rendu invisible par ${name} ne propose rien`, async ({ api, connect, pages, visit }) => {
+    api.add({ label: 'Banque', sites: ['banque.test'] })
+    pages.set('/piege', FORM.replace('<h1>', `<style>form{${style}}</style><h1>`))
+    await connect()
+    const page = await visit('https://www.boutique.test/piege')
+    await page.waitForTimeout(600)
+    await page.locator('#email').click({ force: true })
+    await page.waitForTimeout(900)
+    await expect(panel(page)).toHaveCount(0)
+  })
+}
+
+test('un panneau presque entièrement hors de la fenêtre ignore les clics', async ({ api, connect, pages, visit }) => {
+  pages.set('/bas', FORM.replace('</head>', '<style>body{margin:0;padding:0}h1,label:not(:has(#email)){display:none}#email{position:fixed;left:20px;top:0;margin:0;height:calc(100vh - 20px)}</style></head>'))
+  await connect()
+  const page = await visit('https://www.boutique.test/bas')
+  await page.locator('#email').click()
+  await expect(panel(page)).toBeVisible()
+  await page.waitForTimeout(900)
+  const { height } = page.viewportSize()!
+  await page.mouse.click(60, height - 6)
+  await page.waitForTimeout(900)
+  expect(api.count('POST', '/alias')).toBe(0)
+  await expect(page.locator('#email')).toHaveValue('')
 })

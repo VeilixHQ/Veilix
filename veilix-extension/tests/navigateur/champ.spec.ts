@@ -1,6 +1,6 @@
 import { build } from 'esbuild'
 import type { Page } from '@playwright/test'
-import { FORM, expect, icon, message, panel, test } from './socle.ts'
+import { FORM, confirmForeign, expect, icon, message, panel, test } from './socle.ts'
 
 test('créer un alias depuis le champ, sans soumettre ni toucher aux autres champs', async ({ api, connect, visit }) => {
   await connect()
@@ -74,6 +74,7 @@ test('choisir un autre alias, avec recherche, l’associe au site', async ({ api
   await panel(page).getByRole('searchbox').fill('epicerie')
   await expect(panel(page).locator('.ligne')).toHaveCount(1)
   await panel(page).locator('.ligne').click()
+  await confirmForeign(page)
   await expect(page.locator('#email')).toHaveValue(bank.alias_email)
   await expect.poll(() => bank.sites).toEqual(['marche.test', 'boutique.test'])
 })
@@ -393,6 +394,7 @@ test('quand la limite est atteinte, le panneau propose un alias existant', async
   await expect(panel(page).locator('.ligne')).toHaveCount(1)
   await expect(panel(page).locator('.ligne__site')).toHaveText('banque.test')
   await panel(page).locator('.ligne').click()
+  await confirmForeign(page)
   await expect(panel(page)).toContainText('Alias inséré et associé à ce site')
 })
 
@@ -473,6 +475,7 @@ test('une association refusée est dite, puis réessayée', async ({ api, connec
   await panel(page).getByRole('button', { name: 'Mes autres alias' }).click()
   api.faults.push({ method: 'PATCH', path: /^\/alias\/\d+/, kind: 'status', status: 500, times: 9 }, { method: 'PUT', path: /^\/alias\/\d+/, kind: 'status', status: 500, times: 9 })
   await panel(page).getByRole('button', { name: /Libre/ }).click()
+  await confirmForeign(page)
   await expect(panel(page)).toContainText('pas encore associé à ce site')
   await expect(page.locator('#email')).not.toHaveValue('')
   api.faults.length = 0

@@ -194,7 +194,14 @@ export class Panel {
     return this.surface.shown && this.clear && now - Math.max(this.hiddenAt, this.clearedAt) > STEADY_MS
   }
 
+  private framed(): boolean {
+    const { top, right, bottom, left, width, height } = this.box.getBoundingClientRect()
+    const shown = Math.max(0, Math.min(right, innerWidth) - Math.max(left, 0)) * Math.max(0, Math.min(bottom, innerHeight) - Math.max(top, 0))
+    return shown * 2 >= width * height
+  }
+
   private async exposed(stake: Stake): Promise<boolean> {
+    if (!this.framed()) return false
     if (stake === 'own') return this.safe()
     const known = this.cover ? await this.checked() : stake === 'new' || this.alone()
     return (known || stake === 'new') && this.safe() && this.still(stake === 'new' ? JOLT_MS : STEADY_MS)

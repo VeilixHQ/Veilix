@@ -1,4 +1,4 @@
-import { FORM, expect, icon, panel, test } from './socle.ts'
+import { FORM, confirmForeign, expect, icon, panel, test } from './socle.ts'
 
 const create = /^Créer un alias/
 
@@ -147,6 +147,7 @@ test('depuis la proposition, choisir un alias existant', async ({ api, connect, 
   await panel(page).getByRole('button', { name: 'Mes autres alias' }).click()
   await expect(panel(page).getByRole('searchbox')).toBeFocused()
   await panel(page).locator('.ligne').click()
+  await confirmForeign(page)
   await expect(page.locator('#email')).toHaveValue(bank.alias_email)
 })
 

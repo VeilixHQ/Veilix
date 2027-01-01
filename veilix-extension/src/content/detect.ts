@@ -109,11 +109,29 @@ export function shared(field: HTMLInputElement): boolean {
   return GECKO && signingIn(field)
 }
 
+const MIN_OPACITY = 0.5
+const FILTERED = /opacity\(([\d.]+)(%?)\)/g
+
+function opacityOf(field: Element): number {
+  let total = 1
+  for (let element: Element | null = field; element; element = element.assignedSlot ?? element.parentElement ?? hostOf(element)) {
+    const { opacity, filter } = getComputedStyle(element)
+    total *= Number(opacity || 1)
+    for (const [, amount, percent] of filter.matchAll(FILTERED)) total *= Number(amount) / (percent ? 100 : 1)
+  }
+  return total
+}
+
+function hostOf(element: Element): Element | null {
+  const root = element.getRootNode()
+  return root instanceof ShadowRoot ? root.host : null
+}
+
 export function isVisible(field: HTMLInputElement): boolean {
   if (!field.isConnected) return false
   const box = field.getBoundingClientRect()
   if (box.width < 80 || box.height < 16) return false
-  return field.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+  return field.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && opacityOf(field) >= MIN_OPACITY
 }
 
 export function inView(field: HTMLInputElement): boolean {
