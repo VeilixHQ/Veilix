@@ -21,6 +21,7 @@ from app.services.destination_service import list_destinations
 logger = logging.getLogger("veilix.key")
 
 ROTATIONS_PER_DAY = 3
+NEVER_PAID = (None, "incomplete", "incomplete_expired")
 PRESENTED_KEY = "presented_key"
 PRESENTED_TOKEN = "presented_token"
 
@@ -105,8 +106,14 @@ def reserve_rotation(key: Key):
     return rate_limit.reserve_or_refuse("key-rotate-account", str(key.id), ROTATIONS_PER_DAY, 24 * 3600, "Trop de renouvellements. Réessayez demain.")
 
 
+def contact_may_be_written(key: Key) -> bool:
+    if key.status != "pending_payment" or key.payment_requested_at is not None:
+        return True
+    return key.subscription_status not in NEVER_PAID
+
+
 def rotation_notice_recipients(db: Session, key: Key) -> list[str]:
-    addresses = [contact_of(key)] + [item["email"] for item in list_destinations(db, key.id) if item["verified"]]
+    addresses = [contact_of(key) if contact_may_be_written(key) else None] + [item["email"] for item in list_destinations(db, key.id) if item["verified"]]
     unique: dict[str, str] = {}
     for address in addresses:
         if address and address.strip().lower() not in unique:
