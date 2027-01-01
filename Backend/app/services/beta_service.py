@@ -633,6 +633,7 @@ def _steps(db: Session, now: datetime) -> tuple:
         ("purged_signups", lambda: purge_finished_signups(db, now)),
         ("invited", lambda: sum(process_queue(db, phase, now) for phase in PHASES)),
         ("opening_watched", lambda: launch_service.watch_opening(db, now)),
+        ("registrations_watched", lambda: launch_service.watch_registrations(now)),
         ("launch_notified", lambda: launch_service.notify_launch(db, now)),
         ("payment_requested", lambda: billing_service.require_payment_after_launch(db, now)),
         ("subscriptions_checked", lambda: billing_watch_service.reconcile(db, now)),

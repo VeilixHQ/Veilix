@@ -228,6 +228,7 @@ def enforce_protection_limit(key_id: str) -> None:
 
 WIDE_IPV6_PREFIX = 48
 WIDE_IPV6_FACTOR = 4
+BLOCK_PREFIXES = {4: 16, 6: 32}
 
 
 def _wide_ipv6_bucket(bucket: str) -> str | None:
@@ -243,6 +244,14 @@ def _wide_ipv6_bucket(bucket: str) -> str | None:
 def network_of(request: Request) -> str:
     bucket = rate_bucket(request)
     return _wide_ipv6_bucket(bucket) or bucket
+
+
+def block_of(network: str) -> str:
+    try:
+        parsed = ipaddress.ip_network(network, strict=False)
+    except ValueError:
+        return network
+    return str(parsed.supernet(new_prefix=min(BLOCK_PREFIXES[parsed.version], parsed.prefixlen)))
 
 
 def ip_limit(scope: str, limit: int, window_seconds: int):

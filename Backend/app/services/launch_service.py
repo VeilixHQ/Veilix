@@ -22,7 +22,8 @@ LEAVE_TOKEN_PATTERN = re.compile(r"([0-9]{1,12})\.[0-9a-f]{32}")
 CONFIRM_TTL = timedelta(days=7)
 WATCH_FROM = timedelta(hours=12)
 WATCH_UNTIL = timedelta(days=30)
-DAY_SECONDS = 24 * 3600
+HOUR_SECONDS = 3600
+DAY_SECONDS = 24 * HOUR_SECONDS
 
 
 def opens_at() -> datetime | None:
@@ -72,6 +73,21 @@ def watch_opening(db: Session, now: datetime) -> int:
         logger.error("Alerte d'ouverture bloquée non envoyée : %s", type(exc).__name__)
         return 0
     rate_limit.record("opening-blocked", day, DAY_SECONDS)
+    return 1
+
+
+def watch_registrations(now: datetime) -> int:
+    limit = config.REGISTER_GLOBAL_PER_HOUR
+    taken = rate_limit.count("register-global", "all", HOUR_SECONDS)
+    day = now.date().isoformat()
+    if taken < max(limit // 2, 1) or rate_limit.count("registrations-busy", day, DAY_SECONDS):
+        return 0
+    try:
+        email_service.send_registrations_busy_to_support(taken, limit)
+    except Exception as exc:
+        logger.error("Alerte de plafond d'inscriptions non envoyée : %s", type(exc).__name__)
+        return 0
+    rate_limit.record("registrations-busy", day, DAY_SECONDS)
     return 1
 
 
