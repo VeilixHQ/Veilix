@@ -575,7 +575,7 @@ def test_la_version_acceptee_a_l_inscription_est_celle_des_conditions():
 
     mois = ("janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre")
     jour, nom, annee = json.loads(contract_service.CONDITIONS.read_text(encoding="utf-8"))["fr"]["updated"].split()[-3:]
-    date = f"{annee}-{mois.index(nom) + 1:02d}-{int(jour):02d}"
+    date = f"{annee}-{mois.index(nom) + 1:02d}-{int(jour.removesuffix('er')):02d}"
     assert access_service.OPEN_TERMS_VERSION == f"cgu-{date}"
     assert access_service.BETA_TERMS_VERSION == f"beta-{date}"
 

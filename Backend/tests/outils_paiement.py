@@ -103,13 +103,18 @@ class FauxStripe:
         if filtres.get("customer") in self.clients_supprimes and chemin in ("checkout/sessions", "payment_methods"):
             return httpx.Response(400, json={"error": {"code": "resource_missing"}})
         if chemin == "payment_methods":
-            trouvees = [{"id": carte} for carte, client in self.cartes.items() if client == filtres.get("customer")]
+            trouvees = [self._carte(carte, client) for carte, client in self.cartes.items() if client == filtres.get("customer")]
             return httpx.Response(200, json={"object": "list", "data": trouvees, "has_more": False})
         if chemin.startswith("payment_methods/") and chemin.endswith("/detach"):
             if chemin.split("/")[1] in self.refus:
                 return httpx.Response(400, json={"error": {"code": "payment_method_unexpected_state"}})
             self.cartes.pop(chemin.split("/")[1])
             return httpx.Response(200, json={"id": chemin.split("/")[1], "customer": None})
+        if chemin.startswith("payment_methods/") and method == "GET":
+            carte = chemin.split("/")[1]
+            if carte not in self.cartes:
+                return httpx.Response(404, json={"error": {"code": "resource_missing"}})
+            return httpx.Response(200, json=self._carte(carte, self.cartes[carte]))
         if chemin == "checkout/sessions" and method == "POST":
             identifiant = f"cs_{len(self.sessions) + 1}"
             self.sessions[identifiant] = {"id": identifiant, "customer": (data or {}).get("customer"), "status": "open", "client_secret": f"{identifiant}_secret_test"}
@@ -218,6 +223,9 @@ class FauxStripe:
                 self.modifier(abonnement, dict(data or {}))
             return httpx.Response(200, json=self.presenter_abonnement(abonnement))
         return httpx.Response(400, json={"error": {"message": "chemin inconnu"}})
+
+    def _carte(self, carte, client):
+        return {"id": carte, "type": "card", "card": {"fingerprint": self.empreintes.get(client)}}
 
     def _paiement(self, client):
         return {"id": f"ch_{client}", "customer": client, "payment_method_details": {"card": {"fingerprint": self.empreintes[client]}}}

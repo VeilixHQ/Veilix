@@ -24,8 +24,8 @@ CODE_GROUP_LENGTH = 5
 CODE_PREFIXES = {"private": "VEILIX-PRIV", "public": "VEILIX-PUB"}
 PHASE_ACCESS = {"private": ("pack", "active"), "public": ("pro", "pending_payment")}
 PHASE_BADGES = {"private": "pionnier", "public": "eclaireur"}
-BETA_TERMS_VERSION = "beta-2026-12-29"
-OPEN_TERMS_VERSION = "cgu-2026-12-29"
+BETA_TERMS_VERSION = "beta-2027-01-01"
+OPEN_TERMS_VERSION = "cgu-2027-01-01"
 MAX_CODE_LENGTH = 40
 
 INVALID_CODE = "Code d'accès invalide, expiré ou déjà utilisé."

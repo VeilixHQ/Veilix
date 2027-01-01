@@ -2,11 +2,11 @@ export const FAQS: Record<'fr' | 'en', { q: string; a: string }[]> = {
   fr: [
     {
       q: 'Comment fonctionne l’essai de 14 jours\u00a0?',
-      a: "L’essai concerne le plan Pro. Vous enregistrez un moyen de paiement chez Stripe\u00a0: rien n’est débité pendant 14 jours.\nÀ la fin de l’essai, l’abonnement démarre automatiquement, sauf si vous l’avez résilié avant, en ligne et en quelques clics.\nLe Pack de lancement n’a pas d’essai\u00a0: il est payé dès l’abonnement, ce qui vous attribue aussitôt l’un des 100 exemplaires, et vous avez 14 jours pour être remboursé.",
+      a: "L’essai concerne le plan Pro. Vous enregistrez un moyen de paiement chez Stripe\u00a0: rien n’est débité pendant 14 jours.\nÀ la fin de l’essai, l’abonnement démarre automatiquement, sauf si vous l’avez résilié avant, en ligne et en quelques clics.\nL’essai est limité à une fois par carte\u00a0: avec une carte déjà utilisée pour un essai, l’abonnement est annulé sans débit.\nLe Pack de lancement n’a pas d’essai\u00a0: il est payé dès l’abonnement, ce qui vous attribue aussitôt l’un des 100 exemplaires, et vous avez 14 jours pour être remboursé.",
     },
     {
       q: "Pourquoi un moyen de paiement est-il requis pour l’essai\u00a0?",
-      a: "Cela limite les comptes créés en masse pour envoyer du spam, ce qui protège la réputation des alias de tous les utilisateurs. Votre carte et votre e-mail de facturation restent chez Stripe\u00a0: Veilix n’en conserve aucun, seulement un identifiant client qui relie l’abonnement à votre clé.",
+      a: "Cela limite les comptes créés en masse pour envoyer du spam, ce qui protège la réputation des alias de tous les utilisateurs. Votre carte et votre e-mail de facturation restent chez Stripe\u00a0: Veilix n’en conserve aucun, seulement un identifiant client qui relie l’abonnement à votre clé et une empreinte de la carte, pour limiter l’essai à une fois par carte.",
     },
     {
       q: 'Quelle différence entre le plan Pro et le Pack de lancement\u00a0?',
@@ -36,11 +36,11 @@ export const FAQS: Record<'fr' | 'en', { q: string; a: string }[]> = {
   en: [
     {
       q: 'How does the 14-day trial work?',
-      a: 'The trial applies to the Pro plan. You add a payment method with Stripe: nothing is charged for 14 days.\nWhen the trial ends, your subscription starts automatically unless you cancelled before, online in a few clicks.\nThe Launch pack has no trial: it is paid when you subscribe, which gives you one of the 100 copies right away, and you have 14 days to get a refund.',
+      a: 'The trial applies to the Pro plan. You add a payment method with Stripe: nothing is charged for 14 days.\nWhen the trial ends, your subscription starts automatically unless you cancelled before, online in a few clicks.\nThe trial is limited to one per card: with a card already used for a trial, the subscription is cancelled without any charge.\nThe Launch pack has no trial: it is paid when you subscribe, which gives you one of the 100 copies right away, and you have 14 days to get a refund.',
     },
     {
       q: 'Why is a payment method required for the trial?',
-      a: 'It limits accounts created in bulk to send spam, which protects the reputation of everyone’s aliases. Your card and billing email stay with Stripe: Veilix keeps neither, only a customer ID that links the subscription to your key.',
+      a: 'It limits accounts created in bulk to send spam, which protects the reputation of everyone’s aliases. Your card and billing email stay with Stripe: Veilix keeps neither, only a customer ID that links the subscription to your key and a fingerprint of the card, to limit the trial to one per card.',
     },
     {
       q: 'What is the difference between Pro and the Launch pack?',

@@ -2,7 +2,7 @@
   "fr": {
     "kicker": "Légal",
     "title": "Conditions d’utilisation",
-    "updated": "Mis à jour le 29 décembre 2026",
+    "updated": "Mis à jour le 1er janvier 2027",
     "tabs": {
       "cgu": "CGU",
       "cgv": "CGV",
@@ -50,7 +50,7 @@
         },
         {
           "title": "8. Fin du service",
-          "content": "Vous pouvez supprimer à tout moment votre clé, vos alias et vos données depuis le tableau de bord. Dès la suppression, les messages envoyés à vos anciens alias ne sont plus transférés. Vos données disparaissent immédiatement de la base, puis des sauvegardes chiffrées au plus tard 15 jours après, sauf si la sauvegarde de la base échoue durablement\u00a0: sa dernière copie valable est alors gardée jusqu’à la reprise des sauvegardes. Deux exceptions\u00a0: pour un compte suspendu pour abus, Veilix garde une empreinte de ses adresses de destination\u00a0; pour un compte banni pour fraude, son code d’accès révoqué, sans limite de durée, et, jusqu’à la fin de la phase de bêta, une empreinte de son adresse de contact.\nSi Veilix met fin au service, vous êtes prévenu au moins 2 mois avant, sur le site, dans le tableau de bord et par e-mail, aux adresses dont Veilix dispose\u00a0: boîte de réception confirmée, adresse de contact ou e-mail de paiement. Jusqu’à la date annoncée, vos alias continuent de transférer vos messages, pour vous laisser le temps de changer d’adresse auprès de vos correspondants. La part déjà payée de votre abonnement et non utilisée à cette date vous est remboursée."
+          "content": "Vous pouvez supprimer à tout moment votre clé, vos alias et vos données depuis le tableau de bord. Dès la suppression, les messages envoyés à vos anciens alias ne sont plus transférés. Vos données disparaissent immédiatement de la base, puis des sauvegardes chiffrées au plus tard 15 jours après, sauf si la sauvegarde de la base échoue durablement\u00a0: sa dernière copie valable est alors gardée jusqu’à la reprise des sauvegardes. Deux exceptions\u00a0: pour un compte suspendu pour abus, Veilix garde une empreinte de ses adresses de destination\u00a0; pour un compte banni pour fraude, son code d’accès révoqué, sans limite de durée, et, jusqu’à la fin de la phase de bêta, une empreinte de son adresse de contact. L’empreinte de la carte utilisée pour un essai gratuit est gardée 3 ans après le début de l’essai.\nSi Veilix met fin au service, vous êtes prévenu au moins 2 mois avant, sur le site, dans le tableau de bord et par e-mail, aux adresses dont Veilix dispose\u00a0: boîte de réception confirmée, adresse de contact ou e-mail de paiement. Jusqu’à la date annoncée, vos alias continuent de transférer vos messages, pour vous laisser le temps de changer d’adresse auprès de vos correspondants. La part déjà payée de votre abonnement et non utilisée à cette date vous est remboursée."
         },
         {
           "title": "9. Données personnelles",
@@ -80,7 +80,7 @@
         },
         {
           "title": "3. Période d’essai",
-          "content": "Le premier abonnement Pro d’une clé commence par un essai de 14 jours. Un nouvel abonnement pris ensuite est payé dès la souscription. Un moyen de paiement est demandé à l’inscription, sans débit pendant l’essai. Sans résiliation avant la fin de l’essai, l’abonnement démarre automatiquement et le prix de l’offre choisie est débité\u00a0: 4,50\u00a0€ par mois ou 36\u00a0€ par an. Le Pack de lancement n’a pas d’essai\u00a0: il est payé dès la souscription, et l’un des 100 exemplaires est attribué à la réception du paiement. La période offerte aux testeurs de la bêta privée reste acquise."
+          "content": "Le premier abonnement Pro d’une clé commence par un essai de 14 jours, limité à une fois par carte bancaire. Si la carte a déjà servi à un essai, l’abonnement est annulé sans débit et vous pouvez en prendre un nouveau. Un nouvel abonnement pris ensuite est payé dès la souscription. Un moyen de paiement est demandé à l’inscription, sans débit pendant l’essai. Sans résiliation avant la fin de l’essai, l’abonnement démarre automatiquement et le prix de l’offre choisie est débité\u00a0: 4,50\u00a0€ par mois ou 36\u00a0€ par an. Le Pack de lancement n’a pas d’essai\u00a0: il est payé dès la souscription, et l’un des 100 exemplaires est attribué à la réception du paiement. La période offerte aux testeurs de la bêta privée reste acquise."
         },
         {
           "title": "4. Paiement et renouvellement",
@@ -212,7 +212,7 @@
   "en": {
     "kicker": "Legal",
     "title": "Terms of use",
-    "updated": "Updated 29 December 2026",
+    "updated": "Updated 1 January 2027",
     "tabs": {
       "cgu": "Terms of service",
       "cgv": "Terms of sale",
@@ -260,7 +260,7 @@
         },
         {
           "title": "8. Ending the service",
-          "content": "You can delete your key, aliases and data at any time from the dashboard. As soon as you delete them, messages sent to your former aliases are no longer forwarded. Your data disappears from the database immediately, then from the encrypted backups at most 15 days later, unless the backup of the database keeps failing: its last valid copy is then kept until backups resume. Two exceptions: for an account suspended for abuse, Veilix keeps a fingerprint of its destination addresses; for an account banned for fraud, its revoked access code, with no time limit, and, until the end of the beta phase, a fingerprint of its contact address.\nIf Veilix shuts the service down, you are told at least 2 months before, on the website, in the dashboard and by email, at the addresses Veilix holds: confirmed inbox, contact address or payment email. Until the announced date, your aliases keep forwarding your messages, to give you time to change your address with your correspondents. The part of your subscription already paid and not used by that date is refunded."
+          "content": "You can delete your key, aliases and data at any time from the dashboard. As soon as you delete them, messages sent to your former aliases are no longer forwarded. Your data disappears from the database immediately, then from the encrypted backups at most 15 days later, unless the backup of the database keeps failing: its last valid copy is then kept until backups resume. Two exceptions: for an account suspended for abuse, Veilix keeps a fingerprint of its destination addresses; for an account banned for fraud, its revoked access code, with no time limit, and, until the end of the beta phase, a fingerprint of its contact address. The fingerprint of the card used for a free trial is kept for 3 years after the trial starts.\nIf Veilix shuts the service down, you are told at least 2 months before, on the website, in the dashboard and by email, at the addresses Veilix holds: confirmed inbox, contact address or payment email. Until the announced date, your aliases keep forwarding your messages, to give you time to change your address with your correspondents. The part of your subscription already paid and not used by that date is refunded."
         },
         {
           "title": "9. Personal data",
@@ -290,7 +290,7 @@
         },
         {
           "title": "3. Trial",
-          "content": "The first Pro subscription of a key starts with a 14-day trial. Any later subscription is paid when you subscribe. A payment method is required at signup, with no charge during the trial. Unless cancelled before the trial ends, the subscription starts automatically and the price of the chosen plan is charged: €4.50 per month or €36 per year. The Launch pack has no trial: it is paid when you subscribe, and one of the 100 copies is assigned once the payment is received. The free period granted to private beta testers still applies."
+          "content": "The first Pro subscription of a key starts with a 14-day trial, limited to one per bank card. If the card has already been used for a trial, the subscription is cancelled without any charge and you can take out a new one. Any later subscription is paid when you subscribe. A payment method is required at signup, with no charge during the trial. Unless cancelled before the trial ends, the subscription starts automatically and the price of the chosen plan is charged: €4.50 per month or €36 per year. The Launch pack has no trial: it is paid when you subscribe, and one of the 100 copies is assigned once the payment is received. The free period granted to private beta testers still applies."
         },
         {
           "title": "4. Payment and renewal",

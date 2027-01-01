@@ -620,7 +620,7 @@ def purge_finished_signups(db: Session, now: datetime) -> int:
 
 
 def _steps(db: Session, now: datetime) -> tuple:
-    from app.services import billing_service, billing_watch_service, contract_service, launch_service
+    from app.services import billing_service, billing_watch_service, contract_service, launch_service, trial_service
 
     return (
         ("expired", lambda: expire_unused_codes(db, now)),
@@ -641,6 +641,7 @@ def _steps(db: Session, now: datetime) -> tuple:
         ("collections_resumed", lambda: billing_watch_service.resume_active(db, now)),
         ("refunds_flagged", lambda: billing_watch_service.alert_refunds(db, now)),
         ("past_due_expired", lambda: billing_service.expire_past_due(db, now)),
+        ("trial_cards_purged", lambda: trial_service.purge(db, now)),
         ("pack_seats_released", lambda: billing_service.release_unpaid_pack_seats(db, now)),
         ("renewals_noted", lambda: contract_service.note_renewals(db, now)),
         ("trials_noted", lambda: contract_service.note_trials(db, now)),

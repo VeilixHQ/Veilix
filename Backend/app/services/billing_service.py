@@ -25,7 +25,7 @@ from app.core.envelope import contact_of
 from app.models.access_code import AccessCode
 from app.models.billing_notice import BillingNotice
 from app.models.key import Key
-from app.services import email_service, pack_service
+from app.services import email_service, pack_service, trial_service
 from app.services.beta_service import mailbox
 
 logger = logging.getLogger("veilix.billing")
@@ -50,6 +50,7 @@ MAILBOX_MARK = "veilix_boite"
 PACK_UNTIL_MARK = "veilix_pack_until"
 PACK_PRICE_MARK = "veilix_pack_price"
 SUSPENSION_MARK = "veilix_suspension"
+TRIAL_REFUSED_MARK = "veilix_essai_refuse"
 RELATED_CUSTOMERS_MAX = 20
 PAGE_SIZE = 100
 SEARCH_PAGES = 10
@@ -500,6 +501,8 @@ def _closing(db: Session, key: Key, session: dict) -> str | None:
     if _noted_offer(db, key, subscription_id) == "pack":
         return "ended"
     found = subscription(subscription_id)
+    if found is not None and (found.get("metadata") or {}).get(TRIAL_REFUSED_MARK):
+        return "trial_used"
     if found is None or offer_of(found) != "pack" or (found.get("metadata") or {}).get(WITHDRAWAL_MARK) or not _already_refunded(found):
         return "ended"
     return "sold_out"
@@ -1111,6 +1114,41 @@ def _refuse_sold_out_pack(db: Session, key: Key, subscription_id: str) -> None:
         logger.error("Envoi de l'avis de Pack épuisé impossible : %s", type(exc).__name__)
 
 
+def _card_fingerprint(subscription: dict) -> str | None:
+    chosen = subscription.get("default_payment_method")
+    if isinstance(chosen, str):
+        chosen = _request("GET", f"payment_methods/{chosen}", missing_ok=True)
+    customer = _identifier(subscription.get("customer"))
+    methods = [chosen] if chosen else _list("payment_methods", missing_ok=True, customer=customer) if customer else []
+    return next((mark for method in methods if (mark := (method.get("card") or {}).get("fingerprint"))), None)
+
+
+def _trial_allowed(db: Session, key: Key, subscription: dict, now: datetime) -> bool:
+    if subscription.get("status") != "trialing" or trial_service.recorded(db, subscription["id"]):
+        return True
+    fingerprint = _card_fingerprint(subscription)
+    if fingerprint is None:
+        logger.warning("Essai commencé sans carte identifiable.")
+        return True
+    first = trial_service.claim(db, fingerprint, subscription["id"], now)
+    return first or is_beta_tester(db, key) or _noted_offer(db, key, subscription["id"]) is not None
+
+
+def _refuse_used_trial(db: Session, key: Key, subscription_id: str, now: datetime) -> None:
+    logger.info("Essai refusé : la carte a déjà servi à un essai.")
+    _request("POST", f"subscriptions/{subscription_id}", {f"metadata[{TRIAL_REFUSED_MARK}]": "1"})
+    _cancel(subscription_id)
+    key.subscription_status = "canceled"
+    _close_access(db, key, "canceled", now)
+    db.commit()
+    if not key.contact_email:
+        return
+    try:
+        email_service.send_trial_already_used(contact_of(key), f"{config.FRONTEND_URL}/pricing")
+    except Exception as exc:
+        logger.error("Envoi de l'avis d'essai déjà utilisé impossible : %s", type(exc).__name__)
+
+
 def ends_at(subscription: dict) -> datetime | None:
     chosen = subscription.get("cancel_at")
     if chosen:
@@ -1258,6 +1296,9 @@ def apply_subscription(db: Session, key: Key, subscription: dict) -> None:
     key.past_due_since = _past_due_since(key, subscription, now)
     access = has_access(key, now)
     plan = _plan_of(key, subscription) if access else None
+    if plan is not None and not _trial_allowed(db, key, subscription, now):
+        _refuse_used_trial(db, key, key.stripe_subscription_id, now)
+        return
     if plan is not None:
         if plan == "pack" and not _apply_pack(db, key, subscription):
             _refuse_sold_out_pack(db, key, key.stripe_subscription_id)

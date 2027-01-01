@@ -132,7 +132,7 @@ class SessionState(BaseModel):
     status: Literal["open", "complete", "expired"]
     access: bool
     subscription_status: str | None = None
-    closed: Literal["sold_out", "ended"] | None = None
+    closed: Literal["sold_out", "trial_used", "ended"] | None = None
 
 
 class BillingStatus(BaseModel):

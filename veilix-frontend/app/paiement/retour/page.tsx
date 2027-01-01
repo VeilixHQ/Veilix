@@ -6,7 +6,7 @@ import { Notice } from '@/components/ui'
 import { CadrePaiement } from '@/components/paiement/CadrePaiement'
 import { LIEN_CHROME } from '@/components/extension/navigateur'
 import { CLE_OFFRE, lireStockage, viderStockage } from '@/lib/stockage-paiement'
-import { billing } from '@/lib/api'
+import { billing, type EtatSession } from '@/lib/api'
 import { getIdentity } from '@/lib/crypto'
 import { lienPaiement, lireOffre } from '@/lib/offres'
 import { APP } from '@/lib/translations-app'
@@ -18,7 +18,9 @@ const APRES_PAIEMENT = '/extension?abonnement=actif'
 const INTERVALLE = 2000
 const ESSAIS = 20
 
-type Etat = 'verification' | 'actif' | 'epuise' | 'termine' | 'attente' | 'lent' | 'ouvert' | 'expire' | 'echec'
+type Etat = 'verification' | 'actif' | 'epuise' | 'essai' | 'termine' | 'attente' | 'lent' | 'ouvert' | 'expire' | 'echec'
+
+const FERMETURES: Record<NonNullable<EtatSession['closed']>, Etat> = { sold_out: 'epuise', trial_used: 'essai', ended: 'termine' }
 
 export default function RetourPaiement() {
   const router = useRouter()
@@ -48,7 +50,7 @@ export default function RetourPaiement() {
         }
         if (reponse.closed) {
           viderStockage()
-          return fixer(reponse.closed === 'sold_out' ? 'epuise' : 'termine')
+          return fixer(FERMETURES[reponse.closed])
         }
         if (reponse.status === 'complete') {
           if (essai >= ESSAIS) return fixer('lent')
@@ -117,6 +119,11 @@ export default function RetourPaiement() {
         {courant === 'epuise' && (
           <Notice tone="warn" role="alert" title={t.returnSoldOut} actions={offres}>
             <p>{t.returnSoldOutHelp}</p>
+          </Notice>
+        )}
+        {courant === 'essai' && (
+          <Notice tone="warn" role="alert" title={t.returnTrialUsed} actions={offres}>
+            <p>{t.returnTrialUsedHelp}</p>
           </Notice>
         )}
         {courant === 'termine' && (

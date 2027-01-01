@@ -258,6 +258,7 @@ for _name, _secret in (("STRIPE_WEBHOOK_SECRET", STRIPE_WEBHOOK_SECRET), ("STATS
         raise RuntimeError(f"Configuration de production incomplète : {_name} doit contenir au moins {SHARED_SECRET_MIN_LENGTH} caractères.")
 
 TRIAL_DAYS                   = int(os.getenv("TRIAL_DAYS", "14"))
+TRIAL_CARD_DAYS              = int(os.getenv("TRIAL_CARD_DAYS", "1095"))
 BETA_TESTER_FREE_DAYS        = int(os.getenv("BETA_TESTER_FREE_DAYS", "90"))
 PACK_SEAT_HOLD_DAYS          = int(os.getenv("PACK_SEAT_HOLD_DAYS", "30"))
 PAST_DUE_GRACE_DAYS          = int(os.getenv("PAST_DUE_GRACE_DAYS", "14"))

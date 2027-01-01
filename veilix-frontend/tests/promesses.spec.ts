@@ -568,6 +568,7 @@ const TABLE_ROWS: Record<string, [string, string]> = {
   reply_bans: ['Destinations d’un compte suspendu pour abus', 'Destinations of an account suspended for abuse'],
   reply_complaints: ['Réponses signalées comme indésirables', 'Replies reported as spam'],
   reply_routes: ['Expéditeurs à qui vous pouvez répondre', 'Senders you can reply to'],
+  trial_cards: ['Carte utilisée pour un essai gratuit', 'Card used for a free trial'],
 }
 const TABLES_WITHOUT_ACCOUNT_DATA = ['acquisition_daily', 'service_keys', 'webauthn_challenges']
 
@@ -893,4 +894,17 @@ test('la résiliation sans clé est annoncée dans les conditions, la confidenti
   await expect(page.locator('main')).toContainText('comme son arrêt ou une hausse de prix')
   await page.goto('/moyens-de-paiement')
   await expect(page.locator('main').getByRole('link', { name: 'Résilier votre contrat' })).toHaveAttribute('href', '/resiliation')
+})
+
+test('la carte gardée pour limiter l’essai est annoncée comme dans le code', () => {
+  const days = Number(read('Backend/app/core/config.py').match(/"TRIAL_CARD_DAYS", "(\d+)"/)?.[1])
+  expect(days).toBe(3 * 365)
+  for (const text of [condition('fr', '3. Période d’essai'), answer('fr', 'Comment fonctionne l’essai'), read('veilix-frontend/lib/pricing-faq.ts')]) expect(text).toMatch(/limité à une fois par carte/)
+  for (const text of [condition('en', '3. Trial'), answer('en', 'How does the 14-day trial'), read('veilix-frontend/lib/pricing-faq.ts')]) expect(text).toMatch(/limited to one per (bank )?card/)
+  expect(section('fr', '7.')).toContain('gardée 3 ans après le début de l’essai, même si le compte est supprimé')
+  expect(section('en', '7.')).toContain('kept for 3 years after the trial starts, even if the account is deleted')
+  for (const [lang, words] of [['fr', '3 ans'], ['en', '3 years']] as const) {
+    expect(TRANSPARENCE[lang].faq[4].a).toContain(words)
+    expect(condition(lang, lang === 'fr' ? '8. Fin du service' : '8. Ending the service')).toContain(words)
+  }
 })

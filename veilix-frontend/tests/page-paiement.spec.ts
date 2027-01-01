@@ -719,8 +719,10 @@ test.describe('page de retour', () => {
 
   for (const { langue, closed, titre, aide, offres } of [
     { langue: 'fr', closed: 'sold_out', titre: 'Le Pack de lancement est épuisé.', aide: /dernière place a été prise pendant votre paiement.*remboursé en totalité/, offres: 'Voir les offres' },
+    { langue: 'fr', closed: 'trial_used', titre: 'Cette carte a déjà servi à un essai gratuit.', aide: /rien n’a été débité/, offres: 'Voir les offres' },
     { langue: 'fr', closed: 'ended', titre: 'Cet abonnement est terminé.', aide: /support@veilix\.fr/, offres: 'Voir les offres' },
     { langue: 'en', closed: 'sold_out', titre: 'The Launch pack is sold out.', aide: /last seat was taken during your payment.*refunded in full/, offres: 'See plans' },
+    { langue: 'en', closed: 'trial_used', titre: 'This card has already been used for a free trial.', aide: /nothing was charged/, offres: 'See plans' },
     { langue: 'en', closed: 'ended', titre: 'This subscription has ended.', aide: /support@veilix\.fr/, offres: 'See plans' },
   ]) {
     test(`abonnement non actif (${closed}, ${langue}) : la page le dit et cesse de vérifier`, async ({ page, api, pageErrors }) => {
