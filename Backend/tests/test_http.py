@@ -370,3 +370,33 @@ def test_cors_autorise_chaque_methode_utilisee_par_le_site(client, methode):
     reponse = client.options("/pgp", headers={"Origin": "https://app.veilix.test", "Access-Control-Request-Method": methode, "Access-Control-Request-Headers": "content-type,x-veilix-key-id"})
     assert reponse.status_code == 200
     assert methode in reponse.headers["access-control-allow-methods"]
+
+
+def test_redirection_barre_finale_respecte_https_du_proxy(client):
+    cle = inscrire(client)
+    reponse = client.get("/alias/", headers={**entetes(cle), "X-Forwarded-Proto": "https"}, follow_redirects=False)
+    assert reponse.status_code == 307
+    assert reponse.headers["location"].startswith("https://")
+
+
+def test_redirection_barre_finale_ignore_un_proto_non_digne_de_confiance(client, monkeypatch):
+    from app.core import limiter
+
+    monkeypatch.setattr(limiter, "TRUSTED_PROXIES", [])
+    cle = inscrire(client)
+    reponse = client.get("/alias/", headers={**entetes(cle), "X-Forwarded-Proto": "https"}, follow_redirects=False)
+    assert reponse.status_code == 307
+    assert reponse.headers["location"].startswith("http://")
+
+
+def test_api_pose_permissions_policy_et_coop(client):
+    reponse = client.get("/")
+    assert "permissions-policy" in reponse.headers
+    assert reponse.headers["cross-origin-opener-policy"] == "same-origin"
+
+
+def test_racine_ne_divulgue_pas_la_version(client):
+    corps = client.get("/").json()
+    assert corps["status"] == "Veilix running"
+    assert "version" not in corps
+    assert "architecture" not in corps

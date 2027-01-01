@@ -307,3 +307,21 @@ def test_imbrication_ordinaire_de_parties_toujours_lue():
     from app.services import mime_service
 
     assert mime_service.parse_message(_message_imbrique(6, 200_000)).text.startswith("-")
+
+
+def test_salutation_smtp_sans_version():
+    from app.services import smtp_inbound
+
+    async def scenario():
+        serveur = await smtp_inbound.start(host="127.0.0.1", port=0)
+        port = serveur.sockets[0].getsockname()[1]
+        lecteur, ecrivain = await asyncio.open_connection("127.0.0.1", port)
+        ligne = await lecteur.readline()
+        ecrivain.close()
+        serveur.close()
+        await serveur.wait_closed()
+        return ligne.decode()
+
+    salutation = asyncio.run(scenario())
+    assert salutation.startswith("220 ")
+    assert "Python SMTP" not in salutation

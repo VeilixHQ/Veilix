@@ -48,6 +48,13 @@ def client_ip(request: Request) -> str:
     return "inconnu"
 
 
+def forwarded_https(request: Request) -> bool:
+    if not _trusted_peer(request):
+        return False
+    value = request.headers.get("x-forwarded-proto", "")
+    return value.split(",")[0].strip().lower() == "https"
+
+
 def rate_bucket(request: Request) -> str:
     address = client_ip(request)
     try:

@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import PlainTextResponse, Response
 from starlette.middleware.base import BaseHTTPMiddleware
 from app.routes import action, admin, alias, beta, billing, destination, domain, export, extension, interest, key, launch, mail_hook, pack, pgp, preferences, recovery, stats, tools
-from app.core import config, scheduler
+from app.core import config, limiter, scheduler
 from app.core.body_budget import BodyBudget
 from app.core import log_privacy
 from app.db.session import SessionLocal
@@ -56,6 +56,8 @@ SECURITY_HEADERS = {
     "X-Frame-Options": "DENY",
     "Referrer-Policy": "no-referrer",
     "Cross-Origin-Resource-Policy": "same-site",
+    "Cross-Origin-Opener-Policy": "same-origin",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=(), display-capture=(), browsing-topics=()",
 }
 API_CSP = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
 DOCS_PATHS = ("/docs", "/redoc", "/openapi.json")
@@ -76,6 +78,16 @@ async def add_security_headers(request: Request, call_next):
     return with_security_headers(request, await call_next(request))
 
 
+class ForwardedScheme:
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope.get("type") == "http" and limiter.forwarded_https(Request(scope)):
+            scope["scheme"] = "https"
+        await self.app(scope, receive, send)
+
+
 async def internal_error(request: Request, _: Exception):
     return with_security_headers(request, PlainTextResponse("Internal Server Error", status_code=500))
 
@@ -90,6 +102,7 @@ app.add_middleware(
 )
 app.add_middleware(BaseHTTPMiddleware, dispatch=add_security_headers)
 app.add_middleware(BodyBudget, limit=config.REQUEST_BODY_BUDGET_BYTES)
+app.add_middleware(ForwardedScheme)
 
 app.include_router(key.router)
 app.include_router(recovery.router)
@@ -114,4 +127,4 @@ app.include_router(action.router)
 
 @app.get("/")
 def health():
-    return {"status": "Veilix running", "version": "1.0.0", "architecture": "no-account"}
+    return {"status": "Veilix running"}

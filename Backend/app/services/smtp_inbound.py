@@ -37,6 +37,7 @@ ATTEMPT_WINDOW_SECONDS = 2 * 24 * 3600
 RESUMED = threading.Lock()
 RESUMED_WAIT_SECONDS = 60
 GREETING_HOSTNAME = "veilix-api"
+GREETING_IDENT = "Veilix"
 
 ACCEPTED = "250 2.0.0 Message accepte"
 DEFERRED = "451 4.3.0 Traitement differe, nouvel essai plus tard"
@@ -461,6 +462,7 @@ class _Receiver(SMTP):
             handler,
             loop=loop,
             hostname=GREETING_HOSTNAME,
+            ident=GREETING_IDENT,
             data_size_limit=MAX_MESSAGE_BYTES,
             enable_SMTPUTF8=True,
             decode_data=False,

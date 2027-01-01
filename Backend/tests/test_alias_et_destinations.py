@@ -281,3 +281,17 @@ def test_l_identifiant_de_boite_sert_aux_actions_sur_la_boite(client, emails):
     restantes = client.delete(f"/destinations/{une}", headers=entetes(cle)).json()
     assert [b["email"] for b in restantes] == ["deux@exemple.org"]
     assert client.delete(f"/destinations/{hash_email('deux@exemple.org')}", headers=entetes(cle)).status_code == 404
+
+
+def test_creation_simultanee_du_meme_alias_renvoie_409(client, monkeypatch):
+    from app.services import alias_service
+
+    cle = inscrire(client, plan="pack")
+    monkeypatch.setattr(alias_service, "_alias_address", lambda *a, **k: ("duplique@veilix.test", None))
+    monkeypatch.setattr(alias_service, "_reserve_slot", lambda *a, **k: None)
+    monkeypatch.setattr(alias_service, "_check_destination_limit", lambda *a, **k: None)
+    premier = client.post("/alias", headers=entetes(cle), json={"destination_email": "boite@example.net"})
+    assert premier.status_code == 200, premier.text
+    second = client.post("/alias", headers=entetes(cle), json={"destination_email": "boite@example.net"})
+    assert second.status_code == 409, second.text
+    assert second.json()["detail"] == "ALIAS_TAKEN"
