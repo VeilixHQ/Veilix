@@ -99,11 +99,13 @@ def forget(owner_id: int | None = None) -> None:
             _cache.pop(entry, None)
 
 
-def forget_expired() -> None:
+def forget_expired() -> int:
     now = time.monotonic()
     with _lock:
-        for entry in [entry for entry, (_, expires) in _cache.items() if expires < now]:
+        expired = [entry for entry, (_, expires) in _cache.items() if expires < now]
+        for entry in expired:
             _cache.pop(entry, None)
+    return len(expired)
 
 
 def _stored_wrapped(db: Session, owner_id: int) -> str | None:

@@ -4,7 +4,7 @@ import logging
 from sqlalchemy import text
 from starlette.concurrency import run_in_threadpool
 
-from app.core import config, dedupe, rate_limit
+from app.core import config, dedupe, envelope, rate_limit
 from app.db.session import SessionLocal, engine
 
 logger = logging.getLogger("veilix.scheduler")
@@ -25,6 +25,7 @@ def _purges() -> tuple:
         ("alias_moves_purged", "de la purge des déplacements annulables", move_service.purge_expired),
         ("inbound_messages_purged", "de la purge des empreintes de messages", dedupe.purge_messages),
         ("rate_limits_purged", "de la purge des compteurs de limitation", rate_limit.purge_expired),
+        ("data_keys_purged", "de l'oubli des clés de données expirées", envelope.forget_expired),
     )
 
 

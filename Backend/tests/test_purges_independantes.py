@@ -28,11 +28,12 @@ ATTENDU = {"relay_copies": ["b"], "inbound_messages": ["recent"], "rate_limits":
 
 
 def test_purge_de_toutes_les_donnees_expirees():
-    from app.core import scheduler
+    from app.core import envelope, scheduler
 
+    envelope.forget()
     _inserer_lignes_expirees()
     rapport = scheduler.purge_once()
-    assert rapport == {"relay_copies_purged": 1, "reply_threads_purged": 0, "inbound_messages_purged": 1, "rate_limits_purged": 1, "alias_moves_purged": 0, "api_tokens_purged": 0}
+    assert rapport == {"relay_copies_purged": 1, "reply_threads_purged": 0, "inbound_messages_purged": 1, "rate_limits_purged": 1, "alias_moves_purged": 0, "api_tokens_purged": 0, "data_keys_purged": 0}
     assert _restes() == ATTENDU
 
 
@@ -56,3 +57,17 @@ def test_purge_au_demarrage_sans_planificateur_ni_reception(monkeypatch):
     _inserer_lignes_expirees()
     with TestClient(main.app):
         assert _restes() == ATTENDU
+
+
+def test_la_purge_oublie_les_cles_de_donnees_expirees(monkeypatch):
+    from app.core import config, envelope, scheduler
+
+    envelope.forget()
+    monkeypatch.setattr(config, "DEK_CACHE_SECONDS", 300)
+    envelope._remember(1, "ancienne", b"a" * 32)
+    envelope._remember(2, "recente", b"b" * 32)
+    cle, expiration = envelope._cache[(1, "ancienne")]
+    envelope._cache[(1, "ancienne")] = (cle, expiration - 301)
+    scheduler.purge_once()
+    assert list(envelope._cache) == [(2, "recente")]
+    envelope.forget()
