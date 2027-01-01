@@ -2,7 +2,7 @@
 
 Créer, retrouver et insérer un alias Veilix directement dans les champs e-mail. L'extension est une interface : la création, les limites et les droits sont décidés par l'API de Veilix.
 
-État : prototype 0.1.0, pas encore publié sur les magasins.
+État : prototype 0.1.1, pas encore publié sur les magasins.
 
 | Navigateur | État |
 |---|---|
