@@ -973,6 +973,14 @@ def send_opening_blocked_to_support(start: datetime, started: bool) -> None:
     ))
 
 
+def send_registrations_busy_to_support(taken: int, limit: int) -> None:
+    _send_text(SUPPORT_EMAIL, "Inscriptions Veilix : la moitié du plafond horaire est atteinte", (
+        f"Le serveur a compté {taken} inscriptions sur l'heure en cours, pour un plafond de {limit}.\n\n"
+        "Une fois le plafond atteint, les nouvelles inscriptions sont refusées jusqu'à la fin de l'heure. Les comptes existants ne sont pas touchés.\n\n"
+        "Si cette affluence est normale, augmentez REGISTER_GLOBAL_PER_HOUR sur le serveur. Cet avis est envoyé une fois par jour au plus."
+    ))
+
+
 def _listing(filenames: list[str]) -> str:
     return "\n".join(f"- {name}" for name in filenames)
 

@@ -207,7 +207,9 @@ def reserve_registration(network: str) -> list:
     limit = config.REGISTER_GLOBAL_PER_HOUR
     places = [rate_limit.reserve("register-first", network, 1, DAY_SECONDS)]
     try:
-        if places[0] is None:
+        if places[0] is not None:
+            places.append(rate_limit.reserve("register-block", rate_limit.block_of(network), max(limit // 4, 1), HOUR_SECONDS))
+        if places[-1] is None:
             places.append(rate_limit.reserve_or_refuse("register-again", "all", max(limit // 2, 1), HOUR_SECONDS, TOO_MANY_REGISTRATIONS))
         places.append(rate_limit.reserve_or_refuse("register-global", "all", limit, HOUR_SECONDS, TOO_MANY_REGISTRATIONS))
     except HTTPException:

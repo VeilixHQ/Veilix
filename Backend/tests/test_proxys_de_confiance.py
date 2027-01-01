@@ -5,7 +5,7 @@ import sys
 import pytest
 from starlette.requests import Request
 
-from app.core import config, limiter
+from app.core import config, limiter, rate_limit
 from tests.conftest import BACKEND
 
 
@@ -131,7 +131,7 @@ def inscriptions_ouvertes(monkeypatch, stripe):
 
 
 def test_quelques_adresses_ne_bloquent_pas_les_nouveaux_inscrits(client, derriere_le_proxy, inscriptions_ouvertes):
-    codes = [_inscrire_depuis(inscriptions_ouvertes, f"198.51.100.{rang % 3}") for rang in range(30)]
+    codes = [_inscrire_depuis(inscriptions_ouvertes, f"198.{rang % 3}.100.1") for rang in range(30)]
     assert codes.count(200) == 3 + 5
     assert _inscrire_depuis(inscriptions_ouvertes, "203.0.113.7") == 200
 
@@ -143,7 +143,7 @@ def test_un_grand_reseau_ipv6_ne_compte_pas_comme_autant_de_nouveaux_inscrits(cl
 
 
 def test_plafond_des_inscriptions_conserve_pour_les_nouveaux_inscrits(client, derriere_le_proxy, inscriptions_ouvertes):
-    codes = [_inscrire_depuis(inscriptions_ouvertes, f"198.51.100.{rang}") for rang in range(12)]
+    codes = [_inscrire_depuis(inscriptions_ouvertes, f"198.{rang}.100.1") for rang in range(12)]
     assert codes == [200] * 10 + [429] * 2
 
 
@@ -152,3 +152,29 @@ def test_inscription_refusee_ne_prend_aucune_place(client, derriere_le_proxy, in
     assert inscriptions_ouvertes.post("/key/register", json=refus, headers={"X-Real-IP": "198.51.100.1"}).status_code == 403
     codes = [_inscrire_depuis(inscriptions_ouvertes, "198.51.100.1") for _ in range(8)]
     assert codes == [200] * 6 + [429] * 2
+
+
+@pytest.mark.parametrize("bloc", ["2001:db8:{:x}::1", "198.51.{}.1"])
+def test_un_grand_bloc_ne_ferme_pas_les_inscriptions(client, derriere_le_proxy, inscriptions_ouvertes, bloc):
+    derriere_le_proxy.setattr(config, "REGISTER_GLOBAL_PER_HOUR", 20)
+    codes = [_inscrire_depuis(inscriptions_ouvertes, bloc.format(rang)) for rang in range(24)]
+    assert codes == [200] * (5 + 10) + [429] * 9
+    assert [_inscrire_depuis(inscriptions_ouvertes, "192.0.2.9") for _ in range(6)] == [200] + [429] * 5
+    assert [_inscrire_depuis(inscriptions_ouvertes, adresse) for adresse in ("2001:dba:1::1", "203.0.113.7")] == [200, 200]
+
+
+def test_un_refus_laisse_au_reseau_sa_premiere_place(client, derriere_le_proxy, inscriptions_ouvertes):
+    codes = [_inscrire_depuis(inscriptions_ouvertes, f"2001:db8:{rang:x}::1") for rang in range(8)]
+    assert codes == [200] * (2 + 5) + [429]
+    assert rate_limit.count("register-first", "2001:db8:6::/48", 3600) == 1
+    assert rate_limit.count("register-first", "2001:db8:7::/48", 3600) == 0
+
+
+@pytest.mark.parametrize("reseau, bloc", [
+    ("203.0.113.7", "203.0.0.0/16"),
+    ("2001:db8:1::/48", "2001:db8::/32"),
+    ("2001::/16", "2001::/16"),
+    ("testclient", "testclient"),
+])
+def test_grand_bloc_d_un_reseau(reseau, bloc):
+    assert rate_limit.block_of(reseau) == bloc

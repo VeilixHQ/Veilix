@@ -81,3 +81,36 @@ def test_plafond_global_du_lancement_toujours_applique(client, emails, monkeypat
         corps = {"email": f"curieux{numero}@example.com", "consent": True}
         assert client.post("/launch/signup", json=corps, headers=adresse_ip(numero)).status_code == 202
     assert client.post("/launch/signup", json={"email": "un-de-trop@example.com", "consent": True}, headers=adresse_ip(5000)).status_code == 429
+
+
+def _alertes(emails):
+    return [e for e in emails if "support@veilix.fr" in e["to"] and "plafond" in e["subject"]]
+
+
+def test_le_support_est_prevenu_une_fois_a_la_moitie_du_plafond(db, emails, monkeypatch):
+    from app.core import rate_limit
+    from app.services import beta_service
+
+    monkeypatch.setattr(config, "REGISTER_GLOBAL_PER_HOUR", 4)
+    rate_limit.record("register-global", "all", 3600)
+    assert beta_service.tick(db)["registrations_watched"] == 0
+    rate_limit.record("register-global", "all", 3600)
+    assert [beta_service.tick(db)["registrations_watched"] for _ in range(2)] == [1, 0]
+    [avis] = _alertes(emails)
+    assert "2 inscriptions" in avis["text"] and "plafond de 4" in avis["text"]
+
+
+def test_une_alerte_de_plafond_non_partie_est_renvoyee(db, emails, monkeypatch):
+    from app.core import rate_limit
+    from app.services import beta_service, email_service, launch_service
+
+    def panne(*_):
+        raise RuntimeError
+
+    monkeypatch.setattr(config, "REGISTER_GLOBAL_PER_HOUR", 2)
+    rate_limit.record("register-global", "all", 3600)
+    with monkeypatch.context() as coupure:
+        coupure.setattr(email_service, "send_registrations_busy_to_support", panne, raising=False)
+        assert launch_service.watch_registrations(beta_service.now_utc()) == 0
+    assert launch_service.watch_registrations(beta_service.now_utc()) == 1
+    assert len(_alertes(emails)) == 1
