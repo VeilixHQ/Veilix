@@ -370,3 +370,9 @@ def test_cors_autorise_chaque_methode_utilisee_par_le_site(client, methode):
     reponse = client.options("/pgp", headers={"Origin": "https://app.veilix.test", "Access-Control-Request-Method": methode, "Access-Control-Request-Headers": "content-type,x-veilix-key-id"})
     assert reponse.status_code == 200
     assert methode in reponse.headers["access-control-allow-methods"]
+
+
+@pytest.mark.parametrize("chemin", ["/alias/", "/key/me/", "/destinations/", "/admin/beta/"])
+def test_une_barre_finale_ne_renvoie_jamais_vers_une_autre_adresse(client, chemin):
+    reponse = client.get(chemin, headers=entetes(inscrire(client)), follow_redirects=False)
+    assert (reponse.status_code, reponse.headers.get("location")) == (404, None)
