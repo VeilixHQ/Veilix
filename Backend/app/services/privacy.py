@@ -120,6 +120,8 @@ SUBADDRESS_LENGTH = 64
 SUBADDRESS_TAG = rf"(?:(?:\+|%2[bB]){SUBADDRESS_LETTER}{{0,{SUBADDRESS_LENGTH}}}+)?"
 TAG_WINDOW = 4 * 1024 * 1024
 WIDE_ENCODINGS = ("utf-16-le", "utf-16-be", "utf-32-le", "utf-32-be")
+ACTION_TOKEN = r"(?:off|block)\.[0-9]{1,12}\.(?:-|[0-9a-f]{32})\.(?:e[0-9]{1,9}\.)?[0-9]{1,12}\.[0-9a-f]{32}"
+ACTION_TOKEN_SHORTEST = 42
 HTML_EXTENSIONS = (".htm", ".html", ".xhtml")
 SNIFF_BYTES = 1024
 SIGNATURE_TYPES = ("application/pgp-signature", "application/pkcs7-signature", "application/x-pkcs7-signature")
@@ -221,6 +223,9 @@ _PNG_TEXT = re.compile(rb"zTXt|iTXt|iCCP")
 _ENCODED_TAGS = tuple(b"<" + name + end for name in (b"br", b"bR", b"Br", b"BR") for end in (b">", b"/>"))
 _URL_SAFE_ALPHABET = bytes.maketrans(b"-_", b"+/")
 _SEPARATOR_BYTES = b"\r\n \t|\f\v"
+_ACTION_LINK = re.compile(rf"(?:/action(?:#|%23)t(?:=|%3d))?{ACTION_TOKEN}", re.I)
+_ACTION_LINK_BYTES = re.compile(_ACTION_LINK.pattern.encode("ascii"), re.I)
+_WIDE_ACTION_STARTS = tuple(start.encode(encoding) for start in ("off.", "block.") for encoding in WIDE_ENCODINGS)
 
 
 class Busy(Exception):
@@ -991,6 +996,16 @@ def neutral_content_ids(html: str) -> str:
     return _rewritten_body(_CONTENT_ID_REFERENCE, _neutral_content_id, html) if html else html
 
 
+def _may_hold_action(lowered: str) -> bool:
+    return "off." in lowered or "block." in lowered
+
+
+def _holds_action(lowered: bytes) -> bool:
+    if (b"off." in lowered or b"block." in lowered) and _ACTION_LINK_BYTES.search(lowered):
+        return True
+    return any(start in lowered for start in _WIDE_ACTION_STARTS) and _ACTION_LINK_BYTES.search(lowered.replace(b"\x00", b"")) is not None
+
+
 class Scrubber:
     def __init__(self, replacements: dict[str, str], protected: tuple[str, ...] | None = None, owner=None):
         self._owner = owner
@@ -1022,6 +1037,8 @@ class Scrubber:
         self._tag_starts = {address.rpartition("@")[0].split("+", 1)[0].encode("utf-8") + plus for address in self._guarded if "@" in address for plus in (b"+", b"%2b")}
         self._needles = self._build_needles()
         self._shortest = min((len(needle) for needle in self._needles), default=0)
+        if self._guarded:
+            self._shortest = min(self._shortest, ACTION_TOKEN_SHORTEST)
 
     def _build_needles(self) -> list[bytes]:
         needles = []
@@ -1036,12 +1053,17 @@ class Scrubber:
     def text(self, value: str) -> str:
         if not value or not self._text:
             return value or ""
+        if self._guarded and _may_hold_action(value.lower()):
+            value = _ACTION_LINK.sub("", value)
         return _rewritten_body(self._text, lambda match: self._targets[match.lastgroup], value)
 
     def content(self, value: bytes) -> bytes:
         if not value or not self._bytes:
             return value
         lowered = value.lower()
+        if self._guarded and (b"off." in lowered or b"block." in lowered):
+            value = _ACTION_LINK_BYTES.sub(b"", value)
+            lowered = value.lower()
         pattern = self._plain_bytes
         if self._tagged_bytes.found(lowered):
             self._spend(sum(lowered.count(start) for start in self._tag_starts) * SUBADDRESS_WORK)
@@ -1056,6 +1078,8 @@ class Scrubber:
     def _found_text(self, value: str) -> bool:
         lowered = (value or "").lower()
         if any(address in lowered for address in self._guarded):
+            return True
+        if self._guarded and _may_hold_action(lowered) and _ACTION_LINK.search(lowered):
             return True
         return self._tagged_text.found(lowered)
 
@@ -1108,6 +1132,8 @@ class Scrubber:
             return False
         lowered = value.lower()
         if any(needle in lowered for needle in self._needles):
+            return True
+        if self._guarded and _holds_action(lowered):
             return True
         return self._tagged_bytes.found(lowered)
 

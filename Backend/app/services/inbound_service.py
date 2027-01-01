@@ -727,7 +727,7 @@ def _reply(db: Session, token: str, sender: str, message: InboundMessage) -> dic
         raise ReplyTooLarge(alias.alias_email, correspondent) from None
     if removed or unverifiable:
         _with_notice(data, REMOVED_ATTACHMENT_NOTICE)
-        logger.warning("Réponse : pièce(s) jointe(s) retirée(s) : %d contenant l'adresse réelle du titulaire, %d impossible(s) à vérifier.", len(removed), len(unverifiable))
+        logger.warning("Réponse : pièce(s) jointe(s) retirée(s) : %d contenant l'adresse réelle du titulaire ou un lien de gestion, %d impossible(s) à vérifier.", len(removed), len(unverifiable))
     if signed:
         logger.info("Réponse : signature électronique du titulaire retirée.")
     sent = _send(data, files, domain_service.signer_for(db, alias))

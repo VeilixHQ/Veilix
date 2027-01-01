@@ -981,24 +981,24 @@ def send_reply_attachments_removed(to_email: str, alias_email: str, corresponden
         )
     if filenames:
         french.append(
-            "Ces pièces jointes ont été retirées car elles contenaient votre adresse personnelle :\n\n"
+            "Ces pièces jointes ont été retirées car elles contenaient votre adresse personnelle ou un lien qui permet de gérer votre alias :\n\n"
             f"{_listing(filenames)}\n\n"
-            "Retirez votre adresse de ces fichiers puis renvoyez-les si nécessaire."
+            "Retirez cette adresse ou ce lien de ces fichiers puis renvoyez-les si nécessaire."
         )
         english.append(
-            "These attachments were removed because they contained your personal address:\n\n"
+            "These attachments were removed because they contained your personal address or a link that can manage your alias:\n\n"
             f"{_listing(filenames)}\n\n"
-            "Remove your address from these files, then send them again if needed."
+            "Remove this address or link from these files, then send them again if needed."
         )
     if unverifiable:
         french.append(
-            "Ces pièces jointes ont été retirées car Veilix ne peut pas vérifier qu'elles ne contiennent pas votre adresse personnelle "
+            "Ces pièces jointes ont été retirées car Veilix ne peut pas vérifier qu'elles ne contiennent ni votre adresse personnelle ni un lien de gestion de votre alias "
             "(archive chiffrée ou protégée par mot de passe, format de compression non pris en charge, fichier chiffré) :\n\n"
             f"{_listing(unverifiable)}\n\n"
             "Envoyez-les si nécessaire dans un format ordinaire : ZIP sans mot de passe, PDF, image ou texte."
         )
         english.append(
-            "These attachments were removed because Veilix cannot check that they do not contain your personal address "
+            "These attachments were removed because Veilix cannot check that they do not contain your personal address or a link that can manage your alias "
             "(encrypted or password-protected archive, unsupported compression format, encrypted file):\n\n"
             f"{_listing(unverifiable)}\n\n"
             "If needed, send them in an ordinary format: ZIP without a password, PDF, image or text."
