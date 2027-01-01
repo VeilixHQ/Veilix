@@ -35,7 +35,6 @@ export function EmailSubmitField({ id, value, onChange, onBlur, label, submitLab
         <input
           id={id}
           type="email"
-          name="email"
           className="vx-subscribe__input"
           placeholder={placeholder}
           autoComplete="email"
