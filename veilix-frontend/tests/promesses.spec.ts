@@ -730,7 +730,7 @@ test('la communication de données à un tiers est limitée à ce que la loi imp
   expect(abuse.match(/when the law requires it, for example at the request of the judicial authorities/g)).toHaveLength(2)
 })
 
-const SCOPES_LEFT = ['dest-confirm', 'direct-burst', 'direct-first', 'direct-first-box', 'direct-send', 'direct-send-box', 'direct-service', 'direct-signed', 'direct-signed-burst', 'direct-signed-first', 'inbound-attempt', 'role-client', 'role-mailbox', 'role-network', 'stripe-unknown-price', 'stripe-wrong-mode']
+const SCOPES_LEFT = ['dest-confirm', 'direct-burst', 'direct-first', 'direct-first-box', 'direct-send', 'direct-send-box', 'direct-service', 'direct-signed', 'direct-signed-burst', 'direct-signed-first', 'inbound-attempt', 'register-again', 'register-first', 'register-global', 'role-client', 'role-mailbox', 'role-network', 'stripe-unknown-price', 'stripe-wrong-mode']
 
 test('la page Transparence suit le code pour les clés API expirées et les compteurs après suppression', async ({ page, api }) => {
   void api
