@@ -18,6 +18,21 @@ test('l’inscription à la liste d’attente demande de confirmer depuis la bo�
   expect(api.calls.some(call => call.path === '/launch/signup')).toBe(true)
 })
 
+test('l’adresse saisie ne part jamais dans l’URL si l’envoi est forcé hors du site', async ({ page, api }) => {
+  void api
+  await listeOuverte(page)
+  await page.goto('/beta')
+  await settle(page)
+  const champ = page.getByRole('textbox', { name: 'Votre adresse e-mail' })
+  await champ.fill('lea@exemple.fr')
+  const [envoi] = await Promise.all([
+    page.waitForRequest(request => request.isNavigationRequest()),
+    champ.evaluate((input: HTMLInputElement) => input.form?.submit()),
+  ])
+  expect(new URL(envoi.url()).pathname).toBe('/beta')
+  expect(`${decodeURIComponent(envoi.url())} ${envoi.postData() ?? ''}`).not.toContain('lea@exemple.fr')
+})
+
 test('le lien reçu par e-mail confirme l’inscription après un clic', async ({ page, api }) => {
   await listeOuverte(page)
   await page.goto('/beta?inscription=12.0123456789abcdef0123456789abcdef')
