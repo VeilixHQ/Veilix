@@ -384,7 +384,7 @@ def _deliver_once(envelope_sender: str, recipients: list[str], raw: bytes) -> bo
                 with supervision.watched():
                     _process_recipient(db, delivery, recipient)
             except inbound_service.Throttled:
-                logger.info("Message d'un expéditeur non authentifié abandonné : limite de transfert atteinte.")
+                logger.info("Message abandonné : limite de transfert atteinte.")
             except inbound_service.Deferred:
                 deferred = True
                 logger.info("Message différé : limite de débit atteinte ou traitement concurrent.")

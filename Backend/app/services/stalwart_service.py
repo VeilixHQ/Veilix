@@ -88,7 +88,9 @@ class SendRejected(SendError):
 
 
 class DirectLimit(SendError):
-    pass
+    def __init__(self, message: str = "", own: bool = True):
+        super().__init__(message)
+        self.own = own
 
 
 @dataclass
@@ -286,6 +288,11 @@ def _mailbox(address: str) -> str:
     return f"{local.partition('+')[0] or local}{at}{domain}"
 
 
+def _burst_shares(limit: int) -> tuple[int, int]:
+    share = max(1, limit // DIRECT_SHARES - max(1, limit * DIRECT_FIRST_PER_HUNDRED // 100))
+    return max(1, share // 2), share
+
+
 def _direct_reservations(origin: str, recipient: str) -> list | None:
     limit = config.DIRECT_SEND_LIMIT_PER_HOUR
     everyone = (DIRECT_SCOPE, "all", limit)
@@ -293,7 +300,7 @@ def _direct_reservations(origin: str, recipient: str) -> list | None:
         return _reserve_all([(DIRECT_SERVICE_SCOPE, "all", max(1, limit // 5)), everyone])
     alias, box = _normalize(origin), _mailbox(recipient)
     first = max(1, limit * DIRECT_FIRST_PER_HUNDRED // 100)
-    share = max(1, limit // DIRECT_SHARES - first)
+    alias_share, box_share = _burst_shares(limit)
     protected = [
         (DIRECT_FIRST_ORIGIN_SCOPE, alias, first),
         (DIRECT_FIRST_BOX_SCOPE, box, first),
@@ -301,8 +308,8 @@ def _direct_reservations(origin: str, recipient: str) -> list | None:
         everyone,
     ]
     burst = [
-        (DIRECT_ORIGIN_SCOPE, alias, max(1, share // 2)),
-        (DIRECT_BOX_SCOPE, box, share),
+        (DIRECT_ORIGIN_SCOPE, alias, alias_share),
+        (DIRECT_BOX_SCOPE, box, box_share),
         (DIRECT_BURST_SCOPE, "all", max(1, limit // 2)),
         everyone,
     ]
@@ -327,13 +334,26 @@ def _signed_reservations(owner: int) -> list | None:
     return _reserve_all(protected) or _reserve_all(burst)
 
 
+def _own_share_spent(signer: dkim_service.Signer | None, origin: str, recipient: str) -> bool:
+    limit = config.DIRECT_SEND_LIMIT_PER_HOUR
+    if signer:
+        return rate_limit.count(SIGNED_OWNER_SCOPE, str(signer.owner), HOUR_SECONDS) >= max(1, limit // 4)
+    if _service_origin(origin):
+        return False
+    alias_share, box_share = _burst_shares(limit)
+    return (
+        rate_limit.count(DIRECT_ORIGIN_SCOPE, _normalize(origin), HOUR_SECONDS) >= alias_share
+        or rate_limit.count(DIRECT_BOX_SCOPE, _mailbox(recipient), HOUR_SECONDS) >= box_share
+    )
+
+
 def _deliver_direct(origin: str, recipient: str, mime: bytes, account: str = "", signer: dkim_service.Signer | None = None) -> None:
     from app.services import delivery_service
 
     reservations = _signed_reservations(signer.owner) if signer else _direct_reservations(account or origin, recipient)
     if reservations is None:
         logger.warning("Limite horaire d'envoi direct atteinte : message différé.")
-        raise DirectLimit("limite d'envoi direct atteinte")
+        raise DirectLimit("limite d'envoi direct atteinte", _own_share_spent(signer, account or origin, recipient))
     try:
         _deliver(direct_sender(origin, recipient), recipient, mime, notify=delivery_service.is_degraded(recipient))
     except SendError:

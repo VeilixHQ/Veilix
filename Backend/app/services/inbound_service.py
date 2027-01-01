@@ -69,6 +69,12 @@ MISSING_VERDICT_HINT = ", vérifier STALWART_AUTHSERV_ID et l'en-tête Authentic
 
 ROLE_LOCAL_PARTS = frozenset(("postmaster", "abuse"))
 DAILY_VOLUME_SCOPES = ("fwd-alias-day", "fwd-key-day")
+FIRST_PER_HOUR = 2
+FIRST_PER_DAY = 5
+WAITING_LARGE_BYTES = 256 * 1024
+WAITING_LARGE_PER_DAY = 5
+WAITING_SMALL_PER_DAY = 200
+WAITING_SENDERS_PER_OWNER = 5
 
 
 class Deferred(Exception):
@@ -316,6 +322,22 @@ def _reserve(limits: tuple[tuple[str, str, int, int], ...]) -> list:
     return reservations
 
 
+def _reserve_forward(own: tuple[tuple[str, str, int, int], ...], shared: list[tuple[tuple, tuple]]) -> list:
+    reservations = _reserve(own)
+    for first, burst in shared:
+        try:
+            reservations += _reserve(first)
+            continue
+        except LimitReached:
+            pass
+        try:
+            reservations += _reserve(burst)
+        except LimitReached:
+            rate_limit.release(reservations)
+            raise LimitReached(burst[-1][0]) from None
+    return reservations
+
+
 def _sender_origin(sender: str, authenticated: bool) -> str:
     if not authenticated:
         return UNAUTHENTICATED_ORIGIN
@@ -334,28 +356,76 @@ def _forward_limits(alias: Alias, sender: str, authenticated: bool) -> tuple[tup
         return (
             ("fwd-sender-hour", f"{alias.id}:{identity}", config.FORWARD_LIMIT_PER_SENDER_HOUR, HOUR_SECONDS),
             ("fwd-provider-hour", f"{alias.id}:{origin}", config.FORWARD_LIMIT_PER_SENDER_HOUR * SHARED_PROVIDER_FACTOR, HOUR_SECONDS),
-            ("fwd-alias-hour", str(alias.id), config.FORWARD_LIMIT_PER_ALIAS_HOUR, HOUR_SECONDS),
             ("fwd-sender-day", f"{alias.key_id}:{identity}", config.FORWARD_LIMIT_PER_SENDER_DAY, DAY_SECONDS),
             ("fwd-provider-day", f"{alias.key_id}:{origin}", config.FORWARD_LIMIT_PER_SENDER_DAY * SHARED_PROVIDER_FACTOR, DAY_SECONDS),
-            ("fwd-alias-day", str(alias.id), config.FORWARD_LIMIT_PER_ALIAS_DAY, DAY_SECONDS),
-            ("fwd-key-day", str(alias.key_id), config.FORWARD_LIMIT_PER_KEY_DAY, DAY_SECONDS),
         )
     return (
         ("fwd-sender-hour", f"{alias.id}:{origin}", config.FORWARD_LIMIT_PER_SENDER_HOUR, HOUR_SECONDS),
-        ("fwd-alias-hour", str(alias.id), config.FORWARD_LIMIT_PER_ALIAS_HOUR, HOUR_SECONDS),
         ("fwd-sender-day", f"{alias.key_id}:{origin}", config.FORWARD_LIMIT_PER_SENDER_DAY, DAY_SECONDS),
-        ("fwd-alias-day", str(alias.id), config.FORWARD_LIMIT_PER_ALIAS_DAY, DAY_SECONDS),
-        ("fwd-key-day", str(alias.key_id), config.FORWARD_LIMIT_PER_KEY_DAY, DAY_SECONDS),
     )
 
 
-def _warn_daily_limit(alias: Alias, destination: str) -> None:
+def _sender_bucket(sender: str, authenticated: bool) -> tuple[str, str | None]:
+    origin = _sender_origin(sender, authenticated)
+    if authenticated and origin in SHARED_PROVIDERS:
+        return _sender_identity(sender), origin
+    return origin, None
+
+
+def _shared_limits(alias: Alias, sender: str, authenticated: bool) -> list[tuple[tuple, tuple]]:
+    bucket, provider = _sender_bucket(sender, authenticated)
+    choices = []
+    for name, owner, limit, window, first in (
+        ("alias-hour", alias.id, config.FORWARD_LIMIT_PER_ALIAS_HOUR, HOUR_SECONDS, FIRST_PER_HOUR),
+        ("alias-day", alias.id, config.FORWARD_LIMIT_PER_ALIAS_DAY, DAY_SECONDS, FIRST_PER_DAY),
+        ("key-day", alias.key_id, config.FORWARD_LIMIT_PER_KEY_DAY, DAY_SECONDS, FIRST_PER_DAY),
+    ):
+        pool = max(1, limit // 3)
+        everyone = (f"fwd-{name}", str(owner), limit, window)
+        by_provider = ((f"fwd-new-prov-{name}", f"{owner}:{provider}", max(1, pool // 2), window),) if provider else ()
+        protected = (
+            (f"fwd-new-from-{name}", f"{owner}:{bucket}", min(first, pool), window),
+            *by_provider,
+            (f"fwd-first-{name}", str(owner), pool, window),
+            everyone,
+        )
+        choices.append((protected, ((f"fwd-burst-{name}", str(owner), max(1, limit - pool), window), everyone)))
+    return choices
+
+
+def _may_wait(owner: int, bucket: str, message: InboundMessage) -> bool:
+    identity = f"{owner}:{_content_digest(message)}"
+    if rate_limit.count("fwd-waiting-msg", identity, DAY_SECONDS):
+        return True
+    size = len(message.text) + len(message.html) + sum(len(content) for _, content, _ in message.attachments)
+    kind, limit = ("large", WAITING_LARGE_PER_DAY) if size > WAITING_LARGE_BYTES else ("small", WAITING_SMALL_PER_DAY)
+    try:
+        _reserve((
+            (f"fwd-waiting-{kind}", f"{owner}:{bucket}", limit, DAY_SECONDS),
+            (f"fwd-waiting-{kind}-all", str(owner), limit * WAITING_SENDERS_PER_OWNER, DAY_SECONDS),
+        ))
+    except LimitReached:
+        return False
+    rate_limit.record("fwd-waiting-msg", identity, DAY_SECONDS)
+    return True
+
+
+def _content_digest(message: InboundMessage) -> str:
+    digest = hashlib.sha256()
+    for part in (message.recipient, message.subject, message.text, message.html, repr(message.headers), *(item for name, content, _ in message.attachments for item in (name, content))):
+        value = part if isinstance(part, bytes) else str(part).encode("utf-8", "surrogatepass")
+        digest.update(len(value).to_bytes(8, "big"))
+        digest.update(value)
+    return digest.hexdigest()
+
+
+def _warn_volume(alias: Alias, destination: str) -> None:
     if not rate_limit.allow("forward-limit-notice", str(alias.key_id), 1, DAY_SECONDS):
         return
     try:
         email_service.send_forward_limit_reached(destination, alias.alias_email, f"{config.FRONTEND_URL}/dashboard")
     except Exception as exc:
-        logger.error("Envoi de l'avis de limite quotidienne impossible : %s", type(exc).__name__)
+        logger.error("Envoi de l'avis de volume inhabituel impossible : %s", type(exc).__name__)
 
 
 def _drop_untrusted_verdicts(message: InboundMessage) -> None:
@@ -531,15 +601,22 @@ def _forward(db: Session, recipient: str, sender: str, message: InboundMessage) 
             return refusal
     authenticated = trust == sender_auth.AUTHENTICATED
     try:
-        reservations = _reserve(_forward_limits(alias, sender, authenticated))
+        reservations = _reserve_forward(_forward_limits(alias, sender, authenticated), _shared_limits(alias, sender, authenticated))
     except LimitReached as reached:
-        if reached.scope in DAILY_VOLUME_SCOPES:
-            _warn_daily_limit(alias, destination)
-        if authenticated:
+        waits = authenticated and _may_wait(alias.key_id, _sender_bucket(sender, True)[0], message)
+        if reached.scope in DAILY_VOLUME_SCOPES or (authenticated and not waits):
+            _warn_volume(alias, destination)
+        if waits:
             raise
         raise Throttled() from None
     try:
         sent = _relay(db, alias, destination, sender, message, sender_auth.hops(message.headers), flagged, authenticated)
+    except email_service.DirectLimit as reached:
+        rate_limit.release(reservations)
+        if not reached.own or _may_wait(alias.key_id, _sender_bucket(sender, authenticated)[0], message):
+            raise
+        _warn_volume(alias, destination)
+        raise Throttled() from None
     except BaseException:
         rate_limit.release(reservations)
         raise
@@ -678,7 +755,10 @@ def _reply(db: Session, token: str, sender: str, message: InboundMessage) -> dic
             ("reply-key-day", str(alias.key_id), config.REPLY_LIMIT_PER_KEY_DAY, DAY_SECONDS),
         ))
     except LimitReached:
-        raise Deferred()
+        if _may_wait(alias.key_id, "reply", message):
+            raise Deferred() from None
+        _warn_volume(alias, owner)
+        raise Throttled() from None
     if message.cut:
         raise ReplyTooLarge(alias.alias_email, correspondent)
 

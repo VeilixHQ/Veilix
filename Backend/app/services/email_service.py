@@ -6,9 +6,9 @@ from app.core import config
 from app.core.config import TRUSTPILOT_REVIEW_URL
 from app.core.dates import date_en, date_fr, day_en, day_fr
 from app.services import dkim_service, stalwart_service
-from app.services.stalwart_service import SendError, SendRejected
+from app.services.stalwart_service import DirectLimit, SendError, SendRejected
 
-__all__ = ["SendError", "SendRejected"]
+__all__ = ["DirectLimit", "SendError", "SendRejected"]
 
 ROLE_COPY_BYTES = 1024 * 1024
 
@@ -373,12 +373,12 @@ def send_forward_undelivered(to_email: str, alias_email: str) -> None:
 
 def send_forward_limit_reached(to_email: str, alias_email: str, dashboard_url: str) -> None:
     _send_text(to_email, "Votre alias Veilix reçoit un volume inhabituel de messages", _bilingual(
-        f"Votre alias {alias_email} a atteint la limite quotidienne de messages transférés. "
-        "Les messages suivants sont mis en attente : leur serveur d'envoi réessaiera plus tard.\n\n"
+        f"Votre alias {alias_email} a atteint sa limite de messages. "
+        "Les suivants, réponses comprises, sont mis en attente et transmis plus tard. Si le volume continue, certains peuvent être abandonnés.\n\n"
         "Si vous n'attendiez pas ce volume, bloquez l'expéditeur ou désactivez cet alias depuis votre tableau de bord :\n"
         f"{dashboard_url}",
-        f"Your alias {alias_email} has reached the daily limit of forwarded messages. "
-        "Further messages are delayed: their sending server will try again later.\n\n"
+        f"Your alias {alias_email} has reached its message limit. "
+        "Further messages, including replies, are delayed and delivered later. If the volume continues, some of them may be dropped.\n\n"
         "If you were not expecting this volume, block the sender or turn off this alias from your dashboard:\n"
         f"{dashboard_url}",
     ))

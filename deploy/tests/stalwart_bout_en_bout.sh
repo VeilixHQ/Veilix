@@ -113,7 +113,9 @@ for duree in abuseBanPeriod authBanPeriod loiterBanPeriod scanBanPeriod; do
 	grep -qE "\"$duree\": ?2592000000" <<< "$securite" || fail "adresses IP bannies gardées plus de 30 jours ($duree) : $(grep -oE "\"$duree\": ?[^,}]*" <<< "$securite")"
 done
 quotas="$("${cli[@]}" query MtaQueueQuota --json 2>/dev/null)"
-grep -qF '"messages":20000,"size":5368709120' <<< "$quotas" || fail "file de Stalwart sans plafond global : $quotas"
+for plafond in '"messages":16000,"size":4294967296' '"messages":4000,"size":1073741824'; do
+	grep -qF "$plafond" <<< "$quotas" || fail "file de Stalwart sans plafond séparé ($plafond) : $quotas"
+done
 docker network connect "$mail_net" "$prefix-relay" --alias relay
 
 cat > "$tmp/tem.py" <<'PY'
