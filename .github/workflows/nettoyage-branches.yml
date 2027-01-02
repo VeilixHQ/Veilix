@@ -1,0 +1,59 @@
+name: Nettoyage des branches
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: nettoyage-branches
+  cancel-in-progress: false
+
+jobs:
+  nettoyer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Supprimer les vieilles branches entièrement fusionnées dans main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPOT: ${{ github.repository }}
+          GRACE_HEURES: "24"
+        run: |
+          set -euo pipefail
+          limite=$(( $(date +%s) - GRACE_HEURES * 3600 ))
+          supprimees=0
+          gardees=0
+          git for-each-ref --format='%(refname:lstrip=3) %(symref)' refs/remotes/origin |
+          while read -r branche symref; do
+            [ -n "${symref:-}" ] && continue
+            [ -z "${branche:-}" ] && continue
+            case "$branche" in
+              main) continue ;;
+              Veilix/extension) echo "gardée (protégée) : $branche"; continue ;;
+            esac
+            case "$branche" in
+              *-[a-z0-9][a-z0-9][a-z0-9][a-z0-9][a-z0-9][a-z0-9])
+                echo "gardée (session) : $branche"; gardees=$((gardees + 1)); continue ;;
+            esac
+            if ! git merge-base --is-ancestor "origin/$branche" origin/main; then
+              continue
+            fi
+            dernier=$(git log -1 --format='%ct' "origin/$branche")
+            if [ "$dernier" -ge "$limite" ]; then
+              echo "gardée (récente) : $branche"
+              gardees=$((gardees + 1))
+              continue
+            fi
+            echo "suppression : $branche"
+            gh api -X DELETE "repos/$DEPOT/git/refs/heads/$branche" && supprimees=$((supprimees + 1)) || echo "échec : $branche"
+          done
+          echo "Fin du nettoyage."
